@@ -1,26 +1,27 @@
-<h1>Post-Implementation Concept Review: Conditional Opponent Hand Predictor <code>P(H | D, obs)</code> (MTG-545)</h1>
+<h1>Concept Review: Conditional Opponent Hand Predictor <code>P(H | D, obs)</code> (MTG-545)</h1>
 
-<p><strong>Area reviewed:</strong> The complete conditional opponent hand prediction surface built on <code>origin/main</code> (<code>ac2b7d6bb</code>..<code>01adce8ae</code>) and the surrounding belief, encoder, checkpoint, search, and self-play continuation subsystems it touches: <code>manabot/belief/{hand_prediction,hand_checkpoint,hand_trajectories,hand_training,deck_gameplay}.py</code>, <code>manabot/backends/{torch,mlx}/{hand_prediction,hand_prediction_fit,policy,checkpoint,state,optimizer}.py</code>, <code>manabot/policy/{prepare,checkpoint,binding}.py</code>, <code>manabot/sim/search/{deck_worlds,sampling_receipt}.py</code>, <code>manabot/training/{loops/self_play,state/continuation}.py</code>, and <code>managym/src/{agent/env.rs,python/bindings.rs}</code>.</p>
+<p><strong>Area reviewed:</strong> The complete conditional opponent hand prediction system on <code>origin/main</code> (<code>ac2b7d6bb</code>..<code>3f10408a2</code>) and the surrounding belief, encoder, checkpoint, search, and self-play continuation surfaces it touches: <code>manabot/belief/{hand_prediction,hand_checkpoint,hand_trajectories,hand_training,deck_gameplay}.py</code>, <code>manabot/backends/{torch,mlx}/{hand_prediction,hand_prediction_fit,policy,checkpoint,state,optimizer,runtime}.py</code>, <code>manabot/policy/{prepare,checkpoint,binding,catalog}.py</code>, <code>manabot/sim/search/{deck_worlds,sampling_receipt}.py</code>, <code>manabot/training/{loops/self_play,state/continuation}.py</code>, <code>managym/src/{agent/env.rs,python/bindings.rs}</code>, <code>docs/engine.md</code>, and <code>experiments/hand_belief.py</code>.</p>
 
-<p><strong>Short verdict:</strong> All five pre-implementation findings were resolved cleanly: <code>Env.flat_mc_scores_fixed_world</code> preserves the materialized hand in rollouts, <code>Env.decision_observation</code> keeps scalar chooser events, <code>MemoryStore</code> interns per-game decision-memory prefixes, hidden exile slots and retained selections fall back to the native deal, and Torch&harr;MLX weights and QKV AdamW moments round-trip cleanly. Stepping back to view the built system as a whole exposes <strong>three real architectural mismatches</strong> before shipping: (1) <strong><code>OpponentHandPredictor</code> is locked to one <code>Format</code> (<code>FormatCards</code>) even though <code>HandHead</code> has zero format-indexed parameters</strong> &mdash; freezing an unnecessary format lock into the irreversible <code>opponent-hand-predictor/v1</code> checkpoint format, silently dropping non-TLA games in <code>SelfPlay</code>, and paying <code>O(format_size)</code> instead of <code>O(deck_size)</code>; (2) <strong>wrapping a full <code>ActorCritic</code> behind <code>EXCLUDED_MODULES</code> leaves 77,056 dead <code>name_candidates</code> weights unfrozen and silently diverging between Torch and MLX AdamW</strong>, returns raw <code>programs</code> instead of normalized/named <code>definitions</code> from <code>encode_objects</code>, and pays a measured <strong>15&times; uncached card-GRU penalty</strong> per search root (33.1 ms vs. 2.2 ms); and (3) <strong>search edge cases and protocol boundaries</strong> (running the neural encoder + rematerialization on <code>hidden_size == 0</code> top-deck roots, crashing on <code>ObservationCapacity</code> overflows that training skips, leaking <code>ObservationSpace</code>/<code>ObservationBatch</code> into <code>HandBelief</code>, and doc/code drift on <code>encode</code> vs. <code>encode_for_sampling</code>).</p>
+<p><strong>Short verdict:</strong> Passes 5 and 6 resolved every major finding from Concept Review 2 (<code>d5be280cc</code>): <code>opponent-hand-predictor/v1</code> and <code>OpponentHandPredictor</code> are now format-free and deck-scoped over catalog definition keys, unused <code>name_candidates</code> leave the default checkpoint and optimizer, <code>encode_objects</code> returns normalized/named <code>definitions</code>, <code>hidden_size == 0</code> and <code>ObservationCapacity</code> search roots fall back cleanly, <code>decision_memory_include_own</code> is enforced in search, <code>HandBelief</code> accepts domain <code>managym.Observation</code> with SHA-256 identity, and training loss weights prefixes by hidden hand size. Stepping back to inspect the rebuilt system at <code>HEAD</code> exposes <strong>two concrete mismatches that should be fixed before shipping</strong> plus one small validation/hygiene slice: (1) <strong><code>ObjectEncoder</code> is a half-stripped <code>ActorCritic</code> subclass</strong> that omits only <code>policy_film</code> and unused <code>name_candidates</code> while still instantiating <strong>39,618 dead parameters (18 tensors)</strong>, keeping an <code>EXCLUDED_MODULES</code> blacklist across 5 files, violating Liskov substitution with a bare <code>AssertionError</code> on <code>forward()</code>, and leaving 77,056 <code>name_candidates</code> parameters trainable if constructed from <code>ActorCritic</code>; and (2) <strong>the program cache lifecycle is broken across train/eval transitions and wastes 19.6&times; host&rarr;device bandwidth on every search root</strong> (verified: fine-tuning a loaded MLX predictor silently freezes <code>semantic_cards</code> with <code>0.0</code> gradient; fine-tuning a loaded Torch predictor crashes on the next eval; and cached Torch serving still copies 3.70 MB of unused <code>full_programs</code> to MPS per root instead of 189 KB).</p>
 
 <h2>1. Walking one interaction (normal path, failure, and recovery)</h2>
 
-<p>Trace a user co-training a hand predictor in <code>self_play</code> (resuming Torch &rarr; MLX &rarr; Torch), loading the saved checkpoint, and calling <code>closed_flat_mc_scores(game, deck_belief, history, decks=8, rollouts=4, seed=7, hands=hands)</code> across a full game.</p>
+<p>Trace a user loading a saved <code>opponent-hand-predictor/v1</code> checkpoint to score closed-decklist search on GPU/MPS, fine-tuning or continuing it with <code>train_steps</code>, or launching <code>self_play</code> with <code>SelfPlay.hand_belief</code>.</p>
 
 <ol>
-  <li><strong>Normal path:</strong> <code>self_play</code> ingests closed games from <code>games/*.jsonl</code>, runs <code>train_steps</code> on a private RNG/optimizer, exports <code>hand_belief*.{safetensors,json,npz}</code> hashed into <code>learner.safetensors</code>, and publishes <code>hands/&lt;update&gt;.safetensors</code>. At search time, <code>hypothesized_worlds</code> deals 8 deck branches, reads each branch's <code>hidden_hand_constraints_json(viewer)</code>, encodes the viewer's <code>decision_observation()</code> once, draws 8 hands sequentially, installs them via <code>materialize_sampled_hand</code>, and scores each world with <code>flat_mc_scores_fixed_world</code>.</li>
-  <li><strong>Failure / edge paths:</strong> (a) A Constructed or mixed-set deck (or a TLA game with one off-format card like <em>Boros Guildgate</em>) asks the predictor to score a hand whose cards all exist in <code>managym</code>'s world catalog; (b) a late-game root has 0 hidden hand cards (opponent in top-deck mode or hand fully revealed); (c) a busy board hits <code>managym.ObservationCapacity</code> (66 continuation relations vs. capacity 64, observed twice in the 1,200-game pilot); (d) a predictor trained with <code>decision_memory_include_own=True</code> is passed an <code>Env(decision_memory=True)</code> with default <code>include_own=False</code>; (e) <code>SelfPlay</code> is built with unaligned <code>HandBeliefTraining(hidden_dim=16, num_attention_heads=4)</code> or non-TLA <code>deck_source</code>.</li>
-  <li><strong>Save / recovery path:</strong> Save continuation on Torch after update 1, resume on MLX, run update 2 on MLX, and compare optimizer state and weights.</li>
+  <li><strong>Normal path:</strong> <code>load_hand_predictor(path, device=device)</code> admits the format-free checkpoint, caches encoded catalog programs on the encoder, and wraps it in <code>LearnedHandBelief</code>. At each search root, <code>hypothesized_worlds</code> opens deck branches, checks <code>decision_memory_enabled()</code> and <code>decision_memory_include_own()</code>, skips <code>hidden_size == 0</code> and hidden-exile/retained-selection branches, batches <code>HandConditions</code> over each branch's local <code>deck &cup; pool</code> cards, draws sequentially, validates and materializes via <code>materialize_sampled_hand</code>, and scores with <code>flat_mc_scores_fixed_world</code>.</li>
+  <li><strong>Failure / lifecycle paths:</strong> (a) Fine-tune a loaded checkpoint (<code>load_hand_predictor</code> &rarr; <code>train_steps</code> &rarr; <code>eval</code> &rarr; <code>encode_for_sampling</code>) on MLX or Torch; (b) serve a loaded Torch predictor on MPS or CUDA across search roots; (c) construct <code>OpponentHandPredictor(ActorCritic(...))</code> (which its type signature accepts) or call <code>ObjectEncoder(prepared)</code>; (d) launch <code>SelfPlay</code> with <code>hand_belief=HandBeliefTraining()</code> on default open-decklist matches.</li>
+  <li><strong>Save / recovery path:</strong> Save continuation on Torch (<code>hand_belief*.{safetensors,json,npz}</code> hashed into <code>learner.safetensors</code>), resume on MLX, and publish <code>hands/&lt;update&gt;.safetensors</code>.</li>
 </ol>
 
-<p><strong>Concrete counterexamples observed against the built code:</strong></p>
+<p><strong>Concrete counterexamples verified against <code>3f10408a2</code>:</strong></p>
 
 <ul>
-  <li><strong>Counterexample 1 (Unnecessary format lock on a format-invariant model):</strong> <code>HandHead</code> has four small linear layers (<code>context</code>, <code>card</code>, <code>counts</code>, <code>score</code>) that operate purely on card-program vectors <code>definitions</code> and per-card counts &mdash; zero weights are indexed by <code>FormatCards</code>. Yet <code>read_hand_checkpoint</code> refuses to load a TLA-trained checkpoint for FDN, Constructed, or an authored deck (<code>hand_checkpoint.py:106</code>), <code>hand_conditions</code> bails to the native deal if one off-format card (<em>Boros Guildgate</em>) appears, and every root pads counts to <code>C = 287</code> (92% zeros in TLA; ~98% zeros in a 1,500-card Constructed format) instead of the ~20 distinct cards in <code>deck &cup; pool</code>.</li>
-  <li><strong>Counterexample 2 (77K dead weights silently diverge between Torch and MLX AdamW):</strong> In the default 64-wide predictor (722,112 trainable params), <code>encoder.name_candidates.embedding.weight</code> is <strong>77,056 params (10.7% of the model, second largest module)</strong> and is never read by <code>encode_objects</code> when <code>decision_memory="none"</code> and <code>definition_names=False</code>. Verified directly: after 1 step, Torch leaves <code>name_candidates.embedding.weight</code> unstepped (<code>param_steps == 0</code>, <code>grad is None</code>), while MLX <code>nn.value_and_grad</code> emits dense zero gradients, steps it (<code>param_steps == 1</code>), and decays its weights by <code>1 - lr * weight_decay</code> on every step.</li>
-  <li><strong>Counterexample 3 (Top-deck mode runs the full neural encoder for 0 draws, and uncached inference is 15&times; slower):</strong> Verified on a cleared opponent hand (<code>hidden_size == 0</code>): <code>hypothesized_worlds</code> still calls <code>decision_observation()</code>, <code>encode_policy_batch()</code>, <code>encode_for_sampling()</code> (0 head steps!), and <code>materialize_sampled_hand()</code> on every branch. And because <code>load_hand_predictor</code> never calls <code>cache_programs()</code>, every root re-encodes all ~287 format card GRUs: measured on CPU at <strong>33.1 ms uncached vs. 2.2 ms cached (15&times; slower)</strong>, plus 3.1 ms re-packing the 287-card schedule in <code>prepare</code>.</li>
-  <li><strong>Counterexample 4 (<code>ObservationCapacity</code> crashes search though training expects and skips it):</strong> In the 1,200-game pilot, 2 roots exceeded the native continuation-relation capacity of 64. <code>extract_hand_trajectory</code> catches <code>managym.ObservationCapacity</code> and skips the root (<code>hand_trajectories.py:94-98</code>), but <code>install_predicted_hands</code> calls <code>encode_policy_batch</code> unguarded (<code>deck_worlds.py:107</code>), aborting <code>closed_flat_mc_scores</code> instead of falling back to the native deal.</li>
+  <li><strong>Counterexample 1 (MLX silent gradient blackout on fine-tuning a loaded predictor):</strong> <code>load_hand_predictor</code> calls <code>model.encoder.cache_programs()</code> (<code>mlx/hand_prediction.py:185</code>). <code>MLXActorCritic._encode_objects</code> reads <code>static.cache.get("programs")</code> unconditionally without checking <code>self.training</code> (<code>mlx/policy.py:942</code>), and <code>mlx/hand_prediction_fit.py:train_steps</code> calls <code>model.train()</code> without <code>clear_cache()</code>. Verified directly: running <code>train_steps</code> on a loaded MLX predictor produces <strong><code>token_embedding</code> max weight delta = <code>0.0</code></strong> &mdash; the entire card GRU and token encoder receive zero gradient while subsequent evals keep reading the stale cache.</li>
+  <li><strong>Counterexample 2 (Torch crashes on eval after fine-tuning a loaded predictor):</strong> <code>torch/hand_prediction_fit.py:train_steps</code> calls <code>model.train()</code> without <code>clear_cache()</code>. Because autograd is active, Torch skips <code>_program_cache</code> and updates weights, leaving the stale cache attached. Verified directly: the next <code>model.eval(); model.encode_for_sampling(...)</code> raises <code>RuntimeError: cached inference policy changed; clear_cache before reuse</code>.</li>
+  <li><strong>Counterexample 3 (19.6&times; wasted host&rarr;device transfer on every cached Torch search root):</strong> When <code>_program_cache</code> is populated, <code>ActorCritic._prepare_rows</code> clears <code>program_definitions</code> and sets <code>full_catalog = True</code>, attaching all 1,209 catalog cards' <code>full_programs</code> (145,429 tokens + schedule indices) to <code>Prepared.programs</code>. Unlike <code>PolicyInference.prepare</code> (<code>torch/policy.py:1358-1359</code>), <code>OpponentHandPredictor.prepare</code> transfers <code>prepared</code> straight to device without dropping <code>programs</code>. Verified on MPS: <strong>3,698,482 bytes (3.70 MB) transferred per root vs. 188,842 bytes (189 KB) without unused <code>full_programs</code> (19.6&times; waste)</strong>, discarded immediately in <code>_encode_objects</code>.</li>
+  <li><strong>Counterexample 4 (<code>ObjectEncoder</code> still allocates 39,618 dead params and <code>OpponentHandPredictor(ActorCritic(...))</code> leaves 77K dead params trainable):</strong> Verified directly: <code>ObjectEncoder</code> instantiates 18 frozen dead tensors (39,618 params across <code>action_embedding</code>, <code>action_layer</code>, <code>policy_head</code>, <code>value_head</code>), crashes with a bare <code>AssertionError()</code> on <code>forward()</code> / <code>__call__()</code> in both backends, and <code>OpponentHandPredictor(ActorCritic(space, cfg))</code> leaves <code>encoder.name_candidates.embedding.weight</code> (77,056 params) with <code>requires_grad == True</code> because <code>__init__</code> freezes <code>EXCLUDED_MODULES</code> instead of <code>hand_encoder_exclusions(encoder.config)</code>.</li>
+  <li><strong>Counterexample 5 (Open-decklist <code>SelfPlay</code> silently trains nothing):</strong> Verified directly: <code>SelfPlay(match=MatchConfig(world=WORLD_SETUP), learning=Learning(horizon=16), run_settings=RunSettings(record_games=1), hand_belief=HandBeliefTraining())</code> passes validation with <code>match.decklists == "open"</code>, then discards every recorded game forever with <code>games_ingested == 0</code> and publishes an untrained zero-initialized checkpoint.</li>
 </ul>
 
 <h2>2. Domain concepts vs. code concepts</h2>
@@ -36,236 +37,209 @@
   </thead>
   <tbody>
     <tr>
-      <td>Conditional hand model <code>P(H | D, obs)</code> over the cards in a proposed deck <code>D</code></td>
-      <td><code>OpponentHandPredictor(encoder, cards: FormatCards)</code> + <code>HandPredictorMetadata(format_identity, keys)</code> + <code>HandBeliefTraining(format_kind, format_sets)</code></td>
-      <td><strong>No</strong></td>
-      <td>A concept copied from <code>OpponentDeckHypothesizer</code> that the hand model never uses. Zero weights in <code>HandHead</code> depend on <code>FormatCards</code>; every card outside <code>deck &cup; pool</code> contributes identically zero. Locks <code>opponent-hand-predictor/v1</code> to one format, duplicates <code>SelfPlay.deck_source</code>, rejects off-format/Constructed decks, and scales with format size instead of deck size (~20 cards).</td>
-    </tr>
-    <tr>
-      <td>Standalone v11 observation encoder + card program vectors</td>
-      <td>Full <code>ActorCritic</code> / <code>MLXActorCritic</code> with <code>EXCLUDED_MODULES</code> blacklist, <code>policy_film</code> config hack, <code>prepare(..., inference=True, program_definitions=...)</code>, and <code>encode_objects -&gt; (rows, validity, state.programs)</code></td>
-      <td><strong>No</strong></td>
-      <td><code>name_candidates</code> (77K params, 10.7% of model) is kept alive solely for <code>PolicyCheckpoint.dimensions()</code> / <code>bind_catalog()</code>, causing Torch/MLX AdamW weight-decay drift; <code>encode_objects</code> returns raw <code>programs</code> instead of the <code>definitions</code> board objects read (breaks parity under <code>stream_norm</code> / <code>definition_names</code>); <code>inference=True</code> is passed during training to get <code>used_columns</code> while <code>program_definitions</code> undoes its <code>full_catalog</code> flag; <code>load_hand_predictor</code> leaves card GRUs uncached (15&times; slower).</td>
-    </tr>
-    <tr>
-      <td>Pluggable hand belief for closed search</td>
-      <td><code>HandBelief</code> protocol requiring <code>cards: FormatCards</code>, <code>observation_space: ObservationSpace</code>, raw <code>ObservationBatch</code>, dense <code>[B, C]</code> <code>HandConditions</code>; no <code>identity</code>; <code>HandPredictionModel.encode_for_sampling</code></td>
-      <td><strong>No</strong></td>
-      <td>Leaks neural v11 tensor layout (<code>ObservationSpace</code>, <code>ObservationBatch</code>) into the abstract search protocol (contrast <code>DeckBelief</code>); omits <code>identity</code> from <code>ClosedFlatMCScores</code>; docs (<code>manabot/README.md:765</code>) and plan name the method <code>encode</code> while code defines <code>encode_for_sampling</code>.</td>
-    </tr>
-    <tr>
-      <td>Fallback / skip rules on non-standard roots</td>
-      <td>Training skips <code>hidden_size == 0</code> and <code>ObservationCapacity</code>; search skips exile/retained-selection/off-format but runs the encoder on <code>hidden_size == 0</code> and crashes on <code>ObservationCapacity</code>; <code>decision_memory_enabled()</code> omits <code>include_own</code></td>
-      <td><strong>No</strong></td>
-      <td>One rule ("fall back to native deal when the predictor cannot or need not draw") applied inconsistently across training and search; top-deck roots waste a full encoder + rematerialization pass; <code>decision_memory_include_own=True</code> is silently unchecked in search.</td>
-    </tr>
-    <tr>
-      <td>Self-play co-training config &amp; training objective</td>
-      <td><code>SelfPlay.hand_belief: HandBeliefTraining</code> validated only for <code>record_games &gt; 0</code>; <code>train_steps</code> drops <code>r_orig</code> from <code>sample_random_prefixes</code></td>
-      <td><strong>No</strong></td>
-      <td>Invalid encoder head alignment (<code>hidden_dim // num_attention_heads % 8 != 0</code>) passes <code>SelfPlay</code> validation and fails at runtime; unweighted per-root mean weights 1-card late hands 7&times; more per card than 7-card early hands, unlike the held-out per-card NLL metric and <code>deck_hypothesis_fit.py</code>.</td>
-    </tr>
-    <tr>
-      <td>Fixed-world flat-MC scoring &amp; viewer safety</td>
-      <td><code>Env.flat_mc_scores_fixed_world</code>, <code>Env.decision_observation</code>, <code>HandDraw</code> (counts only), viewer rows retained before label read</td>
+      <td>Format-free conditional hand model <code>P(H | D, obs)</code> over a deck's cards</td>
+      <td><code>OpponentHandPredictor</code> + <code>HandConditions</code> / <code>HandInputs</code> + <code>HandPredictorMetadata(model, observation)</code> + <code>HandPredictionBuffer</code></td>
       <td><strong>Yes</strong></td>
-      <td>Materialized hands govern playouts identically across both arms; viewer-equivalent hidden hands give byte-identical observations, samples, and scores; no misleading ordered-draw <code>log_probability</code>.</td>
+      <td>Deck-scoped over catalog definition keys; no format lock in v1 checkpoints or training config; scores off-format cards and sideboard Lessons cleanly.</td>
     </tr>
     <tr>
-      <td>Decoupled self-play isolation &amp; portable continuation</td>
-      <td>Private NumPy RNG, forked framework RNG, own optimizer, <code>hand_belief_sha256</code> bound into <code>learner.safetensors</code>, per-game <code>MemoryStore</code> interning in <code>.npz</code></td>
+      <td>Standalone object encoder shared with the playing policy</td>
+      <td><code>ObjectEncoder(ActorCritic)</code> / <code>ObjectEncoder(MLXActorCritic)</code> with <code>_object_encoder = True</code> + <code>EXCLUDED_MODULES</code> across 5 files</td>
+      <td><strong>No</strong></td>
+      <td>Half-stripped subclass: skips only <code>policy_film</code> and unused <code>name_candidates</code> while still constructing 4 dead modules (39,618 params), requiring <code>EXCLUDED_MODULES</code> filtering/freezing/splicing across 5 files, accepting <code>ActorCritic</code> in <code>OpponentHandPredictor.__init__</code> without freezing <code>name_candidates</code>, and crashing with bare <code>AssertionError</code> on inherited <code>forward()</code>.</td>
+    </tr>
+    <tr>
+      <td>Cached catalog programs for serving vs. differentiable programs for training</td>
+      <td><code>load_hand_predictor</code> calls <code>encoder.cache_programs()</code>; <code>train_steps</code> never calls <code>clear_cache()</code>; MLX <code>_encode_objects</code> ignores <code>self.training</code>; Torch <code>prepare()</code> transfers <code>full_programs</code></td>
+      <td><strong>No</strong></td>
+      <td>Cache lifecycle is split across loader, encoder, and trainer: MLX silently trains with frozen cached programs (<code>0.0</code> gradient on <code>semantic_cards</code>); Torch crashes on eval after training; cached Torch search copies 3.70 MB of discarded <code>full_programs</code> per root (19.6&times; transfer waste).</td>
+    </tr>
+    <tr>
+      <td>Pluggable hand belief and search fallbacks</td>
+      <td><code>HandBelief(identity, decision_memory_include_own, sample(obs, conditions, ...))</code> + <code>HandDraw</code> + <code>Env.flat_mc_scores_fixed_world</code></td>
       <td><strong>Yes</strong></td>
-      <td>Policy weights, EMA, Adam, and RL sampling stay bit-identical; continuation detects torn/mixed hand files and resumes across Torch &harr; MLX (modulo the dead <code>name_candidates</code> decay above).</td>
+      <td>Domain-level protocol with SHA-256 identity, viewer-safe fixed-world rollouts, <code>hidden_size == 0</code> and <code>ObservationCapacity</code> fallbacks, and both memory capture flags checked (minor: <code>docs/engine.md</code> omits <code>decision_memory_include_own()</code>).</td>
+    </tr>
+    <tr>
+      <td>Self-play co-training config &amp; portable continuation</td>
+      <td><code>SelfPlay.hand_belief</code>, private RNG/optimizer, per-card (<code>hidden_sizes</code>) loss, <code>hand_belief_sha256</code> in <code>learner.safetensors</code>, per-game <code>MemoryStore</code> archive</td>
+      <td><strong>No</strong></td>
+      <td><code>SelfPlay.valid_settings</code> rejects <code>record_games == 0</code> and bad head alignment, but still accepts <code>decklists == "open"</code> where <code>extract_hand_trajectory</code> drops every game forever. Also <code>hand_checkpoint.py:57</code> carries a transient pre-merge draft check (<code>"hand_predictor" in metadata</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>3. Biggest mismatch: locking a format-invariant hand predictor to one <code>Format</code></h2>
+<h2>3. Biggest mismatch: <code>ObjectEncoder</code> is a half-stripped <code>ActorCritic</code> subclass</h2>
 
-<p>Inspect <code>HandHead</code> in both backends: every parameter is a per-card or pooled projection of width <code>D</code>. No weight depends on the format card count <code>C</code>:</p>
+<p>Pass 5 introduced <code>ObjectEncoder(ActorCritic)</code> and <code>ObjectEncoder(MLXActorCritic)</code> with <code>_object_encoder = True</code>, but only gated <code>policy_film</code> and <code>name_candidates</code> on that flag:</p>
 
-<lf-diff path="manabot/backends/torch/hand_prediction.py" lines="32-67"></lf-diff>
+<lf-diff path="manabot/backends/torch/policy.py" lines="325-386"></lf-diff>
 
-<p>Because <code>deck</code> is zero outside <code>D</code>, <code>partial</code> is zero outside <code>pool</code>, and <code>logits</code> are masked to <code>-&infin;</code> wherever <code>remaining &le; 0</code>, every card outside <code>D &cup; pool</code> contributes identically zero to both forward probabilities and gradients. Yet the checkpoint container, model constructor, training config, and search guard all hard-bind the predictor to one <code>FormatCards</code> axis:</p>
+<p>Because <code>action_embedding</code>, <code>action_layer</code>, <code>policy_head</code>, and <code>value_head</code> are still constructed unconditionally on <code>ObjectEncoder</code>, every downstream surface still has to carry <code>EXCLUDED_MODULES</code> blacklists &mdash; and <code>OpponentHandPredictor.__init__</code> freezes <code>EXCLUDED_MODULES</code> (which omits <code>name_candidates</code>) while typing its argument as <code>ActorCritic</code>:</p>
 
-<lf-diff path="manabot/belief/hand_checkpoint.py" lines="44-47"></lf-diff>
-<lf-diff path="manabot/belief/hand_checkpoint.py" lines="103-108"></lf-diff>
-<lf-diff path="manabot/belief/hand_prediction.py" lines="148-168"></lf-diff>
+<lf-diff path="manabot/belief/hand_checkpoint.py" lines="26-40"></lf-diff>
+<lf-diff path="manabot/backends/torch/hand_prediction.py" lines="72-86"></lf-diff>
+<lf-diff path="manabot/backends/torch/checkpoint.py" lines="215-258"></lf-diff>
 
-<p>This constraint was carried over from <code>OpponentDeckHypothesizer</code>, where the model must propose cards across the whole format and learns per-card ID tables. For <code>P(H | D, obs)</code>, the deck <code>D</code> is already given &mdash; its support is the ~15&ndash;25 distinct cards in <code>D &cup; pool</code>, every one of which already has a catalog definition ID in <code>semantic_cards</code>. Worse, shipping <code>HandPredictorMetadata(format_identity, keys)</code> locks the persisted <code>opponent-hand-predictor/v1</code> schema to a format gate that cannot be removed later without a format bump.</p>
+<p>Notice what happens when <code>_object_encoder = True</code> finishes the job it started and skips all policy/value-only modules (<code>action_embedding</code>, <code>action_layer</code>, <code>policy_head</code>, <code>value_head</code>, <code>value_readout</code>, <code>value_token</code>, <code>focus_film</code>, <code>policy_film</code>, and unused <code>name_candidates</code>): <code>ActorCritic</code> (<code>_object_encoder = False</code>) executes the exact same constructor in the exact same order (bit-identical RNG draws, parameter names, and pinned-pilot weights), while <code>ObjectEncoder</code> carries zero dead parameters and the 5-file <code>EXCLUDED_MODULES</code> machinery collapses.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Built (format-locked; pads every root to C = 287&ndash;2,000)</h4>
-    <pre><code># Checkpoint locks to one FormatCards (irreversible once shipped)
-class HandPredictorMetadata(StrictModel):
-    format_identity: str
-    keys: tuple[str, ...]
+    <h4>Built (half-stripped subclass + 5-file blacklist)</h4>
+    <pre><code># ObjectEncoder skips only policy_film &amp; name_candidates:
+# still allocates 39,618 dead params (18 tensors).
+class OpponentHandPredictor(nn.Module):
+    def __init__(self, encoder: ActorCritic, ...):
+        ...
+        for name, module in encoder.named_children():
+            if name in EXCLUDED_MODULES:  # misses name_candidates!
+                module.requires_grad_(False)
 
-# SelfPlay duplicates format_kind / format_sets from deck_source
-SelfPlay(hand_belief=HandBeliefTraining(format_sets=("tla",)))
+# assemble() allocates dead heads, then splices random state back in:
+excluded = {name for name in state if name.partition(".")[0] in excluded_modules}
+agent.load_state_dict({**{name: state[name] for name in excluded}, ...})
 
-# Every batch packs &amp; encodes ALL C=287 (or ~1,500 Constructed) cards;
-# HandHead runs over [B, C, D] with &gt;92% masked -inf slots;
-# off-format cards (e.g. Boros Guildgate) bail to native deal.
-model = load_hand_predictor(path, fmt)
-hands = LearnedHandBelief(model, fmt)</code></pre>
+# Calling ObjectEncoder(batch) crashes with bare AssertionError()</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (deck-scoped over world catalog; M &le; 40 cards)</h4>
-    <pre><code># Checkpoint has no format lock (world/catalog binding already lives in encoder)
-class HandPredictorMetadata(StrictModel):
-    pass  # or version/head_width only; zero format lock
+    <h4>Recommended (complete ObjectEncoder; delete EXCLUDED_MODULES splice)</h4>
+    <pre><code># Under `if not self._object_encoder:` skip action_embedding, action_layer,
+# policy_head, value_head, value_readout, value_token, focus_film, policy_film
+# (plus unused name_candidates). Zero change when _object_encoder is False.
+class ObjectEncoder(ActorCritic):
+    _object_encoder = True
+    def forward(self, obs):
+        raise TypeError("ObjectEncoder has no policy/value head; call encode_objects")
 
-# SelfPlay.hand_belief needs no format_kind / format_sets; works on any closed deck_source
-SelfPlay(hand_belief=HandBeliefTraining())
-
-# Each root/proposal carries only its deck &cup; pool cards:
-#   definition_ids: int64 [B, M]  (M &le; 40, padded with 0)
-#   counts:         int32 [B, M, 4]  (deck, pool, known_hand, available)
-# HandHead gathers definitions[B, M, D] (same 4 linear layers!) and scores only M cards.
-# Buffer stores each game's ~25-45 definition keys instead of dense [roots, 5, C].
-model = load_hand_predictor(path, device=device)
-hands = LearnedHandBelief(model)  # works on TLA, FDN, Constructed, custom, &amp; open decks</code></pre>
+class OpponentHandPredictor(nn.Module):
+    def __init__(self, encoder: ObjectEncoder, ...):
+        if not isinstance(encoder, ObjectEncoder):
+            raise TypeError("OpponentHandPredictor requires ObjectEncoder")
+        # Zero dead modules -&gt; no freezing loop, no excluded_modules in assemble(),
+        # no parameter filtering in write_hand_checkpoint, strict exact match on load.</code></pre>
   </div>
 </lf-component>
 
 <p><strong>Verification on normal, failure, and recovery paths:</strong></p>
 <ul>
-  <li><em>Normal path:</em> A predictor trained on TLA Limited loads without a <code>Format</code> argument and scores TLA, FDN, Constructed, or custom decks (including <em>Boros Guildgate</em> or sideboard Lessons learned into hand) with the exact same 4 <code>HandHead</code> weights, while shrinking <code>HandHead</code> work by ~12&times; in TLA and ~60&times; in Constructed, and cutting <code>hand_belief_buffer.npz</code> count arrays by ~6&times;.</li>
-  <li><em>Failure path:</em> If a deck or constraint names a card not in the running world catalog, catalog lookup raises/falls back cleanly; if a checkpoint was written on an older catalog, existing <code>bind_catalog</code> already rebinds <code>semantic_cards.definition_rows</code> by definition key, and <code>hand_belief_buffer.npz</code> stores definition keys per game so continuation survives catalog reorders.</li>
-  <li><em>Recovery / counterexample check:</em> Can <code>pool</code> contain a card not in starting <code>deck</code> (e.g. a TLA Lesson learned from the sideboard)? Yes &mdash; building the root's card list from the union <code>deck &cup; pool &cup; known_hand &cup; known_library</code> includes learned sideboard cards automatically, with <code>deck</code> count 0 and positive <code>pool</code> count.</li>
+  <li><em>Normal path:</em> Every parameter in <code>OpponentHandPredictor</code> is live and trainable (0 dead tensors in <code>state_dict()</code>, optimizer, or GPU memory); saved <code>opponent-hand-predictor/v1</code> tensor names and shapes are unchanged.</li>
+  <li><em>Failure path:</em> Passing a full <code>ActorCritic</code> to <code>OpponentHandPredictor</code> or calling <code>forward()</code> on <code>ObjectEncoder</code> fails immediately with <code>TypeError</code>; loading a policy checkpoint or a checkpoint containing stray <code>policy_head</code> / unused <code>name_candidates</code> tensors fails strict exact-set matching in <code>assemble(..., object_encoder=True)</code>.</li>
+  <li><em>Recovery / pinned-pilot check:</em> <code>ActorCritic</code> (<code>_object_encoder = False</code>) takes every branch identically, preserving historical parameter initialization order and <code>tests/model/test_pinned_pilot.py</code>.</li>
 </ul>
 
-<p><em>Alternative passed over:</em> Keeping <code>FormatCards</code> in <code>opponent-hand-predictor/v1</code> and loosening it in a later <code>v2</code>. Passed over because no v1 checkpoint has been shipped yet, and removing the unused format gate now avoids permanently carrying a format-locked v1 container.</p>
+<p><em>Alternative passed over:</em> Extracting a standalone <code>ObjectEncoder</code> base class that <code>ActorCritic</code> composes as <code>self.encoder</code>. Passed over because wrapping under <code>encoder.*</code> would rename every pinned policy parameter (<code>player_embedding</code> &rarr; <code>encoder.player_embedding</code>) across checkpoints and both backends.</p>
 
-<h2>4. Second major mismatch: <code>ActorCritic</code> blacklist leaves dead <code>name_candidates</code>, raw <code>programs</code>, and 15&times; uncached search</h2>
+<h2>4. Second major mismatch: program cache lifecycle breaks fine-tuning and transfers 3.70 MB of discarded programs per search root</h2>
 
-<p>Reusing <code>ActorCritic</code> / <code>MLXActorCritic</code> without extracting an encoder module avoids renaming pinned policy parameters, but the current blacklist (<code>EXCLUDED_MODULES</code>) and <code>encode_objects</code> boundary leave four concrete leaks:</p>
+<p>Three verified bugs share one root cause &mdash; <code>load_hand_predictor</code> populates the encoder's program cache, but neither <code>train_steps</code> nor <code>prepare</code> coordinates with it:</p>
+
+<lf-diff path="manabot/backends/mlx/policy.py" lines="932-947"></lf-diff>
+<lf-diff path="manabot/backends/mlx/hand_prediction_fit.py" lines="57-80"></lf-diff>
+<lf-diff path="manabot/backends/torch/hand_prediction.py" lines="90-112"></lf-diff>
 
 <ol>
-  <li><strong>Dead <code>name_candidates.embedding.weight</code> (77,056 params = 10.7% of model) diverges across Torch and MLX AdamW.</strong> <code>EXCLUDED_MODULES</code> omits <code>name_candidates</code> because <code>PolicyCheckpoint.dimensions()</code> (<code>manabot/policy/checkpoint.py:311</code>) and <code>bind_catalog()</code> unconditionally require it:
-    <lf-diff path="manabot/belief/hand_checkpoint.py" lines="28-42"></lf-diff>
-    <lf-file path="manabot/policy/binding.py" lines="108-115"></lf-file>
-    When <code>decision_memory == "none"</code> and <code>definition_names == False</code> (the default), <code>name_candidates.embedding.weight</code> is completely disconnected from <code>encode_objects</code>: Torch leaves <code>param_steps == 0</code> and weights untouched, whereas MLX <code>Adam</code> steps it with a zero gradient and applies weight decay on every update, while every continuation save writes ~924 KB of dead weights and moments.</li>
-  <li><strong><code>encode_objects</code> returns raw <code>state.programs</code> while board objects read normalized/named <code>definitions</code>.</strong> Compare <code>ActorCritic.encode_objects</code> with <code>_gather_object_embeddings</code>:
-    <lf-diff path="manabot/backends/torch/policy.py" lines="758-768"></lf-diff>
-    <lf-file path="manabot/backends/torch/policy.py" lines="1050-1062"></lf-file>
-    Under <code>stream_norm=True</code> or <code>definition_names=True</code>, board cards use <code>definitions</code> (with <code>public_definitions</code> and <code>stream_norms["definition"]</code>), whereas <code>OpponentHandPredictor.encode</code> unpacks raw <code>state.programs</code> as <code>definitions</code> &mdash; putting candidate hand cards in a different scale/representation from board cards.</li>
-  <li><strong><code>load_hand_predictor</code> never caches encoded programs, and <code>prepare(..., inference=True)</code> fights <code>program_definitions</code>.</strong> Measuring <code>OpponentHandPredictor</code> on TLA CPU shows <code>encode</code> takes <strong>33.1 ms uncached vs. 2.2 ms after <code>cache_programs()</code></strong> (15&times; faster), plus 3.1 ms per call re-packing the 287-card schedule because <code>OpponentHandPredictor.prepare</code> passes <code>inference=True, program_definitions=...</code> during both training and inference. Meanwhile <code>restore_trainer_state</code> and MLX <code>train_steps</code> call <code>encoder.clear_cache()</code> even though nothing ever populates the cache.</li>
-  <li><strong><code>policy_film</code> config lie for decision memory:</strong> <code>hand_encoder_config</code> sets <code>"policy_film": model.decision_memory != "none"</code> (<code>hand_prediction.py:79</code>) only to satisfy <code>ModelConfig.validate_value_architecture</code>, then freezes, strips, and re-randomizes <code>policy_film</code> on load.</li>
+  <li><strong>MLX silent gradient blackout:</strong> <code>MLXActorCritic._encode_objects</code> reads <code>static.cache.get("programs")</code> even while <code>self.training</code> is <code>True</code>, and <code>mlx/hand_prediction_fit.py:train_steps</code> never calls <code>model.encoder.clear_cache()</code>. Fine-tuning a model from <code>load_hand_predictor</code> updates <code>token_embedding</code> by exactly <code>0.0</code>.</li>
+  <li><strong>Torch post-training crash:</strong> <code>torch/hand_prediction_fit.py:train_steps</code> updates weights without clearing <code>_program_cache</code>, so the next <code>model.eval(); model.encode_for_sampling(...)</code> hits <code>RuntimeError: cached inference policy changed; clear_cache before reuse</code>.</li>
+  <li><strong>Torch 19.6&times; wasted host&rarr;device copy per search root:</strong> Compare <code>OpponentHandPredictor.prepare</code> with <code>PolicyInference.prepare</code>:
+    <lf-file path="manabot/backends/torch/policy.py" lines="1357-1363"></lf-file>
+    <code>PolicyInference.prepare</code> sets <code>replace(batch, programs=None)</code> before transferring to device; <code>OpponentHandPredictor.prepare</code> copies all 145,429 tokens of <code>tables.full_programs</code> (3,698,482 bytes vs. 188,842 bytes on MPS) on every root, only for <code>_encode_objects</code> to ignore <code>obs.programs</code> in favor of <code>self._program_cache</code>.</li>
 </ol>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Built (dead name_candidates, raw programs, uncached inference)</h4>
-    <pre><code># 1. name_candidates stays trainable when decision_memory="none" -&gt; Torch/MLX drift
-# 2. encode_objects returns raw state.programs (not _definition_table(public_definitions))
-# 3. load_hand_predictor leaves _program_cache = None -&gt; 33.1 ms/root on CPU
-# 4. prepare() passes inference=True during train_steps and re-packs 287 cards every call</code></pre>
+    <h4>Built (unclear cache ownership across train/eval and host&rarr;device)</h4>
+    <pre><code># MLX _encode_objects: ignores self.training -&gt; 0.0 grad on fine-tune
+programs = static.cache.get("programs")
+
+# Both train_steps: never clear_cache() -&gt; MLX silent freeze / Torch eval crash
+model.train()
+
+# Torch OpponentHandPredictor.prepare: copies 3.70 MB full_programs every root
+prepared = self.encoder.prepare(
+    rows, inference=not self.training, program_definitions=definition_ids
+)
+return on_device(prepared, device_of(self))</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (freeze/omit unused name_candidates, return definitions, cache at eval)</h4>
-    <pre><code># 1. Exclude/freeze name_candidates when decision_memory == "none" and not definition_names;
-#    guard name_candidates in PolicyCheckpoint.dimensions() and bind_catalog() when absent.
-# 2. Return normalized/named `definitions` from encode_objects (both Torch and MLX).
-# 3. In load_hand_predictor: cache program encodings (or format/catalog cache) for eval,
-#    and skip program schedule packing in prepare() when cache is active (33.1 ms -&gt; 2.2 ms).
-# 4. Pass inference=not training explicitly (or compact_objects=True) instead of
-#    overloading inference=True during train_steps.</code></pre>
+    <h4>Recommended (training always clears/bypasses cache; cached serving drops programs)</h4>
+    <pre><code># MLX _encode_objects: mirror Torch's guard
+programs = None if self.training else static.cache.get("programs")
+
+# Both train_steps: clear serving cache on entry
+model.encoder.clear_cache()
+model.train()
+
+# Torch OpponentHandPredictor.prepare: drop full_programs when cache will serve
+prepared = self.encoder.prepare(
+    rows, inference=not self.training, program_definitions=definition_ids
+)
+if not self.training and not torch.is_grad_enabled() and self.encoder._program_cache is not None:
+    prepared = replace(prepared, programs=None)
+return on_device(prepared, device_of(self))</code></pre>
   </div>
 </lf-component>
 
-<h2>5. Secondary mismatches</h2>
+<h2>5. Validation and steady-state hygiene</h2>
 
-<h3>5a. Search edge cases: <code>hidden_size == 0</code>, <code>ObservationCapacity</code>, and <code>decision_memory_include_own</code></h3>
-
-<lf-diff path="manabot/sim/search/deck_worlds.py" lines="82-117"></lf-diff>
-<lf-diff path="manabot/sim/search/deck_worlds.py" lines="167-177"></lf-diff>
+<lf-diff path="manabot/training/loops/self_play.py" lines="334-345"></lf-diff>
+<lf-diff path="manabot/belief/hand_checkpoint.py" lines="56-63"></lf-diff>
 
 <ul>
-  <li><strong><code>hidden_size == 0</code> (empty or fully revealed opponent hand):</strong> <code>hand_conditions</code> returns <code>(conditions, 0)</code> instead of skipping, so <code>install_predicted_hands</code> pays a full <code>decision_observation</code> + neural encoder pass + <code>materialize_sampled_hand</code> per branch to draw 0 cards. Training (<code>hand_trajectories.py:124</code>) already skips <code>hidden_size == 0</code>; search should treat <code>hidden_size == 0</code> branches as already exact (no encoder call, no re-materialization).</li>
-  <li><strong><code>managym.ObservationCapacity</code> overflow crashes search:</strong> Training catches <code>managym.ObservationCapacity</code> (hit twice in the 1,200-game pilot at 66 continuation relations) and skips the root (<code>hand_trajectories.py:94-98</code>), whereas <code>install_predicted_hands</code> leaves <code>encode_policy_batch</code> unguarded (<code>deck_worlds.py:107</code>). Catching <code>ObservationCapacity</code> and falling back to the native deal makes search resilient on the exact boards training already saw.</li>
-  <li><strong><code>decision_memory_include_own</code> silently unchecked:</strong> <code>hypothesized_worlds</code> checks <code>engine.decision_memory_enabled()</code>, which returns <code>True</code> even when a predictor trained with <code>decision_memory_include_own=True</code> is run on an <code>Env(decision_memory=True, decision_memory_include_own=False)</code>. Exposing <code>decision_memory_include_own()</code> (or returning both flags in one mode getter) closes the silent mismatch.</li>
-</ul>
-
-<h3>5b. <code>HandBelief</code> protocol leaks v11 tensor layout &amp; doc/code drift</h3>
-
-<lf-diff path="manabot/belief/hand_prediction.py" lines="178-216"></lf-diff>
-
-<p>Unlike <code>DeckBelief</code> (<code>kind</code>, <code>identity</code>, <code>format</code>, <code>sample(evidence, ...)</code>), <code>HandBelief</code> requires every implementation to expose <code>cards: FormatCards</code> and <code>observation_space: ObservationSpace</code> and consume a pre-encoded <code>managym.ObservationBatch</code>, while carrying no <code>identity</code> for <code>ClosedFlatMCScores</code>. Moving <code>encode_policy_batch</code> inside <code>LearnedHandBelief</code> so <code>HandBelief.sample</code> takes the domain <code>managym.Observation</code> (from <code>engine.decision_observation()</code>) plus per-world deck/constraint inputs lets non-neural or heuristic hand beliefs implement <code>HandBelief</code> without faking an <code>ObservationSpace</code>. Also align the method name in <code>manabot/README.md:765</code> (currently <code>encode</code>) with <code>HandPredictionModel.encode_for_sampling</code> (or rename the protocol method back to <code>encode</code>).</p>
-
-<h3>5c. <code>SelfPlay</code> config validation &amp; per-root vs. per-card loss weighting</h3>
-
-<lf-diff path="manabot/belief/hand_training.py" lines="88-109"></lf-diff>
-<lf-diff path="manabot/backends/torch/hand_prediction_fit.py" lines="62-73"></lf-diff>
-
-<ul>
-  <li><strong>Deferred config failure in <code>SelfPlay</code>:</strong> <code>SelfPlay.valid_settings</code> checks <code>record_games &gt; 0</code> but does not call <code>self.hand_belief.encoder_config(self.model)</code>, so an unaligned <code>HandBeliefTraining(hidden_dim=16, num_attention_heads=4)</code> passes config validation and crashes only after policy construction.</li>
-  <li><strong>Per-root vs. per-card training loss weighting:</strong> <code>sample_training_batch</code> discards <code>r_orig</code> (hidden hand size <code>h</code>) from <code>sample_random_prefixes</code>, unlike <code>deck_hypothesis_fit.py:79</code> which weights by <code>r_weight</code>. Unweighted <code>.mean()</code> is still a proper scoring rule, but weights a 1-card late-game hand 7&times; more per card than a 7-card opening hand &mdash; diverging from the held-out card-weighted metric (<code>nats per unknown hand card</code>) and matching the pilot's +0.0112 early-turn vs. &minus;0.2913 late-turn split.</li>
+  <li><strong><code>SelfPlay.valid_settings</code> accepts open-decklist runs with <code>hand_belief</code> (and <code>deck_belief</code>):</strong> When <code>self.match is not None and self.match.decklists == "open"</code> (or <code>self.deck_source is not None and self.deck_source.decklists == "open"</code>), zero closed games can ever be recorded. Allowing <code>"closed"</code> and <code>"mixed"</code> while rejecting <code>"open"</code> fails fast at config time instead of publishing an untrained zero-init checkpoint after silently discarding every game.</li>
+  <li><strong>Pre-merge draft guard baked into v1 metadata parser:</strong> <code>manabot/belief/hand_checkpoint.py:57-58</code> rejects <code>"hand_predictor" in metadata</code> with <code>"expected a format-free opponent-hand-predictor/v1 checkpoint"</code>. Because no format-locked v1 checkpoint ever shipped, check only <code>metadata.get("format") != FORMAT</code> in steady state.</li>
+  <li><strong>Missing engine doc line:</strong> <code>docs/engine.md:464-466</code> documents <code>Env.decision_memory_enabled()</code> but omits <code>Env.decision_memory_include_own()</code> added in <code>399f3ff21</code>.</li>
 </ul>
 
 <h2>6. Findings</h2>
 
-<lf-component name="decision" id="f1" title="Make OpponentHandPredictor, HandBelief, and opponent-hand-predictor/v1 deck-scoped (format-free)" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> <strong>High once shipped</strong> &mdash; <code>HandPredictorMetadata(format_identity, keys)</code> is persisted in <code>opponent-hand-predictor/v1</code> checkpoints and cannot be removed after release without a format bump.</p>
-  <p><strong>Why:</strong> Zero weights in <code>HandHead</code> depend on <code>FormatCards</code>; every card outside <code>deck &cup; pool</code> contributes identically zero. Dropping the format lock lets one checkpoint score any deck/format (TLA, FDN, Constructed, off-format cards, open decklists), removes redundant <code>format_kind</code>/<code>format_sets</code> from <code>HandBeliefTraining</code>, shrinks <code>HandHead</code> from <code>C = 287&ndash;2,000</code> to <code>M &le; 40</code>, and cuts <code>hand_belief_buffer.npz</code> count arrays by ~6&times;.</p>
-  <p><strong>Passed over:</strong> Keeping <code>FormatCards</code> in v1 and loosening it in a v2 container later (unnecessary format debt before first release).</p>
+<lf-component name="decision" id="f1" title="Make ObjectEncoder omit all policy/value modules and remove the 5-file EXCLUDED_MODULES blacklist" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> Low (saved <code>opponent-hand-predictor/v1</code> tensor names and shapes are unchanged; <code>ActorCritic</code> is untouched when <code>_object_encoder = False</code>).</p>
+  <p><strong>Why:</strong> Removes 39,618 dead parameters from every <code>ObjectEncoder</code>, deletes <code>EXCLUDED_MODULES</code> freezing/splicing across 5 files, closes the <code>OpponentHandPredictor(ActorCritic(...))</code> trainable-<code>name_candidates</code> bug, and replaces bare <code>AssertionError</code> on <code>ObjectEncoder.forward()</code> with an explicit <code>TypeError</code>.</p>
+  <p><strong>Passed over:</strong> Extracting a standalone <code>ObjectEncoder</code> composed under <code>ActorCritic.encoder</code> (would rename every pinned policy parameter).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Freeze/omit unused name_candidates, return normalized definitions from encode_objects, and cache programs for inference" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> Medium (affects <code>opponent-hand-predictor/v1</code> tensor set if <code>name_candidates</code> is excluded when unused).</p>
-  <p><strong>Why:</strong> Eliminates 77,056 dead parameters (10.7% of model) that currently diverge between Torch (unstepped) and MLX (weight-decayed every step), aligns hand card representations with board objects under <code>stream_norm</code> / <code>definition_names</code>, removes the <code>inference=True</code> training overload, and gives a measured 15&times; search encoding speedup on CPU (33.1 ms &rarr; 2.2 ms).</p>
-  <p><strong>Passed over:</strong> Leaving <code>name_candidates</code> unfrozen to satisfy <code>PolicyCheckpoint.dimensions()</code> / <code>bind_catalog()</code> (locks Torch/MLX optimizer drift and 924 KB of dead continuation state into every run).</p>
+<lf-component name="decision" id="f2" title="Fix program cache lifecycle across train/eval (MLX silent gradient freeze, Torch eval crash) and stop copying 3.70 MB full_programs per Torch search root" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> Low (runtime behavior and hot-path transfer only).</p>
+  <p><strong>Why:</strong> Prevents silent <code>0.0</code>-gradient training on MLX and post-fine-tune crashes on Torch after <code>load_hand_predictor</code>, and cuts Torch MPS/CUDA host&rarr;device transfer per search root by 19.6&times; (3.70 MB &rarr; 189 KB), matching <code>PolicyInference.prepare</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Fix search edge cases (hidden_size == 0, ObservationCapacity fallback, include_own guard), decouple HandBelief from ObservationBatch, and align protocol docs" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> Low (internal search protocol; <code>PUBLIC_MODULES</code> unchanged).</p>
-  <p><strong>Why:</strong> Avoids running the neural encoder + rematerialization on top-deck (<code>hidden_size == 0</code>) roots, prevents <code>ObservationCapacity</code> overflows from crashing <code>closed_flat_mc_scores</code>, catches <code>decision_memory_include_own</code> mismatches, keeps <code>HandBelief</code> domain-level (accepting <code>managym.Observation</code> + constraints with an <code>identity</code>), and fixes the <code>encode</code> vs. <code>encode_for_sampling</code> doc mismatch.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Validate HandBeliefTraining encoder config in SelfPlay.valid_settings and decide per-card (h-weighted) vs. per-root training loss" recommendation="Fix here">
+<lf-component name="decision" id="f3" title="Reject open-decklist SelfPlay with hand_belief/deck_belief, drop pre-merge draft metadata guard, and document Env.decision_memory_include_own()" recommendation="Fix here">
   <p><strong>Scope:</strong> This work. <strong>Irreversibility:</strong> Low.</p>
-  <p><strong>Why:</strong> Fails fast on invalid head alignment at <code>SelfPlay</code> construction rather than after learner init; aligning the training loss with <code>r_orig</code> (hidden hand size <code>h</code>) matches the card-weighted held-out NLL metric and <code>deck_hypothesis_fit.py</code>.</p>
+  <p><strong>Why:</strong> Catches silent no-op co-training at config validation (still permitting <code>closed</code> and <code>mixed</code> deck sources), keeps the shipped <code>opponent-hand-predictor/v1</code> error contract free of unshipped draft qualifiers, and finishes the <code>docs/engine.md</code> surface for <code>399f3ff21</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Serve open-decklist search with OpponentHandPredictor and share one journal replay pass with DeckBelief in self-play" recommendation="File Task">
-  <p><strong>Scope:</strong> Separate outcome after MTG-545 lands. Requires adapting <code>OpponentHandPredictor</code> to <code>SearchHandSampler</code> / <code>LocalUpdateTeacher</code> (trivial once deck-scoped in f1) and introducing a shared replay loop in <code>self_play</code> when both <code>deck_belief</code> and <code>hand_belief</code> are enabled (cutting duplicate ~8 s/update replay cost in half).</p>
-  <p><strong>Why:</strong> Explicit exclusion in MTG-545; worth doing once f1 removes the format lock.</p>
+<lf-component name="decision" id="f4" title="Serve open-decklist search with OpponentHandPredictor and share one journal replay pass with DeckBelief in self-play" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome after MTG-545 lands. Adapts the now format-free <code>OpponentHandPredictor</code> to <code>SearchHandSampler</code> / <code>LocalUpdateTeacher</code> and shares one replay walk in <code>self_play</code> when both <code>deck_belief</code> and <code>hand_belief</code> run (halving ~8 s/update replay cost).</p>
+  <p><strong>Why:</strong> Explicit exclusion in MTG-545; now straightforward after Pass 5 removed the format lock.</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Bind deck_belief continuation digests into learner.safetensors and wire deck_belief into fresh_iteration (parity with hand_belief)" recommendation="File Task">
+<lf-component name="decision" id="f5" title="Bind deck_belief continuation digests into learner.safetensors and wire deck_belief into fresh_iteration (parity with hand_belief)" recommendation="File Task">
   <p><strong>Scope:</strong> Separate outcome (touches MTG-525's <code>deck_belief</code> continuation contract in <code>continuation.py</code> and <code>self_play.py</code>).</p>
-  <p><strong>Why:</strong> <code>hand_belief</code> hashes its continuation files into <code>learner.safetensors</code> (<code>hand_belief_sha256</code>) and runs in <code>fresh_iteration</code>, while <code>deck_belief</code> does neither. Clean parity cleanup, not blocking MTG-545.</p>
+  <p><strong>Why:</strong> <code>hand_belief</code> hashes its continuation files into <code>learner.safetensors</code> and runs in <code>fresh_iteration</code>; bringing <code>deck_belief</code> into parity is a clean independent slice.</p>
 </lf-component>
 
 <h2>7. Questions</h2>
 
-<div data-choice="q1" data-label="1. Format lock on OpponentHandPredictor &amp; opponent-hand-predictor/v1">
-  <p><strong>1.</strong> Should <code>OpponentHandPredictor</code> and <code>opponent-hand-predictor/v1</code> drop <code>FormatCards</code> / <code>format_identity</code> and score each deck's ~15&ndash;25 cards directly over the world catalog before shipping?</p>
-  <button data-value="1a">1a. (Recommended) Drop the format lock now: deck-scoped <code>[B, M]</code> card axis over catalog definition IDs, no <code>format_identity</code>/<code>keys</code> in v1 metadata, no <code>format_kind</code>/<code>format_sets</code> on <code>HandBeliefTraining</code>.</button>
-  <button data-value="1b">1b. Keep <code>FormatCards</code> in v1 for MTG-545 and revisit cross-format/Constructed hand prediction as a v2 container later.</button>
+<div data-choice="q1" data-label="1. Finish stripping ObjectEncoder vs. keep EXCLUDED_MODULES">
+  <p><strong>1.</strong> Should <code>ObjectEncoder</code> skip all policy/value-only modules (<code>action_embedding</code>, <code>action_layer</code>, <code>policy_head</code>, <code>value_head</code>, etc.) so <code>OpponentHandPredictor</code> requires <code>ObjectEncoder</code> and drops the <code>EXCLUDED_MODULES</code> blacklist across 5 files?</p>
+  <button data-value="1a">1a. (Recommended) Yes &mdash; gate all policy/value modules on <code>not self._object_encoder</code>, require <code>ObjectEncoder</code> in <code>OpponentHandPredictor</code>, and delete the <code>excluded_modules</code> splice in <code>assemble()</code>.</button>
+  <button data-value="1b">1b. Keep the current half-stripped <code>ObjectEncoder</code> and only change <code>OpponentHandPredictor.__init__</code> to freeze <code>hand_encoder_exclusions(encoder.config)</code>.</button>
 </div>
 
-<div data-choice="q2" data-label="2. Dead name_candidates weights in OpponentHandPredictor">
-  <p><strong>2.</strong> How should <code>OpponentHandPredictor</code> handle <code>name_candidates.embedding.weight</code> (77K params, unused when <code>decision_memory="none"</code> and <code>definition_names=False</code>)?</p>
-  <button data-value="2a">2a. (Recommended) Exclude <code>name_candidates</code> from the hand checkpoint and optimizer whenever <code>decision_memory == "none"</code> and not <code>definition_names</code> (guarding <code>PolicyCheckpoint.dimensions()</code> and <code>bind_catalog()</code> when absent).</button>
-  <button data-value="2b">2b. Keep <code>name_candidates</code> in the checkpoint for uniform <code>bind_catalog()</code>, but freeze it (<code>requires_grad_(False)</code> / <code>freeze()</code>) when unused so Torch and MLX AdamW both skip it.</button>
+<div data-choice="q2" data-label="2. Program cache lifecycle and Torch transfer fix">
+  <p><strong>2.</strong> Should we fix all three program-cache issues together (clear cache in <code>train_steps</code>, guard MLX <code>_encode_objects</code> with <code>not self.training</code>, and strip <code>programs=None</code> in Torch <code>OpponentHandPredictor.prepare</code> when cached)?</p>
+  <button data-value="2a">2a. (Recommended) Fix all three here and add a regression test covering <code>load_hand_predictor</code> &rarr; <code>train_steps</code> &rarr; <code>encode_for_sampling</code> on both Torch and MLX.</button>
+  <button data-value="2b">2b. Fix only the MLX/Torch train-after-load bugs here and leave the 3.70 MB Torch GPU transfer for a serving-throughput pass.</button>
 </div>
 
-<div data-choice="q3" data-label="3. Training loss weighting (per-card vs. per-root)">
-  <p><strong>3.</strong> Should <code>train_steps</code> weight each prefix loss by hidden hand size <code>h</code> (<code>r_orig</code> from <code>sample_random_prefixes</code>) to match the held-out <code>nats per unknown hand card</code> metric and <code>deck_hypothesis_fit.py</code>?</p>
-  <button data-value="3a">3a. (Recommended) Weight by <code>h</code> so early 7-card hands and late 1-card hands receive equal gradient weight per hidden card.</button>
-  <button data-value="3b">3b. Keep unweighted per-root mean (focusing more capacity on small late-game hands).</button>
+<div data-choice="q3" data-label="3. Open-decklist SelfPlay rejection for hand_belief / deck_belief">
+  <p><strong>3.</strong> Should <code>SelfPlay.valid_settings</code> reject <code>decklists == "open"</code> when <code>hand_belief</code> (or <code>deck_belief</code>) is configured, while continuing to allow <code>"closed"</code> and <code>"mixed"</code>?</p>
+  <button data-value="3a">3a. (Recommended) Reject <code>decklists == "open"</code> for both <code>hand_belief</code> and <code>deck_belief</code>; allow <code>"closed"</code> and <code>"mixed"</code>.</button>
+  <button data-value="3b">3b. Reject <code>decklists == "open"</code> only for <code>hand_belief</code> here (leave <code>deck_belief</code> unchanged).</button>
+  <button data-value="3c">3c. Keep <code>SelfPlay.valid_settings</code> permissive so configs can flip <code>decklists</code> independently.</button>
 </div>
 
-<div data-choice="q4" data-label="4. Search fallback on ObservationCapacity overflow">
-  <p><strong>4.</strong> When a live search root exceeds <code>hands.observation_space</code> capacity (<code>managym.ObservationCapacity</code>), what should <code>hypothesized_worlds</code> do?</p>
-  <button data-value="4a">4a. (Recommended) Fall back to the branch's native deal and count it in <code>native_worlds</code>, matching foretold/retained-selection roots and training's skip behavior.</button>
-  <button data-value="4b">4b. Raise <code>managym.ObservationCapacity</code> loudly so callers know their predictor's observation capacities are undersized.</button>
-</div>
-
-<div data-question="q5" data-label="5. Other notes or scope preferences">
-  <p><strong>5.</strong> Any other constraints before applying the chosen fixes (for example, whether to re-run the 1,200-game held-out pilot after deck-scoping and <code>h</code>-weighting)?</p>
-  <textarea placeholder="Optional notes..."></textarea>
+<div data-question="q4" data-label="4. Anything else before shipping MTG-545?">
+  <p><strong>4.</strong> Any other constraints on <code>ObjectEncoder</code>, <code>opponent-hand-predictor/v1</code>, or the search/self-play surface before landing?</p>
+  <textarea placeholder="Optional notes or constraints..."></textarea>
 </div>
