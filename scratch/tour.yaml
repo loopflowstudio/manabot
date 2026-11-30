@@ -1,9 +1,11 @@
-at: 63b1b82ff058fa9b08ff3982db0b38588432f46f
+at: f5d65ac0fc40b5cdc5741c0331158ebf30b37faa
 first:
   - path: docs/engine.md
     why: Native limits, overflow behavior and archive format
   - path: docs/observation-and-model.md
     why: Checkpoint compatibility and measured padding costs
+  - path: scratch/qa.page.html
+    why: Crowded game, checkpoint scoring and Academy results
   - path: managym/src/agent/observation_limits.rs
     why: Capacity defaults, axis roles and Python value type
   - path: managym/src/agent/observation_layout.rs
@@ -24,6 +26,8 @@ first:
     why: Applies checkpoint compatibility to recorded scenarios
   - path: manabot/policy/spans.py
     why: Retains producer layouts through selection and bucket sizing
+  - path: manabot/env/memory_store.py
+    why: Captures decision memory at producer capacities
   - path: manabot/policy/captured_observations.py
     why: Restores selections and memory at producer capacities
   - path: manabot/backends/torch/bot.py
@@ -32,6 +36,10 @@ first:
     why: Exercises crowded boards, empty captures and checkpoint compatibility
   - path: tests/env/test_observation_batch_archive.py
     why: Checks historical decoding, overflow modes and corrupt archives
+  - path: tests/model/test_world.py
+    why: Rejects incompatible object coordinates before loading weights
+  - path: tests/verify/test_effect_execution_input.py
+    why: Reads frozen execution evidence at its original coordinates
   - path: tests/verify/test_checkpoint_scenarios.py
     why: Replays traces with historical relation capacity
   - path: tests/eval/test_evaluation_match.py
