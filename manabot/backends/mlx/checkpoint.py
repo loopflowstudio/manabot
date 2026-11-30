@@ -15,7 +15,7 @@ and preserves norms. Three layouts differ:
 Every canonical parameter maps to MLX arrays or loading fails, naming the key.
 """
 
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 import importlib
 import json
@@ -99,11 +99,15 @@ def mlx_names(canonical: str) -> tuple[str, ...]:
     return (name,)
 
 
-def mlx_parameters(canonical: ParameterArrays) -> dict[str, np.ndarray]:
+def mlx_parameters(
+    canonical: ParameterArrays,
+    *,
+    groups: Mapping[str, tuple[str, ...]] | None = None,
+) -> dict[str, np.ndarray]:
     """Canonical arrays in MLX names; only renames and splits, preserving norms."""
     out: dict[str, np.ndarray] = {}
     for name, tensor in canonical.items():
-        names = mlx_names(name)
+        names = mlx_names(name) if groups is None else groups[name]
         parts = (tensor,) if len(names) == 1 else np.split(tensor, len(names))
         for leaf, value in zip(names, parts, strict=True):
             put_parameter(out, leaf, value)
@@ -129,10 +133,16 @@ def canonical_groups(names: Collection[str]) -> dict[str, tuple[str, ...]]:
     return groups
 
 
-def canonical_from_mlx(mlx_named: ParameterArrays) -> dict[str, np.ndarray]:
+def canonical_from_mlx(
+    mlx_named: ParameterArrays,
+    *,
+    groups: Mapping[str, tuple[str, ...]] | None = None,
+) -> dict[str, np.ndarray]:
     """Inverse of `mlx_parameters`: MLX names and split QKV back to canonical."""
     out: dict[str, np.ndarray] = {}
-    for name, leaves in canonical_groups(mlx_named.keys()).items():
+    if groups is None:
+        groups = canonical_groups(mlx_named.keys())
+    for name, leaves in groups.items():
         parts = [mlx_named[leaf] for leaf in leaves]
         put_parameter(out, name, parts[0] if len(parts) == 1 else np.concatenate(parts))
     return out
@@ -144,6 +154,7 @@ def assemble(
     precision: Precision | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
+    excluded_modules: frozenset[str] = frozenset(),
 ) -> MLXActorCritic:
     """An MLX policy holding the checkpoint's weights; names and shapes must
     match the MLX model exactly. An omitted precision follows the model's
@@ -158,7 +169,11 @@ def assemble(
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
     )
-    expected = dict(tree_flatten(policy.parameters()))
+    expected = {
+        name: value
+        for name, value in tree_flatten(policy.parameters())
+        if name.partition(".")[0] not in excluded_modules
+    }
     unmapped = sorted(set(parameters) ^ set(expected))
     if unmapped:
         raise KeyError(f"canonical and MLX parameters differ: {unmapped}")
@@ -248,6 +263,14 @@ class MLXBackend:
     @property
     def deck_hypothesis_fit(self) -> ModuleType:
         return importlib.import_module("manabot.backends.mlx.deck_hypothesis_fit")
+
+    @property
+    def hand_prediction(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.hand_prediction")
+
+    @property
+    def hand_prediction_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.hand_prediction_fit")
 
     @property
     def belief(self) -> ModuleType:

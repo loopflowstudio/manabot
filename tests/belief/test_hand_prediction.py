@@ -11,7 +11,6 @@ import torch
 from manabot.backends import resolve
 from manabot.backends.torch.hand_prediction import (
     OpponentHandPredictor,
-    load_hand_predictor,
     save_hand_predictor,
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
@@ -32,6 +31,7 @@ from manabot.belief.hand_training import (
     HAND_CONTINUATION_FILES,
     HAND_META_FILE,
     HAND_OPTIMIZER_FILE,
+    HAND_WEIGHTS_FILE,
     load_hand_buffer,
     open_hand_training,
     save_hand_buffer,
@@ -48,6 +48,7 @@ from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 import managym
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
 from tests.fixtures.training_records import recording
+from tests.training.backend_fixtures import installed_backend
 
 
 @pytest.mark.parametrize("fallback", [False, True])
@@ -140,9 +141,11 @@ def test_journal_resume_reads_backlog_before_new_shard(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("memory", [False, True])
+@pytest.mark.parametrize("reader", ["torch", "mlx"])
 def test_train_and_load_predictor_through_native_rows(
-    tmp_path: Path, memory: bool
+    tmp_path: Path, memory: bool, reader: str
 ) -> None:
+    backend = installed_backend(reader)
     fmt = managym.format.Limited.of_boosters(["tla"])
     cards = format_cards(fmt)
     rng = np.random.default_rng(7)
@@ -227,7 +230,8 @@ def test_train_and_load_predictor_through_native_rows(
                 partial,
             )
 
-    partial = np.zeros_like(root.target[None])
+    partial = np.zeros((2, root.target.size), dtype=root.target.dtype)
+    partial[1, np.flatnonzero(root.target)[0]] = 1
     initial = next_logp(partial)
     likelihood = hand_likelihood(
         root.conditions.available, root.target, next_logp, rng=rng
@@ -254,18 +258,22 @@ def test_train_and_load_predictor_through_native_rows(
         name.startswith(("policy_head.", "value_head.", "policy_film."))
         for name in tensors
     )
-    loaded = load_hand_predictor(path, fmt)
-    with torch.no_grad():
-        encoded = loaded.encode(loaded.prepare(rows))
-    np.testing.assert_array_equal(
-        trained, loaded.next_card(encoded, np.array([0]), root.conditions, partial)
+    loaded = backend.hand_prediction.load_hand_predictor(path, fmt)
+    encoded = loaded.encode_for_sampling(rows)
+    restored_logp = loaded.next_card(
+        encoded, np.zeros(len(partial), dtype=np.int64), root.conditions, partial
     )
+    if reader == "torch":
+        np.testing.assert_array_equal(trained, restored_logp)
+    else:
+        np.testing.assert_allclose(trained, restored_logp, rtol=0, atol=3e-5)
 
 
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_self_play_hand_belief_is_decoupled_and_resumes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: str
 ) -> None:
-    backend = resolve("torch")
+    backend = installed_backend(backend_name, precision="float32")
     base = SelfPlay(
         deck_source=UniformDecks(
             decks=(
@@ -349,6 +357,76 @@ def test_self_play_hand_belief_is_decoupled_and_resumes(
         assert trained.keys() == saved.keys()
         for key in saved:
             np.testing.assert_array_equal(trained[key], saved[key], err_msg=key)
+
+
+def test_hand_trainer_continuation_crosses_backends(tmp_path: Path) -> None:
+    torch_fit = resolve("torch").hand_prediction_fit
+    mlx_fit = installed_backend("mlx").hand_prediction_fit
+    config = HandBeliefTraining(
+        hidden_dim=16,
+        num_attention_heads=2,
+        attention_layers=1,
+        warmup_games=1,
+        roots_per_seat=2,
+        steps_per_update=1,
+        prefixes_per_row=2,
+    )
+    space = ObservationSpace()
+    settings = ModelConfig(world=managym.WORLD_SETUP)
+    torch_trainer = torch_fit.create_hand_prediction_trainer(
+        config, space, settings, seed=17, device="cpu"
+    )
+    mlx_trainer = mlx_fit.create_hand_prediction_trainer(
+        config, space, settings, seed=23, device="cpu"
+    )
+    games = tmp_path / "games"
+    games.mkdir()
+    record = GameRecord(
+        mode="vector",
+        operation="step",
+        identities={},
+        context={},
+        skip_trivial=True,
+        seconds=0,
+        games=[closed_game()],
+    )
+    (games / "0001.jsonl").write_text(record.model_dump_json(by_alias=True) + "\n")
+
+    def equal_state(before: Path, after: Path) -> None:
+        for name in (HAND_WEIGHTS_FILE, HAND_OPTIMIZER_FILE):
+            left, left_meta = read_safetensors(before / name)
+            right, right_meta = read_safetensors(after / name)
+            assert left.keys() == right.keys()
+            for key, value in left.items():
+                np.testing.assert_array_equal(right[key], value, err_msg=key)
+            if name == HAND_OPTIMIZER_FILE:
+                assert json.loads(left_meta["param_steps"]) == json.loads(
+                    right_meta["param_steps"]
+                )
+        assert (before / HAND_META_FILE).read_text() == (
+            after / HAND_META_FILE
+        ).read_text()
+
+    for name in ("torch", "mlx-import", "mlx", "torch-import"):
+        (tmp_path / name).mkdir()
+    assert np.isfinite(
+        torch_fit.step_from_games(torch_trainer, games)["hand_belief/loss"]
+    )
+    torch_fit.save_trainer_state(torch_trainer, tmp_path / "torch")
+    mlx_fit.restore_trainer_state(mlx_trainer, tmp_path / "torch")
+    mlx_fit.save_trainer_state(mlx_trainer, tmp_path / "mlx-import")
+    equal_state(tmp_path / "torch", tmp_path / "mlx-import")
+    metrics = mlx_fit.step_from_games(mlx_trainer, games)
+    assert metrics["hand_belief/new_games"] == 0
+    assert metrics["hand_belief/steps"] == 2 and np.isfinite(
+        metrics["hand_belief/loss"]
+    )
+
+    mlx_fit.save_trainer_state(mlx_trainer, tmp_path / "mlx")
+    torch_fit.restore_trainer_state(torch_trainer, tmp_path / "mlx")
+    torch_fit.save_trainer_state(torch_trainer, tmp_path / "torch-import")
+    equal_state(tmp_path / "mlx", tmp_path / "torch-import")
+    assert torch_fit.step_from_games(torch_trainer, games)["hand_belief/steps"] == 3
 
 
 def test_inadmissible_observations_are_counted_and_skipped() -> None:

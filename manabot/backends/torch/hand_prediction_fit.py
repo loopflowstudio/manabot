@@ -18,21 +18,20 @@ from manabot.backends.torch.hand_prediction import (
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.runtime import preserve_rng
 from manabot.backends.torch.state import capture_adam, restore_adam
-from manabot.belief.deck_hypothesis import sample_random_prefixes
-from manabot.belief.hand_prediction import HandBeliefTraining, HandConditions
+from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
     HandTrainingData,
     ingest_games,
     open_hand_training,
     read_hand_training,
+    sample_training_batch,
     save_hand_training,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import canonical_name
-from manabot.policy.spans import ObservationSelection
 
 
 def train_steps(
@@ -52,25 +51,14 @@ def train_steps(
     model.train()
     losses = torch.zeros((), device=device)
     for _ in range(steps):
-        sampled = [
-            roots[i]
-            for i in rng.choice(
-                len(roots), size=min(batch_size, len(roots)), replace=False
-            )
-        ]
-        rows = ObservationSelection.concatenate([root.observation for root in sampled])
-        prepared = model.prepare(rows)
-        labels = np.stack([root.target for root in sampled])
-        row_idx, partial, unseen, _ = sample_random_prefixes(
-            labels, rng, prefixes_per_row=prefixes_per_row
+        batch = sample_training_batch(
+            roots, rng, batch_size=batch_size, prefixes_per_row=prefixes_per_row
         )
-        conditions = HandConditions.batch([root.conditions for root in sampled])
-        counts = torch.as_tensor(
-            conditions.features[row_idx], device=device, dtype=torch.float32
-        )
-        prefix = torch.as_tensor(partial, device=device, dtype=torch.float32)
-        remaining = torch.as_tensor(unseen, device=device, dtype=torch.float32)
-        indices = torch.as_tensor(row_idx, device=device)
+        prepared = model.prepare(batch.observation)
+        counts = torch.as_tensor(batch.counts, device=device, dtype=torch.float32)
+        prefix = torch.as_tensor(batch.partial, device=device, dtype=torch.float32)
+        remaining = torch.as_tensor(batch.unseen, device=device, dtype=torch.float32)
+        indices = torch.as_tensor(batch.row_indices, device=device)
         # Average the log score over every ground-truth next card conditional
         # on the sampled prefix. Gradients flow through both the viewer encoder
         # and the hand head, with no connection to any playing policy.

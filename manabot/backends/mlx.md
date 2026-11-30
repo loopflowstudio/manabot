@@ -263,6 +263,20 @@ Torch (and vice versa) with matching `log_prob`. Both backends accept only
 payloads with a `ValueError` naming "unknown sampler checkpoint format", which
 says to fit the sampler again or read it with manabot 0.2.5.
 
+### Conditional opponent hands
+
+`resolve("mlx").hand_prediction.load_hand_predictor(path, fmt)` loads a
+hand predictor trained by either backend. The predictor runs in float32 on CPU
+by default. Pass `device="mps"` to score on Metal. It encodes the viewer's
+observation and the format's card programs together, then reuses those rows
+for each deck and partial hand at that decision.
+
+Set `SelfPlay.hand_belief` with MLX self-play to fit the predictor from recorded
+closed games on the configured device. Switching between Torch and MLX on
+resume carries over the predictor weights, AdamW moments and parameter update
+counts, journal cursor, replay buffer, and private NumPy RNG.
+[Closed-decklist search and co-training](../README.md#learned-opponent-hand-predictor)
+
 ### Architecture mirror and execution
 
 Both backends use the input versions admitted by `ObservationConfig`. Each MLX

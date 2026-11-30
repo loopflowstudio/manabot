@@ -75,7 +75,8 @@ reference tools `bot.py`, `capture.py`, `decision_memory_probe.py` and
 `verify_decision_memory.py`. MLX's forward runs
 these encoders over packed
 rows inside `policy.py`, whose parameter containers mirror the torch modules'
-names; `gru.py` holds the packed GRU with its hand-written gradient.
+names. `gru.py` holds the packed GRU with its hand-written gradient, and
+`optimizer.py` holds the Adam update shared by the policy learner and hand trainer.
 
 `resolve` returns the configured framework. Simulation loads a policy through
 `PolicyLoader`, checkpoint inspection reads its metadata and tensors through

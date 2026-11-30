@@ -6,7 +6,8 @@ Its forward uses the integer lookups in a `Prepared` batch from
 `manabot.policy.prepare`.
 
 Learner batches select the catalog programs their observations reference.
-Inference uses the full catalog schedule. The GRU keeps separate input and
+Inference uses the full schedule unless the caller supplies extra definitions
+for a selected program pass. The GRU keeps separate input and
 recurrent biases for Adam and global gradient-norm clipping.
 
 Compute precision is policy-owned. Unless given, it follows the model's width
@@ -316,6 +317,15 @@ class _Static:
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
     )
+
+
+@dataclass(frozen=True)
+class _EncodedObjects:
+    rows: mx.array  # original object coordinates, followed by any critic token
+    validity: mx.array
+    programs: mx.array | None
+    shared: mx.array
+    frame_context: mx.array
 
 
 def parameter_ids(parameters: dict[str, object]) -> tuple[int, ...]:
@@ -682,10 +692,13 @@ class MLXActorCritic(nn.Module):
         inference: bool = False,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
-        """Admit and index raw host observations; malformed inputs are refused."""
+        """Admit and index host observations and optional extra transport IDs."""
         measured = self._admit_observation(obs, belief)
-        return self._prepare_rows(measured, inference, belief, memory_roots)
+        return self._prepare_rows(
+            measured, inference, belief, memory_roots, program_definitions
+        )
 
     def prepare_admitted(
         self,
@@ -713,6 +726,7 @@ class MLXActorCritic(nn.Module):
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         # Learner compaction requires inert object padding.
         compact_learner = (
@@ -736,7 +750,8 @@ class MLXActorCritic(nn.Module):
             attention=attention,
             belief=belief,
             facts=facts,
-            select_programs=not inference,
+            select_programs=not inference or program_definitions is not None,
+            program_definitions=program_definitions,
             binding=self._binding(),
             memory_summaries=self.config.decision_memory_summaries
             if self.config.decision_memory != "none"
@@ -886,8 +901,15 @@ class MLXActorCritic(nn.Module):
             return logits, expected_outcome(outcome_probabilities(raw))
         return logits, raw.squeeze(-1)
 
-    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
-        """Inside forward_precision, expose the critic before its host-facing float32 cast."""
+    def encode_objects(
+        self, batch: Prepared[np.ndarray]
+    ) -> tuple[mx.array, mx.array, mx.array | None]:
+        """Return object rows [B,N,D], validity [B,N], and selected catalog programs."""
+        with self.forward_precision():
+            state = self._encode_objects(batch)
+        return state.rows[:, : state.validity.shape[1]], state.validity, state.programs
+
+    def _encode_objects(self, batch: Prepared[np.ndarray]) -> _EncodedObjects:
         if not isinstance(batch, Prepared):
             raise TypeError("policy forward requires a Prepared batch")
         if batch.guard is not None:
@@ -1058,9 +1080,16 @@ class MLXActorCritic(nn.Module):
                 self.name_candidates.embedding.weight,
             )
         encoded = self._attend_objects(objects, validity, batch, summaries)
-        values = self._value_from_objects(encoded, validity)
+        return _EncodedObjects(encoded, validity, programs, shared, frame_context)
+
+    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
+        """Inside forward_precision, expose the critic before its host-facing float32 cast."""
+        state = self._encode_objects(batch)
+        values = self._value_from_objects(state.rows, state.validity)
+        b, count = state.validity.shape
+        hidden = self.dims.hidden
         # The neutral critic token has no object coordinates for focus or FiLM.
-        encoded_objects = encoded[:, :count]
+        encoded_objects = state.rows[:, :count]
         # A horizon bootstrap can contain only non-acting viewers.
         if not batch.legal_batches.size:
             return mx.full(batch.legal.shape, -1e8, dtype=mx.float32), values
@@ -1070,7 +1099,7 @@ class MLXActorCritic(nn.Module):
         actions = self.action_embedding(self._floating(batch.action_features))
         actions = (
             actions
-            + _take(frame_context, mx.array(batch.action_frames))
+            + _take(state.frame_context, mx.array(batch.action_frames))
             * self._floating(batch.action_frame_mask)[:, None]
         )
         names = self.name_candidates.embedding.weight
@@ -1091,9 +1120,9 @@ class MLXActorCritic(nn.Module):
             / self._floating(batch.group_counts)[:, None]
             * self._floating(batch.group_mask)[:, None]
         )
-        if programs is not None:
-            actions = actions + _take(programs, mx.array(batch.candidate_rows))
-        actions = actions + _take(shared, legal_batches)
+        if state.programs is not None:
+            actions = actions + _take(state.programs, mx.array(batch.candidate_rows))
+        actions = actions + _take(state.shared, legal_batches)
         post = encoded_objects.reshape(b * count, hidden)
         focus = batch.focus
         focused = _take(post, mx.array(focus.reshape(-1))).reshape(*focus.shape, hidden)
@@ -1104,7 +1133,7 @@ class MLXActorCritic(nn.Module):
             actions = actions * (1 + self.focus_film(focused))
         informed = self.action_layer(mx.concatenate([actions, focused], axis=-1))
         if "policy_film" in self:
-            valid_mask = validity[..., None]
+            valid_mask = state.validity[..., None]
             pooled_state = (encoded_objects * valid_mask).sum(1) / mx.maximum(
                 valid_mask.sum(1), 1
             )

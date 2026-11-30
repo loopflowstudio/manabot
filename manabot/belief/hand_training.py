@@ -5,6 +5,7 @@ and one interned decision-memory archive per game so eviction releases both.
 """
 
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ from pydantic import Field
 
 from manabot.belief.deck_belief import Format, FormatCards, format_cards
 from manabot.belief.deck_gameplay import JournalCursor
+from manabot.belief.deck_hypothesis import sample_random_prefixes
 from manabot.belief.hand_prediction import (
     HandBeliefTraining,
     HandConditions,
@@ -66,12 +68,44 @@ class HandTrainingData:
     games_ingested: int = 0
 
 
+@dataclass(frozen=True)
+class HandTrainingBatch:
+    observation: ObservationSelection
+    row_indices: np.ndarray
+    counts: np.ndarray  # [prefixes, cards, 4] deck and constraint features
+    partial: np.ndarray  # [prefixes, cards] copies already drawn
+    unseen: np.ndarray  # [prefixes, cards] remaining target copies
+
+
 class HandTrainingRecord(StrictModel):
     config: HandBeliefTraining
     cursor: JournalCursor
     rng: dict[str, Any]
     steps: int = Field(ge=0)
     games_ingested: int = Field(ge=0)
+
+
+def sample_training_batch(
+    roots: Sequence[HandTrajectoryRoot],
+    rng: np.random.Generator,
+    *,
+    batch_size: int,
+    prefixes_per_row: int,
+) -> HandTrainingBatch:
+    """Choose distinct decisions and expand their labels into random prefixes."""
+    sampled = [
+        roots[i]
+        for i in rng.choice(len(roots), size=min(batch_size, len(roots)), replace=False)
+    ]
+    rows = ObservationSelection.concatenate([root.observation for root in sampled])
+    labels = np.stack([root.target for root in sampled])
+    row_indices, partial, unseen, _ = sample_random_prefixes(
+        labels, rng, prefixes_per_row=prefixes_per_row
+    )
+    conditions = HandConditions.batch([root.conditions for root in sampled])
+    return HandTrainingBatch(
+        rows, row_indices, conditions.features[row_indices], partial, unseen
+    )
 
 
 def open_hand_training(
