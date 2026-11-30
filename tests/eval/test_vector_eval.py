@@ -686,13 +686,14 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
         )
 
 
-@pytest.mark.parametrize("version", [None, "native-v2"])
+@pytest.mark.parametrize("version", [None, "native-v2", "native-v3"])
 def test_heuristic_build_and_pairing_require_the_current_version(
     tmp_path: Path, version: str | None
 ) -> None:
     config = {} if version is None else {"version": version}
     heuristic = Code(name="heuristic", config=config)
-    with pytest.raises(ValueError, match="requires version 'native-v3'"):
+    error = "requires version 'native-v4'.*Use a new tournament"
+    with pytest.raises(ValueError, match=error):
         code_seat(heuristic)
 
     ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
@@ -704,7 +705,7 @@ def test_heuristic_build_and_pairing_require_the_current_version(
         game_seconds=60,
         arena="version",
     )
-    with pytest.raises(ValueError, match="requires version 'native-v3'"):
+    with pytest.raises(ValueError, match=error):
         admit_pairing(match, spec)
 
 

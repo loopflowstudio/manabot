@@ -16,7 +16,10 @@ use crate::{
         ability_description::{effects_description, mana_description},
         continuation::{ContinuationFrame, VisibleReference},
     },
-    cards::{content_pack::default_content_pack, tokens::TokenWriter},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, TokenKind, TokenWriter},
+    },
     flow::{
         decision::{Decision, EffectFrame, FrameCompletion, SpendCompletion},
         event::GameEvent,
@@ -37,6 +40,52 @@ use crate::{
         stack_object::SpellLki,
     },
 };
+
+const KEPT_ON_TOP: &str = "kept on top";
+const CHOSEN_INSTRUCTION: &str = "chosen instruction";
+
+/// Visible cards already kept during this scry, in selection order.
+pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
+    let label = (TokenKind::Text as u16, name_value(KEPT_ON_TOP));
+    frame
+        .effect_execution
+        .windows(2)
+        .filter(move |pair| pair[0] == label)
+        .skip(1) // The writer places the count before the one-based reference slots.
+        .filter_map(|pair| {
+            let (kind, slot) = pair[1];
+            if kind != TokenKind::Integer as u16 {
+                return None;
+            }
+            let index = usize::try_from(slot).ok()?.checked_sub(1)?;
+            frame.effect_execution_references.get(index)?.object
+        })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChosenObjectAction {
+    Untap,
+    Prepare,
+    Other,
+}
+
+/// Interpret the single projected instruction waiting for a chosen object.
+pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAction {
+    let label = (TokenKind::Text as u16, name_value(CHOSEN_INSTRUCTION));
+    let list = (TokenKind::Structure as u16, name_value("["));
+    let effect = frame.effect_execution.windows(3).find_map(|tokens| {
+        let (kind, effect) = tokens[2];
+        (tokens[0] == label && tokens[1] == list && kind == TokenKind::Variant as u16)
+            .then_some(effect)
+    });
+    if effect == Some(name_value("Effect::Untap")) {
+        ChosenObjectAction::Untap
+    } else if effect == Some(name_value("Effect::Prepare")) {
+        ChosenObjectAction::Prepare
+    } else {
+        ChosenObjectAction::Other
+    }
+}
 
 /// Names emitted by the retained-execution projection, including its return points.
 /// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
@@ -64,7 +113,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cast from library",
     "cast predicate",
     "choice",
-    "chosen instruction",
+    CHOSEN_INSTRUCTION,
     "chosen object",
     "chosen to exile",
     "commit completion event",
@@ -129,7 +178,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "instructions",
     "iteration instructions",
     "kept permanent",
-    "kept on top",
+    KEPT_ON_TOP,
     "last known attacking",
     "last known characteristics",
     "last known creature",
@@ -1713,7 +1762,7 @@ pub(crate) fn project_decision(
         } => {
             out.object_ids("inspected", looked);
             out.object_ids("remaining", remaining);
-            out.object_ids("kept on top", top);
+            out.object_ids(KEPT_ON_TOP, top);
             out.object_ids("placed on bottom", bottom);
         }
         Decision::ManifestDread { looked, .. } => out.object_ids("inspected", looked),
@@ -1770,7 +1819,7 @@ pub(crate) fn project_decision(
             ..
         } => {
             out.field("choice", &(predicate, optional));
-            out.effects("chosen instruction", std::slice::from_ref(effect));
+            out.effects(CHOSEN_INSTRUCTION, std::slice::from_ref(effect));
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
             }
@@ -1999,7 +2048,9 @@ mod tests {
     use super::*;
     use crate::{
         cards::tokens::{name_value, TokenKind},
-        state::{player::PlayerConfig, zone::ZoneType},
+        state::{
+            ability::ObjectSelector, player::PlayerConfig, predicate::CardPredicate, zone::ZoneType,
+        },
     };
 
     fn mountain_game(seed: u64) -> Game {
@@ -2021,6 +2072,51 @@ mod tests {
             ..Default::default()
         });
         out.text.expect("text projection").notes
+    }
+
+    #[test]
+    fn chosen_object_action_reads_the_projected_instruction() {
+        let game = mountain_game(0);
+        let player = PlayerId(0);
+        let predicate = CardPredicate::creature();
+        let what = ObjectSelector::chosen(predicate.clone());
+        assert_eq!(
+            chosen_object_action(&ContinuationFrame::default()),
+            ChosenObjectAction::Other
+        );
+        for (effect, expected) in [
+            (
+                Effect::Untap { what: what.clone() },
+                ChosenObjectAction::Untap,
+            ),
+            (
+                Effect::Prepare { what: what.clone() },
+                ChosenObjectAction::Prepare,
+            ),
+            (
+                Effect::Sacrifice {
+                    what,
+                    optional: false,
+                },
+                ChosenObjectAction::Other,
+            ),
+        ] {
+            let mut frame = ContinuationFrame::default();
+            project_decision(
+                &game,
+                &Decision::ChooseObject {
+                    player,
+                    predicate: predicate.clone(),
+                    excluded: Vec::new(),
+                    optional: false,
+                    effect: Box::new(effect),
+                },
+                player,
+                &mut frame,
+                false,
+            );
+            assert_eq!(chosen_object_action(&frame), expected);
+        }
     }
 
     #[test]

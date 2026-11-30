@@ -16,8 +16,9 @@ card move, use one verb across source zones and let callers specify the zone
 when they know it. When an edit chooses among copies, walk a case where one
 copy is known to the opponent or linked to a pending return. Prefer the copy
 that preserves those facts. Use the public verb in the replay journal.
-Review parallel APIs on a freshly fetched `origin/main` for vocabulary and
-behavior to retain, and plan a sync when the surface has moved.
+Compare parallel APIs with current `origin/main` and plan a sync if they moved.
+When the engine and a heuristic make the same choice, share the calculation
+and have the heuristic supply its inputs from the viewer's observation.
 
 **Finish the rule on every surface it touches.** A finding that leaves the
 change's own rule unapplied on a surface callers still reach, or that a test

@@ -102,19 +102,23 @@ Select `--opponent heuristic` for local evaluation or
 `MonitorProtocol(opponent="heuristic")` for checkpoint monitoring. The scalar
 adapter and batched opponent share the
 [native heuristic rules](engine.md#built-in-heuristic).
-New arena registrations use `version="native-v3"` and bind the native rule
-sources, native policy driver (`player_policy.rs`), and adapter as their source
+New arena registrations use `version="native-v4"` (compute class
+`heuristic-cpu-v4`) and bind the native rule sources under
+`managym/src/agent/heuristic/`, native policy driver (`player_policy.rs`),
+Python bindings (`heuristic_bindings.rs`), and adapter as their source
 identity. Both scalar and vector evaluation runners keep one heuristic instance
-per game so within-turn state matches training's native opponent. The `managym`
-wheel includes engine sources at their original package paths, so installed
-registration and validation hash the same paths and bytes as a checkout.
-Results recorded against earlier heuristic versions (`native-v2` and the Python
-heuristic) retain their original identity.
+per game so step-local declaration plans match training's native opponent. The
+`managym` wheel includes engine sources at their original package paths, so
+installed registration and validation hash the same paths and bytes as a
+checkout.
+Results recorded against earlier heuristic versions (`native-v3`, `native-v2`
+and the Python heuristic) retain their original identity.
 A changed anchor identity needs a new version, never a relabeling of old games.
 Etude keys a `Code` player by name and config. Set `config={"version":
-"native-v3", "max_actions": 64}` for a new built-in heuristic tournament with
+"native-v4", "max_actions": 64}` for a new built-in heuristic tournament with
 a 64-action cap. The builder and paired-deal admission reject a missing or
-different version. The throughput probe declares this version and size. Run
+different version (including `native-v3`) with an error directing you to use a
+new tournament. The throughput probe declares this version and size. Run
 the current heuristic under new tournament and seating identities. Use the
 revision that wrote an existing tournament to resume it.
 The code anchors `scripted_greedy` and `random`
@@ -732,7 +736,7 @@ tournament keeps its name when the recommendation or current heuristic changes.
 from experiments.tla_trophies import held_out_jobs, report as trophy_report
 
 PRECISION = "bf16"
-HEURISTIC_VERSION = "native-v3"
+HEURISTIC_VERSION = "native-v4"
 
 
 def eval_jobs(state):
@@ -747,11 +751,11 @@ def report():
 
 The example suits CUDA models with 48-wide attention heads. It selects
 `play_batch` with per-deal `"bf16"` precision, tournament name
-`tla-trophies-held-out-32-native-v3-bf16`, and per-deal
+`tla-trophies-held-out-32-native-v4-bf16`, and per-deal
 `etude-policy-bf16-auto-v1` registrations. The environment and heuristic seat
-both record `native-v3`. On CUDA, the recommendation for `w160l8` (20-wide
+both record `native-v4`. On CUDA, the recommendation for `w160l8` (20-wide
 heads) and `w64` is `"float32"`, which would give this declaration the name
-`tla-trophies-held-out-32-native-v3`. Any other precision requires a heuristic
+`tla-trophies-held-out-32-native-v4`. Any other precision requires a heuristic
 version. `manabot.sim.execution` reads the retained `shared-eval-v1` and
 `shared-eval-v2` records. Standalone local evaluation and training monitoring
 retain scalar checkpoint play through bounded local children.

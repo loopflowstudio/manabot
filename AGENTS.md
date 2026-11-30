@@ -523,7 +523,10 @@ exercise a recorded object-bound Command through cold restore.
 Native heuristic selection consumes the live viewer `Observation`, including
 `action_space.focus` (source identity for target/cost decisions). Canonical viewer
 JSON omits that focus; a `toJSON`/`from_json` round trip is not an equivalent
-selector input. Parity fixtures replay decisions to retain the live projection.
+selector input. Replay decisions to retain the live projection.
+Combat damage assignment uses `Modal` with obligation code 32. The offers
+carry the amount in `mode_index` and focus the attacker and the current
+blocker. `division_amount` carries announced spell and ability target shares.
 `Observation::for_player` omits presentation events; built-in stepping retains
 the last live projection's events so combat history survives scalar calls and
 exact forks. Player policies belong to Env/VectorEnv chooser seats, separate
@@ -543,7 +546,9 @@ Enable native statistics before the first reset.
 `protocol/*.schema.json` has no generator. Patch the files when a protocol
 type changes; the Rust schema tests compare them byte for byte with what
 `schemars` derives. A resolution payment's focus (ward, "unless pays") is the
-permanent's `object_id`, never its permanent id.
+permanent's `object_id`, never its permanent id. A battlefield activation
+offer focuses the permanent's `id`. An activation from another zone focuses
+the card's object id.
 
 ## Forced decisions
 

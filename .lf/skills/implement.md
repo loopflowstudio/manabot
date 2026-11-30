@@ -3,8 +3,10 @@ extends: builtin
 ---
 ## In this repository
 
-**Read the slice, not the history.** Read the plan's next slice and the files
-it names. Finished slices are one line each and their detail is in git.
+When tuning a heuristic, replay losses on training deals and compare alternative
+choices at recurring decisions. A trained value estimate can flag positions to
+inspect. Replay through the next main phase before counting a delayed play as
+missed. Verify the change on paired deals.
 
 **Build native code once per pass.** Finish Rust edits before running the
 slice's focused `cargo test` filter. Rebuild the Python extension only when a

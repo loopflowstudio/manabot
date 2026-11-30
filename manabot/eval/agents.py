@@ -36,7 +36,7 @@ from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import PolicyObservation
 from manabot.sim.agent import GameChoice, GamePlayer
-from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
+from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
 from manabot.sim.registration import (
     ETUDE_SAMPLER_SPEC,
@@ -376,16 +376,6 @@ def blank_decision_memory(player: CheckpointPlayer) -> bool:
     return blank
 
 
-def require_heuristic_version(player: Code) -> None:
-    """Bind the built-in heuristic's behavior to the Etude player key."""
-    version = player.config.get("version")
-    if version != HEURISTIC_VERSION:
-        raise ValueError(
-            f"built-in heuristic requires version {HEURISTIC_VERSION!r}; "
-            f"got {version!r}. Use a new tournament for the current version"
-        )
-
-
 def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
     registration = player.config.get("registration")
     spec = registration.get("player_spec") if isinstance(registration, dict) else None
@@ -411,7 +401,7 @@ def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
         return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
     if player.name != "heuristic":
         raise TypeError(f"Code player {player.name} has no Manabot builder")
-    require_heuristic_version(player)
+    require_heuristic_version(player.config.get("version"))
     return NativeHeuristic(player.config.get("max_actions"))
 
 

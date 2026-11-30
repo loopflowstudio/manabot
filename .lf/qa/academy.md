@@ -607,3 +607,10 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Against a debug extension each search decision takes 10–20 s, so a
   150-second scripted game reaches about turn 9. Opponent read-outs block
   offers: press Space when no offer is enabled (`.runs/qa506/drivers/play.mjs`).
+- Playing against the built-in heuristic: it is not in `opponent-select`
+  (Registered policy, Random, Passive). Select `policy`, then pick
+  "Heuristic · scripted" in `checkpoint-select`. A bot script must commit
+  combat with the panel's `primary-action` ("No blocks"); clicking the
+  folded `action-option` rows only edits the draft, and the game stalls at
+  the same decision count. Set Replay turn to Off (button named `Off`);
+  at 1.4 s a game of about 70 decisions does not finish in four minutes.
