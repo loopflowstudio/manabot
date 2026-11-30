@@ -1,19 +1,23 @@
-at: 93fdbcf63fddb15b2dd4b8a6c96f184756c776e9
+at: c49e513ce02a3c804dfb0cf7f538bb4a4115c17b
 first:
   - path: docs/engine.md
-    why: Proposed events and who chooses replacement order
+    why: Who chooses replacements and when the batch commits
   - path: managym/src/flow/proposed_event.rs
-    why: Shared question queue and board-wipe regression
+    why: Member questions, candidate matching, and the simultaneous commit
   - path: managym/src/flow/functioning_abilities.rs
-    why: Canonical traversal of battlefield and command-zone sources
+    why: Which replacement sources function and their traversal order
   - path: managym/src/flow/decision.rs
-    why: Resuming entry questions and Manifest Dread
+    why: Answers resume the pending event and its caller
   - path: managym/src/agent/observation.rs
-    why: Public focus for each replacement offer
+    why: Public object references for replacement offers
   - path: managym/academy/recording.py
-    why: Review preserves replacement source names
+    why: Source names in replay narration
   - path: managym/src/flow/resolution_tests.rs
-    why: Simultaneous damage, lifelink, and permanent-emblem v11 witness
+    why: Simultaneous damage, lifelink, and Manifest Dread regressions
   - path: tests/academy/test_replacement_order.py
-    why: Live damage choice across policy, text, and replay
-hide: []
+    why: Lightning Bolt through policy input, Academy, and replay
+  - path: scratch/plan.md
+    why: Focused test results and benchmark evidence
+hide:
+  - path: scratch/concept-review.html
+    why: Compiled copy of the concept review
