@@ -51,32 +51,13 @@ facts. Uncharted Voyage and its child Surveil frame together emit fewer than
 
 ## Design
 
-Revised 2026-11-30 after `scratch/concept-review.html` (pre-implementation
-review at ac2b7d6bb). Review findings, by substance, and where each landed:
-
-- `CardDefId` serializes as `TokenKind::Integer` (`cards/tokens.rs:465`,
-  `:537`), never `DefinitionRef`; runtime execution tokens can only join
-  the catalog through a `VisibleReference`. So `copy exceptions` emitting
-  `&values.copy` leaks a raw integer `of` and joins nothing. → §2.
-- `Object::show` (`state/src/game_object.rs:1002`) sets `definition_id` to
-  the shown face, so `pre-event object` / `copy definition` already
-  reference the shown row. The planned `last copiable definition` token
-  covered a case that does not occur. → dropped; reuse `copy front face`.
-- Comparing only `printed` erases CR 707.8a vs 712.9 (`back_face`). → §2
-  compares `back_face` too.
-- In `TokenSource::Copy`, `values.definition` does not yet include the
-  creation's `exceptions` (`game_object.rs:722-732`); matching after
-  appending them fails on every excepted copy. → §2 matches on
-  `values.copy.exceptions` only.
-- Two walks (`continuation_frames`, `describe_effect_execution`) already
-  disagree on order, and `stack_frame` runs `project_trigger_damage` then
-  `project_stack_object` on one frame, so `finish`'s parity
-  `debug_assert!` fires if that frame writes anything else. → §1 one walk.
-- `decision_context_from_frames` (`decision_context.rs:354`) flattens every
-  frame's summary into one `view.pending`, so repeated "Last known …" lines
-  would show N times in Academy. → summary on the owner only.
-- A pointer `(frame, ordinal)` is 5 tokens plus 2 for `pre-event object`:
-  7, not 4. Estimates below use 7.
+Revised 2026-11-30 after the pre-implementation `scratch/concept-review.html`
+at ac2b7d6bb (findings landed in passes 1–2; detail in git at `302f6f0e1`).
+Load-bearing facts: `CardDefId` serializes as `TokenKind::Integer`, so the
+catalog is joined only through a `VisibleReference`; `Object::show` makes
+`definition_id` the shown face; catalog matching compares `back_face` and uses
+only inherited `values.copy.exceptions`; one walk keeps text/policy order equal;
+Academy flattens summaries, so only the owner writes one.
 
 ### 1. Snapshots shared across the frames of one observation
 
@@ -127,21 +108,23 @@ values.definition.back_face`.
 Also check the chosen row's face relationship. Both a catalog back face and a
 single-faced copy showing that face have `back_face = None`. When
 `values.faces` is absent, use `ContentPack::front_face` to keep that copy on the
-full-definition path as specified below. A catalog meld-result row likewise
-has no back face and can match the printed values, so exclude
-`ObjectDefinition::is_meld_result` from compaction.
+full-definition path as specified below. Meld-result rows compact like any
+other row (pass 4; see review below).
 
 One `Projection::copiable_values(values, extra_exceptions,
 shown_referenced: Option<CardDefId>)` serves `lki()` and
 `TokenSource::Copy`:
 
+Invariant: `copy exceptions` is always the ordered exceptions still to apply
+on top of the emitted base, omitted when empty.
+
 - Catalog match: no `append_definition`; `copy definition` (existing token)
   only when the row is not already `shown_referenced`; `copy front face`
-  (existing) when `faces.back_up`; `copy exceptions` as the
-  `&[CopyException]` slice (inherited then extra), omitted when empty. No
-  raw `CardDefId`, no new vocabulary.
-- No match (face-down, melded, single-faced copy of a DFC per review option
-  2a, off-catalog source): `append_definition` + exceptions as today.
+  (existing) when `faces.back_up`; `copy exceptions` = inherited then extra.
+  No raw `CardDefId`, no new vocabulary.
+- No match (face-down, single-faced copy of a DFC per kickoff option 2a,
+  off-catalog source): `append_definition(&values.definition)` (inherited
+  exceptions already applied) + only the pending `extra_exceptions`.
 
 This changes `TokenSource::Copy` streams for every pending token copy
 (raw-integer `copy` and the AST go), not only departed copies. If the
@@ -188,10 +171,20 @@ in debug, passing these new tests:
    pointer names the right one.
 5. **Text pass agrees.** `describe_effect_execution` on position 1 leaves
    tokens unchanged (the `finish` assertion) with a cast caller chain and an
-   announcement both present.
+   announcement both present. The owner's text carries
+   `last known snapshot: R<frame>#<ordinal>` and the repeat's note reads
+   `last known in frame: R<frame>#<ordinal>`, matching the `R1`, `R2` frame
+   labels in `manabot/semantic/text_observation.py`.
 6. **Damage trigger with a departed object.** A stacked "whenever this
    deals damage" trigger whose frame also reads a departed object projects
    without the parity assertion firing (debug).
+7. **Fallback copy keeps one exception meaning.** A single-faced copy of a
+   DFC that inherited a `GrantTriggered` exception: departed, it writes the
+   definition with no `copy exceptions`; a pending token copy of it with an
+   extra exception writes only that extra exception.
+8. **Melded permanents compact.** A token copy of a melded permanent
+   (`effect_execution.rs` meld test, ~`:2239`) writes `copy definition` for
+   the meld-result row and no definition AST.
 
 Then the existing consumers, unchanged in expectation:
 
@@ -255,9 +248,41 @@ repeat, the test fails and the break is declared with
 
 ## Passes
 
-1. **One walk, shared snapshots** — implemented in `2bfc66fbe`. Both constructed card positions encode within 512 facts before copy compaction.
-2. **One copiable encoding** — implemented in `998c5e2e8`. Six focused engine tests and eight card tests passed.
-3. **Consumers verified.** The rebuilt CPython 3.13 debug extension passed all 19 pinned-pilot, effect-execution, and heuristic tests. Academy replayed four demos and five navigation positions. The demos were byte-identical and all navigation data matched after excluding generated match IDs and their frame hashes. The tracked fixtures were restored to their committed bytes.
+1. **One walk, shared snapshots** — `2bfc66fbe`.
+2. **One copiable encoding** — `998c5e2e8`.
+3. **Consumers verified** — `f1d062d97`: CPython 3.13 debug extension passed
+   19 pinned-pilot/effect-execution/heuristic tests; Academy demos
+   byte-identical, navigation equal except generated match ids and their
+   frame hashes; tracked fixtures restored.
+4. **Review fixes (next).** From the post-implementation review at
+   `f1d062d97` (`scratch/concept-review.html`), all in this Task:
+   - `Projection::copiable_values` (`effect_execution.rs:~1016`): include
+     inherited exceptions only when `catalog_row.is_some()` (review Q1a).
+     Fallback today re-emits exceptions already applied inside
+     `values.definition` beside unapplied extra ones, so a non-idempotent
+     `GrantTriggered`/`GrantStatic` makes two different tokens read alike and
+     a departed fallback copy writes the ability AST twice. Test 7.
+   - `ContentPack::catalog_copiable_row` (`content_pack.rs:531`): drop
+     `row.is_meld_result()` (review Q2a) so it agrees with
+     `retain_copiable_values` (`:549`), which already lets departed melded
+     permanents join their row. Check that `front_face(meld_row)` is `None`
+     so the face clause doesn't reject it instead. Update the meld test to
+     assert compaction (test 8). **For review:** passed over 2b (keep copies
+     of melded permanents on the full path); no rules distinction found
+     between a melded permanent's and its copy's copiable values (CR 712.4c,
+     707.2).
+   - `Projection::owns_snapshot` (`effect_execution.rs:448`): pointer note
+     `R{frame}#{ordinal}` instead of `F…`, and a text-only owner note
+     `last known snapshot: R{frame}#{ordinal}`. No policy-token change. Update
+     the assertion at `:2419`.
+   - Docs with the code: `docs/observation-and-model.md` (~`:989`) stops
+     saying the catalog cannot rebuild melded permanents, states the
+     `copy exceptions` invariant, and uses `R` labels; mirror in
+     `managym/README.md` if it repeats either.
+   - Rerun the acceptance filter plus `test(meld) | test(fallback)` and the
+     pinned-pilot/effect-execution Python consumers after rebuilding the
+     extension. Pinned pilot should not move (no fallback or meld copy
+     expected); if it does, declare with `scripts/pinned_pilot.py record`.
 
 The two overflow regressions use constructed positions. The original MTG-540
 R2 receipts have not been replayed. Engine Budget remains for CI.
