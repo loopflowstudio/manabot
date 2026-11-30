@@ -418,8 +418,9 @@ from one Etude job and policy role.
   controls at **equal active L4 hours**, read at each seed's overlap endpoint
   and pooled over seeds and deals. Equal updates is always reported
   beside it and never substitutes for it. Candidate and controls must train on
-  the same machine class (2-slot Colab L4); otherwise the equal-time comparison
-  is void and the report says so.
+  the same machine class (2-slot Colab L4). If the machine class differs,
+  mark the equal-time result void in the experiment's written report. Etude
+  still plots the scheduled comparisons.
 - **Guards.** Every guard must hold; a guard failure rejects a candidate
   regardless of playing strength:
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over

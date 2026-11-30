@@ -46,8 +46,9 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `control_evaluations(state, name="control", preset=MEDIUM)` that truncates
   seatings, and run `etude eval <file> --experiment tla_learning_utilization
   --source .runs/<x>/source` with `ETUDE_TRACK_DIR` and `ETUDE_OUTPUT_DIR` under
-  `.runs/`. Check pins against R2 with `python -m manabot.recipes.tla_trophy_cohort
-  r2://manabot/jobs EXPERIMENT RUN`. Quote training with
+  `.runs/`. Compare the pins with the R2 records printed by `uv run --extra
+  artifacts python -m manabot.recipes.tla_trophy_cohort r2://manabot/jobs
+  EXPERIMENT RUN` under the Doppler wrapper above. Quote training with
   `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
