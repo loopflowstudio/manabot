@@ -79,3 +79,16 @@ Assumptions taken with nobody present; each is reversible.
   Material reprints. Missing-definition priority counts every candidate that
   requires a card, with sole-dependency count as the first tiebreaker. Pass 3
   can substitute cards or reject a concept based on the proof.
+- Pass 3 selected 14 additions using proofs and the solver ladder before
+  opening any of the retained checkpoints for scoring. Reversal against
+  Rough Rhino Cavalry covered holding up mana. Aang's Iceberg specifies a
+  nonland permanent, so it cannot answer the animated Treetop Village in the
+  catalog proposal. Broader Villages boards took longer to explore.
+- The fight-for-mana candidate proved its win and trap, but its flat
+  Monte Carlo validation was still running when the menace candidate passed.
+  The launch uses the complete menace admission. The fight candidate stays
+  in the catalog.
+- The frozen sweep position's note calls the Inspector trigger the last
+  point. It adds one damage before combat, and the Raider and Boulder
+  already have six damage between them. The report keeps the frozen position
+  digest used for scoring.

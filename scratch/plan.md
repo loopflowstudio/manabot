@@ -139,12 +139,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 
 1. **Two-sided proof and win-only record.** Built and admitted 26 TLA positions in `6e1f4179f`.
 2. **Puzzle catalog.** Built in `568c3b557` with 140 sourced candidates, 102 TLA-only, and 28 missing definitions ranked by coverage.
-3. **Launch subset and calibration.** Author and admit ≥40 TLA-only positions
-   over ≥8 categories; freeze in `admitted.json`; write the committed
-   paragraph (question, prediction, refutation, USD 0 cap) in
-   `experiments/reports/tactics_win_or_lose_calibration.md`; then score the 16
-   checkpoints (map at `experiments/data/mtg535/tactics-calibration/`). Report
-   pass or fail; do not tune positions after scoring.
+3. **Launch subset and calibration.** Froze 40 TLA positions across ten categories and the prediction in `7c3a0c93e`. [Calibration result](../experiments/reports/tactics_win_or_lose_calibration.md).
 4. **Cards.** Build the catalog's new cards in their set files with directed
    tests (`managym/cards/tests/cards/<set>.rs`) and observability rows; rebuild
    the cp313 extension; refresh Academy fixtures; run
@@ -215,6 +210,23 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - Rosewater's *Magic: The Puzzling* is verified in *The Duelist* #2. Its
   published solution uses life gain to fund a self-damaging ability and two
   damage sources to clear a blocker. Both patterns informed TLA candidates.
+
+## Pass 3 findings and card handoff
+
+- The 14 new positions reached all 10 categories, and the 26 original
+  admissions compare equal to their pass-1 records. The new proofs used
+  24–8,104 nodes. Six traps prove villain wins on turn two. The other
+  eight miss the one-turn deadline. The highest random solve count was
+  6 of 32.
+- The 16 retained checkpoints completed all 640 position scores. Update 0
+  placed strictly last in both groups. The `w64` correlation of 0.295
+  refutes the prediction. `w160l8` reached 0.667. The two four-worker score
+  runs took 64.03 and 14.56 seconds and wrote byte-identical reports.
+- Use the missing-definition table in `manabot/tactics/CATALOG.md` to pick
+  the card batch. A catalog change invalidates every existing admission
+  digest. Rebuild once with the selected cards, reprove the launch
+  positions on the changed catalog, and preserve the calibration's
+  original commit and suite identity.
 
 ## Deferred findings
 

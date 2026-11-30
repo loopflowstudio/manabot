@@ -938,9 +938,10 @@ Two scopes are available through `--subset`:
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
-earlier fixed-villain, six-family suite failed calibration
-([previous calibration](../experiments/reports/tactics_calibration.md)); the
-win-or-lose launch subset is calibrated separately through `calibrate`.
+earlier fixed-villain, six-family suite failed calibration. The 40-position
+win-or-lose launch has its own held-out comparison.
+[Earlier calibration](../experiments/reports/tactics_calibration.md),
+[Win-or-lose calibration](../experiments/reports/tactics_win_or_lose_calibration.md).
 
 ### Score a checkpoint
 
