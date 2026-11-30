@@ -1943,9 +1943,15 @@ Register a baseline checkpoint using a saved specification, `challenger.json`:
 ```
 
 ```bash
+uv run --no-project managym academy opponents --policy challenger.json
 uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
+
+`opponents` lists the status of built-in, discovered, and explicitly registered
+policies without starting Academy. Add `--json` for the full catalog or
+`--no-discover` to skip ambient policy discovery. You can repeat `--policy`
+and pass it before or after `opponents`.
 
 Play opens at setup in **Watch Bot vs Bot** mode with both seats selected.
 Choose decks and press **Start**.

@@ -31,6 +31,7 @@ from managym.academy.launch import (
     serve,
 )
 from managym.academy.opponent import (
+    build_policy_registry,
     default_opponent_id,
     opponent_catalog,
     policy_settings_fit,
@@ -71,6 +72,9 @@ class _Shared:
     no_open: bool | None = None
     policies: list[Path] | None = None
     discover: bool | None = None
+
+    def policy_specs(self) -> dict[str, PolicySpec]:
+        return {path.stem: PolicySpec.read(path) for path in self.policies or []}
 
     def over(self, earlier: "_Shared") -> "_Shared":
         return _Shared(
@@ -392,10 +396,25 @@ def _replay_cmd(
 
 
 def _opponents_cmd(
+    ctx: typer.Context,
     as_json: bool = typer.Option(False, "--json", help="Print catalog as JSON"),
+    policies: list[Path] | None = _POLICIES,
+    no_discover: bool | None = _NO_DISCOVER,
 ) -> None:
     """List every available and refused opponent without starting a server."""
-    catalog = opponent_catalog()
+    shared = _Shared(policies=policies, discover=False if no_discover else None).over(
+        _earlier(ctx)
+    )
+    registry = None
+    if shared.policies or shared.discover is False:
+        try:
+            registry = build_policy_registry(
+                policies=shared.policy_specs(), discover=shared.discover is not False
+            )
+        except (OSError, ImportError, ValueError) as exc:
+            _report(AcademyLaunchError("policy.unavailable", str(exc)))
+            raise typer.Exit(2) from exc
+    catalog = opponent_catalog(registry)
     if as_json:
         typer.echo(json.dumps(catalog, indent=2, sort_keys=True))
         raise typer.Exit(0)
@@ -434,9 +453,7 @@ def _run(shared: _Shared, prepare: _Prepare) -> None:
             host=shared.host or "127.0.0.1",
             port=8000 if shared.port is None else shared.port,
             traces_dir=shared.traces_dir,
-            policies={
-                path.stem: PolicySpec.read(path) for path in shared.policies or []
-            },
+            policies=shared.policy_specs(),
             deck_pools=pools or None,
             discover=True if shared.discover is None else shared.discover,
         ) as running:
