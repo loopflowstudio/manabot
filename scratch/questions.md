@@ -1,0 +1,40 @@
+# Questions and assumptions
+
+Assumptions taken while planning with nobody present:
+
+- `native-v4` replaces `native-v3` outright, following the v2 → v3 precedent;
+  no permanently selectable v3. Irreversible once games are recorded under
+  `native-v4` / `heuristic-cpu-v4`; stored v3 records stay readable.
+- `compute_class_id` becomes `heuristic-cpu-v4`, owned beside the version in
+  `manabot/sim/heuristic.py`.
+- A 640-game result of 50–54% is reported as parity, since sampling noise is
+  about ±2%; the brief's bar is ">50%".
+- If the target is missed after loss-driven tuning, the stronger heuristic
+  still lands with its measured score.
+- Scoring runs locally (MLX/CPU, float32), not as an Etude-launched job.
+- Concept review questions taken with the recommended answers: 1a (pass 1
+  builds the prompt/knowledge boundary), 2a (`experiments/native_heuristic_v4.py`),
+  3a (replace outright).
+
+Pass 1 choices:
+
+- Set the version and compute class before scoring so local benchmark records
+  bind the new rules under their own identity.
+- Run the heuristic through its scalar adapter inside the vector arena. Replay
+  counts apply to the retained decisions of both seats. The four-game smoke
+  returned the same 1–3 score as built-in stepping and captured both seats'
+  rates. Scalar versus native stepping is also covered by directed parity tests.
+
+- Kept v3 comparison speed separate from selector timing. For the balanced
+  head-to-head result, replaced all four legs of one stalled deal with the
+  next training deal, and retained the counts from the original sample.
+
+Answered:
+
+- Mulligans are surfaced: the opening hand is `ContinuationFrame.kind == 15`
+  (`managym/src/flow/opening.rs:60`), keep/mulligan as `Modal`, bottoming as
+  `LookAndSelect` with empty focus.
+
+Open:
+
+- The probe decks had no sideboards, so `Learn` frequency is unmeasured.

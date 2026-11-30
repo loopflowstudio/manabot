@@ -1,0 +1,25 @@
+at: 58a5e9bc9cc3f3e0e363da21b6beb231cc8295f0
+first:
+  - path: docs/engine.md
+    why: Describes the intended native heuristic and viewer boundary
+  - path: managym/src/agent/heuristic/mod.rs
+    why: Selects legal offers and owns declaration memory
+  - path: managym/src/agent/heuristic/prompt.rs
+    why: Reads the purpose of an offer from continuation
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Builds decision profiles from typed public card programs
+  - path: managym/src/agent/heuristic/value.rs
+    why: Values cards, board material and life
+  - path: managym/src/agent/heuristic/combat.rs
+    why: Scores and consumes bounded attack and block plans
+  - path: manabot/sim/heuristic.py
+    why: Binds the version and the native source files
+  - path: experiments/native_heuristic_v4.py
+    why: Runs cross-deck deals and retains scores and losses
+  - path: managym/src/agent/heuristic/tests.rs
+    why: Exercises opening hands, multi-blocks and the return swing
+hide:
+  - path: managym/src/agent/heuristic/v3.rs
+    why: Previous selector copied to measure the baseline
+  - path: managym/src/agent/heuristic/v3/
+    why: Previous selector's copied card knowledge
