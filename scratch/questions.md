@@ -27,6 +27,10 @@ Assumptions taken at kickoff with nobody present; each is reversible.
 8. **Gathering a mix of overflow modes preserves first-legal provenance.**
    If any selected row was encoded with first-legal, the gathered batch records
    first-legal. Strict rows fit their limits and would be identical in either mode.
+9. **An empty slice keeps a zero-row gather from its first source batch.**
+   This preserves the layout and overflow mode in captures without retaining
+   any game rows. A selection serialized with only a layout still restores
+   using the original default overflow mode.
 
 Noticed, not planned:
 

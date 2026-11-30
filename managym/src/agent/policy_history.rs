@@ -330,17 +330,9 @@ mod tests {
 
     /// The v11 encoder's valid history rows, at `capacity` rows.
     fn rows(obs: &Observation, capacity: usize) -> Vec<Vec<f32>> {
-        let config = crate::agent::observation_encoder::ObservationEncoderConfig {
-            layout: crate::agent::observation_layout::ObservationLayoutConfig {
-                limits: crate::agent::observation_limits::ObservationLimits {
-                    events: capacity,
-                    ..Default::default()
-                },
-                policy_history: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut config = crate::agent::observation_encoder::ObservationEncoderConfig::default();
+        config.layout.limits.events = capacity;
+        config.layout.policy_history = true;
         crate::agent::observation_rows::InputRows::read(obs, &config)
             .unwrap()
             .seat("events", 0)

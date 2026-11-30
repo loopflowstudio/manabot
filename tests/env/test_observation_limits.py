@@ -17,6 +17,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.world import checkpoint_world, validate_checkpoint_world
+from manabot.policy.captured_observations import pack_observation, unpack_observation
 from manabot.policy.spans import ObservationSelection, batch_layout
 from manabot.training.rollout.actions import PackedActions
 from manabot.verify.text_observation import reset_to_first_main
@@ -160,7 +161,9 @@ def test_selection_packs_and_concatenates_at_producer_capacity(
     count = len(crowded_board.action_space.actions)
     capacity = count + 2
     runtime = ObservationSpace(ObservationConfig(max_actions=capacity))
-    batch = managym.encode_observation_batch([crowded_board], runtime.layout)
+    batch = managym.encode_observation_batch(
+        [crowded_board], runtime.layout, "first-legal"
+    )
     narrow = ObservationSelection(space, ((batch, 0),))
     restored = managym.ObservationBatch.from_bytes(batch.to_bytes())
     joined = ObservationSelection.concatenate(
@@ -185,6 +188,15 @@ def test_selection_packs_and_concatenates_at_producer_capacity(
     empty = narrow.select(slice(0, 0))
     assert empty.layout == narrow.layout
     assert empty.project("actions").shape == (0, *narrow.layout.shapes["actions"])
+    # A capture with no rows still names its producer and encoding mode.
+    captured = unpack_observation(pack_observation(empty), space)
+    assert captured.layout == runtime.layout
+    assert captured.batch.to_bytes() == batch.gather([]).to_bytes()
+    # Older empty-selection pickles supplied just the layout as the fourth argument.
+    assert (
+        ObservationSelection(space, (), None, runtime.layout).batch.layout
+        == runtime.layout
+    )
     reloaded = pickle.loads(pickle.dumps(empty))
     assert reloaded.layout == narrow.layout
     assert reloaded.batch.layout == narrow.layout

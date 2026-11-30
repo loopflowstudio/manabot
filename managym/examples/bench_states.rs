@@ -1672,24 +1672,19 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     result
 }
 fn config(obs: &Observation) -> ObservationEncoderConfig {
-    ObservationEncoderConfig {
-        layout: managym::agent::observation_layout::ObservationLayoutConfig {
-            limits: managym::agent::observation_limits::ObservationLimits {
-                cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
-                permanents_per_player: obs
-                    .agent_permanents
-                    .len()
-                    .max(obs.opponent_permanents.len())
-                    .max(40),
-                actions: obs.action_space.actions.len().max(512),
-                facts: 4096,
-                events: obs.recent_events.len().max(32),
-                ..Default::default()
-            },
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    let mut config = ObservationEncoderConfig::default();
+    let limits = &mut config.layout.limits;
+    limits.cards_per_player = obs.agent_cards.len().max(obs.opponent_cards.len()).max(60);
+    // Keep the benchmark corpus in its original object coordinates.
+    limits.permanents_per_player = obs
+        .agent_permanents
+        .len()
+        .max(obs.opponent_permanents.len())
+        .max(40);
+    limits.actions = obs.action_space.actions.len().max(512);
+    limits.facts = 4096;
+    limits.events = obs.recent_events.len().max(32);
+    config
 }
 fn surface(env: &mut Env) -> Value {
     json!({"actions": actions(env), "state": env.state_digest().unwrap()})

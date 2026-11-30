@@ -1365,19 +1365,11 @@ mod tests {
         commit(&mut game, Some(pending));
         let obs = Observation::for_player(&game, PlayerId(1));
         let memory = encode(&obs.decision_memory);
-        let config = ObservationEncoderConfig {
-            layout: crate::agent::observation_layout::ObservationLayoutConfig {
-                limits: crate::agent::observation_limits::ObservationLimits {
-                    decision_records: memory.records.len(),
-                    decision_references: memory.references.len(),
-                    decision_reference_details: memory.details.len(),
-                    decision_members: memory.members.len(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.decision_records = memory.records.len();
+        config.layout.limits.decision_references = memory.references.len();
+        config.layout.limits.decision_reference_details = memory.details.len();
+        config.layout.limits.decision_members = memory.members.len();
         assert!(InputRows::read(&obs, &config).is_ok());
         for field in [
             "decision_records",

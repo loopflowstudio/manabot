@@ -750,27 +750,15 @@ dumps and experiment identities stable, `max_relations`, `max_effects`,
 when equal to `256`, `128`, `4096` and `2048`, and are excluded from
 `architecture_identity`.
 
-The same compatibility rule applies when loading a checkpoint, replaying a
-scenario trace, and preparing or scoring a batch at runtime.
+Checkpoint loading, scenario replay and batch preparation require the same
+buffers, dtypes, focus width and object strides. Object strides set the join
+coordinates and the padded object pool read by `historical_mean` value heads and
+belief models. A saved checkpoint may read a prefix of the columns. A live
+batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
 
-- **Model contract:** buffer presence, dtypes, `max_focus_objects`, and the
-  three **object strides** (`cards_per_player`, `permanents_per_player`,
-  `stack_objects`) must agree. Checkpoint loading admits saved column prefixes
-  as described in [what a checkpoint is bound to](#what-a-checkpoint-is-bound-to).
-  A batch being prepared must supply the runtime layout's full column widths.
-  Object strides set object-table coordinates and determine the padded object
-  pool read by `historical_mean` value heads and belief models.
-- **Run limits (may vary):** all remaining row limits (`actions`, `events`,
-  `facts`, `relations`, `effects`, `effect_details`, `effect_members`, and
-  positive `decision_*` capacities). Preparation reads capacities and bucket
-  bounds from the incoming batch or selection's `layout`. When a decision has
-  more legal offers than the supplied observation space allows,
-  `evaluate_observation` widens only its action capacity. A checkpoint saved
-  before `max_relations` existed loads at the runtime default of 256 relations
-  and keeps its saved object strides.
-
-An empty slice retains the producing batch's layout. Decision-memory capture
-checks capacities against that same layout.
+Preparation, bucketing and decision-memory capture use the producing batch's
+row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
+`evaluate_observation` widens it to score every legal offer.
 
 Seating two checkpoints together in one shared vector evaluation or match still
 requires matching observation configurations. Arena registration binds the

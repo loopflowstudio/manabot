@@ -1732,17 +1732,12 @@ mod tests {
         }
         let observation = vector.envs[0].scenario_refresh().unwrap();
         assert_eq!(observation.action_space.actions.len(), 71);
-        let config = ObservationEncoderConfig {
-            layout: crate::agent::observation_layout::ObservationLayoutConfig {
-                limits: crate::agent::observation_limits::ObservationLimits {
-                    actions: 64,
-                    cards_per_player: 128,
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
+        let mut config = ObservationEncoderConfig {
             action_overflow: ActionOverflow::FirstLegal,
+            ..Default::default()
         };
+        config.layout.limits.actions = 64;
+        config.layout.limits.cards_per_player = 128;
         let encoded = InputRows::read(&observation, &config).unwrap();
         assert_eq!(encoded.count("actions"), 64);
         assert_eq!(

@@ -32,6 +32,8 @@ pub(crate) use observation_limits;
 
 macro_rules! declare_limits {
     ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
+        /// Immutable row capacities used by a resolved v11 observation layout.
+        #[cfg_attr(feature = "python", pyo3::pyclass(frozen, get_all, module = "managym"))]
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub struct ObservationLimits {
             $(pub $field: usize,)+

@@ -24,8 +24,10 @@ def evaluate_observation(
     layout = space.layout
     limits = layout.limits
     if count > limits.actions:
+        capacities = limits.as_dict()
+        capacities["actions"] = count
         layout = managym.ObservationLayout(
-            limits=managym.ObservationLimits(**{**limits.as_dict(), "actions": count}),
+            limits=managym.ObservationLimits(**capacities),
             focus_objects=layout.focus_objects,
             policy_history=layout.policy_history,
         )

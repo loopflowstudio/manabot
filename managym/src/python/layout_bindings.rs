@@ -3,7 +3,7 @@
 #![allow(clippy::useless_conversion)]
 use crate::agent::{
     observation_layout::{self as native_layout, ObservationLayoutConfig, ValueLayout},
-    observation_limits::{observation_limits, CapacityRole, ObservationLimits as NativeLimits},
+    observation_limits::{observation_limits, CapacityRole, ObservationLimits},
 };
 use native_layout::ArrayLayout;
 use pyo3::{
@@ -18,30 +18,18 @@ use std::{
 
 macro_rules! bind_limits {
     ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
-        /// Immutable row capacities used by a resolved v11 observation layout.
-        #[pyclass(frozen, module = "managym")]
-        #[derive(Clone, Copy, PartialEq, Eq)]
-        pub struct ObservationLimits(NativeLimits);
-
         #[pymethods]
         impl ObservationLimits {
             #[new]
             #[pyo3(signature = (*, $($field=$default),+))]
             fn new($($field: usize),+) -> PyResult<Self> {
-                let limits = NativeLimits { $($field,)+ };
+                let limits = Self { $($field,)+ };
                 limits.validate().map_err(PyValueError::new_err)?;
-                Ok(Self(limits))
+                Ok(limits)
             }
 
-            $(
-                #[getter]
-                fn $field(&self) -> usize {
-                    self.0.$field
-                }
-            )+
-
             fn as_dict(&self) -> BTreeMap<&'static str, usize> {
-                BTreeMap::from([ $((stringify!($field), self.0.$field),)+ ])
+                BTreeMap::from([ $((stringify!($field), self.$field),)+ ])
             }
 
             fn __eq__(&self, other: &Self) -> bool {
@@ -50,12 +38,12 @@ macro_rules! bind_limits {
 
             fn __hash__(&self) -> u64 {
                 let mut hasher = DefaultHasher::new();
-                self.0.hash(&mut hasher);
+                self.hash(&mut hasher);
                 hasher.finish()
             }
 
             fn __repr__(&self) -> String {
-                let fields = [ $(format!("{}={}", stringify!($field), self.0.$field),)+ ];
+                let fields = [ $(format!("{}={}", stringify!($field), self.$field),)+ ];
                 format!("ObservationLimits({})", fields.join(", "))
             }
 
@@ -246,7 +234,7 @@ impl ObservationLayout {
             return Err(PyValueError::new_err(format!("unsupported policy input v{policy_input_version}; v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8")));
         }
         // Compatibility graph for the flat layout keywords, removable in 0.4.0.
-        let mut legacy = NativeLimits::default();
+        let mut legacy = ObservationLimits::default();
         let overrides = [
             (&mut legacy.cards_per_player, max_cards_per_player),
             (&mut legacy.permanents_per_player, max_permanents_per_player),
@@ -288,7 +276,7 @@ impl ObservationLayout {
         }
         Self::from_config(ObservationLayoutConfig {
             policy_history,
-            limits: limits.map_or(legacy, |limits| limits.0),
+            limits: limits.unwrap_or(legacy),
             focus_objects: focus_objects
                 .or(max_focus_objects)
                 .unwrap_or_else(|| ObservationLayoutConfig::default().focus_objects),
@@ -327,14 +315,14 @@ impl ObservationLayout {
         kwargs.set_item("policy_input_version", 11)?;
         kwargs.set_item("policy_history", c.policy_history)?;
         kwargs.set_item("focus_objects", c.focus_objects)?;
-        kwargs.set_item("limits", Py::new(py, ObservationLimits(c.limits))?)?;
+        kwargs.set_item("limits", Py::new(py, c.limits)?)?;
         let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
         Ok((new, (slf.get_type(), PyTuple::empty_bound(py), kwargs)).into_py(py))
     }
 
     #[getter]
     fn limits(&self) -> ObservationLimits {
-        ObservationLimits(self.config.limits)
+        self.config.limits
     }
 
     #[getter]

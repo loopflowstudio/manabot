@@ -939,13 +939,9 @@ in full initially and thereafter when they change.
 
 ## Policy action capacity
 
-All fourteen policy-input row capacities are defined by
-[`managym.ObservationLimits`](../docs/engine.md#observation-limits) and
-configured on `ObservationConfig` as flat `max_<limit>` fields (with
-`config.limits` returning the native value; see
-[observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)).
-Row limits belong to the run rather than the model, so `evaluate_observation`
-can widen `max_actions` at inference time without changing a checkpoint.
+`ObservationConfig.max_actions` bounds the legal offers encoded for one
+decision. `evaluate_observation` widens that capacity when scoring every
+offer. [Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
 
 Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the

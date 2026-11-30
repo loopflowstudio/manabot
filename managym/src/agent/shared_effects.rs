@@ -147,7 +147,7 @@ pub fn encode(
     limits: super::observation_limits::ObservationLimits,
     out: &mut impl RowWriter,
 ) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
-    use super::observation_encoder::ObservationEncodeError as Error;
+    use super::observation_encoder::{check_capacity, ObservationEncodeError as Error};
     use crate::cards::tokens::name_value;
 
     let records = observation
@@ -171,13 +171,7 @@ pub fn encode(
         ("effect_details", detail_count, limits.effect_details),
         ("effect_members", member_count, limits.effect_members),
     ] {
-        if actual > capacity {
-            return Err(Error::Capacity {
-                field,
-                actual,
-                capacity,
-            });
-        }
+        check_capacity(field, actual, capacity)?;
     }
     let join = |id: Option<i32>| -> Result<Cell, Error> {
         id.and_then(|id| objects.get(&id))

@@ -973,9 +973,7 @@ except managym.ObservationCapacity as error:
 # observation capacity exceeded: agent_cards plus sideboard 7 > 4
 ```
 
-Catch that type to count or recover from a game that outgrew its capacities.
-`encode_observation_batch` raises it when required rows exceed capacity. With
-`action_overflow="first-legal"`, the encoder keeps the first legal offers up
+With `action_overflow="first-legal"`, the encoder keeps the first legal offers up
 to the configured action limit. The `events` limit sets the size of the
 recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
@@ -1017,23 +1015,16 @@ print(limits.as_dict()["effects"])
 
 Every non-memory limit must be positive. The four `decision_*` limits are either
 all `0` (decision-memory tables omitted) or all positive (all four tables
-present). `policy_history=True` also caps `events` at `32`. Invalid limits raise
-`ValueError`.
+present). `policy_history=True` also caps `events` at `32`. Negative capacities
+raise `OverflowError`. A forbidden zero, incomplete memory capacities, or a
+history window above 32 raises `ValueError`.
 
 `known_library` has a fixed layout of 20 rows per seat, enough for the ten
 public and ten private facts the engine can retain for one library.
 
-Each limit has one of two roles:
-
-- **Object stride** (`cards_per_player`, `permanents_per_player`,
-  `stack_objects`): sets the stride of padded object-table coordinates written
-  into joins, and is part of a model's compatibility contract.
-- **Row limit** (every other field): bounds row admission for the run and does
-  not change a model's weights or compatibility contract.
-
-See [observation limits and compatibility](observation-and-model.md#observation-limits-and-compatibility)
-for `manabot.infra.config.ObservationConfig`, checkpoint admission and the
-padded-forward cost of `permanents_per_player=256`.
+Object strides determine the coordinates stored in object joins. The model
+requires those strides to match. The other limits bound the rows a run can
+encode. [Checkpoint compatibility and padding costs](observation-and-model.md#observation-limits-and-compatibility)
 
 ### Reading batch tables by name
 

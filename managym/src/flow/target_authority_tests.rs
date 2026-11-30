@@ -765,16 +765,8 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
     assert!(
         crate::agent::observation_rows::InputRows::read(&observation, &Default::default()).is_err()
     );
-    let larger = crate::agent::observation_encoder::ObservationEncoderConfig {
-        layout: crate::agent::observation_layout::ObservationLayoutConfig {
-            limits: crate::agent::observation_limits::ObservationLimits {
-                actions: 65,
-                ..Default::default()
-            },
-            ..Default::default()
-        },
-        ..Default::default()
-    };
+    let mut larger = crate::agent::observation_encoder::ObservationEncoderConfig::default();
+    larger.layout.limits.actions = 65;
     assert!(matches!(
         crate::agent::observation_rows::InputRows::read(&observation, &larger),
         Err(
@@ -1572,16 +1564,8 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
         .is_err());
 
     // Encoder raises a typed Capacity error when X offers exceed max_actions.
-    let tight = ObservationEncoderConfig {
-        layout: crate::agent::observation_layout::ObservationLayoutConfig {
-            limits: crate::agent::observation_limits::ObservationLimits {
-                actions: 4,
-                ..Default::default()
-            },
-            ..Default::default()
-        },
-        ..Default::default()
-    };
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.actions = 4;
     assert_eq!(
         InputRows::read(&x_obs, &tight).unwrap_err(),
         ObservationEncodeError::Capacity {

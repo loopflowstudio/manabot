@@ -37,6 +37,9 @@ class RecordLayout:
 class BatchLayout:
     records: dict[str, RecordLayout]
     fact_divisors: np.ndarray
+    shapes: dict[str, tuple[int, ...]]
+    axis_buffers: dict[str, list[tuple[str, int]]]
+    axis_capacities: dict[str, int]
 
 
 @lru_cache(maxsize=32)
@@ -63,7 +66,12 @@ def batch_layout(layout: managym.ObservationLayout) -> BatchLayout:
     divisors = np.ones(max(scales) + 1, np.float32)
     for kind, divisor in scales.items():
         divisors[kind] = divisor
-    return BatchLayout(records, divisors)
+    shapes, axis_buffers = layout.shapes, layout.axis_buffers
+    axis_capacities = {}
+    for axis, fields in axis_buffers.items():
+        key, dimension = fields[0]
+        axis_capacities[axis] = shapes[key][dimension]
+    return BatchLayout(records, divisors, shapes, axis_buffers, axis_capacities)
 
 
 def full_word(rows: np.ndarray, index: int) -> np.ndarray:
@@ -184,8 +192,9 @@ class ObservationSelection:
     space: ObservationSpace
     coordinates: tuple[BatchRow, ...]
     memory: RetainedMemory | None = None
-    # Empty selections have no source batch to supply the layout.
-    producer_layout: managym.ObservationLayout | None = None
+    # An empty batch retains the overflow mode without pinning source rows.
+    # Some pickles carry only the layout in this position.
+    empty_source: managym.ObservationBatch | managym.ObservationLayout | None = None
 
     def __post_init__(self) -> None:
         if self.memory is not None and len(self.coordinates) != len(
@@ -201,7 +210,7 @@ class ObservationSelection:
             ObservationSpace,
             tuple[BatchRow, ...],
             RetainedMemory | None,
-            managym.ObservationLayout | None,
+            managym.ObservationBatch | managym.ObservationLayout | None,
         ],
     ]:
         # Cached projections stay behind.
@@ -209,7 +218,22 @@ class ObservationSelection:
             self.space,
             self.coordinates,
             self.memory,
-            self.producer_layout,
+            self.empty_source,
+        )
+
+    @classmethod
+    def from_batch(
+        cls,
+        space: ObservationSpace,
+        batch: managym.ObservationBatch,
+        memory: RetainedMemory | None = None,
+    ) -> "ObservationSelection":
+        """Select every row, retaining the layout even for a zero-row batch."""
+        return cls(
+            space,
+            tuple((batch, i) for i in range(batch.batch_size)),
+            memory,
+            batch if batch.batch_size == 0 else None,
         )
 
     @classmethod
@@ -222,7 +246,7 @@ class ObservationSelection:
         first = parts[0]
         capacities = first.memory.capacities if first.memory is not None else None
         config = first.space.config
-        for part in parts:
+        for part in parts[1:]:
             if part.layout != first.layout:
                 raise ValueError("native observation layouts differ")
             other = part.space.config
@@ -252,20 +276,23 @@ class ObservationSelection:
             )
             if capacities is not None
             else None,
-            producer_layout=None if coords else first.layout,
+            None if coords else first.batch,
         )
 
     @cached_property
     def layout(self) -> managym.ObservationLayout:
         """The producer layout shared by the selected native rows."""
-        if self.producer_layout is not None:
-            return self.producer_layout
-        return self.coordinates[0][0].layout if self.coordinates else self.space.layout
+        source = self.coordinates[0][0] if self.coordinates else self.batch
+        return source.layout
 
     @cached_property
     def batch(self) -> managym.ObservationBatch:
         if not self.coordinates:
-            return managym.encode_observation_batch([], self.layout)
+            if isinstance(self.empty_source, managym.ObservationBatch):
+                return self.empty_source
+            return managym.encode_observation_batch(
+                [], self.empty_source or self.space.layout
+            )
         source = self.coordinates[0][0]
         if source.batch_size == len(self.coordinates) and all(
             batch is source and index == i
@@ -290,10 +317,6 @@ class ObservationSelection:
     def spans(self) -> "ObservationSpans":
         return observation_spans(self.batch, self.space, bucketed=False, objects=False)
 
-    @property
-    def action_capacity(self) -> int:
-        return self.layout.limits.actions
-
     @cached_property
     def fields(self) -> tuple[str, ...]:
         """Projectable fields. Interned decision memory lives on the selection."""
@@ -309,7 +332,7 @@ class ObservationSelection:
             raise KeyError(key)
         if key == "actions_valid":
             return (
-                np.arange(self.action_capacity) < self.action_counts[:, None]
+                np.arange(self.layout.limits.actions) < self.action_counts[:, None]
             ).astype(np.float32)
         if not self.coordinates:
             return np.empty((0, *self.layout.shapes[key]), self.layout.dtypes[key])
@@ -322,9 +345,10 @@ class ObservationSelection:
             else tuple(self.coordinates[i] for i in indexes)
         )
         memory = self.memory.select(indexes) if self.memory is not None else None
-        return ObservationSelection(
-            self.space, coords, memory, producer_layout=None if coords else self.layout
-        )
+        empty = self.empty_source
+        if self.coordinates and not coords:
+            empty = self.coordinates[0][0].gather([])
+        return ObservationSelection(self.space, coords, memory, empty)
 
     def action_columns(
         self, rows: np.ndarray, slots: np.ndarray, columns: Sequence[int]
@@ -415,20 +439,18 @@ def observation_spans(
     if not space.layout.accepts_layout(layout):
         raise ValueError("native observation layout differs from policy")
     schema = batch_layout(layout)
-    shapes = layout.shapes
     tables: dict[str, RowSpans] = {}
     capacities: dict[str, int] = {}
     for key, table in batch.tables().items():
-        shape = shapes[key]
+        shape = schema.shapes[key]
         capacities[key] = shape[int(table[0])]
         tables[key] = RowSpans.from_table(
             table, schema.records[key], shape, batch.batch_size
         )
     needs = buckets = None
     if bucketed:
-        axis_buffers = layout.axis_buffers
         needs = np.zeros((batch.batch_size, len(AXES)), dtype=np.int64)
-        for axis, fields in axis_buffers.items():
+        for axis, fields in schema.axis_buffers.items():
             extent = needs[:, AXES.index(axis)]
             for key, _ in fields:
                 if key in tables:
@@ -440,8 +462,8 @@ def observation_spans(
                     )
         if minimum_needs is not None:
             np.maximum(needs, minimum_needs, out=needs)
-        buckets = sizes_of(needs, layout, objects=objects)
-        for axis, fields in axis_buffers.items():
+        buckets = sizes_of(needs, schema.axis_capacities, objects=objects)
+        for axis, fields in schema.axis_buffers.items():
             for key, _ in fields:
                 capacities[key] = buckets.sizes[axis]
     return ObservationSpans(

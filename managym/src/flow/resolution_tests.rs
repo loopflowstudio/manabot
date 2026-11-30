@@ -4700,16 +4700,8 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
         };
         let obs = Observation::for_player(game, player);
-        let config = ObservationEncoderConfig {
-            layout: crate::agent::observation_layout::ObservationLayoutConfig {
-                limits: crate::agent::observation_limits::ObservationLimits {
-                    facts: 4096,
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.facts = 4096;
         let encoded = InputRows::read(&obs, &config).unwrap();
         let facts = encoded.count("facts");
         let relations = encoded.count("relations");
@@ -5004,20 +4996,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 .into_iter()
                 .flat_map(|row| row[..relation::SPELL_PROFILE].iter().copied())
                 .collect();
+            let mut small = config;
+            small.layout.limits.facts = 1;
             assert!(matches!(
-                InputRows::read(
-                    &obs,
-                    &ObservationEncoderConfig {
-                        layout: crate::agent::observation_layout::ObservationLayoutConfig {
-                            limits: crate::agent::observation_limits::ObservationLimits {
-                                facts: 1,
-                                ..Default::default()
-                            },
-                            ..config.layout
-                        },
-                        ..config
-                    }
-                ),
+                InputRows::read(&obs, &small),
                 Err(ObservationEncodeError::Capacity { field: "facts", .. })
             ));
             let capture = game.capture_decision(player, 0).unwrap();

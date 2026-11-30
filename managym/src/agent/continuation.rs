@@ -4,7 +4,7 @@
 
 use super::observation_layout::relation;
 use super::{
-    observation_encoder::ObservationEncodeError,
+    observation_encoder::{check_capacity, ObservationEncodeError},
     observation_rows::{Cell, RowWriter, Table},
 };
 
@@ -1320,14 +1320,7 @@ pub(super) fn write_rows(
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<usize, ObservationEncodeError> {
-    let actual = relation_count(frames);
-    if actual > capacity {
-        return Err(ObservationEncodeError::Capacity {
-            field: "continuation relations",
-            capacity,
-            actual,
-        });
-    }
+    check_capacity("continuation relations", relation_count(frames), capacity)?;
     let mut slot = 0;
     relation_rows(frames, viewer, objects, |row| {
         out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;

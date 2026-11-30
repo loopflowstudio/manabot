@@ -149,12 +149,8 @@ pub fn policy_action_count(
     capacity: usize,
     overflow: ActionOverflow,
 ) -> Result<usize, ObservationEncodeError> {
-    if count > capacity && matches!(overflow, ActionOverflow::Error) {
-        return Err(ObservationEncodeError::Capacity {
-            field: "actions",
-            capacity,
-            actual: count,
-        });
+    if overflow == ActionOverflow::Error {
+        check_capacity("actions", count, capacity)?;
     }
     Ok(count.min(capacity))
 }
@@ -230,6 +226,11 @@ pub fn encode_rows(
     if let Some(state) = unrepresentable_state(obs) {
         return Err(ObservationEncodeError::Unrepresentable(state));
     }
+    let action_count = policy_action_count(
+        obs.action_space.actions.len(),
+        limits.actions,
+        config.action_overflow,
+    )?;
     for (field, actual, capacity) in [
         (
             "agent_cards plus sideboard",
@@ -252,25 +253,10 @@ pub fn encode_rows(
             limits.permanents_per_player,
         ),
         ("stack", obs.stack_objects.len(), limits.stack_objects),
-        (
-            "actions",
-            policy_action_count(
-                obs.action_space.actions.len(),
-                limits.actions,
-                config.action_overflow,
-            )?,
-            limits.actions,
-        ),
     ] {
-        if actual > capacity {
-            return Err(ObservationEncodeError::Capacity {
-                field,
-                capacity,
-                actual,
-            });
-        }
+        check_capacity(field, actual, capacity)?;
     }
-    for action in obs.action_space.actions.iter().take(limits.actions) {
+    for action in obs.action_space.actions.iter().take(action_count) {
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -301,13 +287,7 @@ pub fn encode_rows(
                 });
             }
         }
-        if action.focus.len() > layout.focus_objects {
-            return Err(ObservationEncodeError::Capacity {
-                field: "action focus",
-                capacity: layout.focus_objects,
-                actual: action.focus.len(),
-            });
-        }
+        check_capacity("action focus", action.focus.len(), layout.focus_objects)?;
     }
     let memory = limits.decision_memory();
     if memory.iter().any(|&n| n != 0) {
@@ -335,13 +315,7 @@ pub fn encode_rows(
                 limits.decision_members,
             ),
         ] {
-            if actual > capacity {
-                return Err(ObservationEncodeError::Capacity {
-                    field,
-                    actual,
-                    capacity,
-                });
-            }
+            check_capacity(field, actual, capacity)?;
         }
         super::decision_memory::write(log, out)?;
     }
@@ -1467,13 +1441,7 @@ fn encode_facts(
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
     let facts = facts(obs);
-    if facts.len() > capacity {
-        return Err(ObservationEncodeError::Capacity {
-            field: "facts",
-            capacity,
-            actual: facts.len(),
-        });
-    }
+    check_capacity("facts", facts.len(), capacity)?;
     for (slot, fact) in facts.iter().enumerate() {
         let mut row = [Cell::ZERO; FACT_DIM];
         row[fact::OBJECT] = Integer(
@@ -1643,10 +1611,7 @@ mod tests {
     use super::{
         action, card, fact, permanent, ObservationEncodeError, ObservationEncoderConfig, ZONE_DIM,
     };
-    use crate::agent::{
-        observation_layout::ObservationLayoutConfig, observation_limits::ObservationLimits,
-        observation_rows::InputRows,
-    };
+    use crate::agent::observation_rows::InputRows;
 
     fn encode(
         obs: &Observation,
@@ -1724,28 +1689,17 @@ mod tests {
     fn fact_capacity_rejects_overflow_and_preserves_every_row() {
         let mut obs = sample_observation();
         obs.agent_permanents[0].used_abilities = (0..140).collect();
-        let config = ObservationEncoderConfig::default();
+        let mut config = ObservationEncoderConfig::default();
+        let encoded = encode(&obs, &config).unwrap();
+        config.layout.limits.facts = 128;
         assert!(matches!(
-            encode(
-                &obs,
-                &ObservationEncoderConfig {
-                    layout: ObservationLayoutConfig {
-                        limits: ObservationLimits {
-                            facts: 128,
-                            ..Default::default()
-                        },
-                        ..config.layout
-                    },
-                    ..config
-                }
-            ),
+            encode(&obs, &config),
             Err(ObservationEncodeError::Capacity {
                 field: "facts",
                 capacity: 128,
                 actual: 140,
             })
         ));
-        let encoded = encode(&obs, &config).unwrap();
         assert_eq!(encoded.count("facts"), 140);
         for (index, row) in encoded.rows("facts").into_iter().enumerate() {
             assert_eq!(row[fact::VALID], 1.0);
@@ -1754,20 +1708,8 @@ mod tests {
             assert_eq!(row[fact::TIMESTAMP], 0.0);
             assert_eq!(row[fact::SOURCE_DEFINITION], 0.0);
         }
-        let exact = encode(
-            &obs,
-            &ObservationEncoderConfig {
-                layout: ObservationLayoutConfig {
-                    limits: ObservationLimits {
-                        facts: 140,
-                        ..Default::default()
-                    },
-                    ..config.layout
-                },
-                ..config
-            },
-        )
-        .unwrap();
+        config.layout.limits.facts = 140;
+        let exact = encode(&obs, &config).unwrap();
         assert_eq!(exact.rows("facts"), encoded.rows("facts"));
     }
 
@@ -2103,19 +2045,11 @@ mod tests {
     #[test]
     fn encode_assigns_deterministic_object_indices_and_focus() {
         let obs = sample_observation();
-        let config = ObservationEncoderConfig {
-            layout: ObservationLayoutConfig {
-                limits: ObservationLimits {
-                    cards_per_player: 3,
-                    permanents_per_player: 2,
-                    actions: 3,
-                    events: 2,
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.cards_per_player = 3;
+        config.layout.limits.permanents_per_player = 2;
+        config.layout.limits.actions = 3;
+        config.layout.limits.events = 2;
 
         let encoded = encode(&obs, &config).unwrap();
 
@@ -2303,35 +2237,13 @@ mod tests {
         assert_eq!(row[..ZONE_DIM], [0.0; ZONE_DIM]);
         assert_eq!(row[37], 1.0);
         assert_eq!(row[card::VALID], 1.0);
-        for undersized in [
-            ObservationEncoderConfig {
-                layout: ObservationLayoutConfig {
-                    limits: ObservationLimits {
-                        actions: 32,
-                        ..config.layout.limits
-                    },
-                    ..config.layout
-                },
-                ..config
-            },
-            ObservationEncoderConfig {
-                layout: ObservationLayoutConfig {
-                    limits: ObservationLimits {
-                        cards_per_player: 40,
-                        ..config.layout.limits
-                    },
-                    ..config.layout
-                },
-                ..config
-            },
-            ObservationEncoderConfig {
-                layout: ObservationLayoutConfig {
-                    focus_objects: 0,
-                    ..config.layout
-                },
-                ..config
-            },
-        ] {
+        let mut few_actions = config;
+        few_actions.layout.limits.actions = 32;
+        let mut few_cards = config;
+        few_cards.layout.limits.cards_per_player = 40;
+        let mut no_focus = config;
+        no_focus.layout.focus_objects = 0;
+        for undersized in [few_actions, few_cards, no_focus] {
             assert!(matches!(
                 encode(&obs, &undersized),
                 Err(ObservationEncodeError::Capacity { .. })
