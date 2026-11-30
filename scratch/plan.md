@@ -115,6 +115,87 @@ run passed at all three checkpoints. The existing
 at `convoke-duplicates`, which offers one `WaterbendTap` where the test expects
 four. The base reproduced it without the Hare recipe.
 
+## Engine measurement
+
+The release comparison at `d29487e63` against `cef3a3206` reproduced the
+step digest, all three full search score digests, action counts and cap counts
+above. Both arms used the default examples without the `benchmark` feature.
+The host had a one-minute load average of 20.86. Wall times include launch.
+
+| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions |
+| --- | ---: | ---: | ---: | ---: |
+| `bench_steps` | 3.94 s | 2.94 s | 37,282,523,311 | 36,915,299,784 |
+| `bench_search` | 45.69 s | 38.83 s | 637,192,617,760 | 634,635,026,941 |
+
+A one-second `sample` of candidate `bench_steps` caught 819 stacks, including
+39 with `Observation::populate_permanents` at the top and 21 with
+`evaluate_board` at the top. On the Hare recipe, Xcode CPU Profiler caught
+just two stacks inside the timed steps. One was under
+`resolve_top_of_stack → advance_event_batch → drain_pending_events`, the
+other under `finish_game_step → populate_permanents`. These short steps
+need scoped instruction counts to apportion their cost.
+
+The recipe was `bench_states hare-apparent --sizes 4,8,16 --layers step:resolve`.
+Bracketing its existing three calls to `Env::step` per size with
+`proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` gave the medians below.
+They include observation construction and the counter read (back-to-back
+reads cost about 6,000 instructions). Forking and digest generation fall
+outside the interval. Candidate wall medians from the ordinary harness
+were 21, 46 and 65 µs.
+
+| Existing Hares | Base instructions per step | Candidate instructions per step | Increase |
+| ---: | ---: | ---: | ---: |
+| 4 | 209,717 | 215,318 | 2.7% |
+| 8 | 442,134 | 456,520 | 3.3% |
+| 16 | 1,194,468 | 1,227,812 | 2.8% |
+
+To isolate the printed ability, one diagnostic release binary ran the same
+positions with Hare's printed static list empty and with `AnyNumberInDeck`
+present. Each arm reproduced its corresponding step-only digest. Thread
+instruction counters bracketed the step and six functions within it.
+The table gives medians of three and inclusive counts for the static scan.
+
+| Existing Hares | Whole step, empty / printed | `try_for_each_functioning_static`, empty / printed | Extra instructions in that scan |
+| ---: | ---: | ---: | ---: |
+| 4 | 255,425 / 260,733 | 11,813 / 13,709 | 1,896 |
+| 8 | 500,618 / 513,739 | 18,569 / 25,369 | 6,800 |
+| 16 | 1,278,246 / 1,311,487 | 32,081 / 57,713 | 25,632 |
+
+At size 16, the empty-list control already spent 852,103 instructions in
+`drain_pending_events`, versus 858,366 with the printed ability. Both visited
+272 trigger sources and fired zero triggers. The shared entry-event matching
+cost is a follow-up for `engine-performance`. The static scan accounts for
+about 77% of the 33,241-instruction whole-step difference in the diagnostic
+binary. Every Hare enters the battlefield static-source index on the strength
+of its deck-construction ability, then each scan checks and rejects it.
+
+A release-only probe omitted deck-only Hares at the initial index insertion
+while retaining their printed statics. The static scan returned to 11,813 /
+18,569 / 32,081 instructions. Whole-step medians fell to 256,476 / 502,478 /
+1,277,358. All three work rows and the combined candidate digest matched.
+The probe exercised printed Hares. The implementation still needs the mixed
+and granted ability cases and the debug index check below.
+
+### Remaining slice — exclude deck-only sources from battlefield static scans
+
+- **Hypothesis.** Removing Hares that have only a deck-construction static
+  from the battlefield generator index removes repeated visits during Rabbit
+  creation. Keep the printed ability, its index on the card and its copy-limit
+  effect. Use the existing function-zone classification at index admission.
+- **Work to remove.** Drop those sources from the cached battlefield list and
+  its ordering pass. A Hare carrying a battlefield static through copying or
+  a grant must still enter the index. Keep conditional generators indexed even
+  while their condition is false. Apply the same membership rule to the debug
+  invariant and preserve invalidation on grants, ability loss and phasing.
+- **Focused check.** Extend the existing debug static-source index test with
+  a printed-only Hare and one that gains and loses a battlefield static.
+  Re-run the format and Hare card tests. At 4, 8 and 16, compare the scoped
+  instruction counts and require the same step-only candidate digest
+  `5afedd15d3212aa443654730a6eedb0f472754fcc1d22a43b83940766e0beb1b`,
+  Rabbit counts, complete action surfaces and trigger counts. Recheck the
+  uninstrumented steps and search digests and retired instructions. This slice
+  needs no changes to observation capacities, native skipping or trigger dispatch.
+
 ## Deferred findings
 
 - Engine Budget remains for CI.
