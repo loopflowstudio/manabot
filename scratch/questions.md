@@ -75,3 +75,6 @@
   the restart. For the four-arm wide comparison, all arms have u2 and the
   Python baseline has no u3. Stop the repeat after the baseline completed
   under heavy swapping. Keep MLX serial and use scoped workers in pass 5.
+
+- Use an empty inference cache for the rejected chunk's diagnostic forward.
+  Successful groups keep their existing GRU retention schedule.

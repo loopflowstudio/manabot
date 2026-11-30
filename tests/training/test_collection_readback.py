@@ -1,6 +1,7 @@
 """Torch collection admits outputs before committing a sampling group."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.match import Match
+from manabot.env.memory_store import MemoryStore, PrefixIdentity
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.profiler import Profiler
@@ -18,7 +20,9 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.numerics import SampledRows
 import managym
-from tests.model.test_decision_memory import memory_root
+from tests.model.test_decision_memory import memory_root, policy
+from tests.training.memory_chunks import capacities, chunk_input
+from tests.training.test_memory_collection_fold import retained
 
 
 def _sample(
@@ -102,6 +106,54 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
     else:
         assert torch.equal(tensors["observation//legal"], tensors["valid"])
         assert len(tensors["logits"]) == 1
+    assert torch.equal(session.snapshot_rng(), rng)
+
+
+@pytest.mark.parametrize("pipelined", [False, True])
+def test_rejected_gru_chunk_diagnoses_from_uncached_history(
+    pipelined: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    space, raw = chunk_input(3)
+    store = MemoryStore(capacities(space))
+    prefix = store.capture(raw, 0, PrefixIdentity("game", 0, "root"))
+    rows = retained(raw, [prefix])
+    agent = policy(space, "gru", 1)
+    forward = agent.forward_distribution
+    calls = 0
+
+    def corrupt_values(
+        obs: Prepared[torch.Tensor],
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        nonlocal calls
+        calls += 1
+        assert obs.memory is not None and obs.memory.fold is not None
+        fold = obs.memory.fold
+        assert fold.root_states is None
+        if calls == 1:
+            retain = fold.retain
+            assert retain is not None
+
+            def poison_states(states: torch.Tensor, references: torch.Tensor) -> None:
+                retain(torch.full_like(states, torch.nan), references)
+
+            obs = replace(
+                obs,
+                memory=replace(obs.memory, fold=replace(fold, retain=poison_states)),
+            )
+        logits, values = forward(obs)
+        return logits, values.fill_(torch.nan)
+
+    monkeypatch.setattr(agent, "forward_distribution", corrupt_values)
+    session = CollectionSession(device="cpu", seed=17)
+    rng = session.snapshot_rng()
+    with session.scope(agent) as scope:
+        with pytest.raises(
+            NumericalError, match="nonfinite_collection_values"
+        ) as caught:
+            _sample(scope, rows, pipelined)
+    assert all(not memory.nodes for memory in scope._cohort_memory)
+    assert calls == 2
+    assert caught.value.tensors["values"].isnan().all()
     assert torch.equal(session.snapshot_rng(), rng)
 
 

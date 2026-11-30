@@ -196,9 +196,8 @@ Even and odd streams alternate as two cohorts, with all game mutation kept on
 the calling thread and zero policy lag (weights never change during `collect`).
 `collection_pipeline=True` requires an even `num_envs >= 2`,
 `opponent_mode="self"`, `learning_seats="both"`, `batch_closure="exact-quota"`,
-native v11 observations (`root=None`), and a `CollectionSession` whose
-`supports_pipeline` is `True` (Torch on CPU or CUDA; MLX and Torch MPS are
-refused). Each cohort samples once as its own row group, so the action stream
+native streams (`root=None`), and a Torch `CollectionSession` on CPU or CUDA.
+Each cohort samples once as its own row group, so the action stream
 differs from `collection_pipeline=False` at the same seed. Saved collector
 snapshots carry no cohort mode, so `collection_pipeline` can be toggled when
 restoring a snapshot.

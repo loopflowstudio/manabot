@@ -97,7 +97,11 @@ class Runtime:
     create_learner = staticmethod(create_learner)
 
     @staticmethod
-    def admit_execution(device: str, *, live_tokens: bool) -> None:
+    def admit_execution(
+        device: str, *, live_tokens: bool, collection_pipeline: bool = False
+    ) -> None:
+        if collection_pipeline:
+            raise ValueError("collection pipeline requires the torch backend")
         mlx_device(device)
 
     def create_policy(

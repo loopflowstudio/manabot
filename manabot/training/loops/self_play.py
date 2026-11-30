@@ -256,11 +256,9 @@ class SelfPlay(BaseModel):
             self.streams % 2
             or self.batch_closure != "exact-quota"
             or self.learning_seats != "both"
-            or self.observation.policy_input_version != 11
-            or self.device not in ("cpu", "cuda")
         ):
             raise ValueError(
-                "collection pipeline requires even v11 streams, both-seat exact quota, and CPU or CUDA"
+                "collection pipeline requires even streams and both-seat exact quota"
             )
         if self.behavior == "ema-self" and self.learning.ema is None:
             raise ValueError("ema-self behavior requires an EMA rate")
@@ -1230,7 +1228,11 @@ def self_play(
     backend = backend or default_backend()
     state = require_continuation(backend)
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    backend.runtime.admit_execution(
+        settings.device,
+        live_tokens=settings.live_tokens,
+        collection_pipeline=settings.collection_pipeline,
+    )
     if updates < 1:
         raise ValueError("updates must be positive")
     with device_settings(settings, backend=backend):
@@ -1349,7 +1351,11 @@ def fresh_iteration(
 ) -> FreshIteration:
     """Run one ordinary collect/update iteration and export it into a new directory."""
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    backend.runtime.admit_execution(
+        settings.device,
+        live_tokens=settings.live_tokens,
+        collection_pipeline=settings.collection_pipeline,
+    )
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()

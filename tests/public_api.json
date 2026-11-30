@@ -54,9 +54,6 @@
           "snapshot_rng": {
             "kind": "method",
             "signature": "(self)"
-          },
-          "supports_pipeline": {
-            "kind": "property"
           }
         }
       }

@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import resolve
 import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionScope as TorchCollectionScope,
@@ -662,11 +663,45 @@ def test_two_seat_pipeline_is_execution_only_in_self_play_settings() -> None:
     for incompatible in (
         {"streams": 3},
         {"learning_seats": "one"},
-        {"device": "mps"},
         {"batch_closure": "complete-games"},
     ):
         with pytest.raises(ValueError, match="collection pipeline requires"):
             SelfPlay.model_validate(pipeline.model_dump() | incompatible)
+
+
+@pytest.mark.parametrize(("name", "device"), [("torch", "mps"), ("mlx", "cpu")])
+def test_two_seat_pipeline_refuses_unsupported_execution_before_policy_creation(
+    name: Literal["torch", "mlx"],
+    device: Literal["cpu", "mps"],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if name == "mlx":
+        pytest.importorskip("mlx.core")
+    backend = resolve(name)
+    settings = SelfPlay.model_validate(
+        gray_ogre_self_play(horizon=2).model_dump()
+        | {
+            "device": device,
+            "batch_closure": "exact-quota",
+            "collection_pipeline": True,
+        }
+    )
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("admit execution before creating or resuming the learner")
+
+    monkeypatch.setattr(self_play_loop, "create", unexpected)
+    monkeypatch.setattr(self_play_loop, "resume_training", unexpected)
+    with pytest.raises(ValueError, match="collection pipeline requires"):
+        self_play_loop.self_play(
+            settings, FreshRun(tmp_path, 17), updates=1, backend=backend
+        )
+    with pytest.raises(ValueError, match="collection pipeline requires"):
+        self_play_loop.fresh_iteration(
+            settings, backend=backend, seed=17, out=tmp_path / "fresh"
+        )
+    assert not (tmp_path / "fresh").exists()
 
 
 def test_two_seat_pipeline_joins_inference_after_native_failure(

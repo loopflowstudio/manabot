@@ -1251,12 +1251,11 @@ def open_collector(
             or learning_seats != "both"
             or opponent_mode != "self"
             or batch_closure != "exact-quota"
-            or observation_space.config.policy_input_version != 11
         ):
             raise ValueError(
-                "collection pipeline requires even native v11 streams and both-seat exact-quota self-play"
+                "collection pipeline requires even native streams and both-seat exact-quota self-play"
             )
-        if not numerics.supports_pipeline:
+        if not getattr(numerics, "_supports_pipeline", False):
             raise ValueError("collection pipeline requires a Torch CPU or CUDA session")
 
     if execution_rows is not None and execution_rows < 1:

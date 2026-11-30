@@ -39,6 +39,7 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
+from manabot.backends.torch.runtime import supports_collection_pipeline
 from manabot.infra.profiler import Profiler
 from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.prepare import Prepared
@@ -73,8 +74,8 @@ class CollectionSession:
         return str(self.device)
 
     @property
-    def supports_pipeline(self) -> bool:
-        return self.device.type in ("cpu", "cuda")
+    def _supports_pipeline(self) -> bool:
+        return supports_collection_pipeline(self.device)
 
     def snapshot_rng(self) -> torch.Tensor:
         return self.rng.get_state().clone()
@@ -97,7 +98,9 @@ class CollectionSession:
             # Keep the cached catalog in the same precision as collection forwards.
             with forward_precision(self.precision, self.device):
                 stack.enter_context(inference)
-            yield CollectionScope(self, policy, inference)
+            second_cohort_memory = collection_memory()
+            stack.callback(second_cohort_memory.clear)
+            yield CollectionScope(self, policy, inference, second_cohort_memory)
 
 
 @dataclass(frozen=True)
@@ -111,12 +114,16 @@ class ForwardRows:
 
 class CollectionScope:
     def __init__(
-        self, session: CollectionSession, agent: ActorCritic, inference: PolicyInference
+        self,
+        session: CollectionSession,
+        agent: ActorCritic,
+        inference: PolicyInference,
+        second_cohort_memory: CollectionMemory[torch.Tensor],
     ) -> None:
         self.session, self.agent, self.inference = session, agent, inference
         # The producer reads cache roots while the other cohort's forward may
         # advance its own cache. Even identical early prefixes have separate lives.
-        self._cohort_memory = (inference.memory, collection_memory())
+        self._cohort_memory = (inference.memory, second_cohort_memory)
 
     def opponent_actions(
         self,
@@ -168,7 +175,7 @@ class CollectionScope:
                 parts.append(self._forward_rows(obs))
             del obs
         with profiler.track("Policy inference and action selection"):
-            return self._sample_rows(observation, parts, self.inference.memory)
+            return self._sample_rows(observation, parts)
 
     def prepare_step(
         self,
@@ -230,7 +237,7 @@ class CollectionScope:
                 )
             )
             sampled = (
-                self._sample_rows(observation, parts, memory)
+                self._sample_rows(observation, parts)
                 if observation is not None
                 else None
             )
@@ -253,7 +260,6 @@ class CollectionScope:
         self,
         observation: ObservationSelection,
         parts: list[ForwardRows],
-        memory: CollectionMemory[torch.Tensor],
     ) -> SampledRows:
         logs = torch.cat([part.logs for part in parts])
         values = torch.cat([part.values for part in parts])
@@ -286,6 +292,8 @@ class CollectionScope:
                 if len(parts) == 1
                 else observation.select(slice(start, stop))
             )
+            # The rejected forward can have retained invalid GRU states.
+            memory = collection_memory()
             batch, roots = prepare_inference_host(self.inference, rows, memory)
             obs = move_inference_prepared(self.inference, rows, batch, roots, memory)
             logits, value, _ = self._forward(obs)

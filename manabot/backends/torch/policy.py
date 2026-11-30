@@ -1277,7 +1277,6 @@ class PolicyInference:
                 for fields, name, value, version in self._tensor_fields
             )
         ):
-            self.memory.clear()
             raise RuntimeError("inference policy changed within its scope")
         if (
             any(module.training != mode for module, mode in self._modes)

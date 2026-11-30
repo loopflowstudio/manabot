@@ -730,10 +730,9 @@ omitted from serialized `SelfPlay` configs when off) stays unchanged.
 
 The option is opt-in and requires `batch_closure="exact-quota"`,
 `learning_seats="both"`, an even number of native v11 streams
-(`streams >= 2`, `observation.policy_input_version == 11`) and the Torch
-backend on `cpu` or `cuda`. Odd streams, one learning seat, `"complete-games"`,
-non-v11 inputs and devices other than `cpu` or `cuda` fail validation when
-`SelfPlay` is built; MLX is refused before collection starts.
+(`streams >= 2`) and the Torch backend on `cpu` or `cuda`. `SelfPlay` validates
+the stream count, learning seats and closure. The training entry point checks
+the backend and device before creating a policy or resuming a run.
 
 With `game_errors` and `recover_capacity=True`, a failed game discards
 uncommitted rows and refills across the pool to `streams × transitions`, just
