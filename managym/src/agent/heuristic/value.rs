@@ -54,7 +54,7 @@ pub(super) fn card(c: &CharacteristicsData, definition: i32) -> f32 {
         } else {
             p.spell.cards
                 + p.spell.tokens
-                + if p.spell.polarity() == Some(Polarity::Harmful) {
+                + if p.spell.polarity() == Polarity::Harmful {
                     2.4
                 } else {
                     0.0

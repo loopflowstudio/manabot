@@ -237,10 +237,15 @@ pub(super) fn assign_damage(
         board.raw.turn.step,
         *attacker_id,
     );
-    if plan
-        .as_ref()
-        .is_none_or(|plan| plan.key != key || plan.assigned.contains(blocker_id))
-    {
+    if plan.as_ref().is_none_or(|plan| {
+        plan.key != key
+            || plan.assigned.contains(blocker_id)
+            || !plan.assigned.iter().any(|&id| {
+                board
+                    .permanent(id)
+                    .is_some_and(|p| p.blocking == Some(*attacker_id))
+            })
+    }) {
         *plan = Some(DamageAssignment {
             key,
             assigned: Vec::new(),
@@ -250,8 +255,6 @@ pub(super) fn assign_damage(
     let plan = plan.as_mut()?;
     let amounts = || {
         board
-            .raw
-            .action_space
             .actions
             .iter()
             .filter_map(|a| i32::try_from(a.mode_index?).ok())
@@ -612,6 +615,7 @@ fn best_blocks<'a>(
 pub(super) struct Plan {
     slots: Vec<(i32, Lane)>,
     equivalents: Vec<(i32, i32)>,
+    pub(super) has_declared: bool,
 }
 
 impl Plan {
@@ -626,7 +630,11 @@ impl Plan {
                 equivalents.push((p.id, id));
             }
         }
-        Self { slots, equivalents }
+        Self {
+            slots,
+            equivalents,
+            has_declared: false,
+        }
     }
 
     pub(super) fn consume(&mut self, board: &Board<'_>) -> Option<usize> {
@@ -661,6 +669,7 @@ impl Plan {
             .min_by_key(|&(exact, slot, _)| (!exact, slot));
         if let Some((_, slot, offer)) = assigned {
             self.slots.remove(slot);
+            self.has_declared = true;
             return Some(offer);
         }
         board.declared(false).or_else(|| board.declared(true))

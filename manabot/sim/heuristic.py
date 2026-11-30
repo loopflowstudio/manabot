@@ -18,6 +18,15 @@ HEURISTIC_VERSION = "native-v4"
 HEURISTIC_COMPUTE_CLASS = "heuristic-cpu-v4"
 
 
+def require_heuristic_version(version: object) -> None:
+    """Bind a runnable heuristic seat to the current native rules."""
+    if version != HEURISTIC_VERSION:
+        raise ValueError(
+            f"built-in heuristic requires version {HEURISTIC_VERSION!r}; "
+            f"got {version!r}. Use a new tournament for the current version"
+        )
+
+
 def heuristic_source_paths() -> list[Path]:
     """Native rules and adapter bytes identifying newly registered opponents."""
     root = Path(managym.__file__).resolve().parent
@@ -25,6 +34,8 @@ def heuristic_source_paths() -> list[Path]:
     return [
         Path(__file__).resolve(),
         *(path for path in sorted(rules.glob("*.rs")) if path.name != "tests.rs"),
+        root / "src/agent/continuation.rs",
+        root / "src/agent/effect_execution.rs",
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]

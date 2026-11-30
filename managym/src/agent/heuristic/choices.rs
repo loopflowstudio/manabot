@@ -6,9 +6,12 @@ use super::{
 };
 use crate::{
     agent::{
-        action::ActionType as Action, continuation::VisibleReference, observation::ObjectData,
+        action::ActionType as Action,
+        continuation::{ContinuationFrame, VisibleReference},
+        effect_execution::{chosen_object_effect, scry_kept_on_top},
+        observation::ObjectData,
     },
-    cards::tokens::{name_value, TokenKind},
+    cards::tokens::name_value,
     state::mana::Color,
 };
 
@@ -58,8 +61,8 @@ pub(super) fn learn(b: &Board<'_>) -> Option<usize> {
                 .agent_sideboard
                 .iter()
                 .find(|c| Some(&c.candidate_id) == a.focus.first())?;
-            let removal = profile(c.registry_key, 0)
-                .is_some_and(|p| p.spell.polarity() == Some(Polarity::Harmful));
+            let removal =
+                profile(c.registry_key, 0).is_some_and(|p| p.spell.polarity() == Polarity::Harmful);
             Some((removal == removal_wanted, std::cmp::Reverse(i)))
         })
         .max()
@@ -153,35 +156,14 @@ fn next_draw(board: &Board<'_>, c: ObjectData<'_>, kept_lands: i32) -> f32 {
         }
 }
 
-pub(super) fn scry(board: &Board<'_>) -> Option<usize> {
-    // Keep choices are made in order. An inspected land already kept
-    // contributes to the next land drop, while the unseen suffix does not.
-    let kept_lands = board
-        .raw
-        .continuation
-        .iter()
-        .rev()
-        .find(|f| f.kind == 6 && f.decision == 8)
-        .map_or(0, |frame| {
-            let kept = (TokenKind::Text as u16, name_value("kept on top"));
-            frame
-                .effect_execution
-                .windows(2)
-                .filter(|pair| pair[0] == kept)
-                .skip(1) // The first field is the count, followed by reference slots.
-                .filter_map(|pair| {
-                    let [_, (kind, slot)] = pair else {
-                        return None;
-                    };
-                    if *kind != TokenKind::Integer as u16 {
-                        return None;
-                    }
-                    let index = usize::try_from(*slot).ok()?.checked_sub(1)?;
-                    board.object(frame.effect_execution_references.get(index)?.object?)
-                })
-                .filter(|c| c.card_types.is_land)
-                .count() as i32
-        });
+pub(super) fn scry(board: &Board<'_>, frame: Option<&ContinuationFrame>) -> Option<usize> {
+    // An inspected land already kept contributes to the next land drop.
+    let kept_lands = frame
+        .into_iter()
+        .flat_map(scry_kept_on_top)
+        .filter_map(|id| board.object(id))
+        .filter(|c| c.card_types.is_land)
+        .count() as i32;
     board.actions.iter().enumerate().find_map(|(i, a)| {
         let c = board.object(*a.focus.first()?)?;
         let desired = if next_draw(board, c, kept_lands) > 0.0 {
@@ -210,6 +192,29 @@ pub(super) fn surveil(board: &Board<'_>) -> Option<usize> {
 pub(super) fn order_library(board: &Board<'_>) -> Option<usize> {
     // Both native orders present the closest draw of the group first.
     board.card_choice(|c| next_draw(board, c, 0))
+}
+
+pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Option<usize> {
+    let effect = chosen_object_effect(frame);
+    let untap = effect == Some(name_value("Effect::Untap"));
+    if !untap && effect != Some(name_value("Effect::Prepare")) {
+        return select_for_loss(board);
+    }
+    board
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            let p = board.permanent_object(*a.focus.first()?)?;
+            let gain = if !untap || p.tapped {
+                value::permanent(p)
+            } else {
+                0.0
+            };
+            Some((gain * if board.own(p) { 1.0 } else { -1.0 }, i))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, i)| i)
 }
 
 pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
@@ -269,24 +274,31 @@ pub(super) fn tap_for_cost(board: &Board<'_>) -> Option<usize> {
             if a.action_type == Action::PayCost {
                 return Some((0.65, i));
             }
-            let p = board.permanent(*a.focus.first()?)?;
-            let mana = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
+            let p = if a.action_type == Action::SelectCard {
+                board.permanent_object(*a.focus.first()?)?
+            } else if a.is_mana_ability || a.pays_directly || a.action_type == Action::TapForCost {
+                board.permanent(*a.focus.first()?)?
+            } else {
+                return None;
+            };
+            let tap_cost = if !value::is_creature(p) {
+                0.0
+            } else if board.own_turn() && p.is_summoning_sick {
+                0.1
+            } else {
+                0.2 * value::permanent(p)
+            };
             let cost = if a.is_mana_ability {
+                let mana = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
                 let scarce = Color::COLORS
                     .iter()
                     .filter(|color| mana & color.bit() != 0)
                     .map(|&color| board.raw.agent.mana[color as usize])
                     .min()
                     .unwrap_or(0);
-                0.8 + 0.1 * mana.count_ones() as f32 + 0.1 * scarce as f32
-            } else if value::is_creature(p) {
-                if board.own_turn() && p.is_summoning_sick {
-                    0.1
-                } else {
-                    0.2 * value::permanent(p)
-                }
+                tap_cost + 0.8 + 0.1 * mana.count_ones() as f32 + 0.1 * scarce as f32
             } else {
-                0.0
+                tap_cost
             };
             Some((cost, i))
         })

@@ -28,7 +28,6 @@ from manabot.eval.agents import (
     checkpoint_reader,
     local_scalar_sampler,
     registration,
-    require_heuristic_version,
 )
 from manabot.eval.benchmark import evaluation_tables
 from manabot.eval.card_evaluation import trace_card_tables
@@ -42,6 +41,7 @@ from manabot.eval.evaluation import (
 from manabot.eval.models import EvaluationKey
 from manabot.infra.identity import canonical_sha256
 from manabot.sim.agent import GamePlayer
+from manabot.sim.heuristic import require_heuristic_version
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
@@ -100,9 +100,11 @@ def admit_pairing[Seat](
                 )
                 if opponent.runner_kind != "code" or opponent.player_id != name:
                     raise ValueError("code pairing registration must name the opponent")
+                if opponent.player_spec.get("kind") == "heuristic":
+                    require_heuristic_version(opponent.player_spec.get("version"))
                 validate_registration_source(opponent)
             elif player.name == "heuristic":
-                require_heuristic_version(player)
+                require_heuristic_version(player.config.get("version"))
                 opponent = register_anchor(
                     players[0],
                     "heuristic",

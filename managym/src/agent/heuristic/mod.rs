@@ -11,13 +11,13 @@ mod value;
 
 use crate::{
     agent::{
-        action::{ActionSpaceKind as Space, ActionType as Action, AgentError},
+        action::{ActionType as Action, AgentError},
         observation::{ActionOption, CardData, ObjectData, Observation, PermanentData},
     },
     flow::turn::StepKind,
     state::zone::ZoneType,
 };
-use prompt::Prompt;
+use prompt::{Declaration, Prompt};
 
 struct Board<'a> {
     raw: &'a Observation,
@@ -112,7 +112,7 @@ impl<'a> Board<'a> {
 /// on reset. A declaration can span several visible decisions.
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
-    declaration: Option<((u32, StepKind, Space), combat::Plan)>,
+    declaration: Option<((u32, StepKind, Declaration), combat::Plan)>,
     damage_assignment: Option<combat::DamageAssignment>,
 }
 
@@ -137,17 +137,11 @@ impl Heuristic {
         }
 
         let board = Board { raw: obs, actions };
-        let space = obs.action_space.action_space_type;
-        let key = (obs.turn.turn_number, obs.turn.step, space);
-        if self
-            .declaration
-            .as_ref()
-            .is_some_and(|(step, _)| *step != key)
-        {
+        let prompt = Prompt::read(obs, actions);
+        if !matches!(prompt, Prompt::Declare(_)) {
             self.declaration = None;
         }
-        let prompt = Prompt::read(obs, actions);
-        if !matches!(prompt, Prompt::Obligation(32)) {
+        if !matches!(prompt, Prompt::AssignCombatDamage) {
             self.damage_assignment = None;
         }
         let choice = match prompt {
@@ -156,60 +150,58 @@ impl Heuristic {
             Prompt::OpeningEntry => board.first(Action::SelectCard),
             Prompt::AnnounceX => priority::announce_x(&board),
             Prompt::DivideDamage => choices::divide_damage(&board),
-            Prompt::Obligation(32) => combat::assign_damage(&board, &mut self.damage_assignment),
-            Prompt::Obligation(22) => choices::surveil(&board),
-            Prompt::Obligation(23 | 27) => choices::order_library(&board),
-            Prompt::ChooseCostObject | Prompt::Obligation(4 | 16 | 18 | 26)
-                if space == Space::LookAndSelect =>
-            {
-                choices::select_for_loss(&board)
+            Prompt::AssignCombatDamage => {
+                combat::assign_damage(&board, &mut self.damage_assignment)
             }
-            Prompt::Obligation(19) => choices::place_stun_counter(&board),
-            Prompt::PayWithObjects | Prompt::ManaAbility => choices::tap_for_cost(&board),
-            Prompt::Space(Space::DeclareAttacker | Space::DeclareBlocker) => {
-                let (_, plan) = self.declaration.get_or_insert_with(|| {
-                    (
-                        key,
-                        match space {
-                            Space::DeclareAttacker => combat::attacks(&board),
-                            _ => combat::blocks(&board),
-                        },
-                    )
-                });
-                plan.consume(&board)
+            Prompt::ChooseObject(frame) => choices::choose_object(&board, frame),
+            Prompt::Scry(frame) => choices::scry(&board, frame),
+            Prompt::Surveil => choices::surveil(&board),
+            Prompt::OrderLibrary => choices::order_library(&board),
+            Prompt::SelectForLoss => choices::select_for_loss(&board),
+            Prompt::Stun => choices::place_stun_counter(&board),
+            Prompt::TapForCost => choices::tap_for_cost(&board),
+            Prompt::Declare(declaration) => {
+                let key = (obs.turn.turn_number, obs.turn.step, declaration);
+                if self.declaration.as_ref().is_none_or(|(old, plan)| {
+                    *old != key
+                        || plan.has_declared
+                            && !board.permanents(true).iter().any(|p| match declaration {
+                                Declaration::Attackers => p.attacking,
+                                Declaration::Blockers => p.blocking.is_some(),
+                            })
+                }) {
+                    let plan = match declaration {
+                        Declaration::Attackers => combat::attacks(&board),
+                        Declaration::Blockers => combat::blocks(&board),
+                    };
+                    self.declaration = Some((key, plan));
+                }
+                self.declaration
+                    .as_mut()
+                    .and_then(|(_, plan)| plan.consume(&board))
+                    .or_else(|| board.declared(false))
             }
-            _ => match space {
-                Space::Priority => priority::select(&board),
-                Space::ChooseTarget => priority::target(&board),
-                Space::Modal => priority::mode(&board),
-                Space::PayOrNot => priority::pay(&board),
-                Space::Learn => choices::learn(&board),
-                Space::Discard => choices::discard(&board),
-                Space::LookAndSelect => choices::select_card(&board),
-                Space::Scry => choices::scry(&board),
-                Space::Waterbend => choices::tap_for_cost(&board),
-                Space::LegendRule => choices::keep_legend(&board),
-                Space::OrderTriggers => priority::trigger_order(&board),
-                _ => None,
-            },
+            Prompt::Name => board.actions.iter().position(prompt::is_name),
+            Prompt::Priority => {
+                priority::select(&board).or_else(|| board.first(Action::PriorityPassPriority))
+            }
+            Prompt::Target => priority::target(&board),
+            Prompt::Mode => priority::mode(&board),
+            Prompt::PayOrNot => priority::pay(&board),
+            Prompt::Learn => choices::learn(&board),
+            Prompt::Discard => choices::discard(&board),
+            Prompt::SelectCard => choices::select_card(&board),
+            Prompt::KeepLegend => choices::keep_legend(&board),
+            Prompt::OrderTriggers => priority::trigger_order(&board),
+            Prompt::GameOver => None,
         };
-        Ok(choice.unwrap_or_else(|| fallback(&board)))
-    }
-}
-
-fn fallback(b: &Board<'_>) -> usize {
-    let desired = match b.raw.action_space.action_space_type {
-        Space::Priority => b.first(Action::PriorityPassPriority),
-        Space::DeclareAttacker | Space::DeclareBlocker => b.declared(false),
-        _ => None,
-    };
-    desired
-        .or_else(|| {
-            b.actions
+        Ok(choice.unwrap_or_else(|| {
+            actions
                 .iter()
                 .position(|a| a.action_type != Action::DeclineChoice)
-        })
-        .unwrap_or(b.actions.len() - 1)
+                .unwrap_or(actions.len() - 1)
+        }))
+    }
 }
 
 #[cfg(test)]

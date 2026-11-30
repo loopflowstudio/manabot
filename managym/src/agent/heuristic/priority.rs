@@ -9,7 +9,7 @@ use super::{
 use crate::{
     agent::{
         action::ActionType as Action,
-        continuation::ContinuationFrame,
+        continuation::{kind, ContinuationFrame},
         observation::{CharacteristicsData, PermanentData, StackObjectData, StackObjectKindData},
     },
     flow::turn::StepKind,
@@ -567,7 +567,7 @@ impl Context<'_, '_> {
 
     fn face_damage(&self, effects: &Effects) -> i32 {
         self.damage(&effects.burn)
-            + if effects.target.is_some_and(target_player) && !self.board.raw.opponent.hexproof {
+            + if effects.target(0).is_some_and(target_player) && !self.board.raw.opponent.hexproof {
                 self.damage(&effects.damage)
             } else {
                 0
@@ -575,7 +575,7 @@ impl Context<'_, '_> {
     }
 
     fn combat_play(&self, effects: &Effects) -> bool {
-        effects.polarity() == Some(Polarity::Harmful)
+        effects.polarity() == Polarity::Harmful
             || effects.self_pump
             || effects.pump.present()
             || effects.tokens > 0.0 && self.board.raw.turn.step == StepKind::DeclareAttackers
@@ -737,7 +737,7 @@ impl Context<'_, '_> {
                         }
                 })
                 .map(|p| {
-                    if effects.polarity() == Some(Polarity::Harmful)
+                    if effects.polarity() == Polarity::Harmful
                         || effects.damage.present()
                         || effects.removal.is_some()
                     {
@@ -801,9 +801,12 @@ impl Context<'_, '_> {
                     .map(|enemy| self.bite_gain(effects, enemy, &[], None))
                     .fold(0.0, f32::max);
         }
-        if let Some(spec) = effects.target {
-            let beneficial =
-                effects.polarity() != Some(Polarity::Harmful) && effects.removal.is_none();
+        if let Some(spec) = effects.target(0) {
+            let beneficial = match effects.polarity() {
+                Polarity::Beneficial => true,
+                Polarity::Harmful => false,
+                Polarity::Mixed | Polarity::Unknown => return base,
+            };
             let target = board
                 .permanents(beneficial)
                 .iter()
@@ -987,7 +990,7 @@ impl Context<'_, '_> {
             && !effects.lasting
             && !effects.fight
             && !effects.bite
-            && effects.polarity() != Some(Polarity::Harmful)
+            && effects.polarity() != Polarity::Harmful
         {
             // Keep mana for visible spells and take the sink at their end step.
             impact *= 0.35;
@@ -1140,7 +1143,7 @@ impl Context<'_, '_> {
 
     fn stack_target(&self, effects: &Effects, stack: &StackObjectData) -> f32 {
         if stack.controller_id == self.board.raw.agent.id
-            || !accepts_stack(effects.target, stack)
+            || !accepts_stack(effects.target(0), stack)
             || effects.counter_tax > 0
                 && Mana::visible(self.board, false).total >= effects.counter_tax
         {
@@ -1154,6 +1157,23 @@ impl Context<'_, '_> {
 
     fn target(&self, effects: &Effects, id: i32, frame: Option<&ContinuationFrame>) -> f32 {
         let board = self.board;
+        let permanent = board.permanent(id);
+        let object = board.object(id);
+        let side = permanent
+            .map(|p| board.own(p))
+            .or_else(|| object.map(|c| c.owner_id == board.raw.agent.id));
+        let spec = effects.target(self.clause);
+        if target_side(spec).zip(side).is_some_and(|(required, own)| {
+            let eligible = match spec {
+                Some(TargetSpec::PermanentYouOwn { .. }) => {
+                    permanent.is_some_and(|p| p.owner_id == board.raw.agent.id)
+                }
+                _ => required == own,
+            };
+            !eligible
+        }) {
+            return f32::NEG_INFINITY;
+        }
         if effects.counter {
             return board
                 .raw
@@ -1216,11 +1236,17 @@ impl Context<'_, '_> {
                 };
             }
         }
-        let harmful = (effects.polarity() == Some(Polarity::Harmful) || effects.removal.is_some())
-            && !(self.clause > 0 && effects.attach && effects.pump.present());
-        let beneficial = !harmful;
-        if let Some(p) = board.permanent(id) {
-            if board.own(p) && matches!(effects.removal, Some(Removal::Airbend)) {
+        let polarity = if self.clause > 0 && effects.attach && effects.pump.present() {
+            Polarity::Beneficial
+        } else {
+            effects.polarity()
+        };
+        if let Some(p) = permanent {
+            let own = board.own(p);
+            if own
+                && polarity == Polarity::Harmful
+                && matches!(effects.removal, Some(Removal::Airbend))
+            {
                 // Own cards can be worth recasting to escape removal or reuse an ETB.
                 let threatened = board.raw.stack_objects.iter().any(|s| {
                     s.controller_id != board.raw.agent.id
@@ -1233,19 +1259,25 @@ impl Context<'_, '_> {
                     entry - 2.0 + if threatened { value::permanent(p) } else { 0.0 }
                 };
             }
-            if beneficial != board.own(p) {
-                return -10.0;
-            }
-            if beneficial {
-                return self.benefit(effects, p) + 0.05 * value::permanent(p);
-            }
-            return self.harm(effects, p) + 0.02 * value::permanent(p);
+            let material = value::permanent(p);
+            return match (polarity, own) {
+                (Polarity::Beneficial, true) => self.benefit(effects, p) + 0.05 * material,
+                (Polarity::Harmful, false) => self.harm(effects, p) + 0.02 * material,
+                (Polarity::Beneficial, false) => -10.0 - self.benefit(effects, p).max(0.0),
+                (Polarity::Harmful, true) => {
+                    -10.0 - self.harm(effects, p).max(0.0) - 0.02 * material
+                }
+                (Polarity::Mixed | Polarity::Unknown, _) => uncertain_target(board, id),
+            };
         }
-        if let Some(c) = board.object(id) {
-            return if (c.owner_id == board.raw.agent.id) == beneficial {
-                value::card(c.characteristics, c.registry_key)
-            } else {
-                -10.0
+        if let Some(c) = object {
+            let own = c.owner_id == board.raw.agent.id;
+            return match (polarity, own) {
+                (Polarity::Beneficial, true) | (Polarity::Harmful, false) => {
+                    value::card(c.characteristics, c.registry_key)
+                }
+                (Polarity::Mixed | Polarity::Unknown, _) => uncertain_target(board, id),
+                _ => -10.0,
             };
         }
         if let Some(s) = board
@@ -1256,10 +1288,10 @@ impl Context<'_, '_> {
         {
             return self.stack_target(effects, s);
         }
-        if !beneficial && id == board.raw.opponent.id {
+        if id == board.raw.opponent.id && polarity == Polarity::Harmful {
             return value::life_loss(board.raw.opponent.life, self.damage(&effects.damage));
         }
-        -10.0
+        uncertain_target(board, id)
     }
 
     fn bite_gain(
@@ -1310,6 +1342,48 @@ fn target_player(spec: &TargetSpec) -> bool {
             | TargetSpec::Opponent
             | TargetSpec::PlayerOrPlaneswalker
     )
+}
+
+// Legal target pools can be narrower than the effect's preferred side.
+fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
+    match spec? {
+        TargetSpec::CreatureYouControl
+        | TargetSpec::LandYouControl
+        | TargetSpec::PermanentYouControl { .. }
+        | TargetSpec::PermanentYouOwn { .. }
+        | TargetSpec::GraveyardCardYouOwn { .. }
+        | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } => Some(true),
+        TargetSpec::CreatureOpponentControls
+        | TargetSpec::PermanentOpponentControls { .. }
+        | TargetSpec::GraveyardCardOpponentOwns { .. }
+        | TargetSpec::Opponent => Some(false),
+        _ => None,
+    }
+}
+
+fn uncertain_target(board: &Board<'_>, id: i32) -> f32 {
+    if let Some(p) = board.permanent(id) {
+        let cost = 0.02 * value::permanent(p).max(0.0);
+        return if board.own(p) { -1.0 - cost } else { 1.0 };
+    }
+    if let Some(c) = board.object(id) {
+        return if c.owner_id == board.raw.agent.id {
+            -1.0
+        } else {
+            1.0
+        };
+    }
+    if id == board.raw.opponent.id
+        || board
+            .raw
+            .stack_objects
+            .iter()
+            .any(|s| s.stack_object_id == id && s.controller_id != board.raw.agent.id)
+    {
+        1.0
+    } else {
+        -1.0
+    }
 }
 
 fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
@@ -1398,7 +1472,10 @@ fn prompt_context<'a, 'b>(
     board: &'b Board<'a>,
 ) -> Option<(Context<'a, 'b>, &'a Effects, Option<&'a ContinuationFrame>)> {
     let frame = board.raw.continuation.iter().rev().find(|f| {
-        matches!(f.kind, 4 | 5 | 8) && f.controller == board.raw.agent.player_index as usize
+        matches!(
+            f.kind,
+            kind::ANNOUNCEMENT | kind::RESOLUTION | kind::PLACING_TRIGGER
+        ) && f.controller == board.raw.agent.player_index as usize
     });
     let source_id = frame
         .and_then(|f| f.source.object)
@@ -1409,8 +1486,8 @@ fn prompt_context<'a, 'b>(
         .or_else(|| board.object(source_id?).map(|c| c.registry_key))?;
     let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
     let effects = match frame {
-        Some(f) if f.kind == 8 => p.trigger(f.ability)?,
-        Some(f) if f.kind == 5 && f.ability.is_some() => p
+        Some(f) if f.kind == kind::PLACING_TRIGGER => p.trigger(f.ability)?,
+        Some(f) if f.kind == kind::RESOLUTION && f.ability.is_some() => p
             .ability(f.ability)
             .map(|a| &a.effects)
             .or_else(|| p.trigger(f.ability))?,
@@ -1450,7 +1527,7 @@ pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
         .first()
         .and_then(|&id| board.object(id));
     if let Some((ctx, _, Some(frame))) = prompt_context(board) {
-        if frame.kind == 4
+        if frame.kind == kind::ANNOUNCEMENT
             && frame.cost.is_none()
             && frame.ability.is_none()
             && source.is_some_and(|c| {
@@ -1494,10 +1571,12 @@ pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn target(board: &Board<'_>) -> Option<usize> {
-    let (ctx, effects, frame) = prompt_context(board)?;
-    let effects = frame
-        .and_then(|f| effects.modes.get(f.mode?))
-        .unwrap_or(effects);
+    let context = prompt_context(board).map(|(ctx, effects, frame)| {
+        let effects = frame
+            .and_then(|f| effects.modes.get(f.mode?))
+            .unwrap_or(effects);
+        (ctx, effects, frame)
+    });
     let decline = board.first(Action::DeclineChoice);
     board
         .actions
@@ -1507,8 +1586,12 @@ pub(super) fn target(board: &Board<'_>) -> Option<usize> {
             if offer.action_type != Action::ChooseTarget {
                 return None;
             }
+            let id = *offer.focus.first()?;
             Some((
-                ctx.target(effects, *offer.focus.first()?, frame),
+                context.as_ref().map_or_else(
+                    || uncertain_target(board, id),
+                    |(ctx, effects, frame)| ctx.target(effects, id, *frame),
+                ),
                 std::cmp::Reverse(i),
             ))
         })

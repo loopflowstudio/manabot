@@ -616,7 +616,8 @@ Per-seat state holds the current combat's declaration plan and the recipients
 already processed in a combat damage assignment. A declaration uses the
 planned creature's ID first and can use an equivalent creature's slot when
 the engine prompts a different copy. Each choice comes from the current legal
-offers. Leaving the decision clears its plan.
+offers, including damage amounts under a legal-prefix cap. A new combat
+rebuilds a plan even when the selector sees no other decision between combats.
 
 Selection rules (`native-v4`):
 
@@ -657,8 +658,10 @@ Selection rules (`native-v4`):
   LookAndSelect (keep versus
   sacrifice/exile), Learn, Discard, Waterbend/tap-for-cost, optional payments
   (`PayOrNot`), trigger ordering, and the legend rule through the shared
-  valuation. A deterministic guard fallback covers any remaining unrecognized
-  prompt.
+  valuation. Payment choices tap the cheapest eligible object. Untap and
+  Prepare choices favor useful friendly permanents. Target ranking respects
+  controller restrictions and favors opposing permanents when the effect has
+  mixed or unknown polarity. A deterministic fallback covers other prompts.
 
 Choices are deterministic for the same visible state and step-local combat
 history. Combat projections are approximate and evaluate bounded sets of

@@ -16,7 +16,11 @@ from manabot.eval.admission import register_anchor
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.sim import anchors
-from manabot.sim.heuristic import HeuristicPlayer, heuristic_source_paths
+from manabot.sim.heuristic import (
+    HEURISTIC_VERSION,
+    HeuristicPlayer,
+    heuristic_source_paths,
+)
 from manabot.sim.players import build_code_player
 from tests.eval.arena_fixture import arena_fixture
 
@@ -88,6 +92,15 @@ def test_heuristic_registration_versions_native_sources() -> None:
     assert isinstance(build_code_player(native, seed=42), HeuristicPlayer)
 
 
+@pytest.mark.parametrize("version", [{}, {"version": "native-v3"}])
+def test_registered_heuristic_rejects_other_versions(version: dict[str, str]) -> None:
+    native = register_anchor(
+        arena_fixture().anchors[0], "heuristic", player_id="native"
+    ).model_copy(update={"player_spec": {"kind": "heuristic", **version}})
+    with pytest.raises(ValueError, match="Use a new tournament"):
+        build_code_player(native, seed=42)
+
+
 @pytest.mark.parametrize("capacity", [None, True, 0, -1, "64"])
 def test_registered_heuristic_rejects_invalid_capacity(capacity: object) -> None:
     registration = register_anchor(
@@ -96,6 +109,7 @@ def test_registered_heuristic_rejects_invalid_capacity(capacity: object) -> None
         update={
             "player_spec": {
                 "kind": "heuristic",
+                "version": HEURISTIC_VERSION,
                 "max_actions": capacity,
                 "action_overflow": "first-legal",
             }

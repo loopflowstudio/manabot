@@ -104,8 +104,9 @@ adapter and batched opponent share the
 [native heuristic rules](engine.md#built-in-heuristic).
 New arena registrations use `version="native-v4"` (compute class
 `heuristic-cpu-v4`) and bind the native rule sources under
-`managym/src/agent/heuristic/`, native policy driver (`player_policy.rs`),
-Python bindings (`heuristic_bindings.rs`), and adapter as their source
+`managym/src/agent/heuristic/`, continuation and effect execution projections,
+native policy driver (`player_policy.rs`), Python bindings
+(`heuristic_bindings.rs`), and adapter as their source
 identity. Both scalar and vector evaluation runners keep one heuristic instance
 per game so step-local declaration plans match training's native opponent. The
 `managym` wheel includes engine sources at their original package paths, so

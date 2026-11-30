@@ -6,8 +6,9 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            Ability, Actor, Condition, Effect, EffectValue, KeywordAction, ObjectSelector,
-            PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+            effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue,
+            KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+            TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
@@ -25,6 +26,8 @@ use crate::{
 pub(super) enum Polarity {
     Beneficial,
     Harmful,
+    Mixed,
+    Unknown,
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +122,7 @@ impl Boost {
 #[derive(Default)]
 pub(super) struct Effects {
     signs: u8,
-    pub(super) target: Option<&'static TargetSpec>,
+    targeting: Vec<TargetRequirement>,
     pub(super) damage: Damage,
     pub(super) burn: Damage,
     pub(super) pump: Boost,
@@ -150,16 +153,24 @@ pub(super) struct Effects {
 
 impl Effects {
     fn compile(effects: &'static [Effect], kicked: bool) -> Self {
-        let mut result = Self::default();
+        let mut result = Self {
+            targeting: effect_target_requirements(effects),
+            ..Self::default()
+        };
         result.visit(effects, kicked, 1.0, 1);
         result
     }
 
-    pub(super) fn polarity(&self) -> Option<Polarity> {
+    pub(super) fn target(&self, clause: usize) -> Option<&TargetSpec> {
+        self.targeting.get(clause).map(|target| &target.spec)
+    }
+
+    pub(super) fn polarity(&self) -> Polarity {
         match self.signs {
-            1 => Some(Polarity::Beneficial),
-            2 => Some(Polarity::Harmful),
-            _ => None,
+            1 => Polarity::Beneficial,
+            2 => Polarity::Harmful,
+            3 => Polarity::Mixed,
+            _ => Polarity::Unknown,
         }
     }
 
@@ -196,7 +207,6 @@ impl Effects {
 
     fn visit(&mut self, effects: &'static [Effect], kicked: bool, weight: f32, repeat: i32) {
         for effect in effects {
-            self.target = self.target.or_else(|| effect.target_spec());
             match effect {
                 Effect::If {
                     condition: Condition::Kicked,
@@ -351,6 +361,8 @@ impl Effects {
                     self.signs |= 2;
                     self.bite_sources = 1;
                 }
+                Effect::Prepare { what } => self.mark(what, 1),
+                Effect::Unprepare { what } => self.mark(what, 2),
                 Effect::Untap { what } => {
                     self.mark(what, 1);
                     self.untap = true;
@@ -545,7 +557,7 @@ impl Profile {
             let impact = 0.25
                 + 0.75 * trigger.cards
                 + 0.85 * trigger.tokens
-                + if trigger.polarity() == Some(Polarity::Harmful) {
+                + if trigger.polarity() == Polarity::Harmful {
                     0.7
                 } else {
                     0.0
@@ -558,7 +570,7 @@ impl Profile {
             ) {
                 profile.entry_bonus += impact;
                 profile.entry_interacts |= trigger.removal.is_some()
-                    || trigger.polarity() == Some(Polarity::Harmful)
+                    || trigger.polarity() == Polarity::Harmful
                     || trigger.pump.present() && !trigger.self_pump;
             } else {
                 profile.board_bonus += impact;
@@ -646,7 +658,12 @@ impl Profile {
             }
         }
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
-            spell.target = p.targeting.first().map(|req| &req.spec).or(spell.target);
+            if !p.targeting.is_empty() {
+                spell.targeting.clone_from(&p.targeting);
+                for mode in &mut spell.modes {
+                    mode.targeting.clone_from(&p.targeting);
+                }
+            }
             if spell.bite_sources > 0 {
                 spell.bite_sources = p.targeting.first().map_or(1, |req| req.max);
             }
@@ -659,6 +676,8 @@ impl Profile {
                 spell.removal = attached_removal;
                 spell.pump = profile.attachment;
                 spell.lasting = true;
+            } else if aura && profile.attachment.present() {
+                spell.signs |= 1;
             }
         }
         profile
