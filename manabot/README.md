@@ -730,6 +730,13 @@ metrics under `hand_belief/` and `time/hand_belief`, writes sibling checkpoints
 under `hands/<update>.safetensors`, and saves portable continuation state that
 resumes on Torch or MLX.
 
+`HandBeliefTraining` is defined in `manabot.belief.hand_prediction`. The
+default format is TLA Limited, and the default buffer retains up to 512
+games with up to eight roots per seat. Training begins after 16 games with
+eligible roots. Continuation saves the predictor's AdamW moments, private
+RNG, journal cursor and replay buffer, including interned decision-memory
+prefixes when enabled.
+
 To measure held-out exact nats per hidden hand card against the physical deal
 and a shuffled-observation control, or to inspect sampled hands and action
 scores at one closed TLA root, follow the
@@ -1302,9 +1309,9 @@ with those packages blocked.
   `deck_mixture.py`, `deck_hypothesis.py`, `deck_gameplay.py`, `deck_data.py`
   and `deck_eval.py` own closed-decklist deck beliefs, EM archetype mixtures,
   Torch-free learned hypothesizer wrapping and gameplay replay extraction,
-  snapshot data and offline deck-belief scoring; `hand_prediction.py` and
-  `hand_trajectories.py` own the Torch-free conditional hand-belief protocols,
-  buffer, `LearnedHandBelief`, and closed-game hand-root extraction.
+  snapshot data and offline deck-belief scoring; `hand_prediction.py`,
+  `hand_trajectories.py` and `hand_training.py` own the Torch-free hand-belief
+  protocols, `LearnedHandBelief`, closed-game root extraction and replay state.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the

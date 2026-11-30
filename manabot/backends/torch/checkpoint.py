@@ -350,6 +350,10 @@ class TorchBackend:
         return importlib.import_module("manabot.backends.torch.hand_prediction")
 
     @property
+    def hand_prediction_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.hand_prediction_fit")
+
+    @property
     def collection(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.collection")
 

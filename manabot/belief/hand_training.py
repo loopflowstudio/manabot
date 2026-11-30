@@ -1,0 +1,272 @@
+"""Bounded journal replay and portable host/Adam state for hand co-training.
+
+Each retained game owns its native rows. The archive stores one native batch
+and one interned decision-memory archive per game so eviction releases both.
+"""
+
+from collections import deque
+from dataclasses import dataclass, field, replace
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from pydantic import Field
+
+from manabot.belief.deck_belief import Format, FormatCards, format_cards
+from manabot.belief.deck_gameplay import JournalCursor
+from manabot.belief.hand_prediction import (
+    HandBeliefTraining,
+    HandConditions,
+    validate_target,
+)
+from manabot.belief.hand_trajectories import (
+    HandTrajectory,
+    HandTrajectoryRoot,
+    extract_hand_trajectory,
+)
+from manabot.env.observation import ObservationSpace
+from manabot.infra.files import atomic_output
+from manabot.infra.identity import StrictModel
+from manabot.policy.captured_observations import pack_observation, unpack_observation
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.spans import ObservationSelection
+from manabot.training.state.optimizer import AdamState
+
+HAND_WEIGHTS_FILE = "hand_belief.safetensors"
+HAND_META_FILE = "hand_belief_meta.json"
+HAND_OPTIMIZER_FILE = "hand_belief_optimizer.safetensors"
+HAND_BUFFER_FILE = "hand_belief_buffer.npz"
+HAND_CONTINUATION_FILES = (
+    HAND_WEIGHTS_FILE,
+    HAND_META_FILE,
+    HAND_OPTIMIZER_FILE,
+    HAND_BUFFER_FILE,
+)
+
+
+class HandPredictionBuffer(deque[HandTrajectory]):
+    """FIFO games with at least one eligible hand target."""
+
+    @property
+    def roots(self) -> list[HandTrajectoryRoot]:
+        return [root for game in self for root in game.roots]
+
+
+@dataclass
+class HandTrainingData:
+    config: HandBeliefTraining
+    fmt: Format
+    cards: FormatCards
+    space: ObservationSpace
+    rng: np.random.Generator
+    buffer: HandPredictionBuffer
+    cursor: JournalCursor = field(default_factory=JournalCursor)
+    steps: int = 0
+    games_ingested: int = 0
+
+
+class HandTrainingRecord(StrictModel):
+    config: HandBeliefTraining
+    cursor: JournalCursor
+    rng: dict[str, Any]
+    steps: int = Field(ge=0)
+    games_ingested: int = Field(ge=0)
+
+
+def open_hand_training(
+    config: HandBeliefTraining, space: ObservationSpace, *, seed: int
+) -> HandTrainingData:
+    fmt = config.build_format()
+    return HandTrainingData(
+        config,
+        fmt,
+        format_cards(fmt),
+        space,
+        np.random.default_rng(seed + config.seed_offset),
+        HandPredictionBuffer(maxlen=config.max_games_buffer),
+    )
+
+
+def ingest_games(data: HandTrainingData, games_dir: Path) -> dict[str, int]:
+    """Advance this trainer's cursor and retain newly replayed hand targets."""
+    cursor, games = data.cursor.read_new_games(
+        games_dir, max_games=data.config.max_games_per_update
+    )
+    ingested = 0
+    overflows = 0
+    for key, game, skip_trivial in games:
+        trajectory = extract_hand_trajectory(
+            game,
+            data.cards,
+            data.space,
+            game_key=key,
+            skip_trivial=skip_trivial,
+            rng=data.rng,
+            roots_per_seat=data.config.roots_per_seat,
+        )
+        if trajectory is not None:
+            overflows += trajectory.capacity_overflows
+            if trajectory.roots:
+                data.buffer.append(trajectory)
+                ingested += 1
+    data.cursor = cursor
+    data.games_ingested += ingested
+    return {
+        "hand_belief/games_ingested": data.games_ingested,
+        "hand_belief/new_games": ingested,
+        "hand_belief/buffer_games": len(data.buffer),
+        "hand_belief/capacity_overflows": overflows,
+    }
+
+
+def save_hand_buffer(buffer: HandPredictionBuffer, path: Path) -> None:
+    arrays = {"games": np.array([game.game_key for game in buffer], dtype=str)}
+    for i, game in enumerate(buffer):
+        prefix = f"{i}/"
+        rows = ObservationSelection.concatenate(
+            [root.observation for root in game.roots]
+        )
+        arrays.update(
+            {prefix + name: value for name, value in pack_observation(rows).items()}
+        )
+        arrays[prefix + "positions"] = np.array(
+            [(root.decision_index, root.turn) for root in game.roots], dtype=np.int64
+        )
+        arrays[prefix + "overflows"] = np.array(game.capacity_overflows, dtype=np.int64)
+        counts = np.empty(
+            (len(game.roots), 5, game.roots[0].target.size), dtype=np.int32
+        )
+        for j, root in enumerate(game.roots):
+            c = root.conditions
+            counts[j] = (c.deck, c.pool, c.known_hand, c.known_library, root.target)
+        arrays[prefix + "counts"] = counts
+    with atomic_output(path) as output:
+        np.savez_compressed(output, **arrays)
+
+
+def load_hand_buffer(path: Path, data: HandTrainingData) -> HandPredictionBuffer:
+    buffer = HandPredictionBuffer(maxlen=data.config.max_games_buffer)
+    with np.load(path, allow_pickle=False) as archive:
+        keys = archive["games"]
+        if (
+            keys.dtype.kind != "U"
+            or keys.ndim != 1
+            or len(keys) > data.config.max_games_buffer
+            or len(set(keys)) != len(keys)
+        ):
+            raise ValueError("invalid hand buffer game keys")
+        by_game: dict[str, list[str]] = {}
+        for name in archive.files:
+            by_game.setdefault(name.partition("/")[0], []).append(name)
+        for i, key in enumerate(keys):
+            prefix = f"{i}/"
+            arrays = {
+                name.removeprefix(prefix): archive[name] for name in by_game[str(i)]
+            }
+            counts = arrays.pop("counts")
+            positions = arrays.pop("positions")
+            overflows = arrays.pop("overflows")
+            rows = unpack_observation(arrays, data.space)
+            n = len(rows.coordinates)
+            if (
+                not 0 < n <= 2 * data.config.roots_per_seat
+                or positions.dtype != np.int64
+                or positions.shape != (n, 2)
+                or (positions < 0).any()
+                or overflows.dtype != np.int64
+                or overflows.shape != ()
+                or overflows.item() < 0
+                or counts.dtype != np.int32
+                or counts.shape != (n, 5, len(data.cards.keys))
+                or (counts < 0).any()
+                or (rows.memory is not None)
+                != bool(data.space.config.max_decision_records)
+            ):
+                raise ValueError(f"invalid archived hand roots for game {key}")
+            roots: list[HandTrajectoryRoot] = []
+            for j, (deck, pool, known_hand, known_library, target) in enumerate(counts):
+                conditions = HandConditions(deck, pool, known_hand, known_library)
+                validate_target(conditions.available, target)
+                decision, turn = positions[j]
+                roots.append(
+                    HandTrajectoryRoot(
+                        int(decision),
+                        int(turn),
+                        rows.select(slice(j, j + 1)),
+                        conditions,
+                        target,
+                    )
+                )
+            buffer.append(HandTrajectory(str(key), tuple(roots), int(overflows.item())))
+    return buffer
+
+
+def save_hand_training(folder: Path, data: HandTrainingData, adam: AdamState) -> None:
+    record = HandTrainingRecord(
+        config=data.config,
+        cursor=data.cursor,
+        rng=data.rng.bit_generator.state,
+        steps=data.steps,
+        games_ingested=data.games_ingested,
+    )
+    (folder / HAND_META_FILE).write_text(record.model_dump_json(), encoding="utf-8")
+    arrays = {"step": np.array(adam.step, dtype=np.int64)}
+    arrays.update({f"exp_avg/{name}": value for name, value in adam.exp_avg.items()})
+    arrays.update(
+        {f"exp_avg_sq/{name}": value for name, value in adam.exp_avg_sq.items()}
+    )
+    write_safetensors(
+        folder / HAND_OPTIMIZER_FILE,
+        arrays,
+        {"param_steps": json.dumps(adam.param_steps)},
+    )
+    save_hand_buffer(data.buffer, folder / HAND_BUFFER_FILE)
+
+
+def read_hand_training(
+    folder: Path, data: HandTrainingData
+) -> tuple[HandTrainingData, AdamState]:
+    record = HandTrainingRecord.model_validate_json(
+        (folder / HAND_META_FILE).read_bytes()
+    )
+    if record.config != data.config:
+        raise ValueError("saved hand training settings differ")
+    rng = np.random.default_rng(0)
+    rng.bit_generator.state = record.rng
+    arrays, metadata = read_safetensors(folder / HAND_OPTIMIZER_FILE)
+    step = arrays.pop("step")
+    steps = json.loads(metadata["param_steps"])
+    if (
+        step.dtype != np.int64
+        or step.shape != ()
+        or step.item() != record.steps
+        or not isinstance(steps, dict)
+        or any(not name.startswith(("exp_avg/", "exp_avg_sq/")) for name in arrays)
+    ):
+        raise ValueError("invalid hand optimizer state")
+    adam = AdamState(
+        record.steps,
+        steps,
+        {
+            name.split("/", 1)[1]: value
+            for name, value in arrays.items()
+            if name.startswith("exp_avg/")
+        },
+        {
+            name.split("/", 1)[1]: value
+            for name, value in arrays.items()
+            if name.startswith("exp_avg_sq/")
+        },
+    )
+    buffer = load_hand_buffer(folder / HAND_BUFFER_FILE, data)
+    if len(buffer) != min(record.games_ingested, data.config.max_games_buffer):
+        raise ValueError("hand buffer game count differs from saved ingestion count")
+    return replace(
+        data,
+        rng=rng,
+        buffer=buffer,
+        cursor=record.cursor,
+        steps=record.steps,
+        games_ingested=record.games_ingested,
+    ), adam

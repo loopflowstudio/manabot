@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from itertools import product
 import json
 import math
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 from pydantic import Field
@@ -23,6 +23,39 @@ from manabot.policy.spans import PolicyObservation
 import managym
 
 MAX_EXACT_STATES = 512
+
+
+class HandBeliefTraining(StrictModel):
+    """Settings for fitting a separate predictor from completed closed games."""
+
+    format_kind: Literal["limited_boosters", "constructed_sets"] = "limited_boosters"
+    format_sets: tuple[str, ...] = ("tla",)
+    hidden_dim: int = Field(default=64, ge=1)
+    attention_layers: int = Field(default=2, ge=1)
+    num_attention_heads: int = Field(default=4, ge=1)
+    learning_rate: float = Field(default=1e-3, gt=0.0)
+    weight_decay: float = Field(default=1e-4, ge=0.0)
+    max_games_buffer: int = Field(default=512, ge=1)
+    max_games_per_update: int = Field(default=16, ge=1)
+    roots_per_seat: int = Field(default=8, ge=1)
+    warmup_games: int = Field(default=16, ge=1)
+    steps_per_update: int = Field(default=2, ge=1)
+    batch_size: int = Field(default=16, ge=1)
+    prefixes_per_row: int = Field(default=2, ge=1)
+    seed_offset: int = 40_000
+
+    def build_format(self) -> Format:
+        if self.format_kind == "limited_boosters":
+            return managym.format.Limited.of_boosters(list(self.format_sets))
+        return managym.format.Constructed.of_sets(list(self.format_sets))
+
+    def encoder_config(self, model: ModelConfig) -> ModelConfig:
+        return hand_encoder_config(
+            model,
+            hidden_dim=self.hidden_dim,
+            attention_layers=self.attention_layers,
+            num_attention_heads=self.num_attention_heads,
+        )
 
 
 def hand_encoder_config(

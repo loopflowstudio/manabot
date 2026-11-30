@@ -39,11 +39,11 @@ from manabot.belief.hand_trajectories import (
     HandTrajectory,
     HandTrajectoryRoot,
     extract_hand_trajectory,
-    observation_rows,
 )
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.files import atomic_json
+from manabot.policy.spans import ObservationSelection
 from manabot.pools import PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores, hypothesized_worlds
 from manabot.verify.text_observation import keep_opening_hands
@@ -93,8 +93,7 @@ def encode_roots(
 ) -> HandEncoding:
     parts = []
     for start in range(0, len(roots), 16):
-        rows = observation_rows(
-            model.encoder.observation_space,
+        rows = ObservationSelection.concatenate(
             [root.observation for _, root in roots[start : start + 16]],
         )
         parts.append(model.encode(model.prepare(rows)))

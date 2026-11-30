@@ -548,11 +548,17 @@ class JournalCursor(StrictModel):
         seen_set = set(seen_list)
         collected: list[tuple[str, GameInputs, bool]] = []
 
-        for path in sorted(games_dir.glob("*.jsonl")):
+        paths = {path.name: path for path in sorted(games_dir.glob("*.jsonl"))}
+        for name in paths:
+            offsets.setdefault(name, 0)
+        # On resume, consume any backlog before the new collector's shard.
+        for rel in offsets:
             if max_games is not None and len(collected) >= max_games:
                 break
-            rel = path.name
-            pos = offsets.get(rel, 0)
+            if rel not in paths:
+                continue
+            path = paths[rel]
+            pos = offsets[rel]
             size = path.stat().st_size
             if size < pos:
                 pos = 0

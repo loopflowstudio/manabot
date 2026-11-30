@@ -11,6 +11,12 @@ from manabot.belief.hand_prediction import (
     hand_conditions,
     validate_target,
 )
+from manabot.env.memory_store import (
+    MEMORY_FIELDS,
+    MemoryStore,
+    PrefixIdentity,
+    RetainedMemory,
+)
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.policy.spans import ObservationSelection
 import managym
@@ -22,7 +28,7 @@ from managym.recording import GameInputs
 class HandTrajectoryRoot:
     decision_index: int
     turn: int
-    observation: bytes
+    observation: ObservationSelection
     conditions: HandConditions
     target: np.ndarray  # Unknown copies only, on the format axis
 
@@ -32,15 +38,6 @@ class HandTrajectory:
     game_key: str
     roots: tuple[HandTrajectoryRoot, ...]
     capacity_overflows: int
-
-
-def observation_rows(
-    space: ObservationSpace, rows: list[bytes]
-) -> ObservationSelection:
-    """Reopen retained single-row batches in the requested consumer order."""
-    return ObservationSelection(
-        space, tuple((managym.ObservationBatch.from_bytes(row), 0) for row in rows)
-    )
 
 
 def extract_hand_trajectory(
@@ -67,6 +64,11 @@ def extract_hand_trajectory(
     offsets = rng.integers(stride, size=2)
     seen = [0, 0]
     capacity_overflows = 0
+    store = (
+        MemoryStore(tuple(space.shapes[key][0] for key in MEMORY_FIELDS))
+        if space.config.max_decision_records
+        else None
+    )
     try:
         for index, env, obs, _ in replay_closed_game(
             game,
@@ -88,12 +90,22 @@ def extract_hand_trajectory(
             if not pick:
                 continue
             try:
-                observation = encode_policy_batch(space, [obs]).to_bytes()
+                batch = encode_policy_batch(space, [obs])
             except managym.ObservationCapacity:
                 # The journal used a playing policy that could visit this
                 # position. Exclude the inadmissible row without truncating it.
                 capacity_overflows += 1
                 continue
+            observation = ObservationSelection(space, ((batch, 0),))
+            if store is not None:
+                prefix = store.capture(
+                    observation, 0, PrefixIdentity(game_key, viewer, "journal")
+                )
+                observation = ObservationSelection(
+                    space,
+                    ((batch.blank_decision_memory(), 0),),
+                    RetainedMemory((prefix,), store.capacities),
+                )
             label = game.players[1 - viewer]
             try:
                 branch = env.hypothesize_decklist(
