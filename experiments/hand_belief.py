@@ -21,9 +21,15 @@ from manabot.backends.torch.hand_prediction import (
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
 from manabot.backends.torch.policy import ActorCritic
-from manabot.belief.deck_belief import FormatCards, format_cards
+from manabot.belief.deck_belief import (
+    FormatCards,
+    UniformDeckBelief,
+    deck_evidence,
+    format_cards,
+)
 from manabot.belief.deck_gameplay import JournalCursor, replay_closed_game
 from manabot.belief.hand_prediction import (
+    LearnedHandBelief,
     draw_hidden_hands,
     hand_encoder_config,
     hand_likelihood,
@@ -35,10 +41,14 @@ from manabot.belief.hand_trajectories import (
     extract_hand_trajectory,
     observation_rows,
 )
+from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.files import atomic_json
 from manabot.pools import PoolCorpus
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores, hypothesized_worlds
+from manabot.verify.text_observation import keep_opening_hands
 import managym
+from managym.decision import DecisionFrame, Observation
 from managym.recording import GameInputs
 
 LIVE_DIR = ROOT / "experiments/data/hand_belief/live_run"
@@ -345,6 +355,83 @@ def live(
     )
 
 
+def show_counts(counts: dict[str, int]) -> str:
+    return ", ".join(f"{count}× {name}" for name, count in sorted(counts.items()))
+
+
+def demo(checkpoint: Path, seed: int, device: str) -> None:
+    """Compare physical and predicted hands for the same three closed decks."""
+    torch.set_num_threads(2)
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    decks = UniformDeckBelief(fmt)
+    hands = LearnedHandBelief(load_hand_predictor(checkpoint, fmt, device=device), fmt)
+    config = hands.observation_space.config
+    engine = managym.Env(
+        seed=seed,
+        decision_memory=bool(config.max_decision_records),
+        decision_memory_include_own=config.decision_memory_include_own,
+    )
+    players = [
+        managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+        for key in ("ur_lessons", "gw_allies")
+    ]
+    obs, _ = engine.reset(managym.GameSetup(players, decklists="closed"))
+    obs = keep_opening_hands(engine, obs)
+    viewer = obs.agent.player_index
+    history = ViewerHistory.from_observation(
+        Observation.from_json(engine.semantic_observation_json(viewer))
+    )
+    evidence = deck_evidence(engine, history, fmt)
+    batch = decks.sample(evidence, count=3, seed=seed)
+    physical = hypothesized_worlds(engine, batch, fmt, seed=seed)
+    predicted = hypothesized_worlds(engine, batch, fmt, seed=seed, hands=hands)
+    predicted_by_seed = {world.deal_seed: world for world in predicted.worlds}
+    for index, world in enumerate(physical.worlds, 1):
+        main = world.sample.deck.main
+        basics = {
+            name: count
+            for name, count in main.items()
+            if name in hands.cards.padding_basics
+        }
+        print(f"World {index} · {sum(main.values())} cards, {len(main)} distinct")
+        print(f"  Basics     {show_counts(basics) or 'none'}")
+        print(
+            f"  Physical   {show_counts(world.engine.hand_snapshot(1 - viewer).cards)}"
+        )
+        learned = predicted_by_seed.get(world.deal_seed)
+        if learned is None:
+            print("  Predictor  infeasible")
+        else:
+            counts = learned.engine.hand_snapshot(1 - viewer).cards
+            arm = "Predictor" if learned.hand is not None else "Native deal"
+            print(f"  {arm:<10} {show_counts(counts)}")
+    print(
+        f"Materialized {len(predicted.worlds) - predicted.native_worlds}/{len(batch.samples)} predicted hands"
+    )
+
+    baseline = closed_flat_mc_scores(
+        engine, decks, history, decks=3, rollouts=2, seed=seed, max_steps=120
+    )
+    learned_scores = closed_flat_mc_scores(
+        engine,
+        decks,
+        history,
+        decks=3,
+        rollouts=2,
+        seed=seed,
+        max_steps=120,
+        hands=hands,
+    )
+    print("Physical  Predictor  Action")
+    frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
+    for prior, learned_score, offer in zip(
+        baseline.scores, learned_scores.scores, frame.offers, strict=True
+    ):
+        card = (offer["public_commitment"] or {}).get("card", "")
+        action = f"{offer['verb'].replace('_', ' ').capitalize()} {card}".strip()
+        print(f"{prior:>8.3f}  {learned_score:>9.3f}  {action}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -358,7 +445,18 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--out", type=Path, default=LIVE_DIR)
     run.add_argument("--held-out-games", type=int, default=24)
+    show = commands.add_parser("demo", help="show sampled hands and fixed-world scores")
+    show.add_argument("--checkpoint", type=Path, default=LIVE_DIR / CHECKPOINT)
+    show.add_argument("--seed", type=int, default=7)
+    show.add_argument("--device", default="cpu")
     args = parser.parse_args(argv)
+    if args.command == "demo":
+        if not args.checkpoint.is_file():
+            show.error(
+                "provide a hand predictor checkpoint from a live run with --checkpoint"
+            )
+        demo(args.checkpoint, args.seed, args.device)
+        return
     if args.games < 1 or args.steps < 1 or args.held_out_games < 2:
         run.error(
             "request positive training games and steps and at least two held-out games"

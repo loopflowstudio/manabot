@@ -1366,6 +1366,14 @@ impl Env {
         Ok((transition, observation, reward, done, false, info))
     }
 
+    /// Whether the current game captures decision memory, even if its logs are empty.
+    pub fn decision_memory_enabled(&self) -> Result<bool, AgentError> {
+        self.game
+            .as_ref()
+            .map(|game| game.decision_memory_enabled)
+            .ok_or_else(|| AgentError("env.decision_memory_enabled called before reset".into()))
+    }
+
     /// Transport-only counts for both viewer logs. Pair with capture_generation;
     /// neither seeds nor policy observations authorize append-only reuse.
     pub fn decision_memory_cursors(&self) -> Result<[[u64; 5]; 2], AgentError> {
@@ -1556,6 +1564,7 @@ impl Env {
                 if edits.is_empty() {
                     return Ok(());
                 }
+                self.heuristic_events.clear();
             }
         }
         self.record_intervention(op);
@@ -1784,6 +1793,7 @@ impl Env {
     /// Recompute the current priority action space after injections and
     /// return a fresh observation of the repaired state.
     pub fn scenario_refresh(&mut self) -> Result<Observation, AgentError> {
+        self.heuristic_events.clear();
         let game = self.scenario_game_mut("scenario_refresh")?;
         game.scenario_refresh_priority()?;
         // A constructed position tells nothing: it starts with no events.
@@ -1827,6 +1837,7 @@ impl Env {
             .as_mut()
             .ok_or_else(|| AgentError("env.random_playout called before reset".to_string()))?;
         self.provenance = None;
+        self.heuristic_events.clear();
         game.reseed(seed);
         game.random_playout(max_steps, None)
     }
@@ -1868,6 +1879,19 @@ impl Env {
                 Ok((world, world_seed))
             },
         )
+    }
+
+    /// Score the current world without resampling any hidden cards.
+    pub fn flat_mc_scores_fixed_world(
+        &self,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<FlatMcResult, AgentError> {
+        self.flat_mc_scores_prepared(1, rollouts, max_steps, false, |game, _, _| {
+            Ok((game.clone(), seed))
+        })
+        .map_err(AgentError::from)
     }
 
     /// Flat MC over canonical possible-world indexes sampled by manabot.

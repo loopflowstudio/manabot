@@ -561,7 +561,8 @@ assert all(0.0 <= score <= 1.0 for score in result.scores)
 `ClosedFlatMCScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
 action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
 effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
-rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
+rejected or exhausted proposals (`infeasible`, `exhausted`), a count of worlds
+that used the native deal (`native_worlds`), and rollout
 accounting (`simulations`, `cap_hits`, `seconds`). Each materialized world is
 scored as a fixed world via `Env.flat_mc_scores_fixed_world` rather than
 re-dealt, so the hand placed on each branch governs its rollouts. The same
@@ -716,8 +717,9 @@ probabilities. If the checkpoint's observation space uses decision memory,
 construct `managym.Env(..., decision_memory=True)` — scoring a memoryless `Env`
 raises `ValueError` rather than feeding blank memory. Roots with `foretold > 0`,
 `face_down_exile > 0`, or a `retained_selection` keep the branch's native deal
-in search (and are skipped during training extraction and exact likelihood
-evaluation).
+in search. Proposals with publicly known copies outside the predictor's card
+format also use the native deal. Training extraction and exact likelihood
+evaluation skip these cases.
 
 Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`,
 requiring `run_settings.record_games > 0`) co-trains `OpponentHandPredictor`

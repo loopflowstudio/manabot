@@ -381,6 +381,8 @@ class Env:
     ) -> str: ...
     def hand_snapshot(self, player: int) -> HandSnapshot:
         """Detached authoritative hand contents for a native seat; requires reset."""
+    def decision_observation(self) -> Observation:
+        """Read the acting viewer's current observation with the latest viewer events."""
     def observation_for_player(self, player_index: int) -> Observation: ...
     def execute_semantic_command_json(self, command_json: str) -> str: ...
     def known_decklist(self, viewer: int) -> KnownDecklist:
@@ -451,6 +453,10 @@ class Env:
     def flat_mc_scores(
         self, worlds: int, rollouts: int, seed: int, max_steps: int = 2000
     ) -> Tuple[List[float], int, int]: ...
+    def flat_mc_scores_fixed_world(
+        self, rollouts: int, seed: int, max_steps: int = 2000
+    ) -> Tuple[List[float], int, int]:
+        """Score the current world without re-dealing its hidden cards."""
     def flat_mc_scores_for_worlds(
         self,
         viewer: int,
@@ -460,6 +466,8 @@ class Env:
         rollouts: int,
         max_steps: int = 2000,
     ) -> Tuple[List[float], int, int]: ...
+    def decision_memory_enabled(self) -> bool:
+        """Whether the current game captures decision memory."""
     def decision_memory_counts(self) -> list[list[int]]:
         """Record/detail/reference/member counts for each viewer, transport only."""
         ...

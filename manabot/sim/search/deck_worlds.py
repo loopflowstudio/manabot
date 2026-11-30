@@ -1,7 +1,7 @@
 """Branch on sampled opponent decks and pool viewer-scoped flat-MC scores."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import time
 
 import numpy as np
@@ -16,8 +16,16 @@ from manabot.belief.deck_belief import (
     pooling_weights,
     validate_deck,
 )
+from manabot.belief.hand_prediction import (
+    HandBelief,
+    HandConditions,
+    HandDraw,
+    hand_conditions,
+)
 from manabot.belief.sampling_types import sampling_digest
 from manabot.belief.state import ViewerHistory
+from manabot.env.observation import encode_policy_batch
+from manabot.sim.search.sampling_receipt import validate_hand_counts
 import managym
 
 
@@ -26,6 +34,7 @@ class DeckWorld:
     sample: DeckSample
     engine: managym.Env
     deal_seed: int
+    hand: HandDraw | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +42,10 @@ class DeckWorlds:
     worlds: tuple[DeckWorld, ...]
     infeasible: int
     exhausted: int
+
+    @property
+    def native_worlds(self) -> int:
+        return sum(world.hand is None for world in self.worlds)
 
 
 class EmptyDeckSupport(ValueError):
@@ -56,6 +69,72 @@ class ClosedFlatMCScores:
     simulations: int
     cap_hits: int
     seconds: float
+    native_worlds: int
+
+
+@dataclass(frozen=True, slots=True)
+class HandDeal:
+    constraints_json: str
+    conditions: HandConditions
+    hidden_size: int
+
+
+def install_predicted_hands(
+    engine: managym.Env,
+    known: managym.KnownDecklist,
+    worlds: list[DeckWorld],
+    hands: HandBelief,
+    *,
+    seed: int,
+    check: Callable[[], None] | None,
+) -> tuple[list[DeckWorld], int]:
+    """Batch eligible branches around the live root's viewer observation."""
+    viewer = known.viewer
+    deals: dict[int, HandDeal] = {}
+    for index, world in enumerate(worlds):
+        if check is not None:
+            check()
+        source = world.engine.hidden_hand_constraints_json(viewer)
+        conditioned = hand_conditions(hands.cards, world.sample.deck.main, source)
+        if conditioned is not None:
+            deals[index] = HandDeal(source, *conditioned)
+    if not deals:
+        return worlds, 0
+
+    chooser = engine.decision_observation()
+    if chooser.agent.player_index != viewer or engine.known_decklist(viewer) != known:
+        raise ValueError("deck evidence does not match the viewer's current decision")
+    observation = encode_policy_batch(hands.observation_space, [chooser])
+    draws = hands.sample(
+        observation,
+        HandConditions.batch([deal.conditions for deal in deals.values()]),
+        np.array([deal.hidden_size for deal in deals.values()]),
+        seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
+        check=check,
+    )
+    if len(draws) != len(deals):
+        raise ValueError("hand belief must return one draw per eligible deck world")
+
+    infeasible: set[int] = set()
+    for (index, deal), draw in zip(deals.items(), draws, strict=True):
+        if check is not None:
+            check()
+        world = worlds[index]
+        try:
+            counts = validate_hand_counts(draw.counts, deal.constraints_json)
+            deal_seed = int(
+                sampling_digest(["deck-hand-world/v1", world.deal_seed])[:16], 16
+            )
+            branch = world.engine.materialize_sampled_hand(
+                viewer, deal.constraints_json, counts, deal_seed
+            )
+        except (ValueError, managym.AgentError):
+            infeasible.add(index)
+            continue
+        worlds[index] = replace(world, engine=branch, hand=draw)
+    return [world for i, world in enumerate(worlds) if i not in infeasible], len(
+        infeasible
+    )
 
 
 def hypothesized_worlds(
@@ -65,6 +144,7 @@ def hypothesized_worlds(
     *,
     seed: int,
     attempts: int = 4,
+    hands: HandBelief | None = None,
     check: Callable[[], None] | None = None,
 ) -> DeckWorlds:
     """Admit a viewer-bound batch, then deal each deck with seeded retries."""
@@ -84,6 +164,16 @@ def hypothesized_worlds(
         raise ValueError("deck evidence does not match its bound closed decklist")
     if evidence.format_identity != format_identity(fmt):
         raise ValueError("deck evidence belongs to another format")
+    if hands is not None:
+        if hands.cards.format_identity != evidence.format_identity:
+            raise ValueError("hand belief belongs to another format")
+        if engine.is_game_over() or engine.current_agent_index() != known.viewer:
+            raise ValueError("hand belief requires the viewer's active decision")
+        config = hands.observation_space.config
+        if (
+            config.max_decision_records or config.decision_memory_include_own
+        ) and not engine.decision_memory_enabled():
+            raise ValueError("hand belief requires an Env with decision memory enabled")
     for sample in batch.samples:
         validate_deck(sample, evidence, fmt)
 
@@ -107,6 +197,11 @@ def hypothesized_worlds(
             break
         else:
             exhausted += 1
+    if worlds and hands is not None:
+        worlds, hand_failures = install_predicted_hands(
+            engine, known, worlds, hands, seed=seed, check=check
+        )
+        infeasible += hand_failures
     if check is not None:
         check()
     if not worlds:
@@ -123,6 +218,7 @@ def closed_flat_mc_scores(
     rollouts: int,
     seed: int,
     max_steps: int = 2000,
+    hands: HandBelief | None = None,
     check: Callable[[], None] | None = None,
 ) -> ClosedFlatMCScores:
     """Pool one native flat-MC estimate per deck that admits a deal."""
@@ -146,25 +242,20 @@ def closed_flat_mc_scores(
     ):
         raise ValueError("deck belief returned a batch for a different request")
     proposals = hypothesized_worlds(
-        engine, batch, belief.format, seed=seed, check=check
+        engine, batch, belief.format, seed=seed, hands=hands, check=check
     )
     rows: list[list[float]] = []
     weights: list[float] = []
     simulations = cap_hits = 0
-    exhausted = proposals.exhausted
     for world in proposals.worlds:
         if check is not None:
             check()
         rollout_seed = int(
             sampling_digest(["deck-rollout/v1", world.deal_seed])[:16], 16
         )
-        try:
-            scores, sims, caps = world.engine.flat_mc_scores(
-                1, rollouts, rollout_seed, max_steps
-            )
-        except managym.SamplingExhausted:
-            exhausted += 1
-            continue
+        scores, sims, caps = world.engine.flat_mc_scores_fixed_world(
+            rollouts, rollout_seed, max_steps
+        )
         assert len(scores) == actions, "deck world changed the viewer's action count"
         rows.append(scores)
         weights.append(world.sample.weight)
@@ -172,8 +263,6 @@ def closed_flat_mc_scores(
         cap_hits += caps
     if check is not None:
         check()
-    if not rows:
-        raise EmptyDeckSupport(proposals.infeasible, exhausted)
     normalized = pooling_weights(weights)
     scores = np.clip(normalized @ np.asarray(rows), 0.0, 1.0)
     return ClosedFlatMCScores(
@@ -181,8 +270,9 @@ def closed_flat_mc_scores(
         float(1.0 / (normalized @ normalized)),
         batch,
         proposals.infeasible,
-        exhausted,
+        proposals.exhausted,
         simulations,
         cap_hits,
         time.perf_counter() - started,
+        proposals.native_worlds,
     )

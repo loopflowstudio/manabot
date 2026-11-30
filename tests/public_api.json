@@ -2039,6 +2039,14 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "decision_memory_enabled": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "decision_observation": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "decision_offer_subjects_json": {
             "kind": "method",
             "signature": "(self, viewer)"
@@ -2094,6 +2102,10 @@
           "flat_mc_scores": {
             "kind": "method",
             "signature": "(self, worlds, rollouts, seed, max_steps=...)"
+          },
+          "flat_mc_scores_fixed_world": {
+            "kind": "method",
+            "signature": "(self, rollouts, seed, max_steps=...)"
           },
           "flat_mc_scores_for_worlds": {
             "kind": "method",

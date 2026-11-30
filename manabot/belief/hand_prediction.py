@@ -10,13 +10,16 @@ from dataclasses import dataclass
 from itertools import product
 import json
 import math
+from typing import Protocol
 
 import numpy as np
 from pydantic import Field
 
-from manabot.belief.deck_belief import FormatCards
+from manabot.belief.deck_belief import Format, FormatCards, format_identity
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, validate_training_model
 from manabot.infra.identity import StrictModel
+from manabot.policy.spans import PolicyObservation
 import managym
 
 MAX_EXACT_STATES = 512
@@ -86,11 +89,19 @@ class HandConditions:
             np.stack([row.known_library for row in rows]),
         )
 
+    def select(self, indices: np.ndarray) -> "HandConditions":
+        return HandConditions(
+            self.deck[indices],
+            self.pool[indices],
+            self.known_hand[indices],
+            self.known_library[indices],
+        )
+
 
 def hand_conditions(
     cards: FormatCards, deck: Mapping[str, int], constraints_json: str
 ) -> tuple[HandConditions, int] | None:
-    """Read count-only conditions and the number of unknown cards to draw."""
+    """Read conditions and unknown hand size when the format can represent the deal."""
     raw = json.loads(constraints_json)
     constraints = PublicHandConstraints.model_validate(
         {key: raw[key] for key in PublicHandConstraints.model_fields if key in raw}
@@ -117,11 +128,116 @@ def hand_conditions(
             (conditions.known_library, constraints.known_library),
         )
     ):
-        raise ValueError("hand conditions contain a card outside the prediction format")
+        return None
     available = conditions.available
     if (available < 0).any() or not 0 <= hidden_size <= available.sum():
         raise ValueError("hand conditions cannot fill the unknown slots")
     return conditions, hidden_size
+
+
+@dataclass(frozen=True, slots=True)
+class HandDraw:
+    """Full opponent hand counts, including copies already seen by the viewer."""
+
+    counts: tuple[tuple[str, int], ...]
+
+
+class HandBelief(Protocol):
+    """Draw one hand per proposed deck from one viewer's root."""
+
+    @property
+    def cards(self) -> FormatCards: ...
+
+    @property
+    def observation_space(self) -> ObservationSpace: ...
+
+    def sample(
+        self,
+        observation: managym.ObservationBatch,
+        conditions: HandConditions,
+        sizes: np.ndarray,
+        *,
+        seed: int,
+        check: Callable[[], None] | None = None,
+    ) -> tuple[HandDraw, ...]: ...
+
+
+class HandPredictionModel[Encoding](Protocol):
+    """Encode policy rows and score each prefix with log probabilities over cards."""
+
+    @property
+    def cards(self) -> FormatCards: ...
+
+    @property
+    def observation_space(self) -> ObservationSpace: ...
+
+    def encode_for_sampling(self, observation: PolicyObservation) -> Encoding: ...
+
+    def next_card(
+        self,
+        encoded: Encoding,
+        row_indices: np.ndarray,
+        conditions: HandConditions,
+        partial: np.ndarray,
+    ) -> np.ndarray: ...
+
+
+class LearnedHandBelief[Encoding]:
+    """Encode the viewer's root once and batch draws across its proposed decks."""
+
+    def __init__(self, model: HandPredictionModel[Encoding], fmt: Format) -> None:
+        if model.cards.format_identity != format_identity(fmt):
+            raise ValueError("hand predictor belongs to another format")
+        self.model = model
+
+    @property
+    def cards(self) -> FormatCards:
+        return self.model.cards
+
+    @property
+    def observation_space(self) -> ObservationSpace:
+        return self.model.observation_space
+
+    def sample(
+        self,
+        observation: managym.ObservationBatch,
+        conditions: HandConditions,
+        sizes: np.ndarray,
+        *,
+        seed: int,
+        check: Callable[[], None] | None = None,
+    ) -> tuple[HandDraw, ...]:
+        if (
+            observation.batch_size != 1
+            or observation.layout != self.observation_space.layout
+        ):
+            raise ValueError("hand belief requires one row from its observation space")
+        if check is not None:
+            check()
+        encoded = self.model.encode_for_sampling(observation)
+
+        def next_card(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
+            if check is not None:
+                check()
+            return self.model.next_card(
+                encoded, np.zeros_like(indices), conditions.select(indices), partial
+            )
+
+        full = conditions.known_hand + draw_hidden_hands(
+            conditions.available, sizes, next_card, np.random.default_rng(seed)
+        )
+        if check is not None:
+            check()
+        return tuple(
+            HandDraw(
+                tuple(
+                    (name, int(count))
+                    for name, count in zip(self.cards.names, row, strict=True)
+                    if count
+                )
+            )
+            for row in full
+        )
 
 
 def physical_hand_nll(available: np.ndarray, target: np.ndarray) -> float:

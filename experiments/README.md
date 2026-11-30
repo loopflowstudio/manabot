@@ -115,7 +115,8 @@ uv run python -m experiments.hand_belief demo --seed 7
   run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
 - `demo --seed 7` replays one closed TLA root, printing three sampled worlds
   (each with its deck summary, uniform hand, and predictor hand) followed by
-  per-action `closed_flat_mc_scores` for both arms.
+  per-action `closed_flat_mc_scores` for both arms. After a run with
+  `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

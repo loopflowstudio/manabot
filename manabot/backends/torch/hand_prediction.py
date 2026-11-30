@@ -18,6 +18,7 @@ from manabot.belief.hand_checkpoint import (
     write_hand_checkpoint,
 )
 from manabot.belief.hand_prediction import HandConditions
+from manabot.env.observation import ObservationSpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import PolicyObservation
 
@@ -82,6 +83,10 @@ class OpponentHandPredictor(nn.Module):
             if name in EXCLUDED_MODULES:
                 module.requires_grad_(False)
 
+    @property
+    def observation_space(self) -> ObservationSpace:
+        return self.encoder.observation_space
+
     def prepare(self, rows: PolicyObservation) -> Prepared[Tensor]:
         """Prepare the viewer rows and their union with format programs once."""
         prepared = self.encoder.prepare(
@@ -97,6 +102,10 @@ class OpponentHandPredictor(nn.Module):
         context = torch.cat((pooled, objects[:, 1]), dim=-1)
         rows = self.encoder.semantic_cards.definition_rows[self.format_columns + 1]
         return HandEncoding(context, definitions.index_select(0, rows))
+
+    @torch.no_grad()
+    def encode_for_sampling(self, observation: PolicyObservation) -> HandEncoding:
+        return self.encode(self.prepare(observation))
 
     def forward(
         self,
