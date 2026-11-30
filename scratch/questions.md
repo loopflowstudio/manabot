@@ -66,3 +66,9 @@
   nodes before any completion. Keep the variable creature target ordering for
   that class of offers. Collect up to 12 distinct completions and spend up
   to 512 more search nodes after the first win.
+- Concept review of 33091326a, headless picks for pass 7: keep `Position`
+  format-neutral with `ingest verify --set` (1a; irreversible once published,
+  alternative 1b adds a validated format field, left for ship review); fix
+  f1 response-check reservation, f2 tactical-key completion dedup and f3
+  deal-0 `adversary_incomplete` stop here (2a; 2b/2c defer f2 or all);
+  keep Limited-only formats (3a; 3b widens now with no Constructed source).

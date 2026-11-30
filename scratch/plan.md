@@ -28,10 +28,38 @@ controls. Training, Rust rules, and suite admission are outside this change.
 5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
 6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
 
-At ship review, confirm the position file contract before publication.
+7. **Next — distinct completions and reserved proof slices** (concept review
+   at `33091326a`, picks 1a/2a/3a, see `scratch/questions.md`):
+   - f2: key collected completions by tactical choices in
+     `verification.py:177-182` / `turn_search.py`: drop `Pay(...)` and
+     same-step `Pass()`, keep step/phase timing so main-phase vs combat casts
+     stay distinct. Keep manual payment in search when auto `Pay()` fails;
+     never re-prove a line whose tactical key was already proved. Repro:
+     `tla_addf8b510e1ac5f0_t6` re-proved one refuted line 3× to 50,000 nodes;
+     `tla_0fd353e6197f1788_t6` collected 12 pass-only variants.
+   - f1: wrap `response_check()` (`verification.py:284`) in
+     `budget.reserve(...)`, keeping a `confirm_deals()` floor when
+     `probe.draws_possible is not False`, so an `incomplete` defense check
+     cannot yield `draw_controls_unconfirmed` or starve later cuts.
+   - f3: `prove_deals()` (`validation.py:94-114`) stops after deal 0 on
+     `adversary_incomplete`, like `win_failed` (saves 7 × 200,000 nodes).
+   - Add a test per fix that fails when the fix is reverted; rerun the cached
+     6 MB TLA ingest and offline `ingest verify --set TLA` on the outputs;
+     update the report's funnel and timings if they move.
+   Teaches: whether distinct-line search lets general ordering replace
+   `variable_creature_targets` (record, don't act — f4 OOM still blocks it).
+
+At ship review, confirm the position file contract (1a: format-neutral
+`Position`, `ingest verify --set`; alternative 1b: a validated format field
+on `Position`) before publication; it is irreversible once digests publish.
 Source rows retain the Limited set. Offline verification takes `--set`.
 
 ## Deferred findings
+
+- **Constructed formats** (review q3, pick 3a): `ingest_format(None)`
+  defaults to TLA Limited and `deck_format` is typed `Limited` in
+  `play.py`/`ladder.py`/`validation.py`. Widen to `managym.format.Format`
+  when a Constructed source supplies complete entry snapshots.
 
 - **Flat MC coupled mana payment OOM** (review f4), a separate engine
   Task: when Plains was played before Jet's Brainwashing on
