@@ -1,4 +1,4 @@
-at: 0a140b1aa679690c6e5923ba61c2298586f23f8d
+at: 409fa93809207abf95a5d2512d994ff77ea8168e
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records L4 synchronization counts and paired collection rates.
@@ -11,14 +11,24 @@ first:
   - path: managym/src/python/policy_input_bindings.rs
     why: Owns the slabs and releases the GIL.
   - path: manabot/backends/torch/arrays.py
-    why: Transfers native slabs and reads CUDA results together.
+    why: Transfers slabs, edited leaves and CUDA results.
   - path: manabot/backends/torch/collection.py
     why: Samples once and diagnoses the first failed chunk.
   - path: manabot/backends/torch/policy.py
     why: Caches input plans and guards serving policy identity.
+  - path: managym/src/agent/vector_env/workers.rs
+    why: Reuses scoped workers and joins them on release.
+  - path: managym/src/agent/vector_env.rs
+    why: Dispatches disjoint active ranges through the pool.
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Routes transactional slot preparation through the same pool.
+  - path: managym/recording.py
+    why: Releases workers when recorded collection closes.
   - path: tests/model/test_prepare_rows.py
     why: Checks packed layouts, numeric projections and transfers.
   - path: tests/training/test_collection_readback.py
     why: Checks the CUDA boundary, error evidence and RNG.
+  - path: tests/env/test_vector_snapshot_slots.py
+    why: Checks packed slot order and explicit worker shutdown.
   - path: scripts/bench_policy_input.py
     why: Measures preparation and overlap on mid-game TLA rows.
