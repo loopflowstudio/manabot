@@ -1,11 +1,13 @@
-at: e0af4402e36dae0a2458a10f9b15477fe32d9277
+at: 809533655ad8fae069a8bc52b40909ff1cf4593e
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
   - path: docs/engine.md
     why: Resolution, combat, copying, and casting behavior
+  - path: managym/README.md
+    why: Player targets and combat destinations in play
   - path: managym/state/src/ability.rs
-    why: Shared instructions, selectors, values, and payments
+    why: Player draws, property values, and shared payments
   - path: managym/state/src/card.rs
     why: Cost, replacement, and characteristics definitions
   - path: managym/src/flow/payment.rs
@@ -13,17 +15,27 @@ first:
   - path: managym/src/flow/play.rs
     why: Hybrid announcement, permission, and targeting authority
   - path: managym/src/flow/resolution.rs
-    why: Resolution choices and the exact-source shuffle
+    why: Draw recipients, property reads, and resolution choices
   - path: managym/src/flow/proposed_event.rs
     why: Replacement order, entry choices, and simultaneous events
   - path: managym/src/flow/layers.rs
     why: Layered copy, type, and power calculations
+  - path: managym/src/flow/triggers.rs
+    why: Attack size matches each creature's declared destination
+  - path: managym/src/cards/token_renames.rs
+    why: Checkpoint vocabulary for replaced rules names
   - path: managym/cards/src/fra.rs
     why: Card definitions using the shared rules
+  - path: managym/cards/src/lea.rs
+    why: Ancestral Recall targets a player
   - path: managym/cards/src/fut.rs
     why: Tarmogoyf’s first printing and all-zone characteristics
   - path: managym/cards/tests/cards/fra.rs
     why: Directed behavior and cross-batch interactions
+  - path: managym/cards/tests/cards/lea.rs
+    why: Ancestral Recall draws for the chosen player
+  - path: tests/academy/test_payment_preview.py
+    why: Academy targets before paying for Ancestral Recall
   - path: managym/cards/tests/cards/observability.rs
     why: Rules vocabulary and policy input checks
   - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl

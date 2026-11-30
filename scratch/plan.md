@@ -184,54 +184,9 @@ states are added in the pass that introduces the primitive.
 
 ### Pass 5 — Complete in `29109950d`. Twenty-six cards close all 77 ledger rows in scope. All 138 FRA, one Tarmogoyf, 97 observability and eight printing checks passed. Sphinx's Approach pays in one exile batch after selecting four copies. Fblthp's exact-source shuffle still shuffles the owner’s library after that appearance leaves. The matrix includes signed-power combat, both orders for additive and multiplicative replacements, split-second cascade and Yuriko priority locks, entry suppression, and native privacy and fork checks. The rebuilt extension passed 66 model, API and protocol tests and the public API check. The FRA registry exposes every completed key. The Academy refresh replayed four demos and five decision positions, and all 22 navigation and Learn tests passed. Full timing belongs to card-perf.
 
-### Pass 6 — Fold the second spellings the as-built review found
+### Pass 6 — Complete in `5b1e86bb8`. Draws use one player selector, Ancestral Recall targets either player, Hexhaven Invigorator uses the shared modal choice, resolution and layers aggregate typed property values, replacement tokens retain their catalog join, and Yuriko compares actual combat destinations.
 
-One pass of about 40 minutes. None of these types has shipped, so most cost
-one card edit now and would need a rename entry later.
-
-- **f1 Draw names its player.** Fold `DrawCardsFor` into
-  `DrawCards { who: PlayerSelector, count }` (`who` omitted when `You`, so
-  existing draw digests do not move; APNAP, CR 121.2c). Convert Arc of Fortune
-  and Ancestral Craving. **[review]** Fix `lea.rs::ancestral_recall` to target a
-  player in this Task, with a directed test that it targets the opponent
-  (opponent draws three). Its learning program moves, so rerun the pinned
-  pilot. Alternative passed over: a separate bug Task with this branch adding
-  only `DrawCards{who}`; the fix is one line on the type this pass introduces.
-  Passed over `ForPlayer{[DrawCards]}`: it would interleave Arc's discards and
-  draws per player.
-- **f2 Delete `Effect::May`.** Author Verdant Kraken as `Modal{[X], []}`; drop
-  its `reads`/`target_spec`/resolution/observability arms.
-- **f3 Distinct counts with typed values.** The per-object property read
-  returns `PropertyValue::{Number(i32), Set(u32)}`; aggregates fold sets by
-  union and numbers by sum, max or distinct. Fold `LayerCount::ColorsAmong(p)`
-  into `Distinct{predicate: p, property: Colors}` with one
-  `token_renames.rs` entry (one TLA card, `tla.rs:3403`). `CreatureTypes{max}`
-  and `GraveyardCardTypes{offset}` stay until the algebra merge (deferred).
-  Targets: `state/src/card.rs` `LayerCount`; `state/src/ability.rs`
-  `Aggregate`; `flow/layers.rs`, `flow/statics.rs:1425`,
-  `flow/resolution.rs:264-307`.
-- **f4 `ReplaceTokenCreation.token_name` → `token`**, as on `CreateToken`
-  (`state/src/card.rs:675`, `flow/proposed_event.rs:611,2467`, Draconic Visitor).
-- **f5 Yuriko's "alone" has one owner.** `AttackSize::AloneAtDefender.matches()`
-  returns `true` and the real test lives in `triggers.rs:2711`. Keep one
-  place, and compare destinations by `AttackTarget` including the attacked
-  player, rather than `Option<target>` where every player attack is `None`.
-  **[review]** Reading of CR 506.5 / the FRA text: a creature attacking that
-  player's planeswalker does not stop another from attacking the player
-  alone (current behavior; the ledger obligation says it "differs from sole
-  attacker across all destinations"). Alternative: count any attacker at that
-  player or their permanents. Add the directed planeswalker test either way.
-
-Checks: debug FRA and LEA card suites (`CARGO_BUILD_JOBS=2 cargo nextest run
---profile ci --test-threads 2`), the observability guard, rebuilt extension,
-`tests/model/test_pinned_pilot.py`, `tests/model/test_effect_vocabulary.py`,
-`scripts/public_api.py check`; refresh Academy fixtures only if definition ids
-or recorded offer labels move. Learn: whether any recorded fixture digest
-depends on `DrawCardsFor`/`May` (expected none, since unshipped).
-
-Also queued, cosmetic and only if f3 already touches it: `EntryChoiceKind` /
-`Decision::ChooseEntryValue` naming now covers resolution choices (Rust names
-are not serialized). Otherwise leave it.
+The 247 focused FRA, LEA, Earthen Ally and observability checks passed, including the corrected variant-count guard. The rebuilt extension passed the pinned pilot, effect vocabulary, public API and 27 Academy checks. The catalog comparison found five changed definitions and identical numeric definition IDs across 1,288 entries. The catalog and match identities changed, so `809533655` refreshes the Academy hashes. All four demos and five navigation positions replayed with their recorded offers. See `scratch/questions.md` for the corrected Hexhaven attribution and property-set width.
 
 ## Deferred findings
 
