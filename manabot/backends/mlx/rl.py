@@ -75,37 +75,35 @@ def legal_mask(mask: mx.array) -> mx.array:
     return mask.astype(mx.bool_)
 
 
-def normalize_policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
-    """Normalize in float32 over legal actions, leaving padding at -inf."""
-    masked = mx.where(valid, logits.astype(mx.float32), -mx.inf)
-    return masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+def policy_logs(
+    logits: mx.array, valid: mx.array, *, check_numerics: bool = True
+) -> mx.array:
+    """Float32 log probabilities over legal actions, with padding at -inf.
 
-
-def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
-    """Normalize in float32 for both behavior and learning, including half forwards.
-
-    Padding is -inf and legal logs must be finite. Promote before normalization,
-    so recorded behavior logs do not retain half-rounded log-softmax values.
+    Collection checks numerical health with the draw and reruns a failed chunk
+    with strict checks to recover its evidence. Shape errors are always eager.
     """
     logits = logits.astype(mx.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
-    illegal = mx.logical_not(valid)
-    require(
-        mx.isfinite(logits) | illegal,
-        "nonfinite_legal_logits",
-        logits=logits,
-        valid=valid,
-    )
-    logs = normalize_policy_logs(logits, valid)
-    require(
-        mx.isfinite(logs) | illegal,
-        "nonfinite_legal_logs",
-        logs=logs,
-        logits=logits,
-        valid=valid,
-    )
+    if check_numerics:
+        require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
+        require(
+            mx.isfinite(logits) | mx.logical_not(valid),
+            "nonfinite_legal_logits",
+            logits=logits,
+            valid=valid,
+        )
+    masked = mx.where(valid, logits, -mx.inf)
+    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+    if check_numerics:
+        require(
+            mx.isfinite(logs) | mx.logical_not(valid),
+            "nonfinite_legal_logs",
+            logs=logs,
+            logits=logits,
+            valid=valid,
+        )
     return logs
 
 

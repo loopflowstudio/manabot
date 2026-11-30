@@ -366,9 +366,8 @@ stream, or 8,192 learner rows per update. A 64-transition pilot took 112 seconds
 for its first `w160l8` update during heavy shared-host load. The shorter runs
 keep the full stream batch and target three updates. Update 1 warms up each
 run. Each revision runs in its own CPython 3.13 environment with its own
-release native wheel. The recipe and Metal probe are
-`scratch/bench_collection_mlx.py` and `scratch/probe_mlx_eval_gil.py` in
-`e631db989`.
+release native wheel. Both scripts are archived at `e631db989`.
+[Recipe](https://github.com/loopflowstudio/manabot/blob/e631db989b172d5b0d9bd18c46bb95b7fea36f25/scratch/bench_collection_mlx.py) · [Metal probe](https://github.com/loopflowstudio/manabot/blob/e631db989b172d5b0d9bd18c46bb95b7fea36f25/scratch/probe_mlx_eval_gil.py)
 
 The shorter quota samples early training and leaves the absolute rates on a
 different basis from the 47,616-row L4 runs above.
@@ -458,8 +457,8 @@ and release `managym` wheel across all runs. The wheel's SHA-256 is
 `71d703d93c56377b2d11daa8098e0f179adf393c3ba421c5d6ffceac7efe63e8`.
 The baseline samples with the serial collector from `34ee02069`. The
 candidate (`113abc376`) defers the numerical checks and WDL readback to the sampling
-evaluation. Runs use `scratch/bench_collection_mlx.py`, seed 40902, 256
-streams, four scoped native workers, float32, and the TLA trophy decks.
+evaluation. Runs use seed 40902, 256 streams, four scoped native workers,
+float32, and the TLA trophy decks. [Benchmark recipe](https://github.com/loopflowstudio/manabot/blob/42523f9066200b2c81dfac6c83d128f9ce9c5482/scratch/bench_collection_mlx.py)
 The recipe uses a scalar critic, one forward chunk per sampling group,
 and learner and bootstrap row limits of 512 at `w160l8` and 128 at `w384l8`.
 

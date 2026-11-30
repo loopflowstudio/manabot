@@ -441,10 +441,12 @@ Public forwards select precision automatically. Collection holds
 `policy.forward_precision()` across all draws from the frozen policy and
 reuses its encoded catalog. Each draw evaluates its actions, values, policy logs
 and numerical check in one readback, including WDL probabilities when enabled.
-A failed check restores the sampling key and reruns the rejected chunk for the
-numerical incident. Leaving collection restores the master weights
-and clears the catalog before learning. Custom inference loops can use the
-same context manager while their weights are fixed.
+When a group spans multiple chunks, Metal finishes each forward before launching
+the next so intermediate activations fit the execution row limit. A failed check
+keeps the sampling key and reruns the rejected chunk for the numerical incident.
+Leaving collection restores the master weights and clears the catalog before
+learning. Custom inference loops can use the same context manager while their
+weights are fixed.
 
 Check a checkpoint and real capture with the selected dtype (add `--bucketed`,
 `--device` or `--threads` as needed; `--backend torch --device mps --precision bfloat16`

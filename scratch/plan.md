@@ -190,8 +190,9 @@ while chunk memory stays bounded. Host lengths (`rows.lengths`) travel with the
 transfer.
 
 MLX serial collection evaluates the policy, values, numerical flags, private
-draw and optional WDL outcomes in one `mx.eval` per group. A rejected chunk
-restores the split key and reruns strict diagnostics from uncached history.
+draw and optional WDL outcomes together. Split groups finish each Metal forward
+before launching the next. A rejected chunk leaves the sampling key in place
+and reruns strict diagnostics from uncached history.
 
 ### Two cohorts
 
@@ -380,8 +381,6 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
   `w160l8` L4 comparison (scoped vs the pool commit) under `--max-usd 2`
   would show whether scoped spawns cost anything there. If they do, the fix
   is a non-spinning condvar pool with a real `VectorEnv.close()`.
-
-- **Report cites scratch scripts** (`experiments/reports/collection_overlap.md:370,461`): `scratch/bench_collection_mlx.py` and `scratch/probe_mlx_eval_gil.py` disappear when `scratch/` is deleted before landing. Either move the bench into `scripts/` or cite them at their commit (`4b08afbbf`, `42523f906`). Ship-review choice; the latter is a two-line edit.
 
 ## User-facing docs
 

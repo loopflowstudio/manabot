@@ -44,7 +44,7 @@ def selection(*, empty_tail: bool = False) -> ObservationSelection:
 
 
 @pytest.mark.parametrize("wdl", [False, True])
-@pytest.mark.parametrize("execution_rows", [None, 2])
+@pytest.mark.parametrize("execution_rows", [None, 1, 2])
 def test_mlx_collection_samples_once_after_evaluating_all_outputs(
     wdl: bool, execution_rows: int | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -55,10 +55,9 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
         value_kind="categorical_wdl" if wdl else "scalar",
     )
     agent = Runtime(precision="float32").create_policy(rows.space, config).to("mps")
-    reference = collection.CollectionSession(device="mps", seed=17)
     sampled = collection.CollectionSession(device="mps", seed=17)
     profiler = Profiler(enabled=False)
-    with reference.scope(agent) as scope:
+    with sampled.scope(agent) as scope:
         logs, values, outcomes = [], [], []
         for obs in prepared_chunks(
             rows, execution_rows, scope.inference.prepare, profiler
@@ -72,23 +71,37 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
             rl.require(mx.isfinite(value), "nonfinite_collection_values", values=value)
             values.append(value.reshape(-1))
         all_logs = mx.concatenate(logs)
-        actions = mx.random.categorical(all_logs, key=reference.next_key())
+        next_key, draw = mx.random.split(mx.array(sampled.snapshot_rng()))
+        actions = mx.random.categorical(all_logs, key=draw)
         selected = rl.action_logs(all_logs, actions)
         expected = [
             np.array(item)
             for item in (actions, selected, mx.concatenate(values), all_logs)
         ]
 
-    eval_calls: list[tuple[mx.array, ...]] = []
-    evaluate = mx.eval
-    to_numpy = collection.to_numpy
+    pending: collection.ForwardRows | None = None
+    groups: list[tuple[object, ...]] = []
+    launched = 0
+    evaluate, launch, to_numpy = mx.eval, mx.async_eval, collection.to_numpy
 
-    def evaluate_group(*arrays: mx.array) -> None:
-        eval_calls.append(arrays)
-        evaluate(*arrays)
+    def launch_chunk(part: collection.ForwardRows) -> None:
+        nonlocal pending, launched
+        assert pending is None
+        pending = part
+        launched += 1
+        launch(part)
+
+    def evaluate_outputs(*outputs: object) -> None:
+        nonlocal pending
+        if pending is None:
+            groups.append(outputs)
+        else:
+            assert len(outputs) == 1 and outputs[0] is pending
+            pending = None
+        evaluate(*outputs)
 
     def read_evaluated(array: mx.array) -> np.ndarray:
-        assert len(eval_calls) == 1 and any(array is item for item in eval_calls[0])
+        assert len(groups) == 1 and any(array is item for item in groups[0])
         return to_numpy(array)
 
     def unexpected_require(
@@ -97,12 +110,14 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
         pytest.fail(f"healthy collection evaluated {invariant} separately")
 
     with sampled.scope(agent) as scope:
-        monkeypatch.setattr(mx, "eval", evaluate_group)
+        monkeypatch.setattr(mx, "async_eval", launch_chunk)
+        monkeypatch.setattr(mx, "eval", evaluate_outputs)
         monkeypatch.setattr(collection, "to_numpy", read_evaluated)
         monkeypatch.setattr(collection, "require", unexpected_require)
         monkeypatch.setattr(rl, "require", unexpected_require)
         actual = scope.sample(rows, profiler, execution_rows=execution_rows)
-    assert [len(arrays) for arrays in eval_calls] == [6 if wdl else 5]
+    assert pending is None
+    assert launched == len(logs) - 1
     for observed, target in zip(
         (actual.actions, actual.logprobs, actual.values, actual.log_probabilities),
         expected,
@@ -114,7 +129,7 @@ def test_mlx_collection_samples_once_after_evaluating_all_outputs(
         np.testing.assert_array_equal(actual.outcomes, np.concatenate(outcomes))
     else:
         assert actual.outcomes is None
-    np.testing.assert_array_equal(sampled.snapshot_rng(), reference.snapshot_rng())
+    np.testing.assert_array_equal(sampled.snapshot_rng(), np.array(next_key))
 
 
 @pytest.mark.parametrize(
@@ -160,7 +175,7 @@ def test_mlx_rejected_chunk_matches_strict_evidence_and_restores_key(
         obs = scope.inference.prepare(rows.select(slice(2, 3)))
         logits, raw = corrupt_tail(obs)
         with pytest.raises(rl.NumericalError, match=failure) as strict:
-            scope._policy_logs(logits, obs)
+            rl.policy_logs(logits, mx.array(obs.legal))
             values = rl.expected_outcome(rl.outcome_probabilities(raw))
             rl.require(
                 mx.isfinite(values),
@@ -174,10 +189,16 @@ def test_mlx_rejected_chunk_matches_strict_evidence_and_restores_key(
         assert widths == ([2, 1] if failure == "policy_shape" else [2, 1, 1])
         np.testing.assert_array_equal(session.snapshot_rng(), initial_key)
         assert caught.value.invariant == strict.value.invariant
-        assert caught.value.tensors.keys() == strict.value.tensors.keys()
-        for name, tensor in caught.value.tensors.items():
+        evidence = dict(strict.value.tensors)
+        if failure != "nonfinite_collection_values":
+            evidence.update(
+                (f"observation/{name}", mx.array(array))
+                for name, array in collection.observation_arrays(obs).items()
+            )
+        assert caught.value.tensors.keys() == evidence.keys()
+        for name, tensor in evidence.items():
             np.testing.assert_array_equal(
-                np.array(tensor), np.array(strict.value.tensors[name]), err_msg=name
+                np.array(caught.value.tensors[name]), np.array(tensor), err_msg=name
             )
 
 

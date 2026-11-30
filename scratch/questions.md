@@ -103,3 +103,7 @@
   Reuse the same native wheel and checkout for all runs. The baseline in repeat
   runs loads `CollectionScope.sample` from `34ee02069`; the candidate uses the
   working implementation. Cover WDL and chunked collection separately on Metal.
+
+- Preserve the MLX execution row limit with one asynchronous forward in flight.
+  Evaluate the final chunk with the draw and commit the split key after validation.
+- Link the historical MLX benchmark and Metal probe at their recorded commits.
