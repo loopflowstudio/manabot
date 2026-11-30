@@ -33,7 +33,9 @@ the `medium` caps (22 h, USD 3.00 each) and no control run. The tests show:
   seatings chosen from the pinned `training_seconds`, heuristic and anchor
   seatings, and every opponent is an outside `r2://` reference with digest and
   size;
-- `small` schedules no control comparison.
+- `control_evaluations(..., preset=SMALL)` raises `ValueError`;
+- a 1.8×-faster candidate's equal-time endpoint pairs with the control
+  checkpoint nearest its own time, not control u400.
 
 ## Findings that shape the design
 
@@ -51,9 +53,15 @@ the `medium` caps (22 h, USD 3.00 each) and no control run. The tests show:
 - **An outside checkpoint needs its digest.** `CheckpointRef.artifact` is
   required; the working shape is `CheckpointPlayer(name=..., checkpoint=
   CheckpointRef(address=uri, artifact=ArtifactRef(uri, sha256, size_bytes)))`
-  (`experiments/tla_frontier_snapshots.py:138`). `Aligned(clock, job)` only
-  reaches jobs of the same experiment, so cross-experiment equal-update pairs
-  are explicit seatings, as `tla_trophies_kickstart.py` does for `tau-x2`.
+  (`experiments/tla_frontier_snapshots.py:138`). Etude's `Aligned`/`Final`
+  accept `experiment=` (`etude.eval.records._PolicySeat`) and `Report.include`
+  overlays another experiment's curves, but pins are still needed:
+  `eval_jobs(state)` sees only the candidate's runs, so equal-time pairing
+  must know control `training_seconds` offline; a cohort can span experiments;
+  digests freeze it.
+- **The incumbent model carries the retired `world="world"` label**
+  (`experiments/tla_frontier.py:279`). The recipe writes none; settings
+  equality compares with that field removed.
 - **`manabot` never imports `experiments`.** Today the incumbent is assembled
   from `experiments/tla_trophies.py` (pools, base `SelfPlay`),
   `experiments/tla_frontier.py` (`model`, `learning`) and
@@ -65,8 +73,8 @@ the `medium` caps (22 h, USD 3.00 each) and no control run. The tests show:
   unaffected (a checkpoint loads by its own recorded contract). The cohort
   records each run's commit, and the settings-equality test above is what ties
   `tla-v1` to the incumbent at HEAD.
-- **Guard metrics exist under these keys** (`manabot/training/panels.py`,
-  `updates/health.py`): `rejected_steps`, `nonfinite_count`,
+- **Guard metrics exist under these keys** (`manabot/training/panels.py:57`):
+  `numerical/rejected_steps`, `numerical/nonfinite_count`,
   `combat/attack/saturated`, `combat/block/saturated`,
   `coordinates/rss_bytes`. `behavior_log_ratio_abs_max` arrives with MTG-509
   and is named as pending. No VRAM series was found in the panels; the build
@@ -106,28 +114,44 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   - `MEDIUM`: 400 updates, every 50, seeds 40901 and 40902, 22 h, USD 3.00,
     4 attempts.
   - `LARGE`: 2,000 updates, every 100, seed 40902, 80 h, USD 10.00, 12 attempts.
+    One seed runs alone on a 2-slot L4 (about 20% faster per update than
+    packed, `tla_trophies_colab.md`), while the `tla-v1` large control ran
+    packed beside w64 through u1643: `large` verifies at equal updates and its
+    equal-time reading is caveated until a packed 2-seed large cohort exists.
   All three keep the 2,000-step schedule, so `small` and `medium` are prefixes
   of `large`'s rate trajectory and a medium winner resumes to u2000.
-- `Config(SelfPlayRecipe-style record)`: `updates`, `checkpoint_every`,
-  `device`, `streams`, `rows`, `threads`, `workers`. `settings(config) ->
-  SelfPlay` (pure). `train(config)`. `report()`.
-- `training_job(name, *, preset, train, config, smoke, revision) ->
-  TrainingJob`: fills seeds, caps, thread variables, corpus input, setup and
-  extras from the preset, so a trial states only its name and change.
+- `Config(builders.SelfPlayRecipe)`; learning built with
+  `builders.move_learning(IterationSchedule(steps=2000,
+  reference_steps=REFERENCE_UPDATES))` plus the three damped-policy fields.
+  `settings(config) -> SelfPlay` (pure). `train(config)`. `report()`.
+- `training_job(name, *, preset, train, config, smoke, revision, seeds=None)
+  -> TrainingJob`: fills seeds (the preset's unless `seeds` is given — the
+  3-seed rc verification), caps, thread variables, corpus input, setup and
+  extras from the preset, and raises `ValueError` when `config.updates` or
+  `config.checkpoint_every` differ from the preset's.
   `preset_config(preset)` and `smoke_config()` give the two configs a trial
   copies with its one field changed.
+- Registered in `_BACKEND_ENTRYPOINTS` (`tests/test_package_boundaries.py:559`)
+  if it chooses a backend, and in the combat-probe recipe test in
+  `tests/eval/test_experiment_files.py`.
 - Not added to `PUBLIC_MODULES`; defines no `__all__`.
 
 ### `manabot/recipes/tla_trophy_cohort.py` — frozen controls
 
 - `ControlCheckpoint(updates, training_seconds, sha256, size_bytes)`,
-  `ControlRun(experiment, run, seed, commit, machine, checkpoints)` with
-  `player(updates) -> CheckpointPlayer` and `uri`.
-- `Cohort(version, medium: tuple[ControlRun, ...], large: tuple[ControlRun,
-  ...], anchors: tuple[Anchor, ...])`; `COHORTS = {"tla-v1": ...}`;
-  `cohort(version=RECIPE_VERSION)`; `controls(preset)` raises a plain
-  `ValueError` for `small` ("small has no controls and supports no learning
-  claim").
+  `ControlRun(experiment, run, seed, commit, machine, slots, checkpoints)`
+  (`slots`: runs sharing the machine, 2 for the medium controls; the large
+  control is recorded as packed with a note that w64 stopped at u1643) with
+  `player(updates) -> CheckpointPlayer`, `record(updates) -> CheckpointRecord`
+  and `uri`.
+- `Cohort(version, medium, large, anchors, teacher, combat_saturation_ceiling)`:
+  `teacher` is the champion's `CheckpointRecord` (default kickstart teacher);
+  `combat_saturation_ceiling` is the worst control seed's mean attack/block
+  saturation over its final 50 updates, read once from R2 at build time (if
+  the series is unreadable, `None` and the ledger lists the guard as pending).
+  `COHORTS = {"tla-v1": ...}`; `cohort(version=RECIPE_VERSION)`;
+  `controls(preset)` raises `ValueError` for `small` ("small has no controls
+  and supports no learning claim").
 - `tla-v1` seeds: medium = `tla_learning_utilization/control@40901`,
   `control@40902` (commit `c7209b4711a0`); large =
   `tla_trophies_colab_500k_v2/w160l8@40902` (commit `82c5d1d1b7cf`). Pins are
@@ -140,40 +164,57 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   r2://manabot/jobs EXPERIMENT RUN`), which is the top-up procedure's one
   mechanical step. It replaces `scratch/read_control_pins.py`.
 
-### `experiments/tla_control.py` — the H2H helper
+### `manabot/eval/tla_control.py` — the H2H helper (review choice)
 
-Not an experiment (defines none of `training_jobs`, `eval_jobs`, `report`).
-It composes `experiments/tla_trophies.held_out_jobs`, the stored card
-environment (`tla_trophies_floor.final_environment`) and the cohort:
+The standing trophy evaluator lives in the library (`docs/experiments.md:28`:
+`manabot/` keeps reusable instruments); the template imports only `manabot.*`.
+`Deal`, `held_out_deal`, `held_out_pairing`, `HEURISTIC` and `trophy_heuristic`
+move here (or to `tla_trophy.py` where they are recipe values) and
+`experiments/tla_trophies.py` imports them back under the same names. Its own
+`pairing_spec`/`play_batch` stay defined in that file so frozen callback
+identities and `ENVIRONMENT_FILES` are unchanged; this module has its own
+`play_batch` and a new environment identity (`tla-trophy-standing`, files from
+`git ls-files` of this module and pairing, `git add -N` first). Outside
+`PUBLIC_MODULES`, no `__all__`, Torch-free import. Callback module path enters
+stored eval provenance, so this placement is fixed once a trial runs.
 
 ```python
 def control_evaluations(
     runs: Sequence[TrainingRunSummary], *, name: str, preset: Preset
 ) -> list[EvalJob]
-def control_curves(name: str, preset: Preset) -> tuple[Curve, ...]
+def control_report(name: str, preset: Preset) -> Report
+def equal_time_pairs(
+    candidate: Sequence[CheckpointRecord], control: ControlRun, *, ended: bool
+) -> list[tuple[CheckpointRecord, ControlCheckpoint]]
 ```
 
 For a candidate job `name` it returns, with tournament names prefixed
 `{version}-{name}-`:
 
 1. **Heuristic**: the 32 held-out deals for every checkpoint; 160 deals at the
-   preset endpoint.
+   preset endpoint. Uses the current versioned heuristic (v4, `cef3a3206`).
 2. **Equal updates**: at each update both sides have (u100..u400 for medium,
    every 200 for large), candidate checkpoint against every control seed's
    checkpoint, 32 deals × 4 crossed legs; 160 deals at the endpoint.
-3. **Equal active time** (the objective): for each control milestone, the
-   candidate checkpoint of the same seed nearest in `training_seconds`,
-   scheduled once the candidate has passed that time or ended; no pair when
-   the candidate ended below half the target (no extrapolation). A candidate
-   seed with no same-seed control uses the first control seed. 160 deals at the
-   last overlapping milestone. Seating tags carry both updates and both times.
+3. **Equal active time** (the objective), symmetric over the overlap
+   `T = min(T_candidate_max, T_control_max)`: for each pinned control
+   checkpoint (u50..u400) at or below `T`, the nearest candidate checkpoint of
+   the same seed; a pair whose two times differ by more than 15% is dropped.
+   Endpoint (160 deals): a slower or equal candidate pairs the control's final
+   checkpoint with its nearest; a faster candidate (MTG-509 bf16, ~1.8×) pairs
+   its final checkpoint with the control's nearest by time. A running
+   candidate gets a pair only once it has passed that time. Never
+   extrapolated. A candidate seed with no same-seed control uses the first
+   control seed. Seating tags carry both updates and both times. Replaces
+   `equal_time_partner`'s one-sided half-target floor (written for slower arms
+   only; `tla_learning_utilization.py:229` stays frozen). A much faster
+   candidate wanting full control time continues with `--until updates=N`.
 4. **Anchors**: candidate endpoint against each anchor checkpoint, 32 deals.
 
-`control_curves` returns the matching report curves. `small` returns only the
-heuristic job for its final checkpoint and no curves against controls.
-`equal_time_partner` moves here from `tla_learning_utilization.py` only if that
-file can import it back unchanged; otherwise the helper has its own and the
-frozen file is left alone.
+`control_report` returns the trial's report: matching curves plus
+`Report.include` of the control runs' heuristic, combat-saturation and RSS
+panels. `small` is refused at declaration (`ValueError`); a small bench
+declares no `eval_jobs` and uses `tla_trophy.report()`.
 
 ### `experiments/tla_trial_template.py`
 
@@ -182,7 +223,7 @@ MTG-509's candidate, so the template is the file that Task copies);
 `settings` = `tla_trophy.settings(config)` with that one learning field
 replaced; `train`; `training_jobs()` = one `tla_trophy.training_job("epochs-2",
 preset=MEDIUM, ...)`; `eval_jobs(state)` = `control_evaluations(...)`;
-`report()` from `control_curves`. Its docstring states the three rules a trial
+`report()` = `control_report(...)`. Imports only `manabot.*`. Its docstring states the three rules a trial
 obeys (one factor, recipe untouched, preset untouched). It is a listed
 experiment: add it to `DECLARED` and the discovery list in
 `tests/eval/test_experiment_files.py`.
@@ -196,25 +237,28 @@ experiment: add it to `DECLARED` and the discovery list in
   machine class (2-slot Colab L4); otherwise the time comparison is void and
   the trial says so.
 - **Guards** (all must hold; a guard failure rejects regardless of score):
-  `rejected_steps == 0` and `nonfinite_count == 0` over the run;
-  combat-probe saturation over the final 50 updates no higher than the worst
-  control seed's; two such processes fit one Colab L4 (per-process RSS at most
-  24 GiB and peak VRAM at most 11 GiB of the 53 GiB / 24 GiB machine);
+  `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
+  the run; combat-probe saturation over the final 50 updates no higher than
+  the cohort's `combat_saturation_ceiling`; two such processes fit one Colab
+  L4 (per-process `coordinates/rss_bytes` at most 24 GiB; peak VRAM at most
+  11 GiB, read from a bench until a VRAM series exists);
   `behavior_log_ratio_abs_max` within its declared tolerance once MTG-509
   lands it (pending until then, and listed as pending in the ledger).
-- **Screen, then verify**: a `medium` trial whose equal-time interval excludes
-  50% in its favour joins `tla-v(N+1)-rc`. The rc is the stack of every joined
+- **Screen, then verify**: a `medium` trial whose pooled equal-time interval
+  excludes 50% in its favour and loses on no seed (seeds are the unit of
+  evidence) joins `tla-v(N+1)-rc`. The rc is the stack of every joined
   change, trained fresh at `medium` on 3 seeds and once at `large`. It is
   promoted when it clears the same objective and guards against `tla-vN`.
-  Those rc runs become the `tla-v(N+1)` cohort, so a bump trains no separate
-  baseline; top up to 3–5 medium seeds in the same PR if fewer finished.
+  Those rc runs (`training_job(..., seeds=...)`) become the `tla-v(N+1)`
+  cohort, so a bump trains no separate baseline; top up to 3–5 medium seeds in
+  the same PR if fewer finished.
 - **Never**: edit a preset, guard, tolerance, deal set or the helper while a
   trial against it is running or to make one pass; claim learning from
   `small`; change `tla_trophy.py` outside a promotion PR; drop a seed or
   checkpoint after seeing scores.
 - **A promotion PR** changes `tla_trophy.py`, bumps `RECIPE_VERSION`, adds the
-  cohort, appends the superseded champion to the anchors and as the default
-  kickstart teacher, and adds the ledger row. Nothing else.
+  cohort, appends the superseded champion to the anchors, sets it as the
+  cohort's `teacher`, and adds the ledger row. Nothing else.
 - **Pruning**: every 3–5 versions, a leave-one-out pass removes each
   accumulated change in turn from the current recipe at `medium`; a change
   whose removal does not lose is dropped in its own promotion PR.
@@ -226,7 +270,7 @@ experiment: add it to `DECLARED` and the discovery list in
 One table: version, date, what changed, equal-update and equal-time delta with
 interval, report link, control run IDs, anchors, rejected screens since the
 previous version. First row `tla-v1` (incumbent; controls as above; guards
-pending: `behavior_log_ratio_abs_max`). Rejected screens against `tla-v1`:
+pending: `behavior_log_ratio_abs_max`; bench-checked: peak VRAM). Rejected screens against `tla-v1`:
 `keep-50`, `keep-all`, `epochs-2` on float32 L4
 (`experiments/reports/tla_learning_utilization.md`). The build checks the
 kickstart and snapshot reports before listing either; they ran on the earlier
@@ -235,14 +279,22 @@ run ID, so the table and the pins cannot drift.
 
 ## Choices made for review
 
-- **The H2H helper lives in `experiments/`, the pins in `manabot/recipes/`.**
-  Passed over: moving the trophy held-out evaluation (`Deal`, `play_batch`,
-  `held_out_jobs`) into `manabot/eval/`. That would touch six frozen experiment
-  files and the callback module Etude records, for no behavior a trial needs.
+- **The H2H helper lives in `manabot/eval/tla_control.py`** (concept review
+  2a). Passed over: `experiments/tla_control.py` importing frozen experiment
+  files, which breaks the instruments-in-`manabot/` rule; and migrating the six
+  frozen files onto the new helper, which changes stored callback identities.
+  Irreversible once a trial runs (callback path in eval provenance).
+- **Symmetric equal-time pairing with a 15% tolerance** (review 1a). Passed
+  over: training `medium` to a wall-time target (changes what a preset is),
+  and keeping fixed updates while skipping fast endpoints (loses MTG-509's
+  objective reading).
+- **`large` stays one seed**, caveated at equal time (review 3a). Passed over:
+  two packed large seeds (~USD 16–20 per trial).
+- **`small` is refused by the helper** (review 4a).
 - **The recipe restates the incumbent's values** instead of importing them from
   frozen experiment files; the settings-equality test is the link.
-- **Guard thresholds** for saturation (relative to the worst control seed) and
-  memory (24 GiB RSS, 11 GiB VRAM per process) are new numbers.
+- **Guard thresholds** (saturation ceiling from the cohort; 24 GiB RSS, 11 GiB
+  VRAM per process) are new numbers.
 - **The rc's verification runs are the next cohort.**
 - **The template's example factor is `epochs=2`**, a real pending candidate.
 - **Ledger as Markdown beside the recipe**, pins in code.
@@ -254,6 +306,8 @@ run ID, so the table and the pins cannot drift.
   `training_seconds`: no equal-time pair for it.
 - `small`, or a version with no cohort: `ValueError` naming the version and
   preset at declaration time, not at evaluation time.
+- A config whose `updates`/`checkpoint_every` disagree with its preset:
+  `ValueError` in `training_job`.
 - A pinned object missing or altered in R2 fails Etude's digest check when the
   match is fetched; the cohort does no network read at import.
 
@@ -274,8 +328,10 @@ No `lf security-review` needed.
 
 ## What goes
 
-- `POOLS`, `corpus_input`, `corpus_path`, `playable`, `deck` bodies in
-  `experiments/tla_trophies.py` (replaced by imports of the moved definitions).
+- `POOLS`, `corpus_input`, `corpus_path`, `playable`, `deck`, `Deal`,
+  `held_out_deal`, `held_out_pairing`, `trophy_heuristic` bodies in
+  `experiments/tla_trophies.py` (replaced by imports of the moved definitions;
+  its `pairing_spec`/`play_batch` stay defined there).
 - `scratch/read_control_pins.py` and `scratch/control-pins.json` once the
   cohort module holds the pins and the reader.
 - Must survive unchanged: every existing TLA experiment's `etude check` output,
@@ -283,23 +339,38 @@ No `lf security-review` needed.
 
 ## Passes
 
-1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`,
-   `tla_trophy_cohort.py`, pool helpers moved, and
+Concept review (2026-11-30, `scratch/concept-review.html`) is folded in above;
+no code exists yet.
+
+1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`
+   (subclassing `SelfPlayRecipe`, preset validation, `seeds`),
+   `tla_trophy_cohort.py` (slots, `record`, `teacher`, saturation ceiling read
+   once from R2), pool helpers moved, and
    `tests/training/test_tla_trophy_recipe.py`: settings equality with both
-   incumbents (pool reading patched with a small fixture so no corpus file is
-   needed), preset values, cohort pins well-formed (`r2://` uri, 64-hex digest,
-   increasing `training_seconds`), `small` refuses controls. This is the pass
-   that could prove the plan wrong: if the settings cannot be made equal
-   without importing experiment files, the recipe's ownership changes.
-2. **Helper and template.** `experiments/tla_control.py`,
-   `experiments/tla_trial_template.py`, `tests/eval/test_tla_control.py`
-   (fixture runs through `_finished_run`-style summaries with
-   `training_seconds`), discovery lists updated, `etude check` on the template
-   and on each existing `tla_*` experiment.
+   incumbents minus the retired `world` field (pool reading patched with a
+   small fixture), preset values and the mismatch `ValueError`, cohort pins
+   well-formed (`r2://` uri, 64-hex digest, increasing `training_seconds`),
+   `small` refuses controls. Could prove the plan wrong if equality needs
+   experiment imports.
+2. **Helper and template.** `manabot/eval/tla_control.py` (moved `Deal` and
+   pairing, own `play_batch`, symmetric `equal_time_pairs`,
+   `control_report` with `Report.include`), `experiments/tla_trial_template.py`,
+   `tests/eval/test_tla_control.py` with a 1.8× faster candidate (bf16 shape:
+   u400 at 5.8 h pairs with control ~u200–u250, never u400 at 10.5 h), a 1.5×
+   slower one (epochs-2), a crashed one, and a running one; discovery lists
+   updated; package-boundary test; `etude check` on the template and on each
+   existing `tla_*` experiment (outputs unchanged).
 3. **Rules and ledger.** `docs/experiments.md` section, `tla_trophy.md`,
    ledger-consistency test, a pointer from `manabot/README.md` or
    `docs/training.md` where recipes are listed, wave `MEMORY.md` entry,
    `scripts/public_api.py check`, scratch removed.
+
+## Deferred findings
+
+- **No VRAM series in training panels.** A separate Task would log
+  `coordinates/vram_peak_bytes` per update from the backend runtime in
+  `manabot/training/loops/self_play.py` and plot it in `panels.py` beside
+  `coordinates/rss_bytes`. Until then the ledger marks peak VRAM bench-checked.
 
 ## Done when
 
