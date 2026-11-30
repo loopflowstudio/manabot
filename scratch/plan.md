@@ -13,7 +13,7 @@ All 10 missing Foundations Special Guests (`SPG`, collector numbers `74`–`83`,
 | # | Card | First-Printing Key & Scryfall ID | FDN SPG Printing ID (CN) | Group | Mechanism Summary |
 |---|---|---|---|---|---|
 | 1 | **Bloom Tender** | `eve.bloom_tender` (`d7cc2828-dfe7-410b-9735-10bb7211f0f5`, new `eve.rs`) | `ef1b78d9-8f09-4d67-ac6b-45204e525b35` (#79) | Shared primitive | Dynamic multi-color mana output over effective Layer-5 colors (`Effect::AddManaPerColor`) |
-| 2 | **Sphinx's Tutelage** | `ori.sphinx_s_tutelage` (`4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a`, `ori.rs`) | `94a3673b-6003-4612-a8f6-02829aa9de7d` (#75) | Shared primitive | Conditional do-while repeat (`Effect::RepeatWhile`), shared-color check (`Condition::ObjectsShareColor`), CR 701.13c public-zone mill tracking |
+| 2 | **Sphinx's Tutelage** | `ori.sphinx_s_tutelage` (`4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a`, `ori.rs`) | `94a3673b-6003-4612-a8f6-02829aa9de7d` (#75) | Shared primitive | Conditional do-while repeat (`Effect::RepeatWhile`), shared-color check (`Condition::ObjectsShareColor`), CR 701.17c public-zone mill tracking |
 | 3 | **Fiend Artisan** | `iko.fiend_artisan` (`6cd9d800-6d31-42e2-87d2-772db0ff95ed`, `iko.rs`) | `50a31dde-29b0-4c6f-b345-ae3c984cd1c7` (#83) | Shared fix + composes | Fix `activation_x_payable` to reserve sacrifice candidate (`announces_x` + `sacrifice`); Layer-7c `LayerCount::Graveyard` + hybrid `{B/G}` + `SelectCards` library-to-battlefield |
 | 4 | **Akroma's Memorial** | `fut.akroma_s_memorial` (`d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc`, `fut.rs`) | `7c23360d-ff57-412c-9899-6050cb481da6` (#81) | Composes today | `StaticKeywordGrant` (5 keywords) + `StaticAbility::continuous` with `Modification::GrantStatic(Protection(Black))` and `Protection(Red)` |
 | 5 | **Paradise Druid** | `war.paradise_druid` (`6ed8d9e7-cdad-450d-8329-fa653d387a63`, `war.rs`) | `fa8f7b06-48cc-4b89-a3f8-27179aec9fc0` (#80) | Composes today | `StaticKeywordGrant(This, Not(SourceTapped), Hexproof)` (already tracked by `layers.rs` `state.tapped` + `DerivedCache::invalidate`) + 5-color `Effect::mana_choice` |
@@ -25,71 +25,7 @@ All 10 missing Foundations Special Guests (`SPG`, collector numbers `74`–`83`,
 
 ---
 
-## 2. Shared Primitive Designs
-
-All new primitives are small, orthogonal extensions to `managym-state` and `managym::flow` with direct Comprehensive Rules ownership and zero card-specific flags or derived observation columns. Frozen input versions and v11 column layouts do not change; new enum variants append to catalog learning-token vocabulary automatically via serde and are witnessed in `observability.rs`.
-
-### 2.1 Conditional Resolution Loop (`Effect::RepeatWhile`), Shared-Color Check (`Condition::ObjectsShareColor`), & CR 701.13c Public-Zone Mill Tracking
-
-- **CR ownership**:
-  - CR 608.2c ("repeat this process" repeats an instruction sequence inside the same resolution frame without re-targeting).
-  - CR 105.2 (two objects share a color iff their 5-color W/U/B/R/G masks intersect; colorless objects share no color).
-  - CR 701.13c ("An effect that refers to a milled card can find that card in the zone it moved to from the library, as long as that zone is a public zone" — exile via Rest in Peace is public and findable; library via Progenitus's `OwnerLibraryShuffled` is hidden and unfindable, preventing infinite mill loops).
-- **Rules types**:
-  - `managym/state/src/zone.rs`:
-    ```rust
-    impl ZoneType {
-        /// CR 400.2: public zones (battlefield, graveyard, stack, exile, command).
-        pub const fn is_public(self) -> bool {
-            !matches!(self, Self::Library | Self::Hand)
-        }
-    }
-    ```
-  - `managym/state/src/ability.rs`:
-    ```rust
-    /// Perform `effects`, then repeat them while `condition` holds after each
-    /// iteration (CR 608.2c: "repeat this process"). Executes at least once
-    /// inside the same resolution frame without re-targeting.
-    RepeatWhile {
-        effects: Vec<Effect>,
-        condition: Condition,
-    }
-    ```
-    and on `Condition`:
-    ```rust
-    /// Resolution only: at least two distinct objects named by `of` share a
-    /// color (CR 105.2: colorless is not a color).
-    ObjectsShareColor {
-        of: Box<ObjectSelector>,
-    }
-    ```
-  - `Sphinx's Tutelage` composes cleanly without any card-specific variant:
-    ```rust
-    Effect::RepeatWhile {
-        effects: vec![Effect::MillCards {
-            count: EffectValue::Fixed(2),
-            target: Some(TargetSpec::Opponent),
-            player: None,
-        }],
-        condition: Condition::ObjectsShareColor {
-            of: Box::new(ObjectSelector::Matching {
-                of: Box::new(ObjectSelector::CardsThisWay),
-                predicate: CardPredicate::nonland(),
-            }),
-        },
-    }
-    ```
-- **Resolution, targeting & privacy wiring**:
-  - `Effect::RepeatWhile` lowers onto the existing `frame.queue` in `managym/src/flow/resolution.rs`: push `Effect::If { condition, then: vec![Effect::RepeatWhile { effects, condition }], otherwise: vec![] }` behind `effects` on the front of `frame.queue`. Any suspending replacement decision inside `effects` (e.g. `OrderReplacement`) suspends and resumes with zero new `Decision` or `FrameCompletion` variants, preserving replay and fork exactness.
-  - `managym/state/src/ability.rs`: `effect_target_requirements`, `Effect::target_spec`, `Effect::reads`, `Condition::is_resolution_only` (`true`), `Condition::reads`, `Condition::reads_source` recurse cleanly into `RepeatWhile` and `ObjectsShareColor`.
-  - `managym/src/flow/statics.rs`: evaluate `Condition::ObjectsShareColor { of }` over `self.select(of, frame)` (deduplicated by `ObjectId`) using two 5-bit masks `seen` and `shared` (`bits = color_bits & 0b0001_1111`; `shared |= seen & bits; seen |= bits; shared != 0`). O(N), zero allocation.
-  - Scope the public-zone arrival filter to mill (CR 701.13c / 400.7h). `EventBinding::ThisWay` also tracks whole-hand discards in `managym/src/flow/resolution.rs` and discard costs in `managym/src/flow/payment.rs`; keep those paths intact. `RevealLibraryTop` writes `frame.this_way` directly. A new binding needs runtime vocabulary coverage in `managym/src/agent/record_vocabulary.rs`.
-- **Wire / observation / text / heuristic surfaces**:
-  - No new v11 columns or `Decision` variants; `RepeatWhile` and `ObjectsShareColor` serialize into printed learning tokens and are witnessed in `observability.rs`.
-  - LLM text (`ability_description.rs`): describe `RepeatWhile` as `"<effects>. If <condition>, repeat this process"` and `ObjectsShareColor` as `"two or more <selector> share a color"`.
-  - Heuristic (`knowledge.rs`): visit `RepeatWhile::effects` with `(weight, repeat)`.
-
-### 2.2 X-Cost Activation Sacrifice Reservation (`activation_x_payable`)
+## 2. X-Cost Activation Sacrifice Reservation (`activation_x_payable`)
 
 - **CR ownership**: CR 602.2b / 601.2b, 601.2f–h (announcing `X` for an activated ability with a sacrifice cost must leave a valid sacrifice candidate that is not already consumed by sacrificing itself for mana).
 - **Engine fix** (`managym/src/flow/mana.rs` `activation_x_payable`):
@@ -104,22 +40,7 @@ All new primitives are small, orthogonal extensions to `managym-state` and `mana
 
 Slice 1 completed in `669c7a7da`. Bloom Tender uses effective colors through `Effect::AddManaPerColor`. All 23 focused Rust checks passed across the initial run and payment fixture rerun, covering layered output, mana triggers, coupled payment, exact forks and learning tokens.
 
-### Slice 2: `Effect::RepeatWhile` + `Condition::ObjectsShareColor` + CR 701.13c Public-Zone Mill + `Sphinx's Tutelage` (`ori.rs`)
-- **Scope**:
-  - Add `ZoneType::is_public()` (`managym/state/src/zone.rs`), `Effect::RepeatWhile` and `Condition::ObjectsShareColor` (`managym/state/src/ability.rs`).
-  - Wire resolution lowering (`managym/src/flow/resolution.rs`), condition evaluation (`managym/src/flow/statics.rs`), mill-only public-zone arrival handling (`managym/src/flow/decision.rs`), LLM text (`ability_description.rs`), heuristic (`knowledge.rs`), and exhaustive observability witnesses (`observability.rs`).
-  - Add `ori.sphinx_s_tutelage` (`4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a`) to `managym/cards/src/ori.rs` and directed tests to `managym/cards/tests/cards/ori.rs`.
-- **Focused `cargo test` filter**:
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(ori::sphinx_s_tutelage) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym --lib -E 'test(resolution_tests::)'`
-- **Constructed interactions**:
-  - Draw step / spell draw triggers Tutelage -> opponent mills 2 matching-color nonland cards -> repeats -> mills 2 multicolored cards sharing one color (e.g. W/U + U/B) -> repeats -> stops on land + colored nonland, two different-color nonlands, two colorless nonland artifacts (CR 105.2), or 1-card / empty library.
-  - Replacement interaction 1 (public zone): with `GraveyardInstead { to: Redirect::Exile }` (e.g. Rest in Peace / Leyline), exiled matching-color nonlands still repeat (CR 701.13c).
-  - Replacement interaction 2 (hidden zone): with `Progenitus` (`Redirect::OwnerLibraryShuffled`), Progenitus shuffles back into the library and is NOT found by `CardsThisWay`, so the loop terminates cleanly instead of looping infinitely (CR 701.13c).
-  - Activated ability `{5}{U}: Draw a card, then discard a card` triggers Tutelage itself; Tutelage trigger waits until the activated ability finishes discarding before going on the stack.
-  - Replay/fork snapshot mid-trigger and viewer-privacy check (only milled cards become public).
-- **Surfaces changed**: Native `managym-state`, `managym` flow/agent, `managym-cards` catalog + `observability.rs`; LLM text & learning tokens (new `Effect::RepeatWhile`, `Condition::ObjectsShareColor` variants). No Python API or v11 layout change.
-- **Obsolete symbols deleted**: None (pure addition).
+Slice 2 completed in `80b2d064c`. Sphinx's Tutelage repeats on public mill arrivals under CR 701.17c. All 114 focused Rust checks passed across the initial run and the two fixture reruns, including both Dryad Militant replacement choices, a semantic Command fork, Progenitus, short libraries and runtime tokens.
 
 ### Slice 3: `activation_x_payable` Sacrifice Reservation + `Fiend Artisan` (`iko.rs`)
 - **Scope**:
@@ -201,5 +122,5 @@ Per `docs/development.md#stress-states`, random play rarely builds the wide boar
 - **Fiend Artisan + Goblin Bushwhacker**: Tutoring `Goblin Bushwhacker` onto the battlefield with `Fiend Artisan` does not cast it, so it is never kicked and its ETB does not trigger.
 - **Goblin Bushwhacker + Embercleave**: Kicking `Goblin Bushwhacker` gives hasty attackers that immediately count toward `Embercleave`'s attacking-creature cost reduction.
 - **Bloom Tender + Fiend Artisan / Paradise Druid**: `Fiend Artisan` is both black and green (`{B/G}{B/G}`), so `Bloom Tender` + `Fiend Artisan` alone produces `{B}{G}` (2 mana), enabling `Fiend Artisan`'s `{X}{B/G}` activation; `Bloom Tender` + `Progenitus` produces `{W}{U}{B}{R}{G}` (5 mana).
-- **Sphinx's Tutelage + Progenitus (FDN)**: Milling `Progenitus` + a colored nonland card shuffles `Progenitus` into its owner's library (hidden zone -> excluded by CR 701.13c), stopping the Tutelage repeat cleanly with no infinite loop.
+- **Sphinx's Tutelage + Progenitus (FDN)**: Milling `Progenitus` + a colored nonland card shuffles `Progenitus` into its owner's library (hidden zone -> excluded by CR 701.17c), stopping the Tutelage repeat cleanly with no infinite loop.
 - **Paradise Druid + Condemn**: Untapped `Paradise Druid` has hexproof; once declared as an attacker (which taps it), it loses hexproof and becomes a legal target for `Condemn` during declare-attackers/blockers priority.
