@@ -1,4 +1,4 @@
-at: 4758ed4f6891d789cdd5ffa358f0b99e4e664cae
+at: 6d2d902ac1439f24f8b03352cb6bf58ab4db0616
 first:
   - path: experiments/reports/pro_game_ingest.md
     why: Cached timing, retained positions, and offline verdicts.
@@ -13,13 +13,13 @@ first:
   - path: manabot/tactics/ingest/reconstruct.py
     why: Catalog binding, unsupported state, and activation matching.
   - path: manabot/tactics/ingest/turn_search.py
-    why: Spend a bounded search window on source-consistent wins.
+    why: Keep step timing while grouping payment and pass variants.
   - path: manabot/tactics/ingest/verification.py
-    why: Rank completions and spend one budget on proof.
+    why: Rank distinct completions and reserve deal confirmation nodes.
   - path: manabot/tactics/proof.py
     why: Prove both seats' choices and survey draw reachability independently.
   - path: manabot/tactics/validation.py
-    why: Collect suite evidence using the selected deck format.
+    why: Validate the source format and stop first-deal timeouts.
   - path: manabot/tactics/ladder.py
     why: Share random scoring between ingestion and suite validation.
   - path: manabot/tactics/play.py
@@ -31,9 +31,9 @@ first:
   - path: manabot/tactics/ingest/coverage_html.py
     why: Source paragraphs and registered decks.
   - path: tests/tactics/test_tactics_ingest.py
-    why: Exercise ranking, format selection, and bounded defense search.
+    why: Cover distinct completions, response limits, and format selection.
   - path: tests/tactics/test_tactics_admission.py
-    why: Exercise the separate draw allowance.
+    why: Cover draw probes and first-deal proof timeouts.
   - path: tests/tactics/test_tactics_coverage.py
     why: Cached CLI outputs, invalid evidence, and Wayback pacing.
   - path: tests/test_package_boundaries.py
