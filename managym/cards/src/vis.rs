@@ -52,9 +52,9 @@ fn prosperity() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::X),
-                Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::draw_cards(EffectValue::X)],
+                Effect::DrawCards {
+                    who: PlayerSelector::EachOpponent,
+                    count: EffectValue::X,
                 },
             ],
             text_box: text_box.into(),

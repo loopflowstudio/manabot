@@ -4614,14 +4614,21 @@ fn prophesied_end_uses_the_departed_targets_combat_status_and_controller() {
                     if *permanent == creature && attack.is_some() == attacking
             )
         });
-        let spell = force_new_card_in_hand(&mut s, 0, "Prophesied End");
-        s.set_player_mana_pool(0, "1W");
-        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-        let before = hand(&s, 0).len();
+        let spell = force_new_card_in_hand(&mut s, 1, "Prophesied End");
+        s.set_player_mana_pool(1, "1W");
+        s.game_mut().mana_payment[1] = managym::state::player::ManaPayment::Auto;
+        let target_controllers_hand = hand(&s, 0).len();
+        let casters_hand = hand(&s, 1).len();
+        s.pass_priority();
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(creature)));
         settle(&mut s);
-        assert_eq!(hand(&s, 0).len(), before - usize::from(attacking));
+        assert!(s.game().permanent_object(creature).is_none());
+        assert_eq!(
+            hand(&s, 0).len(),
+            target_controllers_hand + usize::from(!attacking)
+        );
+        assert_eq!(hand(&s, 1).len(), casters_hand - 1);
     }
 }
 

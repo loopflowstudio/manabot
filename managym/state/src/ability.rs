@@ -2161,10 +2161,9 @@ pub enum Effect {
         kind: CounterKind,
         count: usize,
     },
-    /// "[player] [effects]": the effects resolve with that player as "you"
-    /// ("Its controller may search their library"), then the controller
-    /// returns to the resolving one. Several players ("each player draws a
-    /// card") each run the effects in turn, in the selector's order.
+    /// Run effects with the selected player as "you", as in "Its controller
+    /// may search their library". Each selected player runs the effects in
+    /// selector order, then the original "you" is restored.
     ForPlayer {
         player: PlayerSelector,
         effects: Vec<Effect>,

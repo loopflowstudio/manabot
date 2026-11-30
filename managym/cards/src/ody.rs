@@ -56,9 +56,9 @@ fn standstill() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::default()),
                 effects: vec![
                     Effect::sacrifice_this(),
-                    Effect::if_you_do(vec![Effect::ForPlayer {
-                        player: PlayerSelector::TriggeringPlayersOpponents,
-                        effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
+                    Effect::if_you_do(vec![Effect::DrawCards {
+                        who: PlayerSelector::TriggeringPlayersOpponents,
+                        count: 3.into(),
                     }]),
                 ],
             }],

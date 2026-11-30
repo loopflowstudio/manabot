@@ -1816,10 +1816,9 @@ fn scrawling_crawler() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                     intervening_if: None,
-                    // Each player draws in APNAP order (CR 101.4).
-                    effects: vec![Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    effects: vec![Effect::DrawCards {
+                        who: PlayerSelector::EachPlayer,
+                        count: 1.into(),
                     }],
                 },
                 Ability::Triggered {

@@ -4293,9 +4293,9 @@ fn prophesied_end() -> CardDefinition {
                         attacking: true,
                         ..Default::default()
                     })),
-                    then: vec![Effect::ForPlayer {
-                        player: PlayerSelector::TargetController,
-                        effects: vec![Effect::draw_cards(1.into())],
+                    then: vec![Effect::DrawCards {
+                        who: PlayerSelector::TargetController,
+                        count: 1.into(),
                     }],
                     otherwise: Vec::new(),
                 },

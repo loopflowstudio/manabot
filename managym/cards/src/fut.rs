@@ -54,9 +54,9 @@ fn rites_of_flourishing() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
-                effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                effects: vec![Effect::DrawCards {
+                    who: PlayerSelector::TriggeringPlayer,
+                    count: 1.into(),
                 }],
             }],
             statics: vec![StaticAbility::AdditionalLandPlayEachPlayer],

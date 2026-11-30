@@ -1177,6 +1177,9 @@ graveyard restores Monica Rambeau.
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
   variant with a directed test, never a special case for one card.
+- `DrawCards { who, count }` names the players receiving cards. `EachPlayer`
+  draws in active-player order. Use `ForPlayer` when an instruction needs a
+  different “you”, such as searching another player's library.
 - Later instructions can read what an earlier instruction accomplished.
   Fumigate counts the creatures its destruction moved, including a creature
   exiled by a finality counter. Exsanguinate reads `LifeLostThisWay` after
