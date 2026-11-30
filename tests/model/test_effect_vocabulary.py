@@ -10,23 +10,20 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
-from manabot.env.match import Match
 from manabot.env.observation import (
     FACT_CONTINUATION_PROGRAM,
     ObservationSpace,
 )
 from manabot.env.shared_effects import DETAIL_KIND_NAMES
-from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.admission import Catalog, Spec, admit, effect_vocabulary
+from manabot.infra.config import ObservationConfig
+from manabot.policy.admission import Spec
 from manabot.policy.prepare import (
-    Layout,
     RecordNamespace,
-    Tables,
     record_key,
 )
-from manabot.policy.readings import legacy_readings
 from manabot.policy.spans import batch_layout
 import managym
+from tests.model.prepared_routes import admit_record_rows, record_spec
 
 # Incident keys from diagnostic run 13bb90d47e30, not a second effect inventory.
 _KOH_KEYS: list[tuple[int, int]] = [
@@ -36,42 +33,14 @@ _KOH_KEYS: list[tuple[int, int]] = [
 ]
 
 
-def _tables(encoder: SemanticCardEncoder) -> Tables:
-    buffers = {
-        f"semantic_cards.{name}": value.detach().cpu().numpy()
-        for name, value in encoder.named_buffers()
-    }
-    # Naming and ownership are unused by these token-only probes.
-    buffers.update(
-        {
-            "name_candidates.definitions": np.zeros(1, np.int64),
-            "name_candidates.program_rows": np.zeros(1, np.int64),
-            "_is_agent_template": np.zeros(0, bool),
-        }
-    )
-    return Tables.from_buffers(buffers, Layout(legacy_readings(ObservationSpace())))
-
-
-def _catalog(tables: Tables) -> Catalog:
-    assert tables.definition_rows is not None
-    return Catalog(
-        tables.definition_rows, tables.record_name_keys, tables.record_token_keys
-    )
-
-
 @pytest.fixture(scope="module")
 def encoder() -> SemanticCardEncoder:
     return SemanticCardEncoder("world", 4, records=True, decision_memory=False)
 
 
 @pytest.fixture(scope="module")
-def tables(encoder: SemanticCardEncoder) -> Tables:
-    return _tables(encoder)
-
-
-@pytest.fixture(scope="module")
-def catalog(tables: Tables) -> Catalog:
-    return _catalog(tables)
+def spec(encoder: SemanticCardEncoder) -> Spec:
+    return record_spec(ObservationSpace(), encoder)
 
 
 def _program_token_pairs() -> set[tuple[int, int]]:
@@ -85,9 +54,10 @@ def _program_token_pairs() -> set[tuple[int, int]]:
 def test_program_vocabulary_is_the_printed_and_runtime_union(
     decision_memory: bool,
 ) -> None:
-    tables = _tables(
-        SemanticCardEncoder("world", 4, records=True, decision_memory=decision_memory)
-    )
+    tables = record_spec(
+        ObservationSpace(),
+        SemanticCardEncoder("world", 4, records=True, decision_memory=decision_memory),
+    ).tables
     kinds, values = np.array(list(_program_token_pairs()), dtype=np.int64).T
     np.testing.assert_array_equal(
         tables.record_token_keys, np.sort(record_key(kinds, values))
@@ -97,69 +67,65 @@ def test_program_vocabulary_is_the_printed_and_runtime_union(
     assert (np.isin(memory_keys, tables.record_name_keys) == decision_memory).all()
 
 
-def _admit_program(tables: Tables, pairs: list[tuple[int, int]]) -> None:
-    kinds, words = np.array(pairs, dtype=np.int32).T
-    space = ObservationSpace(ObservationConfig(max_facts=len(pairs)))
-    env = managym.Env(seed=7)
-    env.reset(Match().to_rust())
-    encoded = managym.encode_observation_batch([env], space.layout)
-    restore, (layout, count, packed_tables) = encoded.__reduce__()
-    rows = np.zeros(len(pairs), dtype=batch_layout(layout).records["facts"].dtype)
+def _admit_program(spec: Spec, pairs: list[tuple[int, int]]) -> None:
+    kinds, words = np.array(pairs, dtype=np.int64).astype(np.int32).T
+    if len(pairs) > spec.space.config.max_facts:
+        spec = replace(
+            spec, space=ObservationSpace(ObservationConfig(max_facts=len(pairs)))
+        )
+    layout = batch_layout(spec.space.layout).records
+    rows = np.zeros(len(pairs), dtype=layout["facts"].dtype)
     rows["kind"] = FACT_CONTINUATION_PROGRAM
     rows["detail"] = words
     rows["value"] = kinds
     rows["value_2"] = np.arange(len(pairs))
     rows["valid"] = 1
-    packed_tables["facts"] = (
-        False,
-        np.array([0, len(pairs)], np.int32).tobytes(),
-        rows.tobytes(),
-    )
-    batch = restore(layout, count, packed_tables)
-    spec = Spec(ModelConfig(world=managym.WORLD_SETUP), space, tables, 0)
-    admit(batch, spec, bucketed=False)
+    admit_record_rows(spec, facts=rows)
 
 
-def test_facts_admit_printed_and_registered_program_tokens(tables: Tables) -> None:
-    _admit_program(tables, sorted(_program_token_pairs()))
+def test_facts_admit_printed_and_registered_program_tokens(spec: Spec) -> None:
+    _admit_program(spec, sorted(_program_token_pairs()))
 
 
-def test_facts_reject_unknown_program_tokens(tables: Tables) -> None:
-    with pytest.raises(ValueError, match=r"missing keys: \(2, 0xffffffff\)$"):
-        _admit_program(tables, [(2, -1)])
+@pytest.mark.parametrize(
+    "kind,word", [(2, -1), (3, managym.catalog_token_value("Effect::None"))]
+)
+def test_facts_reject_unknown_program_tokens(spec: Spec, kind: int, word: int) -> None:
+    with pytest.raises(
+        ValueError, match=rf"missing keys: \({kind}, 0x{word & 0xFFFFFFFF:08x}\)$"
+    ):
+        _admit_program(spec, [(kind, word)])
 
 
 def test_effects_admit_modification_program_tokens_and_reject_unknown_pairs(
-    catalog: Catalog,
+    spec: Spec,
 ) -> None:
+    layout = batch_layout(spec.space.layout).records
+    effects = np.zeros(2, dtype=layout["effects"].dtype)
+    details = np.zeros(2, dtype=layout["effect_details"].dtype)
     names = ("Modification::AddTypes", "Modification::AddColors")
-    modifications = np.array([managym.catalog_token_value(name) for name in names])
-    closings = np.array([managym.catalog_token_value(f"/{name}") for name in names])
-    definition = np.zeros(2, dtype=np.int32)
-    structure = DETAIL_KIND_NAMES["program_structure"]
-    effect_vocabulary(
-        modifications, definition, np.full(2, structure), closings, catalog
-    )
+    effects["modification"] = [managym.catalog_token_value(name) for name in names]
+    effects["detail_offset"] = [0, 1]
+    effects["detail_count"] = effects["valid"] = 1
+    details["kind"] = DETAIL_KIND_NAMES["program_structure"]
+    details["value"] = [managym.catalog_token_value(f"/{name}") for name in names]
+    admit_record_rows(spec, effects=effects, effect_details=details)
 
+    details["kind"][1] = DETAIL_KIND_NAMES["program_variant"]
+    details["value"] = [-1, -2]
     with pytest.raises(
         ValueError,
         match=r"missing keys: \(1, 0xffffffff\), \(3, 0xfffffffe\)$",
     ):
-        effect_vocabulary(
-            modifications,
-            definition,
-            np.array([structure, DETAIL_KIND_NAMES["program_variant"]]),
-            np.array([-1, -2]),
-            catalog,
-        )
+        admit_record_rows(spec, effects=effects, effect_details=details)
 
 
 def test_koh_runtime_tokens_have_admitted_embedding_rows(
-    encoder: SemanticCardEncoder, tables: Tables, catalog: Catalog
+    encoder: SemanticCardEncoder, spec: Spec
 ) -> None:
     kinds, words = np.array(_KOH_KEYS, dtype=np.int64).T
-    catalog.require_tokens(kinds, words)
-    rows = tables.tokens(kinds, words)
+    _admit_program(spec, _KOH_KEYS)
+    rows = spec.tables.tokens(kinds, words)
     assert (rows > 0).all()
     assert (rows < encoder.token_embedding.num_embeddings).all()
     assert len(np.unique(rows)) == len(_KOH_KEYS)
@@ -183,21 +149,22 @@ def test_missing_koh_registration_is_rejected(
     ]
     assert len(filtered) < len(registrations)
     monkeypatch.setattr(managym, "runtime_tokens", lambda: filtered)
-    tables = _tables(SemanticCardEncoder("world", 4, records=True))
+    spec = record_spec(
+        ObservationSpace(), SemanticCardEncoder("world", 4, records=True)
+    )
     with pytest.raises(
         ValueError,
         match=rf"program token outside the vocabulary; missing keys: \({kind}, 0x{word:08x}\)$",
     ):
-        _catalog(tables).require_tokens(np.array([kind]), np.array([word]))
+        _admit_program(spec, [(kind, word)])
 
 
-def test_unseen_numeric_values_use_numeric_embedding_rows(
-    tables: Tables, catalog: Catalog
-) -> None:
+def test_unseen_numeric_values_use_numeric_embedding_rows(spec: Spec) -> None:
+    tables = spec.tables
     kinds = np.array([4, 4, 5, 5])
     words = np.array([-(2**31), 1234567, -1234567, 1234567])
     assert not np.isin(record_key(kinds, words), tables.record_token_keys).any()
-    catalog.require_tokens(kinds, words)
+    _admit_program(spec, list(zip(kinds.tolist(), words.tolist(), strict=True)))
     np.testing.assert_array_equal(
         tables.tokens(kinds, words), tables.record_number_rows[kinds]
     )
@@ -206,20 +173,25 @@ def test_unseen_numeric_values_use_numeric_embedding_rows(
 
 @pytest.mark.parametrize("kind", [7, 8])
 def test_definition_reference_and_null_require_exact_pairs(
-    encoder: SemanticCardEncoder, tables: Tables, catalog: Catalog, kind: int
+    encoder: SemanticCardEncoder, spec: Spec, kind: int
 ) -> None:
+    tables = spec.tables
     keys = tables.record_token_keys
     key = keys[(keys >> 32) == kind][0]
-    kinds, words = np.array([kind]), np.array([key & 0xFFFFFFFF])
-    catalog.require_tokens(kinds, words)
-    rows = tables.tokens(kinds, words)
+    word = int(key & 0xFFFFFFFF)
+    _admit_program(spec, [(kind, word)])
+    rows = tables.tokens(np.array([kind]), np.array([word]))
     assert 0 < rows[0] < encoder.token_embedding.num_embeddings
-    without_pair = replace(catalog, tokens=keys[keys != key])
+    without_pair = replace(
+        tables,
+        record_token_keys=keys[keys != key],
+        record_token_rows=tables.record_token_rows[keys != key],
+    )
     with pytest.raises(ValueError, match="program token outside the vocabulary"):
-        without_pair.require_tokens(kinds, words)
+        _admit_program(replace(spec, tables=without_pair), [(kind, word)])
 
 
 @pytest.mark.parametrize("kind", [0, 10])
-def test_invalid_program_token_kind_is_rejected(catalog: Catalog, kind: int) -> None:
+def test_invalid_program_token_kind_is_rejected(spec: Spec, kind: int) -> None:
     with pytest.raises(ValueError, match="invalid program token kind"):
-        catalog.require_tokens(np.array([kind]), np.array([0]))
+        _admit_program(spec, [(kind, 0)])

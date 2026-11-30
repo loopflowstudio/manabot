@@ -16,8 +16,8 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.env.shared_effects import EFFECT_SPANS, EFFECT_VALID
-from manabot.infra.config import ObservationConfig
-from manabot.policy.admission import Catalog
+from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.policy.admission import Spec, admit
 from manabot.policy.prepare import (
     CatalogPrograms,
     EffectRoutes,
@@ -107,22 +107,28 @@ def native_rows(key: str, rows: np.ndarray, valid: np.ndarray) -> RowSpans:
     return RowSpans(records, layout, offsets, (len(rows),))
 
 
-def _prepare_routes(
-    space: ObservationSpace,
-    rows: dict[str, RowSpans],
-    batch_size: int,
-    tables: Tables,
-) -> Prepared[np.ndarray]:
-    # Install synthetic records in the same packed layout used by the policy.
+def _packed_fixture(
+    space: ObservationSpace, rows: dict[str, RowSpans], batch_size: int
+) -> managym.ObservationBatch:
+    """Install synthetic records in the same packed layout used by the policy."""
     empty = managym.encode_observation_batch([], space.layout)
     restore, (layout, _, raw) = empty.__reduce__()
     for key, (seat_axis, _, values) in raw.items():
         raw[key] = seat_axis, bytes(4 * (1 + batch_size * (1 + seat_axis))), values
     for key, row in rows.items():
         raw[key] = False, row.offsets.tobytes(), row.records.tobytes()
-    batch = restore(layout, batch_size, raw)
+    return restore(layout, batch_size, raw)
+
+
+def _prepare_routes(
+    space: ObservationSpace,
+    rows: dict[str, RowSpans],
+    batch_size: int,
+    tables: Tables,
+) -> Prepared[np.ndarray]:
+    batch = _packed_fixture(space, rows, batch_size)
     spans = observation_spans(batch, space, bucketed=False, objects=False)
-    plan = bind_packed_input(layout, tables, 1, include_own=False)
+    plan = bind_packed_input(space.layout, tables, 1, include_own=False)
     return prepare(
         spans, tables, packed_input=plan, admit_packed=False, include_programs=False
     )
@@ -234,14 +240,25 @@ def device_input(
     )
 
 
-def record_vocabulary(cards: SemanticCardEncoder | None) -> Catalog | None:
-    if cards is None:
-        return None
+def record_spec(space: ObservationSpace, cards: SemanticCardEncoder) -> Spec:
     tables = _tables(cards)
     assert tables.definition_rows is not None
-    return Catalog(
-        tables.definition_rows, tables.record_name_keys, tables.record_token_keys
+    return Spec(
+        ModelConfig(world=managym.WORLD_SETUP),
+        space,
+        tables,
+        len(tables.definition_rows),
     )
+
+
+def admit_record_rows(spec: Spec, **records: np.ndarray) -> None:
+    """Exercise admission on a one-row batch of synthetic native records."""
+    layout = batch_layout(spec.space.layout).records
+    rows = {
+        key: RowSpans(values, layout[key], np.array([0, len(values)], np.int32), (1,))
+        for key, values in records.items()
+    }
+    admit(_packed_fixture(spec.space, rows, 1), spec, bucketed=False)
 
 
 def program_input(

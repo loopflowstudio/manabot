@@ -12,19 +12,7 @@ import numpy as np
 from manabot.belief.encoding import BeliefRows
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.memory_store import RetainedMemory
-from manabot.env.observation import (
-    FACT_COMBAT_RESTRICTION,
-    FACT_DETAIL_INDEX,
-    FACT_ID_INDEX,
-    FACT_SOURCE_INDEX,
-    FACT_VALUE_INDEX,
-    NAME_ID_KINDS,
-    ObservationSpace,
-)
-from manabot.env.shared_effects import (
-    NUMBER_TOKEN_KINDS,
-    PROGRAM_TOKEN_KIND,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.buckets import (
     object_trimming,
@@ -33,19 +21,14 @@ from manabot.policy.decision_memory import (
     validate_retained_memory,
 )
 from manabot.policy.prepare import (
-    NAMED_DETAIL_KINDS,
-    ORDINAL_ID_KINDS,
     PackedInput,
-    RecordNamespace,
     Tables,
     bind_packed_input,
-    record_key,
 )
 from manabot.policy.readings import Readings
 from manabot.policy.spans import (
     ObservationSelection,
     ObservationSpans,
-    full_word,
     observation_spans,
 )
 import managym
@@ -205,91 +188,6 @@ def definition_ids(
         if (rows < 0).any():
             raise ValueError(message)
     return rows
-
-
-def _require_keys(keys: np.ndarray, query: np.ndarray, message: str) -> None:
-    if query.size == 0:
-        return
-    indexes = np.searchsorted(keys, query).clip(max=len(keys) - 1)
-    if not len(keys) or not np.array_equal(keys[indexes], query):
-        missing = query if not len(keys) else query[keys[indexes] != query]
-        detail = ", ".join(
-            f"({int(key) >> 32}, 0x{int(key) & 0xFFFFFFFF:08x})"
-            for key in np.unique(missing)[:8]
-        )
-        raise ValueError(f"{message}; missing keys: {detail}")
-
-
-@dataclass(frozen=True)
-class Catalog:
-    """Only the immutable lookup buffers needed for admission, never weights."""
-
-    definitions: np.ndarray
-    names: np.ndarray
-    tokens: np.ndarray
-
-    def require_names(self, namespace: np.ndarray | int, words: np.ndarray) -> None:
-        _require_keys(
-            self.names,
-            record_key(namespace, words).reshape(-1),
-            "policy received an id outside the record vocabulary",
-        )
-
-    def require_tokens(self, kinds: np.ndarray, words: np.ndarray) -> None:
-        kinds, words = kinds.astype(np.int64).reshape(-1), words.reshape(-1)
-        number = np.isin(kinds, NUMBER_TOKEN_KINDS)
-        if ((kinds < 1) | (kinds > 9)).any():
-            raise ValueError("policy received an invalid program token kind")
-        _require_keys(
-            self.tokens,
-            record_key(kinds[~number], words[~number]),
-            "policy received a program token outside the vocabulary",
-        )
-
-
-def fact_vocabulary(
-    rows: np.ndarray,
-    kinds: np.ndarray,
-    program: np.ndarray,
-    catalog: Catalog,
-) -> None:
-    ident, detail = (
-        full_word(rows, FACT_ID_INDEX),
-        full_word(rows, FACT_DETAIL_INDEX),
-    )
-    named = (kinds > 0) & ~np.isin(kinds, ORDINAL_ID_KINDS)
-    restriction = kinds == FACT_COMBAT_RESTRICTION
-    named_detail = (np.isin(kinds, NAMED_DETAIL_KINDS) & (detail != 0)) | restriction
-    if (~(program | named_detail) & (detail != 0)).any():
-        raise ValueError("fact kind carries no detail")
-    spaces = RecordNamespace
-    catalog.require_names(
-        np.where(np.isin(kinds, NAME_ID_KINDS), spaces.NAME, spaces.TOKEN)[named],
-        ident[named],
-    )
-    catalog.require_names(
-        np.where(restriction, spaces.RESTRICTION, spaces.TOKEN)[named_detail],
-        detail[named_detail],
-    )
-    catalog.require_tokens(rows[..., FACT_VALUE_INDEX][program], detail[program])
-    definition_ids(
-        rows[..., FACT_SOURCE_INDEX], len(catalog.definitions), catalog.definitions
-    )
-
-
-def effect_vocabulary(
-    modification: np.ndarray,
-    source: np.ndarray,
-    kinds: np.ndarray,
-    ids: np.ndarray,
-    catalog: Catalog,
-) -> None:
-    catalog.require_names(RecordNamespace.TOKEN, modification)
-    definition_ids(source, len(catalog.definitions), catalog.definitions)
-    token_kinds = PROGRAM_TOKEN_KIND[kinds]
-    program = token_kinds != 0
-    catalog.require_names(RecordNamespace.TOKEN, ids[~program])
-    catalog.require_tokens(token_kinds[program], ids[program])
 
 
 def beliefs(
