@@ -1,23 +1,18 @@
-<h1>MTG-491 concept review: who chooses the next replacement</h1>
+<h1>MTG-491 concept review: who answers the next question of a simultaneous event</h1>
 
-<p><strong>Area reviewed.</strong> The whole replacement-choice path for one simultaneous event (CR 616.1, CR 101.4).
-That covers the <code>EventBatch</code> preparation scan in <code>flow/proposed_event.rs</code>, the
-<code>Decision::OrderReplacement</code> / <code>OrderEntryChoices</code> shapes and their answers in
-<code>flow/decision.rs</code>, source traversal (<code>for_each_functioning_replacement</code>),
-Manifest Dread's move into a retained batch, and the offer focus that observation, Academy and LLM text read.
-It does not cover the individual replacement kinds, which the branch did not change.
-This branch changes a decision's scheduling and its observation focus, so this pass is a full review, not a "nothing to change" pass.</p>
+<p><strong>Area reviewed.</strong> I reviewed the whole replacement-choice path for one simultaneous event (CR 616.1, CR 101.4) as it stands at <code data-no-check>a9e9d2a08</code> against <code data-no-check>cef3a3206</code>.
+That covers the <code>EventBatch</code> scan and the new single member-question queue in <code>flow/proposed_event.rs</code>, plus <code>Decision::OrderReplacement</code> and <code>OrderEntryChoices</code> and their answers in <code>flow/decision.rs</code>.
+It also covers meld-order (<code>flow/zones.rs</code>) and enter-attacking questions, source traversal (<code>for_each_functioning_replacement</code>), the hidden-move sampling guard (<code>flow/search.rs</code>), Manifest Dread's retained batch, and the offer focus that observation, Academy and LLM text read.
+Slice 3 changed how a decision is scheduled, so this is a full pass that replaces the previous page (<code data-no-check>08685b711</code>). It is not a "nothing to change" pass.</p>
 
 <h2>The interaction</h2>
 
-<p>An opponent's Lightning Bolt with lifelink damages both players. Each player controls a damage replacement, so
-each recipient has two replacements competing (CR 616.1). The <em>affected</em> player picks which one applies first. Because both
-players choose for the same event, the active player chooses first (CR 101.4). Nothing commits until both have answered, then
-lifelink gains the damage actually dealt, exactly once. If a fork or replay sends a stale Command, the
-replacement offer rejects it, and the replay resolves to the same offer.</p>
+<p>The active player casts a board wipe. It destroys the opponent's melded Ragnarok and the active player's creature, which has two applicable "exile instead of dying" replacements.
+The active player is asked first which replacement applies (CR 616.1, CR 101.4). The opponent then orders the two meld cards going to the graveyard (CR 713.8).
+Nothing moves until both have answered, and then the whole batch commits. Before slice 3, the meld-order question on the lower member returned early, so the non-active player was asked first.
+<code>meld_and_replacement_choices_share_apnap_order</code> now plays exactly this sequence, and asserts both objects are still on the battlefield between the two answers.</p>
 
-<p>That is how the branch behaves. <code>simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once</code>
-plays it with a permanent source and with an emblem, under native skipping and without it, and checks every Command on a fork.</p>
+<p>The Lightning Bolt and lifelink witness from slice 2 still covers the recovery path. Each recipient's replacement is answered in APNAP order, lifelink gains the damage actually dealt exactly once, and a replayed or forked Command resolves to the same offer or is rejected as stale.</p>
 
 <h2>Do the person's concepts and the code's concepts line up?</h2>
 
@@ -25,93 +20,85 @@ plays it with a permanent source and with an emblem, under native skipping and w
 <thead><tr><th>Domain concept</th><th>Code concept</th><th>Aligned?</th><th>What is wrong where it is no</th></tr></thead>
 <tbody>
 <tr><td>An event about to happen</td><td><code>ProposedEvent</code></td><td>yes</td><td></td></tr>
-<tr><td>Events that happen simultaneously</td><td><code>EventBatch</code> (members in original order)</td><td>yes</td><td>The doc comment now says "original order" rather than "replacement order", which matches what the code does.</td></tr>
-<tr><td>The affected player / affected object's controller (or owner) (CR 616.1)</td><td><code>Game::affected_player</code></td><td>yes</td><td>The branch makes non-battlefield moves fall back to the owner instead of a hypothetical entry controller. That is CR 616.1's "owner if it has no controller".</td></tr>
-<tr><td>Where replacement sources are looked for</td><td><code>for_each_functioning_replacement(controller: Option&lt;PlayerId&gt;)</code></td><td>yes (improved)</td><td>Three traversal orders (<code>BySeat</code>, <code>SlotOrder</code>, <code>ControlledBy</code>) become one canonical order with an optional seat filter. Damage offers no longer depend on permanent-slot order.</td></tr>
-<tr><td>"Choose which replacement applies first" (then re-check, CR 616.1e)</td><td><code>Decision::OrderReplacement</code>, stage <code>order_replacement</code>, continuation decision 29</td><td>name only</td><td>The decision picks one replacement and the engine asks again; nothing is ordered. The name crosses the wire, the decision tokens and the frozen stage strings, so this review leaves it alone (finding 4).</td></tr>
-<tr><td>The offer names the replacement's source</td><td>offer <code>focus</code> = <code>visible_reference(source, viewer).object</code></td><td>yes (fixed here)</td><td>Focus, continuation records and relation rows now share one public reference, and emblems in the command zone are included. The witness test checks all three against each other.</td></tr>
-<tr><td><strong>The next choice of a simultaneous event: who decides, and what about (APNAP)</strong></td><td><code>prepare_event_members</code>: early returns (meld order, enter attacking), <code>questions: Vec&lt;EntryDecision&gt;</code>, and <code>replacement: Option&lt;(usize, Decision)&gt;</code>, merged by two branches</td><td><strong>no</strong></td><td>One concept, "the batch's pending member questions, active player first", is spread over three channels with different rules. Only two of them follow CR 101.4. See the biggest mismatch below.</td></tr>
-<tr><td>A move whose replacement handling has started (hidden-move sampling guard)</td><td><code>EventBatch::evaluated_movers</code>: <code>index &lt;= cursor || !applied.is_empty()</code></td><td>partly</td><td>The cursor no longer marks "everything before this has been evaluated". The guard now infers "retains replacement state" from two proxies (finding 3).</td></tr>
-<tr><td>Manifest Dread puts one card face down, then the other into the graveyard</td><td>a retained <code>EventBatch</code> for the manifest, with <code>FrameCompletion::Frame</code> for the graveyard batch</td><td>yes</td><td>The face-down entry is now an ordinary proposal that can pause on a choice. <code>Game::manifest</code> remains as the immediate fixture path that <code>decision_capture</code> and the known-decklist tests use.</td></tr>
+<tr><td>Events that happen simultaneously</td><td><code>EventBatch</code> (members in original order, cursor at the paused member)</td><td>yes</td><td></td></tr>
+<tr><td>The affected player, or the affected object's controller or owner (CR 616.1)</td><td><code>Game::affected_player</code></td><td>yes</td><td></td></tr>
+<tr><td>Where replacement sources are looked for</td><td><code>for_each_functioning_replacement(controller: Option&lt;PlayerId&gt;)</code></td><td>yes</td><td><code>ReplacementSourceOrder::{BySeat, SlotOrder, ControlledBy}</code> is gone from <code>proposed_event.rs</code> and <code>mana.rs</code>. One canonical order remains.</td></tr>
+<tr><td>"Choose which replacement applies first", then re-check (CR 616.1e)</td><td><code>Decision::OrderReplacement</code></td><td>name only</td><td>The decision picks one replacement; it does not order them. The name is kept because it crosses hashed tokens and frozen stage strings (finding 3).</td></tr>
+<tr><td>The offer names the replacement's source</td><td>offer <code>focus</code> = <code>visible_reference(source, viewer).object</code></td><td>yes</td><td></td></tr>
+<tr><td><strong>The next question of a simultaneous event: who answers, and about what (CR 101.4)</strong></td><td><code>MemberQuestion { member, object: Option, decision, look_at_opponent_hand }</code> collected by <code>prepare_event_members</code>, chosen by <code>next_question</code></td><td><strong>yes (fixed in slice 3)</strong></td><td>Meld order, enter-attacking, entry-copy, entry-value and replacement questions now go into one queue with one rule. The early returns, the <code>replacement</code> slot, the two merge branches and the same-player tie rule are gone.</td></tr>
+<tr><td>Choosing which entering object to answer for first</td><td><code>Decision::OrderEntryChoices { questions: Vec&lt;MemberQuestion&gt; }</code>, read through <code>MemberQuestion::entrant()</code></td><td>yes, by invariant</td><td>The type allows a non-entrant question (<code>object: None</code>) that the decision never holds. Four readers call <code>entrant()</code>, which panics if that invariant breaks (finding 2).</td></tr>
+<tr><td>A pending move that already holds answered choices (hidden-move sampling guard)</td><td><code>PendingEvent::retains_choice_state</code> plus the paused member in <code>evaluated_movers</code></td><td>mostly</td><td>The predicate is named for "answered choices" but leaves out two of them: <code>second_card_first</code> (meld order) and <code>entry.attack_target</code>. Behavior is unaffected, because neither move starts in a hidden zone (finding 1).</td></tr>
+<tr><td>Manifest Dread: one card face down, the other into the graveyard</td><td>a retained <code>EventBatch</code> for the manifest, with <code>FrameCompletion::Frame</code> for the graveyard batch</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: one scheduler, three channels</h2>
+<h2>What slice 3 changed: one scheduler instead of three channels</h2>
 
-<p>CR 101.4 is one rule: when both players must choose for the same simultaneous event, the active player makes all of their choices first.
-The scan follows it for two of its three kinds of question:</p>
+<p>The mismatch the previous review called out is closed. Every member question is now pushed into the same queue, and <code>next_question</code> applies CR 101.4 once:</p>
 
-<ul>
-<li><strong>Entry questions</strong> (copy, entry value, a replacement on an entering object) go into <code>questions</code>. They are filtered to the active player and become <code>OrderEntryChoices</code> when the chooser has to pick an entrant.</li>
-<li><strong>Other replacements</strong> go into a single <code>replacement</code> slot. The active player's question replaces a non-active player's question there, and a second branch weighs that slot against the entry questions.</li>
-<li><strong>Meld order and enter-attacking</strong> return from inside the loop as soon as they are found, whoever the chooser is. They never reach APNAP.</li>
-</ul>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="920-995">
-<lf-note line="923">This returns before the scan reaches later members. A non-active owner's meld order is asked before a later member's active-player replacement.</lf-note>
-<lf-note line="951">This is a second queue with its own preference rule.</lf-note>
-<lf-note line="964">The two queues merge here. scratch/questions.md had to record the same-player tie rule this produces.</lf-note>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="930-999">
+<lf-note line="935">Meld order and enter-attacking are queued like any other question; nothing returns early.</lf-note>
+<lf-note line="980">CR 101.4 is applied once, to every kind of question.</lf-note>
+<lf-note line="987">An entrant pick is offered only when a non-replacement entry question is pending, which keeps the earlier preference.</lf-note>
 </lf-diff>
-
-<p><strong>Reproduction (plausible; not yet tested).</strong> A board wipe destroys a melded permanent owned by the non-active player (CR 712.4: its owner orders the cards) together with an active-player creature that has two applicable die replacements, for example two <code>ExileIfWouldDie</code> / <code>GraveyardInstead</code> sources. If the melded permanent is the lower member, the scan returns <code>OrderMeldedCards</code> to the non-active player first.
-The branch's own rule is left unapplied on a surface that callers still reach, so this is part of this Task.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p>Three channels: early returns, an entry queue, and a single replacement slot, merged by two branches with a tie rule.</p>
 <pre>meld / attacking  → return now (any player)
 entry questions   → Vec&lt;EntryDecision&gt;
 other replacement → Option&lt;(member, Decision)&gt;
-merge: if slot is active's or no active entry → slot
-       else filter entries to active → OrderEntryChoices</pre>
+merge: two branches + a same-player tie rule</pre>
 </div>
 <div slot="after">
-<p>One queue of member questions, and one rule for choosing the next one.</p>
 <pre>every member question → Vec&lt;MemberQuestion&gt;
-  { member, decision, object: Option&lt;ObjectId&gt;, look_at_opponent_hand }
-next_question(questions, active):
-  keep the active player's questions if there are any (CR 101.4)
-  if only one question needs an entrant pick → begin it
-  else OrderEntryChoices over the entry questions
-  else begin the lowest-member question</pre>
+next_question:
+  active player's questions first (CR 101.4)
+  several entry questions → OrderEntryChoices
+  otherwise begin the first remaining question</pre>
 </div>
 </lf-component>
 
-<p><strong>Recommendation (this work, small).</strong> Generalize <code>EntryDecision</code> to a member question with <code>object: Option&lt;ObjectId&gt;</code>. Meld order and enter-attacking would be pushed onto the queue instead of returning early. One <code>next_question</code> would replace the <code>replacement</code> slot, the two merge branches and the tie rule in <code>scratch/questions.md</code>.
-This keeps the current preference that a local replacement order skips the entrant pick.
-<em>Passed over:</em> putting non-entry replacements into <code>OrderEntryChoices</code> as well. That would add a "which event first" offer, which the current comment correctly says reveals nothing and changes no other member's options, and it would change offer counts that Academy fixtures pin.
-Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
+<p>I checked how this queue holds up on three paths:</p>
+<ul>
+<li><strong>Normal path.</strong> <code>advance_event_batch</code> resets the cursor to 0 and rescans after each answer. A member that has already been answered stops asking: <code>meld_order_choice</code> checks <code>second_card_first</code>, <code>applied</code> filters candidates, and <code>copy_chosen</code> and <code>entry.chosen</code> suppress their questions. Questions that were deferred for the non-active player come back on the rescan.</li>
+<li><strong>Eager single-candidate replacements past a paused member.</strong> These are safe. Members entering at the same time do not see each other's entry replacements (CR 614.12), and nothing commits before the end, so a later member's lone candidate cannot depend on an earlier answer.</li>
+<li><strong>Wire and digest.</strong> <code>MemberQuestion</code> is serialized inside the suspended <code>OrderEntryChoices</code>. <code>serde_json</code> writes <code>Some(id)</code> as <code>id</code>, and only entrants reach that decision, so the JSON and conformance digests are byte-identical. Neither the old nor the new struct name is hashed by the token serializer, so no <code>token_renames.rs</code> entry is needed.</li>
+</ul>
+
+<p>The biggest remaining mismatch is small. <code>retains_choice_state</code> has a true name but an incomplete body. The recommendation is to make the body match the name rather than rename it:</p>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="585-594">
+<lf-note line="589">Add <code>|| self.second_card_first.is_some()</code> and an answered <code>attack_target</code> on a zone move. Both are answered choices that a rescan preserves and that rebinding would discard.</lf-note>
+</lf-diff>
 
 <h2>Prior art</h2>
-<p>From memory, not re-checked against source in this pass: Forge's <code>ReplacementHandler</code> and XMage's <code>ContinuousEffects.replaceEvent</code> ask the affected object's controller one event at a time, in list order, without APNAP across simultaneous members. Managym's retained batch plus APNAP is stricter than either, and neither has a pattern worth adopting here. Phase was not checked.</p>
+<p>This is from memory and was not re-checked against source in this pass. Forge's <code>ReplacementHandler</code> and XMage's <code>ContinuousEffects.replaceEvent</code> ask the affected controller one event at a time, in list order, and do not apply APNAP across simultaneous members. A single queue with an APNAP filter is stricter than either. Neither engine has a technique this design lacks.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Meld-order and enter-attacking choices bypass APNAP" recommendation="Fix here">
-<p><code>prepare_event_members</code> returns <code>OrderMeldedCards</code> and <code>EnterAttacking</code> as soon as it finds them, so a non-active player's choice can come before a later member's active-player replacement choice. Fix it with the single member-question queue described above (<code>flow/proposed_event.rs</code> <code>prepare_event_members</code>, <code>EntryDecision</code>, <code>begin_entry_decision</code>; <code>flow/zones.rs</code> <code>meld_order_choice</code>). Add a directed test next to <code>entry_and_other_replacement_choices_share_apnap_order</code> that has a non-active meld member before an active replacement member.</p>
+<lf-component name="decision" id="f1" title="1. retains_choice_state omits meld order and an answered attack target" recommendation="Fix here">
+<p><code>PendingEvent::retains_choice_state</code> (<code>flow/proposed_event.rs:589</code>) covers <code>applied</code>, <code>copy_chosen</code> and <code>entry.chosen</code>. It does not cover <code>second_card_first</code>, set by the <code>OrderMeldedCards</code> answer in <code>flow/decision.rs</code>, or <code>entry.attack_target</code>, set by the <code>EnterAttacking</code> answer.
+Today nothing observable changes: a meld departure starts on the battlefield, and a token created attacking has no source zone, so <code>search.rs</code>'s hidden-zone filter ignores both moves. Including them makes the name true, so the next caller that relies on it is not misled. It is a two-line change with no effect on behavior or digests.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Two queues and a tie rule express one APNAP scheduler" recommendation="Fix here">
-<p>This is the same change as finding 1, seen from the design side. The <code>replacement</code> slot and its two-branch merge go away, and so does the same-player preference recorded in <code>scratch/questions.md</code>, which exists only because two queues meet. Keep <code>entry_and_other_replacement_choices_share_apnap_order</code> as the control.</p>
+<lf-component name="decision" id="f2" title="2. OrderEntryChoices holds Option-entrant questions behind an expect" recommendation="Drop">
+<p><code>Decision::OrderEntryChoices</code> now carries <code>Vec&lt;MemberQuestion&gt;</code> with <code>object: Option&lt;ObjectId&gt;</code>. <code>next_question</code> keeps only entrants before building it, and the observation, LLM projection, action labels and reference census read through <code>MemberQuestion::entrant()</code>, which panics otherwise.
+A separate entrant-only type would remove the panic, but it would bring back two question types and a conversion between them, which is the split the previous review removed. A single constructor site that enforces the invariant is enough. Not worth changing.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. evaluated_movers infers retained state from cursor and applied" recommendation="Fix here">
-<p>The scan now applies single-candidate replacements to members after a paused non-active member. The sampling guard in <code>flow/search.rs</code> therefore reads <code>index &lt;= cursor || !applied.is_empty()</code>. What the guard needs is "this move retains replacement or entry state that rebinding cannot preserve", which is <code>applied</code>, <code>copy_chosen</code> or <code>entry.chosen</code>, plus the member that is paused. Name the predicate for that, for example <code>PendingEvent::retains_choice_state</code>, and keep the cursor term only for the paused member. This is a small rename and a docstring change, and it has no behavior risk as long as the cursor term stays.</p>
+<lf-component name="decision" id="f3" title="3. OrderReplacement names an ordering; the decision picks one" recommendation="Drop">
+<p>This is carried from the previous review. Renaming it would touch hashed decision tokens, frozen stage strings and Academy narration keys, for a name people only see in code.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. OrderReplacement names an ordering, but the decision picks one" recommendation="Drop">
-<p>CR 616.1 asks the player to choose one replacement, apply it, and then check again. The variant name, the stage string and the hashed decision token all say "order". Renaming would need a <code>token_renames.rs</code> entry and changes to frozen stage strings and Academy narration keys, for a name people only see in the code. Not worth doing here.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Canonical damage-source order can move recorded offer indices" recommendation="Drop">
-<p>Already in the plan. Removing <code>SlotOrder</code> changes the order of damage offers when seat 1 owns the lower permanent slot. An Engine Budget digest change should be traced to its first affected decision, then recorded with the reason. This is <code>card-perf</code>/CI work, not a concept change.</p>
+<lf-component name="decision" id="f4" title="4. Canonical damage-source order can move recorded offer indices" recommendation="Drop">
+<p>This is already deferred in <code>scratch/plan.md</code> to <code>card-perf</code> and CI. If an Engine Budget digest moves, trace it to its first affected decision, then record it with <code>--reason</code>. Slice 3 does not change damage offers.</p>
 </lf-component>
 
 <h2>Workspace checks</h2>
-<p>I re-ran the 16 focused debug library tests (<code>cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'</code>) at <code>HEAD</code>. All 16 passed. The pinned pilot, public API, Academy narration and fixtures were checked in earlier steps according to <code>scratch/plan.md</code>. I did not re-run them because this pass changed no code. The <code>conformance_tests</code>, <code>rules_tests</code> and <code>scenario_tests</code> suites, Engine Budget and the broad Academy suites are left to CI.</p>
+<p>I re-ran the focused debug library tests at <code data-no-check>a9e9d2a08</code> with <code>cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'</code> (<code>CARGO_BUILD_JOBS=2</code>, <code>--test-threads 2</code>); all 17 passed, including <code>meld_and_replacement_choices_share_apnap_order</code>.
+Slice 3 does not change the observation shape, tokens, Commands or offers for any existing fixture. The pinned pilot and Academy checks carried forward from slice 2 therefore still apply. The <code>conformance_tests</code>, <code>rules_tests</code> and <code>scenario_tests</code> suites and Engine Budget are left to CI.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>Should the member-question queue also cover <code>EnterAsCopy</code> and the entry-value questions under one name (<code>MemberQuestion</code>), or keep <code>EntryDecision</code> for entry and add a sibling type? (Recommendation: one type with <code>object: Option</code>.)</li>
-<li>Is CR 101.4 meant to order meld-card ordering (CR 712.4) against replacement choices in the same batch? The recommendation assumes yes, because every simultaneous choice follows APNAP.</li>
+<li>When the active player has both an entrant question and an earlier non-entry question, <code>next_question</code> begins the entrant question first. CR 101.4 lets one player make their own choices in any order, so I treated this as acceptable. Should it instead follow member order? (Recommendation: leave it as is.)</li>
 </ol>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-491 concept review: who chooses the next replacement</title>
+<title>MTG-491 concept review: who answers the next question of a simultaneous event</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,26 +848,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-491 concept review: who chooses the next replacement</h1>
+<h1>MTG-491 concept review: who answers the next question of a simultaneous event</h1>
 
-<p><strong>Area reviewed.</strong> The whole replacement-choice path for one simultaneous event (CR 616.1, CR 101.4).
-That covers the <code>EventBatch</code> preparation scan in <code>flow/proposed_event.rs</code>, the
-<code>Decision::OrderReplacement</code> / <code>OrderEntryChoices</code> shapes and their answers in
-<code>flow/decision.rs</code>, source traversal (<code>for_each_functioning_replacement</code>),
-Manifest Dread's move into a retained batch, and the offer focus that observation, Academy and LLM text read.
-It does not cover the individual replacement kinds, which the branch did not change.
-This branch changes a decision's scheduling and its observation focus, so this pass is a full review, not a "nothing to change" pass.</p>
+<p><strong>Area reviewed.</strong> I reviewed the whole replacement-choice path for one simultaneous event (CR 616.1, CR 101.4) as it stands at <code data-no-check>a9e9d2a08</code> against <code data-no-check>cef3a3206</code>.
+That covers the <code>EventBatch</code> scan and the new single member-question queue in <code>flow/proposed_event.rs</code>, plus <code>Decision::OrderReplacement</code> and <code>OrderEntryChoices</code> and their answers in <code>flow/decision.rs</code>.
+It also covers meld-order (<code>flow/zones.rs</code>) and enter-attacking questions, source traversal (<code>for_each_functioning_replacement</code>), the hidden-move sampling guard (<code>flow/search.rs</code>), Manifest Dread's retained batch, and the offer focus that observation, Academy and LLM text read.
+Slice 3 changed how a decision is scheduled, so this is a full pass that replaces the previous page (<code data-no-check>08685b711</code>). It is not a "nothing to change" pass.</p>
 
 <h2>The interaction</h2>
 
-<p>An opponent's Lightning Bolt with lifelink damages both players. Each player controls a damage replacement, so
-each recipient has two replacements competing (CR 616.1). The <em>affected</em> player picks which one applies first. Because both
-players choose for the same event, the active player chooses first (CR 101.4). Nothing commits until both have answered, then
-lifelink gains the damage actually dealt, exactly once. If a fork or replay sends a stale Command, the
-replacement offer rejects it, and the replay resolves to the same offer.</p>
+<p>The active player casts a board wipe. It destroys the opponent's melded Ragnarok and the active player's creature, which has two applicable "exile instead of dying" replacements.
+The active player is asked first which replacement applies (CR 616.1, CR 101.4). The opponent then orders the two meld cards going to the graveyard (CR 713.8).
+Nothing moves until both have answered, and then the whole batch commits. Before slice 3, the meld-order question on the lower member returned early, so the non-active player was asked first.
+<code>meld_and_replacement_choices_share_apnap_order</code> now plays exactly this sequence, and asserts both objects are still on the battlefield between the two answers.</p>
 
-<p>That is how the branch behaves. <code>simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once</code>
-plays it with a permanent source and with an emblem, under native skipping and without it, and checks every Command on a fork.</p>
+<p>The Lightning Bolt and lifelink witness from slice 2 still covers the recovery path. Each recipient's replacement is answered in APNAP order, lifelink gains the damage actually dealt exactly once, and a replayed or forked Command resolves to the same offer or is rejected as stale.</p>
 
 <h2>Do the person's concepts and the code's concepts line up?</h2>
 
@@ -875,44 +870,30 @@ plays it with a permanent source and with an emblem, under native skipping and w
 <thead><tr><th>Domain concept</th><th>Code concept</th><th>Aligned?</th><th>What is wrong where it is no</th></tr></thead>
 <tbody>
 <tr><td>An event about to happen</td><td><code>ProposedEvent</code></td><td>yes</td><td></td></tr>
-<tr><td>Events that happen simultaneously</td><td><code>EventBatch</code> (members in original order)</td><td>yes</td><td>The doc comment now says "original order" rather than "replacement order", which matches what the code does.</td></tr>
-<tr><td>The affected player / affected object's controller (or owner) (CR 616.1)</td><td><code>Game::affected_player</code></td><td>yes</td><td>The branch makes non-battlefield moves fall back to the owner instead of a hypothetical entry controller. That is CR 616.1's "owner if it has no controller".</td></tr>
-<tr><td>Where replacement sources are looked for</td><td><code>for_each_functioning_replacement(controller: Option&lt;PlayerId&gt;)</code></td><td>yes (improved)</td><td>Three traversal orders (<code>BySeat</code>, <code>SlotOrder</code>, <code>ControlledBy</code>) become one canonical order with an optional seat filter. Damage offers no longer depend on permanent-slot order.</td></tr>
-<tr><td>"Choose which replacement applies first" (then re-check, CR 616.1e)</td><td><code>Decision::OrderReplacement</code>, stage <code>order_replacement</code>, continuation decision 29</td><td>name only</td><td>The decision picks one replacement and the engine asks again; nothing is ordered. The name crosses the wire, the decision tokens and the frozen stage strings, so this review leaves it alone (finding 4).</td></tr>
-<tr><td>The offer names the replacement's source</td><td>offer <code>focus</code> = <code>visible_reference(source, viewer).object</code></td><td>yes (fixed here)</td><td>Focus, continuation records and relation rows now share one public reference, and emblems in the command zone are included. The witness test checks all three against each other.</td></tr>
-<tr><td><strong>The next choice of a simultaneous event: who decides, and what about (APNAP)</strong></td><td><code>prepare_event_members</code>: early returns (meld order, enter attacking), <code>questions: Vec&lt;EntryDecision&gt;</code>, and <code>replacement: Option&lt;(usize, Decision)&gt;</code>, merged by two branches</td><td><strong>no</strong></td><td>One concept, "the batch's pending member questions, active player first", is spread over three channels with different rules. Only two of them follow CR 101.4. See the biggest mismatch below.</td></tr>
-<tr><td>A move whose replacement handling has started (hidden-move sampling guard)</td><td><code>EventBatch::evaluated_movers</code>: <code>index &lt;= cursor || !applied.is_empty()</code></td><td>partly</td><td>The cursor no longer marks "everything before this has been evaluated". The guard now infers "retains replacement state" from two proxies (finding 3).</td></tr>
-<tr><td>Manifest Dread puts one card face down, then the other into the graveyard</td><td>a retained <code>EventBatch</code> for the manifest, with <code>FrameCompletion::Frame</code> for the graveyard batch</td><td>yes</td><td>The face-down entry is now an ordinary proposal that can pause on a choice. <code>Game::manifest</code> remains as the immediate fixture path that <code>decision_capture</code> and the known-decklist tests use.</td></tr>
+<tr><td>Events that happen simultaneously</td><td><code>EventBatch</code> (members in original order, cursor at the paused member)</td><td>yes</td><td></td></tr>
+<tr><td>The affected player, or the affected object's controller or owner (CR 616.1)</td><td><code>Game::affected_player</code></td><td>yes</td><td></td></tr>
+<tr><td>Where replacement sources are looked for</td><td><code>for_each_functioning_replacement(controller: Option&lt;PlayerId&gt;)</code></td><td>yes</td><td><code>ReplacementSourceOrder::{BySeat, SlotOrder, ControlledBy}</code> is gone from <code>proposed_event.rs</code> and <code>mana.rs</code>. One canonical order remains.</td></tr>
+<tr><td>"Choose which replacement applies first", then re-check (CR 616.1e)</td><td><code>Decision::OrderReplacement</code></td><td>name only</td><td>The decision picks one replacement; it does not order them. The name is kept because it crosses hashed tokens and frozen stage strings (finding 3).</td></tr>
+<tr><td>The offer names the replacement's source</td><td>offer <code>focus</code> = <code>visible_reference(source, viewer).object</code></td><td>yes</td><td></td></tr>
+<tr><td><strong>The next question of a simultaneous event: who answers, and about what (CR 101.4)</strong></td><td><code>MemberQuestion { member, object: Option, decision, look_at_opponent_hand }</code> collected by <code>prepare_event_members</code>, chosen by <code>next_question</code></td><td><strong>yes (fixed in slice 3)</strong></td><td>Meld order, enter-attacking, entry-copy, entry-value and replacement questions now go into one queue with one rule. The early returns, the <code>replacement</code> slot, the two merge branches and the same-player tie rule are gone.</td></tr>
+<tr><td>Choosing which entering object to answer for first</td><td><code>Decision::OrderEntryChoices { questions: Vec&lt;MemberQuestion&gt; }</code>, read through <code>MemberQuestion::entrant()</code></td><td>yes, by invariant</td><td>The type allows a non-entrant question (<code>object: None</code>) that the decision never holds. Four readers call <code>entrant()</code>, which panics if that invariant breaks (finding 2).</td></tr>
+<tr><td>A pending move that already holds answered choices (hidden-move sampling guard)</td><td><code>PendingEvent::retains_choice_state</code> plus the paused member in <code>evaluated_movers</code></td><td>mostly</td><td>The predicate is named for "answered choices" but leaves out two of them: <code>second_card_first</code> (meld order) and <code>entry.attack_target</code>. Behavior is unaffected, because neither move starts in a hidden zone (finding 1).</td></tr>
+<tr><td>Manifest Dread: one card face down, the other into the graveyard</td><td>a retained <code>EventBatch</code> for the manifest, with <code>FrameCompletion::Frame</code> for the graveyard batch</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: one scheduler, three channels</h2>
+<h2>What slice 3 changed: one scheduler instead of three channels</h2>
 
-<p>CR 101.4 is one rule: when both players must choose for the same simultaneous event, the active player makes all of their choices first.
-The scan follows it for two of its three kinds of question:</p>
+<p>The mismatch the previous review called out is closed. Every member question is now pushed into the same queue, and <code>next_question</code> applies CR 101.4 once:</p>
 
-<ul>
-<li><strong>Entry questions</strong> (copy, entry value, a replacement on an entering object) go into <code>questions</code>. They are filtered to the active player and become <code>OrderEntryChoices</code> when the chooser has to pick an entrant.</li>
-<li><strong>Other replacements</strong> go into a single <code>replacement</code> slot. The active player's question replaces a non-active player's question there, and a second branch weighs that slot against the entry questions.</li>
-<li><strong>Meld order and enter-attacking</strong> return from inside the loop as soon as they are found, whoever the chooser is. They never reach APNAP.</li>
-</ul>
-
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:920-995</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -920,27 +921,14 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="920" data-line="921"><td class="lf-ln lf-ln-old">920</td><td class="lf-ln lf-ln-new">921</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="921" data-line="922"><td class="lf-ln lf-ln-old">921</td><td class="lf-ln lf-ln-new">922</td><td class="lf-sign"> </td><td>                [] =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="922" data-line="923"><td class="lf-ln lf-ln-old">922</td><td class="lf-ln lf-ln-new">923</td><td class="lf-sign"> </td><td>                    if let Some(decision) = self.meld_order_choice(pending, effect_controller) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">This returns before the scan reaches later members. A non-active owner's meld order is asked before a later member's active-player replacement.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="923"><td class="lf-ln lf-ln-old">923</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        return BatchProgress::Decision(Box::new(decision));</td></tr>
-<tr class="lf-add lf-code-row" data-line="924"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">924</td><td class="lf-sign">+</td><td>                        return Some(decision);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="924" data-line="925"><td class="lf-ln lf-ln-old">924</td><td class="lf-ln lf-ln-new">925</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="925" data-line="926"><td class="lf-ln lf-ln-old">925</td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign"> </td><td>                    if let Some(choice) =</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="926" data-line="927"><td class="lf-ln lf-ln-old">926</td><td class="lf-ln lf-ln-new">927</td><td class="lf-sign"> </td><td>                        self.enter_attacking_choice(&amp;batch.binding, &amp;mut batch.events[batch.cursor])</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="927" data-line="928"><td class="lf-ln lf-ln-old">927</td><td class="lf-ln lf-ln-new">928</td><td class="lf-sign"> </td><td>                    {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="928"><td class="lf-ln lf-ln-old">928</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        return choice;</td></tr>
-<tr class="lf-add lf-code-row" data-line="929"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">929</td><td class="lf-sign">+</td><td>                        return Some(choice);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="929" data-line="930"><td class="lf-ln lf-ln-old">929</td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="930" data-line="931"><td class="lf-ln lf-ln-old">930</td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign"> </td><td>                    batch.cursor += 1;</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:930-999</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -917,77 +930,107 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="917" data-line="930"><td class="lf-ln lf-ln-old">917</td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign"> </td><td>                            .into_iter()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="918" data-line="931"><td class="lf-ln lf-ln-old">918</td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign"> </td><td>                            .filter_map(|event| self.pending_event(ordinal, event)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="919" data-line="932"><td class="lf-ln lf-ln-old">919</td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign"> </td><td>                    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="933"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">933</td><td class="lf-sign">+</td><td>                    continue;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="920" data-line="934"><td class="lf-ln lf-ln-old">920</td><td class="lf-ln lf-ln-new">934</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="930"><td class="lf-ln lf-ln-old">930</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    batch.cursor += 1;</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="931"><td class="lf-ln lf-ln-old">931</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    if batch.cursor == batch.events.len() &amp;&amp; !batch.lifelink_proposed {</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="932"><td class="lf-ln lf-ln-old">932</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        let gains = self.lifelink_gains(&amp;batch.events);</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="933"><td class="lf-ln lf-ln-old">933</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        batch.lifelink_proposed = !gains.is_empty();</td></tr>
@@ -926,26 +907,57 @@ The scan follows it for two of its three kinds of question:</p>
 <tr class="lf-del lf-code-row" data-old-line="941"><td class="lf-ln lf-ln-old">941</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            }</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="942"><td class="lf-ln lf-ln-old">942</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        }</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="943"><td class="lf-ln lf-ln-old">943</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="944" data-line="932"><td class="lf-ln lf-ln-old">944</td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="945" data-line="933"><td class="lf-ln lf-ln-old">945</td><td class="lf-ln lf-ln-new">933</td><td class="lf-sign"> </td><td>                [candidate] =&gt; self.apply_replacement(pending, candidate),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="946" data-line="934"><td class="lf-ln lf-ln-old">946</td><td class="lf-ln lf-ln-new">934</td><td class="lf-sign"> </td><td>                _ =&gt; {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -960,22 +948,37 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="960" data-line="948"><td class="lf-ln lf-ln-old">960</td><td class="lf-ln lf-ln-new">948</td><td class="lf-sign"> </td><td>                            decision,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="961" data-line="949"><td class="lf-ln lf-ln-old">961</td><td class="lf-ln lf-ln-new">949</td><td class="lf-sign"> </td><td>                            look_at_opponent_hand: false,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="962" data-line="950"><td class="lf-ln lf-ln-old">962</td><td class="lf-ln lf-ln-new">950</td><td class="lf-sign"> </td><td>                        });</td></tr>
+<tr class="lf-add lf-code-row" data-line="935"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">935</td><td class="lf-sign">+</td><td>                [] =&gt; self</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Meld order and enter-attacking are queued like any other question; nothing returns early.</td></tr>
+<tr class="lf-add lf-code-row" data-line="936"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">936</td><td class="lf-sign">+</td><td>                    .meld_order_choice(pending, effect_controller)</td></tr>
+<tr class="lf-add lf-code-row" data-line="937"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">937</td><td class="lf-sign">+</td><td>                    .or_else(|| self.enter_attacking_choice(&amp;batch.binding, pending)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="938"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">938</td><td class="lf-sign">+</td><td>                [candidate] =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="939"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">939</td><td class="lf-sign">+</td><td>                    self.apply_replacement(pending, candidate);</td></tr>
+<tr class="lf-add lf-code-row" data-line="940"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">940</td><td class="lf-sign">+</td><td>                    continue;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="944" data-line="941"><td class="lf-ln lf-ln-old">944</td><td class="lf-ln lf-ln-new">941</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="945"><td class="lf-ln lf-ln-old">945</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                [candidate] =&gt; self.apply_replacement(pending, candidate),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="946"><td class="lf-ln lf-ln-old">946</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                _ =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="947"><td class="lf-ln lf-ln-old">947</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    let decision = Decision::OrderReplacement {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="948"><td class="lf-ln lf-ln-old">948</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        player: self.affected_player(&amp;pending.event),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="949"><td class="lf-ln lf-ln-old">949</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        candidates,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="950"><td class="lf-ln lf-ln-old">950</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="951"><td class="lf-ln lf-ln-old">951</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    if let ProposedEvent::ZoneMove {</td></tr>
+<tr class="lf-add lf-code-row" data-line="942"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">942</td><td class="lf-sign">+</td><td>                _ =&gt; Some(Decision::OrderReplacement {</td></tr>
+<tr class="lf-add lf-code-row" data-line="943"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">943</td><td class="lf-sign">+</td><td>                    player: self.affected_player(&amp;pending.event),</td></tr>
+<tr class="lf-add lf-code-row" data-line="944"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">944</td><td class="lf-sign">+</td><td>                    candidates,</td></tr>
+<tr class="lf-add lf-code-row" data-line="945"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">945</td><td class="lf-sign">+</td><td>                }),</td></tr>
+<tr class="lf-add lf-code-row" data-line="946"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">946</td><td class="lf-sign">+</td><td>            };</td></tr>
+<tr class="lf-add lf-code-row" data-line="947"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">947</td><td class="lf-sign">+</td><td>            if let Some(decision) = decision {</td></tr>
+<tr class="lf-add lf-code-row" data-line="948"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">948</td><td class="lf-sign">+</td><td>                let object = match pending.event {</td></tr>
+<tr class="lf-add lf-code-row" data-line="949"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">949</td><td class="lf-sign">+</td><td>                    ProposedEvent::ZoneMove {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="952" data-line="950"><td class="lf-ln lf-ln-old">952</td><td class="lf-ln lf-ln-new">950</td><td class="lf-sign"> </td><td>                        object_id,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="953" data-line="951"><td class="lf-ln lf-ln-old">953</td><td class="lf-ln lf-ln-new">951</td><td class="lf-sign"> </td><td>                        to: ZoneType::Battlefield,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="954" data-line="952"><td class="lf-ln lf-ln-old">954</td><td class="lf-ln lf-ln-new">952</td><td class="lf-sign"> </td><td>                        ..</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="955"><td class="lf-ln lf-ln-old">955</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    } = pending.event</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="956"><td class="lf-ln lf-ln-old">956</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="957"><td class="lf-ln lf-ln-old">957</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        questions.push(EntryDecision {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="958"><td class="lf-ln lf-ln-old">958</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            member,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="959"><td class="lf-ln lf-ln-old">959</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            object: object_id,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="960"><td class="lf-ln lf-ln-old">960</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            decision,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="961"><td class="lf-ln lf-ln-old">961</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            look_at_opponent_hand: false,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="962"><td class="lf-ln lf-ln-old">962</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        });</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="963"><td class="lf-ln lf-ln-old">963</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        batch.cursor += 1;</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="964"><td class="lf-ln lf-ln-old">964</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    } else {</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="965"><td class="lf-ln lf-ln-old">965</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        return BatchProgress::Decision(Box::new(decision));</td></tr>
-<tr class="lf-add lf-code-row" data-line="951"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">951</td><td class="lf-sign">+</td><td>                    } else if replacement.as_ref().is_none_or(|(_, current)| {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">This is a second queue with its own preference rule.</td></tr>
-<tr class="lf-add lf-code-row" data-line="952"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">952</td><td class="lf-sign">+</td><td>                        current.player() != active &amp;&amp; decision.player() == active</td></tr>
-<tr class="lf-add lf-code-row" data-line="953"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">953</td><td class="lf-sign">+</td><td>                    }) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="954"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">954</td><td class="lf-sign">+</td><td>                        replacement = Some((member, decision));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="966" data-line="955"><td class="lf-ln lf-ln-old">966</td><td class="lf-ln lf-ln-new">955</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="956"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">956</td><td class="lf-sign">+</td><td>                    batch.cursor += 1;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="967" data-line="957"><td class="lf-ln lf-ln-old">967</td><td class="lf-ln lf-ln-new">957</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="968" data-line="958"><td class="lf-ln lf-ln-old">968</td><td class="lf-ln lf-ln-new">958</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="969" data-line="959"><td class="lf-ln lf-ln-old">969</td><td class="lf-ln lf-ln-new">959</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="966"><td class="lf-ln lf-ln-old">966</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="967"><td class="lf-ln lf-ln-old">967</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="953"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">953</td><td class="lf-sign">+</td><td>                    } =&gt; Some(object_id),</td></tr>
+<tr class="lf-add lf-code-row" data-line="954"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">954</td><td class="lf-sign">+</td><td>                    _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="955"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">955</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="956"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">956</td><td class="lf-sign">+</td><td>                questions.push(MemberQuestion {</td></tr>
+<tr class="lf-add lf-code-row" data-line="957"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">957</td><td class="lf-sign">+</td><td>                    member,</td></tr>
+<tr class="lf-add lf-code-row" data-line="958"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">958</td><td class="lf-sign">+</td><td>                    object,</td></tr>
+<tr class="lf-add lf-code-row" data-line="959"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">959</td><td class="lf-sign">+</td><td>                    decision,</td></tr>
+<tr class="lf-add lf-code-row" data-line="960"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">960</td><td class="lf-sign">+</td><td>                    look_at_opponent_hand: false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="961"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">961</td><td class="lf-sign">+</td><td>                });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="968" data-line="962"><td class="lf-ln lf-ln-old">968</td><td class="lf-ln lf-ln-new">962</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="963"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">963</td><td class="lf-sign">+</td><td>            batch.cursor += 1;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="969" data-line="964"><td class="lf-ln lf-ln-old">969</td><td class="lf-ln lf-ln-new">964</td><td class="lf-sign"> </td><td>        }</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="970"><td class="lf-ln lf-ln-old">970</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if !questions.is_empty() {</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="971"><td class="lf-ln lf-ln-old">971</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let player = self.active_player();</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="972"><td class="lf-ln lf-ln-old">972</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if questions.iter().any(|q| q.decision.player() == player) {</td></tr>
@@ -955,97 +967,125 @@ The scan follows it for two of its three kinds of question:</p>
 <tr class="lf-del lf-code-row" data-old-line="976"><td class="lf-ln lf-ln-old">976</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // changes another simultaneous entrant&#39;s options, so skip entrant</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="977"><td class="lf-ln lf-ln-old">977</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // selection when every remaining question is `OrderReplacement`.</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="978"><td class="lf-ln lf-ln-old">978</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let decision = if questions.len() == 1</td></tr>
-<tr class="lf-add lf-code-row" data-line="960"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">960</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="961"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">961</td><td class="lf-sign">+</td><td>        // CR 616.1: when both players must choose, the active player goes first.</td></tr>
-<tr class="lf-add lf-code-row" data-line="962"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">962</td><td class="lf-sign">+</td><td>        // Entry questions can require choosing an entrant; other replacements</td></tr>
-<tr class="lf-add lf-code-row" data-line="963"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">963</td><td class="lf-sign">+</td><td>        // stay on their original member and never enter OrderEntryChoices.</td></tr>
-<tr class="lf-add lf-code-row" data-line="964"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">964</td><td class="lf-sign">+</td><td>        let active_entry = questions.iter().any(|q| q.decision.player() == active);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The two queues merge here. scratch/questions.md had to record the same-player tie rule this produces.</td></tr>
-<tr class="lf-add lf-code-row" data-line="965"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">965</td><td class="lf-sign">+</td><td>        if let Some((member, decision)) = replacement {</td></tr>
-<tr class="lf-add lf-code-row" data-line="966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">966</td><td class="lf-sign">+</td><td>            if decision.player() == active || !active_entry {</td></tr>
-<tr class="lf-add lf-code-row" data-line="967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">967</td><td class="lf-sign">+</td><td>                batch.cursor = member;</td></tr>
-<tr class="lf-add lf-code-row" data-line="968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">968</td><td class="lf-sign">+</td><td>                return Some(decision);</td></tr>
-<tr class="lf-add lf-code-row" data-line="969"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">969</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">970</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="971"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">971</td><td class="lf-sign">+</td><td>        if questions.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="972"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">972</td><td class="lf-sign">+</td><td>            return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="973"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">973</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="974"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">974</td><td class="lf-sign">+</td><td>        if active_entry {</td></tr>
-<tr class="lf-add lf-code-row" data-line="975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign">+</td><td>            questions.retain(|q| q.decision.player() == active);</td></tr>
-<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>        // Local replacement ordering neither reveals hidden information nor</td></tr>
-<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>        // changes another simultaneous entrant&#39;s options, so skip entrant</td></tr>
-<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>        // selection when every remaining question is OrderReplacement.</td></tr>
-<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>        Some(</td></tr>
-<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td>            if questions.len() == 1</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="979" data-line="982"><td class="lf-ln lf-ln-old">979</td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign"> </td><td>                || questions</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="980" data-line="983"><td class="lf-ln lf-ln-old">980</td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign"> </td><td>                    .iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="981" data-line="984"><td class="lf-ln lf-ln-old">981</td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign"> </td><td>                    .all(|q| matches!(q.decision, Decision::OrderReplacement { .. }))</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -986,8 +989,43 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="986" data-line="989"><td class="lf-ln lf-ln-old">986</td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign"> </td><td>                    player: questions[0].decision.player(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="987" data-line="990"><td class="lf-ln lf-ln-old">987</td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign"> </td><td>                    questions,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="988" data-line="991"><td class="lf-ln lf-ln-old">988</td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="979"><td class="lf-ln lf-ln-old">979</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                || questions</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="980"><td class="lf-ln lf-ln-old">980</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .iter()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="981"><td class="lf-ln lf-ln-old">981</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .all(|q| matches!(q.decision, Decision::OrderReplacement { .. }))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="982"><td class="lf-ln lf-ln-old">982</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="983"><td class="lf-ln lf-ln-old">983</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                self.begin_entry_decision(batch, questions.remove(0))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="984"><td class="lf-ln lf-ln-old">984</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            } else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="985"><td class="lf-ln lf-ln-old">985</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Decision::OrderEntryChoices {</td></tr>
+<tr class="lf-add lf-code-row" data-line="965"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">965</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">966</td><td class="lf-sign">+</td><td>        self.next_question(batch, questions, self.active_player())</td></tr>
+<tr class="lf-add lf-code-row" data-line="967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">967</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">968</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="969"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">969</td><td class="lf-sign">+</td><td>    fn next_question(</td></tr>
+<tr class="lf-add lf-code-row" data-line="970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">970</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="971"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">971</td><td class="lf-sign">+</td><td>        batch: &amp;mut EventBatch,</td></tr>
+<tr class="lf-add lf-code-row" data-line="972"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">972</td><td class="lf-sign">+</td><td>        mut questions: Vec&lt;MemberQuestion&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="973"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">973</td><td class="lf-sign">+</td><td>        active: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="974"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">974</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;Decision&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign">+</td><td>        if questions.is_empty() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>            return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>        // CR 101.4: the active player makes their choices first.</td></tr>
+<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>        if questions.iter().any(|q| q.decision.player() == active) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>            questions.retain(|q| q.decision.player() == active);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">CR 101.4 is applied once, to every kind of question.</td></tr>
+<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign">+</td><td>        // Local replacement ordering neither reveals information nor changes</td></tr>
+<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>        // another entrant&#39;s options. Offer an entrant pick only when another</td></tr>
+<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>        // kind of entry question is also pending.</td></tr>
+<tr class="lf-add lf-code-row" data-line="986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign">+</td><td>        if questions</td></tr>
+<tr class="lf-add lf-code-row" data-line="987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">An entrant pick is offered only when a non-replacement entry question is pending, which keeps the earlier preference.</td></tr>
+<tr class="lf-add lf-code-row" data-line="988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign">+</td><td>            .any(|q| q.object.is_some() &amp;&amp; !matches!(q.decision, Decision::OrderReplacement { .. }))</td></tr>
+<tr class="lf-add lf-code-row" data-line="989"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="990"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign">+</td><td>            questions.retain(|q| q.object.is_some());</td></tr>
+<tr class="lf-add lf-code-row" data-line="991"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign">+</td><td>            if questions.len() &gt; 1 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign">+</td><td>                return Some(Decision::OrderEntryChoices {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="986" data-line="993"><td class="lf-ln lf-ln-old">986</td><td class="lf-ln lf-ln-new">993</td><td class="lf-sign"> </td><td>                    player: questions[0].decision.player(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="987" data-line="994"><td class="lf-ln lf-ln-old">987</td><td class="lf-ln lf-ln-new">994</td><td class="lf-sign"> </td><td>                    questions,</td></tr>
+<tr class="lf-add lf-code-row" data-line="995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">995</td><td class="lf-sign">+</td><td>                });</td></tr>
+<tr class="lf-add lf-code-row" data-line="996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">996</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">997</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">998</td><td class="lf-sign">+</td><td>        Some(self.begin_member_question(batch, questions.remove(0)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">999</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="988" data-line="1032"><td class="lf-ln lf-ln-old">988</td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign"> </td><td>                }</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="989"><td class="lf-ln lf-ln-old">989</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            };</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="990"><td class="lf-ln lf-ln-old">990</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return BatchProgress::Decision(Box::new(decision));</td></tr>
-<tr class="lf-add lf-code-row" data-line="992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign">+</td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="993"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">993</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="994"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">994</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">995</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="991" data-line="1029"><td class="lf-ln lf-ln-old">991</td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="992" data-line="1030"><td class="lf-ln lf-ln-old">992</td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign"> </td><td>        // Every member is ready. The board has not changed since the</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="993" data-line="1031"><td class="lf-ln lf-ln-old">993</td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign"> </td><td>        // proposals were made, so leave-the-battlefield abilities and last</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="991" data-line="1034"><td class="lf-ln lf-ln-old">991</td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="992" data-line="1035"><td class="lf-ln lf-ln-old">992</td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign"> </td><td>        // Every member is ready. The board has not changed since the</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="993" data-line="1036"><td class="lf-ln lf-ln-old">993</td><td class="lf-ln lf-ln-new">1036</td><td class="lf-sign"> </td><td>        // proposals were made, so leave-the-battlefield abilities and last</td></tr>
 </tbody></table></div></div>
-
-<p><strong>Reproduction (plausible; not yet tested).</strong> A board wipe destroys a melded permanent owned by the non-active player (CR 712.4: its owner orders the cards) together with an active-player creature that has two applicable die replacements, for example two <code>ExileIfWouldDie</code> / <code>GraveyardInstead</code> sources. If the melded permanent is the lower member, the scan returns <code>OrderMeldedCards</code> to the non-active player first.
-The branch's own rule is left unapplied on a surface that callers still reach, so this is part of this Task.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p>Three channels: early returns, an entry queue, and a single replacement slot, merged by two branches with a tie rule.</p>
 <pre>meld / attacking  → return now (any player)
 entry questions   → Vec&lt;EntryDecision&gt;
 other replacement → Option&lt;(member, Decision)&gt;
-merge: if slot is active's or no active entry → slot
-       else filter entries to active → OrderEntryChoices</pre>
+merge: two branches + a same-player tie rule</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p>One queue of member questions, and one rule for choosing the next one.</p>
 <pre>every member question → Vec&lt;MemberQuestion&gt;
-  { member, decision, object: Option&lt;ObjectId&gt;, look_at_opponent_hand }
-next_question(questions, active):
-  keep the active player's questions if there are any (CR 101.4)
-  if only one question needs an entrant pick → begin it
-  else OrderEntryChoices over the entry questions
-  else begin the lowest-member question</pre>
+next_question:
+  active player's questions first (CR 101.4)
+  several entry questions → OrderEntryChoices
+  otherwise begin the first remaining question</pre>
 
   </div>
 </div>
 
 
-<p><strong>Recommendation (this work, small).</strong> Generalize <code>EntryDecision</code> to a member question with <code>object: Option&lt;ObjectId&gt;</code>. Meld order and enter-attacking would be pushed onto the queue instead of returning early. One <code>next_question</code> would replace the <code>replacement</code> slot, the two merge branches and the tie rule in <code>scratch/questions.md</code>.
-This keeps the current preference that a local replacement order skips the entrant pick.
-<em>Passed over:</em> putting non-entry replacements into <code>OrderEntryChoices</code> as well. That would add a "which event first" offer, which the current comment correctly says reveals nothing and changes no other member's options, and it would change offer counts that Academy fixtures pin.
-Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
+<p>I checked how this queue holds up on three paths:</p>
+<ul>
+<li><strong>Normal path.</strong> <code>advance_event_batch</code> resets the cursor to 0 and rescans after each answer. A member that has already been answered stops asking: <code>meld_order_choice</code> checks <code>second_card_first</code>, <code>applied</code> filters candidates, and <code>copy_chosen</code> and <code>entry.chosen</code> suppress their questions. Questions that were deferred for the non-active player come back on the rescan.</li>
+<li><strong>Eager single-candidate replacements past a paused member.</strong> These are safe. Members entering at the same time do not see each other's entry replacements (CR 614.12), and nothing commits before the end, so a later member's lone candidate cannot depend on an earlier answer.</li>
+<li><strong>Wire and digest.</strong> <code>MemberQuestion</code> is serialized inside the suspended <code>OrderEntryChoices</code>. <code>serde_json</code> writes <code>Some(id)</code> as <code>id</code>, and only entrants reach that decision, so the JSON and conformance digests are byte-identical. Neither the old nor the new struct name is hashed by the token serializer, so no <code>token_renames.rs</code> entry is needed.</li>
+</ul>
+
+<p>The biggest remaining mismatch is small. <code>retains_choice_state</code> has a true name but an incomplete body. The recommendation is to make the body match the name rather than rename it:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:585-594</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -585,8 +585,16 @@ pub(crate) struct PendingEvent {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="585" data-line="585"><td class="lf-ln lf-ln-old">585</td><td class="lf-ln lf-ln-new">585</td><td class="lf-sign"> </td><td>    pub(crate) second_card_first: Option&lt;bool&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="586" data-line="586"><td class="lf-ln lf-ln-old">586</td><td class="lf-ln lf-ln-new">586</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="587" data-line="587"><td class="lf-ln lf-ln-old">587</td><td class="lf-ln lf-ln-new">587</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="588"><td class="lf-ln lf-ln-old">588</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// A logical simultaneous event: its current proposals in replacement order,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="589"><td class="lf-ln lf-ln-old">589</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// the cursor of the next proposal still to be checked, and how the owning</td></tr>
+<tr class="lf-add lf-code-row" data-line="588"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">588</td><td class="lf-sign">+</td><td>impl PendingEvent {</td></tr>
+<tr class="lf-add lf-code-row" data-line="589"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">589</td><td class="lf-sign">+</td><td>    fn retains_choice_state(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Add <code>|| self.second_card_first.is_some()</code> and an answered <code>attack_target</code> on a zone move. Both are answered choices that a rescan preserves and that rebinding would discard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="590"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign">+</td><td>        !self.applied.is_empty()</td></tr>
+<tr class="lf-add lf-code-row" data-line="591"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign">+</td><td>            || self.copy_chosen</td></tr>
+<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>            || matches!(&amp;self.event, ProposedEvent::ZoneMove { entry, .. } if entry.chosen.is_some())</td></tr>
+<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="590" data-line="598"><td class="lf-ln lf-ln-old">590</td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign"> </td><td>/// instruction consumes the committed results. No proposal is committed while</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="591" data-line="599"><td class="lf-ln lf-ln-old">591</td><td class="lf-ln lf-ln-new">599</td><td class="lf-sign"> </td><td>/// another member still needs a replacement choice. Nothing on the board</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="592" data-line="600"><td class="lf-ln lf-ln-old">592</td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign"> </td><td>/// changes between proposal and commit, so pre-event trigger sources and last</td></tr>
+</tbody></table></div></div>
 
 <h2>Prior art</h2>
-<p>From memory, not re-checked against source in this pass: Forge's <code>ReplacementHandler</code> and XMage's <code>ContinuousEffects.replaceEvent</code> ask the affected object's controller one event at a time, in list order, without APNAP across simultaneous members. Managym's retained batch plus APNAP is stricter than either, and neither has a pattern worth adopting here. Phase was not checked.</p>
+<p>This is from memory and was not re-checked against source in this pass. Forge's <code>ReplacementHandler</code> and XMage's <code>ContinuousEffects.replaceEvent</code> ask the affected controller one event at a time, in list order, and do not apply APNAP across simultaneous members. A single queue with an APNAP filter is stricter than either. Neither engine has a technique this design lacks.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Meld-order and enter-attacking choices bypass APNAP</span>
+    <span class="lf-decision-title">1. retains_choice_state omits meld order and an answered attack target</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>prepare_event_members</code> returns <code>OrderMeldedCards</code> and <code>EnterAttacking</code> as soon as it finds them, so a non-active player's choice can come before a later member's active-player replacement choice. Fix it with the single member-question queue described above (<code>flow/proposed_event.rs</code> <code>prepare_event_members</code>, <code>EntryDecision</code>, <code>begin_entry_decision</code>; <code>flow/zones.rs</code> <code>meld_order_choice</code>). Add a directed test next to <code>entry_and_other_replacement_choices_share_apnap_order</code> that has a non-active meld member before an active replacement member.</p>
+<p><code>PendingEvent::retains_choice_state</code> (<code>flow/proposed_event.rs:589</code>) covers <code>applied</code>, <code>copy_chosen</code> and <code>entry.chosen</code>. It does not cover <code>second_card_first</code>, set by the <code>OrderMeldedCards</code> answer in <code>flow/decision.rs</code>, or <code>entry.attack_target</code>, set by the <code>EnterAttacking</code> answer.
+Today nothing observable changes: a meld departure starts on the battlefield, and a token created attacking has no source zone, so <code>search.rs</code>'s hidden-zone filter ignores both moves. Including them makes the name true, so the next caller that relies on it is not misled. It is a two-line change with no effect on behavior or digests.</p>
 </div>
-  <div data-choice="f1" data-label="1. Meld-order and enter-attacking choices bypass APNAP">
+  <div data-choice="f1" data-label="1. retains_choice_state omits meld order and an answered attack target">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1055,13 +1095,14 @@ Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Two queues and a tie rule express one APNAP scheduler</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. OrderEntryChoices holds Option-entrant questions behind an expect</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>This is the same change as finding 1, seen from the design side. The <code>replacement</code> slot and its two-branch merge go away, and so does the same-player preference recorded in <code>scratch/questions.md</code>, which exists only because two queues meet. Keep <code>entry_and_other_replacement_choices_share_apnap_order</code> as the control.</p>
+<p><code>Decision::OrderEntryChoices</code> now carries <code>Vec&lt;MemberQuestion&gt;</code> with <code>object: Option&lt;ObjectId&gt;</code>. <code>next_question</code> keeps only entrants before building it, and the observation, LLM projection, action labels and reference census read through <code>MemberQuestion::entrant()</code>, which panics otherwise.
+A separate entrant-only type would remove the panic, but it would bring back two question types and a conversion between them, which is the split the previous review removed. A single constructor site that enforces the invariant is enough. Not worth changing.</p>
 </div>
-  <div data-choice="f2" data-label="2. Two queues and a tie rule express one APNAP scheduler">
+  <div data-choice="f2" data-label="2. OrderEntryChoices holds Option-entrant questions behind an expect">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1071,13 +1112,13 @@ Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. evaluated_movers infers retained state from cursor and applied</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. OrderReplacement names an ordering; the decision picks one</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>The scan now applies single-candidate replacements to members after a paused non-active member. The sampling guard in <code>flow/search.rs</code> therefore reads <code>index &lt;= cursor || !applied.is_empty()</code>. What the guard needs is "this move retains replacement or entry state that rebinding cannot preserve", which is <code>applied</code>, <code>copy_chosen</code> or <code>entry.chosen</code>, plus the member that is paused. Name the predicate for that, for example <code>PendingEvent::retains_choice_state</code>, and keep the cursor term only for the paused member. This is a small rename and a docstring change, and it has no behavior risk as long as the cursor term stays.</p>
+<p>This is carried from the previous review. Renaming it would touch hashed decision tokens, frozen stage strings and Academy narration keys, for a name people only see in code.</p>
 </div>
-  <div data-choice="f3" data-label="3. evaluated_movers infers retained state from cursor and applied">
+  <div data-choice="f3" data-label="3. OrderReplacement names an ordering; the decision picks one">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1087,29 +1128,13 @@ Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. OrderReplacement names an ordering, but the decision picks one</span>
+    <span class="lf-decision-title">4. Canonical damage-source order can move recorded offer indices</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>CR 616.1 asks the player to choose one replacement, apply it, and then check again. The variant name, the stage string and the hashed decision token all say "order". Renaming would need a <code>token_renames.rs</code> entry and changes to frozen stage strings and Academy narration keys, for a name people only see in the code. Not worth doing here.</p>
+<p>This is already deferred in <code>scratch/plan.md</code> to <code>card-perf</code> and CI. If an Engine Budget digest moves, trace it to its first affected decision, then record it with <code>--reason</code>. Slice 3 does not change damage offers.</p>
 </div>
-  <div data-choice="f4" data-label="4. OrderReplacement names an ordering, but the decision picks one">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Canonical damage-source order can move recorded offer indices</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Already in the plan. Removing <code>SlotOrder</code> changes the order of damage offers when seat 1 owns the lower permanent slot. An Engine Budget digest change should be traced to its first affected decision, then recorded with the reason. This is <code>card-perf</code>/CI work, not a concept change.</p>
-</div>
-  <div data-choice="f5" data-label="5. Canonical damage-source order can move recorded offer indices">
+  <div data-choice="f4" data-label="4. Canonical damage-source order can move recorded offer indices">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1118,15 +1143,15 @@ Nothing here is irreversible: the decision shapes and wire stay as they are.</p>
 
 
 <h2>Workspace checks</h2>
-<p>I re-ran the 16 focused debug library tests (<code>cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'</code>) at <code>HEAD</code>. All 16 passed. The pinned pilot, public API, Academy narration and fixtures were checked in earlier steps according to <code>scratch/plan.md</code>. I did not re-run them because this pass changed no code. The <code>conformance_tests</code>, <code>rules_tests</code> and <code>scenario_tests</code> suites, Engine Budget and the broad Academy suites are left to CI.</p>
+<p>I re-ran the focused debug library tests at <code data-no-check>a9e9d2a08</code> with <code>cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'</code> (<code>CARGO_BUILD_JOBS=2</code>, <code>--test-threads 2</code>); all 17 passed, including <code>meld_and_replacement_choices_share_apnap_order</code>.
+Slice 3 does not change the observation shape, tokens, Commands or offers for any existing fixture. The pinned pilot and Academy checks carried forward from slice 2 therefore still apply. The <code>conformance_tests</code>, <code>rules_tests</code> and <code>scenario_tests</code> suites and Engine Budget are left to CI.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>Should the member-question queue also cover <code>EnterAsCopy</code> and the entry-value questions under one name (<code>MemberQuestion</code>), or keep <code>EntryDecision</code> for entry and add a sibling type? (Recommendation: one type with <code>object: Option</code>.)</li>
-<li>Is CR 101.4 meant to order meld-card ordering (CR 712.4) against replacement choices in the same batch? The recommendation assumes yes, because every simultaneous choice follows APNAP.</li>
+<li>When the active player has both an entrant question and an earlier non-entry question, <code>next_question</code> begins the entrant question first. CR 101.4 lets one player make their own choices in any order, so I treated this as acceptable. Should it instead follow member order? (Recommendation: leave it as is.)</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-491"},"directory":"/Users/jack/src/manabot.mtg-491-make-replacement-effect","base":"main","head":"09a3bb413","path":"scratch/concept-review.html","build_id":"6c674bf74e9a666f","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-491"},"directory":"/Users/jack/src/manabot.mtg-491-make-replacement-effect","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"a9e9d2a08","path":"scratch/concept-review.html","build_id":"304d1960344d15ab","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
