@@ -316,6 +316,41 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    checks covered 29 distinct passing tests. The public API snapshot check
    passed. The complete debug Rust suite and Engine Budget remain for CI.
 
+4. **Finish the runtime contract (post-implementation concept review, `scratch/concept-review.html`)** — next.
+   The review at `b73887e1d` found the stride/row-limit rule stops short of
+   three surfaces; each was confirmed in the source on 2026-11-30.
+   - **R1 replay.** `manabot/sim/replay.py:201` compares
+     `expected_world(...) != current_binding_form(binding)` exactly, so a
+     scenario trace saved with `relations: [64, 52]` fails with
+     `scenario world/setup/input mismatch` once the default is 256. Route it
+     through `validate_checkpoint_world` (closing `env` on failure); add a
+     replay test of a pre-change trace in `tests/verify/test_checkpoint_scenarios.py`.
+   - **R2 one layout owner on a selection.** Add `ObservationSelection.layout`
+     (the batch's layout; space layout when empty) and read capacities from it:
+     `PackedActions.pack` (`training/rollout/actions.py:67`, uses
+     `space.config.max_actions`), `concatenate` (`policy/spans.py:211`, checks
+     `space.config`, fails late in `gather`), empty `project`, and
+     `backends/mlx/state.py:254` (`space.shapes`). `evaluate_observation`
+     (`backends/torch/bot.py:24`) widens actions by building a layout, not a
+     Pydantic space copy. Test: pack and concatenate a selection widened past
+     `max_actions`.
+   - **R3 `ObservationLayout` as a value.** Add `__eq__`, `__hash__`,
+     `__repr__`, `focus_objects`, `policy_history` (additive; `public_api.py
+     record`), so `spans.batch_layout`'s `lru_cache` hits across widened calls
+     and archive loads and pickling round-trips equal. Move encode-time
+     `action_overflow` off the layout's config onto `ObservationBatch` so a
+     format-1 archive records the mode actually used. Fix the stale "Up to 64
+     relation rows" comment (`continuation.rs:32`).
+   Choices for review (headless, recommended directions taken):
+   `evaluate_observation` widens only actions; a caller wanting more relations
+   than a checkpoint names supplies a runtime space (passed over: clamping every
+   row limit to the defaults, which silently changes what a caller asked for).
+   Archives record the real overflow mode (passed over: a fixed `"Error"`
+   format-1 constant, which keeps capture bytes but records a falsehood).
+   Teaches: whether any other reader still sizes from `space.config`.
+   Done when the acceptance check plus the replay, selection and layout
+   equality tests pass and `public_api.py check` is clean after `record`.
+
 ## Deferred findings
 
 - **Cross-limit matchmaking (concept review F7).** `eval/vector.py:189`
@@ -326,9 +361,13 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
   one batch at the elementwise max of row limits (possible once the pass-1
   predicate lands); for different strides, encode per seat or remap object
   joins. Separate Task.
-- **Unused `_is_agent_template` buffer** (`backends/torch/policy.py:278`) is
-  saved in every container but never read (`prepare.py` recomputes ownership).
-  Removal belongs to the 0.4.0 container cleanup.
+- **0.4.0 removals:** the unused `_is_agent_template` buffer
+  (`backends/torch/policy.py:278`, never read) and the deprecated flat
+  `max_*` keywords on `ObservationLayout`.
+- **Row limits out of `architecture_identity`.** It drops the four new limits
+  but still hashes `max_actions`, `max_facts`, `max_events`,
+  `max_decision_*` to keep `layout_version: 2` receipts byte-identical;
+  unifying them needs `layout_version: 3`.
 - **Resuming under larger object limits** is sound for `masked_mean`, not for
   `historical_mean` or belief models; nothing checks it (from questions.md).
 

@@ -1,0 +1,581 @@
+<h1>MTG-548 Post-Implementation Concept Review: Observation Limits and Layout Contracts</h1>
+
+<section>
+  <h2>Area reviewed</h2>
+  <p>
+    <strong>Area:</strong> Policy-input capacity bounds and layout contracts across
+    <code>managym</code> and <code>manabot</code> as built at <code>b73887e1d</code> against
+    <code>origin/main</code> (<code>ac2b7d6bb</code>) — covering
+    <code>managym.ObservationLimits</code>, <code>managym.ObservationLayout</code>,
+    <code>ObservationBatch</code> archives and gathers, <code>ObservationConfig</code>, checkpoint
+    and scenario replay validation, and runtime serving/selection paths
+    (<code>evaluate_observation</code>, <code>ObservationSelection</code>,
+    <code>PackedActions</code>, <code>mlx/state.py</code>).
+  </p>
+  <p>
+    <strong>Why this boundary:</strong> MTG-548 established one clear rule —
+    <em>columns, <code>focus_objects</code>, and object strides are the model contract; the
+    remaining eleven row limits belong to the run</em> — and landed it in
+    <code>observation_limits.rs</code>, <code>layout_bindings.rs</code>,
+    <code>validate_saved_columns</code>, <code>observation_spans</code>,
+    <code>unpack_observation</code>, and <code>target_practice</code>. Reviewing the whole area
+    after implementation checks whether every downstream surface actually obeys that rule and
+    whether the new <code>0.3.x</code> native types carry complete value semantics.
+  </p>
+</section>
+
+<section>
+  <h2>One concrete interaction: normal path, failure, and recovery</h2>
+  <p>
+    Take a checkpoint trained before MTG-548 (saved with <code>max_permanents_per_player=40</code>,
+    <code>max_actions=64</code>, <code>relations: [64, 52]</code>, and omitted
+    <code>max_relations</code>) and run four routine operations on <code>b73887e1d</code>:
+  </p>
+  <ol>
+    <li>
+      <strong>Load checkpoint &amp; score a 66-relation, 70-action board (normal path):</strong>
+      <code>ObservationConfig.from_checkpoint</code> fills <code>max_relations=256</code>;
+      <code>validate_saved_columns</code> calls <code>space.layout.accepts_shape</code> and admits
+      <code>relations: [64, 52]</code>; <code>evaluate_observation</code> widens
+      <code>max_actions</code> to 70 and <code>observation_spans</code> admits the batch via
+      <code>space.layout.accepts_layout</code>.
+    </li>
+    <li>
+      <strong>Replay a pre-MTG-548 scenario trace (failure #1 — rule unapplied on replay):</strong>
+      <code>manabot/sim/replay.py:194-205</code> rebuilds <code>space</code> with
+      <code>ObservationConfig.from_checkpoint</code> (getting <code>max_relations=256</code>), then
+      checks <code>expected_world(binding, space, env.match.to_rust()) != current_binding_form(binding)</code>
+      with raw dictionary equality instead of <code>validate_checkpoint_world</code>. Because
+      <code>expected_world</code> has <code>relations: [256, 52]</code> and the recorded trace has
+      <code>[64, 52]</code>, every pre-MTG-548 scenario trace fails replay with
+      <code>ValueError("scenario world/setup/input mismatch")</code>.
+    </li>
+    <li>
+      <strong>Pack, concatenate, or capture a widened <code>ObservationSelection</code> (failure #2
+      — <code>space.config</code> vs. <code>batch.layout</code> split):</strong>
+      <code>unpack_observation</code> admits a batch with widened row limits (e.g.,
+      <code>actions=70</code>) and returns <code>ObservationSelection(space, ..., memory)</code>.
+      <code>prepare.py::reference_distribution</code> and <code>project("actions_valid")</code> now
+      read <code>obs.action_capacity</code> (70), yet <code>PackedActions.pack</code>
+      (<code>manabot/training/rollout/actions.py:67</code>) still builds its legal mask from
+      <code>observation.space.config.max_actions</code> (64), crashing on shape mismatch;
+      <code>ObservationSelection.concatenate</code> checks <code>part.space.config</code> instead of
+      underlying batch layouts (failing lazily inside <code>source.gather()</code>); and
+      <code>manabot/backends/mlx/state.py:254</code> budgets bytes from
+      <code>source.space.shapes</code> while <code>selected_obs.project()</code> materializes at
+      <code>batch.layout</code>'s capacities.
+    </li>
+    <li>
+      <strong>Score repeated wide decisions or reload archived batches (failure #3 — incomplete
+      value type &amp; phantom <code>action_overflow</code>):</strong>
+      <code>ObservationLayout</code> is <code>frozen</code> and exposes <code>.limits</code>, but
+      implements no <code>__eq__</code>, <code>__hash__</code>, <code>__repr__</code>,
+      <code>.focus_objects</code>, or <code>.policy_history</code>. Because it hashes by pointer
+      identity, <code>batch_layout</code> (<code>@lru_cache(maxsize=32)</code> in
+      <code>manabot/policy/spans.py:42</code>) misses on every <code>evaluate_observation</code>
+      widening call and every <code>ObservationBatch.from_bytes()</code>, rebuilding all NumPy
+      <code>RecordLayout</code> schemas each time; and unpickled layouts do not compare equal to the
+      original. Meanwhile <code>ObservationLayout.config</code> embeds
+      <code>ObservationEncoderConfig</code> carrying a permanently unused
+      <code>action_overflow: ActionOverflow::Error</code>, so <code>batch.to_bytes()</code> writes
+      <code>"action_overflow": "Error"</code> even for batches encoded with
+      <code>action_overflow="first-legal"</code>.
+    </li>
+  </ol>
+  <p>
+    <strong>The simpler interaction:</strong> Every validation boundary uses
+    <code>validate_checkpoint_world</code> / <code>accepts_shape</code> /
+    <code>accepts_layout</code> with zero raw <code>expected_world != binding</code> bypasses;
+    <code>ObservationSelection</code> owns its effective <code>layout</code> so every reader
+    (<code>PackedActions.pack</code>, <code>project</code>, <code>concatenate</code>,
+    <code>mlx/state.py</code>) reads capacities from one place; and <code>ObservationLayout</code>
+    is a complete value type like <code>ObservationLimits</code> (exposing
+    <code>policy_history</code>, <code>focus_objects</code>, <code>limits</code>,
+    <code>__eq__</code>, <code>__hash__</code>, <code>__repr__</code>) with
+    <code>action_overflow</code> kept strictly out of layout geometry.
+  </p>
+</section>
+
+<section>
+  <h2>Concept alignment: domain vs. code</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Domain concept (what people know &amp; do)</th>
+        <th>Code concept (built at <code>b73887e1d</code>)</th>
+        <th>Aligned?</th>
+        <th>Mismatch</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <strong>Row capacities of the policy input</strong> — 14 bounds split into 3 object
+          strides and 11 run-owned row limits
+        </td>
+        <td>
+          <code>managym.ObservationLimits</code> + <code>CapacityRole</code> in
+          <code>observation_limits.rs</code>; <code>ObservationConfig.max_*</code> /
+          <code>.limits</code>
+        </td>
+        <td><strong>Yes</strong></td>
+        <td>
+          One macro drives defaults, roles, axis resolution, and PyO3 bindings;
+          <code>focus_objects</code> is kept out of <code>ObservationLimits</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Engine-state knowledge bound</strong> — <code>KNOWN_LIBRARY_ROWS = 20</code>
+          bound by game state, not encoding
+        </td>
+        <td><code>state::knowledge::KNOWN_LIBRARY_ROWS</code>, fixed in layout</td>
+        <td><strong>Yes</strong></td>
+        <td>Outside <code>ObservationLimits</code>; state digests untouched.</td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Format-1 <code>ObservationBatch</code> archive</strong> — self-contained binary
+          snapshot readable across revisions
+        </td>
+        <td>
+          <code>archive.rs::SavedConfig</code> flat keys with 64/128/4096/2048 decode defaults +
+          <code>layout.config.action_overflow</code>
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          Format-1 backward compatibility works, but <code>SavedConfig::from_encoder</code> reads
+          <code>layout.config.action_overflow</code>, which is always <code>Error</code> on
+          <code>ObservationLayout</code> even for <code>"first-legal"</code> batches.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Resolved observation layout as a value</strong> — immutable geometry
+          <code>(policy_history, focus_objects, limits)</code> used as a cache key and pickled
+        </td>
+        <td>
+          <code>managym.ObservationLayout</code> (<code>frozen</code>, has <code>.limits</code> and
+          <code>__reduce__</code>, no <code>__eq__</code>/<code>__hash__</code>/<code>__repr__</code>
+          or <code>focus_objects</code>/<code>policy_history</code> getters)
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          <em>Half-built value type + code-only field:</em> Unlike <code>ObservationLimits</code>,
+          <code>ObservationLayout</code> compares/hashes by pointer identity (busting
+          <code>spans.batch_layout</code>'s LRU cache on widening and archive loads), hides two of
+          its three constructor fields, and embeds unused <code>action_overflow</code> in
+          <code>config</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Saved world-binding validation</strong> — checkpoints and recorded scenario traces
+          admit older/differing row limits while preserving columns, focus width, and object strides
+        </td>
+        <td>
+          <code>validate_checkpoint_world</code> (<code>world.py</code>) vs. raw
+          <code>expected_world != current_binding_form</code> in
+          <code>manabot/sim/replay.py:201</code>
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          <em>Rule unapplied on a replay surface:</em> Checkpoint load uses
+          <code>accepts_shape</code>, but scenario replay bypasses it with exact dict equality,
+          rejecting every pre-MTG-548 scenario trace (<code>relations: [64, 52]</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Effective capacities of a selected observation batch</strong> — capacities come
+          from the batch's <code>ObservationLayout</code>, not the policy's saved
+          <code>ObservationConfig</code>
+        </td>
+        <td>
+          <code>ObservationSelection.action_capacity</code> (<code>spans.py</code>) vs.
+          <code>space.config.max_actions</code> (<code>actions.py:67</code>),
+          <code>space.config</code> check in <code>concatenate</code>, and
+          <code>space.shapes</code> in <code>mlx/state.py:254</code>
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          <em>No single owner on <code>ObservationSelection</code>:</em> Callers still split between
+          <code>obs.action_capacity</code>, <code>obs.space.config.max_actions</code>, and
+          <code>obs.space.shapes</code>; concatenating widened selections passes
+          <code>concatenate()</code> and crashes lazily in <code>gather()</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Single-observation serving through a loaded checkpoint</strong> — widen runtime
+          row limits without rebuilding the policy
+        </td>
+        <td>
+          <code>evaluate_observation</code> (<code>backends/torch/bot.py:23-26</code>) vs.
+          <code>test_observation_limits.py:104</code>
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          <em>Expensive per-call widening + test workaround:</em> Rebuilds a full Pydantic
+          <code>ObservationSpace</code> per wide decision (and misses <code>batch_layout</code>
+          cache); only widens <code>max_actions</code>, so <code>test_observation_limits.py</code>
+          had to pass a separate <code>runtime</code> space instead of the checkpoint's
+          <code>space</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Model architecture identity vs. runtime row limits</strong> — architecture hash
+          independent of row limits
+        </td>
+        <td>
+          <code>architecture_identity</code> pops 4 new <code>max_*</code> keys, hashes older 7 row
+          limits
+        </td>
+        <td><strong>No</strong></td>
+        <td>
+          <em>Intentional 0.3.x compromise:</em> Keeping <code>layout_version: 2</code> receipts
+          byte-identical requires leaving older <code>max_actions</code>/<code>max_facts</code>/
+          <code>max_events</code> hashed until <code>layout_version: 3</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Standing vs. frozen recipe defaults</strong> — new defaults at 256 permanents / 256
+          relations; frozen recipes pinned
+        </td>
+        <td>
+          <code>ObservationLimits</code> default 256/256; <code>elemental_self_play()</code> and
+          <code>opponent_memory.py</code> pinned at 40; padded cost documented
+        </td>
+        <td><strong>Yes</strong></td>
+        <td>Clear separation between standing defaults and pinned baselines.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest mismatch: MTG-548's compatibility rule stopped short of replay and selection readers, while <code>ObservationLayout</code> shipped half-value</h2>
+  <p>
+    The native core (<code>observation_limits.rs</code>, <code>accepts_shape</code>,
+    <code>accepts_layout</code>) cleanly separates object strides from row limits, and
+    <code>observation_spans</code> / <code>validate_saved_columns</code> both use it. Three
+    downstream surfaces still bypass that contract or pay for an incomplete
+    <code>ObservationLayout</code> value type.
+  </p>
+
+  <h3>Evidence in the codebase</h3>
+  <p>
+    <strong>1. Scenario replay bypasses <code>validate_checkpoint_world</code> /
+    <code>accepts_shape</code>:</strong> <code>replay_environment</code> checks raw dictionary
+    inequality on <code>expected_world(...)</code>, which includes <code>input_schema</code>, so
+    a pre-MTG-548 scenario trace with <code>relations: [64, 52]</code> is rejected as soon as
+    <code>ObservationConfig.from_checkpoint</code> fills the default <code>max_relations=256</code>:
+  </p>
+  <lf-file path="manabot/sim/replay.py" lines="194-206"></lf-file>
+
+  <p>
+    <strong>2. <code>ObservationSelection</code> consumers still mix <code>batch.layout</code> and
+    <code>space.config</code>:</strong> MTG-548 added <code>ObservationSelection.action_capacity</code>
+    in <code>spans.py</code>, yet <code>PackedActions.pack</code> still reads
+    <code>observation.space.config.max_actions</code>, <code>ObservationSelection.concatenate</code>
+    checks only <code>part.space.config</code> (failing lazily in <code>gather</code>), and
+    <code>mlx/state.py</code> budgets bytes from <code>source.space.shapes</code>:
+  </p>
+  <lf-diff path="manabot/policy/spans.py" lines="263-292">
+    <lf-note line="267">
+      Added in MTG-548 so readers get the batch's actual action capacity — but
+      <code>PackedActions.pack</code> was not updated to call it, and empty
+      <code>project()</code> still falls back to <code>self.space.shapes</code>.
+    </lf-note>
+  </lf-diff>
+  <lf-file path="manabot/training/rollout/actions.py" lines="60-74"></lf-file>
+  <lf-file path="manabot/policy/spans.py" lines="202-222"></lf-file>
+  <lf-file path="manabot/backends/mlx/state.py" lines="250-262"></lf-file>
+
+  <p>
+    <strong>3. <code>evaluate_observation</code> rebuilds <code>ObservationSpace</code> per wide
+    call, while <code>ObservationLayout</code> lacks value equality/hashing (busting
+    <code>batch_layout</code>'s cache) and carries unused <code>action_overflow</code>:</strong>
+  </p>
+  <lf-file path="manabot/backends/torch/bot.py" lines="14-30"></lf-file>
+  <lf-file path="tests/env/test_observation_limits.py" lines="103-114"></lf-file>
+  <lf-diff path="managym/src/python/layout_bindings.rs" lines="298-337">
+    <lf-note line="312">
+      Exposes <code>.limits</code>, but omits <code>.focus_objects</code>,
+      <code>.policy_history</code>, <code>__eq__</code>, <code>__hash__</code>, and
+      <code>__repr__</code>. Identity hashing misses <code>spans.batch_layout</code>'s LRU cache
+      on every widened call and archive load.
+    </lf-note>
+  </lf-diff>
+  <lf-file path="managym/src/python/observation_batch.rs" lines="197-222"></lf-file>
+
+  <h3>Recommended structure</h3>
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Built at <code>b73887e1d</code></h4>
+      <ul>
+        <li>
+          <code>manabot/sim/replay.py:201</code> compares
+          <code>expected_world(...) != current_binding_form(binding)</code> directly, rejecting
+          pre-MTG-548 scenario traces with <code>relations: [64, 52]</code>.
+        </li>
+        <li>
+          <code>PackedActions.pack</code> reads <code>observation.space.config.max_actions</code>;
+          <code>ObservationSelection.concatenate</code> ignores differing batch layouts until
+          <code>.batch</code> fails in <code>gather()</code>; <code>mlx/state.py</code> reads
+          <code>source.space.shapes</code>.
+        </li>
+        <li>
+          <code>ObservationLayout</code> hashes/compares by pointer identity and hides
+          <code>focus_objects</code> and <code>policy_history</code>, busting
+          <code>spans.batch_layout</code>'s LRU cache on widening and archive reloads;
+          <code>layout.config</code> embeds phantom <code>action_overflow: Error</code>.
+        </li>
+        <li>
+          <code>evaluate_observation</code> rebuilds a full Pydantic <code>ObservationSpace</code>
+          on every wide call, and <code>test_observation_limits.py</code> swaps in a separate
+          <code>runtime</code> space to bypass <code>max_relations=64</code>.
+        </li>
+      </ul>
+    </div>
+    <div slot="after">
+      <h4>Completed contract (recommended)</h4>
+      <ul>
+        <li>
+          <code>manabot/sim/replay.py</code> validates scenario bindings through
+          <code>validate_checkpoint_world(game, space, env.match.to_rust())</code>, with a
+          regression test replaying a trace saved with <code>relations: [64, 52]</code>.
+        </li>
+        <li>
+          <code>ObservationSelection</code> exposes one <code>layout</code> property (validating
+          batch-layout agreement in <code>concatenate</code>); <code>PackedActions.pack</code> uses
+          <code>observation.action_capacity</code>; <code>mlx/state.py</code> reads
+          <code>source.layout.shapes</code>.
+        </li>
+        <li>
+          <code>ObservationLayout</code> implements value <code>__eq__</code>,
+          <code>__hash__</code>, <code>__repr__</code>, <code>.focus_objects</code>, and
+          <code>.policy_history</code> (fixing <code>spans.batch_layout</code> cache hits and
+          pickle roundtrip equality), and stops carrying encode-time <code>action_overflow</code>
+          in layout state.
+        </li>
+        <li>
+          <code>evaluate_observation</code> builds only a lightweight <code>ObservationLayout</code>
+          when widening (hitting <code>batch_layout</code>'s cache) and widens row limits to at
+          least runtime defaults if desired.
+        </li>
+      </ul>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Findings</h2>
+
+  <lf-component
+    name="decision"
+    id="f1"
+    title="F1 (This work): Validate scenario replay bindings through validate_checkpoint_world"
+    recommendation="Fix here"
+  >
+    <p>
+      <code>manabot/sim/replay.py:201</code> still checks
+      <code>expected_world(binding, space, env.match.to_rust()) != current_binding_form(binding)</code>
+      directly. Because <code>ObservationConfig.from_checkpoint</code> fills omitted
+      <code>max_relations</code> with <code>256</code>, any scenario trace written before MTG-548
+      (recording <code>relations: [64, 52]</code>) fails replay with
+      <code>ValueError("scenario world/setup/input mismatch")</code>.
+      <code>tests/verify/test_checkpoint_scenarios.py</code> only replays traces just written on
+      <code>HEAD</code>, so it missed the regression.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Route <code>replay_environment</code> through
+      <code>validate_checkpoint_world(game, space, env.match.to_rust())</code> (closing
+      <code>env</code> on failure) so scenario replay applies the exact same
+      <code>accepts_shape</code> rule as checkpoint admission, and add a pre-MTG-548
+      <code>relations: [64, 52]</code> replay test in
+      <code>tests/verify/test_checkpoint_scenarios.py</code>.
+    </p>
+  </lf-component>
+
+  <lf-component
+    name="decision"
+    id="f2"
+    title="F2 (This work): Finish batch.layout ownership across PackedActions, ObservationSelection, mlx/state, and evaluate_observation"
+    recommendation="Fix here"
+  >
+    <p>
+      Four runtime paths still leak <code>space.config</code> / <code>space.shapes</code> where the
+      batch's own <code>ObservationLayout</code> owns row limits:
+    </p>
+    <ul>
+      <li>
+        <code>manabot/training/rollout/actions.py:67</code> (<code>PackedActions.pack</code>) reads
+        <code>observation.space.config.max_actions</code> instead of
+        <code>observation.action_capacity</code>.
+      </li>
+      <li>
+        <code>manabot/policy/spans.py:211-216</code> (<code>ObservationSelection.concatenate</code>)
+        checks <code>part.space.config</code> instead of batch layout equality, letting incompatible
+        widened selections concatenate and crash lazily inside <code>source.gather()</code>.
+      </li>
+      <li>
+        <code>manabot/backends/mlx/state.py:254</code> estimates evidence bytes from
+        <code>source.space.shapes[name]</code> while <code>selected_obs.project(name)</code>
+        materializes at <code>batch.layout</code>'s capacities.
+      </li>
+      <li>
+        <code>manabot/backends/torch/bot.py:23-26</code> (<code>evaluate_observation</code>)
+        reconstructs a whole Pydantic <code>ObservationSpace</code> per wide decision instead of a
+        lightweight <code>ObservationLayout</code>, and
+        <code>tests/env/test_observation_limits.py:103-110</code> avoids testing
+        <code>evaluate_observation</code> with the checkpoint's own <code>max_relations=64</code>
+        space by passing a separate <code>runtime</code> space.
+      </li>
+    </ul>
+    <p>
+      <strong>Recommendation:</strong> Expose <code>ObservationSelection.layout</code>, check it in
+      <code>concatenate</code>, switch <code>PackedActions.pack</code> to
+      <code>observation.action_capacity</code> and <code>mlx/state.py</code> to
+      <code>source.layout.shapes</code>, and construct an <code>ObservationLayout</code> directly in
+      <code>evaluate_observation</code> (no Pydantic copy).
+    </p>
+  </lf-component>
+
+  <lf-component
+    name="decision"
+    id="f3"
+    title="F3 (This work — 0.3.x API &amp; hot-path cache): Complete ObservationLayout value semantics and remove phantom action_overflow"
+    recommendation="Fix here"
+  >
+    <p>
+      <code>ObservationLimits</code> is a complete frozen value type (<code>__eq__</code>,
+      <code>__hash__</code>, <code>__repr__</code>, <code>__reduce__</code>, all getters), whereas
+      <code>ObservationLayout</code> in the same file (<code>managym/src/python/layout_bindings.rs</code>)
+      exposes <code>.limits</code> and <code>__reduce__</code> but omits <code>__eq__</code>,
+      <code>__hash__</code>, <code>__repr__</code>, <code>.focus_objects</code>, and
+      <code>.policy_history</code>. Identity hashing causes <code>spans.batch_layout</code>
+      (<code>@lru_cache(maxsize=32)</code>) to miss on every widened
+      <code>evaluate_observation</code> call and every <code>ObservationBatch.from_bytes()</code>,
+      and breaks <code>pickle.loads(pickle.dumps(layout)) == layout</code>. Separately,
+      <code>ObservationLayout.config</code> stores an <code>ObservationEncoderConfig</code> whose
+      <code>action_overflow</code> field is never configurable on layouts, causing
+      <code>archive::encode</code> (<code>managym/src/python/observation_batch/archive.rs:158</code>)
+      to write <code>"action_overflow": "Error"</code> even for batches encoded with
+      <code>"first-legal"</code>. Also remove the stale <code>/// Up to 64 relation rows</code>
+      comment in <code>managym/src/agent/continuation.rs:32</code>.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Add <code>focus_objects</code>, <code>policy_history</code>,
+      <code>__eq__</code>, <code>__hash__</code>, and <code>__repr__</code> to
+      <code>ObservationLayout</code> (purely additive on <code>0.3.x</code>, record in
+      <code>tests/public_api.json</code>). Split layout fields from encode-time
+      <code>action_overflow</code> so <code>ObservationLayout</code> carries no phantom field and
+      <code>ObservationBatch</code> records the actual <code>action_overflow</code> used to encode
+      it (or documents the fixed format-1 field explicitly).
+    </p>
+  </lf-component>
+
+  <lf-component
+    name="decision"
+    id="f4"
+    title="F4 (Separate outcome): Cross-limit matchmaking, layout_version 3 architecture identity, and 0.4.0 cleanups"
+    recommendation="File Task"
+  >
+    <p>
+      <strong>What stays separate:</strong>
+    </p>
+    <ul>
+      <li>
+        <strong>Cross-limit matchmaking</strong> (<code>eval/vector.py:189</code>,
+        <code>sim/sim.py:220</code>, <code>sim/native_game.py:232</code>,
+        <code>eval/card_evaluation.py:175</code>): seating checkpoints with differing row limits or
+        object strides. Takes encoding shared batches at elementwise max row limits (for equal
+        strides) or per-seat encoding / object-join remapping (for differing strides).
+      </li>
+      <li>
+        <strong>Full row-limit exclusion in <code>architecture_identity</code></strong>
+        (<code>manabot/model/architecture.py:69-78</code>): currently strips the 4 newly added row
+        limits while still hashing the older 7 (<code>max_actions</code>, <code>max_facts</code>,
+        <code>max_events</code>, <code>max_decision_*</code>) to keep <code>layout_version: 2</code>
+        receipts byte-identical. Unifying all 11 requires a <code>layout_version: 3</code> bump.
+      </li>
+      <li>
+        <strong><code>0.4.0</code> removals:</strong> unused <code>_is_agent_template</code> buffer
+        (<code>manabot/backends/torch/policy.py:278</code>) and the deprecated
+        <code>ObservationLayout</code> flat <code>max_*</code> compatibility graph.
+      </li>
+    </ul>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Questions</h2>
+
+  <div data-choice="q1" data-label="1. Scope of evaluate_observation widening">
+    <h4>
+      1. When <code>evaluate_observation(scope, space, obs)</code> scores a checkpoint with an
+      explicit smaller row limit (e.g. <code>max_relations=64</code>), what should it widen?
+    </h4>
+    <p>
+      Today <code>bot.py</code> widens only <code>max_actions</code>; <code>test_observation_limits.py:104</code>
+      had to pass a separate <code>runtime</code> space to score a 66-relation board on a
+      <code>max_relations=64</code> policy.
+    </p>
+    <button data-value="a">
+      1a. (Recommended) Keep widening only <code>actions</code> automatically, and build a
+      lightweight <code>ObservationLayout</code> directly; update
+      <code>test_observation_limits.py</code> to note why a caller supplies <code>runtime</code> for
+      wider relations
+    </button>
+    <button data-value="b">
+      1b. Also clamp every pure row limit in <code>evaluate_observation</code> to at least
+      <code>ObservationLimits()</code> defaults (e.g. 256 relations) while preserving object strides
+    </button>
+  </div>
+
+  <div data-choice="q2" data-label="2. action_overflow in ObservationBatch archives">
+    <h4>
+      2. How should <code>ObservationBatch.to_bytes()</code> handle format-1's
+      <code>action_overflow</code> header field?
+    </h4>
+    <p>
+      <code>ObservationLayout</code> never configures <code>action_overflow</code>, so
+      <code>archive::encode</code> currently writes <code>"Error"</code> even for batches encoded
+      with <code>action_overflow="first-legal"</code>.
+    </p>
+    <button data-value="a">
+      2a. (Recommended) Store the encode-time <code>ActionOverflow</code> on
+      <code>ObservationBatch</code> (removing it from <code>ObservationLayout.config</code>) so
+      archives record the actual overflow mode used
+    </button>
+    <button data-value="b">
+      2b. Remove <code>action_overflow</code> from <code>ObservationLayout</code> and always write
+      <code>"Error"</code> as a documented legacy format-1 constant (preserving exact bytes for
+      existing <code>"first-legal"</code> test captures)
+    </button>
+  </div>
+
+  <div data-choice="q3" data-label="3. ObservationLayout value API on 0.3.x">
+    <h4>
+      3. Add <code>focus_objects</code>, <code>policy_history</code>, <code>__eq__</code>,
+      <code>__hash__</code>, and <code>__repr__</code> to <code>managym.ObservationLayout</code> in
+      MTG-548?
+    </h4>
+    <button data-value="a">
+      3a. (Recommended) Yes — additive on <code>0.3.x</code>, fixes <code>spans.batch_layout</code>
+      cache misses on widened serving and archive reloads, and aligns <code>ObservationLayout</code>
+      with <code>ObservationLimits</code>
+    </button>
+    <button data-value="b">
+      3b. Defer to a follow-up PR; keep MTG-548 to F1 and F2
+    </button>
+  </div>
+
+  <div data-question="q4" data-label="4. Other notes">
+    <h4>4. Any other direction before addressing F1–F3?</h4>
+    <textarea placeholder="Optional notes..."></textarea>
+  </div>
+</section>
