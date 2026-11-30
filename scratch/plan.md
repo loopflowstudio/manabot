@@ -334,12 +334,7 @@ All four CUDA combat probes completed.
 
 **3d. Wide-model repeat** recorded in `68d004dd9`. `w384l8` cleared the gate at +20.4% on the sole eligible pair (40903 u4). The initial native stepping stalls did not recur. [L4 results](../experiments/reports/collection_overlap.md#2026-11-29-wide-model-throughput-repeat-mtg-526)
 
-**3e. Compare learning and apply the keep rule.** Run 30 updates at `w160l8`
-on solo L4s, with the same two seeds in serial and pipelined modes. Freeze
-the learning comparison and its refuting result before scoring. Read the
-curves against seed spread, retain the shared $10 cap, and record the keep
-decision in `experiments/reports/collection_overlap.md`. A comparable curve
-keeps the opt-in path. A regression outside seed spread triggers its removal.
+**3e. Learning comparison and keep decision** recorded in `4b26949f2`. Four 30-update L4 runs and 384 paired matches put the pipelined curve 0.39 points below serial, within the 0.52-point serial seed spread. Keep the option opt-in. [Learning results](../experiments/reports/collection_overlap.md#two-cohort-learning-comparison-mtg-526)
 
 ## Done when
 
@@ -381,10 +376,3 @@ Open question from writing the docs:
   assumption if unanswered: check in `admit_execution` as well, or fail in
   `open_collector` — `docs/training.md` states "MLX is refused before
   collection starts", which covers either.)
-
-## Next
-
-Use `experiments/collection_overlap.py --compare-cohorts --cohort-size w160l8`
-for the matched learning runs. Add the checkpoint cadence the learning
-readout needs before freezing the training source. Keep the one-update
-wide-model estimate and its limits in the report when applying the rule.

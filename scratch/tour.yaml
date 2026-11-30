@@ -1,11 +1,11 @@
-at: 68d004dd912eef0bf97dde64e373bc9ae82b2c0f
+at: 4b26949f238ebec6286d5c7d5ba504b40b68dd16
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Records the synchronization counts and L4 throughput gate.
+    why: Records L4 throughput, held-out learning and the keep decision.
   - path: docs/training.md
     why: Describes two-cohort self-play and continuation.
   - path: experiments/collection_overlap.py
-    why: Selects the paired benchmark sizes and seeds.
+    why: Declares matched training runs and held-out checkpoint scoring.
   - path: manabot/policy/README.md
     why: Explains the packed policy input contract.
   - path: manabot/training/loops/self_play.py
