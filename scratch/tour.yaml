@@ -1,0 +1,16 @@
+at: 0a22202cd50dd35d3044ad47617133e159c0f2bd
+first:
+  - path: docs/training.md
+    why: Reading sampled module norms and numerical incidents
+  - path: manabot/training/updates/health.py
+    why: Shared module names and pre-step sample fields
+  - path: manabot/backends/torch/learner.py
+    why: Sampling around PyTorch clipping and optimizer checks
+  - path: manabot/backends/mlx/learner.py
+    why: Sampling MLX's immutable weights and gradient leaves
+  - path: manabot/training/panels.py
+    why: Report series for heads, encoders and attention layers
+  - path: tests/training/test_numerical_health.py
+    why: Layer collapse, stored metrics and incident coverage
+  - path: tests/model/test_mlx_backend.py
+    why: Comparison of sampled module keys and starting norms

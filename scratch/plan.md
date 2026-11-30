@@ -188,8 +188,10 @@ uv run python scripts/public_api.py check
 
 ## Operational boundary
 
-- Default-off overhead is zero on unsampled steps; sampled steps add two
-  stacked scalar reads.
+- Unsampled steps skip the new reductions and reads. Torch uses its existing
+  float64 diagnostic arithmetic, including host transfers on MPS. MLX reduces
+  weights and gradients on device and reads per-leaf scalars. CUDA and Torch
+  MPS overhead for the new sampling is unmeasured.
 - No test over five minutes; new tests are CPU fixtures at `hidden_dim` 16–32.
 
 ## Exclusions
@@ -220,17 +222,8 @@ User-facing docs written before implementation (2026-11-30):
 
 ## Passes
 
-1. **Per-module norms, both backends** (next). `health.py`, both learners,
-   `NumericalError` type, panels, docs. Tests in
-   `tests/training/test_numerical_health.py`: keys present on a sampled step,
-   absent otherwise; gradient and parameter squares sum to their totals;
-   an 8-layer fixture with one `extra_attention` layer scaled by 1/7 moves
-   that `attention_<i>` norm 7× and the total under 1%; a `grad is None`
-   module reports 0.0; torch and MLX record the same pre-step keys on a
-   `nonfinite_parameters_after_step` incident; MLX key equality holds.
-   Teaches: whether the pre-step move changes `parameter_movement` beyond
-   float reorder.
-2. **Switches.** Config fields, helpers, torch and MLX attention,
+1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed, including stored Etude metrics, incident samples, backend parity, and Torch relative parameter movement within 1e-12 of the independent float64 calculation.
+2. **Switches** (next). Config fields, helpers, torch and MLX attention,
    `legal_log_partition`, objective, panel, `public_api.py record`.
    `tests/model/test_attention_stabilization.py`: default dumps and
    state-dict names unchanged and outputs bit-equal to the `self.mha` path;
