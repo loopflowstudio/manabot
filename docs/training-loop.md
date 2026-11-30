@@ -257,6 +257,14 @@ remain available if Adam produces a nonfinite parameter. Both learners call
 Set the learning rate with `learner.set_learning_rate(rate)`
 (or on `optimizer.param_groups`) before stepping to schedule it.
 
+On CUDA and MLX, the built-in PPO and damped-policy updates combine the policy
+and objective checks and scalar metrics from all execution chunks in one
+readback before Adam. A rejection repeats the strict checks on the first
+failing chunk's outputs and reconstructs its prepared observation for the incident.
+The rejection leaves the parameters, Adam moments, step counts and learning
+rate at their pre-step values. Gradient and post-step parameter checks still
+run at their respective optimizer boundaries.
+
 ### What a deck builder reuses
 
 The deck builder's design, as it stands: free-order picks until a stop, a

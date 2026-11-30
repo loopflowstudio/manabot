@@ -35,6 +35,27 @@ def to_numpy(tensor: Tensor) -> np.ndarray:
     return host.numpy()
 
 
+def all_flags(flags: list[Tensor]) -> Tensor:
+    """Combine scalar checks where the policy runs, including MPS host losses."""
+    device = flags[0].device
+    return torch.stack([flag.to(device) for flag in flags]).all()
+
+
+def read_scalars(scalars: list[Tensor]) -> np.ndarray:
+    """Read packed diagnostics once per device, preserving float64 loss metrics."""
+    device = scalars[0].device
+    host_indexes = [i for i, value in enumerate(scalars) if value.device != device]
+    if not host_indexes:
+        return to_numpy(torch.stack(scalars))
+    host = set(host_indexes)
+    values = np.empty(len(scalars), np.float64)
+    values[host_indexes] = to_numpy(torch.stack([scalars[i] for i in host_indexes]))
+    values[[i for i in range(len(scalars)) if i not in host]] = to_numpy(
+        torch.stack([value for i, value in enumerate(scalars) if i not in host])
+    )
+    return values
+
+
 def readback(*tensors: Tensor) -> tuple[np.ndarray, ...]:
     """Read results from one device, waiting after all CUDA copies are queued."""
     device = tensors[0].device

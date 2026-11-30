@@ -14,14 +14,19 @@ host through `manabot.policy.returns`, whose NumPy functions match torch's
 bit for bit.
 """
 
+from __future__ import annotations
+
 from collections.abc import Mapping
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
 from manabot.policy import returns
+
+if TYPE_CHECKING:
+    from manabot.training.updates.health import Require
 
 # -- Numerical refusals --------------------------------------------------------
 
@@ -86,25 +91,31 @@ def policy_logs(
     logits = logits.astype(mx.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    if check_numerics:
-        require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
-        require(
-            mx.isfinite(logits) | mx.logical_not(valid),
-            "nonfinite_legal_logits",
-            logits=logits,
-            valid=valid,
-        )
     masked = mx.where(valid, logits, -mx.inf)
     logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
     if check_numerics:
-        require(
-            mx.isfinite(logs) | mx.logical_not(valid),
-            "nonfinite_legal_logs",
-            logs=logs,
-            logits=logits,
-            valid=valid,
-        )
+        check_policy(logits, valid, logs, check=require)
     return logs
+
+
+def check_policy(
+    logits: mx.array, valid: mx.array, logs: mx.array, *, check: Require[mx.array]
+) -> None:
+    illegal = mx.logical_not(valid)
+    check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
+    check(
+        mx.isfinite(logits) | illegal,
+        "nonfinite_legal_logits",
+        logits=logits,
+        valid=valid,
+    )
+    check(
+        mx.isfinite(logs) | illegal,
+        "nonfinite_legal_logs",
+        logs=logs,
+        logits=logits,
+        valid=valid,
+    )
 
 
 def action_logs(logs: mx.array, actions: mx.array) -> mx.array:
@@ -118,7 +129,11 @@ def reference_logs(reference: mx.array, valid: mx.array) -> mx.array:
 
 
 def check_probabilities(
-    probabilities: mx.array, valid: mx.array, *, positive: bool
+    probabilities: mx.array,
+    valid: mx.array,
+    *,
+    positive: bool,
+    check: Require[mx.array] = require,
 ) -> None:
     if probabilities.shape != valid.shape or probabilities.ndim < 2:
         raise NumericalError(
@@ -126,31 +141,33 @@ def check_probabilities(
         )
     tensors = {"probabilities": probabilities, "valid": valid}
     illegal = mx.logical_not(valid)
-    require(valid.any(-1), "empty_legal_support", **tensors)
-    require(mx.isfinite(probabilities), "nonfinite_probabilities", **tensors)
-    require(probabilities >= 0, "negative_probabilities", **tensors)
+    check(valid.any(-1), "empty_legal_support", **tensors)
+    check(mx.isfinite(probabilities), "nonfinite_probabilities", **tensors)
+    check(probabilities >= 0, "negative_probabilities", **tensors)
     if positive:
-        require((probabilities > 0) | illegal, "nonpositive_legal_support", **tensors)
-    require((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
-    require(
+        check((probabilities > 0) | illegal, "nonpositive_legal_support", **tensors)
+    check((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
+    check(
         mx.abs(probabilities.sum(-1) - 1) <= 2e-5,
         "probability_normalization",
         **tensors,
     )
 
 
-def check_logs(logs: mx.array, valid: mx.array) -> None:
+def check_logs(
+    logs: mx.array, valid: mx.array, *, check: Require[mx.array] = require
+) -> None:
     if logs.shape != valid.shape:
         raise NumericalError("log_shape", {"logs": logs, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
-    require(
+    check(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
+    check(
         mx.isfinite(logs) | mx.logical_not(valid),
         "nonfinite_behavior_logs",
         logs=logs,
         valid=valid,
     )
-    require(mx.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
-    require(
+    check(mx.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
+    check(
         mx.abs(mx.logsumexp(logs, axis=-1)) <= 1e-5,
         "log_normalization",
         logs=logs,
@@ -287,10 +304,10 @@ def entropy(logs: mx.array, valid: mx.array) -> mx.array:
     return -(mx.exp(logs) * mx.where(valid, logs, 0.0)).sum(-1)
 
 
-def clip_fraction(log_ratio: mx.array, clip: float) -> float:
+def clip_fraction(log_ratio: mx.array, clip: float) -> mx.array:
     """Fraction of rows whose likelihood ratio lies outside `1 ± clip`."""
     outside = mx.abs(mx.exp(mx.stop_gradient(log_ratio)) - 1) > clip
-    return float(outside.astype(mx.float32).mean())
+    return outside.astype(mx.float32).mean()
 
 
 # -- Selection -----------------------------------------------------------------

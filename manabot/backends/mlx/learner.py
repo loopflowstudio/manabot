@@ -175,8 +175,7 @@ class Learner:
         return outputs
 
     def accumulate(self, loss: mx.array, *, first: bool) -> None:
-        """Accumulate chunk gradients without stepping; clip and Adam stay at the logical boundary."""
-        check_objective(loss)
+        """Accumulate gradients; checks, clipping and Adam stay at the logical boundary."""
         gradients = self._gradients(loss)
         self._pending = None
         if first:
@@ -199,6 +198,8 @@ class Learner:
         *,
         recorder: StepRecorder | None = None,
         accumulated: bool = False,
+        validate: Callable[[], None] | None = None,
+        learning_rate: float | None = None,
     ) -> mx.array:
         """Clip the global gradient norm to `max_grad_norm` and apply Adam;
         return the pre-clip norm.
@@ -220,7 +221,11 @@ class Learner:
             self._pending = None
         recorder = recorder if recorder is not None else UNRECORDED_STEP
         with recorder.rejecting():
-            check_objective(loss)
+            if validate is None:
+                check_objective(loss)
+            else:
+                with recorder.track("Minibatch readback"):
+                    validate()
             with recorder.track("Backward and gradient clipping"):
                 clipped, norm = optim.clip_grad_norm(gradients, max_grad_norm)
                 finite = mx.isfinite(norm)
@@ -241,6 +246,8 @@ class Learner:
                 if sample is not None:
                     recorder.record_sample(sample)
             with recorder.track("Optimizer step"):
+                if learning_rate is not None:
+                    self.set_learning_rate(learning_rate)
                 self.optimizer.update(self.agent, clipped)
                 self.agent.clear_cache()
                 updated = self.agent.parameters()

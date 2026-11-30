@@ -324,6 +324,10 @@ terms (`categorical_lambda_returns`, `categorical_value_loss`,
 differentiates whatever loss closure an update hands it, clips the global
 gradient norm and applies Adam (eps 1e-5, bias correction). Both maintained
 updates run on MLX. PPO prefetches one host batch ahead in `AdmittedRows`.
+Each logical optimizer step reads its execution chunks' policy and objective
+checks together with the diagnostic scalars. A rejection rebuilds the first
+failing chunk's observation and keeps the current master weights and Adam
+state.
 
 ```python
 import numpy as np

@@ -13,9 +13,11 @@ for the operations they support; the gradient step and EMA live in
 `manabot.backends.torch.learner`.
 """
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 import math
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import torch
@@ -23,6 +25,9 @@ from torch import Tensor
 
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 import manabot.policy.returns as returns
+
+if TYPE_CHECKING:
+    from manabot.training.updates.health import Require
 
 # -- Numerical refusals --------------------------------------------------------
 # Named numerical refusals, and the host boundary for float64 arithmetic.
@@ -90,7 +95,9 @@ def legal_mask(mask: Tensor) -> Tensor:
     return mask.bool()
 
 
-def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
+def policy_logs(
+    logits: Tensor, valid: Tensor, *, check_numerics: bool = True
+) -> Tensor:
     """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
 
     log_softmax subtracts the maximum before reduction, avoiding cancellation
@@ -99,22 +106,29 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
     """
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
-    require(
+    logs = normalize_policy_logs(logits, valid)
+    if check_numerics:
+        check_policy(logits, valid, logs, check=require)
+    return logs
+
+
+def check_policy(
+    logits: Tensor, valid: Tensor, logs: Tensor, *, check: Require[Tensor]
+) -> None:
+    check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
+    check(
         torch.isfinite(logits) | ~valid,
         "nonfinite_legal_logits",
         logits=logits,
         valid=valid,
     )
-    logs = normalize_policy_logs(logits, valid)
-    require(
+    check(
         torch.isfinite(logs) | ~valid,
         "nonfinite_legal_logs",
         logs=logs,
         logits=logits,
         valid=valid,
     )
-    return logs
 
 
 def normalize_policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
@@ -133,20 +147,24 @@ def reference_logs(reference: Tensor, valid: Tensor) -> Tensor:
 
 
 def check_probabilities(
-    probabilities: Tensor, valid: Tensor, *, positive: bool
+    probabilities: Tensor,
+    valid: Tensor,
+    *,
+    positive: bool,
+    check: Require[Tensor] = require,
 ) -> None:
     if probabilities.shape != valid.shape or probabilities.ndim < 2:
         raise NumericalError(
             "distribution_shape", {"probabilities": probabilities, "valid": valid}
         )
     tensors = {"probabilities": probabilities, "valid": valid}
-    require(valid.any(-1), "empty_legal_support", **tensors)
-    require(torch.isfinite(probabilities), "nonfinite_probabilities", **tensors)
-    require(probabilities >= 0, "negative_probabilities", **tensors)
+    check(valid.any(-1), "empty_legal_support", **tensors)
+    check(torch.isfinite(probabilities), "nonfinite_probabilities", **tensors)
+    check(probabilities >= 0, "negative_probabilities", **tensors)
     if positive:
-        require((probabilities > 0) | ~valid, "nonpositive_legal_support", **tensors)
-    require((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
-    require(
+        check((probabilities > 0) | ~valid, "nonpositive_legal_support", **tensors)
+    check((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
+    check(
         torch.isclose(
             probabilities.sum(-1),
             torch.ones_like(probabilities[..., 0]),
@@ -158,15 +176,17 @@ def check_probabilities(
     )
 
 
-def check_logs(logs: Tensor, valid: Tensor) -> None:
+def check_logs(
+    logs: Tensor, valid: Tensor, *, check: Require[Tensor] = require
+) -> None:
     if logs.shape != valid.shape:
         raise NumericalError("log_shape", {"logs": logs, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
-    require(
+    check(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
+    check(
         torch.isfinite(logs) | ~valid, "nonfinite_behavior_logs", logs=logs, valid=valid
     )
-    require(torch.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
-    require(
+    check(torch.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
+    check(
         torch.isclose(
             logs.logsumexp(-1), torch.zeros_like(logs[..., 0]), atol=1e-5, rtol=0
         ),
@@ -367,14 +387,12 @@ def entropy(logs: Tensor, valid: Tensor) -> Tensor:
 
 
 @torch.no_grad()
-def clip_fraction(log_ratio: Tensor, clip: float) -> float:
+def clip_fraction(log_ratio: Tensor, clip: float) -> Tensor:
     """Fraction of rows whose likelihood ratio lies outside `1 ± clip`.
 
     The ratio is exponentiated in float64 so large log ratios do not overflow.
     """
-    return float(
-        ((float64_operand(log_ratio).double().exp() - 1).abs() > clip).float().mean()
-    )
+    return ((float64_operand(log_ratio).double().exp() - 1).abs() > clip).float().mean()
 
 
 # -- Selection -----------------------------------------------------------------

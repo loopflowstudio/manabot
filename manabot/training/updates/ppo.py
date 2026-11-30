@@ -8,6 +8,7 @@ rule it is written once over a backend module: array math through
 NumPy.
 """
 
+from functools import partial
 import math
 
 import numpy as np
@@ -30,10 +31,13 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
+    MinibatchChecks,
+    MinibatchReadback,
     OptimizerHealth,
     batch_health,
+    check_finite_objective,
     failure_tensors,
-    minibatch_tensors,
+    minibatch_evidence,
 )
 from manabot.training.updates.selection import UpdateDiagnostics, selection_diagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
@@ -138,7 +142,6 @@ def update_iteration(
         return diagnostics
     if len(retained):
         advantages = rl.standardized_advantages(advantages, to_device(retained, dev))
-    learner.set_learning_rate(diagnostics["learning_rate"])
     size = max(1, math.ceil(len(training_rows) / learning.minibatches))
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
@@ -155,15 +158,7 @@ def update_iteration(
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, dev
                 )
-                totals = dict(
-                    loss=0.0,
-                    policy_loss=0.0,
-                    value_loss=0.0,
-                    entropy=0.0,
-                    reference_kl=0.0,
-                    collection_kl=0.0,
-                    clip_fraction=0.0,
-                )
+                readback = MinibatchReadback(backend)
                 with admitted.minibatches(
                     logical_rows, execution_rows, dev
                 ) as minibatches:
@@ -181,6 +176,9 @@ def update_iteration(
                                 dev,
                             )
                             actor_mask = mask[indices]
+                            minibatch_actions = actions[indices]
+                            minibatch_advantages = advantages[indices]
+                            minibatch_targets = returns[indices]
                             policy_weight = int(actor_rows[rows_host].sum()) / max(
                                 1, actor_count
                             )
@@ -202,15 +200,17 @@ def update_iteration(
                                     backend.arrays.float32(logits),
                                     backend.arrays.float32(value).squeeze(-1),
                                 )
-                                logs = rl.policy_logs(logits, valid)
+                                logs = rl.policy_logs(
+                                    logits, valid, check_numerics=False
+                                )
                                 log_ratio = (
-                                    rl.action_logs(logs, actions[indices])
+                                    rl.action_logs(logs, minibatch_actions)
                                     - old_logs[indices]
                                 )
                                 policy = actor_term(
                                     rl,
                                     rl.clipped_surrogate(
-                                        log_ratio, advantages[indices], learning.clip
+                                        log_ratio, minibatch_advantages, learning.clip
                                     ),
                                     actor_mask,
                                     policy_weight,
@@ -234,7 +234,7 @@ def update_iteration(
                                 )
                                 value_loss = 0.5 * critic_term(
                                     rl,
-                                    rl.squared_value_loss(value, returns[indices]),
+                                    rl.squared_value_loss(value, minibatch_targets),
                                     value_weight,
                                     coefficients,
                                 )
@@ -269,51 +269,66 @@ def update_iteration(
                                 log_ratio,
                             ) = learner.loss(_objective)
 
-                            def _failure(
-                                logits: Array = logits,
-                                value: Array = value,
-                                obs: Observations = obs,
-                            ) -> dict[str, Array]:
-                                return minibatch_tensors(
-                                    logits=rl.constant(logits),
-                                    value_logits=rl.constant(value),
-                                    valid=valid,
-                                    actions=actions[indices],
-                                    behavior_logs=behavior_logs,
-                                    reference=reference,
-                                    advantages=advantages[indices],
-                                    value_targets=returns[indices],
-                                    actor_selected=actor_mask,
-                                    indexes=indices,
-                                    obs=admitted.evidence(obs),
-                                )
-
-                            with failure_tensors(_failure, rl.NumericalError):
-                                observer.check(loss)
-                        with failure_tensors(_failure, rl.NumericalError):
+                        with track("Minibatch diagnostics"), backend.learner.no_grad():
+                            logits, value, logs = map(
+                                rl.constant, (logits, value, logs)
+                            )
+                            evidence = partial(
+                                minibatch_evidence,
+                                admitted,
+                                rows_host,
+                                dev,
+                                logits=logits,
+                                value_logits=value,
+                                valid=valid,
+                                actions=minibatch_actions,
+                                behavior_logs=behavior_logs,
+                                reference=reference,
+                                advantages=minibatch_advantages,
+                                value_targets=minibatch_targets,
+                                actor_selected=actor_mask,
+                                indexes=indices,
+                            )
+                            checks = MinibatchChecks()
+                            checks.add(partial(rl.check_policy, logits, valid, logs))
+                            checks.add(
+                                partial(check_finite_objective, rl.constant(loss))
+                            )
+                            readback.add(
+                                checks,
+                                evidence,
+                                dict(
+                                    loss=loss,
+                                    policy_loss=policy,
+                                    value_loss=value_loss,
+                                    reference_kl=kl_ref,
+                                    collection_kl=kl_behavior,
+                                ),
+                                row_metrics=dict(
+                                    clip_fraction=rl.clip_fraction(
+                                        log_ratio, learning.clip
+                                    ),
+                                    entropy=rl.entropy(logs, valid).mean(),
+                                ),
+                                row_weight=value_weight,
+                            )
+                        with failure_tensors(evidence, rl.NumericalError):
                             if split:
-                                learner.accumulate(loss, first=offset == 0)
+                                with observer.rejecting():
+                                    learner.accumulate(loss, first=offset == 0)
                             if offset + execution_rows >= len(logical_rows):
                                 norm = learner.step(
                                     loss,
                                     learning.max_grad_norm,
                                     recorder=observer,
                                     accumulated=split,
+                                    validate=readback.finish,
+                                    learning_rate=(
+                                        diagnostics["learning_rate"]
+                                        if diagnostics["optimizer_exposures"] == 0
+                                        else None
+                                    ),
                                 )
-                        with track("Minibatch diagnostics"):
-                            totals["clip_fraction"] += (
-                                float(rl.clip_fraction(log_ratio, learning.clip))
-                                * value_weight
-                            )
-                            totals["loss"] += float(rl.constant(loss))
-                            totals["policy_loss"] += float(rl.constant(policy))
-                            totals["value_loss"] += float(rl.constant(value_loss))
-                            totals["entropy"] += (
-                                float(rl.entropy(rl.constant(logs), valid).mean())
-                                * value_weight
-                            )
-                            totals["reference_kl"] += float(rl.constant(kl_ref))
-                            totals["collection_kl"] += float(rl.constant(kl_behavior))
                         del (
                             obs,
                             rows,
@@ -327,10 +342,11 @@ def update_iteration(
                             kl_behavior,
                             log_ratio,
                             _objective,
-                            _failure,
+                            evidence,
+                            checks,
                         )
-                health["clip_fraction"] = totals.pop("clip_fraction")
-                diagnostics.update(totals, gradient_norm=float(norm))
+                health["clip_fraction"] = readback.totals.pop("clip_fraction")
+                diagnostics.update(readback.totals, gradient_norm=float(norm))
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)
