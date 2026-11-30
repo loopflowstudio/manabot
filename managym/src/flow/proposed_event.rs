@@ -1011,13 +1011,16 @@ impl Game {
             questions.retain(|q| q.decision.player() == active);
         }
 
-        // Local replacement ordering neither reveals information nor changes
-        // another entrant's options. Offer an entrant pick only when another
-        // kind of entry question is also pending.
-        if questions
-            .iter()
-            .any(|q| q.object.is_some() && !matches!(q.decision, Decision::OrderReplacement { .. }))
-        {
+        // Replacement orders and entering attackers' defenders are local to
+        // each entrant. Their answers leave the other offers and visible board
+        // unchanged until the batch commits.
+        if questions.iter().any(|q| {
+            q.object.is_some()
+                && !matches!(
+                    q.decision,
+                    Decision::OrderReplacement { .. } | Decision::EnterAttacking { .. }
+                )
+        }) {
             questions.retain(|q| q.object.is_some());
             if questions.len() > 1 {
                 return Some(Decision::OrderEntryChoices {
