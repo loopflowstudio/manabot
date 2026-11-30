@@ -1,4 +1,4 @@
-at: 955c9471a7030104088c1c5aec8907f67225f74f
+at: b58a0ae625c91270138362089545ac3704294625
 first:
   - path: docs/deck-building.md
     why: Explains Constructed exceptions and Limited pool counts
@@ -6,16 +6,24 @@ first:
     why: Defines the printed deck-construction static ability
   - path: managym/cards/src/fdn.rs
     why: Declares Hare Apparent's unlimited copy limit
-  - path: managym/src/flow/functioning_abilities.rs
-    why: Keeps the construction ability inactive in game zones
   - path: managym/src/format/mod.rs
     why: Derives exceptions from printed abilities across the catalog
   - path: managym/src/format/constructed.rs
     why: Applies exceptions only to legal cards
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Keeps the construction ability inactive in game zones
+  - path: managym/src/flow/statics.rs
+    why: Indexes effective statics and tests battlefield membership
+  - path: managym/src/flow/layers.rs
+    why: Resolves grants before battlefield sources are collected
   - path: tests/training/test_format_legality.py
     why: Checks Constructed and Limited through the Python API
   - path: managym/cards/tests/cards/observability.rs
     why: Checks the card and its learning token
+  - path: managym/examples/bench_states.rs
+    why: Resolves one Hare trigger on growing boards
+  - path: scratch/plan.md
+    why: Records instruction counts, behavior digests and verification limits
 hide:
   - path: managym/academy/fixtures/
     why: Replayed fixtures reflect the new catalog digest

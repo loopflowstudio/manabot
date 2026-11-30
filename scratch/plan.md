@@ -173,29 +173,53 @@ A release-only probe omitted deck-only Hares at the initial index insertion
 while retaining their printed statics. The static scan returned to 11,813 /
 18,569 / 32,081 instructions. Whole-step medians fell to 256,476 / 502,478 /
 1,277,358. All three work rows and the combined candidate digest matched.
-The probe exercised printed Hares. The implementation still needs the mixed
-and granted ability cases and the debug index check below.
+The probe exercised printed Hares. The completed slice below covers mixed
+and granted abilities and checks the index in debug builds.
 
-### Remaining slice — exclude deck-only sources from battlefield static scans
+### Battlefield static-source index
 
-- **Hypothesis.** Removing Hares that have only a deck-construction static
-  from the battlefield generator index removes repeated visits during Rabbit
-  creation. Keep the printed ability, its index on the card and its copy-limit
-  effect. Use the existing function-zone classification at index admission.
-- **Work to remove.** Drop those sources from the cached battlefield list and
-  its ordering pass. A Hare carrying a battlefield static through copying or
-  a grant must still enter the index. Keep conditional generators indexed even
-  while their condition is false. Apply the same membership rule to the debug
-  invariant and preserve invalidation on grants, ability loss and phasing.
-- **Focused check.** Extend the existing debug static-source index test with
-  a printed-only Hare and one that gains and loses a battlefield static.
-  Re-run the format and Hare card tests. At 4, 8 and 16, compare the scoped
-  instruction counts and require the same step-only candidate digest
-  `5afedd15d3212aa443654730a6eedb0f472754fcc1d22a43b83940766e0beb1b`,
-  Rabbit counts, complete action surfaces and trigger counts. Recheck the
-  uninstrumented steps and search digests and retired instructions. This slice
-  needs no changes to observation capacities, native skipping or trigger dispatch.
+Completed in `b58a0ae62`. The index reads each permanent's effective statics
+after layers resolve and uses the existing function-zone rule. A Hare with
+only its printed ability stays out. A battlefield grant enters at its actual
+ability slot. The debug oracle compares the index to a battlefield walk in
+zone order. The engine no longer keeps a second list of sources during grants.
+
+The same release harness bracketed each `Env::step` with the process retired
+instruction counter. The table gives medians of three for the pre-slice engine
+and the committed implementation. Each step produced exactly N Rabbits.
+
+| Existing Hares | Before | After | Change |
+| ---: | ---: | ---: | ---: |
+| 4 | 215,078 | 210,983 | −1.90% |
+| 8 | 455,412 | 444,398 | −2.42% |
+| 16 | 1,227,911 | 1,194,054 | −2.76% |
+
+The step-only digest matched
+`5afedd15d3212aa443654730a6eedb0f472754fcc1d22a43b83940766e0beb1b`.
+The work rows matched, including 20, 72 and 272 trigger visits and zero
+triggers fired. The three full per-size digests in **Card performance**
+also matched across actions, resolution, characteristics, triggers and observation.
+
+| Default release workload | Pre-slice instructions | After | Change |
+| --- | ---: | ---: | ---: |
+| `bench_steps` | 36,920,532,981 | 36,937,192,531 | +0.05% |
+| `bench_search` | 634,944,989,273 | 635,551,222,954 | +0.10% |
+
+Both totals remained below the recorded branch base. The 512 games matched
+their step count and digest. All three search seeds matched every action
+count, full score digest, simulation count and cap count. Wall times were
+3.18 / 3.21 s for steps and 56.32 / 77.16 s for search. The one-minute host
+load average after the run was 87.63.
+
+The 18 focused debug checks passed, including format legality, Hare's entry
+trigger, a copy with an additional static, the layer and payment checks, and
+index membership across grants, ability loss and phasing.
 
 ## Deferred findings
 
+- Both `bench_states` debug self-tests still fail. At size 10, Lathril
+  yields no tap checkpoints where the test expects nine. The duplicate
+  convoke recipe offers one `WaterbendTap` where the test expects four.
+  Both assertions produced the same values on `cef3a3206`, using only the
+  vector callback mutex needed to compile the base harness.
 - Engine Budget remains for CI.
