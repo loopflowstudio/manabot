@@ -27,6 +27,15 @@ def _one_thread() -> Iterator[None]:
     torch.set_num_threads(previous)
 
 
+def test_paired_policy_logs_keep_normalization_at_large_absolute_logits() -> None:
+    logits = torch.tensor([[1e8, 1e8, float("nan")]])
+    valid = torch.tensor([[True, True, False]])
+    logs, partition = rl.policy_logs_and_partition(logits, valid)
+    torch.testing.assert_close(logs, rl.policy_logs(logits, valid))
+    torch.testing.assert_close(logs.exp(), torch.tensor([[0.5, 0.5, 0.0]]))
+    torch.testing.assert_close(partition, torch.tensor([1e8]))
+
+
 @pytest.mark.parametrize(
     "advantages", [[0.7, -0.3, 0.2], [-0.7, 0.3, -0.2], [0.0, 0.0, 0.0]]
 )
@@ -275,3 +284,39 @@ def test_forward_floor_reopens_two_offer_choice_within_60_steps(
         assert gap < 9.2
     else:
         assert gap > 9.2
+
+
+def test_logit_z_loss_penalizes_the_legal_shift_and_masks_padding() -> None:
+    logits = torch.tensor(
+        [[1.4, -0.6, float("nan")]], dtype=torch.float64, requires_grad=True
+    )
+    valid = torch.tensor([[True, True, False]])
+    behavior = torch.tensor([[0.5, 0.5, 0.0]], dtype=logits.dtype)
+    args = (
+        rl,
+        logits,
+        torch.tensor([0]),
+        torch.zeros(1),
+        behavior.log(),
+        behavior,
+        valid,
+    )
+    options = dict(clip=0.2, collection_kl=0.1, tau=0.05)
+    coefficient = 1e-4
+    default = damped_policy_loss(*args, **options)
+    explicit_zero = damped_policy_loss(*args, **options, logit_z_loss=0)
+    assert torch.equal(default, explicit_zero)
+    regularized = damped_policy_loss(*args, **options, logit_z_loss=coefficient)
+    penalty = regularized - default
+    legal = logits.detach()[valid]
+    partition = legal.logsumexp(0)
+    assert penalty.item() == pytest.approx(coefficient * partition.square().item())
+    (gradient,) = torch.autograd.grad(penalty.sum(), logits)
+    torch.testing.assert_close(
+        gradient[valid], 2 * coefficient * partition * legal.softmax(0)
+    )
+    assert gradient[~valid].item() == 0
+    assert gradient.sum().item() == pytest.approx(2 * coefficient * partition.item())
+    for invalid in (-1.0, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="invalid damping coefficients"):
+            damped_policy_loss(*args, **options, logit_z_loss=invalid)

@@ -257,6 +257,8 @@ class UpdateDiagnostics(TypedDict, total=False):
     reference: str
     reference_forward_kl: float
     reference_forward_kl_coefficient: float
+    logit_z_loss: float
+    logit_z_loss_coefficient: float
     teacher_policy_weight: float
     teacher_value_weight: float
     teacher_policy_kl: float

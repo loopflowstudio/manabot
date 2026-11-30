@@ -192,7 +192,8 @@ reconstruction of unrecorded minibatches.
 
 For Ataraxos move updates, each learner timestep is an optimized minibatch across
 selected environments. The loop overwrites `loss`, `policy_loss`, `value_loss`,
-`entropy`, `collection_kl`, `reference_kl` and `reference_forward_kl` each time.
+`entropy`, `collection_kl`, `reference_kl`, `reference_forward_kl` and
+`logit_z_loss` each time.
 The saved values come from the **last optimized timestep minibatch**, evaluated
 before its optimizer step. Positions and legal offers vary by minibatch, so the
 values describe that minibatch alone.
@@ -200,8 +201,11 @@ Empty actor/critic filters skip optimization and retain no loss or entropy.
 
 `policy_loss` is the clipped surrogate **plus** weighted collection/reference
 reverse KL, the weighted forward-KL floor when `reference_forward_kl_coefficient`
-is nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
-nonzero. Kickstarted runs also record `teacher_policy_weight`,
+is nonzero, the weighted policy-logit z-loss when `logit_z_loss_coefficient` is
+nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
+nonzero. `logit_z_loss` records the mean squared legal log-partition using the
+actor loss's row weights, before applying the coefficient. Kickstarted runs
+also record `teacher_policy_weight`,
 `teacher_value_weight`, unweighted `teacher_policy_kl` (nats, on updates where
 `teacher_policy_weight > 0`), and `teacher_value_loss` (when
 `teacher_value_weight > 0`). The report uses the recorded policy loss because the surrogate
