@@ -31,9 +31,10 @@ import os
 import platform
 from typing import TYPE_CHECKING, Literal
 
-from etude.checkpoints import CheckpointRecord
-from etude.eval.records import Aligned, Code, Fraction
+from etude.checkpoints import CheckpointRecord, CheckpointRef
+from etude.eval.records import Aligned, CheckpointPlayer, Code, Fraction
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
+from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
 from etude.train.tracking import track
@@ -109,6 +110,25 @@ HALF_TRAINING_SEATINGS = tuple(
     f"L4 ceiling half-training deal {i + 1}" for i in range(32)
 )
 VS_ANCHOR_PREFIX = "l4-ceiling-vs-w384l8-32"
+VS_W160L8_U2000 = "l4-ceiling-vs-w160l8-u2000-32"
+VS_W160L8_U2000_SEATINGS = tuple(
+    f"L4 ceiling vs w160l8@u2000 deal {i + 1}" for i in range(32)
+)
+W160L8_U2000_URI = (
+    "r2://manabot/jobs/tla_trophies_colab_500k_v2/w160l8@40902/"
+    "out/policies/00002000-raw.safetensors"
+)
+W160L8_U2000 = CheckpointPlayer(
+    name="w160l8@40902-u2000",
+    checkpoint=CheckpointRef(
+        address=W160L8_U2000_URI,
+        artifact=ArtifactRef(
+            uri=W160L8_U2000_URI,
+            sha256="26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37",
+            size_bytes=27_688_498,
+        ),
+    ),
+)
 DEPTH_VS_WIDTH_PAIRS: tuple[tuple[SizeLabel, SizeLabel], ...] = (
     ("w512l12", "w512l8"),
     ("w768l8", "w512l12"),
@@ -296,7 +316,7 @@ def size_evaluations(
         name: str,
         checkpoints: Sequence[CheckpointRecord],
         seating_names: tuple[str, ...] | None = None,
-        opponent: Code | Fraction | Aligned | None = None,
+        opponent: Code | Fraction | Aligned | CheckpointPlayer | None = None,
     ) -> EvalJob:
         names = seating_names or tuple(s.name for s in benchmark.seatings)
         seatings = tuple(
@@ -342,6 +362,16 @@ def size_evaluations(
             f"{HALF_TRAINING}-{size}", shared.checkpoints, HALF_TRAINING_SEATINGS, half
         ),
     ]
+    post_baseline = [c for c in shared.checkpoints if c.at.get("updates", 0) >= 400]
+    if post_baseline:
+        jobs.append(
+            against(
+                f"{VS_W160L8_U2000}-{size}",
+                post_baseline,
+                VS_W160L8_U2000_SEATINGS,
+                W160L8_U2000,
+            )
+        )
     if size != "w384l8":
         trained = [c for c in shared.checkpoints if c.at.get("updates", 0) > 0]
         if trained:
@@ -378,11 +408,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     held_out = tuple(Matches(tournament=f"{HELD_OUT}-{size}") for size in SIZES)
+    vs_w160l8 = tuple(Matches(tournament=f"{VS_W160L8_U2000}-{size}") for size in SIZES)
     return Report(
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
             Curve(title="Score against the heuristic", matches=held_out),
+            Curve(title="Score against w160l8@u2000", matches=vs_w160l8),
             head_to_head("Against itself at half its updates", HALF_TRAINING_SEATINGS),
             *(
                 head_to_head(
