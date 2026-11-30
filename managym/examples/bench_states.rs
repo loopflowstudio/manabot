@@ -26,7 +26,7 @@ use managym::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, hint::black_box, time::Instant};
+use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
     ("duplicate-lands", "Forest + Airship Engine Room; interchangeable sources, unpayable Sokka"),
@@ -49,6 +49,7 @@ const STATES: &[(&str, &str)] = &[
     ("attachments", "Gray Ogre + Kyoshi Battle Fan + Avatar Destiny, attached, with counters"),
     ("face-down", "N manifests from the library beside N Gray Ogres on both sides; hidden-card aliases in observation, combat and search"),
     ("triggers", "many Airbender Ascensions; Ally enters, ordering checkpoint"),
+    ("hare-apparent", "One entering Hare Apparent creates N Rabbits beside N other Hares"),
     ("collector-food", "N Cat Collectors and N Foods; resolve one Food and order first-gain triggers"),
     ("angel-life-gain", "Food's gain under N Angels of Vitality, including the last choice that commits the batch"),
     ("giada-entry", "Rise of the Dark Realms returns N Angels under four Giadas and Sakashima, including the last choice that commits the batch"),
@@ -344,6 +345,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
             ]);
             seats[1].add("Mountain", 1);
             seats[1].hand.push("Lightning Bolt".into());
+        }
+        "hare-apparent" => {
+            seats[0].add("Hare Apparent", size);
+            seats[0].add("Plains", 2);
+            seats[0].hand.push("Hare Apparent".into());
         }
         "giada-entry" => {
             seats[0].add("Sakashima of a Thousand Faces", 1);
@@ -757,6 +763,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "mixed-life-gain"
             | "angel-life-gain"
             | "giada-entry"
+            | "hare-apparent"
             | "banner-choice"
             | "fumigate-panda"
             | "venom-team"
@@ -1316,6 +1323,23 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             }
             return result;
         }
+        "hare-apparent" => {
+            let spell = before_resolution(follow(root, &[("cast", 0)]), false);
+            let trigger = before_resolution(follow(&spell, &[("resolve", 0)]), false);
+            let mut resolved = follow(&trigger, &[("resolve", 0)]);
+            let game = resolved.fixture_game_mut();
+            let rabbits = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| game.state[p.object].name == "Rabbit")
+                .count();
+            assert_eq!(rabbits, recipe.size);
+            result.push(("resolution".into(), trigger));
+            result.push(("after-resolution".into(), resolved));
+            return result;
+        }
         "angel-life-gain" | "giada-entry" | "banner-choice" | "collector-food"
         | "mixed-life-gain" | "fumigate-panda" | "venom-team" | "blast-discard"
         | "genesis-wave" | "myojin-discard" | "control-auras" | "militant-mill" => {
@@ -1744,7 +1768,7 @@ fn run(
         for sample in 0..samples {
             let mut env = root.fork().unwrap();
             let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
-            let buffer = std::cell::RefCell::new(PackedRows::new(&arrays));
+            let mut buffer = Mutex::new(PackedRows::new(&arrays));
             if layer == "vector" {
                 vector.reset_all(root.player_configs().to_vec()).unwrap();
                 vector.benchmark_load_root(root).unwrap();
@@ -1813,7 +1837,11 @@ fn run(
                 }
                 "observe" => {
                     let observation = env.observation_for_player(actor).unwrap();
-                    buffer.borrow_mut().append(&observation, &config).unwrap();
+                    buffer
+                        .get_mut()
+                        .unwrap()
+                        .append(&observation, &config)
+                        .unwrap();
                     black_box(&buffer);
                     Output::Observation {
                         cards: observation.agent_cards.len() + observation.opponent_cards.len(),
@@ -1829,7 +1857,7 @@ fn run(
                 "vector" => {
                     let result = vector
                         .step_isolated_into(&[0], &[true], false, |_, obs, _, _, _| {
-                            buffer.borrow_mut().append(obs, &config)?;
+                            buffer.lock().unwrap().append(obs, &config)?;
                             Ok(())
                         })
                         .unwrap();

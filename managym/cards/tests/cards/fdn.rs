@@ -3074,6 +3074,19 @@ fn niv_mizzet_draws_noncombat_damage_its_controllers_sources_deal_to_an_opponent
         .contains(&managym::state::card::StaticAbility::NoMaximumHandSize));
 }
 
+#[test]
+fn hare_apparent_can_exceed_the_constructed_copy_limit() {
+    use managym::{format::constructed::Constructed, state::deck::Deck};
+
+    let hare = "Hare Apparent".to_owned();
+    let format = Constructed::new(std::slice::from_ref(&hare), 60, 4, Some(15), &[], true).unwrap();
+    let deck = Deck::new(
+        [(hare.clone(), 36), ("Plains".into(), 24)].into(),
+        [(hare, 15)].into(),
+    );
+    assert_eq!(format.issues(&deck), []);
+}
+
 /// Hare Apparent counts the other creatures its controller controls by name
 /// as its trigger resolves: two others make two Rabbits, the opponent's copy
 /// and the Rabbits themselves never count, and a fourth copy sees three.

@@ -15,6 +15,7 @@ backend whose framework is absent is skipped.
 
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -64,6 +65,7 @@ _POLICY_TERMS = (
     "collection_kl",
     "reference_kl",
     "reference_forward_kl",
+    "logit_z_loss",
     "advantage_abs_mean",
 )
 
@@ -163,6 +165,7 @@ def test_damped_update_agrees_with_the_torch_backend(
         "gradient_norm_critic_readout",
         "parameter_delta_l2",
         "parameter_relative_delta",
+        "module_parameter_relative_delta_max",
     ):
         assert actual["numerical"][field] == pytest.approx(
             expected["numerical"][field], rel=LOSS_TOLERANCE
@@ -333,8 +336,10 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
 
 
 @pytest.mark.parametrize("name", sorted(BACKENDS))
-def test_actor_filtered_floor_is_the_reported_penalty(
+@pytest.mark.parametrize("term", ["reference_forward_kl", "logit_z_loss"])
+def test_actor_filtered_penalty_matches_its_reported_value(
     name: str,
+    term: Literal["reference_forward_kl", "logit_z_loss"],
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
     weights, batch = captured
@@ -342,7 +347,7 @@ def test_actor_filtered_floor_is_the_reported_penalty(
     results: list[UpdateDiagnostics] = []
     for coefficient in (0.0, 1.0):
         learning = LEARNING.model_copy(
-            update={"filter_scope": "actor", "reference_forward_kl": coefficient}
+            update={"filter_scope": "actor", term: coefficient}
         )
         _, learner = backend.load(
             weights,
@@ -351,11 +356,11 @@ def test_actor_filtered_floor_is_the_reported_penalty(
             bootstrap_rows=1,
         )
         results.append(update_damped_iteration(backend, learner, batch, learning, 1))
-    control, floor = results
-    assert 0 < floor["actor_exposures"] < floor["critic_exposures"]
-    assert floor["reference_forward_kl"] == control["reference_forward_kl"] > 0
-    assert floor["policy_loss"] - control["policy_loss"] == pytest.approx(
-        1.0 * floor["reference_forward_kl"], rel=1e-2
+    control, regularized = results
+    assert 0 < regularized["actor_exposures"] < regularized["critic_exposures"]
+    assert regularized[term] == control[term] > 0
+    assert regularized["policy_loss"] - control["policy_loss"] == pytest.approx(
+        regularized[term], rel=1e-2
     )
 
 

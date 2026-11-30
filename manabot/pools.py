@@ -24,9 +24,15 @@ SPLIT_RULE = "mtg-282-held-out-v1"
 
 def held_out_ids(pool_ids: Iterable[str], count: int) -> frozenset[str]:
     """The first `count` drafts by SHA256 of the salted id, ties by id."""
+    return salted_pool_ids(pool_ids, count, salt=SPLIT_RULE)
+
+
+def salted_pool_ids(
+    pool_ids: Iterable[str], count: int, *, salt: str
+) -> frozenset[str]:
     ranked = sorted(
         pool_ids,
-        key=lambda pool: (sha256(f"{SPLIT_RULE}:{pool}".encode()).hexdigest(), pool),
+        key=lambda pool: (sha256(f"{salt}:{pool}".encode()).hexdigest(), pool),
     )
     return frozenset(ranked[:count])
 

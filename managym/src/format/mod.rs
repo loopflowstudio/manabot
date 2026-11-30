@@ -11,7 +11,10 @@ use crate::{
         deck_admission::{deck_definition, DeckIssue, DeckSection, MAX_SETUP_CARDS},
         world_pool, ContentError, Eligibility,
     },
-    state::{card::CardDefId, deck::Deck},
+    state::{
+        card::{CardDefId, StaticAbility},
+        deck::Deck,
+    },
 };
 
 pub mod constructed;
@@ -30,6 +33,8 @@ struct Axis {
     eligible: Vec<bool>,
     /// Eligible basic lands from printed characteristics, never a name allowlist.
     basics: Vec<bool>,
+    /// Basic lands and cards whose printed ability lifts the Constructed cap (CR 113.6n).
+    unlimited: Vec<bool>,
 }
 
 fn axis() -> &'static Axis {
@@ -40,15 +45,22 @@ fn axis() -> &'static Axis {
         for row in &world_pool().definitions {
             eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;
         }
-        let basics = catalog
+        let (basics, unlimited) = catalog
             .definition_entries()
             .map(|(id, card)| {
-                eligible[id.0 as usize]
-                    && card.supertypes.iter().any(|s| s == "basic")
-                    && card.types.is_land()
+                if !eligible[id.0 as usize] {
+                    return (false, false);
+                }
+                let basic = card.supertypes.iter().any(|s| s == "basic") && card.types.is_land();
+                let unlimited = basic || card.statics.contains(&StaticAbility::AnyNumberInDeck);
+                (basic, unlimited)
             })
-            .collect();
-        Axis { eligible, basics }
+            .unzip();
+        Axis {
+            eligible,
+            basics,
+            unlimited,
+        }
     })
 }
 
