@@ -1,18 +1,18 @@
-at: f9681d4ba9d3814e5a8d1055bd306962e1189a3b
+at: a531894b6f774e9c3a16a30ddf3b6d749bbadf52
 first:
   - path: manabot/policy/README.md
-    why: Describes the planned prepared input contract.
-  - path: manabot/policy/admission.py
-    why: Builds the native admission plan from checkpoint vocabulary.
+    why: Explains the packed policy input contract.
+  - path: manabot/policy/prepare.py
+    why: Binds checkpoint readings and assembles Prepared views.
   - path: managym/src/policy_input/
-    why: Reads packed fields and checks checkpoint vocabulary.
+    why: Admits live rows while writing the projection slabs.
   - path: managym/src/python/policy_input_bindings.rs
-    why: Binds the private plan and releases the GIL.
-  - path: managym/src/python/observation_batch.rs
-    why: Gathers live spans across snapshots outside the GIL.
+    why: Owns the slabs and releases the GIL.
+  - path: manabot/backends/torch/arrays.py
+    why: Transfers native buffers as contiguous blocks.
+  - path: manabot/backends/torch/policy.py
+    why: Caches input plans and guards serving policy identity.
   - path: tests/model/test_prepare_rows.py
-    why: Checks packed admission through real policy preparation.
-  - path: tests/model/test_effect_vocabulary.py
-    why: Exercises whole program tokens and rejection diagnostics.
+    why: Checks layouts against dense preparation and verifies transfers.
   - path: scripts/bench_policy_input.py
-    why: Measures the host path on mid-game TLA observations.
+    why: Measures preparation and overlap on mid-game TLA rows.

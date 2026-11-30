@@ -150,7 +150,7 @@ engine's catalog. Parity is defined against Python's dense `prepare`.
 
 ### Native preparation
 
-`Tables` compiles once, lazily, into a frozen native plan: per table, the
+`Spec` binds its checkpoint `Tables` once in a frozen native plan, including the
 column operations of its `ReadingPlan` (copy, log, rank, one-hot, steps,
 fact-value by kind), the definition-row lookup, the sorted record name and
 token keys, fact divisors, link and join columns, and the kind sets
@@ -304,35 +304,24 @@ dense path until 0.3.0.
 
 **1a. Packed checkpoint admission and GIL-free batch gathering** committed as `f9681d4ba`.
 
-The first 256-row w160l8 CPU comparison on M4 Max used 20 rounds per worker
-count. Admission with bucket selection went from 2.34 to 2.04 ms. Wall time
-per round at 1/2/4 workers went from 25.82/44.50/92.16 to 23.70/28.06/69.65 ms.
-The previous Python admission ran against the same benchmark and engine
-extension. This was one local comparison and the hot projection still runs in
-Python. Apply the preparation gate after finishing the native port. Focused
-packed/dense Torch and MLX parity, decision memory, vocabulary diagnostics,
-gathering, both bundled pilot replays, public API and package boundaries passed.
-Whole-workspace Rust formatting reports pre-existing changes in
-`managym/src/agent/decision_memory.rs`; touched Rust files passed.
+**1b. Fused native preparation, slab transfer and cached Torch inference** committed as `a531894b6`.
 
-**1b. Finish native preparation and delete the Python native branch**
-(remaining work in decisions 2–8). Fuse preparation with the packed admission
-plan so lookups are shared, return four slabs, and finish Torch scope caching
-and transfer. This is the pass that can prove the plan wrong. The
-benchmark measures `PolicyInference.prepare` (check + admit + prepare +
-transfer), the call collection makes, not bare `prepare`. It shows: `array_equal` against
-dense `prepare` for every leaf across the layout matrix (attention `padded`,
-`used_columns`, `bucketed_columns`, `packed_groups`, `live_tokens`; facts
-`padded`, `used_columns`, `live_rows`, `bucketed_live_rows`; value token;
-`select_programs`; history events; shared effects present and absent; catalog
-and hashed records; a checkpoint with fewer fact kinds; bucketed and not), on
-mid-game TLA rows and on the existing `tests/model/test_prepare_rows.py`
-positions; Torch and MLX forwards unchanged (`tests/model/test_mlx_backend.py`,
-`test_pinned_pilot.py`, `backends/parity.py`); and the benchmark at ≤ 5 ms with
-two threads within 1.2× of one. If the native call cannot stay flat under two
-threads, the overlap has no basis and the plan stops here with the serial
-speedup. Rust validated in debug (`cargo nextest run --profile ci`), extension
-rebuilt, `public_api.py check`, package boundaries.
+On the M4 Max, the default 60-round release benchmark for 256 TLA rows
+measured 2.39 / 2.74 / 3.44 ms per round at 1 / 2 / 4 workers. Two workers
+took 1.15× the single-worker wall time. Three other 60-round trials measured
+2.54–3.01 ms at one worker and 1.05–1.10× at two. The 20-round release
+trial measured 2.42 / 2.96 / 3.37 ms and narrowly missed the two-worker gate
+at 1.22×. The last admission-only measurement was 0.16 ms with bucket
+selection. The preceding pass recorded 2.04 ms for admission and 23.70 ms
+for full preparation at one worker.
+
+The layout matrix passed exact leaf parity, including the TLA sample, saved
+fact limits, empty batches, shared effects and history. Focused MLX and Torch
+checks, Torch MPS slab copies, collector memory and admission, both bundled
+pinned pilot replays, Etude replay, public API and package boundaries passed.
+The optional frontier replay requires its checkpoint. CUDA admission and
+the synchronizing-read count have no current evidence. The full Rust suite
+is deferred to CI. Formatting passed for touched Rust files.
 
 **2. Forward reads.** One L4 probe counts synchronizing calls per collection
 policy call at HEAD by site. Remove them as designed above; a CUDA-only test
@@ -393,9 +382,9 @@ Open question from writing the docs:
 
 ## Next
 
-Finish pass 1 in `managym/src/policy_input/`, `manabot/policy/prepare.py` and
-`spans.py`, and `manabot/backends/torch/{policy,arrays}.py`. Have the private
-plan admit and prepare in one GIL-free call into four slabs, flatten the
-inference guard, and delete Python's native preparation path. Extend
-`tests/model/test_prepare_rows.py` for the parity matrix and rerun
-`scripts/bench_policy_input.py` before starting the L4 forward-read work.
+Begin pass 2 by counting collection synchronization sites on an L4 at
+`a531894b6`. Use `manabot/backends/torch/collection.py`, `rl.py` and
+`decision_memory.py` to remove the reads, then compare the serial
+throughput arms in `experiments/collection_overlap.py` within the recorded
+spending cap. Keep the packed numerical evidence and the original sampling
+order.

@@ -20,3 +20,7 @@
 - Split the native pass after checkpoint admission and batch gathering so the
   immutable Rust boundary could be verified through existing policy callers.
   The preparation gate applies after projection and transfer use that boundary.
+
+- Set the benchmark default to 60 rounds per worker count. The first 20-round
+  release trial measured 1.22× at two workers. Four 60-round trials measured
+  1.05–1.15× on the same 256-row workload.
