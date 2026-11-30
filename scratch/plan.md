@@ -2,38 +2,11 @@
 
 Slice 1 was implemented in `08b5b0307`. Native source traversal, active-player-first simultaneous choices, and resumable Manifest Dread passed 18 focused debug tests covering Commands on forks, lifelink, emblems, payment and hidden-move sampling.
 
-## Slice 2 Verify policy input v11, LLM text and Academy
+Slice 2 was implemented in `d8a54ae5c`. Replacement offers use the same public object references as continuation records, and Academy Review preserves source-name casing. The permanent/emblem witness verifies v11 decision 29, both execution records and their source rows. The live Lightning Bolt game verifies both options under native skipping, LLM instructions and focus, the Academy modal and narration, and agreement after Command replay.
 
-- Preserve card-name casing in replacement narration in
-  `managym/academy/recording.py`, as for combat damage assignment.
-- Add a native v11 observation witness for a permanent and an emblem
-  competing on the same event. Check decision code 29, both candidate
-  `effect_execution` records, per-offer public source focus, and
-  `order_replacement` in decision context.
-- Drive a live position with real cards through the Python engine,
-  `manabot/semantic/text_observation.py` and Academy. Twinflame Tyrant
-  and Crystal Barricade with noncombat damage to another creature is
-  a suitable position. Both modes must remain visible under
-  `skip_trivial`, including their source focus and instructions.
-  Check v11 batch projection, the Academy modal and narration, and
-  agreement after Command replay. Use the scenario setup and recording
-  fixtures in `tests/academy/` and the projection patterns in
-  `tests/verify/test_native_observation_contract.py`.
-- Keep v11 columns, decision codes, serialized keys and learning tokens.
-  This Task changes no card definitions or set ledgers.
-- Run the focused native observation and live Python checks. Rebuild
-  the extension once for the Python check using the root instructions
-  in `AGENTS.md`. The engine-only slice did not rebuild the extension.
-- The supplemental `cr_614` integration filter, semantic conformance
-  receipts, pinned pilot, public API and named layout checks, and Engine
-  Budget digests remain unverified. Run focused checks and leave broad
-  Academy suites or release benchmark runs to CI and `card-perf` as
-  needed. Canonical damage order can change offer indices when seat 1
-  owns the lower permanent slot. Trace a changed receipt or digest to the
-  first affected decision before recording any intended move. Preserve
-  earlier receipts and use the relevant `--reason` recording procedure.
-- Refresh Academy fixtures if the change reaches them. Update
-  `scratch/tour.yaml` in this final slice.
+The rebuilt CPython 3.13 extension passed the live witness, named layout, pinned pilot, public API, and focused narration checks. The 16 native replacement tests, six `cr_614_replacement` tests, 14 frozen semantic receipts and their inventory, and the frontend replacement-prompt test passed. Academy fixture regeneration changed only fresh match IDs and their frame hashes, so those rewrites were discarded.
+
+Engine Budget digests and release benchmarks are deferred to `card-perf` and CI. Canonical damage order can change offer indices when seat 1 owns the lower permanent slot. Trace a changed digest to the first affected decision before recording an intended change with its reason. Broad Academy suites remain for CI.
 
 ## Stress States for `card-perf`
 

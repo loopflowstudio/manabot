@@ -1,0 +1,19 @@
+at: d8a54ae5caed49d817a6722e83d88012532f0bff
+first:
+  - path: docs/engine.md
+    why: Proposed events and who chooses replacement order
+  - path: managym/src/flow/proposed_event.rs
+    why: Active-player-first scheduling before committing the batch
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Canonical traversal of battlefield and command-zone sources
+  - path: managym/src/flow/decision.rs
+    why: Manifest Dread resumes its entry before milling
+  - path: managym/src/agent/observation.rs
+    why: Public focus for each replacement offer
+  - path: managym/academy/recording.py
+    why: Review preserves replacement source names
+  - path: managym/src/flow/resolution_tests.rs
+    why: Simultaneous damage, lifelink, and permanent-emblem v11 witness
+  - path: tests/academy/test_replacement_order.py
+    why: Live damage choice across policy, text, and replay
+hide: []
