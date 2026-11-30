@@ -1,0 +1,17 @@
+at: b123ea7d02a18bff73dae4b5f5f002d528c9820c
+first:
+  - path: docs/evaluation.md
+    why: Authoring and scoring contract
+  - path: manabot/tactics/position.py
+    why: Authored position, goals, and choice schema
+  - path: manabot/tactics/choices.py
+    why: Resolve choices against native legal offers
+  - path: manabot/tactics/play.py
+    why: Build injected deals and judge the turn boundary
+  - path: manabot/tactics/proof.py
+    why: Verify controls and search unintended lines
+  - path: manabot/tactics/score.py
+    why: Play the checkpoint through native observations
+  - path: tests/tactics/
+    why: Three positions and boundary regressions
+hide: []

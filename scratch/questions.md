@@ -1,0 +1,28 @@
+# Open questions (MTG-535)
+
+Assumptions taken with nobody present; each is reversible.
+
+- "Taskforge" appears nowhere in the repository or `/Users/jack/src`. The plan
+  implements the brief's own description (author → validate → review, controls,
+  ladder, adversary). If Taskforge has a spec format worth matching, the
+  `Position` record is the one place to change.
+- "Marin's `mini840` subset-winner finding", "Ryan's belief/counterfactual
+  replay loops" and a `medium` screen by that name are not in the repository or
+  wave memory. The docs statement will say the suite does not replace paired
+  tournaments without citing a finding it cannot point to. A link would let it
+  cite one.
+- Calibration target: the plan ranks against recorded win rate versus the
+  heuristic (`tla_trophies_colab.md` L101–123) at 8 updates per size, with
+  ρ ≥ 0.8 predicted and ρ < 0.6 refuting. Those numbers are the plan's.
+- S1–S5 are deleted rather than kept as a legacy family. Old traces with an
+  S1–S5 `scenario_root` stop replaying; none is tracked.
+- Concept review questions 1–3 took the recommended options (flat MC recorded
+  not gated; no traces, delete `scenario_root`; terminal goals preferred,
+  game win always passes). Reversible until positions are authored in pass 3.
+- The villain falls back to the native heuristic, so a heuristic version change
+  requires revalidating the suite.
+- No training-loop hook: `score` is a command and a function only.
+- Pass 1 uses an existing cp313 extension from the MTG-534 checkout with
+  identical engine and card sources. The checkpoint came from the local
+  MTG-529 cache with its recorded SHA-256. The fixture smoke uses the scoring
+  function while the CLI requires the admission work in pass 2.
