@@ -129,3 +129,10 @@
 - Concept review of `7afc1f724`, taken headless as recommended: fix Pass 9's
   F1–F3 here (1a, over 1b/1c) and drop F4 (2a, over binding `InferenceScope`
   on `ModelPlayer`). All reversible and internal.
+
+- For Pass 11, guard CUDA from readback construction through `finish`.
+  Optimizer finite checks run after that boundary. Reuse pinned asynchronous
+  Torch transfers and reduce the actor mask at fixed shape. Torch's blocking
+  copy and boolean indexing both call `memcpy_and_sync`.
+  [Copy kernel](https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/aten/src/ATen/native/cuda/Copy.cu)
+  [Nonzero kernel](https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/aten/src/ATen/native/cuda/Nonzero.cu)

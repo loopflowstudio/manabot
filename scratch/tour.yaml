@@ -1,4 +1,4 @@
-at: b2ca73b104655a966aed0ee7cf484c214a201344
+at: d95c5c7f5a78de1393a9f67a3661ec7d0fb7a6dd
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records the serial decision and learner throughput measurements.
@@ -27,7 +27,7 @@ first:
   - path: manabot/policy/readings.py
     why: Defines checkpoint reading widths and diagnostic projections.
   - path: manabot/backends/torch/arrays.py
-    why: Transfers slabs and groups additional arrays by dtype.
+    why: Queues CUDA slab and learner input copies.
   - path: manabot/backends/torch/policy.py
     why: Pairs prepared chunks with frozen policy memory.
   - path: manabot/backends/mlx/policy.py
@@ -42,8 +42,10 @@ first:
     why: Bounds Metal forwards and commits each successful draw.
   - path: manabot/backends/mlx/rl.py
     why: Normalizes legal logits and provides strict numerical diagnostics.
+  - path: manabot/training/updates/objective.py
+    why: Keeps strict checks with precomputed policy logs.
   - path: manabot/training/updates/health.py
-    why: Packs learner checks and reconstructs the failing chunk.
+    why: Packs learner checks and preserves original failure tensors.
   - path: manabot/training/updates/damped_policy.py
     why: Folds student and teacher checks across execution chunks.
   - path: manabot/training/updates/ppo.py
@@ -57,7 +59,9 @@ first:
   - path: managym/academy/launch.py
     why: Installs the populated registry for a server lifetime.
   - path: tests/training/test_learner_readback.py
-    why: Verifies parity, readback count, and optimizer rollback.
+    why: Guards CUDA chunks, teacher evidence, and optimizer rollback.
+  - path: tests/training/test_numerical_health.py
+    why: Checks precomputed logs for invalid actions and logits.
   - path: tests/model/test_prepare_rows.py
     why: Verifies joins, readings, layouts and device copies.
   - path: tests/model/test_admission.py
