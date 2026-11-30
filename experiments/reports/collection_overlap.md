@@ -463,14 +463,16 @@ The recipe uses a scalar critic, one forward chunk per sampling group,
 and learner and bootstrap row limits of 512 at `w160l8` and 128 at `w384l8`.
 
 The baseline did four synchronizing checks per chunk, an additional outcome
-materialization per WDL chunk, and a final evaluation per group. The candidate
-evaluates the group's numerical flags, actions, selected logs, values,
-policy logs and optional outcomes in one `mx.eval`. The healthy Metal
-regressions verify a single evaluation and exact draws and outputs for
-scalar and WDL critics with whole and chunked groups. A one-chunk group goes
-from five synchronization points to one for scalar, and from six to one
-for WDL. Rejected chunks preserve the strict diagnostics and restore the
-sampling key.
+materialization per WDL chunk, and a final evaluation per group. Deferred
+readback evaluates the numerical flags, actions, selected logs, values,
+policy logs and optional outcomes together. A one-chunk group goes from five
+synchronization points to one for scalar and from six to one for WDL.
+For a split group, the final implementation runs each earlier chunk
+asynchronously during host preparation and drains it before launching the
+next. The last chunk evaluates with the draw. Metal regressions verify exact
+draws and outputs for scalar and WDL critics with whole and split groups.
+Rejected chunks preserve the strict diagnostics and leave the sampling key
+at its original position.
 
 Each size ran both arm orders with one MLX process at a time. Update 1 warmed
 up each run. Every reported update (u2–u3) collected 8,192 learner decisions
