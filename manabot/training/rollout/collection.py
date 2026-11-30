@@ -1915,9 +1915,8 @@ def _check_collection_stop(
         if deadline_monotonic is not None and time.perf_counter() >= deadline_monotonic:
             raise TimeoutError("collector exceeded training deadline")
     except Exception as error:
-        # The run stopped, not the games: deadlines, cancellation and
-        # supervision limits settle in-progress games as abandoned
-        # attempts outside the game error window.
+        # Run deadlines, cancellation and supervision limits settle in-progress
+        # games as abandoned attempts outside the game error window.
         deadline = isinstance(error, TimeoutError)
         if deadline and not collector.game_errors and hasattr(env, "capture_failure"):
             env.capture_failure(error)

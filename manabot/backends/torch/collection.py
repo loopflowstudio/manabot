@@ -178,7 +178,7 @@ class CollectionScope:
         cohort: int,
         execution_rows: int | None,
     ) -> Iterator[Callable[[], InferredChunk]]:
-        """Prepare one host chunk at a time; the worker transfers and runs it."""
+        """Prepare one host chunk at a time for the worker to transfer and run."""
         memory = self._cohort_memory[cohort]
         stream = (
             torch.cuda.current_stream(self.inference.device)

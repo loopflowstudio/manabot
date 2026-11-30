@@ -227,3 +227,42 @@ probe still needs to run on CUDA in the next paired L4 jobs.
 Etude reported about $0.06 for each `w160l8` run and $0.10 for each `w384l8`
 run under the shared $10 cap. This comparison measures serial collection.
 The two-cohort throughput and learning comparisons are pending.
+
+## 2026-11-29: interleaved two-cohort collection (MTG-526)
+
+Four solo L4 runs at `b40d69e85` used seed 40902, 256 streams, four
+native workers, two Torch threads and 47,616 learner rows per update.
+Both arms use the persistent worker pool and deferred CUDA readback.
+The pipelined arm alternates even and odd slots, preparing and committing
+one cohort while the other runs policy inference on one worker.
+
+| Size | Paired error-free updates | Serial decisions/s | Pipelined decisions/s | Change |
+| --- | --- | ---: | ---: | ---: |
+| `w160l8` | u2–u4 | 3,189 | 4,074 | +27.7% |
+| `w384l8` | None in u2–u4 | — | — | — |
+
+At `w160l8`, mean collection time fell from 14.93 to 11.69 s per update.
+Mean host preparation in the pipelined arm was 2.03 s. The worker spent
+11.34 s in transfer, forward and sampling while the collector spent 3.57 s
+waiting for it. Those timers overlap with the main thread's work.
+
+At `w384l8`, serial needed 14 extra decisions to refill in u2 and 100 in
+u4. Pipelined needed 182 extra decisions in u3. Both retained exactly
+47,616 learner rows in each update. The predeclared measurement window
+has zero matching error-free updates, so it gives no paired throughput
+estimate for this size. The +15% keep rule is unresolved at `w384l8`.
+The learning comparison remains pending.
+
+The pipelined `w384l8` arm spent 105.02 s in native stepping in u4 and
+279.97 s in u5, compared with 2.68–3.89 s across its first three updates.
+Both slow updates reached quota without a refill. The cause of the stalls
+remains unknown. Update five falls outside the comparison window.
+
+Local checks covered exact quota, failure recovery and replay, recomputed
+likelihoods under the frozen policy with and without GRU decision memory,
+snapshot toggling in both directions, and worker shutdown on native failure.
+All 18 readback checks passed on the `w160l8` pipelined L4, including
+CUDA sync-debug coverage for both collection modes.
+
+All four runs completed five updates and recorded the CUDA combat probe at
+u5. Etude reported about $0.40 total under the shared $10 cap.
