@@ -49,35 +49,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 4 — Built in `03ad432a4`. Gallia and Mabel target current-turn battlefield incarnations across seats, and Solitary Cell uses linked exile and filtered payment through committed discard events. Directed Rust checks passed for all three cards, both viewer projections, forced payment, and a hand ability discarding its own source. The effect vocabulary witness passed. LKI retains the entry turn under match-state hash v37. The Python record sweep, pinned-policy, public API, and Academy fixture checks remain in Slice 8.
 
-### Slice 5 — Five new FRA tokens + remaining 17 composing `03_event_history` cards (closes `03_event_history` 40/40)
-- **Tokens (`managym/cards/src/tokens.rs`):** `token.thopter_1_1_c_flying`, `token.mowu`, `token.sculpture_treasure`, `token.lotus`, `token.angel_3_3_u_flying`.
-- **Cards (`managym/cards/src/fra.rs`, 17 cards):**
-  1. `Germinate Recruits` (`fra.germinate_recruits`, `1b5d7d19-b32a-4786-ae9a-00da5e6658ad`) — Create `LifeGainedThisTurn(You)` `token.cadet`s.
-  2. `Unflinching Hortimancer` (`fra.unflinching_hortimancer`, `63f82985-c9c2-4d0a-ac4f-560166bebd9f`) — Ward {1}; `when_you_gain_life` +1/+1 counter on `This`.
-  3. `Apex Witchstalker` (`fra.apex_witchstalker`, `cd56f047-6bdc-4e83-8a7c-923ebad26302`) — Menace; `AnyOf([Enters(This), Dies(This)])` gain 2 life; basic landcycling {2}.
-  4. `Master of Barbs` (`fra.master_of_barbs`, `4404d9d4-9cdd-4dad-a4f6-574d90db5052`) — Menace; `DealsDamage { Noncombat, any(default), Player(Opponent) }` -> own creatures +1/+0 until EOT.
-  5. `Gardenize` (`fra.gardenize`, `930b89c3-4433-48de-829f-20fc3dbfced9`) — Own creature dies -> charge counter on `This`; beginning of your `FirstMain` -> add `{G}` × `This.property(Counters(Charge), Sum)`.
-  6. `Greenhouse Propagator` (`fra.greenhouse_propagator`, `a56e0f91-b128-4693-a949-53cb403f4fbf`) — Another own creature enters -> gain 1 life; `{T}: Add {G}`.
-  7. `Bloombrute` (`fra.bloombrute`, `6b804503-9c70-4b1f-bb13-a65fb6dd3ef8`) — `OnceEachTurn(GainsLife(You))` draw 1; `{4}{G}{W}` target creature gains trample & lifelink until EOT.
-  8. `Denzilore Fatehold` (`fra.denzilore_fatehold`, `986f9e98-9d8d-428b-9187-860745cf3269`) — Flash, flying; `Performs(You, [Scry, Surveil])` -> +1/+1 counter on each creature you control.
-  9. `Kwia Vigorbloom` (`fra.kwia_vigorbloom`, `2d6ff182-a853-4898-895b-072c89324ca7`) — Flying, vigilance, lifelink, ward {2}; `OnceEachTurn(GainsLife(You))` create `token.lotus`.
-  10. `Solarium Sentry` (`fra.solarium_sentry`, `1ef12dcf-df50-4da6-8c4c-e2937ba9698e`) — `Casts(Opponent, max_mana_value: 2)` -> gain 2 life.
-  11. `Koth of the Homestead` (`fra.koth_of_the_homestead`, `920703fd-2a2f-454b-8829-af8f2afda4f4`) — Landfall gain 1 life; Plains enters -> +1/+1 counter on target creature.
-  12. `Lyra, Archangel of Dawn` (`fra.lyra_archangel_of_dawn`, `86a3866e-68a8-402c-baf0-1908e98e3995`) — Flying; `when_you_gain_life` -> +1/+1 counter on each Angel you control.
-  13. `Saheeli, Consul of Oversight` (`fra.saheeli_consul_of_oversight`, `07572be0-6610-493c-a21e-14b78e9805c9`) — Flying; `OnceEachTurn(Performs(You, [Scry, Surveil]))` -> create `token.thopter_1_1_c_flying`.
-  14. `Lyra, Tolarian Archangel` (`fra.lyra_tolarian_archangel`, `a5183681-447b-4023-91f7-00e9338f4417`) — Flying; each end step `intervening_if: CardsDrawnAtLeast(3)` -> create `token.angel_3_3_u_flying`; `{3}{U}{U}` -> `CreateDelayedTrigger(Whenever(DealsCombatDamage(This, AnyPlayer, Object)), EachMatch, ThisTurn, DrawCards(2))`.
-  15. `Proft, Consulting Detective` (`fra.proft_consulting_detective`, `b8466593-40fe-4557-89b2-760c1c92087b`) — `Performs(You, [Scry, Surveil])` -> `OptionalPayment({2}, [put_counters(This, +1/+1, 1), DrawCards(1)])`.
-  16. `Koth, the Geomancer` (`fra.koth_the_geomancer`, `54f64e95-5a97-4d7c-9939-7f33a3165562`) — Reach; landfall deal 1 to each opponent, `If(TriggeringMatches(Mountain), AddMana(R))`.
-  17. `Edgar, Moonlit Sovereign` (`fra.edgar_moonlit_sovereign`, `dad6afc9-8505-4cdd-bf79-e9ba4670f2bb`) — Flash; your end step `intervening_if: Not(CastThisTurn(default))` -> two +1/+1 counters on `This`; `{4}{G}` -> +1/+1 counter on each `YouControl(Creature && with_counter)`.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::germinate_ fra::unflinching_ fra::apex_witchstalker fra::master_of_barbs fra::gardenize fra::greenhouse_propagator fra::bloombrute fra::denzilore_ fra::kwia_vigorbloom fra::solarium_sentry fra::koth_ fra::lyra_ fra::saheeli_consul fra::proft_ fra::edgar_moonlit`
-- **Constructed interactions:**
-  - `Koth of the Homestead` + `Kwia Vigorbloom` + `Bloombrute` + `Germinate Recruits`: Plains enters → simultaneous Landfall + Plains triggers ordered; life gain fires `Kwia` (creates `Lotus`, sacrificed for 3 mana of one color) and `Bloombrute` (draws once, not twice on second life gain); losing life afterward does NOT reduce `Germinate Recruits` gross life-gained Cadet count.
-  - `Denzilore Fatehold` + `Saheeli, Consul of Oversight` + `Proft, Consulting Detective`: one surveil triggers all three; second surveil triggers Denzilore and Proft (optional `{2}` payment) but NOT once-per-turn Saheeli.
-  - `Koth, the Geomancer` + `Master of Barbs`: Mountain enters → Koth deals 1 noncombat damage (buffing team via Master of Barbs) and adds `{R}` (even if Mountain leaves before resolution via LKI); non-Mountain land deals 1 and adds no `{R}`.
-  - `Lyra, Tolarian Archangel` activated twice in one turn stacks two independent delayed combat-damage draw-two triggers; end step creates `token.angel_3_3_u_flying` on either player's end step if controller drew ≥ 3 cards this turn.
-- **Surfaces changed:** `managym/cards/src/{tokens,fra}.rs`, `managym/cards/tests/cards/fra.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 5 — Built in `5c6d314bb`. Seventeen cards and five tokens close the event-history ledger at 40/40. Ten directed scenarios, token key and subtype checks, and Scryfall conformance passed. The fixture also backfills 16 cards from prior slices. Mowu and Sculpture Treasure have directed native tests here and gain their card creator references in Slice 8.
 
 ### Slice 6 — Composing `01_existing_composition` batch 1: W, U, B, and early R (24 cards, incl. 2 reprints)
 - **Cards (22 in `fra.rs`, 1 in `rav.rs`, 1 in `one.rs`):**
@@ -116,6 +88,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
   - **Multicolor & Colorless (4):** `Vigorbloom Charm`, `Afterthought Sentry`, `Archive Arbiter`, `Murmuring Volume`.
   - **Legendary cycle (17):** `Rescue Girl, First Responder`, `Arni, Humble Scribe`, `Hapatra, the Desert Frost`, `Ruric Thar, Biomagus`, `Yargle, Goliath of Otaria`, `Yargle, Glutton of Urborg` (`dom.rs` + `reprints.tsv`), `Arni, Renowned Champion`, `Kiora of Fire and Ashes`, `Pia, Determined Rebuilder`, `Samut, Hazoret's Champion`, `Jiang Yanggu, Never Alone`, `Marwyn, the Preserver`, `Yoshimaru, Scrappy Stray`, `Saheeli, Jewel of Avishkar`, `Vraska, Soul of Stone`, `Vraska, the Cutting Glare`, `Traxos, Scourge Eternal`.
 - **Ledger backfill & branch-wide checks (deferred until this final slice):**
+  - Run the native `every_token_is_referenced_by_its_creator_and_observed_with_its_characteristics` witness after adding Jiang Yanggu and Vraska, which supply the remaining Mowu and Sculpture Treasure creator references.
   - Backfill `implementation` entries in `fra.jsonl` for the 6 `lea.rs` cards (`Unsummon`, `Plains`, `Island`, `Swamp`, `Mountain`, `Forest`) so `01_existing_composition` is 93/93 and `03_event_history` is 40/40.
   - Run `scripts/refresh_academy_fixtures.py` (if Academy/protocol snapshots changed), `uv run python scripts/public_api.py check`, `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/env/test_named_observation_layout.py -q`, and full Rust `cargo test -p managym-cards --test cards fra::`.
   - Run the Python text and row witness in `tests/semantic/test_text_observation.py` with `-k turn_and_lifetime_history` after the native rebuild.

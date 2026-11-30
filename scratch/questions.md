@@ -15,3 +15,7 @@ Slice 4 keeps the actual entry turn in last-known information so a snapshot
 from one turn cannot qualify in another. This advances the match-state hash
 to v37. Mabel's entry trigger uses the printed self-or-other subject, which
 also matches her own entry if a continuous effect makes her a noncreature.
+
+Slice 5 registers Mowu and Sculpture Treasure as scheduled. The token
+creator-reference witness depends on the Jiang Yanggu and Vraska card
+definitions in Slice 8. The native slice tests exercise both tokens directly.
