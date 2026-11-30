@@ -205,57 +205,12 @@ Choices made here, open to review:
 3. **Finish prompts and repair decision bugs before tuning.** Fixed the six audit findings in `28eabd659` and tuned priority from replay in `aaf9c251b`.
 4. **Score and retire the comparison code.** Completed the held-out and v3 runs, then removed the baseline in `dc5c8bc45`. See [the report](../experiments/reports/native_heuristic_v4.md).
 
-5. **Repair the classifier and gates found by the post-implementation review**
-   (`scratch/concept-review.html`, answers taken as recommended: 1a fix F1–F4
-   here, 2a land at the measured 33.0%, 3a file F5 and F6 after landing).
-   One pass, all in-scope:
-   - **F1, one classifier.** Name continuation kinds and obligation codes as
-     `pub(crate)` constants in `managym/src/agent/continuation.rs` and use them
-     in `prompt.rs`, `mod.rs`, `choices.rs`, `combat.rs` (no raw 4/5/6/8/15/…
-     left). Check payment offers (`pays_directly`, all `is_mana_ability`,
-     `ManaUpfront` with `LookAndSelect`, `ChooseCostObject`) before the generic
-     `kind == 6` obligation in `Prompt::read` (`prompt.rs:54`): today
-     `Decision::Payment` (1) falls to `priority::pay` → `fallback()` and
-     `ManaUpfront` (2) taps the *best* permanent via `select_card`. Make
-     `Prompt` exhaustive so `mod.rs:181`'s `_ => match space` table goes;
-     `ActionSpaceKind` survives only as `Prompt::read`'s last resort for
-     fixtures without continuation. Route `ChooseObject` (4) by the effect's
-     polarity (Untap/Prepare are beneficial) instead of always
-     `select_for_loss`; give `Prompt::Name` an arm or drop it. Move scry's
-     `name_value("kept on top")` decoding (`choices.rs:166`) into a
-     `pub(crate)` helper beside the writer in `effect_execution.rs`.
-   - **F2, four-state polarity.** `Effects::polarity()` (`knowledge.rs:158`)
-     returns `Beneficial | Harmful | Mixed | Unknown`; `priority.rs:805,1219`
-     stop defaulting `None` to beneficial. Read the clause's `TargetSpec`
-     controller first; with Unknown/Mixed, never prefer own permanents.
-   - **F3, combat state lifetime and the cap.** Reset `Heuristic.declaration`
-     when no creature is currently declared, and `DamageAssignment` when none
-     of its assigned blockers still block that attacker (same-turn extra
-     combat). `combat::assign_damage` (`combat.rs:251-260`) reads
-     `board.actions`, not `board.raw.action_space.actions`.
-   - **F4, one version gate.** `build_code_player` (`manabot/sim/players.py:49`)
-     refuses a heuristic registration whose `version` is not
-     `HEURISTIC_VERSION` with the "Use a new tournament" error
-     (`docs/evaluation.md:119` already promises this); test in
-     `tests/sim/test_heuristic.py`.
-   - Directed Rust tests: resolution payment taps the cheapest source,
-     ManaUpfront taps the cheapest creature, ChooseObject untap picks own,
-     unknown-polarity target avoids own, second combat starts a fresh plan.
-     Run in debug (`CARGO_BUILD_JOBS=2`, `--test-threads 2`).
-   - **Re-score only if live decisions move.** Rebuild the cp313 extension,
-     then rerun the 32-deal held-out screen (`--deals 32`) and compare to the
-     recorded 48W–80L outcomes. If any outcome differs, rerun the 160-deal
-     acceptance command and replace the report's numbers and scoring
-     revision; otherwise add a dated line to the report that the fixes left
-     the 32-deal outcomes unchanged. Either way the report's pinned revision
-     must still reproduce its numbers.
-   Teaches: whether the shadowed payment and polarity paths ever fired on TLA
-   trophy deals.
+5. **Repair the post-implementation findings.** Fixed prompt and payment routing, target polarity, combat state and capped damage selection, and tournament admission in `3194a6635`.
 
 The plan calls for landing the stronger heuristic with its measured score
-when it falls short of 50%. The held-out score was 33.0% (211W–429L, zero
-invalid). It beat v3 in 105 of 128 games. The held-out timing sample met all
-speed targets, and the training maximum still exceeded 1 ms wall time.
+when it falls short of 50%. The reviewed selector scored 32.8% against
+w160l8 (210W–430L, zero invalid). The pre-review selector won 105 of 128
+games against v3. The reviewed held-out timing sample met all speed targets.
 
 Pass 1–3 training-split evidence is in `scratch/plan.md` at `739f4bbff`
 and summarized in the report.
@@ -272,6 +227,20 @@ and summarized in the report.
   current registration, v3 rejection and reading stored v3 tournament
   definitions. Nine Academy tests passed. A headless Watch check selected
   Heuristic in seat 1 and recorded its choice in Academy.
+
+### Pass 5 verification
+
+- The repaired selector changed 25 of the 128 screen outcomes. The source
+  digest also changed all checkpoint sampling seeds, so the outcome changes
+  do not measure the causal effect of the fixes.
+- The 640-game run reproduced all 128 revised screen outcomes and passed all
+  replay checks across 147,705 decisions. The report pins the revised source
+  and retains the earlier v3 comparison.
+- In 128 self-play games, 33,734 selector calls averaged 4.61 µs and peaked at
+  496 µs. The games finished in 0.77 s.
+- The 35 heuristic and five continuation tests passed in debug. The rebuilt
+  cp313 wheel contained all 11 bound Rust sources. Twenty-one focused Python
+  checks and the public API check passed.
 
 ## Affected consumers
 

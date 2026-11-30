@@ -10,8 +10,9 @@ runs locally with a USD 0 rental cap.
 
 ## Setup
 
-The selector was frozen at `aaf9c251b` before opening the held-out split. The
-checkpoint is `tla_trophies_colab_500k_v2/w160l8@40902`,
+The selector was frozen at `aaf9c251b` before opening the held-out split.
+The 2026-11-29 review fixes at `3194a6635` were driven by code review and
+directed tests. The checkpoint is `tla_trophies_colab_500k_v2/w160l8@40902`,
 `policies/00002000-raw.safetensors` with SHA-256
 `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`. It plays its
 sampled float32 policy on MLX. Each deal crosses the two decks and both seats.
@@ -23,20 +24,30 @@ behaviour counts. The 95% intervals resample whole four-game deals.
 
 | Held-out deals | Games | Wins | Losses | Draws | Invalid | v4 score (95% interval) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 32 | 128 | 48 | 80 | 0 | 0 | 37.5% (30.5–44.5%) |
-| 160 | 640 | 211 | 429 | 0 | 0 | 33.0% (29.5–36.4%) |
+| 32 | 128 | 47 | 81 | 0 | 0 | 36.7% (28.9–45.3%) |
+| 160 | 640 | 210 | 430 | 0 | 0 | 32.8% (29.7–36.1%) |
 
 The 160-deal run reproduced all 128 outcomes from the initial batch and passed
-replay checks for 145,846 decisions. The full result missed the strength target
-by 17.0 percentage points.
+replay checks for 147,705 decisions. The full result missed the strength target
+by 17.2 percentage points.
 
 | Behaviour over 640 games | native-v4 | w160l8 |
 | --- | ---: | ---: |
-| Played a land on an eligible turn | 100.0% | 98.8% |
-| Cast a spell on an eligible turn | 91.3% | 94.6% |
-| Declared an offered attacker | 43.1% | 59.5% |
-| Declared an offered blocker | 59.3% | 60.1% |
-| Lost a committed attacker without a trade | 1.9% | 3.2% |
+| Played a land on an eligible turn | 100.0% | 98.7% |
+| Cast a spell on an eligible turn | 91.2% | 94.6% |
+| Declared an offered attacker | 44.0% | 59.5% |
+| Declared an offered blocker | 61.1% | 62.0% |
+| Lost a committed attacker without a trade | 2.4% | 3.5% |
+
+Before review, the screen was 48W–80L and the full run was 211W–429L
+(33.0%). The revised screen changed 25 individual outcomes. Its source digest
+also changed the checkpoint sampling seed in all 128 games, so these scores
+cannot isolate the effect of the repairs on win rate.
+
+Replaying the original screen's commands let both versions choose on the same
+positions. The revised selector changed 27 of 514 target choices and two of
+148 Waterbend choices. It agreed on all 42 resolution payments and 14
+ChooseObject decisions. Mana-upfront tap prompts were absent in this sample.
 
 On 64 matched training deals, the audit fixes and priority tuning lifted the
 score from 17.2% to 29.7%, a paired gain of 12.5 points (95% interval 6.6–18.8).
@@ -48,17 +59,22 @@ The measured playing strength applies to this checkpoint and TLA trophy pool.
 
 ## Against native-v3
 
-With the decks and seeds of the first 32 held-out deals, `native-v4` won 105 of
-128 games against `native-v3` (82.0%). All four legs of every deal completed with
-closed decklists and the same 64-action cap for both selectors. The original v3
+The pre-review `native-v4` selector at `83cf2c76e` won 105 of 128 games against
+`native-v3` (82.0%) on the first 32 held-out deals. Every leg finished with
+closed decklists and a 64-action cap for both selectors. The original v3
 checkpoint baseline in the plan was 13 wins in 128 games (10.2%). Its per-game
 receipts were unavailable for a paired analysis.
 
 ## Selector latency
 
-On the M4 Max, 128 self-play games from the first 32 held-out deals finished in
-0.79 s. The first priority call took 502 µs, and a repeat at the same position
-took 3.1 µs. Across 34,159 warm calls through the Python binding, the mean was
+The revised selector finished 128 self-play games on the first 32 held-out
+deals in 0.77 s on the M4 Max. Across 33,734 calls through the Python binding,
+the mean was 4.61 µs, p99 was 41.07 µs, and the maximum was 496 µs. All three
+speed targets held in this sample.
+
+Before the review fixes, the same 128 self-play setups finished in 0.79 s.
+The first priority call took 502 µs, and a repeat at the same position took
+3.1 µs. Across 34,159 warm calls through the Python binding, the mean was
 4.50 µs, p99 was 44.29 µs, and the maximum was 144 µs (147 µs of thread CPU) on
 an attack declaration with 44 permanents. This sample met all three speed
 targets.
@@ -72,11 +88,11 @@ runs.
 
 ## Evidence and reproduction
 
-The scoring revision was `83cf2c76e`. The corpus SHA-256 was
-`fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`. After
-scoring, removal of the test-only v3 code changed the heuristic source digest.
-The evaluation derives policy sampling seeds from that digest, so use the
-scoring revision to reproduce the recorded sample.
+The revised scoring revision is `3194a6635`. The corpus SHA-256 is
+`fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
+Use `83cf2c76e` to reproduce the pre-review scores and v3 comparison.
+Build the native extension from the scoring revision before running the
+benchmark.
 
 ```bash
 uv run python -m experiments.native_heuristic_v4 --split held_out --deals 160 \
@@ -84,7 +100,8 @@ uv run python -m experiments.native_heuristic_v4 --split held_out --deals 160 \
   --device mlx --timing-deals 0 --output-dir .runs/mtg529/reproduce-held-out-160
 ```
 
-Local receipts are under `.runs/mtg529/held-out-160/` and
-`.runs/mtg529/held-out-32/`. Each contains `summary.json`, the four-leg arena
-records, and 16 retained losses. The 32-deal directory also holds the
-head-to-head log `v4-v3.log` and the self-play receipt `self-play.json`.
+Revised receipts are in `.runs/mtg529/held-out-160-pass5/` and
+`.runs/mtg529/held-out-32-pass5/`. Each contains `summary.json`, the four-leg
+arena records, and 16 retained losses. The 32-deal summary includes timing.
+The earlier runs are in `.runs/mtg529/held-out-160/` and
+`.runs/mtg529/held-out-32/`. The latter holds `v4-v3.log` and `self-play.json`.

@@ -667,8 +667,8 @@ Choices are deterministic for the same visible state and step-local combat
 history. Combat projections are approximate and evaluate bounded sets of
 attack and blocking assignments.
 
-On held-out TLA trophy decks, `native-v4` won 82.0% against `native-v3` and
-33.0% against sampled `w160l8`. See the
+On held-out TLA trophy decks, the reviewed `native-v4` scored 32.8% against
+sampled `w160l8`. The earlier revision won 82.0% against `native-v3`. See the
 [strength and latency results](../experiments/reports/native_heuristic_v4.md).
 
 ### Choosing a Python API

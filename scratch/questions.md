@@ -94,3 +94,15 @@ Post-implementation concept review (taken as recommended)
   separate work. Irreversible once games record under `native-v4`.
 - 3a: file F5 (native replay counts and a Rust timing harness) and F6 (event
   clone removal) as Tasks after landing.
+
+Pass 5 choices
+
+- Shared the version check between registered and built-in code players.
+  Bound the continuation and effect-execution readers to the heuristic's
+  source identity. The changed digest gives the checkpoint a new sampling
+  stream on the same deals.
+- Replayed the earlier screen's recorded commands to compare choices on
+  identical positions. The prior wheel reproduced every choice from the
+  recorded heuristic seat. The revised wheel changed 27 of 514 target choices
+  and two of 148 Waterbend choices. All 42 resolution payments and 14
+  ChooseObject choices agreed. ManaUpfront did not surface in this sample.
