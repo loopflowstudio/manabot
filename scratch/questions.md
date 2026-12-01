@@ -12,5 +12,9 @@
   encoder limits. MTG-584 owns fact capacity sizing.
 - Payer snapshots follow `ContextRead::PaidCost` (review option 1a, selected
   in the headless pass). A spell checks the program for its announced mode.
+- The shared decision instruction list includes modal choices and the decline
+  branch for casting from exile.
+- Resolution payments keep their own contributions for the chooser. The
+  `if_paid` branch uses `frame.spent`, which the payment never updates.
 - Review question 3 (is a planned card reading what paid inside a choice?)
-  is unanswered; the next pass builds 1a regardless with a constructed test.
+  is unanswered. The Chosen instruction regression uses a constructed test.

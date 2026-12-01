@@ -1,15 +1,19 @@
-at: e074bbe4547d4e1e309d4bad1e6556cf859d9321
+at: 504fa321b5c3f601750031924ac76cf6b173bbf9
 first:
   - path: docs/observation-and-model.md
     why: Frame-local snapshots and compact copy encoding
-  - path: managym/src/cards/content_pack.rs
-    why: Which copiable forms the catalog can reconstruct
-  - path: managym/src/agent/effect_execution.rs
-    why: Shared projection and rules for retaining payer snapshots
+  - path: managym/src/flow/decision.rs
+    why: Instructions each suspended decision still holds
+  - path: managym/src/flow/payment.rs
+    why: Receipt read by a resolution payment branch
   - path: managym/state/src/ability.rs
     why: Detects programs that read the objects that paid
   - path: managym/state/src/card.rs
     why: Selects the announced spell mode without copying effects
+  - path: managym/src/cards/content_pack.rs
+    why: Which copiable forms the catalog can reconstruct
+  - path: managym/src/agent/effect_execution.rs
+    why: Shared projection and rules for retaining payer snapshots
   - path: managym/src/agent/continuation.rs
     why: Viewer-visible frames that receive the projection
   - path: managym/src/decision_context.rs
