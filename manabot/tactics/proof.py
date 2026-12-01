@@ -143,13 +143,6 @@ def adversary(start: Play, position: Position, search: Search) -> Outcome:
 # Scoring villain
 
 
-Moves = tuple[int, ...]
-
-
-def path(line: Sequence[PlayedAction]) -> Moves:
-    return tuple(action.index for action in line)
-
-
 def passive_hero(obs: managym.Observation) -> int:
     """Attack with every creature and pass; never cast, activate or play a land."""
     actions = obs.action_space.actions
@@ -178,31 +171,22 @@ def passive_rollout(play: Play, position: Position, search: Search) -> Play:
     return play
 
 
-def villain_reply(
-    play: Play, position: Position, search: Search, plans: list[Moves]
-) -> int:
-    """Choose the scoring villain's reply, appending to `plans` the lines it adopts.
+def villain_reply(play: Play, position: Position, search: Search) -> int:
+    """Choose the scoring villain's reply from the current state alone.
 
-    `plans` starts with the authored win. On a plan the villain plays its next
-    move, so a hero on the reference line meets the authored threat without a
-    search. Off every plan, a hero without a forced win meets the proved
-    refutation, kept as a plan. A hero who still wins meets the first reply
-    under which a hero that only attacks and passes misses the deadline, so a
-    solve has to answer the threat; failing that, the native heuristic replies.
+    A hero without a forced win meets the proved refutation; the shared table
+    makes the repeat search after each hero move a lookup. A hero who still
+    wins meets the first reply under which a hero that only attacks and passes
+    misses the deadline, so a solve has to answer the threat; failing that,
+    the native heuristic replies. The authored reference line never chooses a
+    villain move: `prove` does not require its villain moves to threaten.
     """
-    here = path(play.line)
-    depth = len(here)
-    for plan in plans:
-        if len(plan) > depth and plan[:depth] == here:
-            return plan[depth]
     outcome = adversary(play, position, search)
     if not outcome.won:
-        plans.append(path(outcome.line))
-        return outcome.line[depth].index
+        return outcome.line[len(play.line)].index
     for index in range(len(play.obs.action_space.actions)):
         rollout = passive_rollout(commit(play.fork(), index), position, search)
         if not solved(rollout, position):
-            plans.append(path(rollout.line))
             return index
     return managym.Heuristic().select_action(play.obs)
 
@@ -250,6 +234,23 @@ def cook(
     return None
 
 
+def first_losing_step(
+    root: Play,
+    line: Sequence[PlayedAction],
+    position: Position,
+    search: Search,
+) -> Outcome | None:
+    """Return the refutation after the first hero step of `line` that loses."""
+    play = root.fork()
+    for action in line:
+        play = commit(play, action.index)
+        if action.seat == HERO:
+            outcome = adversary(play, position, search)
+            if not outcome.won:
+                return outcome
+    return None
+
+
 def prove(
     position: Position,
     seed: int,
@@ -265,7 +266,6 @@ def prove(
         return Proof(seed, win.line, 0, (ProofFailure("win_failed", win.line),))
 
     prefixes = [tested_prefix(win.line, position.tactic_steps)]
-    allowed_plays: list[Play] = []
     for line in position.allow_prefixes:
         allowed = play_line(root.fork(), position, line)
         if (
@@ -276,32 +276,22 @@ def prove(
                 "allowed prefixes must end with a hero choice within tactic_steps"
             )
         prefixes.append(allowed.line)
-        allowed_plays.append(allowed)
 
     search = Search(node_limit)
     failures: list[ProofFailure] = []
     refutations: dict[int, Outcome] = {}
     try:
-        # Check the reference plays, including after villain branches. A
-        # cooperative terminal variation alone does not certify a solution.
-        reference = root.fork()
-        for action in win.line:
-            reference = commit(reference, action.index)
-            if action.seat == HERO:
-                outcome = adversary(reference, position, search)
-                if not outcome.won:
-                    return Proof(
-                        seed,
-                        win.line,
-                        search.nodes,
-                        (ProofFailure("win_failed", outcome.line),),
-                    )
-
-        # An allowed prefix is an alternative solution, so it must also win.
-        for allowed in allowed_plays:
-            outcome = adversary(allowed, position, search)
-            if not outcome.won:
-                failures.append(ProofFailure("prefix_loses", outcome.line))
+        # Every hero step of the reference line and of each allowed prefix
+        # must keep a forced win, including after villain branches: a
+        # cooperative villain reply must not rescue a losing hero move.
+        if (loss := first_losing_step(root, win.line, position, search)) is not None:
+            return Proof(
+                seed, win.line, search.nodes, (ProofFailure("win_failed", loss.line),)
+            )
+        for allowed_line in prefixes[1:]:
+            loss = first_losing_step(root, allowed_line, position, search)
+            if loss is not None:
+                failures.append(ProofFailure("prefix_loses", loss.line))
 
         for i, trap in enumerate(position.traps):
             trapped = play_line(root.fork(), position, trap)

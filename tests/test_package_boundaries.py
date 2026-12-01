@@ -558,7 +558,6 @@ _BACKEND_ROOTS = frozenset(
         "manabot/eval/local.py",
         "manabot/sim/native_game.py",
         "manabot/sim/sim.py",
-        "manabot/tactics/__main__.py",
     )
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.

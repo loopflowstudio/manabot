@@ -10,7 +10,7 @@ from pathlib import Path
 
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import BackendName, BackendPolicy
+from manabot.policy.protocol import BackendName, BackendPolicy, InferenceScope
 from manabot.sim.child import ChildProcess
 from manabot.tactics.admission import Suite, SuitePosition
 from manabot.tactics.ladder import Band
@@ -90,8 +90,14 @@ def position_result(
     )
 
 
+@dataclass(frozen=True)
+class OpenCheckpoint:
+    policy: BackendPolicy
+    inference: InferenceScope
+
+
 def score_entry(
-    entry: SuitePosition, solver: Baseline | BackendPolicy
+    entry: SuitePosition, solver: Baseline | OpenCheckpoint
 ) -> PositionResult:
     position = entry.position
     seed = entry.admission.seed
@@ -105,7 +111,9 @@ def score_entry(
                 for trial in baseline_seeds(solver, seed)
             )
         else:
-            deals = (score_checkpoint(position, seed, solver),)
+            deals = (
+                score_checkpoint(position, seed, solver.policy, solver.inference),
+            )
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
     return position_result(entry, deals=deals)
@@ -114,32 +122,41 @@ def score_entry(
 def score_worker(connection: Connection, backend_name: BackendName) -> None:
     """Score `(solver, entry)` jobs until the parent closes the connection.
 
-    The child keeps the last checkpoint it opened, so a pool that receives
-    jobs in checkpoint order loads each checkpoint at most once per worker. A
-    checkpoint that fails to open fails every job naming it.
+    The child keeps the last checkpoint it opened and one inference scope on
+    it, so a pool that receives jobs in checkpoint order loads each checkpoint
+    and caches its card programs at most once per worker. The scope closes
+    when the next checkpoint opens or the worker exits. A checkpoint that
+    fails to open fails every job naming it.
     """
     from manabot.backends import local_cpu_backend
 
-    opened: tuple[Path, BackendPolicy | str] | None = None
-    while True:
-        try:
-            solver, entry = connection.recv()
-        except EOFError:
-            return
-        if isinstance(solver, str):
-            connection.send(score_entry(entry, solver))
-            continue
-        if opened is None or opened[0] != solver:
+    opened: tuple[Path, OpenCheckpoint | str] | None = None
+    scope = ExitStack()
+    try:
+        while True:
             try:
-                policy, _space = local_cpu_backend(backend_name).load_policy(solver)
-                opened = (solver, policy)
-            except Exception as error:
-                opened = (solver, error_message(error))
-        player = opened[1]
-        if isinstance(player, str):
-            connection.send(position_result(entry, failed=player))
-        else:
-            connection.send(score_entry(entry, player))
+                solver, entry = connection.recv()
+            except EOFError:
+                return
+            if isinstance(solver, str):
+                connection.send(score_entry(entry, solver))
+                continue
+            if opened is None or opened[0] != solver:
+                scope.close()
+                try:
+                    policy, _space = local_cpu_backend(backend_name).load_policy(solver)
+                    inference = scope.enter_context(policy.inference_scope())
+                    opened = (solver, OpenCheckpoint(policy, inference))
+                except Exception as error:
+                    scope.close()
+                    opened = (solver, error_message(error))
+            player = opened[1]
+            if isinstance(player, str):
+                connection.send(position_result(entry, failed=player))
+            else:
+                connection.send(score_entry(entry, player))
+    finally:
+        scope.close()
 
 
 ScoreJob = tuple[SolverSpec, SuitePosition]

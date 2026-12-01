@@ -89,7 +89,7 @@
           "trials": 1
         },
         "random": {
-          "solved": 0,
+          "solved": 2,
           "trials": 32
         }
       },
@@ -409,7 +409,7 @@
           "trials": 1
         },
         "random": {
-          "solved": 2,
+          "solved": 0,
           "trials": 32
         }
       },
@@ -505,7 +505,7 @@
           "trials": 1
         },
         "random": {
-          "solved": 1,
+          "solved": 0,
           "trials": 32
         }
       },
@@ -1325,7 +1325,7 @@
           "trials": 32
         }
       },
-      "nodes": 18319,
+      "nodes": 18320,
       "seed": 0
     },
     "sequencing/rid_the_sentries_before_training": {
@@ -1533,7 +1533,7 @@
           "trials": 32
         }
       },
-      "nodes": 135,
+      "nodes": 136,
       "seed": 0
     },
     "threat_assessment/deny_the_gun_its_reload": {
@@ -1657,7 +1657,7 @@
           "trials": 1
         },
         "random": {
-          "solved": 2,
+          "solved": 3,
           "trials": 32
         }
       },

@@ -13,7 +13,7 @@ from manabot.belief.deck_belief import UniformDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import encode_policy_batch
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.protocol import BackendPolicy, InferenceScope
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
 from manabot.sim.players import build_code_player
@@ -26,12 +26,11 @@ from manabot.tactics.play import (
     deck_issues,
     finished,
     matchup,
-    play_line,
     solved,
     suite_format,
 )
 from manabot.tactics.position import Position
-from manabot.tactics.proof import NODE_LIMIT, Search, path, villain_reply
+from manabot.tactics.proof import NODE_LIMIT, Search, villain_reply
 import managym
 from managym.decision import Observation
 
@@ -93,22 +92,26 @@ def score_deal(
 ) -> DealResult:
     play = build_position(position, seed, setup)
     search = Search(node_limit)
-    plans = [path(play_line(play.fork(), position, position.win).line)]
     while not finished(play, position):
         if len(play.line) >= 2_000:
             raise PositionError(f"{position.key}: exceeded 2,000 decisions")
         index = (
             solver(play.env, play.obs)
             if play.obs.agent.player_index == HERO
-            else villain_reply(play, position, search, plans)
+            else villain_reply(play, position, search)
         )
         play = commit(play, index)
     return DealResult(seed, solved(play, position), play.line)
 
 
 def score_checkpoint(
-    position: Position, seed: int, policy: BackendPolicy
+    position: Position, seed: int, policy: BackendPolicy, inference: InferenceScope
 ) -> DealResult:
+    """Play the checkpoint greedily as hero inside the caller's inference scope.
+
+    Entering a scope caches the card programs, so a caller scoring many
+    positions holds one scope for all of them. Non-finite legal logits raise.
+    """
     space = policy.observation_space
     if (
         policy.belief_count_buckets
@@ -122,10 +125,11 @@ def score_checkpoint(
     setup = matchup(position)
     validate_agent_setup(policy, setup)
 
-    with policy.inference_scope() as inference:
+    def greedy(_env: managym.Env, obs: managym.Observation) -> int:
+        batch = encode_policy_batch(space, [obs])
+        legal = inference.infer(batch).logits[0][: batch.action_counts()[0]]
+        if not legal.size or not np.isfinite(legal).all():
+            raise ValueError("forward returned non-finite legal logits")
+        return int(legal.argmax())
 
-        def greedy(_env: managym.Env, obs: managym.Observation) -> int:
-            batch = encode_policy_batch(space, [obs])
-            return int(inference.infer(batch).logits[0].argmax())
-
-        return score_deal(position, seed, setup, greedy)
+    return score_deal(position, seed, setup, greedy)
