@@ -1,14 +1,18 @@
-at: 8a325d7141e97c7b807902241f6f26f93314fb42
+at: 7872da59c223ba6bd0cd642f16abbc14c791f53c
 first:
-  - path: scratch/plan.md
-    why: L4 diagnostics and the paired-seed strength trial
   - path: experiments/reports/tla_teacher_actor_rows.md
-    why: Teacher target statistics and the strength prediction
+    why: Strength predictions, frozen protocol, and L4 preflight
+  - path: experiments/tla_teacher_actor_rows.py
+    why: Paired training, checkpoint times, and held-out matchups
   - path: docs/learning.md
     why: When the teacher can skip unselected rows
   - path: manabot/training/updates/damped_policy.py
     why: Teacher admission, legal support, and target alignment
   - path: tests/training/test_learner_readback.py
     why: Mixed chunks and dense value distillation coverage
+  - path: tests/eval/test_teacher_actor_rows.py
+    why: Timed checkpoint selection and reused held-out deals
+  - path: scratch/plan.md
+    why: Cohort launch and earlier cache diagnostics
   - path: AGENTS.md
     why: Full-size workload limits for development machines
