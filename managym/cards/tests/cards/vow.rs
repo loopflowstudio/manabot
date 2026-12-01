@@ -8,8 +8,8 @@ use crate::support::{
     },
     inspect::{hand, keywords},
     play::{
-        activate, cast, cast_card, castable, pass_until, select_card, settle, spend_colorless,
-        target_opponent,
+        activate, attack_with, cast, cast_card, castable, pass_until, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -299,6 +299,104 @@ fn revealing_eye_may_make_the_opponent_discard_and_draw() {
             library - usize::from(choose)
         );
     }
+}
+
+/// Resolve the stack, targeting the opponent with each damage trigger and
+/// paying generic costs with colorless; returns how many targets were chosen.
+fn settle_counting_opponent_targets(s: &mut Scenario) -> usize {
+    let mut targets = 0;
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                target_opponent(s);
+                targets += 1;
+            }
+            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => {
+                return targets;
+            }
+            ActionSpaceKind::Priority => s.pass_priority(),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => spend_colorless(s),
+        }
+    }
+    panic!("stack did not settle");
+}
+
+/// Ill-Tempered Loner blocked by two Gray Ogres is dealt 4 damage in one
+/// event: it triggers once for 4 (CR 510.2), and the trigger still deals
+/// that damage after the Loner dies to it.
+#[test]
+fn ill_tempered_loner_triggers_once_for_simultaneous_damage() {
+    let mut s = five_color_setup(&["Ill-Tempered Loner", "Gray Ogre"]);
+    let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, loner);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, loner);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(settle_counting_opponent_targets(&mut s), 1);
+    s.assert_life(1, 16);
+    assert!(s.game().state.permanents[loner].is_none());
+}
+
+/// Howlpack Avenger triggers once for each permanent you control dealt
+/// damage, each for that permanent's damage; its pump works on both faces.
+#[test]
+fn howlpack_avenger_triggers_for_each_damaged_permanent() {
+    let mut s = five_color_setup(&["Ill-Tempered Loner", "Gray Ogre", "Pyroclasm"]);
+    let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, loner, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(loner).pt(), (5, 3));
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, loner), "Howlpack Avenger");
+    assert_eq!(s.game().characteristics(loner).pt(), (6, 4));
+
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    assert_eq!(settle_counting_opponent_targets(&mut s), 2);
+    s.assert_life(1, 16);
+}
+
+/// Ballista Watcher taps to ping; Ballista Wielder pings without tapping,
+/// and a creature it damages can't block this turn. A player it pings
+/// leaves no restriction behind.
+#[test]
+fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
+    let mut s = five_color_setup(&["Ballista Watcher", "Hill Giant"]);
+    let ballista = s.force_permanent_on_battlefield(0, "Ballista Watcher");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, ballista);
+    activate(&mut s, ballista, 0);
+    spend_colorless(&mut s);
+    assert_eq!(settle_counting_opponent_targets(&mut s), 1);
+    s.assert_life(1, 19);
+    assert!(s.game().state.permanents[ballista].as_ref().unwrap().tapped);
+
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, ballista), "Ballista Wielder");
+    s.set_player_mana_pool(0, "RRRRRR");
+    activate(&mut s, ballista, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+    assert!(s.game().cant_block(giant));
+
+    activate(&mut s, ballista, 0);
+    assert_eq!(settle_counting_opponent_targets(&mut s), 1);
+    s.assert_life(1, 18);
 }
 
 // ---------------------------------------------------------------------------

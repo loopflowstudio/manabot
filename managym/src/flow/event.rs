@@ -245,6 +245,15 @@ pub enum GameEvent {
         #[serde(skip)]
         combat: bool,
     },
+    /// Trigger occurrence for one permanent dealt damage in a damage batch,
+    /// summed across its sources (CR 510.2).
+    PermanentDealtDamage {
+        object: ObjectId,
+        amount: i32,
+        /// All of it was combat damage: one combat damage step's batch.
+        #[serde(skip)]
+        combat: bool,
+    },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
     /// split is one entry. Trigger-only (`Game::emit_trigger_event`); the
@@ -300,6 +309,7 @@ pub enum EventKind {
     Surveilled,
     CardsLeftGraveyard,
     SourceDealtDamage,
+    PermanentDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
     PermanentTransformed,
@@ -322,6 +332,7 @@ impl GameEvent {
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
+            GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,

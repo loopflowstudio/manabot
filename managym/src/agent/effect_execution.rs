@@ -1548,6 +1548,7 @@ pub(crate) fn project_frame(
         out.retained_object(object);
     }
     out.objects("this way", &effect.this_way);
+    out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);

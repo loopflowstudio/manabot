@@ -170,6 +170,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::CombatDamageToPlayers)
         }
         TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
+        TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
             EventKinds::of(EventKind::CombatDamageTotals)
         }
@@ -207,7 +208,8 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         (_, TriggerMember::CombatTotal(_, total)) => *total as i32,
         (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
-        (GameEvent::SourceDealtDamage { amount, .. }, _) => *amount,
+        (GameEvent::SourceDealtDamage { amount, .. }, _)
+        | (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,
         _ => 0,
     }
 }
@@ -1061,6 +1063,7 @@ impl Game {
         while !self.state.pending_events.is_empty() {
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_source_damage_triggers(&events);
+            self.check_recipient_damage_triggers(&events);
             if !graveyard_sources.is_empty() {
                 let mut departed = [false; 2];
                 for event in &events {
@@ -1145,6 +1148,60 @@ impl Game {
                 };
                 self.check_triggers_for_event(&event, std::slice::from_ref(&source));
             }
+        }
+    }
+
+    /// "Whenever [a permanent] is dealt damage" counts one occurrence per
+    /// damaged permanent across simultaneous sources (CR 510.2). Matched
+    /// before state-based actions, so a permanent dealt lethal damage still
+    /// triggers its own ability.
+    fn check_recipient_damage_triggers(&mut self, events: &[GameEvent]) {
+        if !events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::DamageDealt {
+                    target: DamageTarget::Permanent(_),
+                    ..
+                }
+            )
+        }) {
+            return;
+        }
+        let sources = self.indexed_sources(EventKinds::of(EventKind::PermanentDealtDamage));
+        if sources.is_empty() {
+            return;
+        }
+        // Each damaged permanent's total, and whether all of it was combat
+        // damage, in first-damaged order.
+        let mut totals: Vec<(ObjectId, i32, bool)> = Vec::new();
+        for event in events {
+            let GameEvent::DamageDealt {
+                target: DamageTarget::Permanent(permanent),
+                amount,
+                combat,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            let Some(object) = self.state.permanents[*permanent].as_ref().map(|p| p.object) else {
+                continue;
+            };
+            match totals.iter_mut().find(|(damaged, ..)| *damaged == object) {
+                Some((_, total, all_combat)) => {
+                    *total = total.saturating_add(*amount as i32);
+                    *all_combat &= *combat;
+                }
+                None => totals.push((object, *amount as i32, *combat)),
+            }
+        }
+        for (object, amount, combat) in totals {
+            let event = GameEvent::PermanentDealtDamage {
+                object,
+                amount,
+                combat,
+            };
+            self.check_triggers_for_event(&event, &sources);
         }
     }
 
@@ -1531,6 +1588,9 @@ impl Game {
                 self.permanent_or_lki(*source)
                     .map_or(Target::StackSpell(*source), Target::Permanent),
             ),
+            GameEvent::PermanentDealtDamage { object, .. } => {
+                self.permanent_or_lki(*object).map(Target::Permanent)
+            }
             GameEvent::CardMoved {
                 object_id,
                 to: ZoneType::Battlefield,
@@ -2303,6 +2363,18 @@ impl Game {
                 TriggerCondition::CardsLeaveYourGraveyard,
                 GameEvent::CardsLeftGraveyard { owner },
             ) => source_controller == *owner,
+            (
+                TriggerCondition::IsDealtDamage { subject, kind },
+                GameEvent::PermanentDealtDamage { object, combat, .. },
+            ) => {
+                kind.includes(*combat)
+                    && self.subject_matches_damage_source(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *object,
+                    )
+            }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object
             }

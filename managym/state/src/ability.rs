@@ -364,6 +364,15 @@ pub enum TriggerCondition {
         source: TriggerSubject,
         to: DamageRecipientFilter,
     },
+    /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
+    /// matching permanent dealt damage in one simultaneous damage event,
+    /// however many sources dealt it (CR 510.2), with prevented damage
+    /// excluded. The total is the triggering amount ("that much damage")
+    /// and the damaged permanent is the triggering object.
+    IsDealtDamage {
+        subject: TriggerSubject,
+        kind: DamageKind,
+    },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
@@ -1304,6 +1313,10 @@ pub enum ObjectSelector {
     /// Cards moved by the latest mill or discard in this scope. Later Move
     /// instructions do not replace this distinct instruction result.
     CardsThisWay,
+    /// The permanents the scope's latest damage instruction dealt damage
+    /// to, as they still exist ("a creature dealt damage this way");
+    /// prevented damage deals none.
+    DamagedThisWay,
     /// Exact objects chosen by the enclosing SelectCards operation.
     Selected,
     /// Exact objects from the enclosing `SelectCards`' `from` domain that
@@ -1497,6 +1510,7 @@ impl ObjectSelector {
             | Self::Grantor
             | Self::Moved
             | Self::CardsThisWay
+            | Self::DamagedThisWay
             | Self::Selected
             | Self::Unselected
             | Self::LibraryTop(_)
@@ -3738,7 +3752,8 @@ impl TriggerCondition {
             | Self::CardsLeaveYourGraveyard
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
-            | Self::DealsDamage { .. } => None,
+            | Self::DealsDamage { .. }
+            | Self::IsDealtDamage { .. } => None,
         }
     }
 

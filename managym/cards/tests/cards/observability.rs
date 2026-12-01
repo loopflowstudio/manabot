@@ -534,6 +534,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Grantor => "ObjectSelector::Grantor",
         ObjectSelector::Moved => "ObjectSelector::Moved",
         ObjectSelector::CardsThisWay => "ObjectSelector::CardsThisWay",
+        ObjectSelector::DamagedThisWay => "ObjectSelector::DamagedThisWay",
         ObjectSelector::Selected => "ObjectSelector::Selected",
         ObjectSelector::Unselected => "ObjectSelector::Unselected",
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
@@ -548,7 +549,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 27] {
+fn selector_witnesses() -> [ObjectSelector; 28] {
     [
         ObjectSelector::ExactSource,
         ObjectSelector::This,
@@ -565,6 +566,7 @@ fn selector_witnesses() -> [ObjectSelector; 27] {
         ObjectSelector::Grantor,
         ObjectSelector::Moved,
         ObjectSelector::CardsThisWay,
+        ObjectSelector::DamagedThisWay,
         ObjectSelector::Selected,
         ObjectSelector::Unselected,
         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
@@ -1337,6 +1339,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
+        TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::WhileSourceAttacking { .. } => "TriggerCondition::WhileSourceAttacking",
     }
 }
@@ -1406,6 +1409,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
+        },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::This,
+            kind: DamageKind::Any,
+        },
+        TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::you_control(CardPredicate::permanent()),
+            kind: DamageKind::Combat,
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),

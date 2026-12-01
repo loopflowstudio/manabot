@@ -230,6 +230,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub this_way: Vec<ObjectId>,
+    /// The permanents the latest damage instruction dealt damage to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub damaged: Vec<ObjectId>,
     /// Exact objects selected by the enclosing selection operation.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -364,6 +368,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             this_way: Vec::new(),
+            damaged: Vec::new(),
             selected: Vec::new(),
             unselected: Vec::new(),
             selected_revealed: false,
@@ -1844,6 +1849,19 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
+                frame.damaged = batch
+                    .events
+                    .iter()
+                    .zip(results)
+                    .filter(|(_, result)| result.committed)
+                    .filter_map(|(pending, _)| match pending.event {
+                        super::proposed_event::ProposedEvent::Damage {
+                            target: super::proposed_event::ProposedDamageTarget::Object(object),
+                            ..
+                        } => Some(object),
+                        _ => None,
+                    })
+                    .collect();
             }
             EventBinding::Moved { shuffle, .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());

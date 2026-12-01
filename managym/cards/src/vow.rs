@@ -1,7 +1,7 @@
 //! Innistrad: Crimson Vow.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, DayNight, Effect, EffectValue,
+        Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, DayNight, Effect, EffectValue,
         ObjectProperty, ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep,
     },
@@ -36,6 +36,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         into_the_night(),
         howlpack_piper(),
         concealing_curtains(),
+        ill_tempered_loner(),
+        ballista_watcher(),
     ]
 }
 
@@ -822,4 +824,113 @@ fn undying_malice() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+// ---------------------------------------------------------------------------
+// Damage recipients (CR 120.3)
+// ---------------------------------------------------------------------------
+
+/// "Whenever [subject] is dealt damage, this deals that much damage to any target."
+fn dealt_damage_returns(subject: TriggerSubject) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::IsDealtDamage {
+            subject,
+            kind: DamageKind::Any,
+        },
+        intervening_if: None,
+        effects: vec![Effect::deal_damage(
+            EffectValue::TriggeringAmount,
+            ObjectSelector::Target(TargetSpec::AnyTarget),
+        )],
+    }
+}
+
+/// "{1}{R}: This creature gets +2/+0 until end of turn."
+fn firebreathing_two() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{R}"),
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::pump(2, 0),
+        )],
+        ..Default::default()
+    }
+}
+
+fn ill_tempered_loner() -> CardDefinition {
+    werewolf(
+        "vow.ill_tempered_loner",
+        "f3d1e90b-0c99-46da-b4f6-4b7be27dbd5c",
+        PrintedCharacteristics {
+            abilities: vec![dealt_damage_returns(TriggerSubject::This)],
+            activated_abilities: vec![firebreathing_two()],
+            ..day_face(
+                "Ill-Tempered Loner",
+                "{2}{R}{R}",
+                3,
+                3,
+                &format!("Whenever this creature is dealt damage, it deals that much damage to any target.\n{{1}}{{R}}: This creature gets +2/+0 until end of turn.\n{DAYBOUND}"),
+            )
+        },
+        PrintedCharacteristics {
+            abilities: vec![dealt_damage_returns(TriggerSubject::you_control(
+                CardPredicate::permanent(),
+            ))],
+            activated_abilities: vec![firebreathing_two()],
+            ..night_face(
+                "Howlpack Avenger",
+                &[Color::Red],
+                4,
+                4,
+                &format!("Whenever a permanent you control is dealt damage, this creature deals that much damage to any target.\n{{1}}{{R}}: This creature gets +2/+0 until end of turn.\n{NIGHTBOUND}"),
+            )
+        },
+    )
+}
+
+fn ballista_watcher() -> CardDefinition {
+    let ping = || Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::AnyTarget));
+    werewolf(
+        "vow.ballista_watcher",
+        "63d96c52-66ce-4b46-9a0b-7cd9a43f9253",
+        PrintedCharacteristics {
+            subtypes: vec!["Human".into(), "Soldier".into(), "Werewolf".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{R}"),
+                tap_source: true,
+                effects: vec![ping()],
+                ..Default::default()
+            }],
+            ..day_face(
+                "Ballista Watcher",
+                "{2}{R}{R}",
+                4,
+                3,
+                &format!("{{2}}{{R}}, {{T}}: This creature deals 1 damage to any target.\n{DAYBOUND}"),
+            )
+        },
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{R}"),
+                effects: vec![
+                    ping(),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Matching {
+                            of: Box::new(ObjectSelector::DamagedThisWay),
+                            predicate: CardPredicate::creature(),
+                        },
+                        Modification::CantBlock,
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..night_face(
+                "Ballista Wielder",
+                &[Color::Red],
+                5,
+                5,
+                &format!("{{2}}{{R}}: This creature deals 1 damage to any target. A creature dealt damage this way can't block this turn.\n{NIGHTBOUND}"),
+            )
+        },
+    )
 }

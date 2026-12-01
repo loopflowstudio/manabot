@@ -409,6 +409,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 subject_phrase(source, ["a", "another"], "source", attached)
             )
         }
+        TriggerCondition::IsDealtDamage { subject, kind } => {
+            let kind = match kind {
+                DamageKind::Any => "",
+                DamageKind::Combat => "combat ",
+                DamageKind::Noncombat => "noncombat ",
+            };
+            format!(
+                "Whenever {} is dealt {kind}damage",
+                subject_phrase(subject, ["a", "another"], "permanent", attached)
+            )
+        }
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",
@@ -1053,6 +1064,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::Grantor => "the permanent granting this ability".into(),
         ObjectSelector::Moved => "it".into(),
         ObjectSelector::CardsThisWay => "cards moved by the latest mill or discard".into(),
+        ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
         ObjectSelector::LibraryTop(count) => format!(

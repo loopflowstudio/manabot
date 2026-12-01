@@ -3249,10 +3249,12 @@ impl Game {
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CardsThisWay
+            | ObjectSelector::DamagedThisWay
             | ObjectSelector::Selected
             | ObjectSelector::Unselected => (match what {
                 ObjectSelector::Moved => &frame.moved,
                 ObjectSelector::CardsThisWay => &frame.this_way,
+                ObjectSelector::DamagedThisWay => &frame.damaged,
                 ObjectSelector::Selected => &frame.selected,
                 ObjectSelector::Unselected => &frame.unselected,
                 _ => unreachable!(),

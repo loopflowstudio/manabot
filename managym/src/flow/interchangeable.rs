@@ -938,6 +938,11 @@ impl<'a> ReferenceCensus<'a> {
                 amount: _,
                 combat: _,
             } => self.mark_object(*source),
+            GameEvent::PermanentDealtDamage {
+                object,
+                amount: _,
+                combat: _,
+            } => self.mark_object(*object),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1167,6 +1172,7 @@ impl<'a> ReferenceCensus<'a> {
             excess_damage: _,
             life_lost: _,
             this_way,
+            damaged,
             selected,
             unselected,
             selected_from: _,
@@ -1214,7 +1220,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(source.object());
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
-        for &object in this_way {
+        for &object in this_way.iter().chain(damaged) {
             self.mark_object(object);
         }
         for &object in selected {
