@@ -347,7 +347,6 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     use crate::support::game::force_new_card_in_hand;
     use managym::state::ability::{CompareOp, Condition, EffectValue};
@@ -403,4 +402,73 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     resolve_top(&mut discard);
     discard.assert_zone_size(0, ZoneType::Hand, 2);
     assert!(discard.game().state.stack_objects.is_empty());
+}
+
+fn watch_hand_size(s: &mut Scenario, source: PermanentId, cards: i32, effects: Vec<Effect>) {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let card = card_of(s, source);
+    inject_ability(
+        s,
+        card,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                cards,
+            )),
+            effects,
+        },
+    );
+}
+
+#[test]
+fn cr_603_8_resolving_state_trigger_does_not_trigger_again_between_its_instructions() {
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(
+        &mut s,
+        artifact,
+        0,
+        vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+    );
+    let forest = move_to_hand(&mut s, "Forest");
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    // The hand stays empty after the life gain, but the occurrence is still
+    // resolving (CR 608.2n), so it does not trigger again.
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+#[test]
+fn cr_603_8_state_trigger_sees_each_card_of_a_multiple_draw() {
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(&mut s, artifact, 2, vec![Effect::gain_life(1)]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::DrawCards { count: 3.into() }];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    resolve_top(&mut s);
+    // CR 121.2: the hand held two cards between the second and third draw.
+    s.assert_zone_size(0, ZoneType::Hand, 3);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [managym::state::stack_object::StackObject::TriggeredAbility(
+            _
+        )]
+    ));
+    resolve_top(&mut s);
+    s.assert_life(0, 21);
 }

@@ -148,6 +148,30 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// The caller chain `SuspendedResolution::continuation` walks.
+    fn returns_to_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool {
+        match self {
+            Self::Frame(parent) | Self::Event { frame: parent, .. } => {
+                parent.resolves_printed_trigger(source, ability_index)
+            }
+            Self::Decision(caller) | Self::DiscardDuringResolution(caller) => {
+                caller.frame.resolves_printed_trigger(source, ability_index)
+            }
+            Self::ManaOutput(output) => output
+                .caller
+                .resolves_printed_trigger(source, ability_index),
+            Self::StateBased { next } => next.returns_to_printed_trigger(source, ability_index),
+            Self::DiscardPayment(_)
+            | Self::Paid { .. }
+            | Self::Activated { .. }
+            | Self::EndTurn
+            | Self::Priority
+            | Self::TurnFaceUp(_)
+            | Self::Continue
+            | Self::Spell { .. } => false,
+        }
+    }
+
     fn then(&mut self, completion: FrameCompletion) {
         match self {
             Self::Continue => *self = completion,
@@ -323,6 +347,21 @@ impl EffectFrame {
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(|source| source.reference())
     }
+    /// Whether this frame or a caller it returns to resolves the printed
+    /// triggered ability `ability_index` of `source` (CR 603.8, 608.2n).
+    pub(crate) fn resolves_printed_trigger(
+        &self,
+        source: Option<ObjectId>,
+        ability_index: usize,
+    ) -> bool {
+        (self.ability == Some(ability_index)
+            && self.acquired.is_none()
+            && self.source_ref() == source)
+            || self
+                .completion
+                .returns_to_printed_trigger(source, ability_index)
+    }
+
     pub(crate) fn resolve_for(&mut self, player: PlayerId) {
         let controller = self.resolving_controller.unwrap_or(self.controller);
         self.controller = player;
@@ -1488,6 +1527,9 @@ impl Game {
     }
 
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
+        // CR 603.8: state triggers see each committed state between
+        // instructions, not only the state the whole resolution leaves.
+        let mut checked = None;
         while !self.is_game_over() {
             self.refresh_control();
             if let Some(mut batch) = frame.batch.take() {
@@ -1529,6 +1571,10 @@ impl Game {
                         }
                     }
                 }
+            }
+            if checked != Some(self.state.revisions()) {
+                self.check_state_triggers_in(Some(&frame));
+                checked = Some(self.state.revisions());
             }
             if frame.iteration.is_some() {
                 frame = frame.next_iteration();

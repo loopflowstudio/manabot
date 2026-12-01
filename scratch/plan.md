@@ -108,3 +108,18 @@ Expose `Game::check_state_triggers_in(&mut self, active_frame: Option<&EffectFra
 2. **State-trigger-heavy board during multi-instruction resolution**:
    - N copies (4, 8, 16) of `Mazemind Tome` (below threshold and at threshold waiting) or `Dark Depths` on the battlefield while a multi-instruction spell/ability resolves (e.g. discard-then-draw or counter removal + re-addition).
    - Expected invariant: `check_state_triggers_in` checks `state_trigger_waiting` before `condition_holds` and only calls `snapshot_current_permanent` for newly firing sources, avoiding quadratic snapshot allocations across N waiting/non-firing state triggers.
+
+## Progress
+
+- Pass 1 (uncommitted verification): `check_state_triggers_in(active)` runs in
+  `run_payment_frame` before each instruction when revisions changed, and after
+  every card of `DrawCards` (CR 121.2). Suppression walks the active frame,
+  `suspended_decision` and `cast_caller` chains (`EffectFrame::resolves_printed_trigger`).
+  `TriggerIndex::has_state_triggers` is the fast path (no printed-scan pre-check).
+  Ledger rows 603.8 #1 and 704.4 #1 are `tested`; two new tests added.
+  First run: the batch-complete path skipped the loop-top check, so the check
+  moved to just before the next instruction. The rerun of the focused filter was
+  still building when the pass ended: rerun it first next pass.
+- Remaining: rerun focused nextest filter; SearchNamed/LookAndSelect/mana-cost
+  checkpoints; distinct-trigger-fires-during-resolving-trigger test; Dark Depths
+  RemoveAllCounters test; clippy on changed files.

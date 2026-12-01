@@ -7,6 +7,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
+        decision::EffectFrame,
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         game::Game,
         trigger::{
@@ -282,6 +283,9 @@ struct TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
+    /// Whether any source has a functioning state trigger (CR 603.8), so the
+    /// checks between instructions cost nothing on boards without one.
+    has_state_triggers: bool,
 }
 
 impl Game {
@@ -1853,8 +1857,20 @@ impl Game {
     }
 
     /// State triggers (CR 603.8) of battlefield sources whose state holds,
-    /// unless that exact source's occurrence is still waiting or on the stack.
+    /// unless that exact source's occurrence is still waiting, on the stack
+    /// or resolving.
     fn check_state_triggers(&mut self) {
+        self.check_state_triggers_in(None);
+    }
+
+    /// CR 603.8: a state trigger fires as soon as its state holds, including
+    /// between the instructions of a resolving spell or ability. `active` is
+    /// the frame now executing, whose caller chain may hold a resolving state
+    /// trigger that must not trigger again until it has finished (CR 608.2n).
+    pub(crate) fn check_state_triggers_in(&mut self, active: Option<&EffectFrame>) {
+        if !self.trigger_index().has_state_triggers {
+            return;
+        }
         let mut fired = Vec::new();
         for source in self.indexed_sources(EventKinds::STATE_TRIGGER) {
             if source.lki.as_ref().is_some_and(|lki| lki.abilities_lost) {
@@ -1876,7 +1892,7 @@ impl Game {
                     }
                     _ => continue,
                 };
-                if holds && !self.state_trigger_waiting(object, ability_index) {
+                if holds && !self.state_trigger_waiting(object, ability_index, active) {
                     fired.push((source.clone(), ability_index));
                 }
             }
@@ -1909,8 +1925,34 @@ impl Game {
     }
 
     /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence waits to be put on the stack or is on it.
-    fn state_trigger_waiting(&self, source: Option<ObjectId>, ability_index: usize) -> bool {
+    /// source's occurrence waits to be put on the stack, is on it, or is
+    /// still resolving: in `active`'s caller chain, or parked on a decision
+    /// or a spell cast during its resolution.
+    fn state_trigger_waiting(
+        &self,
+        source: Option<ObjectId>,
+        ability_index: usize,
+        active: Option<&EffectFrame>,
+    ) -> bool {
+        let resolving = |frame: &EffectFrame| frame.resolves_printed_trigger(source, ability_index);
+        if active.is_some_and(resolving)
+            || self
+                .state
+                .suspended_decision
+                .as_ref()
+                .is_some_and(|suspended| {
+                    suspended
+                        .frame
+                        .resolves_printed_trigger(source, ability_index)
+                })
+            || self
+                .state
+                .cast_caller
+                .as_deref()
+                .is_some_and(|caller| caller.frame.resolves_printed_trigger(source, ability_index))
+        {
+            return true;
+        }
         // A granted or delayed trigger carries its own effects and may share
         // the printed ability's index; it is never the state trigger.
         let same = |trigger: &PendingTrigger| {
@@ -2201,7 +2243,13 @@ impl Game {
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        TriggerIndex { sources }
+        let has_state_triggers = sources
+            .iter()
+            .any(|entry| entry.kinds.intersects(EventKinds::STATE_TRIGGER));
+        TriggerIndex {
+            sources,
+            has_state_triggers,
+        }
     }
 
     /// The sources whose abilities can see `event`: the indexed permanents

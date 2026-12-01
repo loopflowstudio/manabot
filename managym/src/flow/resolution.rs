@@ -2532,7 +2532,12 @@ impl Game {
                 // Drawing from an empty library sets `drew_when_empty`; the player
                 // loses via state-based actions (CR 704.5c), same as the draw step.
                 let count = self.effect_value(count, frame).max(0) as usize;
-                self.draw_cards(frame.controller, count);
+                // CR 121.2: cards are drawn one at a time, and a state
+                // trigger sees each intermediate hand (CR 603.8).
+                for _ in 0..count {
+                    self.draw_cards(frame.controller, 1);
+                    self.check_state_triggers_in(Some(frame));
+                }
                 None
             }
             Effect::CreateEmblem { key } => {

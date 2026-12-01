@@ -81,7 +81,7 @@
 {"rule":"603.7a","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7a_delayed_leave_cannot_see_departure_before_creation","summary":"A delayed watcher cannot see a source leave before the watcher exists."}
 {"rule":"603.7a","n":2,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7a_delayed_untap_waits_for_a_later_untap","summary":"An early untap does not consume a delayed trigger that has yet to be created."}
 {"rule":"603.7c","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only","summary":"An end-step exile follows the same permanent through a type change but does not follow it through a zone change."}
-{"rule":"603.8","n":1,"status":"bug","summary":"An empty-hand state trigger waits to rearm and detects emptiness during a resolving spell.","test":"rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness"}
+{"rule":"603.8","n":1,"status":"tested","summary":"An empty-hand state trigger waits to rearm and detects emptiness during a resolving spell.","test":"rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness"}
 {"rule":"603.10a","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_10a_dying_artifact_sees_both_creatures_die","summary":"A dying artifact detects the creatures that die in the same destruction event."}
 {"rule":"603.11","n":1,"status":"needs","needs":["first-draw-reveal"],"summary":"The first-draw reveal instruction and the basic-land payoff are linked."}
 {"rule":"603.12","n":1,"status":"needs","needs":["embalm"],"summary":"The reflexive damage trigger observes only the sacrifice made through the original ability."}
@@ -185,7 +185,7 @@
 {"rule":"702.164b","n":1,"status":"unreviewed","summary":"Instances of toxic add together."}
 {"rule":"702.177b","n":1,"status":"unreviewed","summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
 {"rule":"702.184c","n":1,"status":"unreviewed","summary":"Tapestry Warden permits higher toughness to be used for station."}
-{"rule":"704.4","n":1,"status":"bug","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
+{"rule":"704.4","n":1,"status":"tested","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
 {"rule":"704.7","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"Lich's Mirror replaces loss despite both an empty-library draw and nonpositive life."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
 {"rule":"707.2","n":1,"status":"unreviewed","summary":"Clone copies Chimeric Staff's artifact form without copying a temporary animation."}

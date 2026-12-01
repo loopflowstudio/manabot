@@ -574,7 +574,6 @@ fn maro_survives_the_discard_then_draw_of_one_resolving_spell() {
 }
 
 #[test]
-#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
 fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     let (mut s, _) = maro_discard_then_draw();
     assert!(matches!(
