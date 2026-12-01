@@ -142,9 +142,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 3. **Launch subset and calibration.** Froze 40 TLA positions across ten categories and the prediction in `7c3a0c93e`. [Calibration result](../experiments/reports/tactics_win_or_lose_calibration.md).
 4. **Cards.** Added ten first-printing definitions, renewed 40 launch admissions, and admitted the first broader-catalog position in `da2f3ecac`.
 5. **Blocking and holding up mana.** Froze the calibration roster in `24882d5ee` and admitted 19 positions in `0c30dfa94`, bringing blocking to 11 and holding up to 10.
-6. **Race and alpha strike.** Admit eight race and six alpha strike positions
-   from `manabot/tactics/CATALOG.md`. Prove the opposing clock and return
-   attack. Choose any needed card definitions from the candidates being built.
+6. **Race and alpha strike.** Admitted eight race and six alpha strike positions in `a05b7e211`, bringing both categories to ten.
 7. **Complete the remaining categories.** Admit eight combat tricks, eight
    stack, seven threat assessment, six mana, and two sequencing positions.
    Time the complete suite twice with the retained checkpoint, update the docs
@@ -273,6 +271,30 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   replies can stretch the proof when a creature becomes an attacker at any
   priority stop. The Treetop Village position uses a starting tapped Forest
   and a turn-two land drop so the relevant activation opens on turn two.
+
+## Pass 6 findings and authoring handoff
+
+- Both 60-position reports from pass 5 were present and matched byte for byte.
+  All 41 earlier card-batch rows matched the pass-5 report. The 60 prior
+  admissions and the frozen 40-position launch roster stayed identical.
+- The 14 additions used existing cards. The reference lines win on turns one
+  (three), two (one), and three (ten). Of 17 traps, 16 end in a turn-two
+  villain win and one in a turn-one villain win after Azula's life loss.
+  Proofs visited 56–11,232 nodes. Random solved at most four of 32, and flat
+  Monte Carlo solved 12 of 14.
+- Authored `trigger` choices bind the visible source and an optional
+  zero-based match index. Azula and Appa exercise choosing between
+  simultaneous triggers. This selector places a pending trigger in order.
+  Ability targets on the stack still need a separate selector.
+- Four-worker scores on all 74 positions with the retained `w160l8`
+  update-2000 checkpoint took 63.12 s and 79.40 s. Both solved 36 with zero
+  failures and wrote byte-identical results and reports. All 60 prior rows
+  matched, including their action lines. Focused replay, trap and trigger
+  checks passed. The full card-shell conformance check stays with CI.
+- Start pass 7 in `manabot/tactics/CATALOG.md` at `#combat_tricks`, `#stack`,
+  `#threat_assessment`, `#mana`, and `#sequencing`. Use the existing
+  card definitions first. Keep proof trees small enough to score after a
+  policy departs from the reference line.
 
 ## Deferred findings
 

@@ -104,3 +104,9 @@ Assumptions taken with nobody present; each is reversible.
   gives a survival-and-return line distinct from the split reach trade. The
   Shivan Dragon puzzle allows early Swords and shows the response to
   firebreathing. The late-response trap proves what the timing costs.
+- Pass 6 used existing cards and adapted two concepts. The Soldier created by
+  Cruel Administrator enters as a nonattacker, so Firebending Student supplies
+  the Riot's mana instead. The Raven Eagle puzzle starts at waterbend
+  payment before combat damage. Starting at priority let random solve 14 of
+  32 because it could fire the Scroll early or pass repeatedly. The payment
+  root tests which resources to spend and brought that result to three.
