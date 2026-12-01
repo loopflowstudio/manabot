@@ -1,0 +1,21 @@
+at: 2a2665a37306e3242431233cde814eb234396d87
+first:
+  - path: managym/cards/tests/cards/README.md
+    why: Authoring commands and planned test roots
+  - path: managym/cards/src/lib.rs
+    why: The catalog registered with the linked engine
+  - path: managym/cards/sets/h_l/src/lib.rs
+    why: Set definitions mounted in place in one bucket
+  - path: managym/cards/shared/src/lib.rs
+    why: Printed objects and constructors shared across sets
+  - path: managym/Cargo.toml
+    why: Workspace membership, version, and test profiles
+  - path: managym/pyproject.toml
+    why: Source distribution and wheel file boundaries
+  - path: scripts/release/check.py
+    why: Release version checks for all set crates
+  - path: tests/infra/test_release.py
+    why: Nested manifest drift and staged source coverage
+hide:
+  - path: managym/Cargo.lock
+    why: Generated workspace package entries
