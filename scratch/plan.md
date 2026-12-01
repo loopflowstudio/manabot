@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`); ready for Pass 1. Nothing built yet. Stacked on MTG-588 (PR #684, open; ledger guard not on `main`).
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). MTG-589 starts at Pass 1. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
 
 ## User-visible outcome
 
