@@ -34,7 +34,7 @@ pinned-pilot recording are the compatibility baseline.
   carry the snapshot and contribute text.
 - The original Lost Days and its four Mirrorwing copies each keep the
   departed Hama's `paid by` reference, contribution and `Paid with` text.
-  The constructed position fits the default 512 fact rows. Ayli keeps its
+  The constructed position fits 512 fact rows. Ayli keeps its
   departed payer's snapshot in policy and text and resolves using the last
   known toughness.
 - A cast caller can hold two departed objects of the same definition while the
@@ -114,6 +114,9 @@ card tests passed for Voyage and Surveil, Lost Days, Ayli and the trigger mode
 limited by source power. Verification for this refactor used native Rust tests.
 
 ## Delivery
+
+After syncing with `main`, the Lost Days regression explicitly sets its fact
+limit to 512. MTG-584 raised the default to 2,048.
 
 Refresh the title and description of PR #668 during delivery. Lead with
 catalog-copy compaction and payer snapshots kept only for paid-cost readers,

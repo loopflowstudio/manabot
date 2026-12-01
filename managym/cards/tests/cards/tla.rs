@@ -36,6 +36,7 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
+        observation_limits::ObservationLimits,
         observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
@@ -1755,7 +1756,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
 }
 
 #[test]
-fn lost_days_copies_keep_waterbend_receipts_within_default_fact_capacity() {
+fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
     let viewer = PlayerId(0);
     let mut s = five_color_setup(&[
         "Hama, the Bloodbender",
@@ -1815,8 +1816,11 @@ fn lost_days_copies_keep_waterbend_receipts_within_default_fact_capacity() {
         assert!(!tokens.contains(&label("pre-event object")));
         assert!(!tokens.contains(&label("last known characteristics")));
     }
-    InputRows::read(&observation, &Default::default())
-        .expect("the five Lost Days frames fit the default observation limits");
+    let limits = ObservationLimits {
+        facts: 512,
+        ..Default::default()
+    };
+    InputRows::read(&observation, &limits).expect("the five Lost Days frames fit in 512 fact rows");
 
     let actor = s.action_space().player.unwrap();
     let pending = s.game().decision_context(actor).unwrap().pending;

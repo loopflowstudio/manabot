@@ -8,8 +8,8 @@
   its frames after hashing the policy observation.
 - The regressions use constructed positions. The original MTG-540 receipts at
   `c61dad81c` have not been replayed.
-- The Lost Days regression checks the frame payloads and uses the default
-  encoder limits. MTG-584 owns fact capacity sizing.
+- The Lost Days regression checks the frame payloads with the original 512-row
+  fact limit. MTG-584 raised the default to 2,048 rows.
 - Payer snapshots follow `ContextRead::PaidCost` (review option 1a, selected
   in the headless pass). A spell checks the program for its announced mode.
 - The shared decision instruction list includes modal choices and the decline

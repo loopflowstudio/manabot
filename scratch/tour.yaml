@@ -23,9 +23,9 @@ first:
   - path: managym/cards/tests/cards/ogw.rs
     why: Ayli reads its sacrificed payer's toughness
   - path: managym/cards/tests/cards/tla.rs
-    why: Five Lost Days receipts fit the default capacity
+    why: Five Lost Days receipts fit within 512 fact rows
   - path: managym/cards/tests/cards/fdn.rs
     why: Voyage and Surveil each describe the departed copy
 hide:
   - path: scratch/qa.html
-    why: Compiled copy of the earlier QA report
+    why: Compiled QA report
