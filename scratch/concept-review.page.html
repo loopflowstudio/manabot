@@ -1,0 +1,203 @@
+<h1>MTG-616 concept review: what a catalog row is</h1>
+
+<p><strong>Area taken:</strong> the catalog as a whole: how a card, token, emblem, meld result or rules
+fixture becomes a <code>ContentPack</code> row, and every reader that asks "what is this row?" (the world
+pool and deck admission, the name vocabulary, state edits, Scryfall conformance, and the Python scripts
+that read <code>content_pool("world")</code>). Reviewed before anything is built, against
+<code>scratch/plan.md</code> at <code>03c4b225f</code>. Nothing below is implemented; every "after" is proposed.</p>
+
+<p><strong>Verdict:</strong> recording the kind at registration is right, and keeping it on the pack instead of on
+<code>ObjectDefinition</code> is right. The plan's six-variant enum is not: it puts two independent facts in one
+value, and the plan then has to bring back the inference it set out to delete. Two of the plan's
+"byte-identical" claims are also false as written.</p>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<tr><th>What a person knows</th><th>Code today</th><th>Plan</th><th>Lines up?</th></tr>
+<tr><td>A card you can put in a deck (front face)</td>
+    <td><code>ObjectKind::Card</code>, non-empty key, no row before it with <code>back_face</code></td>
+    <td><code>DefinitionKind::CardFace</code></td><td>yes</td></tr>
+<tr><td>The back face of a double-faced card</td>
+    <td>row after a row with <code>back_face</code> (<code>front_face(id)</code>)</td>
+    <td><code>BackFace</code>, except a fixture's back face is <code>Fixture</code></td>
+    <td><strong>no</strong>: one name, two ideas (finding 1)</td></tr>
+<tr><td>A meld result (CR 712.4, 713)</td>
+    <td>empty key and a Scryfall id</td><td><code>MeldResult</code></td><td>yes</td></tr>
+<tr><td>A rules fixture: a made-up card that exists for tests</td>
+    <td>empty key, no Scryfall id, not a back face</td>
+    <td><code>Fixture</code>, front and back alike</td>
+    <td><strong>no</strong>: "made up" is a different question from "which face" (finding 1)</td></tr>
+<tr><td>A token, an emblem</td><td><code>ObjectKind::Token</code> / <code>Emblem</code></td>
+    <td><code>Token</code> / <code>Emblem</code>, with a panic if <code>ObjectKind</code> disagrees</td>
+    <td>yes, but the same fact is now stored twice (finding 4)</td></tr>
+<tr><td>A name you may choose for "name a card"</td>
+    <td>real cards and all back faces, fixture back faces included by accident</td>
+    <td>drops the two fixture back faces</td>
+    <td><strong>no</strong>: a behavior change inside a no-change Task (finding 2)</td></tr>
+<tr><td>The kind of a row, read from Python</td>
+    <td>guessed from <code>key is None</code>, key prefix, <code>eligibility</code></td>
+    <td>unchanged ("no changes to <code>PoolDefinition</code>")</td>
+    <td><strong>no</strong>: the rule stops at the Rust boundary (finding 3)</td></tr>
+</table>
+
+<h2>The biggest mismatch: <code>Fixture</code> is not a kind of face</h2>
+
+<p>Walk one row: <strong>Tidal Haven</strong>, the back face of the fixture Tidal Errand.</p>
+
+<ul>
+<li><strong>World pool.</strong> Today <code>front_face</code> is checked before the fixture test, so its reason is
+"The back face of a double-faced card; not a deck entry". Under an exhaustive match on the plan's enum it is
+<code>Fixture</code>, so the reason becomes "A rules fixture, not a printed card". That string is in the published
+<code>PoolDefinition.reason</code>; the plan says the pool is unchanged.</li>
+<li><strong>State edit.</strong> It must be rejected as "not a front-face card", but its kind says only "fixture".
+The plan's design choice 3 therefore keeps <code>pack.front_face(definition).is_some()</code>: the
+adjacent-front-face inference the Task is deleting.</li>
+<li><strong>The opposite case.</strong> Kelp Hollow, a fixture <em>front</em> face, must stay editable. So a reader can
+never treat <code>Fixture</code> as one thing; each one has to ask the old question again.</li>
+</ul>
+
+<lf-file path="managym/src/cards/pool.rs" lines="44-57"></lf-file>
+<lf-file path="managym/src/flow/state_edit.rs" lines="136-140"></lf-file>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Plan</strong></p>
+<pre>enum DefinitionKind {
+    CardFace, BackFace, MeldResult,
+    Fixture, Token, Emblem,
+}
+
+// state_edit: kind plus adjacency again
+matches!(kind, BackFace | MeldResult)
+    || pack.front_face(id).is_some()
+
+// names: fixture back faces silently dropped
+matches!(kind, CardFace | BackFace | MeldResult)</pre>
+</slot>
+<slot name="after">
+<p><strong>Proposed</strong></p>
+<pre>/// What part of the game this row defines.
+enum DefinitionKind {
+    Card, BackFace, MeldResult, Token, Emblem,
+}
+struct CatalogRow {
+    definition: ObjectDefinition,
+    kind: DefinitionKind,
+    /// A made-up card for tests, in no set file.
+    fixture: bool,
+}
+
+// state_edit: one fact
+kind != DefinitionKind::Card
+
+// pool: same strings as today
+match (kind, fixture) {
+    (Emblem, _) | (Token, _) | (BackFace, _)
+        | (MeldResult, _) => reason(kind),
+    (Card, true)  => "A rules fixture, ...",
+    (Card, false) => eligible,
+}</pre>
+</slot>
+</lf-component>
+
+<p>Readers: <code>definition_kind(id)</code> and <code>is_fixture(id)</code>. <code>register_fixture(card)</code>
+registers the front as <code>Card</code> and the back as <code>BackFace</code>, both with <code>fixture: true</code>.
+<code>NOT_REAL_CARDS</code> equals the fixture rows exactly, as the plan wants.</p>
+
+<p><strong>Tested on the three paths.</strong> Normal: Ragnarok is <code>MeldResult</code>, ineligible, id 1218, same
+reason string. Failure: a keyed meld result registered through <code>register_meld_result</code> is still
+<code>MeldResult</code>, rejected from decks and from state edits. Counterexample that broke the plan and passes here:
+Tidal Haven keeps its back-face reason and is rejected by <code>kind != Card</code>; Kelp Hollow stays editable.
+Passed over: a <code>FixtureBackFace</code> seventh variant (every reader would list it beside <code>BackFace</code>).</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Split fixture status from the face kind" recommendation="Fix here">
+<p>Five kinds plus <code>fixture: bool</code>, as above. Removes design choice 3 and its <code>front_face</code> call,
+and keeps the two pool reason strings the plan would have changed without saying so. This work.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Do not drop the two fixture names in this Task" recommendation="File Task">
+<p>The plan removes Tidal Haven and Kelp Warden from <code>name_candidates()</code> and calls the result
+byte-identical. It is not. The vocabulary is sorted and a policy reads names as
+"<code>naming_catalog</code> row + 1", so every name after "Kelp Warden" moves down one row and every name after
+"Tidal Haven" two; group boundaries for naming decisions over 64 names move with them, and so do the action
+indices of recorded name choices. Checkpoints rebind name rows by name (<code>manabot/policy/binding.py</code>),
+so stored models survive, but recordings and the Academy fixtures that hold these names
+(<code>choice-navigation-opening-v1.json</code>) are not covered by the plan's check of two JSON files.</p>
+<lf-file path="managym/src/cards/content_pack.rs" lines="143-151"></lf-file>
+<p>With finding 1 the present set is stated honestly: card, back-face and meld-result rows that are not fixtures,
+plus fixture back faces. Recommendation: keep exactly that set here, write the exception in one comment, and fix the
+leak as its own outcome with a replay of a recorded name choice and refreshed Academy fixtures. The plan's
+<code>record_vocabulary()</code> claim does hold: it registers every definition name separately.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Python still guesses the kind" recommendation="Fix here">
+<p>The Task's rule is "read the recorded kind". Three Python readers reach the same rows and still infer:</p>
+<lf-file path="managym/cards/tests/cards/coverage.py" lines="50-54"></lf-file>
+<lf-file path="scripts/refresh_card_fixture.py" lines="50-66"></lf-file>
+<p><code>coverage.py</code> calls every keyless row a fixture (it is also every back face and Ragnarok).
+<code>refresh_card_fixture.py</code> joins back faces through Scryfall layouts only because it cannot ask which
+keyless rows are fixtures, and its join misses meld results. Add <code>kind</code> (five literals) and
+<code>fixture: bool</code> to <code>PoolDefinition</code> and its <code>.pyi</code>, and read them in both scripts. It is an
+additive key, recorded with plain <code>scripts/public_api.py record</code>. <strong>Not undoable once released:</strong>
+the literal spellings become published. Passed over: leaving Python as is, which keeps a keyed meld result
+classified as a real card by both scripts, the very case the Task exists for.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Meld results arrive as a hand-built catalog row" recommendation="Fix here">
+<p>Cards, tokens and emblems cross from <code>managym-cards</code> as authored definitions and the pack builds their
+rows. Meld results cross as a finished <code>ObjectDefinition</code>, so the plan's <code>register_meld_result</code>
+must assert its <code>ObjectKind</code> and absent <code>back_face</code> at run time, and
+<code>register</code> gains a panic for kind disagreement.</p>
+<lf-file path="managym/cards/src/fin.rs" lines="243-246"></lf-file>
+<p>Smaller: the typed registration methods build the row and set <code>ObjectKind</code> from the
+<code>DefinitionKind</code> themselves, so no caller can make them disagree and the new panics are not needed.
+For meld results that means <code>CardSets.meld_results</code> returning what a set file authors
+(<code>scryfall_id</code> and <code>printed</code>, as a back face is authored). This edits the signature MTG-585 added;
+the Task is stacked on it, so the change is a few lines in <code>fin.rs</code>, <code>lib.rs</code> and
+<code>card.rs</code>, and the row bytes are the same. If the parent's boundary must not move, keep the plan's assert and
+file this.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Academy card art sorts on a value that never occurs" recommendation="File Task">
+<lf-file path="managym/academy/card_art.py" lines="41-49"></lf-file>
+<p><code>eligibility</code> is <code>"eligible"</code> or <code>"unsupported"</code>, never <code>"supported"</code>, so
+the sort key is always true and a token that shares a name with a card can supply the card's art. Found while tracing
+pool readers; separate outcome, one line and a test with a shared name.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Small corrections to the plan" recommendation="Fix here">
+<ul>
+<li><code>admit_in_world(pool, deck)</code> already takes a pool, so the keyed-meld test needs only
+<code>describe_pack(&amp;pack)</code>; say so, and no further factoring.</li>
+<li><code>ObjectDefinition</code>'s doc says "a registered row of the engine's catalog", yet it is also built for
+spell copies and decision-memory snapshots. With <code>CatalogRow</code> as the registered row, reword it as the
+definition a row or snapshot holds. The local pre-registration enum <code>Row</code> beside <code>CatalogRow</code>
+reads as the same thing; name it for what it is (<code>Authored</code>).</li>
+<li>The acceptance check should compare pool <code>reason</code> strings and the full <code>naming_catalog()</code>
+before and after, not only the digest, ids and tokens: those two are where the plan drifted.</li>
+</ul>
+</lf-component>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Fixture names in the naming vocabulary">
+<p>1. Tidal Haven and Kelp Warden are legal names to choose today. Keep them in this Task and fix separately, or
+fix here and accept moved name rows?</p>
+<button data-value="a">1a. Keep here, separate Task (recommended)</button>
+<button data-value="b">1b. Drop here, declare the row shift</button>
+</div>
+
+<div data-choice="q2" data-label="2. Publish kind on PoolDefinition">
+<p>2. Add <code>kind</code> and <code>fixture</code> to the published <code>PoolDefinition</code> now?</p>
+<button data-value="a">2a. Yes, in this Task (recommended)</button>
+<button data-value="b">2b. No, Python keeps inferring for now</button>
+</div>
+
+<div data-choice="q3" data-label="3. Meld result authoring type">
+<p>3. May this Task change <code>CardSets.meld_results</code>, which MTG-585 introduced?</p>
+<button data-value="a">3a. Yes (recommended)</button>
+<button data-value="b">3b. No, keep the assert</button>
+</div>
