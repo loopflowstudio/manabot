@@ -51,6 +51,9 @@ def test_standing_settings_match_promoted_tla_v2_and_keep_v1_frozen(
     assert medium.precision == "bf16"
     assert medium.learning.minibatch_rows == 256
     assert medium.learning.epochs == 2
+    assert medium.observation.max_facts == 2048
+    assert medium.observation.max_stack_objects == 32
+    assert medium.observation.max_permanents_per_player == 96
     assert medium.model.world == managym.WORLD_SETUP
     assert medium.model.catalog_records()
     assert (

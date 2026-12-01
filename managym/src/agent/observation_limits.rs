@@ -15,7 +15,7 @@ macro_rules! observation_limits {
             stack_objects: 32, ObjectStride, ["stack"];
             actions: 512, RowLimit, ["action"];
             events: 32, RowLimit, ["event"];
-            facts: 512, RowLimit, ["fact"];
+            facts: 2048, RowLimit, ["fact"];
             relations: 256, RowLimit, ["relation"];
             effects: 128, RowLimit, ["effect"];
             effect_details: 4096, RowLimit, ["detail"];

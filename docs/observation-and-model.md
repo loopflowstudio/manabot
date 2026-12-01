@@ -718,7 +718,7 @@ dtypes).
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 17, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
-| `facts` | 512 × 12 (`facts`) | One row per object and detail of an open vocabulary |
+| `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
 | `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
@@ -737,21 +737,24 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
 
 config = ObservationConfig(max_permanents_per_player=96)
-print(config.limits.permanents_per_player, config.limits.relations)
-# 96 256
+print(config.limits.permanents_per_player, config.limits.facts, config.limits.stack_objects)
+# 96 2048 32
 space = ObservationSpace(config)
 assert space.layout.limits == config.limits
 ```
 
 All ten non-memory limits must be positive (`> 0`), and the four
-`max_decision_*` limits must be either all zero or all positive. To keep saved
-dumps and experiment identities stable, `max_relations`, `max_effects`,
-`max_effect_details` and `max_effect_members` are omitted from `model_dump()`
-when equal to `256`, `128`, `4096` and `2048`, and are excluded from
-`architecture_identity`.
+`max_decision_*` limits must be either all zero or all positive. `max_facts` is
+always serialized, so saved configurations retain their recorded fact budget. To
+keep saved dumps and experiment identities stable, `max_stack_objects` is
+omitted from `model_dump()` when equal to `32`, and `max_relations`,
+`max_effects`, `max_effect_details` and `max_effect_members` are omitted when
+equal to `256`, `128`, `4096` and `2048` and excluded from
+`architecture_identity`. (`max_facts` remains part of `architecture_identity`.)
 
 Checkpoint loading, scenario replay and batch preparation require the same
-buffers, dtypes, focus width and object strides. Object strides set the join
+buffers, dtypes, focus width and object strides (`max_cards_per_player`,
+`max_permanents_per_player`, `max_stack_objects`). Object strides set the join
 coordinates and the padded object pool read by `historical_mean` value heads and
 belief models. A saved checkpoint may read a prefix of the columns. A live
 batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
@@ -760,11 +763,20 @@ Preparation, bucketing and decision-memory capture use the producing batch's
 row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
 `evaluate_observation` widens it to score every legal offer.
 
-Seating two checkpoints together in one shared vector evaluation or match still
-requires matching observation configurations. Arena registration binds the
-exact resolved observation shapes used for evaluation. Create a new
-registration for a changed evaluation layout and retain the recorded ABI on
-existing evidence.
+For self-play warm starts, kickstart teachers, shared vector evaluation,
+scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
+`decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
+raises a `ValueError` naming the incompatible field. Fact, relation, effect,
+event and positive decision-memory row budgets may differ.
+
+A self-play run supplies the row budgets. Its checkpoint and teacher must match
+the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
+game takes the larger budget for each limit across its two seats and applies
+mana settings per seat. `manabot sim` takes the larger row budgets and requires
+both checkpoints to agree on mana settings. Checkpoint-guided search keeps its
+registered policy configuration for search decisions.
+Arena registrations bind the exact resolved shapes. Create a new registration
+when the evaluation layout changes.
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 
@@ -793,6 +805,29 @@ times as expensive. Bucketed `masked_mean` keeps the object table close to
 the live board. An explicit lower `max_permanents_per_player` also reduces
 padding at the cost of rejecting boards that exceed it. For example,
 `elemental_self_play()` keeps `40` to match frozen `elemental-long-183-v1`.
+
+#### Memory cost of fact rows
+
+Native CSR observations store only live fact rows. With `live_tokens=True`,
+the padded fact bucket depends on the largest live count in the minibatch.
+The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
+rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM
+for this workload still requires a CUDA run.
+
+| Most facts in a position | Fact bucket | bf16 saved tensors |
+| --- | --- | --- |
+| Up to 512 | Up to 512 | Same as the 512-fact budget |
+| 513–1,024 | 1,024 | 3.36 GB |
+| 1,025–2,048 | 2,048 | About 4.9 GB (estimate) |
+
+Unbucketed padded forwards allocate for the configured limit. Each additional
+512 fact slots adds 13.76 MB to host `Prepared` and about 750 MB of bf16 saved
+tensors at 256 rows. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
+`mana_taps`, `opponent_memory`) keep `max_facts=512`.
+
+Exceeding a stack or fact limit raises `managym.ObservationCapacity` with the
+field, count and capacity. A cohort that needs deeper stacks can set
+`ObservationConfig(max_stack_objects=128)` to define new object coordinates.
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.
