@@ -33,9 +33,10 @@ with `matches_binding=True, matches_error=True`. Reproducers (seed `65868`, 34
 facts) are in `scratch/fdn_reproducers.jsonl`.
 
 Memory (`w160l8` 5×32, `B=256`): CSR `ObservationBatch` stores live rows only
-(0 bytes added). Bucketed `live_tokens=True` minibatches pay **0 MB** below 1025
-facts; a 599-fact minibatch buckets to 1024 at `3.36 GB` saved `bf16` tensors;
-a hypothetical 1025–2048 minibatch `~4.9 GB`, inside the 11 GiB 2-slot L4 cap.
+(0 bytes added). Bucketed `live_tokens=True` minibatches with up to 512 facts
+pay **0 MB** extra. A 599-fact minibatch buckets to 1024 at `3.36 GB` saved
+`bf16` tensors. A 1025–2048-fact minibatch is estimated at `~4.9 GB` of saved
+tensors against the 11 GiB per-process VRAM cap on a 2-slot L4.
 Unbucketed padded: `+13.76 MB` host `Prepared` and `~+750 MB` `bf16` saved
 tensors per `+512` fact slots.
 
@@ -74,28 +75,12 @@ tensors per `+512` fact slots.
 - `0d630a573` routes MLX warm starts through fresh policy construction on the
   run's space, with the checkpoint's weights and readings. Vector backfill
   compares the encoder's settings. Admission errors name the differing field.
+- `f1a613bd5` aligns MLX with Torch by keeping checkpoint critic units and
+  bindings on the loaded source policy. The fresh learner takes the weights
+  and readings. Self-play publishes its own signed-outcome declaration.
 - The retained witnesses live in `tests/fixtures/fdn-stack-and-facts-capacity.jsonl`.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
-
-## Next pass (Pass 3, small): one meaning of "warm start" on both backends
-
-Concept review at HEAD (`scratch/concept-review.html`, after `0d630a573`)
-confirmed f2–f4 built and found one residue this change introduced (f7):
-`manabot/backends/mlx/runtime.py:176-179` copies `value_semantic`,
-`belief_binding` and `world_binding` from the pretrained policy onto the fresh
-learner; Torch `create_policy` (`backends/torch/runtime.py:53-68`) copies
-weights and readings only. Choice for review (review Q2(a), recommended): drop
-the three assignments so both backends carry weights and readings only. Why
-safe: self-play checkpoints always write `value_semantic: "signed_outcome"`
-(`training/loops/self_play.py:789`), and the readers of these fields
-(`sim/search/puct.py`, `sim/search/local_update.py`, `sim/policy_provider.py`)
-act on checkpoints loaded through `restore_value_semantic`/the checkpoint
-readers, not on a live learner. Passed over: (b) copy on both through one shared
-helper — no learner reader needs them. Implement: delete the lines (and the
-`hasattr` guard), confirm no learner-side reader with grep, run
-`tests/model/test_fdn_capacity.py` MLX warm-start cases and the MLX self-play
-warm-start tests. Then the release check below; advance if it passes.
 
 ## Acceptance check
 
@@ -117,6 +102,9 @@ Pass 2 passed all 102 acceptance and targeted tests in 393 s on that extension.
 Coverage included both retained receipts, the pinned pilot, mixed-budget
 vector play, the pretrained and teacher paths, and MLX memory branching on
 CPU and MPS. The public API snapshot matched and Ruff checks passed.
+Pass 3 passed all 100 acceptance and targeted tests in 347 s, including the
+Torch and MLX warm-start metadata regression and MLX memory branches on CPU
+and MPS. The public API snapshot matched and Ruff checks passed.
 The focused Rust debug test remains for CI after its build spent eight minutes
 compiling under shared load in Pass 1. Live CUDA memory validation remains
 future GPU work.
