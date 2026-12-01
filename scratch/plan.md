@@ -131,3 +131,23 @@ The synced uninstrumented controls above show less than 0.1% change in retired i
 At 10 sources, the complete Ozai actions and land-step run retired 75,035,498 instructions without the effect and 2,074,878,723 with it. The Gray Ogre board rebuilt two boards per land step in both arms. With the effect at 12 sources, the Ozai land step rebuilt 28,682 boards. A one-second CPU sample had 470 stacks on one priority-actions path, 465 of them in `CoupledSearch::visit`. Both boards offered three actions at 8–10 and four at 20 and 25 in both arms. With the effect active, the combined two-recipe `actions,step:land` digests were `0f15fbcbd3b776de7e5bf43e9e196d0492b1e30ccd3a871cd48a847ad80cb285` (8,9,10) and `8fb5848b520b88e2c1b99b1616d7e1536936d7a70753c8edd1c674dad1fecb8f` (20,25).
 
 The opening `game.state.effects.is_empty()` in `fixed_waterbend_sources` sends this position to ordered search. Ty Lee's record only applies during the untap step. In `managym/src/flow/mana/coupled.rs`, allow that record in the fixed-source proof while preserving the fallback for effects that can change supply. Exercise the active record in `managym/examples/bench_states.rs` and `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Require zero coupled visits on the shortfall, matching offers and first witnesses, and sub-millisecond land steps at 18→19 and 19→20.
+
+## Ty Lee implementation
+
+`081dff8b7` checks every continuous effect on a potential Waterbend shortfall. The debug payment test rejected an unpaid cost with zero coupled visits while `DoesntUntap` was active. Adding one pooled mana paid the cost. Adding a second effect that granted a mana ability also paid it with the pool empty. All 82 payment tests, the layer payment oracle and all three benchmark fixture tests passed.
+
+Both release recipes retain the constructed opposing target from decision pass 2. The debug fixture confirmed that target stayed tapped under Ty Lee’s restriction across the land drop and that Kuruk’s exhaust was offered from 20 sources. The original update-309 replay remains unavailable.
+
+| Sources before land | Gray Ogre land, ms | Ozai land, ms | Ozai board rebuilds, actions / land |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.043 | 0.076 | 5 / 8 |
+| 9 | 0.027 | 0.073 | 5 / 8 |
+| 10 | 0.013 | 0.085 | 6 / 9 |
+| 18 | 0.043 | 0.062 | 10 / 13 |
+| 19 | 0.015 | 0.168 | 10 / 24 |
+| 20 | 0.042 | 0.429 | 22 / 26 |
+| 25 | 0.037 | 0.839 | 26 / 30 |
+
+On the same M4 Max, the single-size Ozai actions and land-step run at 10 sources fell from 2,074,878,723 to 74,696,232 retired instructions (−96.4%). The two-recipe offer, first-witness and state digests matched both decision-pass references at 8,9,10 and 20,25. The 18,19 run produced `a23c3342f0a6db0043d692fe0b79cddbd65c2e94ea1b2a8f3b7b4f7aa7e07b21`.
+
+The sync from `1b3c151c5` to `997901520` left the Rust sources, manifests, lockfile and examples identical, so the comparison uses the retained same-Mac control from the Gran-Gran pass. The uninstrumented 512-game run retired 36,982,942,670 instructions (−0.14%) in 6.45 wall seconds. It reproduced 119,453 steps, digest `9897414478134187774` and zero capped games. Search retired 633,140,329,702 instructions (−0.17%) in 191.46 wall seconds. All three seeds matched the reference simulation counts, behavior and full-score digests, with zero cap hits.

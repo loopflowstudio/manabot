@@ -1,14 +1,14 @@
-at: 1b3c151c5f672a4a399f1305a79b742cc7ccb940
+at: 081dff8b7ea587fa1fdf646b6fcb177ab1ffd169
 first:
   - path: scratch/plan.md
     why: Profile, payment threshold, timing and witness comparisons
   - path: managym/README.md
-    why: How Kuruk pays with Gran-Gran and Ozai present
+    why: Which rules affect the supply for Waterbend
   - path: managym/src/flow/mana/coupled.rs
     why: Which boards certify a shortfall before branching
   - path: managym/src/flow/mana.rs
     why: Shared tap valuation and planner dispatch
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Dual-use sources and newly enabled mana grants
+    why: Dual-use taps, untap restrictions and mana grants
   - path: managym/examples/bench_states.rs
-    why: Gran-Gran boards straddling the twenty-source threshold
+    why: Ty Lee boards straddling the twenty-source threshold
