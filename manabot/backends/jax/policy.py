@@ -2228,7 +2228,7 @@ class JAXActorCritic:
             )
             matmul_mode = matmul_precision_mode(self._precision)
             catalog_size = len(self._static.tables.catalog_lengths)
-            if programs is None:
+            if programs is None or programs is self._static.tables.full_programs:
                 if self._static.full_prog_real_s == 0:
                     return jax.device_put(
                         jnp.zeros(

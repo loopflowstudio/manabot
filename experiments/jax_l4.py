@@ -136,7 +136,7 @@ def _profile_jax_stages(config: Config, backend: object) -> None:
     import numpy as np
 
     obs_sel = batch.observation_selection
-    n_rows = min(128, obs_sel.batch)
+    n_rows = min(128, int(batch.actions.size))
     sel = obs_sel.select(np.arange(n_rows, dtype=np.int64))
     prepared = agent.prepare(sel, inference=False)
 

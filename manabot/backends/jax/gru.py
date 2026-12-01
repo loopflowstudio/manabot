@@ -263,7 +263,6 @@ def banded_gru_scan(
 
     projected_table = table.astype(dtype) @ input_weight.T + input_bias
 
-    @jax.checkpoint
     def body(
         state: jax.Array, step_inputs: tuple[jax.Array, jax.Array]
     ) -> tuple[jax.Array, None]:
