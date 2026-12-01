@@ -325,7 +325,14 @@ def training_jobs(
     ]
 
 
-def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJob]:
+def arm_evaluations(
+    runs: Sequence[TrainingRunSummary],
+    arm: Arm,
+    *,
+    eval_every: int = 100,
+    include_teacher: bool = False,
+    include_half: bool = False,
+) -> list[EvalJob]:
     held_out = trophies.held_out_jobs(
         runs, precision="bf16", heuristic_version=HEURISTIC_VERSION
     )
@@ -336,7 +343,12 @@ def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJo
     env = benchmark.environment.model_copy(
         update={"config": {**benchmark.environment.config, "cards": True}}
     )
-    trained = [c for c in shared.checkpoints if c.at.get("updates", 0) > 0]
+    trained = [
+        c
+        for c in shared.checkpoints
+        if c.at.get("updates", 0) > 0
+        and int(c.at.get("updates", 0)) % eval_every == 0
+    ]
     if not trained:
         return []
 
@@ -379,13 +391,20 @@ def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJo
         )
 
     half = Fraction(clock="updates", value=0.5, trained=True)
-    jobs = [
-        against(f"{HELD_OUT}-{arm.name}", trained),
-        against(
-            f"{VS_TEACHER}-{arm.name}", trained, VS_TEACHER_SEATINGS, ks.TEACHER_PLAYER
-        ),
-        against(f"{HALF_TRAINING}-{arm.name}", trained, HALF_TRAINING_SEATINGS, half),
-    ]
+    jobs = [against(f"{HELD_OUT}-{arm.name}", trained)]
+    if include_teacher:
+        jobs.append(
+            against(
+                f"{VS_TEACHER}-{arm.name}",
+                trained,
+                VS_TEACHER_SEATINGS,
+                ks.TEACHER_PLAYER,
+            )
+        )
+    if include_half:
+        jobs.append(
+            against(f"{HALF_TRAINING}-{arm.name}", trained, HALF_TRAINING_SEATINGS, half)
+        )
     if arm.name != "vl080-ac":
         jobs.append(
             against(
@@ -398,12 +417,21 @@ def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJo
     return jobs
 
 
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+def eval_jobs(
+    state: ExperimentState,
+    eval_every: int = 100,
+    include_teacher: bool = False,
+    include_half: bool = False,
+) -> list[EvalJob]:
     return [
         job
         for arm in ARMS
         for job in arm_evaluations(
-            [run for run in state.runs if run.launch == arm.name], arm
+            [run for run in state.runs if run.launch == arm.name],
+            arm,
+            eval_every=eval_every,
+            include_teacher=include_teacher,
+            include_half=include_half,
         )
     ]
 

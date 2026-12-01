@@ -260,7 +260,13 @@ def training_jobs(
     ]
 
 
-def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJob]:
+def arm_evaluations(
+    runs: Sequence[TrainingRunSummary],
+    arm: Arm,
+    *,
+    include_teacher: bool = False,
+    include_half: bool = False,
+) -> list[EvalJob]:
     held_out = trophies.held_out_jobs(
         runs, precision="bf16", heuristic_version=HEURISTIC_VERSION
     )
@@ -315,13 +321,20 @@ def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJo
         )
 
     half = Fraction(clock="updates", value=0.5, trained=True)
-    jobs = [
-        against(f"{HELD_OUT}-{arm.name}", trained),
-        against(
-            f"{VS_TEACHER}-{arm.name}", trained, VS_TEACHER_SEATINGS, ks.TEACHER_PLAYER
-        ),
-        against(f"{HALF_TRAINING}-{arm.name}", trained, HALF_TRAINING_SEATINGS, half),
-    ]
+    jobs = [against(f"{HELD_OUT}-{arm.name}", trained)]
+    if include_teacher:
+        jobs.append(
+            against(
+                f"{VS_TEACHER}-{arm.name}",
+                trained,
+                VS_TEACHER_SEATINGS,
+                ks.TEACHER_PLAYER,
+            )
+        )
+    if include_half:
+        jobs.append(
+            against(f"{HALF_TRAINING}-{arm.name}", trained, HALF_TRAINING_SEATINGS, half)
+        )
     for first, second in H2H_PAIRS:
         if arm.name == first:
             jobs.append(
@@ -335,12 +348,19 @@ def arm_evaluations(runs: Sequence[TrainingRunSummary], arm: Arm) -> list[EvalJo
     return jobs
 
 
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+def eval_jobs(
+    state: ExperimentState,
+    include_teacher: bool = False,
+    include_half: bool = False,
+) -> list[EvalJob]:
     return [
         job
         for arm in ARMS
         for job in arm_evaluations(
-            [run for run in state.runs if run.launch == arm.name], arm
+            [run for run in state.runs if run.launch == arm.name],
+            arm,
+            include_teacher=include_teacher,
+            include_half=include_half,
         )
     ]
 
