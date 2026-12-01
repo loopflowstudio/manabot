@@ -68,10 +68,10 @@ def test_trial_seats_timed_raw_checkpoints_on_same_held_out_deals(
             else:
                 assert isinstance(second, Code)
                 assert second.config["version"] == HEURISTIC_VERSION
-                assert (
-                    first.checkpoint.at["updates"]
-                    == expected["dense-heuristic" in seating.name]
+                expected_update = (
+                    expected[1] if "dense-heuristic" in seating.name else expected[0]
                 )
+                assert first.checkpoint.at["updates"] == expected_update
             assert seating.games == 1
             assert seating.seeds == "one"
 

@@ -17,29 +17,23 @@ the dense re-chunking control. Four of 449 BF16 argmaxes changed. The
 [experiment report](../experiments/reports/tla_teacher_actor_rows.md)
 records the diagnostics and the pre-score prediction.
 
-### Next pass · Paired-seed strength trial
+Strength experiment and both endpoint schedules frozen in `3d54aac70`. The paired one-update L4 preflight published raw checkpoints and replayed all 12 training-deal games.
 
-Declare `experiments/tla_teacher_actor_rows.py` and freeze it with the
-pre-score report before scoring. Use the
-one-epoch w384l8 configuration and pinned teacher and deck corpus described
-below. Compare the dense and actor-only revisions with paired training
-seeds 40901 and 40902 on an isolated rented GPU. The first planned horizon
-is u40 with raw checkpoints every four updates. Keep the teacher fade,
-precision, batch composition, and capacity settings aligned. Balance the
-arm order by seed and log per-update work, recovery and elapsed time.
-Record monotonic wall time from the first update to each saved checkpoint,
-including checkpoint writes, and keep active learner and collection
-seconds for attribution.
+### Next pass · Train and score the frozen cohort
 
-Use the existing TLA trophy held-out deal and four-leg crossover machinery.
-Pair raw policies within each training seed on the same held-out decks and
-shuffle seeds. Score the u40 pair and the pair nearest the latest shared
-wall-time endpoint, using earlier checkpoints to align the latter and
-reporting the actual time gap. Select checkpoints before scoring games.
-Record wins, draws, losses and paired-deal uncertainty by seed, plus the
-time difference at u40. The remaining experiment and evaluation rental
-must fit under the total USD25 authorization. Send the
-measured strength and time results to review for adoption.
+Use `experiments/tla_teacher_actor_rows.py` at `3d54aac70` and the dense
+tree `90e3e984f`. Follow `experiments/reports/tla_teacher_actor_rows.md` and
+the staged `.runs/mtg-575/strength/` runner. On a dedicated L4, run paired
+seeds 40901 and 40902 to u40 in balanced arm order, retaining raw policies
+every four updates. Keep the lease under `--hours 14 --max-usd 21` and keep
+all MTG-575 rentals within USD25. Retain the Etude records off the rental,
+then terminate it.
+
+Use the frozen held-out schedule for candidate versus dense and both arms
+against the heuristic, on the same 32 four-leg deals per comparison. Select
+equal-update and equal-time checkpoints before scoring. Report both side by
+side with the actual elapsed-time gap, wins, draws, losses and paired-deal
+intervals by seed. Leave how to weigh the two readings for review.
 
 ## Frozen-target cache comparison
 

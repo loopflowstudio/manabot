@@ -29,8 +29,9 @@ against the versioned trophy heuristic. All three matchups use the same
 at float32 evaluation precision. Identical matchup and checkpoint pairs are
 scored once and shared by both endpoint readings. Report wins, draws,
 losses and the 95% interval resampling whole deals for each seed, alongside
-both endpoints' checkpoint updates and wall times. Review weighs the
-equal-update and equal-time readings after seeing the results.
+both endpoints' checkpoint updates and wall times. Report incomplete deals
+and use the common set of complete four-leg deals in each paired reading.
+Review weighs the equal-update and equal-time readings after seeing the results.
 
 On the launch checkout, set `actor` to the frozen candidate experiment
 commit. Create the dense control from the same tree using a temporary Git
@@ -69,9 +70,37 @@ uv run --no-sync etude train "$file" --job actor --seed 40902
 git switch --detach "$dense"
 uv run --no-sync etude train "$file" --job dense --seed 40902
 git switch --detach "$actor"
-ETUDE_EVAL_DEVICE=cuda uv run --no-sync etude eval "$file"
+MANABOT_EVAL_DEVICE=cuda uv run --no-sync etude eval "$file"
 uv run --no-sync etude report "$file"
 ```
+
+Retain the sealed Etude runs and replay evidence from the rental's `track/`
+directory before terminating the machine. The experiment source is frozen at
+`3d54aac7001e3574d5898fb883d85ca564068daa`. Its paired dense tree is
+`90e3e984f9733eb1fb5ef11971c7374ebea1b815`.
+
+## L4 preflight · December 1, 2026
+
+`tla_teacher_actor_rows_preflight/actor@40902` and `dense@40902` each
+completed one update on the same L4 with the shared native build. Both
+published raw checkpoints at u0 and u1 and logged zero game errors.
+The host recorded GPU UUID `GPU-2d34235c-77b0-5cf1-0f56-fdead3c8118b`,
+driver 595.112.07, Torch 2.15.0+cu132 and native extension SHA-256
+`e4fd732fbd590712249cf27c923908b795aec530b7f9e68e33c6d5f28793631f`.
+
+| Arm | Learner rows | Active learner time | Wall time through u1 publication |
+| --- | ---: | ---: | ---: |
+| Actor rows | 57,514 | 105.76 s | 144.58 s |
+| Dense | 57,514 | 215.53 s | 255.02 s |
+
+Both u1 checkpoints loaded for a four-leg head-to-head and one four-leg
+comparison per checkpoint against the versioned heuristic. All twelve games
+replayed on one training-pool deal. The u40 cohort and held-out scores are
+pending. Preflight runs, replay records and host details are retained under
+`.runs/mtg-575/strength/`.
+
+Etude recorded `exp73-layout-gpu-285a5faa6842` deleted at 21:19 UTC for
+an estimated USD0.21. RunPod confirmed deletion with HTTP 404.
 
 ## Fixed-rollout characterization
 
