@@ -5510,7 +5510,7 @@ fn cat_collector_two_gains_before_matching_create_one_cat() {
     game.resolve_top_of_stack();
     assert_eq!(
         game.iter_battlefield_permanents(player)
-            .filter(|&id| game.state[game.permanent_object(id).unwrap()].name == "Cat")
+            .filter(|&id| game.state[game.permanent_object(id).unwrap()].name == "Cat Token")
             .count(),
         1
     );
@@ -5577,7 +5577,7 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     assert_eq!((count(&game, original), count(&game, returned)), (1, 1));
     let ally = game
         .iter_battlefield_permanents(player)
-        .find(|&id| game.state[game.permanent_object(id).unwrap()].name == "Ally")
+        .find(|&id| game.state[game.permanent_object(id).unwrap()].name == "Ally Token")
         .unwrap();
     assert!(!game.characteristics(ally).keywords.has(Keyword::Deathtouch));
     game.resolve_top_of_stack();
@@ -7757,7 +7757,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
             let recipients: Vec<_> = moves
                 .iter()
                 .filter(|m| {
-                    m.object.name == "Inkling" && m.object.zone == Some(ZoneType::Battlefield)
+                    m.object.name == "Inkling Token" && m.object.zone == Some(ZoneType::Battlefield)
                 })
                 .map(|m| m.controller)
                 .collect();

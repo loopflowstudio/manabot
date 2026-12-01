@@ -436,7 +436,7 @@ Each line is one JSON object keyed by `(rule, n)` (1-based within the rule):
 
 ```json
 {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"blocked attacker divides combat damage freely among blockers"}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"unnamed token created without a specified name is named subtypes plus Token"}
+{"rule":"603.8","n":1,"status":"bug","test":"rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness","summary":"An empty-hand state trigger waits to rearm and detects emptiness during a resolving spell."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"+1/+1 and -1/-1 counters cancel only after SBA checks death LKI"}
 {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer (simultaneous control gain across multiple opponents)","summary":"Blatant Thievery gains control of each opponent's target simultaneously"}
 ```
@@ -471,7 +471,7 @@ for `cards::` entries (inside the `cards` binary, module paths drop the
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_510_1c_elvish_regrower_damage_split)' --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym-cards --test cards -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --run-ignored all --test-threads 2
+  -p managym-cards --test cards -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2
 ```
 
 When adding or updating CR example tests:

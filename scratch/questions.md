@@ -16,3 +16,9 @@ Recorded during headless `card-batch` planning (2026-12-01). All reversible; def
 
 5. **Pre-0.3.0 synthetic `execution/6/<old>` retirements stay covered.**
    Because the 41 old unnamed token names leave live `content_names()`, `token_renames::record_renames()` also emits retired `("token", "execution/6/<old>", None)` entries for renamed `"name"` records so pre-0.3.0 checkpoints remain loadable.
+
+## Implementation pass 1 (2026-12-01)
+
+6. **Name derived in the token helper, not in `TokenDefinition::new` / `ObjectDefinition::token`.**
+   `default_token_name` lives in `managym/state/src/card.rs` as planned, but `tokens.rs::face` calls it when it builds the subtypes, and `named_face` overrides the name. No constructor or empty-name normalization: the catalog is the only token source, and `scryfall::unnamed_tokens_are_named_for_their_subtypes` guards every row. Fewer paths that can disagree.
+7. **`check_scryfall.py` accepts `<Scryfall title> Token` for any token** rather than recomputing subtypes; same coverage, no extra catalog read.

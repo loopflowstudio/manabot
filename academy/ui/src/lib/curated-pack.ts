@@ -318,9 +318,15 @@ export function fnv1a32(value: string): number {
   return hash;
 }
 
+/** The identity a pack names `name` by. Frozen packs name an unnamed token
+ * by its subtypes; the game adds "Token" (CR 111.4). */
+function packIdentity(pack: typeof CURATED_PACK, name: string) {
+  return pack.identities[name] ?? pack.identities[name.replace(/ Token$/, '')];
+}
+
 export function resolveTreatment(name: string): ResolvedTreatment {
-  const pack = CURATED_PACK.identities[name] ? CURATED_PACK : ELEMENTAL_WORLD_PACK;
-  const identity = pack.identities[name];
+  const pack = packIdentity(CURATED_PACK, name) ? CURATED_PACK : ELEMENTAL_WORLD_PACK;
+  const identity = packIdentity(pack, name);
   if (identity) {
     return {
       ...identity.treatment,

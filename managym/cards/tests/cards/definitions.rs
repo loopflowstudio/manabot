@@ -280,7 +280,7 @@ fn tla_allocation_has_every_face_and_fixed_token_in_the_catalog() {
                 tokens += 1;
                 let token = token_catalog()
                     .iter()
-                    .find(|token| token.name == name)
+                    .find(|token| token.name == name || token.name == format!("{name} Token"))
                     .unwrap_or_else(|| panic!("undefined allocated token {name}"));
                 let id = catalog.token_id(token.key).unwrap();
                 assert!(

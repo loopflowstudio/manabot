@@ -37,6 +37,11 @@ describe('curated matchup pack', () => {
     }
   });
 
+  it('finds a frozen token identity by its CR 111.4 name', () => {
+    expect(resolveTreatment('Ally Token')).toEqual(resolveTreatment('Ally'));
+    expect(resolveTreatment('Clue Token').source).toBe('pack');
+  });
+
   it('uses a stable UTF-8 fallback without remote assets', () => {
     const first = resolveTreatment('Unknown Snow-Covered Æther Card');
     const second = resolveTreatment('Unknown Snow-Covered Æther Card');

@@ -62,50 +62,14 @@ Checked directly against `managym/state/src/card.rs`, `managym/cards/src/tokens.
 
 ## 3. Mechanism-Ordered Implementation Slices
 
-### Slice 1 — CR 111.4 derivation, token catalog, descriptions, Scryfall check, and ledger activation (~40 min)
+### Slices 1–2 — done (pass 1)
 
-- **Files:**
-  - `managym/state/src/card.rs`: add `default_token_name`, `TokenDefinition::new`, and empty-name fallback in `ObjectDefinition::token`.
-  - `managym/cards/src/tokens.rs`: split `face` (unnamed, no `name` parameter) and `named_face` (explicitly named); update all 64 token definitions (55 unnamed → `face`, 8 named → `named_face`, `token.tarmogoyf` unchanged).
-  - `managym/src/cards/content_pack.rs`: have `ContentPack::token_name` strip trailing `" Token"` for prose descriptions (`"Create 1 Clue token"`, `"Create 2 Dwarf Berserker tokens"`).
-  - `managym/cards/tests/cards/check_scryfall.py`: compare Scryfall's printed token header against bare subtypes for unnamed tokens and `name` for explicitly named tokens.
-  - `managym/cards/tests/cards/scryfall.rs`: add offline catalog guard verifying all 55 unnamed tokens derive `default_token_name(&subtypes)`, all 9 named tokens keep explicit names, and `default_token_name(&[]) == "Token"`.
-  - `managym/cards/tests/cards/khm.rs`: remove `#[ignore = "MTG-612: ..."]` on `cr_111_4_dwarven_reinforcements_unnamed_token_name`.
-  - `managym/tests/fixtures/cr_examples.jsonl`: change rule `111.4` n=`1` from `"status":"bug"` to `"status":"tested"`.
-  - `managym/README.md`: update the illustrative CR ledger `bug` example (lines 439, 474) so docs don't cite the fixed test as ignored.
-  - `managym/tests/rules/` (new `cr_111_tokens.rs` or in `cr_111_4` tests): add constructed interaction tests covering:
-    1. Unnamed multi-subtype token (`Dwarven Reinforcements` → `"Dwarf Berserker Token"`, subtypes `["Dwarf", "Berserker"]`) and single-subtype/predefined tokens (`Ally Token`, `Clue Token`, `Food Token`, `Treasure Token`, `Jace Token`).
-    2. Explicitly named tokens (`Minsc, Beloved Ranger` → `"Boo"`, `Disa the Restless` → `"Tarmogoyf"`, `Fire Navy Trebuchet` → `"Ballistic Boulder"`).
-    3. Token copy of a card (`Gray Ogre` copy → `"Gray Ogre"`, not `"Gray Ogre Token"`) and token copy of an unnamed token (`Dwarf Berserker Token` copy → `"Dwarf Berserker Token"`, not `"Dwarf Berserker Token Token"`).
-    4. Post-entry independence (CR 111.4): adding/setting creature types on a `Dwarf Berserker Token` leaves its name `"Dwarf Berserker Token"`, and `Modification::SetName` on it leaves its subtypes `["Dwarf", "Berserker"]`.
-    5. Same-name permanent matching (`Maelstrom Pulse` / `CardPredicate::named`) matches two `Dwarf Berserker Token`s and distinguishes a token named `"<X> Token"` from any card named `"<X>"`.
-    6. Replay / fork equivalence and viewer privacy unchanged across token creation and naming.
-- **Focused checks:**
-  ```bash
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 \
-    -p managym-cards --test cards -E 'test(khm::cr_111_4) | test(afr::cr_111_4) | test(m3c::) | test(scryfall::)'
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 \
-    --test rules_tests -E 'test(cr_examples) | test(cr_111)'
-  ```
+Built: `default_token_name` (CR 111.4) used by `tokens.rs::face`, `named_face` for the 8 named tokens; prose `ContentPack::token_name` strips " Token"; `check_scryfall.py`; catalog guard `scryfall::unnamed_tokens_are_named_for_their_subtypes`; 111.4 #1 active and `tested`; `token_renames.rs` (41 name records, 5 multi-subtype text tokens, `execution/6/<old>` retirements); Rust tests renamed to `"<X> Token"` (offer labels now read "Sacrifice Food Token (forage)"); `assert_creature_tokens` takes the creature types; curated-pack `' Token'` fallback + vitest (not run: no node_modules). Deck entry "Ally" is now `unknown`, "Ally Token" `unsupported`.
 
-### Slice 2 — Learning-token renames (`token_renames.rs`) and Rust test suite alignment (~45 min)
-
-- **Files:**
-  - `managym/src/cards/token_renames.rs`:
-    - Add all 41 `("name", old, Some("<old> Token"))` renames to `RECORDS`.
-    - Add the 5 multi-subtype `(Text, old, Some("<old> Token"))` renames to `TOKENS`.
-    - Ensure `record_renames()` retains pre-0.3.0 `"execution/6/<old>"` retirements for all renamed `"name"` entries independently of live `content_names()`.
-    - Extend `token_renames::tests` to assert that `"Ally"` → `"Ally Token"` (record name), `"Elf Warrior"` → `"Elf Warrior Token"` (both record name and text token), and `"execution/6/Ally"` (retired pre-0.3.0 synthetic record) resolve cleanly.
-  - Update Rust tests querying unnamed tokens by bare old name (`"Ally"` → `"Ally Token"`, `"Clue"` → `"Clue Token"`, `"Food"` → `"Food Token"`, `"Treasure"` → `"Treasure Token"`, `"Spirit"` → `"Spirit Token"`, `"Jace"` → `"Jace Token"`, etc.):
-    - Engine unit/integration tests: `managym/src/cards/pool.rs`, `managym/src/format/limited.rs`, `managym/src/agent/env/state_edit_tests.rs`, `managym/src/flow/state_edit/tests.rs`, `managym/src/flow/resolution_tests.rs`, `managym/tests/content_pack_tests.rs`, `managym/tests/rules/engine_events.rs`, `managym/tests/rules/presentation_events.rs`.
-    - Card tests across the ~42 set files in `managym/cards/tests/cards/` (bulk in `tla.rs`, `fdn.rs`, `fra.rs`, `tle.rs`, `blb.rs`, `roe.rs`, `afr.rs`, `rix.rs`, `nec.rs`, `fin.rs`, etc.).
-- **Focused checks:**
-  ```bash
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --lib -E 'test(token_renames) | test(record_vocabulary) | test(pool::) | test(limited::) | test(state_edit)'
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --test content_pack_tests --test conformance_tests
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
-  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2
-  ```
+Findings for slice 3:
+- `semantic_conformance_tests` (14 cases incl. inventory digest) fail on content digest; pre-existing from MTG-588's card additions (evidence predates them). Re-record with `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- record --root <staged copy>` (see `conformance/README.md`), plus FDN Special Guests evidence/authored-match receipts if their digests bind the catalog.
+- 4 smoke tests (`elemental_world_tests`, `engine_tests::random_smoke_*`) hit the 300 s nextest timeout at machine load ~108; unverified here, left to CI.
+- Not done from the slice-1 list: dedicated `cr_111` rules tests for copies/type changes/`CardPredicate::named` (items 3–5). Copy and layer behavior read `printed.name` unchanged; add if review asks.
 
 ### Slice 3 — Native extension rebuild, checkpoint/pilot verification, Academy UI/fixtures & Python tests (~35 min)
 

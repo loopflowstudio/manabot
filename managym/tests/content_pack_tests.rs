@@ -134,9 +134,9 @@ fn stable_card_def_ids_are_deterministic() {
         Some(clue),
         "unstable token CardDefId"
     );
-    assert_eq!(first.definition(clue).unwrap().name, "Clue");
+    assert_eq!(first.definition(clue).unwrap().name, "Clue Token");
     assert_eq!(
-        first.definition_id("Clue"),
+        first.definition_id("Clue Token"),
         None,
         "tokens are not found by name"
     );
@@ -164,7 +164,7 @@ fn tokens_sharing_a_printed_name_stay_distinct_by_key() {
         key: "token.fixture_spirit",
         scryfall_id: None,
         printed: PrintedCharacteristics {
-            name: "Spirit".into(),
+            name: "Spirit Token".into(),
             power: Some(1),
             toughness: Some(1),
             ..Default::default()
@@ -172,14 +172,14 @@ fn tokens_sharing_a_printed_name_stay_distinct_by_key() {
     });
     let plain = pack.token_id("token.fixture_spirit").unwrap();
     assert_ne!(plain, printed);
-    assert_eq!(pack.definition_id("Spirit"), None);
+    assert_eq!(pack.definition_id("Spirit Token"), None);
     for (key, row) in [("token.spirit", printed), ("token.fixture_spirit", plain)] {
         let token = pack
             .instantiate_token(key, PlayerId(0), PublicId(1))
             .unwrap();
         assert_eq!(token.definition_id, row);
         assert!(
-            token.kind() == ObjectKind::Token && token.name == "Spirit",
+            token.kind() == ObjectKind::Token && token.name == "Spirit Token",
             "{key}"
         );
     }

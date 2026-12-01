@@ -1792,6 +1792,18 @@ pub struct TokenDefinition {
     pub printed: PrintedCharacteristics,
 }
 
+/// The name of a token whose creating effect gives it none: its subtypes
+/// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
+/// "Token" when it has no subtypes. A token the effect names, or one copying
+/// an object (CR 707.2), keeps that name instead.
+pub fn default_token_name(subtypes: &[String]) -> String {
+    if subtypes.is_empty() {
+        "Token".into()
+    } else {
+        format!("{} Token", subtypes.join(" "))
+    }
+}
+
 /// An emblem's catalog identity and its abilities (CR 114).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmblemDefinition {

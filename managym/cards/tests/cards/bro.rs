@@ -37,7 +37,7 @@ fn settle_targeting(s: &mut Scenario, target: Target) {
 }
 
 fn powerstones(s: &Scenario, player: usize) -> Vec<bool> {
-    s.battlefield_permanents_named(player, "Powerstone")
+    s.battlefield_permanents_named(player, "Powerstone Token")
         .into_iter()
         .map(|id| permanent(s, id).tapped)
         .collect()

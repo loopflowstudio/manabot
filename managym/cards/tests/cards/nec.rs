@@ -33,9 +33,9 @@ fn release_to_memory_exiles_only_the_opponents_graveyard_and_counts_creatures() 
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
-    let spirits = s.battlefield_permanents_named(0, "Spirit");
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
     assert_eq!(spirits.len(), 2);
-    assert!(s.battlefield_permanents_named(1, "Spirit").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Spirit Token").is_empty());
     for id in spirits {
         let view = s.game().characteristics(id);
         assert_eq!(view.pt(), (1, 1));
@@ -54,7 +54,7 @@ fn release_to_memory_counts_the_graveyard_at_resolution_and_not_preexisting_exil
     let elf = plant_in_graveyard(&mut s, 1, "Llanowar Elves");
     settle_targeting_opponent(&mut s);
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Exile));
-    assert_eq!(s.battlefield_permanents_named(0, "Spirit").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn release_to_memory_accepts_an_empty_or_noncreature_graveyard_without_tokens() 
         cast(&mut s, "Release to Memory");
         settle_targeting_opponent(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
-        assert!(s.battlefield_permanents_named(0, "Spirit").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
     }
 }
 

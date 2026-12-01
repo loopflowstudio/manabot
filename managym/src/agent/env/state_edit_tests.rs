@@ -163,7 +163,7 @@ fn game_state_edits_replay_a_cold_branch_and_its_next_command() {
         let remaining = &game.state.combat.as_ref().unwrap().attackers_to_declare;
         let spirit = PermanentId(first_added);
         let giant = PermanentId(first_added + 1);
-        assert_eq!(game.characteristics(spirit).name, "Spirit");
+        assert_eq!(game.characteristics(spirit).name, "Spirit Token");
         assert!(remaining.contains(&spirit));
         assert_eq!(game.characteristics(giant).name, "Hill Giant");
         assert!(!remaining.contains(&giant));

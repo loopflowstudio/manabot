@@ -46,9 +46,9 @@ fn landfall_creates_resources_and_counters() {
         }
     }
     assert_eq!(counters(&s, permanent_named(&s, "Sazh's Chocobo")), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
-    let clue = permanent_named(&s, "Clue");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let clue = permanent_named(&s, "Clue Token");
     activate_first(&mut s, clue);
     settle(&mut s);
     assert_eq!(counters(&s, permanent_named(&s, "Tireless Tracker")), 1);

@@ -557,7 +557,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
     }
 
     // Bolt the Ally token so we verify token death carries its label.
-    let ally = scenario.battlefield_permanents_named(0, "Ally")[0];
+    let ally = scenario.battlefield_permanents_named(0, "Ally Token")[0];
     cast_named(&mut scenario, "Lightning Bolt");
     let target_ally = scenario
         .action_space()
@@ -624,7 +624,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
         lines.iter().any(|l| matches!(
             &l.kind,
             PresentationKind::TokenCreated { player, objects }
-                if player.0 == 0 && objects.len() == 1 && l.labels.objects.values().any(|n| n == "Ally")
+                if player.0 == 0 && objects.len() == 1 && l.labels.objects.values().any(|n| n == "Ally Token")
         )),
         "expected Ally token_created in {lines:#?}"
     );
@@ -632,7 +632,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
         lines.iter().any(|l| matches!(
             &l.kind,
             PresentationKind::Died { objects }
-                if objects.len() == 1 && l.labels.objects.values().any(|n| n == "Ally")
+                if objects.len() == 1 && l.labels.objects.values().any(|n| n == "Ally Token")
         )),
         "expected Ally token died with label in {lines:#?}"
     );
@@ -806,7 +806,7 @@ fn spell_and_ability_results_exile_destroy_tokens_pump_and_control_change() {
         control_facts
             .iter()
             .flat_map(|f| &f.lines)
-            .any(|l| matches!(&l.kind, PresentationKind::TokenCreated { player, .. } if player.0 == 0 && l.labels.objects.values().any(|n| n == "Clue"))),
+            .any(|l| matches!(&l.kind, PresentationKind::TokenCreated { player, .. } if player.0 == 0 && l.labels.objects.values().any(|n| n == "Clue Token"))),
         "expected Clue token_created in {control_facts:#?}"
     );
 }

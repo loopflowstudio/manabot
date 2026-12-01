@@ -189,3 +189,32 @@ fn every_token_key_is_a_unique_token_key() {
         assert!(keys.insert(token.key), "duplicate key {}", token.key);
     }
 }
+
+/// CR 111.4: a token keeps the name its creating effect gives it; any other
+/// token is named for its subtypes followed by "Token".
+#[test]
+fn unnamed_tokens_are_named_for_their_subtypes() {
+    use managym::state::card::default_token_name;
+
+    let named = BTreeSet::from([
+        "token.ajanis_pridemate",
+        "token.ballistic_boulder",
+        "token.boo",
+        "token.cadet",
+        "token.komas_coil",
+        "token.marit_lage",
+        "token.scion_of_the_deep",
+        "token.tarmogoyf",
+        "token.zeppelin",
+    ]);
+    for token in token_catalog() {
+        let derived = default_token_name(&token.subtypes);
+        if named.contains(token.key) {
+            assert_ne!(token.name, derived, "{} is named by its effect", token.key);
+            assert!(!token.name.ends_with(" Token"), "{}", token.key);
+        } else {
+            assert_eq!(token.name, derived, "{}", token.key);
+        }
+    }
+    assert_eq!(default_token_name(&[]), "Token");
+}

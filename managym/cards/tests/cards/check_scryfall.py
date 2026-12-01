@@ -2,10 +2,10 @@
 
 Maintenance only: never run in CI or at game time. For each world pool row,
 fetch `https://api.scryfall.com/cards/<scryfall_id>` and confirm the printed
-name and that the printing's set is the one the definition's key names
-(`<set>.<card>`; tokens, keyed `token.*`, must be token printings). A token
-with no printing has no id and is skipped. Rebuild the extension after card
-changes so the pool is current.
+name (plus "Token" for an unnamed token, CR 111.4) and that the printing's set
+is the one the definition's key names (`<set>.<card>`; tokens, keyed
+`token.*`, must be token printings). A token with no printing has no id and
+is skipped. Rebuild the extension after card changes so the pool is current.
 
 Usage: uv run python managym/cards/tests/cards/check_scryfall.py
 """
@@ -34,9 +34,14 @@ def fetch(scryfall_id: str) -> dict:
 
 def problems(row: dict, card: dict) -> list[str]:
     out = []
-    if card["name"] != row["registry_name"]:
-        out.append(f"name is {card['name']!r}")
     key_set = row["key"].split(".", 1)[0]
+    # Scryfall titles an unnamed token by its subtypes; its game name adds
+    # "Token" (CR 111.4).
+    names = {card["name"]}
+    if key_set == "token":
+        names.add(f"{card['name']} Token")
+    if row["registry_name"] not in names:
+        out.append(f"name is {card['name']!r}")
     if key_set == "token":
         if card.get("layout") not in ("token", "double_faced_token"):
             out.append(f"printing {card['set']} is not a token")

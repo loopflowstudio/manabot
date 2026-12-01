@@ -50,11 +50,11 @@ pub(super) fn cast_prepared_insets(cards: &[(&str, &str)]) {
             "Aqueous Aria" | "Craft with Pride" | "Soul Tether" | "Peer Review"
             | "Awaken the Ages" => {
                 let (token, count) = match spell {
-                    "Aqueous Aria" => ("Elemental", 1),
-                    "Craft with Pride" => ("Treasure", 1),
-                    "Soul Tether" => ("Heartwood", 1),
+                    "Aqueous Aria" => ("Elemental Token", 1),
+                    "Craft with Pride" => ("Treasure Token", 1),
+                    "Soul Tether" => ("Heartwood Token", 1),
                     "Peer Review" => ("Cadet", 1),
-                    _ => ("Spirit", 2),
+                    _ => ("Spirit Token", 2),
                 };
                 assert_eq!(
                     s.battlefield_permanents_named(0, token).len(),
@@ -287,7 +287,7 @@ fn sanar_makes_treasure_after_an_instant_and_wild_idea_finds_one() {
     );
     activate(&mut s, sanar, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 
     let wild_idea = find_owned_card_off_battlefield(&s, 0, "Wild Idea");
     cast_card(&mut s, wild_idea);

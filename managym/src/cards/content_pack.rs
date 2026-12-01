@@ -451,12 +451,15 @@ impl ContentPack {
             .get(id.0 as usize)
     }
 
-    /// The printed name of the token keyed `key`, for descriptions; the key
-    /// itself when it names no token.
+    /// The token keyed `key` as prose names it before "token" ("Create a
+    /// Clue token"): its printed name less the CR 111.4 "Token" suffix, or
+    /// the key itself when it names no token.
     pub fn token_name<'a>(&'a self, key: &'a str) -> &'a str {
         self.token_id(key)
             .and_then(|id| self.definition(id))
-            .map_or(key, |token| token.name.as_str())
+            .map_or(key, |token| {
+                token.name.strip_suffix(" Token").unwrap_or(&token.name)
+            })
     }
 
     /// The raw faces `object` transforms between (CR 712.9, 712.10): a
