@@ -583,9 +583,9 @@ every interrupted run, including the one that caused it.
   size (hundreds of streams, wide models) on a rented GPU. Locally run the
   small fixtures in `tests/` and reduced shapes that preserve the comparison.
 - Before a local run larger than a test fixture, measure its peak RSS at a
-  small size (a few streams, one update) and scale only if the projected peak
-  stays under 16 GiB. MLX and MPS allocations count: unified memory is host
-  memory.
+  small size (a few streams, one update) and scale only if the projected peak,
+  added to what the host is already using, leaves one eighth of its RAM free.
+  MLX and MPS allocations count: unified memory is host memory.
 - Start one such process at a time and never in a retry loop. After a kill,
   hang or reset, read `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips`
   before starting anything again, and move the workload off the host rather
