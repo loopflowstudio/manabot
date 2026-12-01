@@ -3,6 +3,7 @@
 import argparse
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -28,11 +29,12 @@ from manabot.belief.deck_belief import (
 )
 from manabot.belief.deck_gameplay import JournalCursor, replay_closed_game
 from manabot.belief.hand_prediction import (
+    HandBeliefTraining,
     HandInputs,
+    HandLikelihood,
     LearnedHandBelief,
     draw_hidden_hands,
     hand_catalog,
-    hand_encoder_config,
     hand_likelihood,
     physical_hand_nll,
 )
@@ -55,8 +57,13 @@ from managym.recording import GameInputs
 LIVE_DIR = ROOT / "experiments/data/hand_belief/live_run"
 CHECKPOINT = "opponent-hand-predictor.safetensors"
 TURNS = ("1–3", "4–6", "7+")
-type JournalGame = tuple[str, GameInputs, bool]
-type JournalTrajectory = tuple[JournalGame, HandTrajectory]
+
+
+@dataclass(frozen=True)
+class JournalTrajectory:
+    game: GameInputs
+    skip_trivial: bool
+    trajectory: HandTrajectory
 
 
 @dataclass(frozen=True)
@@ -78,13 +85,12 @@ def journal_roots(
     rng: np.random.Generator,
 ) -> Iterator[JournalTrajectory]:
     _, games = JournalCursor().read_new_games(games_dir)
-    for entry in games:
-        key, game, skip_trivial = entry
+    for key, game, skip_trivial in games:
         trajectory = extract_hand_trajectory(
             game, space, game_key=key, rng=rng, skip_trivial=skip_trivial
         )
         if trajectory is not None:
-            yield entry, trajectory
+            yield JournalTrajectory(game, skip_trivial, trajectory)
 
 
 @torch.no_grad()
@@ -101,15 +107,18 @@ def encode_roots(
             }
         )
     )
-    parts = []
-    for start in range(0, len(roots), 16):
-        rows = ObservationSelection.concatenate(
-            [root.observation for _, root in roots[start : start + 16]],
-        )
-        parts.append(model.encode_for_sampling(rows, definition_ids))
-    return HandEncoding(
-        torch.cat([part.context for part in parts]), parts[0].definitions
-    )
+    contexts = []
+    definitions = None
+    for chunk in batched(roots, 16):
+        rows = ObservationSelection.concatenate([root.observation for _, root in chunk])
+        encoded = model.encode_for_sampling(rows, definition_ids)
+        contexts.append(encoded.context)
+        # Every chunk covers the same scoring cards. Keep one catalog for all roots.
+        if definitions is None:
+            definitions = encoded.definitions
+    if definitions is None:
+        raise ValueError("hand scoring needs at least one root")
+    return HandEncoding(torch.cat(contexts), definitions)
 
 
 def shuffled_indices(
@@ -135,9 +144,10 @@ def score_held_out(
     games: list[JournalTrajectory],
     rng: np.random.Generator,
 ) -> tuple[list[ScoredRoot], int, int]:
-    roots = [(key, root) for (key, _, _), game in games for root in game.roots]
-    if sum(bool(game.roots) for _, game in games) < 2:
+    trajectories = [entry.trajectory for entry in games if entry.trajectory.roots]
+    if len(trajectories) < 2:
         raise ValueError("hand scoring needs at least two held-out games with roots")
+    roots = [(game.game_key, root) for game in trajectories for root in game.roots]
     encoded = encode_roots(model, roots)
     shuffled = shuffled_indices(roots, rng)
     scores = []
@@ -152,26 +162,26 @@ def score_held_out(
                 encoded, np.full(len(partial), row, dtype=np.int64), inputs, partial
             )
 
-        def likelihood(row: int, seed: int) -> tuple[float, bool]:
-            result = hand_likelihood(
+        seed = int(rng.integers(2**63))
+
+        def likelihood(row: int) -> HandLikelihood:
+            return hand_likelihood(
                 available,
                 root.target,
                 lambda partial: log_probabilities(row, partial),
                 rng=np.random.default_rng(seed),
             )
-            return result.nll, result.exact
 
-        seed = int(rng.integers(2**63))
-        actual, exact = likelihood(index, seed)
-        control, _ = likelihood(int(shuffled[index]), seed)
-        size = int(root.target.sum())
+        actual = likelihood(index)
+        control = likelihood(int(shuffled[index]))
+        size = conditions.hidden_size
         scores.append(
             ScoredRoot(
                 key,
                 turn_bucket(root.turn),
                 size,
-                (physical_hand_nll(available, root.target), actual, control),
-                exact,
+                (physical_hand_nll(available, root.target), actual.nll, control.nll),
+                actual.exact,
             )
         )
         sampled = (
@@ -195,9 +205,12 @@ def materialized_count(
 ) -> int:
     """Admit each scored root's sampled hand through the native engine."""
     opened = 0
-    for (key, game, skip_trivial), _ in games:
-        for index, env, obs, _ in replay_closed_game(game, skip_trivial=skip_trivial):
-            draw = drawn.get((key, index))
+    for entry in games:
+        game = entry.game
+        for index, env, obs, _ in replay_closed_game(
+            game, skip_trivial=entry.skip_trivial
+        ):
+            draw = drawn.get((entry.trajectory.game_key, index))
             if draw is None:
                 continue
             viewer = obs.agent.player_index
@@ -295,17 +308,26 @@ def live(
         policy_kind=policy,
         seed=seed,
     )
-    data = list(journal_roots(train_dir, space, train_rng))
-    training_roots = [root for _, game in data for root in game.roots]
-    print(
-        f"Fitting on {len(training_roots)} roots from {sum(bool(game.roots) for _, game in data)} games",
-        flush=True,
-    )
+    training_roots = []
+    training_games = train_overflows = 0
+    for entry in journal_roots(train_dir, space, train_rng):
+        trajectory = entry.trajectory
+        training_roots.extend(trajectory.roots)
+        training_games += bool(trajectory.roots)
+        train_overflows += trajectory.capacity_overflows
+    root_count = len(training_roots)
+    print(f"Fitting on {root_count} roots from {training_games} games", flush=True)
+    settings = HandBeliefTraining()
     model = OpponentHandPredictor(
-        ObjectEncoder(space, hand_encoder_config(frontier_model(SMALL)))
+        ObjectEncoder(space, settings.encoder_config(frontier_model(SMALL)))
     ).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=settings.learning_rate,
+        weight_decay=settings.weight_decay,
+    )
     loss = train_steps(model, optimizer, training_roots, train_rng, steps=steps)
+    del training_roots
     path = out / CHECKPOINT
     save_hand_predictor(model, path)
     model = load_hand_predictor(path, device=device)
@@ -344,10 +366,10 @@ def live(
             "policy": policy,
             "train": train_stats,
             "held_out": held_stats,
-            "training_roots": len(training_roots),
+            "training_roots": root_count,
             "capacity_overflows": {
-                "train": sum(game.capacity_overflows for _, game in data),
-                "held_out": sum(game.capacity_overflows for _, game in held),
+                "train": train_overflows,
+                "held_out": sum(entry.trajectory.capacity_overflows for entry in held),
             },
             "train_cross_entropy": loss,
             "seconds": perf_counter() - started,

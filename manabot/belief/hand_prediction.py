@@ -9,13 +9,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from itertools import product
-import json
 import math
 from typing import Protocol
 
 import numpy as np
 from pydantic import Field
 
+from manabot.belief.deck_belief import log_multinomial_orders
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, validate_training_model
 from manabot.infra.identity import StrictModel
@@ -43,39 +43,24 @@ class HandBeliefTraining(StrictModel):
     seed_offset: int = 40_000
 
     def encoder_config(self, model: ModelConfig) -> ModelConfig:
-        return hand_encoder_config(
-            model,
-            hidden_dim=self.hidden_dim,
-            attention_layers=self.attention_layers,
-            num_attention_heads=self.num_attention_heads,
-        )
-
-
-def hand_encoder_config(
-    model: ModelConfig,
-    *,
-    hidden_dim: int = 64,
-    attention_layers: int = 2,
-    num_attention_heads: int = 4,
-) -> ModelConfig:
-    """Retain the observation readers while selecting a compact object encoder."""
-    settings = {
-        **model.checkpoint_payload(),
-        "world": managym.WORLD_SETUP,
-        "hidden_dim": hidden_dim,
-        "attention_layers": attention_layers,
-        "num_attention_heads": num_attention_heads,
-        "attention_on": True,
-        "attention_feedforward_dim": None,
-        "value_aggregation": "masked_mean",
-        "value_kind": "scalar",
-        # ModelConfig requires FiLM for memory; only the playing policy builds it.
-        "policy_film": model.decision_memory != "none",
-        "focus_film": False,
-        "belief_count_buckets": 0,
-        "belief_card_vocab_size": 0,
-    }
-    return validate_training_model(ModelConfig.model_validate(settings))
+        """Retain the observation readers while selecting a compact object encoder."""
+        settings = {
+            **model.checkpoint_payload(),
+            "world": managym.WORLD_SETUP,
+            "hidden_dim": self.hidden_dim,
+            "attention_layers": self.attention_layers,
+            "num_attention_heads": self.num_attention_heads,
+            "attention_on": True,
+            "attention_feedforward_dim": None,
+            "value_aggregation": "masked_mean",
+            "value_kind": "scalar",
+            # ModelConfig requires FiLM for memory; only the playing policy builds it.
+            "policy_film": model.decision_memory != "none",
+            "focus_film": False,
+            "belief_count_buckets": 0,
+            "belief_card_vocab_size": 0,
+        }
+        return validate_training_model(ModelConfig.model_validate(settings))
 
 
 class PublicHandConstraints(StrictModel):
@@ -184,9 +169,9 @@ def hand_conditions(
     deck: Mapping[str, int], constraints_json: str
 ) -> HandConditions | None:
     """Read the branch constraints on the union of the deck and public counts."""
-    raw = json.loads(constraints_json)
-    constraints = PublicHandConstraints.model_validate(
-        {key: raw[key] for key in PublicHandConstraints.model_fields if key in raw}
+    # The native snapshot also carries evidence used only by materialization.
+    constraints = PublicHandConstraints.model_validate_json(
+        constraints_json, extra="ignore"
     )
     if (
         constraints.foretold
@@ -359,7 +344,8 @@ def hand_likelihood(
     copies = target[support]
     if not len(support):
         return HandLikelihood(0.0, True)
-    if math.prod(int(count) + 1 for count in copies) > MAX_EXACT_STATES:
+    shape = tuple(int(count) + 1 for count in copies)
+    if math.prod(shape) > MAX_EXACT_STATES:
         expanded = np.repeat(support, copies)
         orders = np.stack([rng.permutation(expanded) for _ in range(16)])
         permutations, size = orders.shape
@@ -376,15 +362,12 @@ def hand_likelihood(
             logp = next_log_probabilities(flat[start:end])
             chosen[start:end] = logp[np.arange(end - start), picks[start:end]]
         ordered_logp = chosen.reshape(permutations, size).sum(axis=1, dtype=np.float64)
-        log_orders = math.lgamma(size + 1) - sum(
-            math.lgamma(int(k) + 1) for k in copies
-        )
+        log_orders = log_multinomial_orders(copies)
         log_mass = (
             np.logaddexp.reduce(ordered_logp) - math.log(permutations) + log_orders
         )
         return HandLikelihood(float(-log_mass), False)
 
-    shape = tuple(int(count) + 1 for count in copies)
     states = np.array(
         list(product(*(range(length) for length in shape))), dtype=np.int32
     )
@@ -417,11 +400,10 @@ def draw_hidden_hands(
         logp = next_log_probabilities(active, partial[active])
         weights = np.exp(logp.astype(np.float64))
         weights[partial[active] >= available[active]] = 0
-        totals = weights.sum(axis=1, keepdims=True)
-        if not np.isfinite(totals).all() or (totals <= 0).any():
-            raise ValueError("hand predictor returned no finite feasible probability")
         cumulative = np.cumsum(weights, axis=1)
         last = cumulative[:, -1:]
+        if not last.size or not np.isfinite(last).all() or (last <= 0).any():
+            raise ValueError("hand predictor returned no finite feasible probability")
         threshold = np.minimum(
             rng.random((len(active), 1)) * last, np.nextafter(last, 0)
         )

@@ -257,16 +257,17 @@ the framework-free `opponent-deck-hypothesizer/v1` safetensors container and
 `self_play.step` with portable cross-backend continuation files
 `deck_belief.safetensors`, `deck_belief_meta.json`,
 `deck_belief_optimizer.safetensors`, and `deck_belief_buffer.npz`).
-For conditional opponent hand prediction, both backends similarly expose
-`backend.hand_prediction` (`OpponentHandPredictor`, backed by `ObjectEncoder`
-and a sequential `hand.` head over each proposed deck's card axis, persisted in the
-`opponent-hand-predictor/v1` safetensors container with unprefixed encoder
-names and wrapped by `LearnedHandBelief` in `manabot.belief.hand_prediction`)
-and `backend.hand_prediction_fit` (`HandPredictionTrainer`, wired into
-`self_play.step` with portable cross-backend continuation files
+
+For conditional hands, `backend.hand_prediction` loads an
+`OpponentHandPredictor`. Its `opponent-hand-predictor/v1` checkpoint stores
+unprefixed object encoder weights and the sequential scoring head under
+`hand.`. Wrap the loaded predictor in `LearnedHandBelief` for search.
+
+`backend.hand_prediction_fit` fits the predictor on journal roots selected by
+`manabot.belief.hand_training`. Both backends resume from
 `hand_belief.safetensors`, `hand_belief_meta.json`,
-`hand_belief_optimizer.safetensors`, and `hand_belief_buffer.npz`, converting
-encoder AdamW state across Torch and MLX through the canonical parameter map).
+`hand_belief_optimizer.safetensors` and `hand_belief_buffer.npz`.
+The encoder's AdamW moments use the same canonical parameter names as its weights.
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both

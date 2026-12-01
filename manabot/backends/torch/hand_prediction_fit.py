@@ -4,7 +4,6 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from time import perf_counter
 
 import numpy as np
 import torch
@@ -23,11 +22,11 @@ from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
     HandTrainingData,
-    ingest_games,
     open_hand_training,
     read_hand_training,
     sample_training_batch,
     save_hand_training,
+    step_from_games as step_from_games,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
 from manabot.env.observation import ObservationSpace
@@ -88,6 +87,20 @@ class HandPredictionTrainer:
     model: OpponentHandPredictor
     optimizer: torch.optim.AdamW
 
+    def fit(self, roots: Sequence[HandTrajectoryRoot], seed: int) -> float:
+        data = self.data
+        cfg = data.config
+        with private_rng(device_of(self.model).type, seed):
+            return train_steps(
+                self.model,
+                self.optimizer,
+                roots,
+                data.rng,
+                steps=cfg.steps_per_update,
+                batch_size=cfg.batch_size,
+                prefixes_per_row=cfg.prefixes_per_row,
+            )
+
 
 @contextmanager
 def private_rng(device: str, seed: int) -> Iterator[None]:
@@ -119,32 +132,6 @@ def create_hand_prediction_trainer(
         weight_decay=config.weight_decay,
     )
     return HandPredictionTrainer(data, predictor, optimizer)
-
-
-def step_from_games(
-    trainer: HandPredictionTrainer, games_dir: Path
-) -> dict[str, float | int]:
-    """Ingest completed games and update the predictor after its warmup."""
-    started = perf_counter()
-    data = trainer.data
-    metrics: dict[str, float | int] = {**ingest_games(data, games_dir)}
-    cfg = data.config
-    if data.games_ingested >= cfg.warmup_games:
-        with private_rng(device_of(trainer.model).type, int(data.rng.integers(2**63))):
-            loss = train_steps(
-                trainer.model,
-                trainer.optimizer,
-                data.buffer.roots,
-                data.rng,
-                steps=cfg.steps_per_update,
-                batch_size=cfg.batch_size,
-                prefixes_per_row=cfg.prefixes_per_row,
-            )
-        data.steps += cfg.steps_per_update
-        metrics["hand_belief/loss"] = loss
-    metrics["hand_belief/steps"] = data.steps
-    metrics["time/hand_belief"] = perf_counter() - started
-    return metrics
 
 
 def optimized_parameters(model: OpponentHandPredictor) -> dict[str, torch.Tensor]:

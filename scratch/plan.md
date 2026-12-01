@@ -99,8 +99,8 @@ interns it.
 `OpponentHandPredictor` = an encoder plus a card-scoring head.
 
 - **Encoder.** An `ObjectEncoder` built from the
-  run's `ObservationSpace` and `hand_encoder_config(run_model, hidden_dim=64,
-  attention_layers=2, num_attention_heads=4)`: keeps observation fields
+  run's `ObservationSpace` and `HandBeliefTraining.encoder_config(run_model)`
+  (default width 64, two layers and four heads). It keeps observation fields
   (readings, vocabulary, decision memory), sets
   `value_aggregation="masked_mean"`, `focus_film=False`,
   `attention_feedforward_dim=None`, and passes `validate_training_model`.
@@ -159,9 +159,9 @@ stride) so only selected roots pay for encoding and hypothesizing. At each:
 
 Roots store observation bytes and local count axes over the union of the
 deck and public constraints. The archive stores a definition-key list per
-game and the count rows for each root. `HandPredictionBuffer` is game-indexed and
-bounded (default 512 games × 8 roots per seat), saved as pickle-free `.npz`;
-with decision memory its rows intern prefixes like `MemoryArchive`. The
+game and the count rows for each root. The bounded deque retains whole games
+(default 512 games × 8 roots per seat). Its pickle-free `.npz` archive interns
+decision-memory prefixes like `MemoryArchive`. The
 replay walk becomes one generator in `deck_gameplay.py` shared with
 `extract_game_trajectory`; each trainer keeps its own `JournalCursor`.
 

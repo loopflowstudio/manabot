@@ -671,11 +671,9 @@ open-decklist ceiling at one decision, follow the
 
 ### Learned opponent hand predictor
 
-Closed-decklist search defaults (`hands=None`) to the branch's uniform physical
-deal from each sampled deck. Supply a `HandBelief` to sample the opponent's
-hidden hand conditioned on the viewer's full policy observation and each
-proposed deck, then materialize that exact hand onto the branch before fixed-world
-rollouts:
+By default, closed-decklist search uses the native deal from each sampled
+deck. Pass a `HandBelief` to predict the opponent's hand from that deck and
+the viewer's observation. Rollouts then use the exact sampled hand.
 
 ```python
 from pathlib import Path
@@ -700,51 +698,40 @@ assert all(0.0 <= score <= 1.0 for score in result.scores)
 assert result.hand_belief_identity == hands.identity
 ```
 
-`OpponentHandPredictor` pairs a compact late-fusion encoder (its own instance
-of the policy network, default 64 wide, 2 attention layers, 4 heads, run once
-per root via `encode_objects`) with a sequential, order-agnostic card-scoring
-head trained by Rao-Blackwellized random-prefix cross-entropy weighted by the
-number of hidden hand cards at each root. At each draw
-step the head scores remaining available copies from the branch's
-`hidden_hand_constraints_json(viewer)` given the encoded board state, the
-proposed deck, and the partial hand already drawn; the head is zero-initialized,
-so an untrained predictor matches the physical deal. Deck pooling weights are
-unchanged.
+`OpponentHandPredictor` encodes the viewer's policy observation once per root
+with its own object encoder (width 64, two attention layers, four heads by
+default). For each draw, the head scores the remaining copies given the board,
+the proposed deck and the counts already drawn. This includes cards in the
+public constraints outside the deck belief's format. The final scoring
+weights start at zero, so a fresh predictor samples the physical deal. Each
+deck retains its pooling weight.
 
 `read_hand_predictor_metadata` reads the model and observation settings from
-an `opponent-hand-predictor/v1` header without importing Torch or MLX.
-`load_hand_predictor(path, device=...)` admits the saved observation schema,
-column prefixes and catalog definition keys and caches card programs for
-serving. A Torch-written checkpoint loads in MLX with matching probabilities.
-Each world scores the cards in its proposed deck and public constraints,
-including known copies outside the deck belief's format. Search records the
-checkpoint's SHA-256 in `result.hand_belief_identity`.
-If the checkpoint's observation space uses decision memory, construct
-`managym.Env(..., decision_memory=True)` and set
-`decision_memory_include_own` to match the checkpoint. Setting
-`decision_memory_include_own=True` also enables capture. Search rejects
-missing capture or a mismatch in which choices it includes.
-Search keeps the branch's native deal when the opponent has no hidden hand
-cards, the root exceeds the checkpoint's observation capacity, or the branch
-has foretold cards, face-down exile, or a retained selection. Training
-extraction skips those roots.
+the `opponent-hand-predictor/v1` header without loading a backend.
+`load_hand_predictor` checks the observation schema, column prefixes and
+catalog keys, then caches card programs for serving. Torch and MLX can score
+the same checkpoint. Search records its SHA-256 in `result.hand_belief_identity`.
 
-Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`)
-co-trains `OpponentHandPredictor` from recorded closed-decklist games
-(`games/*.jsonl`) in a decoupled step after each policy update. Both hand
-and deck belief co-training require `run_settings.record_games > 0` and a
-closed match or a deck source with `decklists="closed"` or `"mixed"`.
-The hand predictor uses its own optimizer, private NumPy RNG, and forked
-framework RNG, leaving policy weights, EMA, and RL RNG bit-identical, logs
-metrics under `hand_belief/` and `time/hand_belief`, writes sibling checkpoints
-under `hands/<update>.safetensors`, and saves portable continuation state that
-resumes on Torch or MLX.
+If the checkpoint uses decision memory, enable capture on `managym.Env` and
+match its `decision_memory_include_own` setting. Either `decision_memory=True`
+or `decision_memory_include_own=True` enables capture. Search keeps the native
+deal for a fully known hand, an observation over capacity, foretold cards,
+face-down exile or a retained selection. Training skips those roots.
 
-`HandBeliefTraining` is defined in `manabot.belief.hand_prediction`. The
-default buffer retains up to 512 closed games with up to eight roots per seat. Training begins after 16 games with
-eligible roots. Continuation saves the predictor's AdamW moments, private
-RNG, journal cursor and replay buffer, including interned decision-memory
-prefixes when enabled.
+Set `SelfPlay.hand_belief` to a `HandBeliefTraining` from
+`manabot.belief.hand_prediction` to fit after each policy update. Both hand
+and deck co-training require `run_settings.record_games > 0` and a closed
+match or a deck source with `decklists="closed"` or `"mixed"`. The hand
+trainer retains up to 512 closed games with eight roots per seat by default.
+Fitting starts after 16 games contribute eligible roots. The random-prefix
+loss averages over the possible next target cards and weights each prefix by
+the root's hidden hand size.
+
+The predictor's separate AdamW optimizer and private random streams preserve
+the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
+`time/hand_belief`. Checkpoints go in `hands/<update>.safetensors`.
+Continuation restores the optimizer, private RNG, journal cursor and replay
+buffer, including decision-memory prefixes, on either backend.
 
 To measure held-out exact nats per hidden hand card against the physical deal
 and a shuffled-observation control, or to inspect sampled hands and action

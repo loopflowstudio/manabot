@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
-from typing import Any
+from time import perf_counter
+from typing import Any, Protocol
 
 import numpy as np
 from pydantic import Field
@@ -48,20 +49,12 @@ HAND_CONTINUATION_FILES = (
 )
 
 
-class HandPredictionBuffer(deque[HandTrajectory]):
-    """FIFO games with at least one eligible hand target."""
-
-    @property
-    def roots(self) -> list[HandTrajectoryRoot]:
-        return [root for game in self for root in game.roots]
-
-
 @dataclass
 class HandTrainingData:
     config: HandBeliefTraining
     space: ObservationSpace
     rng: np.random.Generator
-    buffer: HandPredictionBuffer
+    buffer: deque[HandTrajectory]
     cursor: JournalCursor = field(default_factory=JournalCursor)
     steps: int = 0
     games_ingested: int = 0
@@ -115,12 +108,22 @@ def open_hand_training(
         config,
         space,
         np.random.default_rng(seed + config.seed_offset),
-        HandPredictionBuffer(maxlen=config.max_games_buffer),
+        deque(maxlen=config.max_games_buffer),
     )
 
 
-def ingest_games(data: HandTrainingData, games_dir: Path) -> dict[str, int]:
-    """Advance this trainer's cursor and retain newly replayed hand targets."""
+class HandTrainer(Protocol):
+    data: HandTrainingData
+
+    def fit(self, roots: Sequence[HandTrajectoryRoot], seed: int) -> float:
+        """Fit the configured optimizer steps with a private framework RNG."""
+        ...
+
+
+def step_from_games(trainer: HandTrainer, games_dir: Path) -> dict[str, float | int]:
+    """Retain journal targets and fit on the buffer once enough games have contributed."""
+    data = trainer.data
+    started = perf_counter()
     cursor, games = data.cursor.read_new_games(
         games_dir, max_games=data.config.max_games_per_update
     )
@@ -142,15 +145,22 @@ def ingest_games(data: HandTrainingData, games_dir: Path) -> dict[str, int]:
                 ingested += 1
     data.cursor = cursor
     data.games_ingested += ingested
-    return {
+    metrics: dict[str, float | int] = {
         "hand_belief/games_ingested": data.games_ingested,
         "hand_belief/new_games": ingested,
         "hand_belief/buffer_games": len(data.buffer),
         "hand_belief/capacity_overflows": overflows,
     }
+    if data.games_ingested >= data.config.warmup_games:
+        roots = [root for game in data.buffer for root in game.roots]
+        metrics["hand_belief/loss"] = trainer.fit(roots, int(data.rng.integers(2**63)))
+        data.steps += data.config.steps_per_update
+    metrics["hand_belief/steps"] = data.steps
+    metrics["time/hand_belief"] = perf_counter() - started
+    return metrics
 
 
-def save_hand_buffer(buffer: HandPredictionBuffer, path: Path) -> None:
+def save_hand_buffer(buffer: deque[HandTrajectory], path: Path) -> None:
     arrays = {"games": np.array([game.game_key for game in buffer], dtype=str)}
     for i, game in enumerate(buffer):
         prefix = f"{i}/"
@@ -184,8 +194,8 @@ def save_hand_buffer(buffer: HandPredictionBuffer, path: Path) -> None:
         np.savez_compressed(output, **arrays)
 
 
-def load_hand_buffer(path: Path, data: HandTrainingData) -> HandPredictionBuffer:
-    buffer = HandPredictionBuffer(maxlen=data.config.max_games_buffer)
+def load_hand_buffer(path: Path, data: HandTrainingData) -> deque[HandTrajectory]:
+    buffer: deque[HandTrajectory] = deque(maxlen=data.config.max_games_buffer)
     with np.load(path, allow_pickle=False) as archive:
         keys = archive["games"]
         catalog = hand_catalog().by_key

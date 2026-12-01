@@ -116,3 +116,8 @@ allocating moments lazily for optional encoder branches used by a batch.
 - **Let `prepare_inference()` enter evaluation mode before casting weights.**
   This keeps the fixed-weight setup callable on a freshly assembled policy.
   A live inference scope rejects a switch back to training mode.
+
+- **Share the journal update across Torch and MLX.** The backend entry points
+  both call the same warmup, replay and accounting code. Each trainer owns
+  its seeded optimizer update. A two-game CPU smoke crossed the 16-root
+  encoding batch boundary and materialized all 32 sampled hands.

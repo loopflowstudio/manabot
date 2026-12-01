@@ -3,7 +3,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from time import perf_counter
 from typing import cast
 
 import mlx.core as mx
@@ -27,11 +26,11 @@ from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
     HandTrainingData,
-    ingest_games,
     open_hand_training,
     read_hand_training,
     sample_training_batch,
     save_hand_training,
+    step_from_games as step_from_games,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
 from manabot.env.observation import ObservationSpace
@@ -102,6 +101,21 @@ class HandPredictionTrainer:
     model: OpponentHandPredictor
     optimizer: Adam
 
+    def fit(self, roots: Sequence[HandTrajectoryRoot], seed: int) -> float:
+        data = self.data
+        cfg = data.config
+        with preserve_rng():
+            mx.random.seed(seed)
+            return train_steps(
+                self.model,
+                self.optimizer,
+                roots,
+                data.rng,
+                steps=cfg.steps_per_update,
+                batch_size=cfg.batch_size,
+                prefixes_per_row=cfg.prefixes_per_row,
+            )
+
 
 def create_hand_prediction_trainer(
     config: HandBeliefTraining,
@@ -125,33 +139,6 @@ def create_hand_prediction_trainer(
         mx.eval(predictor.parameters())
     optimizer = Adam(config.learning_rate, eps=1e-8, weight_decay=config.weight_decay)
     return HandPredictionTrainer(data, predictor, optimizer)
-
-
-def step_from_games(
-    trainer: HandPredictionTrainer, games_dir: Path
-) -> dict[str, float | int]:
-    """Ingest completed games and update the predictor after its warmup."""
-    started = perf_counter()
-    data = trainer.data
-    metrics: dict[str, float | int] = {**ingest_games(data, games_dir)}
-    cfg = data.config
-    if data.games_ingested >= cfg.warmup_games:
-        with preserve_rng():
-            mx.random.seed(int(data.rng.integers(2**63)))
-            loss = train_steps(
-                trainer.model,
-                trainer.optimizer,
-                data.buffer.roots,
-                data.rng,
-                steps=cfg.steps_per_update,
-                batch_size=cfg.batch_size,
-                prefixes_per_row=cfg.prefixes_per_row,
-            )
-        data.steps += cfg.steps_per_update
-        metrics["hand_belief/loss"] = loss
-    metrics["hand_belief/steps"] = data.steps
-    metrics["time/hand_belief"] = perf_counter() - started
-    return metrics
 
 
 def checkpoint_groups(native: dict[str, mx.array]) -> dict[str, tuple[str, ...]]:

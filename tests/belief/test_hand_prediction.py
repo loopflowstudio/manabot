@@ -26,7 +26,6 @@ from manabot.belief.hand_prediction import (
     draw_hidden_hands,
     hand_catalog,
     hand_conditions,
-    hand_encoder_config,
     hand_likelihood,
     physical_hand_nll,
 )
@@ -162,7 +161,7 @@ def test_train_and_load_predictor_through_native_rows(
         max_decision_members=16384 if memory else 0,
     )
     space = ObservationSpace(observation)
-    config = hand_encoder_config(
+    config = HandBeliefTraining(hidden_dim=32).encoder_config(
         ModelConfig(
             world=managym.WORLD_SETUP,
             decision_memory="gru" if memory else "none",
@@ -170,7 +169,6 @@ def test_train_and_load_predictor_through_native_rows(
             stream_norm=True,
             definition_names=memory,
         ),
-        hidden_dim=32,
     )
     game = closed_game()
     trajectory = extract_hand_trajectory(
@@ -189,7 +187,7 @@ def test_train_and_load_predictor_through_native_rows(
     save_hand_buffer(data.buffer, archive)
     restored = load_hand_buffer(archive, data)
     assert [game.game_key for game in restored] == [trajectory.game_key]
-    for original, copy in zip(trajectory.roots, restored.roots, strict=True):
+    for original, copy in zip(trajectory.roots, restored[0].roots, strict=True):
         np.testing.assert_array_equal(original.target, copy.target)
         assert original.conditions.keys == copy.conditions.keys
         assert original.conditions.hidden_size == copy.conditions.hidden_size
