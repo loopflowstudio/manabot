@@ -8,6 +8,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
+        functioning_abilities::trigger_functions_in_hand,
         game::Game,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -94,6 +95,10 @@ pub(crate) struct TriggerSourceSnapshot {
     #[serde(skip)]
     definition: CardDefId,
     pub(crate) lki: Option<ObjectLki>,
+    /// A card discarded from hand: only its abilities that function in a
+    /// hand see the discard (CR 113.6m, 603.10a).
+    #[serde(skip)]
+    discarded: bool,
 }
 
 impl From<ObjectLki> for TriggerSourceSnapshot {
@@ -103,6 +108,7 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
             controller: lki.controller,
             definition: lki.definition_id,
             lki: Some(lki),
+            discarded: false,
         }
     }
 }
@@ -167,7 +173,6 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             Per::Batch => EventKind::CardsDiscarded,
             Per::Object => EventKind::CardMoved,
         }),
-        TriggerCondition::ThisDiscarded { .. } => EventKinds::of(EventKind::CardDiscarded),
         TriggerCondition::Performs { any_of, .. } => {
             any_of.iter().fold(EventKinds::NONE, |kinds, action| {
                 kinds | EventKinds::of(keyword_action_event(*action))
@@ -219,7 +224,7 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _) => *amount,
-        (GameEvent::CardsDiscarded { count, .. }, _) => *count as i32,
+        (GameEvent::CardsDiscarded { cards, .. }, _) => cards.len() as i32,
         _ => 0,
     }
 }
@@ -1203,6 +1208,9 @@ impl Game {
                     intervening_if,
                     ..
                 } = ability;
+                if source.discarded && !trigger_functions_in_hand(condition) {
+                    continue;
+                }
                 let Some((leaf, once)) =
                     self.match_trigger_wrappers(condition, event, source.object, source.controller)
                 else {
@@ -1661,9 +1669,7 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
-            GameEvent::CardsDiscarded { player, .. } | GameEvent::CardDiscarded { player, .. } => {
-                Some(*player)
-            }
+            GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
             GameEvent::DamageDealt {
@@ -2181,6 +2187,7 @@ impl Game {
                     controller,
                     definition: self.state[entry.object].definition_id,
                     lki: None,
+                    discarded: false,
                 },
                 None => self
                     .snapshot_current_permanent(entry.object)
@@ -2269,22 +2276,31 @@ impl Game {
     /// The sources whose abilities can see `event`: the indexed permanents
     /// with a printed or grantable ability of its kind (the same facts
     /// `snapshot_trigger_sources` reads, less sources nothing could fire
-    /// for), plus a moved card's last battlefield object.
+    /// for), plus a moved card's last battlefield object, or a discarded
+    /// card everyone saw, whose hand abilities see their own discard.
     fn trigger_ability_sources(&self, event: &GameEvent) -> Vec<TriggerSourceSnapshot> {
-        if let GameEvent::CardDiscarded {
-            object,
-            player,
-            definition,
+        let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
+
+        if let GameEvent::CardMoved {
+            object_id,
+            from: Some(ZoneType::Hand),
+            discarded: true,
+            visible: true,
+            ..
         } = event
         {
-            return vec![TriggerSourceSnapshot {
-                object: *object,
-                controller: *player,
-                definition: *definition,
+            let card = &self.state[*object_id];
+            let source = TriggerSourceSnapshot {
+                object: *object_id,
+                controller: card.owner,
+                definition: card.definition_id,
                 lki: None,
-            }];
+                discarded: true,
+            };
+            if let Err(index) = sources.binary_search_by_key(object_id, |source| source.object) {
+                sources.insert(index, source);
+            }
         }
-        let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
 
         if let GameEvent::CardMoved {
             from: Some(ZoneType::Battlefield),
@@ -2733,24 +2749,43 @@ impl Game {
                 TriggerCondition::Discards {
                     who,
                     per: Per::Object,
+                    card,
                 },
                 GameEvent::CardMoved {
                     discarded: true,
                     controller: player,
                     ..
                 },
-            )
-            | (
+            ) => {
+                who.includes(source_controller, *player)
+                    && self.subject_matches_moved_object(
+                        card,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        event,
+                    )
+            }
+            (
                 TriggerCondition::Discards {
                     who,
                     per: Per::Batch,
+                    card,
                 },
-                GameEvent::CardsDiscarded { player, .. },
-            ) => who.includes(source_controller, *player),
-            (
-                TriggerCondition::ThisDiscarded { by },
-                GameEvent::CardDiscarded { object, player, .. },
-            ) => *object == source_object && by.includes(source_controller, *player),
+                GameEvent::CardsDiscarded { player, cards },
+            ) => {
+                who.includes(source_controller, *player)
+                    && cards.iter().any(|&discarded| {
+                        self.subject_matches_moved(
+                            card,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (discarded, *player),
+                            None,
+                        )
+                    })
+            }
             (
                 TriggerCondition::PutIntoGraveyard { whose, predicate },
                 GameEvent::CardMoved {
@@ -2775,7 +2810,6 @@ impl Game {
                 self.spell_on_stack(*object_id).map(|spell| spell.cast_from)
             }
             GameEvent::CardMoved { from, .. } => *from,
-            GameEvent::CardDiscarded { .. } => Some(ZoneType::Hand),
             _ => None,
         }
     }
@@ -2839,7 +2873,27 @@ impl Game {
             } => (*object_id, *controller),
             _ => return false,
         };
-        let departed = event.departed_object();
+        self.subject_matches_moved(
+            subject,
+            source_object,
+            source_controller,
+            source_was_on_battlefield,
+            (moved_object, moved_controller),
+            event.departed_object(),
+        )
+    }
+
+    /// Whether the object `moved` (its arrival and the player the move
+    /// belongs to), departed from `departed`, is `subject`.
+    fn subject_matches_moved(
+        &self,
+        subject: &TriggerSubject,
+        source_object: ObjectId,
+        source_controller: PlayerId,
+        source_was_on_battlefield: bool,
+        (moved_object, moved_controller): (ObjectId, PlayerId),
+        departed: Option<ObjectId>,
+    ) -> bool {
         let lki = departed.and_then(|object| self.object_lki(object));
         // The source is the moved object as it entered, or as it was before
         // it left (CR 603.10a looks back to the departed object).
@@ -2859,12 +2913,13 @@ impl Game {
             }
             TriggerSubject::ThisOr(other) => {
                 is_source
-                    || self.subject_matches_moved_object(
+                    || self.subject_matches_moved(
                         other,
                         source_object,
                         source_controller,
                         source_was_on_battlefield,
-                        event,
+                        (moved_object, moved_controller),
+                        departed,
                     )
             }
             TriggerSubject::This => is_source,

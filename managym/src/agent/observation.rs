@@ -2543,7 +2543,6 @@ impl Observation {
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsDiscarded { .. }
-            | GameEvent::CardDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }

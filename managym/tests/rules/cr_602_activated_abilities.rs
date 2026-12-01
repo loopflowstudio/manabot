@@ -277,7 +277,7 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     force_new_card_in_hand(&mut s, 0, "Plains");
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
-        discard_filter: Some(Box::new(CardPredicate {
+        discard_card: Some(Box::new(CardPredicate {
             supertype: Some("legendary".into()),
             ..Default::default()
         })),

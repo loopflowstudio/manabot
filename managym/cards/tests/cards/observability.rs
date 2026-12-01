@@ -1352,7 +1352,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BeginningOf { .. } => "TriggerCondition::BeginningOf",
         TriggerCondition::Performs { .. } => "TriggerCondition::Performs",
         TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
-        TriggerCondition::ThisDiscarded { .. } => "TriggerCondition::ThisDiscarded",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::CardsLeaveYourGraveyard => "TriggerCondition::CardsLeaveYourGraveyard",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
@@ -1414,8 +1413,13 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Discards {
             who: Actor::AnyPlayer,
             per: Per::Batch,
+            card: TriggerSubject::any(CardPredicate::default()),
         },
-        TriggerCondition::ThisDiscarded { by: Actor::You },
+        TriggerCondition::Discards {
+            who: Actor::You,
+            per: Per::Object,
+            card: TriggerSubject::This,
+        },
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
@@ -6450,12 +6454,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));

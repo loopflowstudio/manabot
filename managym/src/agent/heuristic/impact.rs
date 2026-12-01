@@ -585,7 +585,7 @@ impl EffectContext<'_, '_> {
         if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discard_source || a.discards_chosen_card() || a.sacrifice.is_some() {
+        if a.discard_source || a.discard_card.is_some() || a.sacrifice.is_some() {
             impact -= 1.25;
         }
         if a.life_cost > 0 {

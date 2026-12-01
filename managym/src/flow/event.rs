@@ -83,6 +83,11 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Every player saw the card as it moved: it arrived face up in a
+        /// public zone, or was shuffled into a library. Only a seen card can
+        /// trigger its own discard ability (CR 603.2f).
+        #[serde(skip)]
+        visible: bool,
     },
     DamageDealt {
         source: Option<ObjectId>,
@@ -263,17 +268,11 @@ pub enum GameEvent {
     StepStarted {
         step: StepKind,
     },
-    /// One player's committed discards in a simultaneous event. Trigger-only.
+    /// One player's committed discards in a simultaneous event, as the
+    /// cards arrived. Trigger-only.
     CardsDiscarded {
         player: PlayerId,
-        count: u32,
-    },
-    /// The visible source of a trigger that functions as its own card is
-    /// discarded (CR 113.6k, 603.2f). Trigger-only.
-    CardDiscarded {
-        object: ObjectId,
-        player: PlayerId,
-        definition: CardDefId,
+        cards: Vec<ObjectId>,
     },
 }
 
@@ -315,7 +314,6 @@ pub enum EventKind {
     PermanentUntapped,
     LoyaltyAbilityActivated,
     CardsDiscarded,
-    CardDiscarded,
     BlockersCommitted,
 }
 
@@ -335,7 +333,6 @@ impl GameEvent {
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
-            GameEvent::CardDiscarded { .. } => EventKind::CardDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,

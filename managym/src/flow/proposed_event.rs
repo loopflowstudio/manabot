@@ -1105,7 +1105,7 @@ impl Game {
         let mut shuffles = Vec::new();
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
-        let mut discards = [0; 2];
+        let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
         // exists: moving a Food first would erase the predicate it satisfied.
@@ -1234,7 +1234,7 @@ impl Game {
             }
             if result.committed {
                 if let Some(player) = discarding {
-                    discards[player.0] += 1;
+                    discards[player.0].extend(result.arrivals());
                 }
                 if matches!(
                     batch.binding,
@@ -1319,15 +1319,15 @@ impl Game {
         if !totals.is_empty() {
             self.emit_trigger_event(GameEvent::CombatDamageTotals { dealt: totals });
         }
-        for (seat, count) in discards
+        for (seat, cards) in discards
             .into_iter()
             .enumerate()
-            .filter(|(_, count)| *count > 0)
+            .filter(|(_, cards)| !cards.is_empty())
         {
-            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += count;
+            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u32;
             self.emit_trigger_event(GameEvent::CardsDiscarded {
                 player: PlayerId(seat),
-                count,
+                cards,
             });
         }
         self.process_event_batch(&sources, &graveyard_sources);

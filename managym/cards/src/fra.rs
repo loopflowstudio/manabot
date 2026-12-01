@@ -538,7 +538,7 @@ fn hallway_heckler() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                discard_card: true,
+                discard_card: Some(Box::default()),
                 effects: vec![Effect::DrawCards { count: 1.into() }],
                 ..Default::default()
             }],
@@ -2040,7 +2040,11 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
                     effects: vec![Effect::discard()],
                 }]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Discards { who: Actor::AnyPlayer, per: Per::Batch },
+                    condition: TriggerCondition::Discards {
+                        who: Actor::AnyPlayer,
+                        per: Per::Batch,
+                        card: TriggerSubject::any(CardPredicate::default()),
+                    },
                     intervening_if: None,
                     effects: vec![Effect::DealDamageToPlayer {
                         by: None,
@@ -2076,7 +2080,11 @@ fn titanbones_towering_heart() -> CardDefinition {
                     2,
                 )),
                 Ability::Triggered {
-                    condition: TriggerCondition::ThisDiscarded { by: Actor::You },
+                    condition: TriggerCondition::Discards {
+                        who: Actor::You,
+                        per: Per::Object,
+                        card: TriggerSubject::This,
+                    },
                     intervening_if: None,
                     effects: vec![Effect::gain_life(3)],
                 },
@@ -3048,7 +3056,7 @@ fn liliana_the_faultless() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                discard_card: true,
+                discard_card: Some(Box::default()),
                 effects: vec![Effect::another_target(
                     TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::creature_or_planeswalker(),
@@ -4075,7 +4083,7 @@ fn solitary_cell() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                discard_filter: Some(Box::new(CardPredicate {
+                discard_card: Some(Box::new(CardPredicate {
                     supertype: Some("legendary".into()),
                     ..Default::default()
                 })),
@@ -6190,7 +6198,7 @@ fn murmuring_volume() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
                     tap_source: true,
-                    discard_card: true,
+                    discard_card: Some(Box::default()),
                     effects: vec![Effect::DrawCards { count: 1.into() }],
                     ..Default::default()
                 },

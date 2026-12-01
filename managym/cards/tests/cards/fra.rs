@@ -228,10 +228,8 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent,
-            observation_rows::InputRows,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::permanent, observation_rows::InputRows,
         },
         flow::turn::StepKind,
         state::{game_object::PlayerId, permanent::CounterKind},
@@ -668,8 +666,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
         state::{
@@ -864,10 +861,8 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::card,
-            observation_rows::InputRows,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::card, observation_rows::InputRows,
         },
         cards::content_pack::default_content_pack,
         state::{
@@ -2039,6 +2034,69 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
                 counters
             );
         }
+    }
+}
+
+/// A discarded card sees only its own discard, through its hand abilities
+/// (CR 113.6m, 603.10a): its battlefield abilities stay silent as it lands
+/// in the graveyard. Battlefield discard watchers read the card's
+/// characteristics, one card at a time or as a batch.
+#[test]
+fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+    let watcher = |per: Per, life: i32| Ability::Triggered {
+        condition: TriggerCondition::Discards {
+            who: Actor::You,
+            per,
+            card: TriggerSubject::any(CardPredicate::creature()),
+        },
+        intervening_if: None,
+        effects: vec![Effect::gain_life(life)],
+    };
+    let mut s = five_color_setup(&[
+        "Titanbones, Towering Heart",
+        "Gray Ogre",
+        "Seize the Spoils",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().state[ogre].abilities = vec![watcher(Per::Object, 5), watcher(Per::Batch, 7)];
+    let titan = force_new_card_in_hand(&mut s, 0, "Titanbones, Towering Heart");
+    s.game_mut().state[titan]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::PutIntoGraveyard {
+                whose: Actor::You,
+                predicate: CardPredicate::default(),
+            },
+            intervening_if: None,
+            effects: vec![Effect::gain_life(100)],
+        });
+    let plains = force_new_card_in_hand(&mut s, 0, "Plains");
+
+    for (discarded, gained) in [(titan, 3 + 5 + 7), (plains, 0)] {
+        let mut line = s.clone();
+        cast(&mut line, "Seize the Spoils");
+        assert_eq!(line.action_space().kind, ActionSpaceKind::Discard);
+        select_card(&mut line, discarded);
+        settle(&mut line);
+        assert_eq!(
+            zone_of(&line, now(&line, discarded)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(line.game().state.players[0].life, 20 + gained);
     }
 }
 
@@ -4313,8 +4371,9 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();
-        let Ability::Triggered { condition: trigger, .. } =
-            &mut branch.game_mut().state[object].abilities[0];
+        let Ability::Triggered {
+            condition: trigger, ..
+        } = &mut branch.game_mut().state[object].abilities[0];
         *trigger = condition;
         cast_card(&mut branch, equipment);
         assert!(branch.choose_target(Target::Permanent(sword)));
@@ -5156,7 +5215,11 @@ fn lyra_tolarian_archangel_stacks_delayed_triggers_and_checks_both_end_steps() {
         .battlefield_permanents_named(0, "Angel")
         .is_empty());
 
-    if opponent_turn.action_space().player.is_some_and(|player| player.0 == 1) {
+    if opponent_turn
+        .action_space()
+        .player
+        .is_some_and(|player| player.0 == 1)
+    {
         opponent_turn.pass_priority();
     }
     opponent_turn.set_player_mana_pool(0, "U");

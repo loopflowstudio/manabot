@@ -391,15 +391,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 alternatives(&actions)
             )
         }
-        TriggerCondition::Discards { who, per } => format!(
-            "Whenever {} {} {}",
-            actor_noun(*who),
-            if *who == Actor::You { "discard" } else { "discards" },
-            if *per == Per::Batch { "one or more cards" } else { "a card" },
-        ),
-        TriggerCondition::ThisDiscarded { by } => {
-            format!("When {} {} this card", actor_noun(*by),
-                if *by == Actor::You { "discard" } else { "discards" })
+        TriggerCondition::Discards { who, per, card } => {
+            let verb = if *who == Actor::You { "discard" } else { "discards" };
+            match card {
+                TriggerSubject::This => format!("When {} {verb} this card", actor_noun(*who)),
+                _ => {
+                    let (quantity, cards) = match per {
+                        Per::Batch => (["one or more", "one or more other"], "cards"),
+                        Per::Object => (["a", "another"], "card"),
+                    };
+                    format!(
+                        "Whenever {} {verb} {}",
+                        actor_noun(*who),
+                        subject_phrase(card, quantity, cards, attached)
+                    )
+                }
+            }
         }
         TriggerCondition::PutIntoGraveyard { whose, predicate } => format!(
             "Whenever a {} is put into {} from anywhere",

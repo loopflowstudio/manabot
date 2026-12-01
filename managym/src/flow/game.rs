@@ -1230,8 +1230,9 @@ pub struct Game {
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
 // for each occupied row. TrackedState holds the revision counters beside
-// GameState.
-#[cfg(target_pointer_width = "64")]
+// GameState. Test builds add search counters to the payment cache, so the
+// ceilings measure the shipped layout only.
+#[cfg(all(target_pointer_width = "64", not(test)))]
 const _: () = {
     use crate::state::game_object::Object;
     use std::mem::size_of;

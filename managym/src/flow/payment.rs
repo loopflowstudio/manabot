@@ -693,7 +693,7 @@ impl Game {
         player: PlayerId,
         source: ActivationSource,
         discards_source: bool,
-        filter: Option<&'a CardPredicate>,
+        filter: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let (excluded, permanent) = match source {
             ActivationSource::Card(card) if discards_source => {
@@ -703,9 +703,7 @@ impl Game {
             ActivationSource::Permanent(id) => (None, Some(id)),
         };
         self.discard_candidates(player, excluded)
-            .filter(move |object| {
-                filter.is_none_or(|p| self.object_matches_with_source(*object, p, permanent))
-            })
+            .filter(move |object| self.object_matches_with_source(*object, filter, permanent))
     }
 
     pub(super) fn can_pay_activation_discard(
@@ -714,16 +712,11 @@ impl Game {
         source: ActivationSource,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        !ability.discards_chosen_card()
-            || self
-                .activation_discard_candidates(
-                    player,
-                    source,
-                    ability.discard_source,
-                    ability.discard_filter.as_deref(),
-                )
+        ability.discard_card.as_deref().is_none_or(|filter| {
+            self.activation_discard_candidates(player, source, ability.discard_source, filter)
                 .next()
                 .is_some()
+        })
     }
 
     /// The current discard component's legal choices, in hand order.
@@ -739,9 +732,10 @@ impl Game {
             Operation::Activation {
                 source, ability, ..
             } => {
+                let any = CardPredicate::default();
                 let filter = match &payment.owed[0] {
-                    CostComponent::DiscardMatching(predicate) => Some(predicate.as_ref()),
-                    _ => None,
+                    CostComponent::DiscardMatching(predicate) => predicate.as_ref(),
+                    _ => &any,
                 };
                 self.activation_discard_candidates(player, *source, ability.discard_source, filter)
                     .collect()
@@ -912,10 +906,13 @@ impl Game {
                 if let Some((cost, toward)) = ability.chosen_tap() {
                     owed.push(CostComponent::Tap(cost, toward));
                 }
-                if let Some(filter) = &ability.discard_filter {
-                    owed.push(CostComponent::DiscardMatching(filter.clone()));
-                } else if ability.discard_card {
-                    owed.push(CostComponent::Discard);
+                // Any card is the plain discard cost every payment shares.
+                match &ability.discard_card {
+                    Some(filter) if **filter == CardPredicate::default() => {
+                        owed.push(CostComponent::Discard);
+                    }
+                    Some(filter) => owed.push(CostComponent::DiscardMatching(filter.clone())),
+                    None => {}
                 }
                 if let Some(cost) = &ability.sacrifice {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));

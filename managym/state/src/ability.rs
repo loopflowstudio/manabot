@@ -129,14 +129,15 @@ impl Ability {
 /// The event that causes a triggered ability to trigger (CR 603.1).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TriggerCondition {
-    /// Discard one card (`Object`) or one or more cards together (`Batch`).
+    /// "Whenever [who] discards [card]" (CR 701.9): once for each matching
+    /// card (`Object`), or once for one or more matching cards discarded
+    /// together (`Batch`). `card: This` is "when you discard this card": the
+    /// discarded card is its own source, functioning from the hand it left
+    /// (CR 113.6m, 603.10a), and only if everyone saw it (CR 603.2f).
     Discards {
         who: Actor,
         per: Per,
-    },
-    /// This card was discarded from its owner's hand.
-    ThisDiscarded {
-        by: Actor,
+        card: TriggerSubject,
     },
     /// Alternative events for one ability. Overlapping matches to one event
     /// use the first matching alternative's bindings and trigger once.
@@ -3759,7 +3760,6 @@ impl TriggerCondition {
             | Self::BeginningOf { .. }
             | Self::Performs { .. }
             | Self::Discards { .. }
-            | Self::ThisDiscarded { .. }
             | Self::ActivatesLoyaltyAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }

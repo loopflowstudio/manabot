@@ -822,7 +822,6 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
-            | GameEvent::CardsDiscarded { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }
@@ -834,7 +833,11 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_permanent(blocker);
                 }
             }
-            GameEvent::CardDiscarded { object, .. } => self.mark_object(*object),
+            GameEvent::CardsDiscarded { cards, .. } => {
+                for &card in cards {
+                    self.mark_object(card);
+                }
+            }
             GameEvent::CardMoved {
                 object_id,
                 departed,
@@ -843,6 +846,7 @@ impl<'a> ReferenceCensus<'a> {
                 controller: _,
                 discarded: _,
                 face_down: _,
+                visible: _,
             } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*departed);

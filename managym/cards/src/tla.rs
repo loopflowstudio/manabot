@@ -7465,7 +7465,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    discard_card: true,
+                    discard_card: Some(Box::default()),
                     tap_source: true,
                     effects: vec![Effect::DrawCards {
                         count: EffectValue::Fixed(1),
