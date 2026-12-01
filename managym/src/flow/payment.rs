@@ -617,6 +617,78 @@ impl Game {
             .collect()
     }
 
+    /// Whether `player` could pay an activation's sacrifice `cost` at
+    /// priority beside `mana`: sacrifice `cost.count` distinct candidates,
+    /// or pay its `or_mana` instead.
+    pub(crate) fn activation_sacrifice_payable<A: Borrow<ActivatedAbilityDefinition>>(
+        &self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        cost: &SacrificeCost,
+        mana: &ManaCost,
+    ) -> bool {
+        let candidates = self.payment_candidates(player, operation, cost);
+        self.sacrifice_choice_exists(player, &candidates, cost.count, |reserved| {
+            self.can_pay_announced_activation(player, mana, operation, reserved)
+        }) || cost.or_mana.as_ref().is_some_and(|extra| {
+            self.can_pay_announced_activation(player, &mana.plus(extra), operation, &[])
+        })
+    }
+
+    /// The permanents `player` may sacrifice next toward `payment`'s
+    /// sacrifice `cost`: not already chosen, and each leaves enough other
+    /// candidates for the rest of the count with the mana still payable.
+    pub(crate) fn sacrifice_payment_choices(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        cost: &SacrificeCost,
+    ) -> Vec<PermanentId> {
+        let chosen: Vec<PermanentId> = payment
+            .receipt
+            .paid_as(How::Sacrificed)
+            .filter_map(|object| self.state.permanent_of(object))
+            .collect();
+        let candidates: Vec<PermanentId> = self
+            .payment_candidates(player, &payment.operation, cost)
+            .into_iter()
+            .filter(|id| !chosen.contains(id))
+            .collect();
+        let mana = payment.mana().0;
+        candidates
+            .iter()
+            .copied()
+            .filter(|id| {
+                let rest: Vec<PermanentId> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|other| other != id)
+                    .collect();
+                self.sacrifice_choice_exists(player, &rest, cost.count - 1, |reserved| {
+                    let mut sacrificed = reserved.to_vec();
+                    sacrificed.push(*id);
+                    self.can_pay_with_mana_abilities(player, mana, &sacrificed)
+                })
+            })
+            .collect()
+    }
+
+    /// Whether a sacrifice cost's "or pay" branch is still open: nothing has
+    /// been sacrificed toward it yet.
+    pub(crate) fn sacrifice_or_mana_open(
+        &self,
+        payment: &Payment,
+        cost: &SacrificeCost,
+        toward: Toward,
+    ) -> bool {
+        cost.or_mana.is_some()
+            && payment
+                .receipt
+                .contributed(How::Sacrificed, toward)
+                .next()
+                .is_none()
+    }
+
     pub(super) fn exile_payment_objects(
         &self,
         player: PlayerId,
@@ -642,7 +714,7 @@ impl Game {
             objects.extend(
                 self.sacrifice_candidates(player, &food())
                     .into_iter()
-                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
+                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, &[*id]))
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
@@ -652,7 +724,7 @@ impl Game {
         let mut graveyard = self.graveyard_payers(player, spell);
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
-            && self.can_pay_with_mana_abilities(player, mana, None)
+            && self.can_pay_with_mana_abilities(player, mana, &[])
         {
             objects.extend(graveyard);
         }
@@ -696,11 +768,11 @@ impl Game {
         life: u32,
     ) -> bool {
         self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
-            && self.can_pay_mana_and_life(player, cost, None, life)
+            && self.can_pay_mana_and_life(player, cost, &[], life)
             || self
                 .sacrifice_candidates(player, &food())
                 .into_iter()
-                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
+                .any(|id| self.can_pay_mana_and_life(player, cost, &[id], life))
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield
@@ -1195,13 +1267,23 @@ impl Game {
             }
             CostComponent::Sacrifice(cost, toward) => {
                 if !permanent.is_some_and(|id| {
-                    self.payment_candidates(player, &payment.operation, &cost)
+                    self.sacrifice_payment_choices(player, &payment, &cost)
                         .contains(&id)
                 }) {
                     return Err(AgentError("illegal sacrifice cost".into()));
                 }
                 payment.receipt.contribute(object, How::Sacrificed, toward);
-                payment.owed.remove(0);
+                if cost.count > 1 {
+                    payment.owed[0] = CostComponent::Sacrifice(
+                        SacrificeCost {
+                            count: cost.count - 1,
+                            ..cost
+                        },
+                        toward,
+                    );
+                } else {
+                    payment.owed.remove(0);
+                }
             }
             CostComponent::Forage { or_mana, exiled } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
@@ -1359,9 +1441,10 @@ impl Game {
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         let extra = match &payment.owed[0] {
-            CostComponent::Sacrifice(cost, _) => cost
+            CostComponent::Sacrifice(cost, toward) => cost
                 .or_mana
                 .as_ref()
+                .filter(|_| self.sacrifice_or_mana_open(payment, cost, *toward))
                 .ok_or_else(|| AgentError("sacrifice required".into()))?,
             CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
             CostComponent::Mana { .. } => return self.finish_mana_payment(player),
@@ -1797,5 +1880,6 @@ pub(super) fn bargain_cost() -> SacrificeCost {
         },
         another: false,
         or_mana: None,
+        count: 1,
     }
 }

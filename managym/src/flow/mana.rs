@@ -4632,25 +4632,65 @@ impl Game {
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        sacrifice: Option<PermanentId>,
+        sacrifices: &[PermanentId],
     ) -> bool {
         let life = self.payment_life_owed(player);
-        self.can_pay_mana_and_life(player, cost, sacrifice, life)
+        self.can_pay_mana_and_life(player, cost, sacrifices, life)
     }
 
     pub(super) fn can_pay_mana_and_life(
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        sacrifice: Option<PermanentId>,
+        sacrifices: &[PermanentId],
         life: u32,
     ) -> bool {
         let obligations = Obligation::mana_and_life(cost, life);
-        self.payment_model(player, sacrifice).payable(
-            self.pooled_mana(player),
-            obligations,
-            SourcePolicy::All,
-        )
+        let mut model = self.payment_model(player, None);
+        for permanent in sacrifices {
+            model.reserve(SourceReservation::owed(*permanent, false, true));
+        }
+        model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
+    }
+
+    /// Whether `count` distinct permanents of `candidates` can be sacrificed
+    /// with `payable` still holding once they are reserved. Payability only
+    /// falls as more is reserved, and reserving a permanent that is no mana
+    /// source changes nothing, so only the fewest mana sources the count
+    /// requires are searched: one check when enough candidates are not mana
+    /// sources (Blood tokens).
+    pub(crate) fn sacrifice_choice_exists(
+        &self,
+        player: PlayerId,
+        candidates: &[PermanentId],
+        count: usize,
+        payable: impl Fn(&[PermanentId]) -> bool,
+    ) -> bool {
+        let sources = self.shared_payment_sources(player);
+        let (sourced, free): (Vec<PermanentId>, Vec<PermanentId>) = candidates
+            .iter()
+            .partition(|id| sources.iter().any(|source| source.permanent == **id));
+        let needed = count.saturating_sub(free.len());
+        if needed > sourced.len() {
+            return false;
+        }
+        fn choose(
+            from: &[PermanentId],
+            needed: usize,
+            chosen: &mut Vec<PermanentId>,
+            payable: &dyn Fn(&[PermanentId]) -> bool,
+        ) -> bool {
+            if needed == 0 {
+                return payable(chosen);
+            }
+            (0..=from.len() - needed).any(|index| {
+                chosen.push(from[index]);
+                let found = choose(&from[index + 1..], needed - 1, chosen, payable);
+                chosen.pop();
+                found
+            })
+        }
+        choose(&sourced, needed, &mut Vec::new(), &payable)
     }
 
     /// Feasibility of `payment`'s chosen-object tap cost and its mana
@@ -4713,19 +4753,19 @@ impl Game {
     }
 
     /// Whether `operation`, considered at priority, can pay `cost` beside
-    /// its source's own costs and a `sacrifice` chosen for it.
+    /// its source's own costs and the `sacrifices` chosen for it.
     pub(crate) fn can_pay_announced_activation(
         &self,
         player: PlayerId,
         cost: &ManaCost,
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
-        sacrifice: Option<PermanentId>,
+        sacrifices: &[PermanentId],
     ) -> bool {
         let Some((mut model, life)) = self.announced_model(player, operation) else {
             return false;
         };
-        if let Some(permanent) = sacrifice {
-            model.reserve(SourceReservation::owed(permanent, false, true));
+        for permanent in sacrifices {
+            model.reserve(SourceReservation::owed(*permanent, false, true));
         }
         let obligations = Obligation::mana_and_life(cost, life);
         model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)

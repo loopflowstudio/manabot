@@ -93,6 +93,7 @@ fn vampiric_rites() -> CardDefinition {
                     predicate: CardPredicate::creature(),
                     another: false,
                     or_mana: None,
+                    count: 1,
                 }),
                 effects: vec![
                     Effect::gain_life(1),

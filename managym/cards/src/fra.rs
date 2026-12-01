@@ -2605,6 +2605,7 @@ fn silence_the_echo() -> CardDefinition {
                 predicate: CardPredicate::creature_or_planeswalker(),
                 another: false,
                 or_mana: Some(ManaCost::parse("{3}")),
+                count: 1,
             }))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
@@ -2821,6 +2822,7 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: true,
                     or_mana: None,
+                    count: 1,
                 }),
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),

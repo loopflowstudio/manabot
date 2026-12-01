@@ -2783,6 +2783,7 @@ fn deadly_precision() -> CardDefinition {
                 },
                 another: false,
                 or_mana: Some(ManaCost::parse("{4}")),
+                count: 1,
             }))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Creature,
@@ -5706,6 +5707,7 @@ fn june_bounty_hunter() -> CardDefinition {
                     },
                     another: true,
                     or_mana: None,
+                    count: 1,
                 }),
                 own_turn_only: true,
                 mana_cost: ManaCost::parse("{1}"),

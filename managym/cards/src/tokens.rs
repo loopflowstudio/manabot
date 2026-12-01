@@ -117,6 +117,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         phyrexian_goblin_1_1_r(),
         raccoon_3_3_g(),
         cat_beast_2_2_w(),
+        blood(),
     ]
 }
 
@@ -317,6 +318,33 @@ fn clue() -> TokenDefinition {
                 [CardType::Artifact],
                 &["Clue"],
                 "{2}, Sacrifice this token: Draw a card.",
+            )
+        },
+    )
+}
+
+/// Blood (CR 111.10g): "{1}, {T}, Discard a card, Sacrifice this token:
+/// Draw a card."
+fn blood() -> TokenDefinition {
+    token(
+        "token.blood",
+        "a6f374bc-cd29-469f-808a-6a6c004ee8aa",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                tap_source: true,
+                discard_card: true,
+                sacrifice_source: true,
+                effects: vec![Effect::DrawCards {
+                    count: EffectValue::Fixed(1),
+                }],
+                ..Default::default()
+            }],
+            ..face(
+                "Blood",
+                [CardType::Artifact],
+                &["Blood"],
+                "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
             )
         },
     )

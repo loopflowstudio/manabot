@@ -1014,11 +1014,20 @@ impl ActivationZone {
     }
 }
 
+/// "Sacrifice `count` [predicate]" (CR 701.21a), paid with distinct
+/// permanents, or `or_mana` instead.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SacrificeCost {
     pub predicate: CardPredicate,
     pub another: bool,
     pub or_mana: Option<ManaCost>,
+    /// Omitted when one, so single-sacrifice definition digests hold.
+    #[serde(skip_serializing_if = "is_one")]
+    pub count: usize,
+}
+
+fn is_one(value: &usize) -> bool {
+    *value == 1
 }
 
 /// The exact object whose `attached_grants().nth(index)` an ability granted to

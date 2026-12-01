@@ -823,29 +823,10 @@ impl Game {
                     continue;
                 }
                 let operation = Operation::activation(source, ability_index, ability, 0);
-                if let Some(cost) = &ability.sacrifice {
-                    if !self
-                        .payment_candidates(player, &operation, cost)
-                        .into_iter()
-                        .any(|id| {
-                            self.can_pay_announced_activation(
-                                player,
-                                &ability.mana_cost,
-                                &operation,
-                                Some(id),
-                            )
-                        })
-                        && !cost.or_mana.as_ref().is_some_and(|extra| {
-                            self.can_pay_announced_activation(
-                                player,
-                                &ability.mana_cost.plus(extra),
-                                &operation,
-                                None,
-                            )
-                        })
-                    {
-                        continue;
-                    }
+                if ability.sacrifice.as_ref().is_some_and(|cost| {
+                    !self.activation_sacrifice_payable(player, &operation, cost, &ability.mana_cost)
+                }) {
+                    continue;
                 }
                 if (ability.tap_source && !self.permanent_can_tap(permanent_id))
                     || !self.can_tap_grantor(ability)
@@ -882,7 +863,7 @@ impl Game {
                         ability.x_min,
                     )
                 } else {
-                    self.can_pay_announced_activation(player, &ability.mana_cost, &operation, None)
+                    self.can_pay_announced_activation(player, &ability.mana_cost, &operation, &[])
                 };
                 if affordable {
                     actions.push(Action::ActivateAbility {
@@ -907,7 +888,7 @@ impl Game {
     }
 
     /// Abilities that function from `player`'s hand or graveyard. Their
-    /// costs are mana, life and discarding the card itself.
+    /// costs are mana, life, sacrifices and discarding the card itself.
     fn priority_card_ability_actions(&self, player: PlayerId) -> Vec<Action> {
         let mut actions = Vec::new();
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
@@ -933,11 +914,10 @@ impl Game {
                         continue;
                     }
                     let operation = Operation::activation(source, ability_index, ability, 0);
-                    if self.can_pay_announced_activation(
-                        player,
-                        &self.card_activation_cost(player, card, ability),
-                        &operation,
-                        None,
+                    let mana = self.card_activation_cost(player, card, ability);
+                    if ability.sacrifice.as_ref().map_or_else(
+                        || self.can_pay_announced_activation(player, &mana, &operation, &[]),
+                        |cost| self.activation_sacrifice_payable(player, &operation, cost, &mana),
                     ) {
                         actions.push(Action::ActivateCardAbility {
                             player,
@@ -1048,13 +1028,13 @@ impl Game {
             target_divisions: Vec::new(),
             target_shares: Vec::new(),
         });
-        (self
-            .payment_candidates(player, &operation, additional)
-            .into_iter()
-            .any(|id| self.can_pay_with_mana_abilities(player, &cost, Some(id)))
-            || additional.or_mana.as_ref().is_some_and(|extra| {
-                self.can_pay_with_mana_abilities(player, &cost.plus(extra), None)
-            }))
+        let candidates = self.payment_candidates(player, &operation, additional);
+        (self.sacrifice_choice_exists(player, &candidates, additional.count, |reserved| {
+            self.can_pay_with_mana_abilities(player, &cost, reserved)
+        }) || additional
+            .or_mana
+            .as_ref()
+            .is_some_and(|extra| self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])))
         .then_some(cost.mana_value)
     }
 
@@ -1301,24 +1281,23 @@ impl Game {
                     && self.can_pay_with_mana_abilities(
                         player,
                         &payment.mana().0.plus(or_mana),
-                        None,
+                        &[],
                     )
                 {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
-            CostComponent::Sacrifice(cost, _) => {
+            CostComponent::Sacrifice(cost, toward) => {
                 let mana = payment.mana().0;
                 let mut actions = select(permanents(
-                    self.payment_candidates(player, &payment.operation, cost)
-                        .into_iter()
-                        .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
-                        .collect(),
+                    self.sacrifice_payment_choices(player, payment, cost),
                 ));
-                if cost.or_mana.as_ref().is_some_and(|extra| {
-                    self.can_pay_with_mana_abilities(player, &mana.plus(extra), None)
-                }) {
+                if self.sacrifice_or_mana_open(payment, cost, *toward)
+                    && cost.or_mana.as_ref().is_some_and(|extra| {
+                        self.can_pay_with_mana_abilities(player, &mana.plus(extra), &[])
+                    })
+                {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())

@@ -2230,6 +2230,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             predicate: CardPredicate::creature(),
             another: false,
             or_mana: None,
+            count: 1,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),

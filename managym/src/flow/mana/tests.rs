@@ -2339,7 +2339,7 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
     // Fixed sources (Forests) already pay `{G}` and fund Mascot's `{1}` filter
     // even when 8 Mascots precede the Forests in source order: zero DFS calls.
     SEARCHED.with(|s| s.set(0));
-    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("G"), None));
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("G"), &[]));
     assert!(game.can_activate_mana_ability(player, mascots[0], 0));
     assert_eq!(game.mana_ability_actions(player, true).len(), 8);
     assert_eq!(SEARCHED.with(|s| s.get()), 0);

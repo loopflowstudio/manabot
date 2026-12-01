@@ -29,6 +29,7 @@ fn deadly_dispute() -> CardDefinition {
                 },
                 another: false,
                 or_mana: None,
+                count: 1,
             }))],
             spell_effects: vec![
                 Effect::DrawCards {

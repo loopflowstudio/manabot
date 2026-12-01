@@ -431,6 +431,7 @@ fn hungry_ghoul() -> CardDefinition {
                     },
                     another: true,
                     or_mana: None,
+                    count: 1,
                 }),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -740,6 +741,7 @@ fn ravenous_amulet() -> CardDefinition {
                         },
                         another: false,
                         or_mana: None,
+                        count: 1,
                     }),
                     sorcery_timing: true,
                     effects: vec![
@@ -4719,6 +4721,7 @@ fn arbiter_of_woe() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: None,
+                count: 1,
             }))],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,

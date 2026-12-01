@@ -180,6 +180,7 @@ fn eaten_alive() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: Some(ManaCost::parse("{3}{B}")),
+                count: 1,
             }))],
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
                 TargetSpec::Permanent {

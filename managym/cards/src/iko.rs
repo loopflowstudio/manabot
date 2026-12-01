@@ -77,6 +77,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                     },
                     another: false,
                     or_mana: None,
+                    count: 1,
                 }),
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(

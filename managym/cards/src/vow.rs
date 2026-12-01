@@ -1,17 +1,27 @@
 //! Innistrad: Crimson Vow.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+        ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
-    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+    card::{
+        ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
+        CardTypes, Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
+    },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Color, Colors, ManaCost},
     permanent::CounterKind,
+    predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![halana_and_alena_partners(), undying_malice()]
+    vec![
+        halana_and_alena_partners(),
+        undying_malice(),
+        falkenrath_forebear(),
+        restless_bloodseeker(),
+    ]
 }
 
 fn halana_and_alena_partners() -> CardDefinition {
@@ -81,5 +91,124 @@ fn undying_malice() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+/// A Blood token (CR 111.10g): what "Blood token" names in a cost or count.
+fn blood_token() -> CardPredicate {
+    CardPredicate {
+        subtype: Some("Blood".into()),
+        token: Some(true),
+        ..Default::default()
+    }
+}
+
+/// "Sacrifice two Blood tokens" as an activation cost.
+fn sacrifice_two_blood() -> Option<SacrificeCost> {
+    Some(SacrificeCost {
+        predicate: blood_token(),
+        another: false,
+        or_mana: None,
+        count: 2,
+    })
+}
+
+fn create_blood() -> Effect {
+    Effect::create_tokens("token.blood", 1)
+}
+
+fn falkenrath_forebear() -> CardDefinition {
+    let text_box = "Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{B}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.";
+    CardDefinition {
+        key: "vow.falkenrath_forebear",
+        scryfall_id: "451559d0-b62d-4757-8eb5-f6b0e240899c",
+        printed: PrintedCharacteristics {
+            name: "Falkenrath Forebear".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::default()),
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                effects: vec![create_blood()],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{B}"),
+                sacrifice: sacrifice_two_blood(),
+                effects: vec![Effect::return_to_battlefield(ObjectSelector::This, false)],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn restless_bloodseeker() -> CardDefinition {
+    let blood_text = "At the beginning of your end step, if you gained life this turn, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+    let text_box = format!(
+        "{blood_text}\nSacrifice two Blood tokens: Transform this creature. Activate only as a sorcery."
+    );
+    let back_text =
+        format!("{blood_text}\n{{4}}{{B}}: Each opponent loses 2 life and you gain 2 life.");
+    let end_step_blood = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: Some(Condition::Compare {
+            left: Box::new(EffectValue::LifeGainedThisTurn(PlayerSelector::You)),
+            op: CompareOp::Gt,
+            right: Box::new(EffectValue::Fixed(0)),
+        }),
+        effects: vec![create_blood()],
+    };
+    CardDefinition {
+        key: "vow.restless_bloodseeker",
+        scryfall_id: "71f67ac0-7901-4248-9cb7-2200fb8f893e",
+        printed: PrintedCharacteristics {
+            name: "Restless Bloodseeker".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(1),
+            toughness: Some(3),
+            abilities: vec![end_step_blood.clone()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                sacrifice: sacrifice_two_blood(),
+                sorcery_timing: true,
+                effects: vec![Effect::TransformSource],
+                ..Default::default()
+            }],
+            text_box,
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Bloodsoaked Reveler".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            abilities: vec![end_step_blood],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{B}"),
+                effects: vec![Effect::DrainLife {
+                    amount: EffectValue::Fixed(2),
+                }],
+                ..Default::default()
+            }],
+            text_box: back_text,
+            ..Default::default()
+        })),
     }
 }

@@ -710,6 +710,7 @@ fn my_precious() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: None,
+                count: 1,
             },
         ))],
         ..Default::default()
