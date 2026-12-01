@@ -107,6 +107,12 @@ none known, leave it until a card needs it; alternative 1b files a Task.
   engine behavior, now documented and tested. Needs a rules-type change plus
   a card and test only when an authored card reads it; no Task now.
 
+## Compression at e153cea3c
+
+All 13 effect-execution unit tests passed on the final commit. Four focused
+card tests passed for Voyage and Surveil, Lost Days, Ayli and the trigger mode
+limited by source power. Verification for this refactor used native Rust tests.
+
 ## Delivery
 
 Refresh the title and description of PR #668 during delivery. Lead with
