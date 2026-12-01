@@ -142,6 +142,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::CantCast { .. }
+        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::CastFromLibraryTop(_)
         | StaticAbility::SpendAnyManaToCast(_)
@@ -172,6 +175,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
@@ -187,6 +191,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Blocks { .. }
+        | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
         | TriggerCondition::TappedForMana { .. }

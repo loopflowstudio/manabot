@@ -58,6 +58,11 @@ impl Game {
     ) -> BTreeMap<usize, CardDefId> {
         let knowledge = &self.state.players[owner.0].known_library;
         let mut facts = knowledge.public.clone();
+        if self.reveals_library_top(owner) {
+            if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
+                facts.insert(0, self.state[object].definition_id);
+            }
+        }
         if self.shares_information(viewer, owner) {
             let mut private = knowledge.own.clone();
             if self.looks_at_library_top(owner) {
@@ -115,12 +120,25 @@ impl Game {
         LibraryKnowledge::bound(&mut knowledge.public);
     }
 
+    pub(super) fn record_revealed_library_top(&mut self, owner: PlayerId) {
+        if !self.reveals_library_top(owner) {
+            return;
+        }
+        if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
+            let definition = self.state[object].definition_id;
+            if self.state.players[owner.0].known_library.public.get(&0) != Some(&definition) {
+                self.reveal_library_top(owner);
+            }
+        }
+    }
+
     pub(crate) fn refresh_visible_library_tops(&mut self) {
         let visible = self.visible_library_tops();
         for owner in [PlayerId(0), PlayerId(1)] {
             if visible[owner.0] {
                 if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
                     let definition = self.state[object].definition_id;
+                    self.record_revealed_library_top(owner);
                     self.state.library_order_pins_mut(owner).insert(object);
                     let knowledge = self.state.known_library_mut(owner);
                     knowledge.own.insert(0, definition);

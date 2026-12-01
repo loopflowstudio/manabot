@@ -1,0 +1,37 @@
+at: e2303079414bacbcf399340896d2020d8254837b
+first:
+  - path: managym/README.md
+    why: Ledger format and offline guard command
+  - path: managym/tests/fixtures/cr_examples.jsonl
+    why: Rule ordinals, coverage statuses, and scenario paths
+  - path: managym/state/src/card.rs
+    why: Static abilities, loyalty costs, and layer values
+  - path: managym/state/src/ability.rs
+    why: Combat and cycling trigger definitions
+  - path: managym/state/src/predicate.rs
+    why: Color exclusion, ability presence, and mana value
+  - path: managym/src/flow/play.rs
+    why: Casting prohibitions and announced values of X
+  - path: managym/src/flow/payment.rs
+    why: Loyalty costs and committed cycling activations
+  - path: managym/src/flow/knowledge.rs
+    why: Public library tops and exact sampling witnesses
+  - path: managym/src/flow/layers.rs
+    why: Layered ability checks and hand-size dependencies
+  - path: managym/src/flow/block_requirements.rs
+    why: Blocker requirements scored alongside attacker requirements
+  - path: managym/src/flow/triggers.rs
+    why: Event-time combat and cycling trigger matching
+  - path: managym/cards/src/som.rs
+    why: Linked imprint swaps and target-specific damage
+  - path: managym/cards/src/sth.rs
+    why: Wall of Tears binds its blocked permanent
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Entire core scope checked for unresolved rows
+  - path: managym/cards/tests/cards/
+    why: Directed scenarios for the registered cards
+  - path: managym/tests/rules/cr_704_sba.rs
+    why: Maro survival and the tracked state-trigger failure
+hide:
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall snapshot rows checked by card conformance

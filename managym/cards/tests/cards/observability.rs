@@ -1270,6 +1270,7 @@ fn effect_witnesses() -> Vec<Effect> {
             predicate: CardPredicate::subtype("Ally"),
         },
         Effect::ChangeTarget {
+            may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
         },
         Effect::CounterAbility {
@@ -1293,6 +1294,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
+        TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
@@ -1302,6 +1304,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
+        TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
@@ -1339,6 +1343,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
+        TriggerCondition::YouCycleThis,
+        TriggerCondition::Blocks { subject: this() },
+        TriggerCondition::BecomesBlocked {
+            subject: this(),
+            by: CardPredicate::default(),
+        },
         TriggerCondition::WasCast {
             condition: enters(),
         },
@@ -1382,6 +1392,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
+            except_from: Some(ZoneType::Battlefield),
         },
         TriggerCondition::CardsLeaveYourGraveyard,
         TriggerCondition::SourceDealsDamage,
@@ -1845,6 +1856,21 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
         ),
+        StaticAbility::RevealLibraryTop => witnessed(
+            "StaticAbility::RevealLibraryTop",
+            Seen::Via("both viewers see the top card only"),
+            "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
+        ),
+        StaticAbility::LoyaltyAbilitiesCostAdditional(_) => witnessed(
+            "StaticAbility::LoyaltyAbilitiesCostAdditional",
+            Seen::Actions("the loyalty ability becomes affordable at the adjusted cost"),
+            "Carth the Lion", "mh2", "cr_606_5_carth_changes_positive_and_negative_loyalty_costs",
+        ),
+        StaticAbility::CantCast { .. } => witnessed(
+            "StaticAbility::CantCast",
+            Seen::Actions("the cast and its X choices obey the prohibition"),
+            "Void Winnower", "bfz", "cr_601_3a_void_winnower_allows_odd_x_rolling_thunder",
+        ),
         StaticAbility::LookAtLibraryTop => witnessed(
             "StaticAbility::LookAtLibraryTop",
             Seen::Via("the controller's library top is a visible CardData row"),
@@ -2166,6 +2192,15 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 }),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::RevealLibraryTop,
+        StaticAbility::LoyaltyAbilitiesCostAdditional(1),
+        StaticAbility::CantCast {
+            who: Actor::Opponent,
+            spells: CardPredicate {
+                even_mana_value: true,
+                ..Default::default()
+            },
+        },
         StaticAbility::PlayGraveyardByPermanentType,
         StaticAbility::PlayUnownedExiledWithCounter(CounterKind::Stash),
         StaticAbility::CastFromLibraryTop(creature()),
@@ -2451,11 +2486,13 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         TurnStep::FirstMain,
         TurnStep::Combat,
         TurnStep::End,
+        TurnStep::EndOfCombat,
     ];
     let mut actions = vec![
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Cycle,
     ];
     actions.extend(KeywordAction::BENDING);
     let mut conditions = Vec::new();
@@ -6365,12 +6402,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));

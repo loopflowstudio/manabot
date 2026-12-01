@@ -530,6 +530,13 @@ impl Game {
                 .max()
                 .unwrap_or(0)
                 .max(0),
+            EffectValue::CreaturesAttackedThisTurn => {
+                if self.active_player() == controller {
+                    self.state.turn.attacks_this_turn.len() as i32
+                } else {
+                    0
+                }
+            }
             EffectValue::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
             EffectValue::PermanentsSacrificedThisTurn => {
                 self.state.turn.history[controller.0].permanents_sacrificed as i32
@@ -1737,9 +1744,9 @@ impl Game {
                 let copy = self.copy_stack_object(frame.context?, frame.controller)?;
                 self.next_retarget(frame.controller, copy, Vec::new(), true)
             }
-            Effect::ChangeTarget { .. } => {
+            Effect::ChangeTarget { may_keep, .. } => {
                 let object = self.present_primary_target(frame)?;
-                self.next_retarget(frame.controller, object, Vec::new(), false)
+                self.next_retarget(frame.controller, object, Vec::new(), *may_keep)
             }
             Effect::AdditionalCombatPhase { attackers } => {
                 self.state
@@ -3049,7 +3056,7 @@ impl Game {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,
-                        frame.controller,
+                        frame,
                         self.source_permanent_id(frame)
                             .and_then(|s| self.live_permanent(s).chosen.as_deref()),
                     )

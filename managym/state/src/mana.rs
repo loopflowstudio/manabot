@@ -166,6 +166,51 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
+/// Five object colors in one byte, serialized as color names.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ColorMask(u8);
+
+impl ColorMask {
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn intersects(self, colors: u8) -> bool {
+        self.0 & colors != 0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = Color> {
+        Color::COLORS
+            .into_iter()
+            .filter(move |color| self.intersects(color.bit()))
+    }
+}
+
+impl<const N: usize> From<[Color; N]> for ColorMask {
+    fn from(colors: [Color; N]) -> Self {
+        Self(colors.into_iter().fold(0, |mask, color| mask | color.bit()) & 0b1_1111)
+    }
+}
+
+impl serde::Serialize for ColorMask {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ColorMask {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let colors = Vec::<Color>::deserialize(deserializer)?;
+        let mask = colors.into_iter().fold(0, |mask, color| mask | color.bit());
+        if mask & !0b1_1111 != 0 {
+            return Err(serde::de::Error::custom(
+                "a color mask only accepts W, U, B, R and G",
+            ));
+        }
+        Ok(Self(mask))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CreatureManaPurpose {
     Cast,

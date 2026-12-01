@@ -7,7 +7,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![vile_entomber(), tireless_provisioner()]
+    vec![vile_entomber(), tireless_provisioner(), carth_the_lion()]
 }
 
 fn tireless_provisioner() -> CardDefinition {
@@ -63,6 +63,52 @@ fn vile_entomber() -> CardDefinition {
                 vec![Effect::search_for_card(ZoneType::Graveyard)],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn carth_the_lion() -> CardDefinition {
+    use managym_state::{
+        ability::{Actor, EffectValue},
+        card::StaticAbility,
+    };
+    let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
+    CardDefinition {
+        key: "mh2.carth_the_lion",
+        scryfall_id: "e09e9b65-ff0e-4efe-b96a-ede69c96e2ea",
+        printed: PrintedCharacteristics {
+            name: "Carth the Lion".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Warrior".into()],
+            power: Some(3),
+            toughness: Some(5),
+            statics: vec![StaticAbility::LoyaltyAbilitiesCostAdditional(1)],
+    abilities: [
+        TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+        TriggerCondition::Dies { subject: TriggerSubject::Matching {
+            controlled_by: Actor::You,
+            predicate: Box::new(planeswalker.clone()),
+            another: false,
+        }},
+    ].into_iter().map(|condition| Ability::Triggered {
+        condition,
+        intervening_if: None,
+        effects: vec![Effect::LookAndSelect {
+            random_order: true,
+            reveal: true,
+            to_battlefield: false,
+            look: EffectValue::Fixed(7),
+            min_select: 0,
+            max_select: 1,
+            predicate: planeswalker.clone(),
+            max_mana_value: None,
+        }],
+    }).collect(),
+            text_box: "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.".into(),
             ..Default::default()
         },
         ..Default::default()

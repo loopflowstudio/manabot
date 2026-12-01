@@ -5,7 +5,7 @@
 use super::card::{CardType, Keyword, PrintedCharacteristics};
 
 use super::game_object::ObjectKind;
-use super::mana::Color;
+use super::mana::{Color, ColorMask};
 
 /// A structural predicate over cards. Every populated field must match.
 /// Deserialization reads a definition's serialized predicate back, so
@@ -78,6 +78,13 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// Has none of these colors (for example, a nonblack creature).
+    #[serde(skip_serializing_if = "ColorMask::is_empty")]
+    pub not_colors: ColorMask,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_abilities: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub even_mana_value: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_subtypes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -212,6 +219,10 @@ impl CardPredicate {
                 || matches!(choice, Some(EntryChoice::CreatureType(s)) if has_subtype(s)))
     }
 
+    pub fn reads_abilities(&self) -> bool {
+        self.no_abilities || self.any_of.iter().any(Self::reads_abilities)
+    }
+
     /// Whether matching compares power, here or in an alternative.
     pub fn reads_power(&self) -> bool {
         self.min_power.is_some()
@@ -277,6 +288,9 @@ impl CardPredicate {
             || self.tapped
             || self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
+            || (self.no_abilities && object.has_abilities())
+            || (self.even_mana_value && mana_value % 2 != 0)
+            || (!self.not_colors.is_empty() && self.not_colors.intersects(object.color_bits()))
             || self.keyword.is_some_and(|k| !object.keywords.has(k))
             || (self.not_flying && object.keywords.has(Keyword::Flying))
             || self

@@ -842,7 +842,9 @@ impl Game {
                     owed.push(CostComponent::Life(life));
                 }
             }
-            Operation::Activation { ability, x, .. } => {
+            Operation::Activation {
+                source, ability, x, ..
+            } => {
                 let ability = ability.borrow();
                 if let Some((power, toward)) = ability.tap_power().filter(|(power, _)| *power > 0) {
                     owed.push(CostComponent::TapPower { power, toward });
@@ -869,7 +871,13 @@ impl Game {
                 };
                 owed.push(CostComponent::Mana { cost, help });
                 if let Some(loyalty) = ability.loyalty {
-                    let delta = loyalty.counter_change(*x);
+                    let adjustment = match *source {
+                        ActivationSource::Permanent(permanent) => {
+                            self.loyalty_cost_adjustment(player, permanent)
+                        }
+                        ActivationSource::Card(_) => 0,
+                    };
+                    let delta = loyalty.counter_change(*x) + adjustment;
                     if delta < 0 {
                         owed.push(CostComponent::RemoveSourceCounters(
                             CounterKind::Loyalty,
@@ -1427,6 +1435,30 @@ impl Game {
                 target_divisions,
                 x,
             } => {
+                let cycling = ability.cycling;
+                // The total cost was locked before paying mana. Read its
+                // loyalty-symbol payment separately from any other counter cost.
+                let loyalty_change = ability.loyalty.map(|_| {
+                    let total: i32 = payment
+                        .owed
+                        .iter()
+                        .map(|part| match part {
+                            CostComponent::AddCounters(CounterKind::Loyalty, amount) => {
+                                i32::from(*amount)
+                            }
+                            CostComponent::RemoveSourceCounters(CounterKind::Loyalty, amount) => {
+                                -*amount
+                            }
+                            _ => 0,
+                        })
+                        .sum();
+                    let other = |component: Option<(CounterKind, u16)>| {
+                        component
+                            .filter(|&(kind, _)| kind == CounterKind::Loyalty)
+                            .map_or(0, |(_, amount)| i32::from(amount))
+                    };
+                    total - other(ability.add_counters) + other(ability.remove_counters)
+                });
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
                         player,
@@ -1440,6 +1472,7 @@ impl Game {
                         self.prepare_card_activated_ability(player, card, ability_index, *ability)?
                     }
                 };
+                ability.loyalty_change = loyalty_change;
                 ability.targets = targets;
                 ability.target_req_indices = target_req_indices;
                 ability.target_divisions = target_divisions;
@@ -1517,6 +1550,7 @@ impl Game {
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
                     ability,
+                    cycling,
                     source_after_cost: match source {
                         ActivationSource::Card(card) => Some(self.state.object_of(card)),
                         ActivationSource::Permanent(_) => None,

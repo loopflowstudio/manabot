@@ -314,6 +314,8 @@ pub struct BattlefieldFacts {
     pub colors: crate::mana::Colors,
     pub name: String,
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_no_abilities: bool,
     pub is_legendary: bool,
     pub token: bool,
     pub attacking: bool,

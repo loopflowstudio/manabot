@@ -233,6 +233,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Structure, "/Modification::AddColors");
     add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Variant, "DamageKind::Combat");
+    add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
+    add(TokenKind::Variant, "KeywordAction::Cycle");
+    add(TokenKind::Variant, "Restriction::BlocksEachCombat");
+    add(TokenKind::Field, "not_colors");
     // A changeling's last known characteristics (CR 702.73a) derive every
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");
@@ -265,7 +269,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // printed card programs do not supply this zone's token.
         ("ZoneType", &["Stack"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        ("TriggerCondition", &["TappedForMana"][..]),
+        ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
         // Offered only by a resolved shield record, never printed.
         (
             "ReplacementEffect",

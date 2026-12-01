@@ -101,3 +101,69 @@ fn foundations_grant_unflinching_courage() {
         &[Keyword::Trample, Keyword::Lifelink],
     );
 }
+
+#[test]
+fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
+    use crate::support::{
+        game::pin_top,
+        inspect::has_action,
+        play::{choose, spend_colorless},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            card::SpellProfile,
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    for (source, allowed) in [
+        ("Melek, Izzet Paragon", SpellProfile::Adventure),
+        ("Garruk's Horde", SpellProfile::Front),
+    ] {
+        let mut s = five_color_setup(&[source, "Giant Killer", "Bear Cub", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, source);
+        let tops = pin_top(&mut s, &["Giant Killer", "Bear Cub"]);
+        let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            big,
+            managym::state::effect::Modification::pump(1, 0),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(s.game(), viewer);
+            let visible: Vec<_> = obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .filter(|card| card.zone == ZoneType::Library)
+                .map(|card| card.characteristics.name.as_str())
+                .collect();
+            assert_eq!(visible, ["Giant Killer"]);
+        }
+        let mut hypothesis = s.game().clone();
+        hypothesis.determinize(PlayerId(1), 987).unwrap();
+        assert_eq!(
+            hypothesis.state.zones.top(ZoneType::Library, PlayerId(0)),
+            Some(tops[0])
+        );
+        assert!(has_action(
+            &s,
+            |action| matches!(action, Action::CastSpell { object, profile, .. } if *object == tops[0] && *profile == allowed)
+        ));
+        assert!(!has_action(
+            &s,
+            |action| matches!(action, Action::CastSpell { object, profile, .. } if *object == tops[0] && *profile != allowed)
+        ));
+        choose(
+            &mut s,
+            |action| matches!(action, Action::CastSpell { object, profile, .. } if *object == tops[0] && *profile == allowed),
+        );
+        if allowed == SpellProfile::Adventure {
+            assert!(s.choose_target(Target::Permanent(big)));
+            spend_colorless(&mut s);
+            assert_eq!(s.game().state.stack_objects.len(), 2, "Melek also triggers");
+        }
+    }
+}
