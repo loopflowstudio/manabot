@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     import managym
 
 
-_SEQUENCES = r"(^|\.)(projection|policy_head|value_head|mlp|detail_map|reference_map|member_map|record_output)"
+_SEQUENCES = r"(^|\.)(projection|parent_projection|policy_head|value_head|mlp|detail_map|reference_map|member_map|record_output)"
 _SEQUENTIAL = re.compile(_SEQUENCES + r"\.(\d+)\.")
 _MLX_SEQUENTIAL = re.compile(_SEQUENCES + r"\.layers\.(\d+)\.")
 _GRU = {

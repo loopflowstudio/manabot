@@ -16,7 +16,9 @@ from manabot.policy.prepare import (
     EffectRoutes,
     FactPrograms,
     FactRoutes,
+    FrameParents,
     Prepared,
+    ProgramJoins,
     pack,
 )
 
@@ -57,6 +59,20 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
                     a + batch_offset * objects for a in row.relation_objects
                 ),
                 frame_indexes=row.frame_indexes + batch_offset * frames,
+                frame_parents=tuple(
+                    FrameParents(
+                        level.parents + batch_offset * frames,
+                        level.children + batch_offset * frames,
+                    )
+                    for level in row.frame_parents
+                ),
+                decision_frames=None
+                if row.decision_frames is None
+                else np.where(
+                    row.decision_frames >= 0,
+                    row.decision_frames + batch_offset * frames,
+                    -1,
+                ),
                 action_frames=row.action_frames + batch_offset * frames,
                 legal_batches=row.legal_batches + batch_offset,
                 logit_positions=np.where(
@@ -114,6 +130,7 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
     positions: list[np.ndarray] = []
     masks: list[np.ndarray] = []
     lengths: list[int] = []
+    program_joins: list[ProgramJoins[np.ndarray]] = []
     batch_offset = token_offset = 0
     for row in rows:
         p = row.facts.programs
@@ -124,6 +141,17 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             positions.append(np.where(p.mask, p.positions + token_offset, 0))
             masks.append(p.mask)
             lengths.extend(p.schedule.lengths)
+            if (joins := p.joins) is not None:
+                program_joins.append(
+                    replace(
+                        joins,
+                        frame_facts=joins.frame_facts + batch_offset * facts,
+                        frames=joins.frames + batch_offset * frames,
+                        reference_tokens=joins.reference_tokens + token_offset,
+                        reference_objects=joins.reference_objects
+                        + batch_offset * objects,
+                    )
+                )
             token_offset += len(p.rows)
         else:
             positions.append(np.zeros(size, np.int64))
@@ -136,12 +164,36 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             positions=np.concatenate(positions),
             mask=np.concatenate(masks),
             schedule=pack(lengths),
+            joins=rebuild(ProgramJoins, program_joins) if program_joins else None,
         )
         if program_rows
         else None
     )
     facts_joined = rebuild(
         FactRoutes, [row.facts for row in shifted], programs=programs, compact=False
+    )
+    frame_parents = tuple(
+        rebuild(
+            FrameParents,
+            [
+                row.frame_parents[depth]
+                for row in shifted
+                if depth < len(row.frame_parents)
+            ],
+        )
+        for depth in range(max(len(row.frame_parents) for row in shifted))
+    )
+    decision_frames = (
+        np.concatenate(
+            [
+                row.decision_frames
+                if row.decision_frames is not None
+                else np.full(row.batch, -1, np.int64)
+                for row in shifted
+            ]
+        )
+        if any(row.decision_frames is not None for row in shifted)
+        else None
     )
     live_effects = [row.effects for row in rows if row.effects is not None]
     effects = None
@@ -220,6 +272,8 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             batch=sum(row.batch for row in rows),
             binding=first.binding,
             legal_support=all(row.legal_support for row in rows),
+            frame_parents=frame_parents,
+            decision_frames=decision_frames,
             programs=first.programs,
             facts=facts_joined,
             effects=effects,

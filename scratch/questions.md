@@ -25,3 +25,6 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 10. `ModelConfig()` selects the installed catalog. Explicitly passing
     `world=None` keeps the legacy identity-embedding model available through
     0.3.x. The saved-config reader still treats an omitted flag as legacy.
+11. The packed reader schedules acyclic forward parent references. The game
+    and JSON capture reader still require parent-first frames. Preparation
+    emits a decision-frame array only when a batch has a frame-owned question.

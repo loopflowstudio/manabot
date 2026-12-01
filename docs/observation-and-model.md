@@ -285,12 +285,10 @@ objects that program names, its parent, and whether it is the frame asking for
 this decision.**
 
 - **Frame-owned continuation programs.** Each `ContinuationProgram` fact's GRU
-  state adds into its own frame's slot of `frame_context` instead of into the
-  controlling player's object row, and the frame ordinal `id` reads zero. Two
-  frames controlled by the same player therefore keep separate program
-  contexts without touching the player token. A program whose frame was
-  truncated by relation capacity raises `managym.ObservationCapacity` rather
-  than dropping silently.
+  state adds to its own `frame_context` slot, and the frame ordinal `id` reads
+  zero. Two frames controlled by the same player keep separate program
+  contexts. A program whose frame exceeds relation capacity raises
+  `managym.ObservationCapacity`.
 - **Reference joins inside execution programs.** At each `effect_execution`
   reference token (`facts.is_reference`), preparation follows the 1-based slot
   to the frame's kind-10 relation row. The program GRU receives the joined
@@ -305,8 +303,10 @@ this decision.**
   through a residual MLP per nesting depth (zero device work when frames are
   unnested). Cyclic, self-referential, conflicting or out-of-range parent edges
   raise `ValueError` during `prepare`. Each decision reads the propagated
-  context of the frame asking for it (`relations.asks`). Priority, combat
-  declarations and captures predating `asks` use the mean across relation rows.
+  context of the frame asking for it (`relations.asks`) as shared context for
+  all live objects. Decisions with no asking frame, including priority,
+  combat declarations, opening choices and captures predating `asks`, use the
+  mean across relation rows.
 - **Ability, mode and clause slices.** `SemanticCardEncoder` encodes
   per-ability, per-mode and per-clause sub-programs from the card catalog,
   sharing the card token embedding and GRU (and passing through the definition

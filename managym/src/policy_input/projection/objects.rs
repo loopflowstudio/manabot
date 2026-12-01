@@ -2,6 +2,60 @@ use super::{Batch, Prepared, OBJECTS};
 use crate::agent::continuation::EXECUTION_REFERENCE;
 use crate::policy_input::read_i32;
 
+#[derive(Default)]
+struct ParentLevel {
+    parents: Vec<i64>,
+    children: Vec<i64>,
+}
+
+/// Schedule each edge once, after its parent's own edge. Packed input can
+/// name later frames, so walk the chains independently of relation row order.
+fn schedule_parents(
+    parents: &[i32],
+    start: usize,
+    levels: &mut Vec<ParentLevel>,
+) -> Result<(), String> {
+    if parents.iter().all(|&parent| parent == 0) {
+        return Ok(());
+    }
+    // Roots have depth 1 so zero can mark a frame on the current walk.
+    let mut depths = vec![None; parents.len()];
+    let mut path = Vec::new();
+    for frame in 0..parents.len() {
+        let mut child = frame;
+        let mut depth = loop {
+            match depths[child] {
+                Some(0) => return Err("cyclic continuation frame parents".into()),
+                Some(depth) => break depth,
+                None if parents[child] == 0 => break 1,
+                None => {}
+            }
+            let id = parents[child];
+            if !(1..=parents.len() as i32).contains(&id) {
+                return Err("continuation frame parent is out of range".into());
+            }
+            let parent = (id - 1) as usize;
+            if parent == child {
+                return Err("continuation frame cannot parent itself".into());
+            }
+            depths[child] = Some(0);
+            path.push((parent, child));
+            child = parent;
+        };
+        for (parent, child) in path.drain(..).rev() {
+            if levels.len() < depth {
+                levels.push(ParentLevel::default());
+            }
+            let level = &mut levels[depth - 1];
+            level.parents.push((start + parent) as i64);
+            level.children.push((start + child) as i64);
+            depth += 1;
+            depths[child] = Some(depth);
+        }
+    }
+    Ok(())
+}
+
 impl Batch<'_> {
     pub(super) fn objects(&mut self, out: &mut Prepared) -> Result<usize, String> {
         let b = self.rows;
@@ -226,9 +280,18 @@ impl Batch<'_> {
         let kind = schema.field("kind");
         let ordinal = schema.field("ordinal");
         let validity = schema.field("valid");
+        let frame_links = self
+            .plan
+            .explicit_joins()
+            .then(|| (schema.field("parent"), schema.field("asks")));
+        let mut levels = Vec::new();
+        let mut parents = Vec::new();
+        let mut decisions = Vec::new();
         for row in 0..self.rows {
             let start = row * cap;
             let count = table.count(row);
+            parents.clear();
+            let mut asking = -1;
             out.indexes[indexes + start + count..][..cap - count].fill(start as i64);
             for target in targets {
                 out.indexes[target + start + count..][..cap - count]
@@ -236,9 +299,34 @@ impl Batch<'_> {
             }
             for (slot, record) in table.group(row).enumerate() {
                 let i = start + slot;
+                let frame_id = frame.integer(record);
+                let joined = if let Some((parent, asks)) = frame_links {
+                    let relation_kind = kind.integer(record);
+                    let parent = parent.integer(record);
+                    // Both continuation and standalone damage frames have headers.
+                    // Other relations repeat their header's parent.
+                    if matches!(relation_kind, 1 | 11) {
+                        if frame_id as usize != parents.len() + 1 {
+                            return Err("invalid continuation frame header".into());
+                        }
+                        parents.push(parent);
+                        match asks.integer(record) {
+                            0 => {}
+                            1..=3 if asking < 0 => asking = start as i64 + i64::from(frame_id) - 1,
+                            _ => {
+                                return Err("invalid or multiple asking continuation frames".into())
+                            }
+                        }
+                    } else if frame_id <= 0 || frame_id as usize > parents.len() {
+                        return Err("invalid continuation frame reference".into());
+                    } else if parents[frame_id as usize - 1] != parent {
+                        return Err("conflicting continuation frame parents".into());
+                    }
+                    relation_kind == EXECUTION_REFERENCE
+                } else {
+                    false
+                };
                 let pending = matches!(frame_kind.integer(record), 7 | 8 | 10);
-                let joined =
-                    self.plan.explicit_joins() && kind.integer(record) == EXECUTION_REFERENCE;
                 let at = feature + i * numeric.width;
                 numeric.read(
                     record,
@@ -251,8 +339,7 @@ impl Batch<'_> {
                     },
                 );
                 out.floats[valid + i] = validity.number(record);
-                out.indexes[indexes + i] =
-                    start as i64 + i64::from(frame.integer(record)).saturating_sub(1).max(0);
+                out.indexes[indexes + i] = start as i64 + (i64::from(frame_id) - 1).max(0);
                 for pos in 0..2 {
                     let id = links[pos].integer(record);
                     out.indexes[targets[pos] + i] = self.target(row, id, 1)?;
@@ -261,6 +348,17 @@ impl Batch<'_> {
                         self.definition(defs[pos].integer(record))?;
                 }
             }
+            if frame_links.is_some() {
+                schedule_parents(&parents, start, &mut levels)?;
+                decisions.push(asking);
+            }
+        }
+        for (depth, level) in levels.into_iter().enumerate() {
+            out.put_indexes(format!("frame_parents/{depth}/parents"), &level.parents);
+            out.put_indexes(format!("frame_parents/{depth}/children"), &level.children);
+        }
+        if decisions.iter().any(|&frame| frame >= 0) {
+            out.put_indexes("decision_frames", &decisions);
         }
         Ok(())
     }

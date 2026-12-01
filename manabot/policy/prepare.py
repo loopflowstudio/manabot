@@ -527,6 +527,14 @@ FACT_LAYOUTS: tuple[FactLayout, ...] = get_args(FactLayout.__value__)
 
 
 @dataclass(frozen=True)
+class FrameParents[A]:
+    """Parent and child slots at one depth in the flattened [B,R] frame table."""
+
+    parents: A
+    children: A
+
+
+@dataclass(frozen=True)
 class Prepared[A]:
     """One admitted observation batch, ready for a backend policy."""
 
@@ -577,6 +585,8 @@ class Prepared[A]:
     focus: A  # [K,F] flat object index
     focus_mask: A  # [K,F] float
     is_agent: A  # [B,N] includes explicit belief ownership
+    frame_parents: tuple[FrameParents[A], ...] = ()
+    decision_frames: A | None = None  # [B], flat frame slots or -1
     # Dense attention can skip columns empty in every observation.
     attention_columns: A | None = None
     # Configuration identity, independent of a particular model instance.
@@ -842,6 +852,11 @@ def prepare(
         relation_objects=tuple(nested["relation_objects"][str(i)] for i in range(2)),
         relation_object_masks=tuple(
             nested["relation_object_masks"][str(i)] for i in range(2)
+        ),
+        frame_parents=tuple(
+            FrameParents(**level)
+            for name, level in nested.items()
+            if name.startswith("frame_parents/")
         ),
         facts=FactRoutes(
             **nested["facts"],

@@ -426,6 +426,12 @@ class ActorCritic(nn.Module):
             self.focus_film = layer_init(
                 nn.Linear(self.max_focus_objects * embed_dim, embed_dim, bias=False)
             )
+        if config.explicit_joins:
+            self.continuation.parent_projection = nn.Sequential(
+                nn.Linear(2 * embed_dim, embed_dim),
+                nn.Tanh(),
+                nn.Linear(embed_dim, embed_dim),
+            )
 
         # When True, forward() stashes legal logits at original coordinates on
         # self.last_raw_logits for offline diagnosis. Off by default: the
@@ -1151,6 +1157,12 @@ class ActorCritic(nn.Module):
         frame_context = self.continuation.frame_context(
             obs, encoded_relations, frame_programs
         )
+        if (asking := obs.decision_frames) is not None:
+            shared_context = torch.where(
+                (asking >= 0).unsqueeze(-1),
+                frame_context.flatten(0, 1)[asking.clamp_min(0)],
+                shared_context,
+            )
         if self.recent_events is not None:
             assert definitions is not None and obs.events is not None
             shared_context = (

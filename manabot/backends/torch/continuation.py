@@ -1,9 +1,9 @@
-"""Stateless current-decision context from current stack/continuation relations.
+"""Encode current stack and continuation relations into frame context.
 
-Rows [B,64,49] retain frame order, parent links and target clauses. Definition
-IDs join the existing catalog; object indexes gather the current object table.
-Neither identifier is used as a numeric feature. Gradients reach the shared
-object/catalog encoders and this projection; no memory survives a decision.
+Relation rows join the catalog and current object table. Each frame pools its
+rows and receives its encoded program. Prepared parent indexes carry that
+context to children in depth order. Gradients reach the shared encoders
+through the joins.
 """
 
 import torch
@@ -20,6 +20,7 @@ class ContinuationEncoder(nn.Module):
             nn.Tanh(),
             nn.Linear(width, width),
         )
+        self.parent_projection: nn.Sequential | None = None
 
     def encode_rows(
         self,
@@ -40,23 +41,18 @@ class ContinuationEncoder(nn.Module):
         encoded = self.projection(torch.cat(features, -1))
         return encoded.masked_fill((batch.relation_valid == 0).unsqueeze(-1), 0)
 
-    @staticmethod
     def frame_context(
+        self,
         batch: Prepared[torch.Tensor],
         encoded: torch.Tensor,
         program_tokens: torch.Tensor | None,
     ) -> torch.Tensor:
-        """Pool each frame's relations in input order, retaining multiplicity."""
+        """Pool relations and programs by frame, then pass context to children."""
         flat = encoded.flatten(0, 1)
         indexes = batch.frame_indexes.unsqueeze(-1).expand_as(flat)
-        pooled = torch.zeros_like(flat).scatter_add(0, indexes, flat).view_as(encoded)
-        valid = batch.relation_valid
-        counts = (
-            torch.zeros_like(valid)
-            .flatten()
-            .scatter_add(0, batch.frame_indexes, valid.flatten())
-            .view_as(valid)
-        )
+        pooled = torch.zeros_like(flat).scatter_add(0, indexes, flat)
+        valid = batch.relation_valid.flatten()
+        counts = torch.zeros_like(valid).scatter_add(0, batch.frame_indexes, valid)
         context = pooled / counts.clamp_min(1).unsqueeze(-1)
         if program_tokens is not None:
             assert (
@@ -64,9 +60,10 @@ class ContinuationEncoder(nn.Module):
                 and batch.facts.programs.joins is not None
             )
             frames = batch.facts.programs.joins.frames
-            context = (
-                context.flatten(0, 1)
-                .index_add(0, frames, program_tokens.to(context.dtype))
-                .view_as(context)
-            )
-        return context
+            context = context.index_add(0, frames, program_tokens.to(context.dtype))
+        for level in batch.frame_parents:
+            assert self.parent_projection is not None
+            inputs = torch.cat((context[level.parents], context[level.children]), -1)
+            delta = self.parent_projection(inputs)
+            context = context.index_add(0, level.children, delta.to(context.dtype))
+        return context.view_as(encoded)

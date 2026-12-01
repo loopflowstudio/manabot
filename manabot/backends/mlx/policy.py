@@ -296,6 +296,7 @@ class Continuation(nn.Module):
             nn.Tanh(),
             nn.Linear(dims.hidden, dims.hidden),
         )
+        self.parent_projection: nn.Sequential | None = None
 
 
 # -- the policy ----------------------------------------------------------------------
@@ -483,6 +484,12 @@ class MLXActorCritic(nn.Module):
         # as a masked-mean policy constructed with the same seed.
         if config.value_aggregation == "attention_readout" and not self._object_encoder:
             self.value_readout = AttentionReadout(hidden, dims.heads)
+        if config.explicit_joins:
+            self.continuation.parent_projection = nn.Sequential(
+                nn.Linear(2 * hidden, hidden),
+                nn.Tanh(),
+                nn.Linear(hidden, hidden),
+            )
         named = (
             np.flatnonzero(tables.name_definitions)
             if self.has_programs and self.name_candidates is not None
@@ -1124,6 +1131,23 @@ class MLXActorCritic(nn.Module):
             frames = mx.array(batch.facts.programs.joins.frames)
             frame_context = frame_context.at[frames].add(
                 frame_programs.astype(frame_context.dtype)
+            )
+        for level in batch.frame_parents:
+            assert self.continuation.parent_projection is not None
+            parents, children = mx.array(level.parents), mx.array(level.children)
+            inputs = mx.concatenate(
+                (_take(frame_context, parents), _take(frame_context, children)), -1
+            )
+            delta = self.continuation.parent_projection(inputs)
+            frame_context = frame_context.at[children].add(
+                delta.astype(frame_context.dtype)
+            )
+        if batch.decision_frames is not None:
+            asking = mx.array(batch.decision_frames)
+            shared = mx.where(
+                (asking >= 0)[:, None],
+                _take(frame_context, mx.maximum(asking, 0)),
+                shared,
             )
         present = relation_count > 0
         if self.config.recent_events:

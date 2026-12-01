@@ -8,14 +8,16 @@ import pytest
 import torch
 
 from manabot.backends import resolve
+from manabot.backends.parity import TOLERANCES
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
+from manabot.policy.batching import concatenate
 from manabot.verify.text_observation import priority_root
 import managym
-from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.observation_rows import observation_arrays, pack_rows, packed_batch
 from tests.model.prepared_routes import device_input
 
 # The unchanged learning schema's integer token kind.
@@ -49,6 +51,7 @@ def _program_choice(
     swap_slots: bool = False,
     amount: int = 2,
     departed: str = "eld.fabled_passage",
+    nested: bool = False,
 ) -> managym.Observation:
     frames = json.loads(obs.continuation_json())
     for frame in frames:
@@ -59,6 +62,9 @@ def _program_choice(
             "effect_execution_reference_positions",
         ):
             frame.pop(field, None)
+        if not nested:
+            frame["parent"] = None
+            frame.pop("asks", None)
     definition = list(managym.catalog_tokens()["keys"]).index(departed)
     references = [
         {"object": obs.agent_permanents[0].id, "definition": None, "player": None},
@@ -229,6 +235,128 @@ def test_program_frame_overflow_raises_capacity(
         encode_policy_batch(space, [fetch_choice])
 
 
+def test_asking_frame_reads_its_parent_chain(fetch_choice: managym.Observation) -> None:
+    model = _model()
+    obs = _program_choice(fetch_choice, nested=True)
+    packed = encode_policy_batch(model.observation_space, [obs])
+    batch = device_input(model, managym.ObservationBatch.from_bytes(packed.to_bytes()))
+    assert batch.decision_frames is not None
+    assert batch.decision_frames.tolist() == [2]
+    assert [
+        (level.parents.tolist(), level.children.tolist())
+        for level in batch.frame_parents
+    ] == [
+        ([0], [1]),
+        ([1], [2]),
+    ]
+    state = model._gather_object_embeddings(batch)
+    torch.testing.assert_close(state.shared_context, state.frame_context[:, 2])
+    projection = model.continuation.parent_projection
+    assert projection is not None
+    (gradient,) = torch.autograd.grad(
+        state.shared_context.square().sum(), projection[0].weight
+    )
+    assert gradient.count_nonzero() > 0
+
+    changed = _program_choice(fetch_choice, nested=True, amount=5)
+    with torch.no_grad():
+        changed_state = model._gather_object_embeddings(device_input(model, changed))
+    assert not torch.allclose(state.shared_context, changed_state.shared_context)
+
+    frames = json.loads(obs.continuation_json())
+    frames[2]["parent"] = 0
+    reparented = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    with torch.no_grad():
+        reparented_state = model._gather_object_embeddings(
+            device_input(model, reparented)
+        )
+    torch.testing.assert_close(
+        state.frame_context[:, :2], reparented_state.frame_context[:, :2]
+    )
+    assert not torch.allclose(state.shared_context, reparented_state.shared_context)
+
+
+def test_asking_frame_fallback_and_prepared_batching(
+    fetch_choice: managym.Observation,
+) -> None:
+    model = _model()
+    nested = _program_choice(fetch_choice, nested=True)
+    frames = json.loads(nested.continuation_json())
+    frames[-1].pop("asks")
+    historical = managym.Observation.from_json(
+        nested.toJSON(), continuation_json=json.dumps(frames)
+    )
+    flat = _program_choice(fetch_choice)
+    space = model.observation_space
+    rows = [
+        model.prepare(encode_policy_batch(space, [obs]))
+        for obs in (flat, nested, historical)
+    ]
+    joined = concatenate(rows)
+    cap = joined.relation_features.shape[1]
+    np.testing.assert_array_equal(joined.decision_frames, [-1, cap + 2, -1])
+    np.testing.assert_array_equal(
+        joined.frame_parents[1].parents, [cap + 1, 2 * cap + 1]
+    )
+    assert rows[0].decision_frames is None and rows[2].decision_frames is None
+    with torch.no_grad():
+        states = [
+            model._gather_object_embeddings(device_input(model, row)) for row in rows
+        ]
+        actual = model._gather_object_embeddings(device_input(model, joined))
+    # A historical capture still pools relation rows even when parents exist.
+    torch.testing.assert_close(states[0].shared_context, states[2].shared_context)
+    assert not torch.allclose(states[1].shared_context, states[2].shared_context)
+    torch.testing.assert_close(
+        actual.shared_context, torch.cat([state.shared_context for state in states])
+    )
+    torch.testing.assert_close(
+        actual.frame_context, torch.cat([state.frame_context for state in states])
+    )
+
+
+@pytest.mark.parametrize(
+    ("relation_kind", "parent", "message"),
+    [
+        (1, 2, "cyclic"),
+        (1, 1, "parent itself"),
+        (1, 4, "out of range"),
+        (10, 2, "conflicting continuation frame parents"),
+    ],
+)
+def test_invalid_frame_parent_fails_preparation(
+    fetch_choice: managym.Observation, relation_kind: int, parent: int, message: str
+) -> None:
+    model = _model()
+    space = model.observation_space
+    obs = _program_choice(fetch_choice, nested=True)
+    columns = managym.observation_layout()["relations"]["columns"]
+    frame, kind, parent_column, valid = (
+        columns[key]["index"] for key in ("frame", "kind", "parent", "valid")
+    )
+    relations = observation_arrays(space, obs)["relations"][None]
+    relation = np.flatnonzero(
+        (relations[0, :, frame] == 1) & (relations[0, :, kind] == relation_kind)
+    )[0]
+    # Every row of a frame repeats its parent except in the conflict case.
+    if relation_kind == 1:
+        relations[0, relations[0, :, frame] == 1, parent_column] = parent
+    else:
+        relations[0, relation, parent_column] = parent
+    malformed = packed_batch(
+        encode_policy_batch(space, [obs]),
+        {
+            "relations": pack_rows(
+                space, "relations", relations, relations[..., valid] == 1
+            )
+        },
+    )
+    with pytest.raises(ValueError, match=message):
+        device_input(model, malformed)
+
+
 def test_frame_programs_match_mlx(
     fetch_choice: managym.Observation, tmp_path: Path
 ) -> None:
@@ -240,7 +368,7 @@ def test_frame_programs_match_mlx(
         str(path), bucketed_shapes=True, live_tokens=True
     )
     batch = encode_policy_batch(
-        model.observation_space, [_program_choice(fetch_choice)]
+        model.observation_space, [_program_choice(fetch_choice, nested=True)]
     )
     torch_batch = device_input(model, batch)
     mlx_batch = mlx.prepare(batch)
@@ -264,4 +392,24 @@ def test_frame_programs_match_mlx(
     )
     np.testing.assert_allclose(
         np.array(actual), expected.detach().numpy(), rtol=1e-5, atol=1e-6
+    )
+    with torch.no_grad():
+        torch_state = model._gather_object_embeddings(torch_batch, torch_definitions)
+        torch_logits, torch_values = model(torch_batch)
+    mlx_state = mlx._encode_objects(mlx_batch)
+    mlx_logits, mlx_values = mlx(mlx_batch)
+    tol = TOLERANCES["float32"]
+    np.testing.assert_allclose(
+        np.array(mlx_state.shared),
+        torch_state.shared_context.numpy(),
+        rtol=1e-5,
+        atol=1e-6,
+    )
+    np.testing.assert_allclose(
+        np.array(mlx_logits)[mlx_batch.legal],
+        torch_logits[torch_batch.legal].numpy(),
+        atol=tol.logits,
+    )
+    np.testing.assert_allclose(
+        np.array(mlx_values), torch_values.numpy(), atol=tol.values
     )
