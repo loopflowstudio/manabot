@@ -2,6 +2,39 @@
 
 > Parallel review notes (`scratch/paradigm-*.md`, `scratch/review-rmt-*.md`) are active reference documents — do not modify or delete them.
 
+## Review required before Pass 1
+
+- **Private resolution groups cannot be driven by dispatched actions alone.**
+  Reproduced with TLA's Shared Roots, seed 42, closed lists and
+  `skip_trivial=False`. Start both deals with the same roster (3 Forest,
+  16 Gray Ogre, 1 Shared Roots), two Forests on the battlefield and Shared
+  Roots in hand. Put the third Forest in hand in one deal and a Gray Ogre in
+  hand in the other. Cast Shared Roots and let it resolve without finding a
+  card. When the Forest is in hand, the engine shuffles and goes straight to
+  priority. When it is in the library, the engine offers Select Forest and
+  Decline. After taking Decline and yielding priority in both deals, the
+  opponent's semantic observation differs only in decision and identity
+  metadata. The public board is equal. A `ResolveChoice` row for the actual
+  `Decline` alone exposes the hidden Forest. The search instruction in
+  `managym/src/flow/resolution.rs` takes the same decline effects when
+  `candidates.is_empty()` without dispatching an `Action`. Decide whether to
+  record a public outcome for both executions at the rules boundary, including
+  executions with zero dispatched actions.
+- **A mutable `PassRun` and an entry-index cursor cannot partition the stream.**
+  On an unchanged Main board, seat 0 passes and appends a run. Seat 1 can see
+  that prefix at its decision. Its pass extends that same run, leaving the
+  entry count unchanged. A slice from the pre-action count omits the new pass.
+  Moving the cursor back by one repeats the prefix, and waiting to publish the
+  run hides the first pass at the intervening decision. Decide whether to make
+  cursors address a position inside the run and return only the newly visible
+  descriptors, or change where runs split.
+
+The previous implementation pass left only the plan in `fa587b135`. Native
+capture, its readout, the invariance suite and the TLA census depend on these
+two decisions. `ee375a617` independently fixed `PublicEventLog`. The regression
+failed before the fix, then passed alongside the existing viewer-safety test.
+The public API check matched `tests/public_api.json`.
+
 ## Direction
 
 Replace ad-hoc per-decision history capture with a strictly **viewer-safe, exhaustive, consolidated public step stream** in `managym` (`ConsolidatedStep`), built across **3 clean PRs**:
@@ -65,7 +98,7 @@ Two hard requirements:
 
 1. **Rust `PublicStepLog` + `PublicObservation` + 18 → 6 consolidator.** Implement `managym/src/agent/public_steps.rs`, wire `Game`, `tick.rs` / `flow/action.rs` / `flow/combat` / `flow/decision` commit points cleanly, add `rollback_snapshot()` and clone semantics + dual cursors, and expose internal `managym._managym` hooks via `setattr`.
 2. **Adversarial invariance tests + TLA census.** Add Rust tests for hidden-hand invariance (castable instant vs. dead card, `skip_trivial` on/off), dispatch invariance (`skip_trivial` on vs. off), manual vs. auto-tapper invariance, private scry/mulligan-bottoming invariance, and rollback/clone isolation. Run a census on 40+ TLA games (`ur-lessons-vs-gw-allies` or TLA deck pack) reporting median/p90/p99/max `ConsolidatedStep` counts by kind (`PassRun`, `CastOrActivate`, `PlayLand`, `DeclareAttackers`, `DeclareBlockers`, `ResolveChoice`), serialized bytes, and Rust `public_snapshot` wall-clock overhead. Record the exact census findings in this plan.
-3. **Sibling `PublicEventLog` leak fix + Track 2 docs + contract checks.** Fix `manabot/belief/deck_gameplay.py` with regression test, update `docs/belief-and-memory.md`, verify `uv run python scripts/public_api.py check` is clean and `tests/test_public_api_contract.py` + `tests/model/test_pinned_pilot.py` + `tests/belief/test_deck_hypothesis.py` pass.
+3. **Track 2 docs + contract checks.** `ee375a617` completed the sibling `PublicEventLog` pass fix, regression, and its Track 2 note. Update the rest of `docs/belief-and-memory.md` after the native design review. Verify `uv run python scripts/public_api.py check` is clean and `tests/test_public_api_contract.py` + `tests/model/test_pinned_pilot.py` + `tests/belief/test_deck_hypothesis.py` pass with the rebuilt extension.
 
 ## Done When
 

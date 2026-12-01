@@ -1,0 +1,11 @@
+at: ee375a617be15c3bd905e2e0c24683a07121c6bc
+first:
+  - path: scratch/plan.md
+    why: Private search and pass cursor counterexamples
+  - path: docs/belief-and-memory.md
+    why: Deck predictor's current priority-pass behavior
+  - path: manabot/belief/deck_gameplay.py
+    why: Suppression of dispatch-dependent passes
+  - path: tests/belief/test_deck_hypothesis.py
+    why: Paired game test with automatic and explicit passes
+hide: []
