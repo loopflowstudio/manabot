@@ -1,4 +1,4 @@
-at: 7b2a89eb44c9a026dac8e6801393611c851dd8ef
+at: ed607817d191a211d935213f6263a7f727a34183
 first:
   - path: managym/cards/tests/cards/README.md
     why: Run one card test and see what rebuilds

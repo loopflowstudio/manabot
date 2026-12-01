@@ -1,0 +1,95 @@
+<h1>MTG-585 · Rebuild a card without recompiling the engine</h1>
+<p>Review of <code>ed607817d</code> in <a href="https://github.com/loopflowstudio/manabot/pull/682">PR #682</a>. The earlier review’s three decisions are recorded in <a href="questions.md">questions.md</a>.</p>
+
+<h2>What was built</h2>
+<p>Edit a card and run its directed test. Cargo reuses the compiled rules engine and rebuilds the cards crate, the crate that links it to the engine, and the card test binary. QA changed Ancestral Recall to draw two cards. Its test caught the change:</p>
+
+<pre>   Dirty managym-cards v0.3.1: the file `cards/src/lea.rs` has changed
+   Compiling managym-cards v0.3.1
+       Fresh managym-engine v0.3.1
+   Compiling managym v0.3.1
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.71s
+assertion `left == right` failed: unexpected zone size for player 0 in Hand
+  left: 8
+ right: 9</pre>
+
+<p><strong>How to try it</strong> · From the repository root after editing <code>managym/cards/src/lea.rs</code>, run <code>cargo test --manifest-path managym/Cargo.toml -v -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact</code>.</p>
+
+<table>
+<thead><tr><th>Ancestral Recall text edit on macOS</th><th>Before (s)</th><th>After (s)</th></tr></thead>
+<tbody>
+<tr><td>First edit in a fresh target with a warm private compiler cache</td><td>59.86</td><td>34.56</td></tr>
+<tr><td>Repeat edit in the same target with incremental compilation off</td><td>55.27</td><td>30.22</td></tr>
+<tr><td>Edited dev build in a warmed target</td><td>44.02</td><td>18.75</td></tr>
+<tr><td>Repeat edit after enabling incremental compilation for cards and the top crate</td><td>30.36</td><td>3.17</td></tr>
+</tbody>
+</table>
+<p>The last row comes from a separate profile comparison. All three fresh split targets reused the engine from the private sccache, which stores compiled Rust artifacts. QA also saw the edited Python wheel report two cards drawn per Recall resolution, down from three. A one-string TLA edit still took 19.4 s end to end, with 17.8 s in the cards library. <a href="../docs/benchmarks/card-rebuild.md">Benchmark method and receipts</a> · <a href="qa.html">Card-edit QA</a></p>
+
+<h2>How it works</h2>
+<p>The engine manifest lives beside its existing Rust sources. Its sole production dependency within the workspace is the shared rules types. The top crate links the engine and the cards crate.</p>
+
+<lf-diff path="managym/src/Cargo.toml"><lf-note line="37">Engine unit tests still link actual cards and rebuild when a card changes.</lf-note></lf-diff>
+<lf-diff path="managym/extension.rs"></lf-diff>
+
+<p>The card crate supplies definitions and indexes through a single link symbol. The engine calls it when constructing the content pack, the catalog shared across games.</p>
+
+<lf-diff path="managym/state/src/card.rs" lines="1789-1804">
+  <lf-note line="1792">Both sides compile against the same CardSets type.</lf-note>
+</lf-diff>
+<lf-diff path="managym/cards/src/lib.rs" lines="160-180"></lf-diff>
+<lf-diff path="managym/src/cards/content_pack.rs" lines="60-80">
+  <lf-note line="75">The final binary must link the cards provider with this Rust ABI.</lf-note>
+</lf-diff>
+<lf-diff path="managym/Cargo.toml" lines="1-40">
+  <lf-note line="3">Maturin preserves the inline target when it stages the source distribution.</lf-note>
+  <lf-note line="30">The test profile reuses compilation work for just the crates that change on a card edit.</lf-note>
+</lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<ul>
+<li><code>managym_state::card::CardSets</code> carries six function pointers for cards, tokens, emblems, meld results, set printings and booster printings. A meld result is the face shown when two cards combine. <code>managym_card_sets() -&gt; CardSets</code> is the single provider.</li>
+<li><code>ContentPack</code> owns the shared catalog and exposes <code>cards_printed_in</code> and <code>cards_in_booster</code> for the printing indexes used by world queries and the Python deck API.</li>
+<li><code>world_pool()</code> supplies deck-eligible card keys for authored setups. The setup builder maps those keys to registry names.</li>
+<li>The top <code>managym</code> crate owns the Python extension, examples, conformance binary and integration entry points. <code>managym-engine</code> owns the rules engine and the PyO3 binding implementation under <code>managym/src/</code>.</li>
+</ul>
+<lf-diff path="managym/src/cards/setups.rs" lines="105-115"></lf-diff>
+<lf-file path="managym/src/cards/pool.rs" lines="40-64"></lf-file>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+<li>Link-time provision lets the existing benchmarks keep their entry points when CI copies them between revisions. A final executable that uses the engine must link the provider. The Linux wheel already linked and ran on the prior PR head. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46745862267">Linux release build and smoke test</a></li>
+<li>Compared with disabled incremental compilation, the selected test default cost about 20 s and 330 MiB on the first unedited test in a fresh target and about 477 MiB after three edits. The whole-profile experiment gave nearly the same repeat time and took the engine out of sccache. The dev profile and engine compilation remain cacheable.</li>
+<li>The macOS build matched the prior content digest, all 1,219 catalog rows including Ragnarok at ID 1218, and 38 authored decks and sideboards. The source archive retains <code>extension.rs</code>. Wheel validation now checks that every Rust source under <code>managym/src/</code> from the source archive is retained, along with the lockfile. Review that packaging boundary with <code>lf security-review</code> before delivery.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<p>The catalog provider runs at construction. Meld registration allocates a small vector there, and the pack keeps six function pointers. Printing lookups use those pointers during deck and catalog queries. Emblem descriptions now use a catalog key lookup in place of a scan. The diff adds neither an allocation to each search simulation nor a change to step or search execution; the separate crate can still affect compiler optimization.</p>
+
+<!-- engine-budget-start -->
+<p>The earlier PR head failed compiling <code>bench_search</code> before it recorded any timings or digests. Both examples now pass the local locked Cargo check and link in the Ubuntu candidate build. The paired run still owes headless steps per second, total Search-64 reply time, worst reply and the step and per-seed search digests. The checked-in reference recording is 18,438 steps/s, 108.534 s search total and 2.886 s worst reply, with step digest <code>9897414478134187774</code>. These are historical reference figures. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46750200371">Current CI run and Engine Budget artifact</a> · <a href="../managym/perf/baseline.json">Reference recording and per-seed digests</a></p>
+<!-- engine-budget-end -->
+
+<h2>Findings</h2>
+
+<p>The two requested fixes are in place. <code>ed607817d</code> restores <code>blake3</code> to the top crate’s development dependencies. This Mac’s Manabot checkout hook registers worktrees with the shared sccache and seeds a new checkout’s target. The inventory now includes 87 Manabot worktrees. The private-cache benchmark proves the fresh-target engine cache hit. The installed hook’s effect on a fresh worktree still needs measurement.</p>
+<lf-file path="managym/Cargo.toml" lines="78-89"></lf-file>
+
+<lf-component name="decision" id="f3" title="Record meld results and fixtures when the catalog registers them" recommendation="File Task">
+<p>A meld result given a card key could become deck-eligible, because eligibility still infers definition kinds from an empty key and a Scryfall ID. MTG-616 is filed and running on auto. Its regression case is a keyed meld result still being rejected from a deck. <a href="loopflow://manabot/task/MTG-616">MTG-616 · Record meld results and fixtures as definition kinds</a></p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Narrow the build to one set and measure the remaining TLA edit cost" recommendation="File Task">
+<p>The test binary still contains all sets. MTG-586 already owns separating the cards and tests by set. That separation leaves the cost of compiling the large TLA file itself to measure. Wait for the post-split figure before deciding whether to change the one-file-per-set layout. <a href="loopflow://manabot/task/MTG-586">MTG-586 · Split the cards crate and card tests by set</a></p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Measure fresh worktree target seeding" recommendation="File Task">
+<p>Cross-worktree cache registration is installed locally. MTG-587 already owns measuring target seeding against a fresh checkout, including the initial incremental compilation cost. <a href="loopflow://manabot/task/MTG-587">MTG-587 · Seed fresh worktrees and measure further engine splits</a></p>
+</lf-component>
+
+<h2>Questions</h2>
+<div data-choice="q1" data-label="1. TLA set file">
+<p>1. When should the TLA set file itself be split? This decision can still be revisited before MTG-586.</p>
+<button data-value="1a">1a. Measure after MTG-586 before deciding (taken for this pass)</button>
+<button data-value="1b">1b. Include an internal TLA module split in MTG-586 now</button>
+</div>

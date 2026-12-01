@@ -84,3 +84,10 @@ On the meld-result finding (Q3 / f3): "File a task and run it on auto?"
 On sccache registration (Q2 / f2), replying to the note that real worktrees are not registered with the shared sccache: "When you land this lease handle this"
 
 Ship review answers (page): "(1) Bench examples lost blake3: Fix here (2) Register manabot worktrees with the shared sccache: Fix here (3) Meld results and fixtures inferred from an empty key plus a Scryfall id: File Task" then "otherwise lg2m ship it"
+
+## Headless ship-review decision pass 1
+
+Measure TLA's remaining single-edit cost after MTG-586 separates builds and
+tests by set. Decide whether to split the TLA set file itself from that
+measurement. The current QA run measured 19.4 s end to end, so the remaining
+cost matters, but the existing Task already owns the next measurement.
