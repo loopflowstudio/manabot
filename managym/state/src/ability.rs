@@ -149,6 +149,21 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
+    /// Show the intervening condition with the inline program in observation frames.
+    /// Until modes are chosen, show the whole rule.
+    pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
+        let effects = chosen_modes.map_or_else(|| self.effects.into(), |modes| self.chosen(modes));
+        match self.intervening_if {
+            Some(condition) => vec![Effect::If {
+                condition: condition.clone(),
+                then: effects.into_owned(),
+                otherwise: Vec::new(),
+            }]
+            .into(),
+            None => effects,
+        }
+    }
+
     pub fn reads_source_power(self) -> bool {
         self.reads(ContextRead::SourcePower)
     }

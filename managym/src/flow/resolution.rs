@@ -122,17 +122,18 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
 ) -> Option<std::borrow::Cow<'_, [Effect]>> {
-    let project = if trigger.inline_effects.is_some() {
-        trigger.program
-    } else {
-        catalog_join_misses(
-            stacked_trigger_face(trigger),
-            trigger.source_definition_id,
-            trigger.ability_index,
-            Some(&trigger.chosen_modes),
-        )
-    };
-    project.then(|| stacked_trigger_rule(trigger).chosen(&trigger.chosen_modes))
+    if trigger.inline_effects.is_some() {
+        return trigger
+            .program
+            .then(|| stacked_trigger_rule(trigger).shown(Some(&trigger.chosen_modes)));
+    }
+    catalog_join_misses(
+        stacked_trigger_face(trigger),
+        trigger.source_definition_id,
+        trigger.ability_index,
+        Some(&trigger.chosen_modes),
+    )
+    .then(|| stacked_trigger_rule(trigger).chosen(&trigger.chosen_modes))
 }
 
 /// Whether a viewer joining `definition`'s catalog row at `index` (and the

@@ -407,48 +407,69 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
         inspect::{card_of, counters, offered_targets},
         play::settle,
     };
-    use managym::state::{
-        ability::{
-            Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
-            TriggerCondition, TurnStep,
+    use managym::{
+        agent::observation::Observation,
+        cards::{content_pack::default_content_pack, tokens::rules_tokens},
+        state::{
+            ability::{
+                Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+                TriggerCondition, TurnStep,
+            },
+            effect::Modification,
+            game_object::Target,
+            permanent::CounterKind,
+            predicate::CardPredicate,
         },
-        effect::Modification,
-        game_object::Target,
-        permanent::CounterKind,
-        predicate::CardPredicate,
     };
 
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let condition = Condition::ControlsAtLeast {
+        distinct_names: false,
+        count: 2,
+        predicate: CardPredicate::creature(),
+    };
+    let effects = vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+        effects: vec![Effect::OnNthResolutionThisTurn {
+            n: 1,
+            effect: Box::new(Effect::put_counters(
+                ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )),
+        }],
+    }];
     until_end_of_turn(
         &mut s,
         source,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::ControlsAtLeast {
-                distinct_names: false,
-                count: 2,
-                predicate: CardPredicate::creature(),
-            }),
-            effects: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
-                effects: vec![Effect::OnNthResolutionThisTurn {
-                    n: 1,
-                    effect: Box::new(Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
-                        CounterKind::PlusOnePlusOne,
-                        1,
-                    )),
-                }],
-            }],
+            intervening_if: Some(condition.clone()),
+            effects: effects.clone(),
         })),
     );
+    let expected_program = rules_tokens(
+        &[Effect::If {
+            condition,
+            then: effects,
+            otherwise: Vec::new(),
+        }],
+        default_content_pack(),
+    )
+    .unwrap();
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(offered_targets(&s), vec![Target::Permanent(target)]);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let placing = obs.continuation.iter().find(|f| f.kind == 8).unwrap();
+    assert_eq!(placing.program, expected_program);
     assert!(s.choose_target(Target::Permanent(target)));
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let stacked = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(stacked.program, expected_program);
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);

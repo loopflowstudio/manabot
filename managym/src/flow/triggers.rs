@@ -336,21 +336,21 @@ impl Game {
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<std::borrow::Cow<'a, [Effect]>> {
-        let project = if trigger.inline_effects.is_some() {
-            trigger.program
-        } else {
-            crate::flow::resolution::catalog_join_misses(
-                self.pending_trigger_face(trigger)?,
-                self.pending_trigger_definition(trigger),
-                trigger.ability_index,
-                trigger
-                    .modes_chosen
-                    .then_some(trigger.chosen_modes.as_slice()),
-            )
-        };
-        project
-            .then(|| self.pending_trigger_effects(trigger))
-            .flatten()
+        let chosen_modes = trigger
+            .modes_chosen
+            .then_some(trigger.chosen_modes.as_slice());
+        if trigger.inline_effects.is_some() {
+            let rule = self.pending_trigger_rule(trigger)?;
+            return trigger.program.then(|| rule.shown(chosen_modes));
+        }
+        crate::flow::resolution::catalog_join_misses(
+            self.pending_trigger_face(trigger)?,
+            self.pending_trigger_definition(trigger),
+            trigger.ability_index,
+            chosen_modes,
+        )
+        .then(|| self.pending_trigger_effects(trigger))
+        .flatten()
     }
 
     fn placing_trigger(&self) -> Option<&PendingTrigger> {
