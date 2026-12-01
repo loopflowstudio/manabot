@@ -908,13 +908,15 @@ uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 `coordinates/learner_transitions`, phase seconds under `time/`
 (`time/collection`, `time/learning/minibatches/forward_and_loss`,
-`time/combat_probe`), CUDA high-water marks
-(`memory/peak_allocated_cuda_bytes`, `memory/peak_reserved_cuda_bytes`),
-MPS current tensor/driver allocations (`memory/allocated_mps_bytes`,
-`memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`),
-one-minute host load (`coordinates/host_load_1m`) and
+`time/combat_probe`), CUDA per-window tensor peak
+(`memory/peak_allocated_cuda_bytes`), Torch MPS current tensor/driver
+allocations (`memory/allocated_mps_bytes`,
+`memory/driver_allocated_mps_bytes`), MLX GPU current active allocation
+(`memory/active_mlx_bytes`), process RSS (`coordinates/rss_bytes`), per-update
+peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
+(`coordinates/host_load_1m`) and
 `selection_groups/<action type>/<terminal distance>/rows`. Device metrics are
-absent on other devices. CUDA peaks cover the process lifetime; MPS allocations
+absent on devices that do not report them; Torch MPS and MLX `memory/*` values
 are current observations, not peaks. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
@@ -971,6 +973,63 @@ PPO value loss is half the squared lambda-target residual; categorical move
 learning records its own. Loss, entropy and KL describe the last optimized
 minibatch. RSS, device allocation and host load are resource observations, not
 learning quality. Throughput is cumulative work over observed elapsed cost.
+
+#### Peak VRAM
+
+Every report using `manabot.training.panels.PERF` (`self_play_report()`,
+`control_report`, TLA trophy trials) renders a **Peak VRAM** card
+(`coordinates/vram_peak_bytes`) beside **Process memory**
+(`coordinates/rss_bytes`) whenever any included run logs it, and omits the card
+without warning notes on CPU, Torch MPS, or older runs that do not. Read the
+series directly from Etude rows:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+vram_gib = [
+    (u, round(row["coordinates/vram_peak_bytes"] / 2**30, 2))
+    for u, row in updates.items()
+    if "coordinates/vram_peak_bytes" in row
+]
+vram_gib[:3], max(gib for _, gib in vram_gib)
+```
+
+```text
+([(1, 1.38), (2, 1.46), (3, 1.46)], 1.46)
+```
+
+The self-play loop resets the backend's peak counter immediately after reading
+each update's row, so consecutive windows tile the process lifetime: update 1
+includes startup and restore, a failed update's peak lands in the next logged
+row, and between-update work (checkpoint publishing, continuation export) falls
+in the following row. The maximum across rows equals the process peak on every
+supported backend.
+
+What `coordinates/vram_peak_bytes` measures depends on the backend:
+
+- **Torch CUDA:** `torch.cuda.max_memory_reserved()`—the allocator-**reserved**
+  peak, excluding the per-process CUDA context (a few hundred MiB). Because
+  training never calls `torch.cuda.empty_cache()`, PyTorch's caching allocator
+  pool does not shrink; the series is a non-decreasing staircase whose latest
+  value is the process's allocator-reserved peak. Per-update live tensor spikes
+  appear in `memory/peak_allocated_cuda_bytes`.
+- **MLX GPU (`mps` / `gpu`):** `max(mx.get_peak_memory(), mx.get_active_memory())`—a
+  true per-window peak that can rise and fall between updates, so the run's peak
+  is the series maximum.
+- **CPU (either backend) and Torch MPS:** omitted (never zero and never a
+  non-peak proxy, because `torch.mps` exposes no peak counter).
+
+Rows recorded before 2026-12-01 (pre-MTG-568, including the `tla-v1` control
+cohort) have no `coordinates/vram_peak_bytes` and store process-lifetime
+high-water marks in `memory/peak_allocated_cuda_bytes` and
+`memory/peak_reserved_cuda_bytes`. Newer rows omit
+`memory/peak_reserved_cuda_bytes` and reset `memory/peak_allocated_cuda_bytes`
+after each update. When a report overlays a `tla-v1` control with a newer run,
+**Peak VRAM** shows only the runs that logged `coordinates/vram_peak_bytes`,
+while `memory/peak_allocated_cuda_bytes` carries lifetime high-water values on
+the older run and per-window peaks on the newer one under the same key.
 
 #### Combat probe
 

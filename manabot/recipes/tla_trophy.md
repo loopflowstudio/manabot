@@ -22,9 +22,13 @@ ledger names the current `RECIPE_VERSION` and every control run ID in
   seed's `u351–400` means in the
   [learning utilization report](../../experiments/reports/tla_learning_utilization.md).
 - **Memory (2-slot Colab L4):** `coordinates/rss_bytes` ≤ 24 GiB per process
-  (15.8 GiB on the Colab L4 bench); peak VRAM ≤ 11 GiB (**bench-checked** at
-  1.46 GiB in [tla_trophies_colab.md](../../experiments/reports/tla_trophies_colab.md),
-  pending a per-update VRAM training series).
+  (15.8 GiB on the Colab L4 bench); allocator-reserved peak VRAM
+  (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
+  ≤ 11 GiB. `tla-v1` itself was **bench-checked** at 1.46 GiB in
+  [tla_trophies_colab.md](../../experiments/reports/tla_trophies_colab.md);
+  new runs log `coordinates/vram_peak_bytes` per update and plot it on the Perf
+  page's **Peak VRAM** card (read the latest value on CUDA, or the series
+  maximum on MLX GPU; see [Peak VRAM](../../docs/training.md#peak-vram)).
 - **Behavior log-ratio:** `behavior_log_ratio_abs_max` **pending** (arrives
   with MTG-509).
 
