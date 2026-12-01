@@ -2867,9 +2867,13 @@ mod cache_tests {
             }],
         )];
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(0));
+        // The emblem has no name, so it cannot be its own namesake.
+        assert!(game.state[emblem].name.is_empty());
         game.state[emblem].statics = vec![StaticAbility::continuous(
             StaticScope::YouControl(CardPredicate::creature()),
-            Some(Condition::SourceMatches(CardPredicate::namesake())),
+            Some(Condition::SourceMatches(CardPredicate::not(
+                CardPredicate::namesake(),
+            ))),
             vec![Modification::ModifyPt {
                 power: LayerValue::Fixed(0),
                 toughness: LayerValue::Fixed(1),
