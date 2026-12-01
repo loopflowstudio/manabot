@@ -112,6 +112,13 @@ all 1,219 world pool rows (Ragnarok ID 1218), and all 38 decks and sideboards
 across the nine authored setups. The [review choices](questions.md) record the
 alternatives and verified rules citations.
 
+Realign after Pass 5: the concept review (`scratch/concept-review.page.html`,
+taken at `13d6b7105`) is settled — Q1a and Q2a landed in `80d9423b0`, Q3a is
+deferred below. `git grep` finds no `melded_faces` or `CR 713)` left. No
+in-scope implementation remains. Next: publish; the first ubuntu CI run is the
+Linux link check for `managym_card_sets` (fallback `managym/build.rs` with
+`-Wl,-u,managym_card_sets` only on a link failure).
+
 ## Docs written upfront (`write-docs`)
 
 The final manifest and benchmark are reflected in these guides.
