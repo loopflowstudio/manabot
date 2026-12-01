@@ -15785,6 +15785,38 @@ fn koh_the_face_stealer_remembers_zukos_chosen_modes_across_turns() {
 }
 
 #[test]
+fn koh_the_face_stealer_places_fire_nation_engineers_raid_target() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Fire Nation Engineer",
+        "Gray Ogre",
+        "War Balloon",
+    ]);
+    let koh = koh_inherits(&mut s, "Fire Nation Engineer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let balloon = s.force_permanent_on_battlefield(0, "War Balloon");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert_eq!(quiet.action_space().kind, ActionSpaceKind::Priority);
+    assert!(quiet.game().state.stack_objects.is_empty());
+
+    attack_and_settle(&mut s, &[ogre], None);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(targets.contains(&Target::Permanent(balloon)));
+    assert!(!targets.contains(&Target::Permanent(koh)), "another");
+    assert!(!targets.contains(&Target::Permanent(theirs)), "you control");
+    assert!(s.choose_target(Target::Permanent(balloon)));
+    settle(&mut s);
+    assert_eq!(counters(&s, balloon), 1);
+    assert_eq!(counters(&s, ogre), 0);
+}
+
+#[test]
 fn koh_the_face_stealer_keeps_wardens_intervening_if_with_its_modes() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Wardens of the Cycle", "Gray Ogre"]);
     koh_inherits(&mut s, "Wardens of the Cycle");

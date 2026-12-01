@@ -149,6 +149,11 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
+    /// The clauses chosen at placement, in the order resolution uses them.
+    pub fn target_requirements(self, chosen_modes: &[usize]) -> Vec<TargetRequirement> {
+        effect_target_requirements(&self.chosen(chosen_modes))
+    }
+
     /// Show the intervening condition with the program in observation frames.
     /// Until modes are chosen, show the whole rule.
     pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
@@ -1739,8 +1744,9 @@ pub enum Effect {
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
-    /// A distinct targeting clause. Effects within it refer to the same
-    /// chosen objects; different clauses may choose the same object.
+    /// A distinct targeting clause at the top level of the placed program,
+    /// after mode selection. Its effects refer to the same chosen objects.
+    /// Different clauses may choose the same object.
     TargetClause {
         requirement: TargetRequirement,
         effects: Vec<Effect>,
@@ -3589,22 +3595,6 @@ pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> 
     } else {
         clauses
     }
-}
-
-pub fn bind_effect_clauses(effects: Vec<Effect>) -> Vec<Effect> {
-    let mut bound = Vec::new();
-    let mut index = 0;
-    for effect in effects {
-        match effect {
-            Effect::TargetClause { effects, .. } => {
-                bound.push(Effect::SelectTargetRequirement { index });
-                index += 1;
-                bound.extend(effects);
-            }
-            effect => bound.push(effect),
-        }
-    }
-    bound
 }
 
 /// Origin of a layer-six ability on its current recipient.

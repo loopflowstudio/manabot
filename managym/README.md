@@ -290,7 +290,10 @@ group spans in `name_candidates[A,4]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spell-level modes are announced before targets and payment. Independent target
-clauses use `Effect::TargetClause`; effects within a clause share its targets.
+clauses use `Effect::TargetClause` directly in the spell or ability program,
+or directly in a mode chosen before placement. Effects within a clause share
+its targets. A reflexive or delayed trigger starts its own program and chooses
+its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). Effects use those retained results; live

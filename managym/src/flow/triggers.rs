@@ -373,9 +373,7 @@ impl Game {
         if !trigger.modes_chosen && rule.modes().is_some() {
             return Some(Vec::new());
         }
-        Some(crate::state::ability::effect_target_requirements(
-            &rule.chosen(&trigger.chosen_modes),
-        ))
+        Some(rule.target_requirements(&trigger.chosen_modes))
     }
 
     /// Distinctness, the announced X budget and "that share a creature

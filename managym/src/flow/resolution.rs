@@ -46,6 +46,33 @@ use crate::{
     },
 };
 
+impl EffectFrame {
+    /// Lower the placed program's clauses using the same order as its target
+    /// requirements. Retargeting and copying keep those requirement indices.
+    fn for_stack(
+        controller: PlayerId,
+        effects: Vec<Effect>,
+        targets: Vec<ResolutionTarget>,
+    ) -> Self {
+        let mut bound = Vec::new();
+        let mut index = 0;
+        for effect in effects {
+            match effect {
+                Effect::TargetClause { effects, .. } => {
+                    bound.push(Effect::SelectTargetRequirement { index });
+                    index += 1;
+                    bound.extend(effects);
+                }
+                effect => bound.push(effect),
+            }
+        }
+        Self {
+            targets,
+            ..Self::new(controller, bound)
+        }
+    }
+}
+
 /// Characteristics of the spell or ability source, with its decision's
 /// controller. An ability keeps its controller even if its source changes hands.
 /// Stored as compact bitmasks so target legality checks never allocate.
@@ -617,20 +644,17 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = crate::state::ability::bind_effect_clauses(
-            self.state[object].spell_effects_for_mode(spell.mode),
-        );
+        let effects = self.state[object].spell_effects_for_mode(spell.mode);
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
             x: i32::from(spell.x),
             spent: spell.spent,
-            targets,
             completion: FrameCompletion::Spell {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::new(spell.controller, effects)
+            ..EffectFrame::for_stack(spell.controller, effects, targets)
         };
         self.run_frame(frame);
     }
@@ -788,14 +812,10 @@ impl Game {
             source_transforms: ability.source_transforms,
             x: ability.x,
             spent: ability.paid,
-            targets,
             attached: ability.attached,
             grantor: ability.granted_by.map(|grant| grant.grantor),
             acquired: ability.acquired,
-            ..EffectFrame::new(
-                ability.controller,
-                crate::state::ability::bind_effect_clauses(effects),
-            )
+            ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
     }
@@ -835,16 +855,12 @@ impl Game {
             triggering_amount: triggered.triggering_amount,
             x: triggered.x,
             spent: triggered.spent,
-            targets,
             context: triggered.context,
             triggering_player: triggered.player,
             ability,
             ability_face: ability.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
-            ..EffectFrame::new(
-                triggered.controller,
-                crate::state::ability::bind_effect_clauses(effects),
-            )
+            ..EffectFrame::for_stack(triggered.controller, effects, targets)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -885,9 +901,9 @@ impl Game {
                 self.state[spell.object].target_requirements_for_mode(spell.mode)
             }
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
-            StackObject::TriggeredAbility(trigger) => effect_target_requirements(
-                &stacked_trigger_rule(trigger).chosen(&trigger.chosen_modes),
-            ),
+            StackObject::TriggeredAbility(trigger) => {
+                stacked_trigger_rule(trigger).target_requirements(&trigger.chosen_modes)
+            }
         }
     }
 
