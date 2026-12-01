@@ -1,25 +1,34 @@
-at: 9eb66675d432bd6e7536e642765d3b7968f417c1
+at: 609afc0e7d021167a6b0ae87fae3288f584a11bb
 first:
   - path: managym/README.md
     why: When controllers choose modes and targets
+  - path: scratch/qa.page.html
+    why: Both crashes reproduced with the same seeded games
+  - path: .lf/qa/engine.md
+    why: Reproduce inherited trigger placement through the Python environment
   - path: managym/state/src/ability.rs
-    why: TriggerRule selects effects and identifies required context
+    why: One trigger rule selects effects and reads context
   - path: managym/src/flow/trigger.rs
-    why: Pending mode choices and captured conditions
+    why: A waiting trigger stores choices and its condition
   - path: managym/state/src/stack_object.rs
     why: Chosen modes and conditions survive placement
   - path: managym/src/flow/triggers.rs
-    why: Printed and granted triggers choose modes before targets
+    why: Capture granted rules and choose modes before targets
   - path: managym/src/flow/resolution.rs
-    why: Bind clauses and recheck the condition before resolution
+    why: Bind target clauses and recheck the condition
   - path: managym/src/agent/ability_description.rs
-    why: Describe the event and selected modes
+    why: Describe the event, condition, and selected modes
   - path: managym/src/agent/effect_execution.rs
     why: Project the context each ability reads
+  - path: managym/src/agent/observation.rs
   - path: managym/cards/tests/cards/tla.rs
     why: Koh inherits modal abilities and restricted target clauses
   - path: managym/tests/rules/cr_603_triggers.rs
-    why: Granted and delayed triggers exercise both placement invariants
+    why: Exercise grant and delay paths and validate catalog
   - path: managym/cards/tests/cards/fra.rs
     why: A suspended sacrifice retains its projected condition
-hide: []
+hide:
+  - path: scratch/qa.html
+    why: Compiled copy of the QA page source
+  - path: scratch/ship-review.html
+    why: Compiled copy of the ship review source

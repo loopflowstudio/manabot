@@ -23,3 +23,6 @@
   with their own targets use a reflexive trigger when the rules call for one.
 - Keep showing partially chosen modes in trigger descriptions. Placement and
   the projected program use the whole rule until the choice is final.
+- Ship review filed inherited slot and event provenance, typed modal programs,
+  and condition projection in MTG-625. MTG-413 already tracks native panic
+  recovery. Use the Fire Nation Engineer target wording as a witness for MTG-604.
