@@ -315,6 +315,24 @@ impl ContinuationFrame {
         self.set_program(ProgramProjection::of(effects));
     }
 
+    fn trigger_program(
+        &mut self,
+        program: Option<&[crate::state::ability::Effect]>,
+        inline: Option<&[crate::state::ability::Effect]>,
+    ) {
+        self.reads_own_program = inline.is_some();
+        // A targeted inline occurrence needs its own clause coordinates even
+        // when the originating spell already advertised the nested program.
+        let targeted_inline = inline.filter(|effects| {
+            crate::state::ability::effect_target_clause_indexes(effects)
+                .next()
+                .is_some()
+        });
+        if let Some(effects) = program.or(targeted_inline) {
+            self.own_program(effects);
+        }
+    }
+
     fn set_program(&mut self, program: ProgramProjection) {
         let ProgramProjection {
             tokens,
@@ -773,7 +791,6 @@ impl Game {
                         crate::flow::trigger::TriggerOrderingClass::AbilityTriggered => 2,
                     },
                     ability: Some(trigger.ability_index),
-                    reads_own_program: trigger.inline_effects.is_some(),
                     kicked: trigger.kicked,
                     x: trigger.x,
                     triggering_amount: trigger.triggering_amount,
@@ -794,9 +811,10 @@ impl Game {
                     context: trigger.context.map(|t| self.target_reference(t, viewer)),
                     ..ContinuationFrame::default()
                 };
-                if let Some(effects) = self.pending_trigger_program(trigger) {
-                    frame.own_program(&effects);
-                }
+                frame.trigger_program(
+                    self.pending_trigger_program(trigger).as_deref(),
+                    trigger.inline_effects.as_deref(),
+                );
                 if can_ask && placing {
                     if self.pending_mode_rule(trigger).is_some() {
                         frame.asks = if frame.reads_own_program || frame.source.definition.is_none()
@@ -870,10 +888,10 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                frame.reads_own_program = ability.inline_effects.is_some();
-                if let Some(effects) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    frame.own_program(&effects);
-                }
+                frame.trigger_program(
+                    crate::flow::resolution::stacked_trigger_program(ability).as_deref(),
+                    ability.inline_effects.as_deref(),
+                );
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
                 frame.trigger_damage = trigger_damage(

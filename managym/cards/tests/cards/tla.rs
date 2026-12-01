@@ -14010,8 +14010,41 @@ fn earth_rumble_earthbends_then_your_creature_fights_theirs() {
     assert!(s.choose_target(Target::Permanent(forest)));
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let frame = frames.iter().find(|frame| frame.asks == 1).unwrap();
+    assert!(frame.reads_own_program);
+    assert_eq!(frame.active_clause, Some(0));
+    assert_eq!(frame.program_clause_positions.len(), 2);
+    assert!(frame
+        .program_clause_positions
+        .iter()
+        .all(|&position| position < frame.program.len()));
     assert!(s.choose_target(Target::Permanent(wurm)));
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let next = frames.iter().find(|frame| frame.asks == 1).unwrap();
+    assert_eq!(next.active_clause, Some(1));
+    assert_eq!(next.program, frame.program);
+    assert_eq!(
+        next.program_clause_positions,
+        frame.program_clause_positions
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let stacked = &frames[0];
+    assert!(stacked.reads_own_program);
+    assert_eq!(stacked.program, frame.program);
+    assert_eq!(
+        stacked.program_clause_positions,
+        frame.program_clause_positions
+    );
+    assert_eq!(
+        stacked
+            .targets
+            .iter()
+            .map(|target| target.clause)
+            .collect::<Vec<_>>(),
+        [0, 1]
+    );
     settle(&mut s);
     assert_eq!(counters(&s, forest), 2);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());

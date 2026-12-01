@@ -9,7 +9,7 @@ import torch
 
 from manabot.backends import resolve
 from manabot.backends.parity import TOLERANCES
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
@@ -107,6 +107,52 @@ def _model(*, bucketed_shapes: bool = False) -> ActorCritic:
     with torch.no_grad():
         model.facts.output.weight.copy_(torch.eye(8))
     return model
+
+
+def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
+    env = priority_root(
+        ("Earth Rumble",), ("Forest",) * 4 + ("Craw Wurm",), opponent=("Gray Ogre",)
+    )
+    obs = env.scenario_refresh()
+    for kind in (
+        managym.ActionEnum.PRIORITY_CAST_SPELL,
+        managym.ActionEnum.CHOOSE_TARGET,
+        managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+        managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+    ):
+        index = next(
+            index
+            for index, offer in enumerate(obs.action_space.actions)
+            if offer.action_type == kind
+        )
+        obs = env.step(index)[0]
+    [(index, trigger)] = [
+        (index, frame) for index, frame in enumerate(obs.continuation) if frame.asks
+    ]
+    assert trigger.reads_own_program
+    assert len(trigger.program_clause_positions) == 2
+
+    model = _model()
+    space = model.observation_space
+    batch = encode_policy_batch(space, [obs])
+    archive = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    path = tmp_path / "inline-trigger.safetensors"
+    save_checkpoint(model, space, path, player_configs=None)
+    loaded, _ = load_checkpoint(str(path))
+    with torch.no_grad():
+        prepared = device_input(loaded, archive)
+        assert prepared.facts.programs is not None
+        joins = prepared.facts.programs.joins
+        assert joins is not None
+        assert (joins.frames == index).sum() == (
+            len(trigger.program) + len(trigger.effect_execution)
+        )
+        context = loaded._gather_object_embeddings(prepared).frame_context
+        assert context[0, index].count_nonzero() > 0
+        for saved, live in zip(
+            loaded(prepared), model(device_input(model, batch)), strict=True
+        ):
+            torch.testing.assert_close(saved, live)
 
 
 def test_frame_programs_join_live_objects_and_departed_definitions(
