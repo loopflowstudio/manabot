@@ -100,3 +100,8 @@
   admitted position. MTG-535 retains ownership of the full-suite expansion.
 - Pass 9 keeps `heuristic_solved` a boolean. It is true when the suite's
   heuristic solver wins on every proved deal.
+- Concept review of e4a4e08f9, headless picks at realign: publish without
+  Rust and file the exact `Env.library_access_count()` engine Task (2a;
+  2b adds it here, 2c always proves eight deals). The three small
+  `verification.py` edges join the post-merge cleanup PR. 1a stays open
+  for ship review.

@@ -31,6 +31,8 @@ controls. Training, Rust rules, and suite admission are outside this change.
 8. One two-sided proof, early refutation, explicit validation mode, and bounded payment search — `d927070f0`.
 9. Library access inside the shared proof, one deal loop, and candidate evidence cleanup — `4707b8edf`.
 
+No implementation pass remains; next is ship review.
+
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
 on `Position`) before publication; it is irreversible once digests publish.
@@ -55,6 +57,17 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   See the [report](../experiments/reports/pro_game_ingest.md) for the direct
   repro and the run directory for the stack sample.
 
+- **Exact library access** (review of e4a4e08f9, f1, pick 2a), a small
+  engine Task: `library_touched()` (`proof.py:197`) infers library reads
+  from Observation symptoms and misses zero-hit filtered top-N looks
+  (Master Piandao, Aang at the Crossroads, Guru Pathik, Water Tribe Rallier,
+  Seismic Sense; `resolution.rs:1626` bottoms them without a prompt) and
+  `LOOK_AND_SELECT`. The review's constructed Piandao lethal was accepted
+  on one deal while seeds 1, 4, 5 and 6 fail `win_failed`. Fix: a monotonic
+  `Env.library_access_count()` incremented in `managym/src/flow/`; `prove()`
+  compares it and `ObserveDecision` leaves `play.py`. No `Position`, `Proof`
+  or `Validation` change. Alternative 2c (always prove eight reconstructed
+  deals) needs a larger budget for `tla_fe825bf413d3f152_t9` (~57k nodes).
 - **Review f4 extras** for the same cleanup PR below: `back_faces` keys
   on an English reason string (`reconstruct.py:61`); `hero_cards_outside_deck`
   drops the card name (`reconstruct.py:311`).
@@ -66,9 +79,19 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   and let
   `reconstruct()` emit `missing_entry_snapshot` for coverage rows instead
   of `coverage.py:367` stamping it unconditionally.
+  Also the pass 9 `verification.py` edges: the unreachable
+  `except NodeLimit` at line 248 (`prove()` catches it), `confirm_deals()`
+  collapsing timeout and seed failure into `library_controls_unconfirmed`,
+  and its use of the pre-trim proof, so a library access inside a dropped
+  trap forces eight deals in `ingest run` but one offline.
 
 ## Evidence
 
+- Realign after the e4a4e08f9 review: both shipped Master Piandao
+  positions hold on every legal deal 0-11 (`tla_c85210e95c82a7b6_t6`:
+  80 nodes each, deal 7 skips the opening main; `tla_e8edb245bc9b9e4f_t6`:
+  library access detected on every deal, 1,842-2,570 nodes). The
+  library-access hole does not change any emitted position.
 - Pass 9 ingested the 6 MB cache in 445.47 wall seconds and 127.61 user CPU
   seconds. The funnel and all eight position files match pass 8. The same two
   positions need confirmation. The 22 retained deals used 27,123 proof nodes.
