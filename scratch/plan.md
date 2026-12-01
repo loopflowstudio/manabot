@@ -1,9 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Pass 1 built the two native projection columns and archive compatibility.
-The earlier attempt (`9ce5ac2a0`) stopped on three counterexamples before changing
-the engine. The follow-up concept review (`scratch/concept-review.html`) reshaped
-the design. Its recommendations are marked **[review]** for `ship-review`.
+Status: Passes 1 and 2 built the native metadata, archive compatibility and
+frame-owned programs. The earlier attempt (`9ce5ac2a0`) stopped on three
+counterexamples before changing the engine or producing runtime results. The
+follow-up concept review (`scratch/concept-review.html`) reshaped the design.
+Its recommendations are marked **[review]** for `ship-review`.
 
 ## Docs
 
@@ -106,10 +107,9 @@ to flipping the fresh default in this PR at ship-review.
    `architecture_identity` currently revalidates `model_dump()`. Preserve
    an explicit legacy choice through that revalidation and omit it from
    the historical hash payload.
-   Slices require a catalog. Today `ModelConfig().world` is `None` and those
-   models use learned definition embeddings. Resolve fresh catalog admission
-   before flipping the plain constructor and exercise both old saved worldless
-   models and fresh default construction.
+   Slices require a catalog. Fresh `ModelConfig()` selects the installed
+   catalog. An explicitly worldless configuration selects the legacy layout
+   with learned definition embeddings.
 2. **Programs add to their frame only, not also the player** **[review]**.
    Passed over: both.
 3. **Asking is one frame-level category `ContinuationFrame.asks`**
@@ -205,19 +205,22 @@ to flipping the fresh default in this PR at ship-review.
 ## Passes
 
 1. **Archive widths and native join metadata** built in `914b9d949`, with the pre-change archive in `12a731733`.
-2. **Frame owns program and references** (next). `ModelConfig.explicit_joins`
-   with the compatibility lifetime above and explicit saved-config admission. Host
-   slabs `facts/programs/{frames, ref_rows}` via kind-10 resolution,
-   id/ordinal zeroing under the flag; Torch `FactEncoder`/`ContinuationEncoder`
-   and MLX mirrors; capacity-truncation and old-form refusal tests.
-   Keep the old archive and v8 model parity tests on the legacy path when
-   fresh construction switches to joins.
-3. **Parents and the asking frame.** Host depth levels + validation,
-   `decision_frames` from `relations.asks`; propagation.
+2. **Frame-owned programs and execution reference joins** built in `25b802872` on Torch and MLX, including fresh catalog admission and saved v11 compatibility.
+3. **Parents and the asking frame** (next). Prepare depth levels and validate
+   parent edges in `managym/src/policy_input/projection/objects.rs`. Route
+   `decision_frames` from `relations.asks` through `manabot/policy/prepare.py`
+   and propagate the existing program-enriched `frame_context` in Torch and MLX.
 4. **Slices.** Native catalog, binding/rebinding, host lookups from the
    asking frame's `asks`, encoders, `PolicyInference` slice cache.
 5. **Combined parity, public API, overhead measurement** (the appended physical
    fields are one byte per live fact row and four per live relation row).
+
+Pass 2 verified slot permutation, live permanent and player references, departed
+definitions and gradients, typed relation overflow, and refusal of missing
+columns or slot positions. Torch padded facts agreed with MLX compact facts on
+float32 program embeddings after a safetensors reload. The pinned pilot, v8
+capture, format-1 archive, public API and package boundaries passed. The
+documented fresh inference returned two legal probabilities summing to 1.0.
 
 ## Asking frame coverage
 

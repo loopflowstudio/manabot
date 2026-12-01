@@ -1,21 +1,31 @@
-at: 8d477aacedcd7c8bac8a48d79dab1792477ae0a3
+at: 25b80287223717ab804f66639e914e35e9d32fac
 first:
   - path: docs/observation-and-model.md
-    why: Defines the new columns and planned policy joins
+    why: Describes frame ownership and saved model compatibility
+  - path: manabot/infra/config.py
+    why: Selects the architecture for fresh and saved configurations
+  - path: managym/src/agent/effect_execution.rs
+    why: Marks reference positions as execution emits program tokens
+  - path: managym/src/agent/continuation.rs
+    why: Writes viewer-safe references and identifies the asking frame
+  - path: managym/src/policy_input/projection/records.rs
+    why: Resolves slot references and routes program facts to frames
+  - path: manabot/policy/prepare.py
+    why: Holds host routes shared by both backends
+  - path: manabot/backends/torch/facts.py
+    why: Joins object or definition embeddings before the program GRU
+  - path: manabot/backends/torch/continuation.py
+    why: Adds encoded programs to their owning frame contexts
+  - path: manabot/backends/mlx/policy.py
+    why: Applies those same routes in MLX
   - path: managym/src/python/observation_batch/archive.rs
     why: Restores archived column widths before checking the schema
-  - path: managym/src/python/layout_bindings.rs
-    why: Exposes saved widths and distinguishes incompatible packed layouts
-  - path: managym/src/agent/continuation.rs
-    why: Identifies the frame asking for the current decision
-  - path: managym/src/agent/effect_execution.rs
-    why: Marks reference slots as the execution program emits them
-  - path: managym/src/agent/observation_encoder.rs
-    why: Carries reference positions into fact rows
+  - path: tests/model/test_explicit_joins.py
+    why: Checks ownership, invariance, reference gradients and backend agreement
   - path: tests/verify/test_effect_execution_input.py
-    why: Checks native prompts, archived rows and policy output parity
+    why: Checks native markers and archived policy output parity
 hide:
   - path: tests/public_api.json
-    why: Regenerated snapshot of the additions in the stub
+    why: Regenerated snapshot of the added fields
   - path: tests/fixtures/observation-batch-v11-before-joins.bin
     why: Binary fixture emitted by the pre-change archive writer

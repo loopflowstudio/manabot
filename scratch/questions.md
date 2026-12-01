@@ -22,3 +22,6 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 7. Programs add to their frame only, not also the player row.
 8. New structural columns are host-only readings (no width change for default models).
 9. Nonlinear residual `parent_projection` MLP.
+10. `ModelConfig()` selects the installed catalog. Explicitly passing
+    `world=None` keeps the legacy identity-embedding model available through
+    0.3.x. The saved-config reader still treats an omitted flag as legacy.
