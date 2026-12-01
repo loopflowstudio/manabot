@@ -9,7 +9,11 @@ This module can also be used independently of game, rollout and model code.
 import math
 from typing import Any, Protocol
 
-from manabot.training.updates.decision_weights import actor_term, critic_term
+from manabot.training.updates.decision_weights import (
+    actor_subset_term,
+    actor_term,
+    critic_term,
+)
 from manabot.training.updates.health import Require
 
 # The framework owns array operations, indexing, reductions and differentiation.
@@ -223,6 +227,7 @@ def minibatch_objective(
     logit_z_loss: float = 0.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
+    teacher_actor_indexes: Array | None = None,
     teacher_value_targets: Array | None = None,
     teacher_value_weight: float = 0.0,
     policy_weight: float = 1.0,
@@ -240,11 +245,14 @@ def minibatch_objective(
     the constants `actions` [B], `advantages` [B], `value_targets` ([B] or
     [B,3]), `behavior_logs` [B,A], `reference` probabilities [B,A] and the
     actor-selected rows [B]. Optional [B,2] coefficients include the actor
-    and critic weights and their logical minibatch denominators. Gradients reach only
-    `logits` and `value_logits`.
+    and critic weights and their logical minibatch denominators. When
+    `teacher_actor_indexes` [K] is provided, `teacher_logs` [K,A'] covers only
+    those actor rows (with any trailing padding columns omitted). Gradients
+    reach only `logits` and `value_logits`.
     """
-    if teacher_value_weight < 0:
-        raise ValueError("invalid teacher value weight")
+    if teacher_value_weight < 0 or teacher_policy_weight < 0:
+        raise ValueError("invalid teacher weight")
+    subset_teacher = teacher_actor_indexes is not None
     policy_loss = actor_term(
         rl,
         damped_policy_loss(
@@ -260,8 +268,8 @@ def minibatch_objective(
             tau=tau,
             reference_forward_kl=reference_forward_kl,
             logit_z_loss=logit_z_loss,
-            teacher_logs=teacher_logs,
-            teacher_policy_weight=teacher_policy_weight,
+            teacher_logs=None if subset_teacher else teacher_logs,
+            teacher_policy_weight=0.0 if subset_teacher else teacher_policy_weight,
             logs=logs,
             log_partition=log_partition,
             check_numerics=check_numerics,
@@ -270,6 +278,29 @@ def minibatch_objective(
         policy_weight,
         weights,
     )
+    if subset_teacher and teacher_policy_weight:
+        if teacher_logs is None:
+            raise ValueError("teacher policy weight requires teacher_logs")
+        resolved_valid = rl.legal_mask(valid)
+        resolved_logs = (
+            rl.policy_logs(logits, resolved_valid, check_numerics=check_numerics)
+            if logs is None
+            else logs
+        )
+        width = teacher_logs.shape[-1]
+        actor_valid = resolved_valid[teacher_actor_indexes][:, :width]
+        if check_numerics:
+            rl.check_logs(teacher_logs, actor_valid)
+        teacher_kl = rl.float64_operand(
+            rl.forward_kl(
+                resolved_logs[teacher_actor_indexes][:, :width],
+                teacher_logs,
+                actor_valid,
+            )
+        )
+        policy_loss = policy_loss + teacher_policy_weight * actor_subset_term(
+            rl, teacher_kl, teacher_actor_indexes, policy_weight, weights
+        )
     if categorical:
         value_rows = rl.categorical_value_loss(value_logits, value_targets)
     else:

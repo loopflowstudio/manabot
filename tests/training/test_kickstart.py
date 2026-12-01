@@ -653,3 +653,187 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
     assert list(resumed_data.points("teacher_policy_kl", "updates").y) == pytest.approx(
         list(whole_data.points("teacher_policy_kl", "updates").y)
     )
+
+
+def test_actor_only_teacher_subset_matches_full_batch_loss_and_grads() -> None:
+    """Evaluating teacher_logs on actor rows only (even with narrower action
+    padding) matches full-batch teacher_logs in loss, policy_loss, and gradients."""
+    valid = torch.tensor(
+        [
+            [True, True, False, False, False],
+            [True, True, True, True, True],
+            [True, True, True, False, False],
+            [True, True, True, True, False],
+        ]
+    )
+    actor_mask = torch.tensor([True, False, True, False])
+    actor_indexes = torch.tensor([0, 2], dtype=torch.long)
+    actions = torch.tensor([1, 3, 2, 0], dtype=torch.long)
+    advantages = torch.tensor([0.7, -0.1, -0.5, 0.05], dtype=torch.float32)
+    value_targets = torch.tensor([1.0, -1.0, 0.5, -0.5], dtype=torch.float32)
+    behavior_logs = rl.policy_logs(
+        torch.tensor(
+            [
+                [0.2, -0.1, 0.0, 0.0, 0.0],
+                [0.1, 0.2, -0.3, 0.4, -0.2],
+                [-0.2, 0.3, 0.1, 0.0, 0.0],
+                [0.0, -0.4, 0.2, 0.5, 0.0],
+            ],
+            dtype=torch.float32,
+        ),
+        valid,
+    )
+    reference = torch.where(
+        valid, 1.0 / valid.sum(-1, keepdim=True).float(), torch.zeros_like(behavior_logs)
+    )
+    full_teacher_logs = rl.policy_logs(
+        torch.tensor(
+            [
+                [0.8, -0.4, 0.0, 0.0, 0.0],
+                [0.3, -0.1, 0.2, -0.5, 0.7],
+                [-0.6, 0.9, 0.2, 0.0, 0.0],
+                [0.1, 0.2, 0.3, -0.6, 0.0],
+            ],
+            dtype=torch.float32,
+        ),
+        valid,
+    )
+    # Actor rows only use columns 0..2; simulate narrower teacher action bucket.
+    subset_teacher_logs = full_teacher_logs[actor_indexes][:, :3].clone()
+
+    for weights in (
+        None,
+        torch.tensor(
+            [[0.6, 0.25], [0.0, 0.25], [0.4, 0.25], [0.0, 0.25]],
+            dtype=torch.float32,
+        ),
+    ):
+        base_logits = torch.tensor(
+            [
+                [0.3, -0.2, 0.0, 0.0, 0.0],
+                [-0.1, 0.5, 0.2, -0.4, 0.1],
+                [0.4, -0.3, 0.6, 0.0, 0.0],
+                [0.2, 0.1, -0.2, 0.3, 0.0],
+            ],
+            dtype=torch.float32,
+        )
+        base_values = torch.tensor([[0.1], [-0.2], [0.3], [-0.4]], dtype=torch.float32)
+
+        logits_full = base_logits.clone().requires_grad_(True)
+        values_full = base_values.clone().requires_grad_(True)
+        loss_full, policy_full, value_full = minibatch_objective(
+            rl,
+            logits_full,
+            values_full,
+            valid,
+            actions=actions,
+            advantages=advantages,
+            value_targets=value_targets,
+            behavior_logs=behavior_logs,
+            reference=reference,
+            actor_mask=actor_mask,
+            categorical=False,
+            clip=0.2,
+            collection_kl=0.05,
+            tau=0.02,
+            teacher_logs=full_teacher_logs,
+            teacher_policy_weight=0.2,
+            policy_weight=0.5,
+            value_weight=1.0,
+            weights=weights,
+        )
+        loss_full.backward()
+
+        logits_sub = base_logits.clone().requires_grad_(True)
+        values_sub = base_values.clone().requires_grad_(True)
+        loss_sub, policy_sub, value_sub = minibatch_objective(
+            rl,
+            logits_sub,
+            values_sub,
+            valid,
+            actions=actions,
+            advantages=advantages,
+            value_targets=value_targets,
+            behavior_logs=behavior_logs,
+            reference=reference,
+            actor_mask=actor_mask,
+            categorical=False,
+            clip=0.2,
+            collection_kl=0.05,
+            tau=0.02,
+            teacher_logs=subset_teacher_logs,
+            teacher_policy_weight=0.2,
+            teacher_actor_indexes=actor_indexes,
+            policy_weight=0.5,
+            value_weight=1.0,
+            weights=weights,
+        )
+        loss_sub.backward()
+
+        assert loss_sub.item() == pytest.approx(loss_full.item(), abs=1e-6)
+        assert policy_sub.item() == pytest.approx(policy_full.item(), abs=1e-6)
+        assert value_sub.item() == pytest.approx(value_full.item(), abs=1e-6)
+        assert logits_full.grad is not None and logits_sub.grad is not None
+        assert values_full.grad is not None and values_sub.grad is not None
+        torch.testing.assert_close(logits_sub.grad, logits_full.grad, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(values_sub.grad, values_full.grad, atol=1e-6, rtol=1e-6)
+
+
+def test_actor_filter_policy_only_kickstart_forwards_only_actor_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under filter_scope='actor' and value_weight=0, teacher forwards run only
+    on actor-selected rows instead of all critic rows."""
+    teacher_path = _publish_teacher(tmp_path, monkeypatch)
+
+    def run_measured(name: str, value_weight: float) -> tuple[int, int, int]:
+        teacher_rows_forwarded = [0]
+        original_teacher_policy = loop.teacher_policy
+
+        def instrumented(settings, space, backend):
+            policy = original_teacher_policy(settings, space, backend)
+            if policy is not None:
+                original_forward = policy.forward_distribution
+
+                def counted(obs):
+                    teacher_rows_forwarded[0] += int(obs.legal.shape[0])
+                    return original_forward(obs)
+
+                monkeypatch.setattr(policy, "forward_distribution", counted)
+            return policy
+
+        monkeypatch.setattr(loop, "teacher_policy", instrumented)
+        monkeypatch.setenv("ETUDE_OUT", str(tmp_path / f"out-{name}"))
+        monkeypatch.setenv("ETUDE_SEED", str(SEED))
+        base = _damped_settings(
+            kickstart=Kickstart(
+                policy_weight=0.2, value_weight=value_weight, fade_updates=2
+            ),
+            teacher=teacher_path,
+        )
+        settings = base.model_copy(
+            update={
+                "learning": base.learning.model_copy(
+                    update={"filter_scope": "actor", "advantage_quantile": 0.25}
+                )
+            }
+        )
+        with recording(
+            experiment="test",
+            run=name,
+            clocks=CLOCKS,
+            directory=tmp_path / f"track-{name}",
+        ) as run:
+            self_play(settings, run, updates=2)
+        data = read(tmp_path / f"track-{name}", "test", name)
+        actor_exp = sum(int(v) for v in data.points("actor_exposures", "updates").y)
+        critic_exp = sum(int(v) for v in data.points("critic_exposures", "updates").y)
+        return teacher_rows_forwarded[0], actor_exp, critic_exp
+
+    policy_only_rows, actor_exp, critic_exp = run_measured("policy-only", 0.0)
+    assert actor_exp > 0
+    assert critic_exp > actor_exp
+    assert policy_only_rows == actor_exp
+
+    with_value_rows, _, critic_exp_v = run_measured("with-value", 0.1)
+    assert with_value_rows == critic_exp_v

@@ -35,6 +35,7 @@ from manabot.training.updates.backend import (
     UpdateBackend,
 )
 from manabot.training.updates.decision_weights import (
+    actor_subset_term,
     actor_term,
     batch_weights,
     critic_term,
@@ -72,31 +73,56 @@ def _teacher_targets(
     policy_weight: float,
     value_weight: float,
 ) -> tuple[Array | None, Array | None]:
-    """Frozen teacher log-policy and value targets for one execution chunk."""
+    """Frozen teacher log-policy and value targets for one execution chunk.
+
+    `teacher_valid` may use a narrower or wider action-padding width than
+    `valid` when student and teacher select different row subsets or action
+    buckets; all columns beyond `min(valid.shape[-1], teacher_valid.shape[-1])`
+    must be padding, and returned `teacher_logs` has that common width.
+    """
     rl, float32 = backend.rl, backend.arrays.float32
     with learner.profiler.track("Teacher forward"), backend.learner.no_grad():
         teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
         teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
+        width = min(valid.shape[-1], teacher_valid.shape[-1])
 
         def check_mask(check: Require[Array]) -> None:
             check(
-                teacher_valid == valid,
+                teacher_valid[:, :width] == valid[:, :width],
                 "teacher_legal_mask_mismatch",
                 teacher_valid=teacher_valid,
                 valid=valid,
             )
+            if valid.shape[-1] > width:
+                check(
+                    ~valid[:, width:],
+                    "teacher_legal_mask_mismatch",
+                    teacher_valid=teacher_valid,
+                    valid=valid,
+                )
+            if teacher_valid.shape[-1] > width:
+                check(
+                    ~teacher_valid[:, width:],
+                    "teacher_legal_mask_mismatch",
+                    teacher_valid=teacher_valid,
+                    valid=valid,
+                )
 
         checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = float32(raw_logits), float32(raw_values)
         teacher_logs = (
-            rl.constant(rl.policy_logs(raw_logits, valid, check_numerics=False))
+            rl.constant(rl.policy_logs(raw_logits, teacher_valid, check_numerics=False))
             if policy_weight > 0.0
             else None
         )
         if teacher_logs is not None:
-            checks.append(partial(rl.check_policy, raw_logits, valid, teacher_logs))
+            checks.append(
+                partial(rl.check_policy, raw_logits, teacher_valid, teacher_logs)
+            )
+            if teacher_logs.shape[-1] > width:
+                teacher_logs = teacher_logs[:, :width]
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -263,6 +289,12 @@ def update_damped_iteration(
         return diagnostics
     # Rows each minibatch trains: the actor's under actor_critic scope, else all.
     training_rows = np.flatnonzero(trained)
+    # Policy-only kickstarting under actor-only filtering only uses teacher
+    # logits on actor rows; avoid preparing and forwarding critic-only rows.
+    teacher_actor_only = teacher_value_weight == 0.0 and not actor_critic
+    teacher_rows = (
+        np.flatnonzero(actor_rows) if teacher_actor_only else training_rows
+    )
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
@@ -274,8 +306,8 @@ def update_damped_iteration(
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
-        if teacher_admitted is not None:
-            teacher_admitted.admit_rows(training_rows, chunk_rows)
+        if teacher_admitted is not None and len(teacher_rows):
+            teacher_admitted.admit_rows(teacher_rows, chunk_rows)
         for _ in range(learning.epochs):
             for start in range(0, len(actor_rows), width):
                 window = trained[start : start + width]
@@ -318,25 +350,48 @@ def update_damped_iteration(
                         value_weight = len(rows_host) / len(logical_rows)
                         teacher_logs: Array | None = None
                         teacher_value_targets: Array | None = None
+                        teacher_actor_indexes: Array | None = None
                         checks: list[CheckSet] = []
                         if teacher_admitted is not None:
                             assert teacher is not None
-                            teacher_logs, teacher_value_targets = _teacher_targets(
-                                backend,
-                                learner,
-                                teacher,
-                                teacher_admitted,
-                                rows_host,
-                                valid,
-                                checks,
-                                categorical=categorical,
-                                policy_weight=teacher_policy_weight,
-                                value_weight=teacher_value_weight,
-                            )
+                            if teacher_actor_only:
+                                actor_positions = np.flatnonzero(actor_selected)
+                                if len(actor_positions):
+                                    teacher_actor_indexes = to_device(
+                                        actor_positions, device
+                                    )
+                                    teacher_logs, teacher_value_targets = (
+                                        _teacher_targets(
+                                            backend,
+                                            learner,
+                                            teacher,
+                                            teacher_admitted,
+                                            rows_host[actor_positions],
+                                            valid[teacher_actor_indexes],
+                                            checks,
+                                            categorical=categorical,
+                                            policy_weight=teacher_policy_weight,
+                                            value_weight=0.0,
+                                        )
+                                    )
+                            else:
+                                teacher_logs, teacher_value_targets = _teacher_targets(
+                                    backend,
+                                    learner,
+                                    teacher,
+                                    teacher_admitted,
+                                    rows_host,
+                                    valid,
+                                    checks,
+                                    categorical=categorical,
+                                    policy_weight=teacher_policy_weight,
+                                    value_weight=teacher_value_weight,
+                                )
 
                         def _objective(
                             obs: Observations = obs,
                             teacher_logs: Array | None = teacher_logs,
+                            teacher_actor_indexes: Array | None = teacher_actor_indexes,
                             teacher_value_targets: Array | None = teacher_value_targets,
                         ) -> tuple[Array, ...]:
                             with learner.forward_precision():
@@ -369,7 +424,12 @@ def update_damped_iteration(
                                     reference_forward_kl=learning.reference_forward_kl,
                                     logit_z_loss=learning.logit_z_loss,
                                     teacher_logs=teacher_logs,
-                                    teacher_policy_weight=teacher_policy_weight,
+                                    teacher_policy_weight=(
+                                        teacher_policy_weight
+                                        if teacher_logs is not None
+                                        else 0.0
+                                    ),
+                                    teacher_actor_indexes=teacher_actor_indexes,
                                     teacher_value_targets=teacher_value_targets,
                                     teacher_value_weight=teacher_value_weight,
                                     policy_weight=policy_weight,
@@ -435,7 +495,22 @@ def update_damped_iteration(
                             )
                         )
                         if teacher_logs is not None:
-                            checks.append(partial(rl.check_logs, teacher_logs, valid))
+                            if teacher_actor_indexes is not None:
+                                teacher_width = teacher_logs.shape[-1]
+                                teacher_valid = valid[teacher_actor_indexes][
+                                    :, :teacher_width
+                                ]
+                                checks.append(
+                                    partial(rl.check_logs, teacher_logs, teacher_valid)
+                                )
+                            else:
+                                checks.append(
+                                    partial(
+                                        rl.check_logs,
+                                        teacher_logs,
+                                        valid[:, : teacher_logs.shape[-1]],
+                                    )
+                                )
                         checks.append(
                             partial(check_finite_objective, rl.constant(loss))
                         )
@@ -460,13 +535,32 @@ def update_damped_iteration(
                             ),
                         )
                         if teacher_logs is not None:
-                            metrics["teacher_policy_kl"] = actor_term(
-                                rl,
-                                rl.forward_kl(logs, teacher_logs, valid),
-                                actor_mask,
-                                policy_weight,
-                                coefficients,
-                            )
+                            if teacher_actor_indexes is not None:
+                                teacher_width = teacher_logs.shape[-1]
+                                metrics["teacher_policy_kl"] = actor_subset_term(
+                                    rl,
+                                    rl.forward_kl(
+                                        logs[teacher_actor_indexes][:, :teacher_width],
+                                        teacher_logs,
+                                        valid[teacher_actor_indexes][:, :teacher_width],
+                                    ),
+                                    teacher_actor_indexes,
+                                    policy_weight,
+                                    coefficients,
+                                )
+                            else:
+                                teacher_width = teacher_logs.shape[-1]
+                                metrics["teacher_policy_kl"] = actor_term(
+                                    rl,
+                                    rl.forward_kl(
+                                        logs[:, :teacher_width],
+                                        teacher_logs,
+                                        valid[:, :teacher_width],
+                                    ),
+                                    actor_mask,
+                                    policy_weight,
+                                    coefficients,
+                                )
                         if teacher_value_targets is not None:
                             teacher_value_rows = (
                                 rl.categorical_value_loss(
@@ -530,12 +624,18 @@ def update_damped_iteration(
                         logs,
                         log_partition,
                         teacher_logs,
+                        teacher_actor_indexes,
                         teacher_value_targets,
                         _objective,
                         evidence,
                         checks,
                         metrics,
                     )
+                if (
+                    teacher_policy_weight > 0.0
+                    and "teacher_policy_kl" not in readback.totals
+                ):
+                    readback.totals["teacher_policy_kl"] = 0.0
                 health["clip_fraction"] = readback.totals.pop("clip_fraction")
                 diagnostics.update(readback.totals, gradient_norm=float(norm))
                 diagnostics["optimizer_exposures"] += len(logical_rows)

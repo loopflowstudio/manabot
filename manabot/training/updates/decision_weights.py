@@ -67,6 +67,19 @@ def actor_term(
     return rl.weighted_sum(values, weights[:, 0])
 
 
+def actor_subset_term(
+    rl: LossTerms,
+    values: Array,
+    actor_indexes: Array,
+    share: float,
+    weights: Array | None,
+) -> Array:
+    """Actor contribution from a term evaluated only on `actor_indexes` [K] (K > 0)."""
+    if weights is None:
+        return values.mean() * share
+    return rl.weighted_sum(values, weights[actor_indexes, 0])
+
+
 def critic_term(
     rl: LossTerms, values: Array, share: float, weights: Array | None
 ) -> Array:
