@@ -92,37 +92,32 @@ pub(super) fn project_public(game: &Game) -> Vec<SharedEffectData> {
 }
 
 fn project_effects(game: &Game, public: bool) -> Vec<SharedEffectData> {
-    let visible = |object| {
-        super::observation::Observation::public_card_zone(game, object).is_some()
-            || game.object_lki(object).is_some()
-    };
     let mut shared: Vec<SharedEffectData> = Vec::new();
-    let records = game.state.effects.iter().filter(|record| {
-        !public
-            || match record.affected {
-                Affected::Object(object) => visible(object),
-                Affected::Player(_) | Affected::NextSpell(_) => true,
-            }
-    });
-    for (order, record) in records.enumerate() {
+    let mut order = 0;
+    for record in game.state.effects.iter() {
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
             }
             Affected::Object(object) => EffectObject::object(game, object),
         };
-        let mut effect = ContinuousEffectData::new(record);
+        let source = record
+            .source_object
+            .map(|object| EffectObject::object(game, object));
+        // A zone move can cut a checkpoint before housekeeping erases
+        // effects on the departed incarnation or tied to its presence.
+        if public
+            && (target.object_id.is_none()
+                || source
+                    .as_ref()
+                    .is_some_and(|source| source.object_id.is_none()))
+        {
+            continue;
+        }
+        let effect = ContinuousEffectData::new(record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
-        let source = match record.source_object {
-            Some(object) if !public || visible(object) => Some(EffectObject::object(game, object)),
-            Some(_) => {
-                effect.source_registry_key = None;
-                effect.source_name = None;
-                None
-            }
-            None => None,
-        };
         let membership = EffectMembership { target, order };
+        order += 1;
         if let Some(payload) = shared.iter_mut().find(|payload| {
             payload.effect == effect
                 && payload.controller_id == controller_id

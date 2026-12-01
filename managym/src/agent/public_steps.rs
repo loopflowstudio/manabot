@@ -1490,6 +1490,71 @@ mod tests {
     }
 
     #[test]
+    fn public_steps_departure_expires_effects_before_the_board_cut() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        let source = game
+            .permanent_object(game.battlefield_permanents(player)[0])
+            .unwrap();
+        let target = game
+            .permanent_object(game.battlefield_permanents(game.non_active_player())[0])
+            .unwrap();
+        let modification = Modification::ModifyPt {
+            power: 1,
+            toughness: 1,
+        };
+        game.record_continuous(
+            None,
+            None,
+            player,
+            [Affected::Object(source)],
+            modification.clone(),
+            EffectDuration::EndOfTurn,
+        );
+        game.record_continuous(
+            None,
+            Some(source),
+            player,
+            [Affected::Object(target)],
+            modification.clone(),
+            EffectDuration::WhileYouControlSource,
+        );
+        game.record_continuous(
+            None,
+            None,
+            player,
+            [Affected::Object(target)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+        game.enable_public_steps();
+        game.move_object(source, ZoneType::Graveyard);
+
+        let (log, _) = stream(&game);
+        let departure = log
+            .facts_since(0)
+            .find(|fact| {
+                matches!(
+                    fact.kind,
+                    PublicFactKind::Changed {
+                        event: EventKind::CardMoved,
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        let before = log.boards_since(departure.board_before).next().unwrap();
+        let after = log.boards_since(departure.board_after).next().unwrap();
+        assert_eq!(before.observation.shared_effects.as_ref().unwrap().len(), 3);
+        let remaining = after.observation.shared_effects.as_ref().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].members[0].order, 0);
+        packed_steps(log, player);
+    }
+
+    #[test]
     fn public_steps_fixed_modes_commit_even_without_a_board_change() {
         use crate::{flow::decision::EffectFrame, state::ability::Effect};
 
