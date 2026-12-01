@@ -12,3 +12,7 @@
 - **`all_finite`/clip fusion deferred to a follow-up after #659** (Q2, 2a).
 - The compiled call uses flat maps keyed by MLX tree paths. The optimizer
   rebuilds the nested state for existing readers after merging updated moments.
+- **Flat `Adam.state` and separate `lags` argument** (post-build review Q1
+  1a, Q2 2a). Reversible: internal modules, flattened keys unchanged.
+  Alternatives: keep the nested tree (per-step unflatten, ~4 ms on w384l8);
+  keep `lag` in `AdamMoments` and just stop returning it.

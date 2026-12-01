@@ -8,7 +8,9 @@ eight elementwise dispatches. Training results, resume, lagged leaves, rate
 changes and numerical refusals behave as before. No public API, checkpoint or
 saved-state format changes. No experiment is run.
 
-Status: Pass 1 implemented in `51cf79eb1` and verified. Ready for review.
+Status: Pass 1 landed (`51cf79eb1`, 196 tests passed, no skips). Post-build
+concept review (`scratch/concept-review.html`, 16:20) found two in-scope
+fixes; Pass 2 makes them.
 
 ## Design (revised after scratch/concept-review.html)
 
@@ -125,6 +127,33 @@ leaves into a fresh and a previously stepped learner added one shared trace.
 The full acceptance command passed 196 tests with no skips. The public API
 matched the saved snapshot.
 
+## Pass 2 (next): flat state, separate lags
+
+From the post-build review (§4, Q1 1a and Q2 2a, both recommended, taken
+headless; reversible, internal modules, no on-disk change):
+
+1. **`Adam.state` is a flat `dict[str, mx.array]`** keyed by MLX tree path
+   (`step`, `learning_rate`, `<leaf>.m`, `<leaf>.v`, `<leaf>.lag`). Drop
+   `tree_flatten`/`tree_unflatten` from `Adam.apply_gradients` (build a new
+   dict and assign it whole) and the `cast`s in the `step`/`learning_rate`
+   properties. In `manabot/backends/mlx/state.py`, `adam_state` reads
+   `learner.optimizer.state` directly and `load_adam` assigns its flat dict
+   without `tree_unflatten`. `training_arrays` keys are unchanged (review
+   verified `adam.layers.0.weight.m` either way). Nested readers: none
+   (`git grep optimizer.state`; MLX tests use `flat_numpy`/`tree_flatten`).
+   Review measured w384l8 Python enqueue 7.5–8.8 → 3.7–4.2 ms.
+   *Passed over:* keeping `optim.Optimizer`'s nested layout; nothing reads it.
+2. **`adam_step(..., moments, lags)`**: `AdamMoments` holds only `m`, `v`;
+   read-only `lags: dict[str, mx.array]` is a separate argument and is not
+   returned. Trace count stays 1 unlagged + 1 lagged.
+3. Update the `Adam` docstring and `manabot/backends/mlx.md` where they
+   describe the state shape. The existing test file should pass unchanged
+   except where it constructs `AdamMoments` or calls `adam_step` directly;
+   rerun the acceptance check.
+
+Teaches: whether the flat state keeps every consumer (incident capture,
+continuation, cross-backend) green without format change.
+
 ## Exclusions
 
 - `belief_fit.py` (`optim.Adam`) and `deck_hypothesis_fit.py` (`optim.AdamW`)
@@ -142,4 +171,5 @@ matched the saved snapshot.
   fuses `all_finite` always and gradient scaling when `recorder.sampling()`
   is off (keeping `step_health`'s clipped-gradient measurement on sampled
   steps), plus parity and a w384l8 timing check. Held out of MTG-555 to keep
-  `Learner.step` conflict-free with #659; should become its own Task.
+  `Learner.step` conflict-free with #659 (still unmerged on origin/main
+  `c20901af4` at review time); file as its own Task (review Q3, 3a).
