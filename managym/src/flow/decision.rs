@@ -2891,6 +2891,7 @@ impl Game {
                     return Err(AgentError("illegal named-search card".into()));
                 }
                 self.move_object(*object_id, ZoneType::Exile);
+                self.check_state_triggers_in(Some(&suspended.frame));
                 *remaining -= 1;
                 if *remaining == 0 {
                     self.shuffle_library(*owner);
@@ -3347,6 +3348,10 @@ impl Game {
                     }
                     None
                 };
+                if suspended.frame.batch.is_none() {
+                    // CR 603.8: each card reaches the hand before the next pick.
+                    self.check_state_triggers_in(Some(&suspended.frame));
+                }
 
                 let more_selectable = looked
                     .iter()

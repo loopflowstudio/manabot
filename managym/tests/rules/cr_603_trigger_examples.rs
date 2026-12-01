@@ -2,12 +2,12 @@ use crate::support::{
     game::{five_color_setup, inject_ability, move_to_hand, until_end_of_turn, Scenario},
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
-        activate, cast, cast_card, choose, play_land, resolve_top, settle, spend_colorless,
-        tap_for_mana,
+        activate, cast, cast_card, choose, pass_until, play_land, resolve_top, settle,
+        spend_colorless, tap_for_mana,
     },
 };
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
         ability::{
@@ -471,4 +471,38 @@ fn cr_603_8_state_trigger_sees_each_card_of_a_multiple_draw() {
     ));
     resolve_top(&mut s);
     s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms() {
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let empty = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let single = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(
+        &mut s,
+        empty,
+        0,
+        vec![
+            Effect::DrawCards { count: 1.into() },
+            Effect::DiscardHand {
+                who: PlayerSelector::You,
+            },
+        ],
+    );
+    watch_hand_size(&mut s, single, 1, vec![Effect::gain_life(1)]);
+    let forest = move_to_hand(&mut s, "Forest");
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    // Playing the only card empties the hand; one occurrence goes on the stack.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    // The hand held one card between the draw and the discard, so the other
+    // state trigger fired (CR 603.8). The hand is empty again once the first
+    // occurrence has left the stack, so it triggers anew.
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    s.assert_life(0, 20);
 }

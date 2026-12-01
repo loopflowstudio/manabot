@@ -34,3 +34,11 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
    has a complete definition and a separate land-play and mana test.
 10. **Color exclusion.** Store a compact mask and serialize the excluded color
     names. A vector widened the inline `Game` past its existing size limit.
+
+# MTG-611
+
+11. **Mana and cost commits during resolution.** No separate state-trigger
+    check after mana-ability or tap/life cost commits inside a resolution
+    payment. The resolving frame's next instruction checks the committed state.
+    Only a condition that becomes true and false again within one payment
+    would be missed; no card in the catalog does that.

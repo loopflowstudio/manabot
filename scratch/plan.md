@@ -111,15 +111,13 @@ Expose `Game::check_state_triggers_in(&mut self, active_frame: Option<&EffectFra
 
 ## Progress
 
-- Pass 1 (uncommitted verification): `check_state_triggers_in(active)` runs in
-  `run_payment_frame` before each instruction when revisions changed, and after
-  every card of `DrawCards` (CR 121.2). Suppression walks the active frame,
-  `suspended_decision` and `cast_caller` chains (`EffectFrame::resolves_printed_trigger`).
-  `TriggerIndex::has_state_triggers` is the fast path (no printed-scan pre-check).
-  Ledger rows 603.8 #1 and 704.4 #1 are `tested`; two new tests added.
-  First run: the batch-complete path skipped the loop-top check, so the check
-  moved to just before the next instruction. The rerun of the focused filter was
-  still building when the pass ended: rerun it first next pass.
-- Remaining: rerun focused nextest filter; SearchNamed/LookAndSelect/mana-cost
-  checkpoints; distinct-trigger-fires-during-resolving-trigger test; Dark Depths
-  RemoveAllCounters test; clippy on changed files.
+- Pass 1 (`56b1e1304`): loop-top check in `run_payment_frame`, per-card draw
+  check, frame-chain suppression, `has_state_triggers` fast path, ledger rows
+  603.8 #1 and 704.4 #1 `tested`, two new tests.
+- Pass 2 (unverified): SearchNamed/LookAndSelect checkpoints; test
+  `cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms`.
+  Mana/cost commits get no separate check (scratch/questions.md #11).
+- Remaining: run the focused filter (never completed in either pass; the debug
+  build exceeds 10 min, so run it in the background):
+  `cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --test rules_tests --test-threads 2 -E 'test(cr_603) | test(cr_704_4) | test(cr_examples_ledger) | test(state_trigger)'`;
+  fix failures; clippy on changed files.
