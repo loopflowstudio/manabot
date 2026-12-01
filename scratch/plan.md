@@ -303,38 +303,45 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `181e5aed3` (`scratch/concept-review.html`, built suite)
+## Concept review at `0e2300063` (`scratch/concept-review.html`)
 
-Machinery sound; all ten hidden-hand positions survive the probes; scoring
-groups give byte-equal logits at every root. Two concepts misalign. Headless
-choices took the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
+Pass 14 closed the last review's F2 (one losing-play rule, belief refutation
+with events) and F3 (Lost-hand column keyed on hidden cards); its F1 premise
+was wrong — the cohort trained closed (`experiments/tla_trophies.py:79`,
+`manabot/recipes/tla_trophy.py:51`), so scoring stays closed. Headless choices
+take the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
 
-- **F1 — decklist disclosure and duplicated hands.** The review found seven
-  solve flips out of 91 when toggling disclosure for `w160l8` u2000, and all
-  ten authored hand lists matched the possible hands derived from the deck.
-  It recommended open scoring based on the `MatchConfig` default.
-  **Pass 14 counterexample.** At the retained cohort's freeze
-  `82c5d1d1b7cf`, `experiments/tla_trophies_colab.py:53` inherits
-  `trophies.settings(config)`. `experiments/tla_trophies.py:106` sets
-  `UniformDecks(decklists="closed")`, which collection passes to the game
-  setup. The [training report](../experiments/reports/tla_trophies_colab.md)
-  corroborates it. Closed scoring matches the recorded training; advance to
-  review with the proposed open switch and dependent flat MC removal held.
-  Hand derivation is independent of what decklist is shown to the solver.
-- **F2 — "that play loses" has three meanings (fix, pass 14).** Traps judged
-  per world with the hand face up (`proof.py:543-562`): constructed
-  `opposite_removal` after Cunning Maneuver wins both worlds alone but its
-  belief is refuted, so as a trap it is falsely `trap_wins`. Cook check ignores
-  `recent_events`; scoring reads them. **Choice 3a:** win/allowed prefixes hold
-  for the hero without events (as now); a trap or unlisted move must fail for
-  the belief hero *with* events (`refute`), never per world; "tempting" stays
-  "wins ≥1 world outright". Key `Search.beliefs` by view as well as digests.
-  Probe: re-proving all ten with events keeps every one accepted (nodes move
-  on five, e.g. 872→815). Passed over 3b (status quo).
-- **F3 — key "Lost hand" on hidden cards, not category (fix, pass 14).**
-  `render_report` shows the column when a row has hidden cards / lost hands.
-  Validator tying hidden cards to `playing_around` stays (2a).
-- **F4, F5** → Deferred findings.
+- **F1 — the proof ranges over a deck the hero is not shown (fix, pass 15,
+  choice 1a).** Under closed lists "wins whatever they hold" is over the
+  authored deck only. Review probe (`/tmp/cr535c/wider.py`, ~4 min on 5
+  processes): swapping one filler land for each of ~280 eligible TLA cards,
+  2,769/2,794 (position, card) pairs leave the proof unchanged; 11 break the
+  win with no trap better (`deny_the_rings_excess_damage` 2,
+  `keep_the_flyer_out_of_a_pumped_block` 9); 13 break the win **and** let a
+  trap beat the card, all on `leave_quench_for_the_sweeper` (e.g. Heartless
+  Act, Epic Downfall, Callous Inspector; Canyon Crawler at 200k). Add an
+  admission check for positions with hidden cards: for each format card not
+  in villain's deck, make it a possible hand; if the win no longer forces and
+  some trap beats it when known, reject `trap_favored_by_unlisted_card`
+  (`modify`, naming the card). One card at `villain_hand` size, not every
+  format hand — state that limit. Run it under `validate --admit` (~1 min per
+  position) and test it on one constructed position, not per-admission.
+  Passed over 1b (docs-only limit; next author repeats the sweeper) and 1c
+  (open lists on hidden-hand positions; input the cohort never trained on).
+- **F1 repair (2a).** Repair `leave_quench_for_the_sweeper` so the careful
+  line also beats cheap removal, or replace it with a new tenth
+  `playing_around` position (TLA-only). Passed over 2b (keep, flagged).
+- **F2 — "public information" names the wrong line (docs, pass 15).** 52/105
+  public positions have villain holding an unseen basic land at a tested hero
+  decision (23 at the root). Replace "public-information" / "every villain
+  threat must be public" in `docs/evaluation.md`, `manabot/README.md`, CLI help
+  and report header with the fact: villain's unseen cards are basic lands and
+  the solver is not told. Whether a non-land draw changes any of the 52 joins
+  the deferred recalibration.
+- **F3 — rename `villain_hand` → `villain_hidden_cards` (3a, pass 15).** A
+  count named like a hand beside `setup.villain.hand` (cards). File-format
+  name, fixed once PR #672 merges: rename, update ten position files, docs,
+  tests, re-admit ten digests. The 105 public digests omit the field.
 
 ## Next passes
 
@@ -383,6 +390,15 @@ choices took the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
     migrated and re-admitted. The Cunning Maneuver trap on `opposite_removal`
     passes admission even though it wins against every hand when known.
     Scoring retained the frozen cohort's closed-decklist setting.
+15. **Format-card check, sweeper repair, honest naming (next).** Build the
+    F1 admission check and run it on all ten hidden-hand positions; repair or
+    replace `leave_quench_for_the_sweeper` until it passes; rename
+    `villain_hand` → `villain_hidden_cards`; fix the F2 wording. Then
+    `validate --admit` the whole suite (105 public records and the
+    `tla-launch` identity `ad3f2918…` must not move; ten hidden-hand digests
+    re-admit) and rescore `w160l8` u2000 twice byte-identical. Teaches whether
+    the suite's hidden-hand claim holds against the format, and the check's
+    real admission cost.
 
 ## Pass 14 evidence
 

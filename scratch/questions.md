@@ -217,3 +217,13 @@ Assumptions taken with nobody present; each is reversible.
 - Derived hands start with the most plentiful residual card names, with
   ties broken by name. This preserves the blank-land reference variations
   and makes witness choice independent of JSON key order.
+
+## Realign after the 0e2300063 concept review (2026-12-01, headless)
+
+- Took 1a: keep closed lists and derived hands; add an admission check that
+  no single unlisted format card makes a trap the better play. Passed over 1b
+  (document the limit only) and 1c (open lists on hidden-hand positions).
+- Took 2a: repair or replace `leave_quench_for_the_sweeper` (13 TLA cards
+  favor its trap). Passed over 2b (keep, flagged).
+- Took 3a: rename `villain_hand` → `villain_hidden_cards`. Irreversible once
+  PR #672 merges (position file field name).
