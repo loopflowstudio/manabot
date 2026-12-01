@@ -1,237 +1,110 @@
-# MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
+# Plan: MTG-611 — Detect state triggers during resolution under CR 603.8
 
-**Status (2026-12-01).** Passes 1–3 are implemented. Pass 4 refreshes the downstream fixtures and verifies the expanded catalog.
+## Scope & Ledger Audit
 
-## User-visible outcome
+MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MTG-588 (`1dad494496695a723e6ef3d4b3c3e332cb752994`, merged into this branch at `580768aa9d608df2c786b288a7110fe1078e69f2`). No new cards are added to `managym/cards/`, and no cards are deferred to another Task.
 
-Engine developers, rules authors, and players get:
+- **Existing catalog cards exercising state triggers (`managym/cards/`)**:
+  - `csp.dark_depths` (`TriggerCondition::NoCounters { kind: CounterKind::Ice }`)
+  - `m21.mazemind_tome` (`TriggerCondition::State(Condition::SourceCountersAtLeast { kind: CounterKind::Page, count: 4 })`)
+- **CR examples ledger rows (`managym/tests/fixtures/cr_examples.jsonl`) unlocked by this fix**:
+  - Line 84 — `CR 603.8 #1` (`status: "bug"` -> `"tested"`): `rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` (un-ignore `#[ignore = "MTG-611: ..."]`)
+  - Line 188 — `CR 704.4 #1` (`status: "bug"` -> `"tested"`): `rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers` (un-ignore `#[ignore = "MTG-611: ..."]`)
 
-1. **One committed CR-example ledger** (`managym/tests/fixtures/cr_examples.jsonl`) covering all 278 worked examples from the Comprehensive Rules effective 2026-11-06, with a guard test (`managym/tests/rules/cr_examples_ledger.rs`) that fails if any `tested` or `bug` row names a missing or mis-marked test, or if any example in a reviewed section is left `unreviewed`. No rules text is vendored into the repository.
-2. **Executable rules tests for the core sections** (Parts 1, 4, 5, 601–608, and 704): 46 targeted scenarios across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs` exercising the exact scenarios Wizards wrote, never weakened to pass. Any first-run failure is fixed if small and general, or left `#[ignore]` with a filed bug Task named beside it.
-3. **27 newly playable real cards and 4 new tokens** in the world catalog (available in `managym`, Python, and Academy) so the core scenarios with complete supported mechanics use their actual card definitions.
-4. **One report** (`scratch/report.md` and final summary) giving counts per status, every example that failed on first run with its fix or bug Task, and every missing keyword mechanic / major subsystem with the ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (proposed only — neither implemented nor filed here).
+## Primitive Design (CR 603.8 & CR 608.2n)
 
-## Direction and decisions
+### Direct Rules Ownership
 
-Settled direction from `scratch/design.md` and Jack Heart's comments:
+- **CR 603.8**: A state trigger fires as soon as the game state matches its condition and waits to go onto the stack at the next available opportunity (stabilization before priority). It does not trigger again until that occurrence has resolved, been countered, or otherwise left the stack.
+- **CR 608.2n**: An ability remains on the stack until the final part of its resolution, when it is removed from the stack and ceases to exist.
+- **CR 121.2**: Multi-card draws occur one card at a time; a state trigger watching an intermediate hand count can fire between individual draws.
 
-- Jack Heart (2026-12-01, Task conversation):
-  > ok, so i guess we would be defniing the missing cards, that would make sense. we can do it in this task.
-- Jack Heart (2026-12-01, steer `9181f96a-9228-40e8-a9dd-8ca36c69d79e`):
-  > Direction recorded in scratch/design.md (read it in full): define the cards rules examples name; cards needing a whole new keyword mechanic stay "needs" rows naming the mechanic. In the report, list those mechanics with the ledger rows each unlocks and propose groups of about three per follow-on Task. Do not file those Tasks or build those mechanics here.
+### Representation & Suppression (Zero New `GameState` / Wire Fields)
 
-### Choices made for review (headless kickoff; reversible assumptions also in `scratch/questions.md`)
+`resolve_top_of_stack` (`managym/src/flow/resolution.rs`) pops `StackObject::TriggeredAbility` before `resolve_triggered_ability` constructs the `EffectFrame`, which already carries the printed trigger's exact identity (`source_identity: Some(triggered.source_identity)`, `ability: Some(triggered.ability_index)` only when `triggered.inline_effects.is_none()`, and `acquired: triggered.acquired`).
 
-1. **Ledger path**: `managym/tests/fixtures/cr_examples.jsonl`. MTG-229 has no committed index yet; placing it beside the existing engine test fixtures lets Rust tests read it with `CARGO_MANIFEST_DIR` and lets MTG-229 extend it later. *Passed over*: `docs/` markdown table (harder to parse cleanly and duplicates structure).
-2. **Status taxonomy (5 statuses)** — revised by concept review findings 2–3 (see below):
-   - `tested` — `test` (`rules::<mod>::<fn>` or `cards::<set>::<fn>`), verified present and not `#[ignore]`. Several rows may name one test (Wall of Tears covers three).
-   - `bug` — names only `test`; the guard requires that test to carry `#[ignore = "MTG-<n>: …"]` and reads the bug id from there. The id has one owner: the test attribute.
-   - `needs` — a list of fixed mechanic slugs (`["morph"]`, `["multi-kicker","regeneration"]`); the follow-on Tasks group by slug. A list rather than repeated rows keeps `(rule, n)` unique (review suggested repeated rows; passed over for that reason).
-   - `out-of-scope` — names `reason` (multiplayer, tournament procedure, casual/Unfinity formats the engine does not model).
-   - `unreviewed` — what is true of the example (nobody has written its test yet), not which Task will. The guard holds a list of reviewed sections (100–123, 400, 500–510, 601–608, 704) and forbids `unreviewed` inside them; Tasks 2 and 3 extend that list. No Task number in code.
-   - The guard states the rules edition (effective 2026-11-06) beside the count 278, so a count mismatch after a rules update explains itself.
-3. **Stickers (`123.6b #1`, `123.6c #1–#3`) and `Blatant Thievery` (`608.2f #1`)**: marked `out-of-scope` (Unfinity/casual stickers outside modeled competitive formats; Blatant Thievery requires 2+ opponents to exercise simultaneous multi-target control gain). `101.4 #1` (APNAP simultaneous sacrifice) works in 2-player and is **tested**, not excluded.
-4. **Full-card fidelity gate**: every newly authored card must match its full Scryfall Oracle text (`managym/tests/conformance_tests.rs`). If a card has *any* ability needing a whole new keyword mechanic — e.g. `Heart-Piercer Manticore` (Embalm), `Spitting Image` (Retrace), `Plague Spores` (Regeneration), `Stormscape Battlemage` (multi-kicker + Regeneration), `Absolver Thrull` (Haunt), `Dermoplasm` (Morph), `Young Wolf` (Undying) — it stays a `needs` row rather than authoring a half-implemented card.
-5. **No content-hash or refresh script (Vision D)** in this Task.
+Rather than keeping `TriggeredAbility` on `state.stack_objects` (which would shift `Observation.stack_objects`, `continuation_frames`, frozen pilots, and `CastDuringResolution` stack-top semantics) or adding a duplicate tracking field to `GameState`, derive suppression directly from the resolving frame chain:
 
-### Concept review (`scratch/concept-review.html`, 2026-12-01) — recommended answers taken headless, for review
+1. Add zero-allocation helpers in `managym/src/flow/decision.rs`:
+   - `EffectFrame::is_resolving_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool`
+     - Returns `true` if `self.ability == Some(ability_index) && self.source_ref() == source && self.acquired.is_none()`, else recurses into `self.completion.is_resolving_printed_trigger(source, ability_index)`.
+   - `FrameCompletion::is_resolving_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool`
+     - Exhaustive `match` mirroring `SuspendedResolution::continuation()`: recurses through `Frame(parent)`, `Event { frame: parent, .. }`, `Decision(caller)`, `DiscardDuringResolution(caller)`, `ManaOutput(output)` (`&output.caller`), and `StateBased { next }`; returns `false` for leaf completions (`Priority`, `Continue`, `EndTurn`, `TurnFaceUp`, `Spell`, `Paid`, `Activated`, `DiscardPayment`).
+2. Update `Game::state_trigger_waiting(&self, source: Option<ObjectId>, ability_index: usize, active_frame: Option<&EffectFrame>) -> bool` (`managym/src/flow/triggers.rs`) to check:
+   - `self.unplaced_triggers()` (`pending_triggers` + `trigger_placement`)
+   - `self.state.stack_objects` (waiting on stack)
+   - `active_frame`, `self.state.suspended_decision`, and `self.state.cast_caller` via `is_resolving_printed_trigger`.
 
-Nobody answered the review's questions; each recommended direction is taken and listed here so `ship-review` surfaces it.
+Note: `Effect::EndTheTurn` replaces `*frame` with a fresh `FrameCompletion::EndTurn` frame (clearing `ability`), matching CR 725.1b (abilities on the stack cease to exist).
 
-1. **Static abilities carry actor and predicate as fields** (review Q1 → a). The design review chose shared statics with these fields:
-   - `StaticAbility::CantPlayLands { who: Actor }` (deferred with Worms of the Earth)
-   - `StaticAbility::CantEnterBattlefield(CardPredicate)` (deferred with Worms of the Earth)
-   - `StaticAbility::CantCast { who: Actor, spells: CardPredicate }` (Void Winnower)
-   - Void Winnower's block clause as `StaticAbility::Restriction(StaticRestriction { scope: StaticScope::OpponentsControl(pred), kind: Restriction::CantBlock, unless: None })` — new `StaticScope::OpponentsControl` and `Restriction::CantBlock`, read by the existing blocker solver.
-   - Search Party Captain as existing `StaticAbility::CostsLess { amount: EffectValue::CreaturesAttackedThisTurn, .. }` — one new `EffectValue`.
-   - `LoyaltyAbilitiesCostAdditional(i32)` and `RevealLibraryTop` unchanged.
-   - First Pass 3 check: every reader of `StaticScope` (`managym/state/src/card.rs:354`) handles an opponent scope without a hot-path cost.
-   - *Passed over*: the plan's seven variants (each costs an observability row, token and template, and renaming after ship needs `token_renames.rs`). Also passed over: converting existing `OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped` — token renames, own change.
-2. **CR 111.4 token names are a separate outcome** (review Q2 → a). About fifty token names would change and they feed the naming vocabulary checkpoints record. Here: write the 111.4 #1 test faithfully, `#[ignore = "MTG-<n>: …"]`, file the bug Task (derive unnamed token names from subtypes + "Token"; only named tokens store a name). No rename attempt in Pass 2. *Passed over*: renaming here.
-3. **Ledger shape** (review Q3 → a): single bug-id owner, `unreviewed`, reviewed-section list, rules date — folded into the taxonomy above.
-4. **`LayerCount::CardsInHand`** is added for Maro as planned; unifying `LayerCount` with `EffectValue` is deferred (see Deferred findings).
-5. **Triggers get subjects**: `TriggerCondition::Blocks { subject }` and `BecomesBlocked { subject }`, shaped like `Attacks`.
-6. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
+### Mid-Resolution Detection & Fast Path
 
-## Done when
+Expose `Game::check_state_triggers_in(&mut self, active_frame: Option<&EffectFrame>)` (with `check_state_triggers(&mut self)` delegating to `self.check_state_triggers_in(None)`):
 
-Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, observable choices, real consumers) and the Task brief:
+1. **Zero-cost fast path when no state triggers exist (`may_have_state_triggers`)**:
+   - Store `has_state_triggers: bool` on `TriggerIndex` (set in `build_trigger_index`).
+   - In `may_have_state_triggers(&self)`:
+     - Check `self.derived.borrow_mut().at(self.state.revisions()).trigger_index.as_ref()`: when cached, return `index.has_state_triggers` in O(1). Because `DerivedCache::invalidate` preserves `trigger_index` across pure `hand`, `life`, `counters`, and `tapped` changes when no static board read depends on them, this stays O(1) across repeated mid-resolution state changes.
+     - When `trigger_index` is uncached, scan live battlefield permanents (`self.state.permanents.iter().flatten()`) and command-zone objects (`ZoneType::Command`) for any `Ability::Triggered` whose `condition.leaf()` is `TriggerCondition::NoCounters { .. } | TriggerCondition::State(_)` — without building `LayerBoard` or `TriggerIndex` (mirroring `refresh_control_with` in `statics.rs`).
+     - In `build_trigger_index`, `debug_assert!(!has_state_triggers || self.has_printed_or_granted_state_triggers())` or verify the invariant directly on printed state triggers so the pre-check cannot miss a source `check_state_triggers` would evaluate.
+2. **Lean evaluation when state triggers are present**:
+   - Return early if `!self.may_have_state_triggers()`.
+   - Call `self.refresh_control()` so control-changing continuous effects (`Modification::Control`) are current before checking conditions.
+   - Iterate `self.trigger_index()` entries matching `EventKinds::STATE_TRIGGER` directly instead of eagerly snapshotting every permanent through `indexed_sources`:
+     - Skip permanently lost-ability sources (`self.characteristics(permanent_id).abilities_lost`).
+     - Check `!self.state_trigger_waiting(object, ability_index, active_frame)` *before* evaluating `condition_holds` and *before* calling `self.snapshot_current_permanent(entry.object)`.
+     - Only snapshot `ObjectLki` when a state trigger actually fires.
+3. **Committed state-change checkpoints**:
+   - `run_payment_frame` (`managym/src/flow/decision.rs`):
+     - Around `advance_event_batch`: capture `let before = self.state.revisions();`; on `BatchProgress::Complete`, after `bind_event_results`, if `self.state.revisions() != before`, call `self.check_state_triggers_in(Some(&frame))` before enqueueing `followups`, starting the next `Decision::Discard`, or advancing to the next instruction in `frame.queue`.
+     - Around `execute_frame_effect`: capture `let before = self.state.revisions();`; if `frame.batch.is_none() && self.state.revisions() != before`, call `self.check_state_triggers_in(Some(&frame))` *before* parking any returned `Some(decision)` into `suspended_decision` (covers direct mutations such as `RemoveAllCounters`, `RemoveCounters`, `Tap`, `Untap`, `ApplyContinuous`, `DrawCards`, `AttachSourceTo`, `CreateEmblem`).
+     - In `FrameCompletion::Paid`: after `commit_spell_payment`, if `self.state.cast_caller_mut().take()` returns `Some(caller)`, call `self.check_state_triggers_in(Some(&caller.frame))` before resuming `caller` (catches casting a spell from hand during resolution while suppressing `caller` if it is a resolving state trigger).
+   - `Effect::DrawCards` (`managym/src/flow/resolution.rs`):
+     - When `count > 1 && self.may_have_state_triggers()`, draw one card at a time (`self.draw_cards(frame.controller, 1)`) and call `self.check_state_triggers_in(Some(frame))` after each card (CR 121.2). For `count == 1`, `run_payment_frame`'s post-effect check handles it; when `!self.may_have_state_triggers()`, preserve the existing `self.draw_cards(frame.controller, count)` call.
+   - Direct mid-decision / payment mutations outside `run_payment_frame`:
+     - `Decision::SearchNamed` (`managym/src/flow/decision.rs`): call `self.check_state_triggers_in(Some(&suspended.frame))` after `self.move_object(*object_id, ZoneType::Exile)`.
+     - `Decision::LookAndSelect` (`managym/src/flow/decision.rs`): call `self.check_state_triggers_in(Some(&suspended.frame))` after moving a card directly to hand (`reveal_object_to_hand` / `move_object(..., ZoneType::Hand)`).
+     - `complete_mana_upfront` (`managym/src/flow/mana.rs`): call `self.check_state_triggers_in(Some(&output.caller))` after committing tap / life costs before `complete_mana_output` or `run_frame(costs)`.
+     - `apply_mana_cost_tap` (`managym/src/flow/mana.rs`) and direct tap / exile / life cost commits in `managym/src/flow/payment.rs`: call `self.check_state_triggers_in(None)` (which inspects `suspended_decision` and `cast_caller`).
 
-- `managym/tests/fixtures/cr_examples.jsonl` lists all 278 worked examples from the 2026-11-06 Comprehensive Rules in CR order with zero vendored rules text, and every one of the 83 in-scope examples is classified as `tested`, `bug`, `needs`, or `out-of-scope` (zero `unreviewed` in scope).
-- The ledger guard test passes and catches missing tests, wrong `#[ignore]` state, duplicate `(rule, n)`, or `unreviewed` rows inside the reviewed sections.
-- All 46 targeted in-scope examples have faithful tests; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task (`status: "bug"`).
-- Every newly authored card passes Scryfall shell conformance (`conformance_tests`), offline Scryfall/printing checks (`cards::scryfall`), and observability guards (`cards::observability`).
-- Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), Academy opening fixtures, and semantic conformance receipts agree with zero regressions in `test_pinned_pilot.py` and `scripts/public_api.py check`.
-- The final report records counts per status, every first-run failure with fix or bug Task, and the missing-mechanics table grouped into ~3 mechanics per proposed follow-on Task.
+## Build Order & Slices
 
-## Acceptance check
+### Slice 1: Mid-resolution CR 603.8 detection, resolving-frame suppression, and ledger closure (~30–45 min)
 
-```bash
-# 1. Ledger guard + all rules tests + card shell conformance + card tests (debug, 2 jobs, 2 threads)
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test conformance_tests --test semantic_conformance_tests \
-  -p managym-cards --test cards --test-threads 2
+- **Files**:
+  - `managym/src/flow/decision.rs` — `EffectFrame::is_resolving_printed_trigger`, `FrameCompletion::is_resolving_printed_trigger`, `run_payment_frame` checkpoints, `FrameCompletion::Paid` checkpoint, `SearchNamed` & `LookAndSelect` checkpoints.
+  - `managym/src/flow/triggers.rs` — `TriggerIndex::has_state_triggers`, `may_have_state_triggers`, `check_state_triggers_in`, updated `state_trigger_waiting`.
+  - `managym/src/flow/resolution.rs` — per-draw check in `Effect::DrawCards` when `count > 1 && self.may_have_state_triggers()`.
+  - `managym/src/flow/mana.rs` & `managym/src/flow/payment.rs` — mid-cost state-trigger checks.
+  - `managym/tests/rules/cr_603_trigger_examples.rs` — un-ignore `cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` and add constructed interaction tests below.
+  - `managym/tests/rules/cr_704_sba.rs` — un-ignore `cr_704_4_maro_survives_but_transient_empty_hand_triggers`.
+  - `managym/tests/fixtures/cr_examples.jsonl` — update lines 84 (`603.8 #1`) and 188 (`704.4 #1`) from `"status":"bug"` to `"status":"tested"`.
+- **Focused `cargo test` / `cargo nextest` filters**:
+  - `cd managym && cargo nextest run -E 'binary(rules_tests) & (test(cr_603_8) | test(cr_704_4) | test(cr_examples_ledger))'`
+  - `cd managym && cargo nextest run -E 'binary(cards) & (test(mazemind_tome) | test(dark_depths) | test(state_trigger))'`
+  - Full `rules_tests` binary + `cargo clippy --all-targets -- -D warnings` after slice completion.
+- **Constructed interactions to verify**:
+  1. `cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` (CR 603.8 #1): playing last land triggers once while on stack; spell with `DiscardHand` then `DrawCards(CardsThisWay)` triggers during discard and enters stack once spell finishes.
+  2. `cr_704_4_maro_survives_but_transient_empty_hand_triggers` (CR 704.4 #1): Maro survives discard-then-draw while empty-hand state trigger detects transient emptiness and gains 1 life.
+  3. **Suppression across multi-instruction resolution**: empty-hand state trigger with `[GainLife(1), DrawCards(1)]` does NOT re-trigger after `GainLife` commits while hand is still empty; ends with 1 card in hand, 21 life, empty stack.
+  4. **Suppression across suspended decisions & child frames**: empty-hand state trigger with `[May(Pay {1} -> GainLife(1)), DrawCards(1)]` (and/or `Scry 1` / `ChooseObject` / `CastDuringResolution`) stays suppressed across suspension, child frame / mana payment costs, and resumption — while a *distinct* state trigger on another permanent (e.g. Dark Depths losing its last ice counter during that cost/instruction) *does* fire.
+  5. **Rearming after resolution finishes**: if a state trigger's condition still holds after its frame completes (`a_state_trigger_loop_draws_while_its_condition_stays_true`, plus a non-looping rearm case where the second resolution satisfies the condition), it rearms once the frame exits.
+  6. **Direct non-batch transient state change & CR 121.2 multi-draw**:
+     - Spell executing `[RemoveAllCounters(Dark Depths), PutCounters(Dark Depths, Ice, 1)]` triggers Dark Depths's `NoCounters` state trigger during resolution.
+     - Spell executing `DrawCards(3)` from an empty hand triggers a state trigger watching `CardsInHand == 1` once.
+  7. **Clone / fork / replay determinism**: cloning `Game` at a suspended decision inside a resolving state trigger preserves suppression identically in both branches (both branches keep `suspended_decision` / `cast_caller` intact, and neither branch leaks private info or drops legal offers).
+- **Surfaces changed**:
+  - Native Rust engine flow (`managym/src/flow/`) and Rust tests/ledger only.
+  - No changes to `managym/state/`, `managym/cards/`, `GameState` fields/hashing, `Observation`, `continuation_frames`, LLM text, learning tokens, Python API (`managym/__init__.pyi`), or frozen input versions (`tests/public_api.json`, `tests/model/test_pinned_pilot.py`).
+  - Offers stay complete; replay, forks, and viewer privacy hold.
+- **Obsolete symbols deleted**:
+  - None (pure rules bug fix).
 
-# 2. Focused ledger guard demo
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(cr_examples)' --test-threads 2
+## Stress States for `card-perf`
 
-# 3. Formatting and lint across all three workspace crates
-cargo fmt --manifest-path managym/Cargo.toml --all -- --check
-CARGO_BUILD_JOBS=2 cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings
-
-# 4. Python extension + cross-consumer checks (after rebuilding cp313 extension)
-uv run --no-sync python scripts/public_api.py check
-uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py tests/academy/test_play_demo.py -q
-```
-
-Expected result: all commands exit 0; the ledger guard verifies all 278 rows (all 83 in-scope resolved, 0 missing test names); `conformance_tests`, `scryfall`, `observability`, `semantic_conformance_tests`, `test_pinned_pilot.py`, and `public_api.py check` pass.
-
-## Source of truth
-
-- **CR example index**: `managym/tests/fixtures/cr_examples.jsonl` — one JSON object per line, sorted in CR order:
-  ```json
-  {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"blocked attacker divides combat damage freely among blockers"}
-  {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"+1/+1 and -1/-1 counters cancel only after SBA checks death LKI"}
-  {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer (simultaneous control gain across multiple opponents)","summary":"Blatant Thievery gains control of each opponent's target simultaneously"}
-  ```
-  Rules source: Wizards Comprehensive Rules effective 2026-11-06 (`MagicCompRules 20261106.txt`, downloaded to `/tmp/` during authoring, never committed). Verified parse: 278 `Example:` lines, 0 mid-line occurrences, 0 multi-paragraph continuations; 83 in MTG-588 scope (Parts 1: 34, 4: 1, 5: 8, 601–608: 37, 704: 3) and 195 outside MTG-588 scope (Parts 8–9: 44 `out-of-scope`; Parts 2, 3, 609–616, 700–703/705+: 151, split between `out-of-scope` where applicable and `unreviewed`).
-- **Card & token definitions**: `managym/cards/src/<first_printing_set>.rs` and `managym/cards/src/tokens.rs`, exposed only through `managym_cards::catalog()` and `token_catalog()`.
-- **Rules & card tests**: `managym/tests/rules/cr_<section>_*.rs` (for generic examples and multi-card rules scenarios) and `managym/cards/tests/cards/<set>.rs` (for single-card examples and card behavior witnesses).
-
-## De-risking findings (verified against the codebase)
-
-1. **Exact 83-example bijection** (verified by script against `MagicCompRules 20261106.txt` and `managym/tests/fixtures/scryfall_cards.json`):
-   - **22 existing-card or generic tests**: `101.4#1`, `107.1b#1`, `107.4e#1`, `113.2a#1`, `113.6m#1` (`Reassembling Skeleton`), `118.12#1` (`Standstill`), `120.5#1` (`Lightning Bolt`), `510.1c#1` (`Elvish Regrower` + `Vampire Spawn` + `Helpful Hunter`), `601.2c#1`, `602.1a#1`, `603.2c#1`, `603.2e#1`, `603.2g#1`, `603.6b#1`, `603.7a#1`, `603.7a#2`, `603.7c#1`, `603.8#1`, `603.10a#1`, `605.2#1`, `605.4a#1`, `608.2d#1`.
-   - **10 `tested` with 12 new real cards + 4 tokens using today's rules types**:
-     - `107.1b#2`: `Viridian Joiner` (`mrd.rs`) — `Effect::AddMana { amount: EffectValue::SourcePower }` already exists (`managym/state/src/ability.rs:1055`, `managym/src/flow/layers.rs:563`).
-     - `107.1b#3`: `Chameleon Colossus` (`mor.rs`) — `Keyword::Changeling`, `StaticAbility::Protection(Color::Black)`, `Modification::ModifyPt` with `SourcePower` already exist.
-     - `111.3#1`: `Jade Mage` (`m12.rs`) + `token.saproling`.
-     - `111.4#1`: `Dwarven Reinforcements` (`khm.rs`) + `token.dwarf_berserker` (`StaticAbility::Foretell` already exists at `managym/state/src/card.rs:1431`).
-     - `111.4#2`: `Minsc, Beloved Ranger` (`afr.rs`) + `token.boo` (`SetBasePt { X, X }`, `AddSubtypes`, `sorcery_timing` already exist).
-     - `111.11#1`: `Disa the Restless` (`m3c.rs`, new set module) + `Tarmogoyf` (`fut.rs`) + `token.tarmogoyf` (`LayerValue::GraveyardCardTypes` already exists at `managym/state/src/card.rs:1246`; `token.ajanis_pridemate` in `managym/cards/src/tokens.rs:85` establishes the exact pattern for predefined named card tokens). Note: Disa's first trigger ("put into your graveyard from anywhere other than the battlefield") needs a tiny `not_from_zone` or `exclude_zone: ZoneType::Battlefield` check beside `TriggerCondition::FromZone` (`managym/src/flow/triggers.rs:2218`).
-     - `601.2h#1`: `Altar's Reap` (`isd.rs`) + `Thunderscape Familiar` (`pls.rs`).
-     - `603.4#1`: `Felidar Sovereign` (`zen.rs`).
-     - `607.4#1`: `Paradise Plume` (`tsp.rs`) — `AsEntersChoose(Color)`, `CardPredicate { chosen_color: true }`, and `AddOneColorManaValue { chosen_color: true }` all exist (`managym/src/flow/mana/tests/manual_payment.rs:1019–1030`).
-     - `608.2b#1`: `Sorin's Thirst` (`m12.rs`).
-   - **16 originally proposed examples with shared primitives**. Pass 3 classified two as `needs` after the Worms of the Earth dependency surfaced:
-     - `101.2#1` + `608.3e#1`: `StaticAbility::PlayersCantPlayLands` (in `Game::can_play_land`, `managym/src/flow/play.rs:181`) and `StaticAbility::LandsCantEnterBattlefield` (in `proposed_event.rs` / `resolution.rs` per CR 608.3e), printed by `Worms of the Earth` (`drk.rs`), paired with `Dryad Arbor` (`fut.rs`, using existing `color_override` at `managym/state/src/card.rs:2306`) and existing `Clone`.
-     - `111.12#1`: `Mimic Vat` (`som.rs`) — `ObjectSelector::ExiledWithSource`, `Effect::MayExileTriggeringWithSource`, `Effect::CreateTokenCopy` over arbitrary selectors (`managym/src/flow/resolution.rs:2414`), and `CreateDelayedTrigger` already exist; only needs returning prior `ExiledWithSource` cards to their owners' graveyards on imprint.
-     - `113.12#1`: `Muraganda Petroglyphs` (`fut.rs`) + `Runeclaw Bear` (`m10.rs`) — needs `CardPredicate.no_abilities` (reads layered `Characteristics` in layer 7c).
-     - `115.1a#1`: generic cycling trigger — `ActivatedAbilityDefinition.discard_source` already exists (`managym/state/src/card.rs:1088`); needs `KeywordAction::Cycle` emitted on cycling activation so a triggered ability can fire when cycled.
-     - `115.7e#1`: `Arc Trail` (`som.rs`, uses existing `TargetRelation::DistinctFromEarlier` at `managym/state/src/ability.rs:2384`) + `Redirect` (`m11.rs`) + `Runeclaw Bear` + existing `Llanowar Elves` — `Game::next_retarget` ALREADY implements `may_keep: bool` and coupled swap completion (`managym/src/flow/retarget.rs:8–16, 256`); just expose `may_keep: bool` (`skip_serializing_if = "Not::not"`) on `Effect::ChangeTarget`.
-     - `508.2a#1`, `509.3f#1`, `608.2k#1` (`Wall of Tears`, `sth.rs`): `TurnStep::EndOfCombat` (appended to `TurnStep` at `managym/state/src/ability.rs:813`) + `TriggerCondition::Blocks` and `TriggerCondition::BecomesBlocked`.
-     - `509.1c#1`: `Restriction::BlocksEachCombat` wired into the existing coupled blocker solver (`managym/src/flow/block_requirements.rs`).
-     - `601.3a#1`: `Void Winnower` (`bfz.rs`) + `Rolling Thunder` (`tmp.rs`, `TargetRequirement { max: ANY_NUMBER, division: Some(EffectValue::X) }` already exists at `managym/src/flow/target_authority_tests.rs:1509–1516`) — needs `CardPredicate.even_mana_value` + `StaticAbility::OpponentsCantCast(CardPredicate)` (with CR 601.3a X-spell legality check) + `StaticAbility::OpponentsCantBlock(CardPredicate)`.
-     - `601.3e#2`: `Garruk's Horde` (`m12.rs`) + `Melek, Izzet Paragon` (`dgm.rs`) + `Giant Killer // Chop Down` (`eld.rs`) — `CastFromLibraryTop` already evaluates Adventure inset faces (`managym/src/flow/play.rs:366–375`), `InsetSpell::Adventure` and `CopyTriggeringObject` already exist; only needs `StaticAbility::RevealLibraryTop` (public top card, mirroring 4-line `LookAtLibraryTop` at `managym/src/flow/statics.rs:512, 660`).
-     - `606.5#1`: `Carth the Lion` (`mh2.rs`) — needs `StaticAbility::LoyaltyAbilitiesCostAdditional(i32)` checked in loyalty legality & payment; its look-at-top-7 ability uses existing `Effect::LookAndSelect`.
-     - `608.2i#1`: `Search Party Captain` (`mid.rs`) + existing `Bear Cub` — needs `StaticAbility::CostsLessPerCreatureAttackedThisTurn` reading existing `TurnState.attacks_this_turn` (`managym/src/flow/turn.rs:416–430`).
-     - `608.2j#1`: generic — needs `CardPredicate.not_colors: Vec<Color>` (mirrors `not_card_types` / `not_subtypes` in `managym/state/src/predicate.rs:82, 105`).
-     - `704.4#1`: `Maro` (`mir.rs`) — needs `LayerCount::CardsInHand` (mirrors existing `EffectValue::CardsInHand` at `managym/state/src/ability.rs:1109`).
-   - **30 `needs`** (whole keyword mechanics or major subsystems, NOT built here; grouped into ~3 per follow-on Task in the report):
-     - Keyword mechanics: `phyrexian mana` (`107.4f#1`), `flip cards` (`110.5c#1`), `retrace` (`111.4#3`), `haunt` (`113.6k#1`), `morph` (`118.12#2`, `601.3e#1`), `wither` (`120.4d#1`), `shadow` (`509.1b#1`), `bestow` (`601.3b#1`), `embalm` (`603.12#1`), `regeneration` (`608.2b#2`, plus `607.2i#1`), `multi-kicker` (`607.2i#1`), `undying` (`704.8#1`).
-     - Major subsystems: `stack-continuous-effects` (`112.4#1`), `dynamic/board-dependent mana abilities` (`106.5#1`, `106.6#1`, `106.7#1` — payment search/direct cross-check contract in `managym/src/flow/mana/`), `draw replacement & non-mana cumulative upkeep` (`118.11#1`), `damage prevention shields & life-floor replacement` (`120.4d#2`), `game-loss replacement` (`400.6#1`, `704.7#1`), `additional upkeep steps` (`500.10#1`), `coupled attacker restrictions & requirements` (`508.1c#1`, `508.1d#1` — `combat_actions.rs:112` checks only single-creature `must_attack`, no coupled attacker solver exists), `multi-mode / kicked-mode spells` (`601.4#1`), `first-draw reveal static & linked reveal trigger` (`603.11#1`), `temporary ability-copying & linked exile pools` (`607.5#1`), `become-copy effects & per-ability-set entry choices` (`607.5a#1`, `607.5a#2`), `arbitrary-count targeting & resolution target ordering` (`608.2f#2`).
-   - **5 `out-of-scope`**: `123.6b#1`, `123.6c#1–#3` (stickers); `608.2f#1` (Blatant Thievery, multiplayer).
-
-2. **Observability guard constraint** (`managym/cards/tests/cards/observability.rs:3109`): every new `StaticAbility` or `AdditionalCost` variant MUST be printed by a real registered card and have a named directed behavior test in `managym/cards/tests/cards/<set>.rs`. The added variants are printed by `Carth the Lion`, `Garruk's Horde` and `Melek`, and `Void Winnower`.
-
-3. **CR 111.4 unnamed token naming**: `managym/cards/src/tokens.rs` names unnamed tokens without `" Token"` (Scryfall's printed token name), whereas CR 111.4 #1 (`Dwarven Reinforcements`) requires `"Dwarf Berserker Token"`. Decided: `bug` row, ignored test, filed bug Task (concept review decision 2).
-
-4. **Downstream fixtures shifted by new cards**: adding 27 cards shifts name-ordered `CardDefId`s in `default_content_pack()`. Verified from recent card PRs (`ac2b7d6bb`, `5ea45c0b6`) that we must refresh:
-   - `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`)
-   - `managym/cards/src/reprints.tsv` and `managym/cards/src/boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`)
-   - Academy opening fixtures (`scripts/refresh_academy_fixtures.py`)
-   - Active semantic conformance receipts (`conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json` + `conformance/authored-match-parity-w17-v2/` + `conformance/authored_match_parity.py`)
-   - Verify `tests/model/test_pinned_pilot.py` (binds by key; must pass without re-recording unless a token/column changes) and `scripts/public_api.py check`.
-
-## Affected surfaces and consumers
-
-- `managym/README.md` (`### Comprehensive Rules example ledger`) and `managym/cards/tests/cards/README.md` (user/contributor docs for the ledger and test-path contract, written ahead of implementation)
-- `managym/tests/fixtures/cr_examples.jsonl` (new source of truth for CR examples)
-- `managym/tests/rules/` (`cr_examples_ledger.rs` guard + `cr_<section>_*.rs` test modules registered in `mod.rs`)
-- `managym/state/src/` (`ability.rs`, `card.rs`, `predicate.rs`) and `managym/src/flow/` (`play.rs`, `statics.rs`, `triggers.rs`, `resolution.rs`, `proposed_event.rs`, `block_requirements.rs`, `combat_actions.rs`, `layers.rs`) + `managym/src/agent/` (`ability_description.rs`, `observation.rs`, `observation_encoder.rs`, `record_vocabulary.rs`) for the small Pass 3 primitives
-- `managym/cards/src/` (1 new set module `m3c.rs`, 22 existing set modules, `tokens.rs`, `lib.rs`, `reprints.tsv`, `boosters.tsv`)
-- `managym/cards/tests/` (`cards.rs`, `cards/<set>.rs`, `cards/observability.rs`)
-- `managym/tests/fixtures/scryfall_cards.json`
-- `managym/academy/fixtures/*-opening-v1.json`
-- `conformance/semantic-kernel-w17-v6/` and `conformance/authored_match_parity.py`
-- Python extension (`managym/_managym.*.so`), verified via `test_pinned_pilot.py`, `test_play_demo.py`, and `scripts/public_api.py check`
-
-## Absent and error states
-
-- **Ledger guard (`cr_examples_ledger.rs`)**: fails with the exact `(rule, n)` and reason if:
-  - any line is malformed JSON or missing `rule`, `n`, `status`, or `summary`;
-  - `(rule, n)` is duplicated, out of CR order, or total count != 278;
-  - any summary starts with `"Example:"` or looks like vendored CR text;
-  - any `tested` row lacks `test`, points to a missing file/function, or points to an `#[ignore]`d test;
-  - any `bug` row lacks `test`, or its test is missing or lacks `#[ignore = "MTG-<digits>: …"]`;
-  - any `needs` row lacks a nonempty slug list, or any `out-of-scope` row lacks `reason`;
-  - any `unreviewed` row falls inside the guard's reviewed-section list;
-  - the count differs from 278, with a message naming the rules edition (effective 2026-11-06).
-- **Card definitions**: missing Scryfall fixture row fails `conformance_tests`; duplicate/malformed Scryfall UUID or unsorted `reprints.tsv`/`boosters.tsv` fails `cards::scryfall`; unmapped rules-type variant fails `cards::observability` at compile time or test time.
-- **RevealLibraryTop**: when library is empty, exposes nothing; when non-empty, both viewers observe the top card and hidden-world samplers pin that known top card instead of resampling it.
-
-## Operational boundary
-
-- **Build & test limits**: always validate in debug with `CARGO_BUILD_JOBS=2` and `--test-threads 2`. Every new test must complete in < 1s (well under CI's 5-minute nextest timeout).
-- **Offline CI**: all tests and the ledger guard run completely offline; Scryfall bulk data (`/tmp/default-cards.jsonl.gz`) and the Wizards CR text (`/tmp/MagicCompRules_20261106.txt`) stay strictly in `/tmp/` and are never committed or read by tests.
-- **Memory/perf ceilings**: keep `Game`/`GameState` within existing inline `size_of` assertions in `managym/src/flow/game.rs`; no hot-path regressions on boards without the new static abilities.
-
-## Security and privacy
-
-- No auth, credentials, secrets, telemetry, or untrusted input paths change; `lf security-review` is not required.
-- Viewer-safety invariant: `StaticAbility::RevealLibraryTop` reveals only the top card of the controller's library (matching printed text "Play with the top card of your library revealed"), keeping all deeper library cards and hidden hands private; verified by `cards::observability` viewer-safety checks.
-
-## Exclusions
-
-- **Missing keyword mechanics and major subsystems (30 rows in `needs`)**: neither implemented nor filed as Tasks here; documented in the report with unlocked rows and proposed groups of ~3 per follow-on Task.
-- **Serial Tasks 2 & 3 sections** (Parts 2, 3, 609–616, 700–703/705+): listed in the ledger (as `unreviewed`, or `out-of-scope` for multiplayer/casual/procedure) but tests are not written in MTG-588.
-- **Content hashes and CR refresh tooling** (Vision D): excluded.
-- **Engine Budget baseline re-recording**: not planned unless a benchmark digest legitimately moves from catalog-id shifts (checked in Pass 4).
-
-## What goes
-
-- Nothing is removed; all existing tests, frozen conformance corpora (`semantic-kernel-w17-v2`), existing token definitions/names, and published API contracts survive intact.
-
-## Passes
-
-### Pass 1 — Ledger, guard, and 22 scenarios shipped in `8f51a9ad1` (21 pass, one tracked bug)
-
-CR 603.8 #1 exposed a missed state trigger during discard then draw.
-[MTG-611](https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038)
-tracks the ignored test. The state-trigger contrast in CR 704.4 #1 must stay
-in the Maro scenario and may reproduce the same bug.
-
-### Pass 2 — Added 12 cards and four tokens in `548bf3144` (nine examples pass, CR 111.4 #1 tracked by MTG-612)
-
-The Scryfall bulk file is at `/tmp/default-cards.jsonl.gz`. The sixteen
-remaining cards' debut-set records are in `/tmp/mtg588-pass3-printings.json`,
-keyed by Scryfall name. Pass 2 first-run findings are in `scratch/report.md`.
-
-### Pass 3 — Shared primitives, 15 cards and 14 scenarios in `e23030794`
-
-CR 704.4 #1 reproduced MTG-611. The Maro survival check passes independently.
-CR 101.2 #1 and CR 608.3e #1 need both land prohibitions and the ordered
-optional upkeep payment for a complete Worms of the Earth. Pass 4's report
-should include those two dependencies. Seven existing typecycling abilities
-now identify their cycling activations in the token catalog, so run the
-pinned-pilot check before recording any new evidence.
-
-### Pass 4 — Catalog/fixture refresh, cross-consumer verification, and final report
-
-*Brings all consumers into agreement with the expanded catalog and produces the complete report.*
-
-- Rebuild the CPython 3.13 extension atomically (`maturin build --release`, atomic replace in `managym/`).
-- Refresh `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`), `reprints.tsv` + `boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy opening fixtures (`scripts/refresh_academy_fixtures.py`), and active semantic conformance receipts (`conformance/semantic-kernel-w17-v6/` + `conformance/authored_match_parity.py`).
-- Run the full acceptance check (`rules_tests`, `conformance_tests`, `semantic_conformance_tests`, `cards`, `cargo fmt --all --check`, `cargo clippy`, `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_play_demo.py`).
-- Write `scratch/report.md` (and include in the PR/final summary):
-  1. Counts per status across all 278 rows and across the 83 in-scope rows.
-  2. Every example that failed on first run, with its fix or filed bug Task.
-  3. Every missing mechanic in `needs` with the exact ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (no follow-on Tasks filed).
-
-## Deferred findings
-
-- **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
-- **Unify `LayerCount` and `EffectValue`** (finding 5): one enum for "a number read from the game"; needs a review of which values are safe inside layer evaluation.
-- **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
-- **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
+1. **Zero-state-trigger regression guard** (existing `bench_states` shapes at sizes 4, 8, 16):
+   - `triggers`, `collector-food`, `fumigate-panda`, `venom-team`, `blast-discard`, `diverse-statics`, `mixed`
+   - Expected invariant: `may_have_state_triggers()` short-circuits without building `LayerBoard` or `TriggerIndex`, so `boards` rebuilds and `trigger_indexes` counts in `step:resolve`, `step:choice`, and `triggers` do not increase over base.
+2. **State-trigger-heavy board during multi-instruction resolution**:
+   - N copies (4, 8, 16) of `Mazemind Tome` (below threshold and at threshold waiting) or `Dark Depths` on the battlefield while a multi-instruction spell/ability resolves (e.g. discard-then-draw or counter removal + re-addition).
+   - Expected invariant: `check_state_triggers_in` checks `state_trigger_waiting` before `condition_holds` and only calls `snapshot_current_permanent` for newly firing sources, avoiding quadratic snapshot allocations across N waiting/non-firing state triggers.
