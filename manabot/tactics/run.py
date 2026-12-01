@@ -111,9 +111,7 @@ def score_entry(
                 for trial in baseline_seeds(solver, seed)
             )
         else:
-            deals = (
-                score_checkpoint(position, seed, solver.policy, solver.inference),
-            )
+            deals = (score_checkpoint(position, seed, solver.policy, solver.inference),)
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
     return position_result(entry, deals=deals)
