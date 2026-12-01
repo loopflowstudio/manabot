@@ -114,10 +114,9 @@ Expose `Game::check_state_triggers_in(&mut self, active_frame: Option<&EffectFra
 - Pass 1 (`56b1e1304`): loop-top check in `run_payment_frame`, per-card draw
   check, frame-chain suppression, `has_state_triggers` fast path, ledger rows
   603.8 #1 and 704.4 #1 `tested`, two new tests.
-- Pass 2 (unverified): SearchNamed/LookAndSelect checkpoints; test
+- Pass 2 (`6762850e2`): SearchNamed/LookAndSelect checkpoints; test
   `cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms`.
   Mana/cost commits get no separate check (scratch/questions.md #11).
-- Remaining: run the focused filter (never completed in either pass; the debug
-  build exceeds 10 min, so run it in the background):
-  `cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --test rules_tests --test-threads 2 -E 'test(cr_603) | test(cr_704_4) | test(cr_examples_ledger) | test(state_trigger)'`;
-  fix failures; clippy on changed files.
+- Pass 3: focused debug nextest filter passed 26/26 (cr_603, cr_704_4,
+  ledger, state_trigger). Nothing remains to build; clippy and Engine Budget
+  are left to CI.
