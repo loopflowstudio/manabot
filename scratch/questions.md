@@ -19,3 +19,5 @@
 - The committed cube ledgers supply the original human judgments to the
   snapshot generator. It recomputes identity, ownership and dependency
   joins from the captured exports without a second judgment file.
+- Use the mechanic cohort in the hash-pinned December ledger as the reviewed
+  PR assignment. The generator derives the delivery owner from list order.

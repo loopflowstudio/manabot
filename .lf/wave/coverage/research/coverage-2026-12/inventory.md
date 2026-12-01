@@ -86,9 +86,11 @@ uv run --no-project --with tree-sitter==0.27.0 --with tree-sitter-rust==0.24.2 p
 [The verifier](tools/verify_roadmap.py) runs [the audit](tools/audit.py) and
 [the cube ledger generator](tools/cube_ledgers.py) in a temporary directory,
 then compares the counts and generated rows with the checked-in snapshot.
-The cube ledgers supply the original reviewed rule family, tier, obligation
-and uncertainty. The generator recalculates identities, joins, dependencies
-and ownership. The published rows stay available as the dated record.
+The verifier pins the three original ledger files by SHA-256. They supply
+the reviewed mechanic cohort, primary rule family, tier, obligation and
+uncertainty. The generator derives the delivery owner from the catalog and
+ordered memberships, and the additional dependencies from each card's faces
+and keywords. It reproduces all three JSONL files and the complete Arena TSV.
 
 ## Rules vocabulary measurement
 

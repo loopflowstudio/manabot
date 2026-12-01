@@ -29,14 +29,14 @@ Prerelease. [Standard format][standard] · [Rotation list][rotation] · [Nauctis
 | HOB | 16 / 188 | 172 |
 | MSH | 6 / 276 | 270 |
 | SOS | 33 / 266 | 233 |
+| SPM | 1 / 188 | 187 |
 | TMT | 3 / 190 | 187 |
 | ECL | 4 / 268 | 264 |
 | TRK | 0 / 306 | 306 |
-| SPM | 1 / 188 | 187 |
 | EOE | 6 / 261 | 255 |
+| DFT | 14 / 271 | 257 |
 | FIN | 7 / 305 | 298 |
 | TDM | 26 / 270 | 244 |
-| DFT | 14 / 271 | 257 |
 
 Set rows include released reprints and can overlap. The unique survivor
 total counts each identity once. No currently Standard-legal identity depends
@@ -122,12 +122,9 @@ They predate the VOW subtraction.
 The three lists contain 1,049 distinct cards. Of the 834 missing in December, 131
 fall into the Standard survivor pool and 703 are net Stage 2 additions.
 Elemental shares 13 identities with Crucible and 52 with Gaelaria. Crucible
-shares 54 with Gaelaria. The last column also removes cards delivered by an
-earlier cube.
-The cube reviews link their per-identity ledgers and show proposed
-mechanics-first PRs and cards the list owner can build or substitute. Each
-ledger records its December delivery owner, including the Standard set or
-earlier cube batch that accounts for a shared card.
+shares 54 with Gaelaria. Each cube review lists proposed PRs and cards the
+list owner can build or substitute. Its ledger names the first batch
+responsible for each shared card.
 
 Pull forward shared machinery proven by a Standard card and a cube witness,
 particularly alternate costs, play from other zones, copy exceptions and

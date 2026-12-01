@@ -26,19 +26,11 @@ coverage as sets release; (2) cubes; (3) Arena parity, paper cards only. On
 2026-12-01 he ordered the cubes Elemental > Crucible > Gaelaria. Lists:
 Elemental `cubecobra.com/cube/list/elemental` (Jack Heart), Crucible
 `cubecobra.com/cube/about/auto` (Ryan), Gaelaria `cubecobra.com/cube/list/sealed`
-(Jack Heart). The [coverage inventory](research/coverage-2026-12/inventory.md)
-joined these lists against main at `bde0e6578`: Elemental 401 unique, 210
-missing (40 Adventures); Crucible 250 unique, 241 missing (62 neither
-Standard-legal nor on Arena; six with companion); Gaelaria 511 unique, 470
-missing. The union has 1,049 identities and 834 missing, of which 131
-fall into the released Standard survivor pool.
-The [Elemental](research/coverage-2026-12/cubes/elemental.md),
-[Crucible](research/coverage-2026-12/cubes/crucible.md) and
-[Gaelaria](research/coverage-2026-12/cubes/gaelaria.md) ledgers reconcile to
-703 Stage 2 additions after sharing the Stage 1 and earlier cube work.
-The [coverage roadmap](research/coverage-2026-12/roadmap.md) records
-MTG-597–599 for scaling and MTG-600–608 for rules verification. All were
-filed unstarted on 2026-12-01.
+(Jack Heart). The [December inventory](research/coverage-2026-12/inventory.md)
+pins the exports used to scope the three cubes. The
+[coverage roadmap](research/coverage-2026-12/roadmap.md) records the measured
+gaps and links the card-by-card reviews. MTG-597–599 cover scaling and
+MTG-600–608 cover rules verification. All were filed unstarted on 2026-12-01.
 
 ## Standard direction and catalog naming (2026-11-04)
 

@@ -6,16 +6,14 @@ Run with `uv run --no-project python verify_roadmap.py INPUT_DIR`. See
 
 import argparse
 from collections import Counter
-from contextlib import redirect_stdout
+import csv
 import hashlib
-import io
 import itertools
-import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-from audit import CUBES, CubeData, audit
+from audit import CUBES, Inventory, audit
 from cube_ledgers import ROOT, CubeRow, read_ledger, write_ledgers
 
 WAVE = ROOT.parents[1]
@@ -27,11 +25,11 @@ INPUT_HASHES = {
     "auto.txt": "1ff63dd89a5ade3ae4b90115765b804f566340c809b2e1abc1497bfed7a059e7",
     "sealed.txt": "c6b082bd32e3adc40405f291b89619e4db066c030597ee26bf87c533fbb38375",
 }
-# Copies, distinct identities, missing, Standard survivors and net cube adds.
-CUBE_TOTALS = {
-    "elemental": (542, 401, 210, 46, 164),
-    "crucible": (250, 250, 241, 18, 213),
-    "gaelaria": (545, 511, 470, 78, 326),
+# The ledgers are also inputs: these hashes pin the reviewers' original decisions.
+LEDGER_HASHES = {
+    "elemental": "87db6d2311c6f0b342bbdfbaf637911ced06ab90ea486af9027c172421cc0d00",
+    "crucible": "8946a275e8445d6a75a1dbb1642f7ae6e885403510f4b921ac47c00610b29f4d",
+    "gaelaria": "2b595514e24bf910900fe4370022e9d050830c27399bbf7d7cea05782a1c9e27",
 }
 
 
@@ -45,20 +43,21 @@ def tier_counts(rows: list[CubeRow]) -> tuple[str, ...]:
     )
 
 
-def verify_cubes(output: Path) -> None:
-    data: CubeData = json.loads((output / "cube-data.json").read_bytes())
+def verify_cubes(output: Path, inventory: Inventory, roadmap: str) -> None:
     memberships: dict[str, set[str]] = {}
     union: dict[str, CubeRow] = {}
     for source, cube in CUBES.items():
         filename = f"{cube}.jsonl"
         frozen = CUBES_DIR / filename
-        assert (output / filename).read_bytes() == frozen.read_bytes(), filename
+        original = frozen.read_bytes()
+        assert hashlib.sha256(original).hexdigest() == LEDGER_HASHES[cube], filename
+        assert (output / filename).read_bytes() == original, filename
         rows = read_ledger(frozen)
         indexed = {row["oracle_id"]: row for row in rows}
         assert len(indexed) == len(rows), cube
-        assert {oid: row["copies"] for oid, row in indexed.items()} == data["cubes"][
-            source
-        ], cube
+        assert {
+            oid: row["copies"] for oid, row in indexed.items()
+        } == inventory.cube_data["cubes"][source], cube
         memberships[cube] = set(indexed)
         docs = (CUBES_DIR / f"{cube}.md").read_text(encoding="utf-8")
         for oid, row in indexed.items():
@@ -84,7 +83,11 @@ def verify_cubes(output: Path) -> None:
             sum(row["coverage_owner"] == "standard" for row in rows),
             len(net),
         )
-        assert totals == CUBE_TOTALS[cube], (cube, totals)
+        label = f"[{cube.title()}](cubes/{cube}.md)"
+        assert (
+            f"| {label} | " + " | ".join(map(str, totals)) + " |"
+            in roadmap.splitlines()
+        ), cube
         assert re.findall(
             r"^\| (?:December snapshot|\w+ PRs) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$",
             docs,
@@ -121,25 +124,41 @@ def verify_cubes(output: Path) -> None:
     )
 
 
-def verify_standard_and_arena(output: Path, transcript: str, roadmap: str) -> None:
-    arena = (ROOT / "arena.tsv").read_bytes()
-    _, _, body = arena.partition(b"\n")
-    assert (output / "arena.tsv").read_bytes() == body
-    for i, expected in enumerate((15765, 1123, 2840, 576, 11226), start=3):
-        assert sum(int(row.split(b"\t")[i]) for row in body.splitlines()) == expected
+def verify_standard_and_arena(output: Path, inventory: Inventory, roadmap: str) -> None:
+    arena = ROOT / "arena.tsv"
+    assert (output / arena.name).read_bytes() == arena.read_bytes(), arena
+    with arena.open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source, dialect="excel-tab"))
+    for column, expected in {
+        "oracle_ids": 15765,
+        "main": 1123,
+        "stage_1_adds": 2840,
+        "stage_2_adds": 576,
+        "stage_3_remaining": 11226,
+    }.items():
+        assert sum(int(row[column]) for row in rows) == expected, column
 
-    for line in (
-        "catalog 1137",
-        "unknown non-rotating 0",
-        "legal 5454 983 rotate 1642 stage1 3812 972",
-        "arena 15765 outside standard 10311 outside stage 1 11953",
-    ):
-        assert line in transcript.splitlines(), (line, transcript)
+    assert len(inventory.admitted) == 1137
+    assert len(inventory.standard) == 5454
+    assert len(inventory.standard & inventory.admitted) == 983
+    assert len(inventory.standard - inventory.survivors) == 1642
+    assert len(inventory.survivors) == 3812
+    assert len(inventory.survivors & inventory.admitted) == 972
+    assert inventory.survivors == set().union(
+        *(s.identities for s in inventory.sets.values())
+    )
+    assert len(inventory.arena) == 15765
+    assert len(inventory.arena - inventory.standard) == 10311
+    assert len(inventory.arena - inventory.survivors) == 11953
+
     table = re.findall(r"^\| ([A-Z]{3}) \| (\d+) / (\d+) \| (\d+) \|$", roadmap, re.M)
-    assert len(table) == 14
+    assert sorted(code.lower() for code, *_ in table) == sorted(inventory.sets)
     for code, hits, total, missing in table:
-        assert f"{code.lower()} {total} {hits} {hits}" in transcript.splitlines(), code
-        assert int(total) - int(hits) == int(missing), code
+        coverage = inventory.sets[code.lower()]
+        assert coverage.admitted == coverage.indexed == int(hits), code
+        assert (
+            len(coverage.identities) == int(total) == coverage.admitted + int(missing)
+        ), code
     print("Standard and Arena totals reconcile.")
 
 
@@ -193,11 +212,10 @@ def main() -> None:
     roadmap = (ROOT / "roadmap.md").read_text(encoding="utf-8")
     with TemporaryDirectory(prefix="coverage-2026-12-") as directory:
         output = Path(directory)
-        with redirect_stdout(io.StringIO()) as transcript:
-            audit(inputs, output)
-        write_ledgers(output)
-        verify_standard_and_arena(output, transcript.getvalue(), roadmap)
-        verify_cubes(output)
+        inventory = audit(inputs, output)
+        write_ledgers(inventory.cube_data, output)
+        verify_standard_and_arena(output, inventory, roadmap)
+        verify_cubes(output, inventory, roadmap)
     verify_links(roadmap)
 
 
