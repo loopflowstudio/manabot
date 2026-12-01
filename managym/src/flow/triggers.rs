@@ -18,7 +18,7 @@ use crate::{
         ability::{
             Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -299,24 +299,34 @@ impl Game {
         .map(Arc::as_ref)
     }
 
-    /// The effects a pending trigger will run: its inline program, or its
-    /// printed ability narrowed to the chosen modes once they are chosen.
-    pub(crate) fn pending_trigger_effects<'a>(
+    pub(crate) fn pending_trigger_rule<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+    ) -> Option<TriggerRule<'a>> {
+        if let Some(effects) = &trigger.inline_effects {
+            return Some(TriggerRule {
+                effects,
+                intervening_if: trigger.intervening_if.as_deref(),
+            });
+        }
+        Some(
+            self.pending_trigger_face(trigger)?
+                .abilities
+                .get(trigger.ability_index)?
+                .trigger_rule(),
+        )
+    }
+
+    /// Use the whole modal rule until the mode choice is complete.
+    fn pending_trigger_effects<'a>(
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<std::borrow::Cow<'a, [Effect]>> {
-        if let Some(effects) = &trigger.inline_effects {
-            return Some(effects.as_slice().into());
-        }
-        let printed = self
-            .pending_trigger_face(trigger)?
-            .abilities
-            .get(trigger.ability_index)?
-            .effects();
+        let rule = self.pending_trigger_rule(trigger)?;
         Some(if trigger.modes_chosen {
-            crate::state::ability::chosen_trigger_effects(printed, &trigger.chosen_modes)
+            rule.chosen(&trigger.chosen_modes)
         } else {
-            printed.into()
+            rule.effects.into()
         })
     }
 
@@ -326,19 +336,21 @@ impl Game {
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<std::borrow::Cow<'a, [Effect]>> {
-        if let Some(effects) = &trigger.inline_effects {
-            return trigger.program.then(|| effects.as_slice().into());
-        }
-        crate::flow::resolution::catalog_join_misses(
-            self.pending_trigger_face(trigger)?,
-            self.pending_trigger_definition(trigger),
-            trigger.ability_index,
-            trigger
-                .modes_chosen
-                .then_some(trigger.chosen_modes.as_slice()),
-        )
-        .then(|| self.pending_trigger_effects(trigger))
-        .flatten()
+        let project = if trigger.inline_effects.is_some() {
+            trigger.program
+        } else {
+            crate::flow::resolution::catalog_join_misses(
+                self.pending_trigger_face(trigger)?,
+                self.pending_trigger_definition(trigger),
+                trigger.ability_index,
+                trigger
+                    .modes_chosen
+                    .then_some(trigger.chosen_modes.as_slice()),
+            )
+        };
+        project
+            .then(|| self.pending_trigger_effects(trigger))
+            .flatten()
     }
 
     fn placing_trigger(&self) -> Option<&PendingTrigger> {
@@ -692,20 +704,15 @@ impl Game {
         }
     }
 
-    /// The printed modal rule applies until the chosen effects have been bound.
-    pub(crate) fn pending_mode_rule(&self, trigger: &PendingTrigger) -> Option<&Effect> {
-        if trigger.modes_chosen || trigger.inline_effects.is_some() {
+    /// The modal rule applies until the mode choice is complete.
+    pub(crate) fn pending_mode_rule<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+    ) -> Option<&'a Effect> {
+        if trigger.modes_chosen {
             return None;
         }
-        match self
-            .pending_trigger_face(trigger)?
-            .abilities
-            .get(trigger.ability_index)?
-            .effects()
-        {
-            [rule @ Effect::TriggerModes { .. }] => Some(rule),
-            _ => None,
-        }
+        self.pending_trigger_rule(trigger)?.modes()
     }
 
     /// Modes the placing trigger may choose next: every required target has
@@ -860,6 +867,11 @@ impl Game {
     }
 
     fn place_triggered_ability_on_stack(&mut self, trigger: PendingTrigger) {
+        debug_assert!(
+            self.pending_trigger_effects(&trigger)
+                .is_some_and(|effects| !effects.iter().any(Effect::contains_trigger_modes)),
+            "trigger modes must be bound before placement"
+        );
         let source_definition_id = self.pending_trigger_definition(&trigger);
         let source_face = self
             .source_face(trigger.source_object(), source_definition_id)
@@ -892,6 +904,7 @@ impl Game {
             spent: trigger.spent,
             chosen_modes: trigger.chosen_modes,
             inline_effects: trigger.inline_effects,
+            intervening_if: trigger.intervening_if,
             acquired: trigger.acquired,
         }));
         self.presentation_placing(trigger.id);
@@ -1269,24 +1282,17 @@ impl Game {
         {
             let controller = source.controller;
             let source_object = source.object;
-            let (ability_index, granted, program, acquired) = match ability {
-                TriggerAbility::Printed(index) => (index, None, false, None),
+            let (ability_index, inline_effects, intervening_if, program, acquired) = match ability {
+                TriggerAbility::Printed(index) => (index, None, None, false, None),
                 TriggerAbility::Granted(grant) => {
-                    let Ability::Triggered {
-                        intervening_if,
-                        effects,
-                        ..
-                    } = &grant.ability;
-                    // A granted trigger retains its CR 603.4 resolution check with its program.
-                    let inline = match intervening_if {
-                        Some(condition) => vec![Effect::If {
-                            condition: condition.clone(),
-                            then: effects.clone(),
-                            otherwise: Vec::new(),
-                        }],
-                        None => effects.clone(),
-                    };
-                    (0, Some(inline), grant.program, grant.acquired)
+                    let rule = grant.ability.trigger_rule();
+                    (
+                        0,
+                        Some(rule.effects.to_vec()),
+                        rule.intervening_if.cloned().map(Box::new),
+                        grant.program,
+                        grant.acquired,
+                    )
                 }
             };
             let attacker = match event {
@@ -1316,7 +1322,8 @@ impl Game {
                 remembered,
                 player,
                 attacker,
-                inline_effects: granted,
+                inline_effects,
+                intervening_if,
                 acquired,
                 program,
                 ..PendingTrigger::new(

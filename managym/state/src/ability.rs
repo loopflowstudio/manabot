@@ -99,30 +99,73 @@ impl Ability {
         }
     }
 
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-
     pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
+        self.trigger_rule().reads_triggering_object()
     }
 
     pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
+        self.trigger_rule().reads(ContextRead::Remembered)
     }
 
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             effects,
             intervening_if,
             ..
         } = self;
-        effects.iter().any(|effect| effect.reads(read))
-            || intervening_if.as_ref().is_some_and(|c| c.reads(read))
+        TriggerRule {
+            effects,
+            intervening_if: intervening_if.as_ref(),
+        }
+    }
+}
+
+/// The rules a trigger occurrence follows, whichever way it is carried.
+#[derive(Clone, Copy)]
+pub struct TriggerRule<'a> {
+    pub effects: &'a [Effect],
+    pub intervening_if: Option<&'a Condition>,
+}
+
+impl<'a> TriggerRule<'a> {
+    pub fn modes(self) -> Option<&'a Effect> {
+        match self.effects {
+            [rule @ Effect::TriggerModes { .. }] => Some(rule),
+            _ => None,
+        }
+    }
+
+    /// Modal triggers run the chosen modes in rules order (CR 700.2b).
+    pub fn chosen(self, chosen_modes: &[usize]) -> std::borrow::Cow<'a, [Effect]> {
+        match self.modes() {
+            Some(Effect::TriggerModes { modes, .. }) => modes
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| chosen_modes.contains(index))
+                .flat_map(|(_, effects)| effects.iter().cloned())
+                .collect::<Vec<_>>()
+                .into(),
+            _ => self.effects.into(),
+        }
+    }
+
+    pub fn reads_source_power(self) -> bool {
+        self.reads(ContextRead::SourcePower)
+    }
+
+    pub fn reads_source_lki(self) -> bool {
+        self.reads(ContextRead::SourceLki)
+    }
+
+    pub fn reads_triggering_object(self) -> bool {
+        self.reads(ContextRead::TriggeringObject)
+    }
+
+    fn reads(self, read: ContextRead) -> bool {
+        self.effects.iter().any(|effect| effect.reads(read))
+            || self
+                .intervening_if
+                .is_some_and(|condition| condition.reads(read))
     }
 }
 
@@ -2680,6 +2723,12 @@ impl Effect {
             || self.any_child_effect(Self::reads_resolution_count)
     }
 
+    /// Modal trigger rules must be bound before executing this program.
+    pub fn contains_trigger_modes(&self) -> bool {
+        matches!(self, Self::TriggerModes { .. })
+            || self.any_child_effect(Self::contains_trigger_modes)
+    }
+
     /// Whether this program can make a permanent a creature.
     pub fn may_become_creature(&self) -> bool {
         match self {
@@ -3503,26 +3552,6 @@ impl EffectValue {
 impl From<i32> for EffectValue {
     fn from(value: i32) -> Self {
         EffectValue::Fixed(value)
-    }
-}
-
-/// The effects a printed triggered ability runs once its modes are chosen
-/// (CR 700.2b): a modal rule (`[Effect::TriggerModes]`) runs the chosen
-/// modes in printed order, possibly none under "up to"; any other program
-/// runs as printed.
-pub fn chosen_trigger_effects<'a>(
-    printed: &'a [Effect],
-    chosen_modes: &[usize],
-) -> std::borrow::Cow<'a, [Effect]> {
-    match printed {
-        [Effect::TriggerModes { modes, .. }] => modes
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| chosen_modes.contains(index))
-            .flat_map(|(_, effects)| effects.iter().cloned())
-            .collect::<Vec<_>>()
-            .into(),
-        _ => printed.into(),
     }
 }
 

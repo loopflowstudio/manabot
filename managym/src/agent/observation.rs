@@ -2164,7 +2164,7 @@ impl Observation {
             .stack_object_reads(
                 stack_object,
                 Effect::reads_source_power,
-                crate::state::ability::Ability::reads_source_power,
+                crate::state::ability::TriggerRule::reads_source_power,
             )
             .then_some(stack_object.source_object())
             .and_then(|object| game.permanent_power_or_lki(object));

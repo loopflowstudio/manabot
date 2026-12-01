@@ -9,7 +9,7 @@ use crate::agent::continuation::ProgramProjection;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{DelayedExpiry, DelayedFrequency, Effect},
+    ability::{Condition, DelayedExpiry, DelayedFrequency, Effect},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
 };
@@ -86,7 +86,7 @@ pub struct PendingTrigger {
     pub spent: crate::state::payment::PaymentReceipt,
     /// The attacking creature whose attack triggered its own ability.
     pub attacker: Option<crate::state::game_object::PermanentId>,
-    /// The modes of a printed modal ability chosen so far (CR 700.2b).
+    /// The modes chosen so far (CR 700.2b).
     pub chosen_modes: Vec<usize>,
     /// Whether the modal choice is complete, so `chosen_modes` is final;
     /// distinguishes an "up to" ability that chose none from one not yet
@@ -96,6 +96,8 @@ pub struct PendingTrigger {
     /// their effects inline instead of referencing `Object::abilities`
     /// (`ability_index` is unused when set).
     pub inline_effects: Option<Vec<Effect>>,
+    /// CR 603.4 condition captured alongside an inline program.
+    pub intervening_if: Option<Box<Condition>>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     pub acquired: Option<crate::state::ability::GrantKey>,
@@ -233,6 +235,7 @@ impl PendingTrigger {
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
             inline_effects: None,
+            intervening_if: None,
             acquired: None,
             program: false,
             remembered: Vec::new(),
@@ -326,6 +329,9 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("modes_chosen", &true)?;
         }
         map.serialize_entry("inline_effects", &self.inline_effects)?;
+        if let Some(condition) = &self.intervening_if {
+            map.serialize_entry("intervening_if", condition)?;
+        }
         if self.acquired.is_some() {
             map.serialize_entry("acquired", &self.acquired)?;
         }

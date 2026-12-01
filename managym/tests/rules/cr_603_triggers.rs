@@ -401,6 +401,160 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
     );
 }
 
+#[test]
+fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets},
+        play::settle,
+    };
+    use managym::state::{
+        ability::{
+            Ability, Actor, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+            TriggerCondition, TurnStep,
+        },
+        effect::Modification,
+        game_object::Target,
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let source = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            intervening_if: Some(Condition::ControlsAtLeast {
+                distinct_names: false,
+                count: 2,
+                predicate: CardPredicate::creature(),
+            }),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                effects: vec![Effect::OnNthResolutionThisTurn {
+                    n: 1,
+                    effect: Box::new(Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )),
+                }],
+            }],
+        })),
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(target)]);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let mut held = s.clone();
+    settle(&mut held);
+    assert_eq!(counters(&held, target), 1);
+    assert_eq!(
+        held.game().state.turn.ability_resolutions_this_turn.len(),
+        1
+    );
+
+    let other = card_of(&s, other);
+    move_card(&mut s, other, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters(&s, target), 0);
+    assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
+}
+
+#[test]
+fn delayed_modal_trigger_places_and_projects_only_its_chosen_mode() {
+    use crate::support::{
+        inspect::card_of,
+        play::{choose_mode, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::ability::{DelayedExpiry, DelayedFrequency, Effect},
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, source);
+    s.game_mut().state.delayed_triggers.push(DelayedTrigger {
+        event: DelayedTriggerEvent::EndStep { your_turn: true },
+        controller: PlayerId(0),
+        source_identity: AbilitySource::new(object, Some(object)),
+        remembered: Vec::new(),
+        effects: DelayedEffects::new(vec![Effect::TriggerModes {
+            modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+            min: 0,
+            up_to: None,
+            unchosen: false,
+        }]),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::ThisTurn,
+    });
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+    choose_mode(&mut s, 1);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let row = obs.stack_objects.last().expect("the delayed trigger");
+    assert_eq!(row.chosen_mode, Some(1));
+    let frame = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(frame.mode, Some(1));
+    let text = frame.program_description.as_deref().unwrap();
+    assert!(text.contains("gain 2 life"), "{text}");
+    assert!(!text.contains("gain 1 life"), "{text}");
+    let life = s.life(0);
+    settle(&mut s);
+    s.assert_life(0, life + 2);
+}
+
+#[test]
+fn catalog_trigger_modes_are_whole_trigger_programs() {
+    use managym::cards::content_pack::default_content_pack;
+    use serde_json::Value;
+
+    // Walk the serialized rules so this includes nested grants, spell modes,
+    // and trigger creators without keeping a second list of card fields.
+    fn check(value: &Value, modal_program: bool, name: &str) {
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    check(item, modal_program && items.len() == 1, name);
+                }
+            }
+            Value::Object(fields) => {
+                assert!(
+                    modal_program || !fields.contains_key("TriggerModes"),
+                    "{name}: TriggerModes must be the whole program of a trigger"
+                );
+                for (field, child) in fields {
+                    if matches!(
+                        field.as_str(),
+                        "Triggered" | "WhenYouDo" | "CreateDelayedTrigger"
+                    ) {
+                        for (key, value) in child.as_object().expect("trigger fields") {
+                            check(value, key == "effects", name);
+                        }
+                    } else {
+                        check(child, false, name);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for card in default_content_pack().definitions() {
+        check(
+            &serde_json::to_value(card).unwrap(),
+            false,
+            card.registry_name(),
+        );
+    }
+}
+
 /// Ordinary `Per::Batch` attack triggers bind their matching attackers onto
 /// `ObjectSelector::Remembered`, and `DelayedEvent::Whenever` matches any
 /// `TriggerCondition` through the same shared matcher.

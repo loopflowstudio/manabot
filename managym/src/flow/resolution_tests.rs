@@ -141,6 +141,7 @@ fn stack(
             player: None,
             chosen_modes: Vec::new(),
             inline_effects: Some(effects),
+            intervening_if: None,
             acquired: None,
             x: 0,
             spent: Default::default(),
@@ -719,6 +720,7 @@ fn counter_spell_cannot_affect_an_ability() {
         context: Some(Target::StackAbility(ability)),
         player: None,
         chosen_modes: Vec::new(),
+        intervening_if: None,
         inline_effects: Some(vec![Effect::CounterSpell {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: false,

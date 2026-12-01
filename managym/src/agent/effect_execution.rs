@@ -31,7 +31,7 @@ use crate::{
         },
     },
     state::{
-        ability::{Ability, Effect},
+        ability::{Effect, TriggerRule},
         card::CardDefId,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
@@ -1362,38 +1362,19 @@ pub(crate) fn project_pending_payment(
     out.finish(frame);
 }
 
-fn trigger_reads<'a>(
-    face: impl FnOnce() -> Option<&'a crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    inline: Option<&[Effect]>,
-    effect_reads: fn(&Effect) -> bool,
-    ability_reads: fn(&Ability) -> bool,
-) -> bool {
-    match inline {
-        Some(effects) => effects.iter().any(effect_reads),
-        None => face()
-            .and_then(|face| face.abilities.get(index))
-            .is_some_and(ability_reads),
-    }
-}
-
 impl Game {
-    pub(super) fn stack_object_reads(
+    pub(super) fn stack_object_reads<'a>(
         &self,
-        object: &crate::state::stack_object::StackObject,
+        object: &'a crate::state::stack_object::StackObject,
         effect_reads: fn(&Effect) -> bool,
-        ability_reads: fn(&Ability) -> bool,
+        trigger_reads: fn(TriggerRule<'a>) -> bool,
     ) -> bool {
         use crate::state::stack_object::StackObject;
         match object {
             StackObject::ActivatedAbility(ability) => ability.effects.iter().any(effect_reads),
-            StackObject::TriggeredAbility(ability) => trigger_reads(
-                || Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                ability.ability_index,
-                ability.inline_effects.as_deref(),
-                effect_reads,
-                ability_reads,
-            ),
+            StackObject::TriggeredAbility(ability) => {
+                trigger_reads(crate::flow::resolution::stacked_trigger_rule(ability))
+            }
             StackObject::Spell(_) => false,
         }
     }
@@ -1448,7 +1429,11 @@ pub(crate) fn project_stack_object(
     }
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, Effect::reads_source_lki, Ability::reads_source_lki) {
+    if game.stack_object_reads(
+        object,
+        Effect::reads_source_lki,
+        TriggerRule::reads_source_lki,
+    ) {
         out.retained_object(object.source_object());
     }
     if let StackObject::TriggeredAbility(ability) = object {
@@ -1456,7 +1441,7 @@ pub(crate) fn project_stack_object(
             game.stack_object_reads(
                 object,
                 Effect::reads_triggering_object,
-                Ability::reads_triggering_object,
+                TriggerRule::reads_triggering_object,
             )
         }) {
             out.retained_target(target);
@@ -1481,13 +1466,8 @@ pub(crate) fn project_pending_trigger(
         out.field("DamageEvent::Amount", &frame.trigger_damage);
     }
     if let Some(target) = trigger.context.filter(|_| {
-        trigger_reads(
-            || game.pending_trigger_face(trigger),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            Effect::reads_triggering_object,
-            Ability::reads_triggering_object,
-        )
+        game.pending_trigger_rule(trigger)
+            .is_some_and(TriggerRule::reads_triggering_object)
     }) {
         out.retained_target(target);
     }

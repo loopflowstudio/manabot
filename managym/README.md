@@ -295,8 +295,12 @@ Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). Effects use those retained results; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's mode and target choices, changes of target, and resolution all
-check source-relative restrictions. A power bound reads the live source's
+A trigger's controller chooses its modes before their targets as it goes on
+the stack, including for inherited and delayed abilities. The stack shows
+the chosen modes. An intervening "if" must hold both when the ability
+triggers and when it resolves (CR 603.4).
+Mode and target choices, changes of target, and resolution all check
+source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
