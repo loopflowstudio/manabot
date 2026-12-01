@@ -6,6 +6,7 @@ the policy layout, saved vocabularies and optional memory and belief inputs.
 
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Protocol
 
 import numpy as np
 
@@ -115,6 +116,66 @@ class Spec:
             read_memory=self.model.decision_memory != "none",
             read_events=self.model.recent_events,
         )
+
+
+class PreparationPolicy(Protocol):
+    bucketed_shapes: bool
+    live_tokens: bool
+
+    @property
+    def device_type(self) -> str: ...
+
+    def _admission_spec(self) -> Spec: ...
+
+
+def shared_preparation_binding(
+    student: PreparationPolicy, teacher: PreparationPolicy
+) -> str | None:
+    """Return the teacher's binding if it would prepare the same learner input.
+
+    Network widths and heads can differ. Admission also depends on lookup
+    buffers loaded from the checkpoint, independently of its configuration.
+    """
+    if (
+        type(student) is not type(teacher)
+        or student.device_type != teacher.device_type
+        or student.bucketed_shapes != teacher.bucketed_shapes
+        or student.live_tokens != teacher.live_tokens
+    ):
+        return None
+    left, right = student._admission_spec(), teacher._admission_spec()
+    # All other model fields are compared conservatively, including new ones.
+    network = {
+        "hidden_dim",
+        "num_attention_heads",
+        "attention_layers",
+        "attention_feedforward_dim",
+        "stream_norm",
+        "focus_film",
+        "policy_film",
+        "attention_qk_norm",
+        "attention_qk_norm_scale",
+        "attention_exclusive",
+        "value_kind",
+    }
+    if (
+        left.space.config != right.space.config
+        or left.model.model_dump(exclude=network)
+        != right.model.model_dump(exclude=network)
+        or left.definition_count != right.definition_count
+        or left.tables.layout != right.tables.layout
+        or left.tables.fact_kinds != right.tables.fact_kinds
+        or left.tables.record_buckets != right.tables.record_buckets
+        or left.tables.order_lengths is not right.tables.order_lengths
+    ):
+        return None
+    for name in Tables.BUFFERS:
+        a, b = getattr(left.tables, name), getattr(right.tables, name)
+        if a is b:
+            continue
+        if a is None or b is None or a.dtype != b.dtype or not np.array_equal(a, b):
+            return None
+    return right.binding
 
 
 def admit(
