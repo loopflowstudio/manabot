@@ -437,7 +437,7 @@ Each line is one JSON object keyed by `(rule, n)` (1-based within the rule).
 
 ```json
 {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
+{"rule":"111.4","n":1,"status":"tested","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
 {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
 ```
@@ -446,28 +446,19 @@ The ledger guard in `tests/rules/cr_examples_ledger.rs` checks each status.
 
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
-  the module is unconditionally registered and the unconditional `#[test]`
-  runs by default. Several rows may name one test.
-- **`bug`** — names an unconditional test carrying
-  `#[ignore = "MTG-<n>: …"]`. The test attribute holds the open bug's Task ID.
-- **`needs`** — carries a nonempty `needs` list of lowercase kebab-case mechanic
-  or subsystem slugs (for example `["undying"]` or
-  `["multi-kicker", "regeneration"]`) when the example's card or interaction
-  requires a whole keyword mechanic or major subsystem the engine lacks.
+  the module and `#[test]` are unconditional. For a known bug, the test carries
+  `#[ignore = "MTG-<n>: …"]` with the open bug's Task ID and a reason.
+  Several rows may name one test. Removing the ignore restores default coverage.
+- **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
+  naming the missing mechanics, subsystems, or card definitions. For example,
+  `["undying"]` names one mechanic and `["multi-kicker", "regeneration"]` names two.
 - **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
   competitive rules. The ledger uses `multiplayer`, `table procedure` and
   `unmodeled casual variant` (for example, stickers).
-- **`unreviewed`** — carries no extra fields. The guard requires a classification
-  for each example in a reviewed section.
 
 The guard also enforces strict `(rule, n)` order, the entry count for the pinned
 2026-11-06 edition (278), one-line paraphrases with no `Example:` prefix, and
 rejects any other status.
-
-The remaining review in MTG-589 moves every `unreviewed` row to `tested`,
-`needs` or `out-of-scope`, and converts `bug` rows to `tested`. The three-status
-guard will accept an ignored test with an `MTG-<n>: …` reason. Once converted,
-fixing the bug only requires removing the ignore attribute from the repaired test.
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries or `-p managym-cards --test cards`
@@ -504,7 +495,7 @@ When adding or updating CR example tests:
   whole unimplemented keyword mechanic rather than authoring a partial card.
 - Never weaken an example to make it pass. Fix a small general engine bug in
   the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
-  with a filed bug Task and mark the row `bug` until the three-status guard lands.
+  with a filed bug Task and mark the row `tested`.
 - When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
   added example as `tested`, `needs`, or `out-of-scope` in the same change.

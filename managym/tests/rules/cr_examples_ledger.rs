@@ -7,12 +7,6 @@ const LEDGER: &str = include_str!("../fixtures/cr_examples.jsonl");
 const RULES_EDITION: &str = "2026-11-06";
 const EXAMPLE_COUNT: usize = 278;
 
-// Add a section here when every example in it has been reviewed.
-const REVIEWED: &[u16] = &[
-    101, 106, 107, 110, 111, 112, 113, 115, 118, 120, 123, 400, 500, 508, 509, 510, 601, 602, 603,
-    605, 606, 607, 608, 704,
-];
-
 #[derive(Deserialize)]
 struct Example {
     rule: String,
@@ -26,10 +20,8 @@ struct Example {
 #[serde(tag = "status", rename_all = "kebab-case", deny_unknown_fields)]
 enum Status {
     Tested { test: String },
-    Bug { test: String },
     Needs { needs: Vec<String> },
     OutOfScope { reason: String },
-    Unreviewed,
 }
 
 /// Subrule numbers are numeric, so for example 107.4e sorts before 107.11.
@@ -80,7 +72,6 @@ fn is_bug_reason(reason: &str) -> bool {
 
 fn referenced_test(
     path: &str,
-    bug: bool,
     modules: &mut HashMap<(String, String), syn::File>,
     rules: &syn::File,
     cards: &syn::File,
@@ -132,13 +123,10 @@ fn referenced_test(
         return Err(format!("{path} must be an unconditional #[test]"));
     }
     let ignore = attrs.iter().find(|attr| attr.path().is_ident("ignore"));
-    match (bug, ignore) {
-        (false, None) => Ok(()),
-        (true, Some(attr)) if text_attribute(attr).is_some_and(|reason| is_bug_reason(&reason)) => {
-            Ok(())
-        }
-        (false, Some(_)) => Err(format!("tested row refers to ignored test {path}")),
-        (true, _) => Err(format!(
+    match ignore {
+        None => Ok(()),
+        Some(attr) if text_attribute(attr).is_some_and(|reason| is_bug_reason(&reason)) => Ok(()),
+        Some(_) => Err(format!(
             "{path} needs #[ignore = \"MTG-<number>: <reason>\"]"
         )),
     }
@@ -177,15 +165,9 @@ fn cr_examples_ledger_is_valid() {
             "{label}: supply a one-line paraphrase"
         );
         match example.status {
-            Status::Tested { ref test } | Status::Bug { ref test } => {
-                referenced_test(
-                    test,
-                    matches!(example.status, Status::Bug { .. }),
-                    &mut modules,
-                    &rules,
-                    &cards,
-                )
-                .unwrap_or_else(|error| panic!("{label}: {error}"));
+            Status::Tested { test } => {
+                referenced_test(&test, &mut modules, &rules, &cards)
+                    .unwrap_or_else(|error| panic!("{label}: {error}"));
             }
             Status::Needs { needs } => {
                 let slug = |value: &String| {
@@ -203,12 +185,6 @@ fn cr_examples_ledger_is_valid() {
             }
             Status::OutOfScope { reason } => {
                 assert!(!reason.trim().is_empty(), "{label}: missing scope reason");
-            }
-            Status::Unreviewed => {
-                assert!(
-                    !REVIEWED.contains(&rule.0),
-                    "{label}: example in a reviewed section is unreviewed"
-                );
             }
         }
     }

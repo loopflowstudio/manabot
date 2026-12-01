@@ -475,24 +475,37 @@ fn departed_clone_horde_trigger_survives_a_new_form_and_snapshot() {
 }
 
 #[test]
-fn clone_legion_offers_the_entering_clone_token_as_focus() {
+fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
     use crate::support::{game::set_counters, play::target_opponent};
-    use managym::state::permanent::CounterKind;
+    use managym::{cards::content_pack::default_content_pack, state::permanent::CounterKind};
 
-    let mut s = five_color_setup(&["Clone Legion", "Clone", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Clone Legion", "Clone", "Aang, Swift Savior"]);
     let clone = s.force_permanent_on_battlefield(1, "Clone");
     set_counters(&mut s, clone, CounterKind::PlusOnePlusOne, 1);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        aang,
+        managym::state::effect::Modification::Nonlegendary,
+    );
     cast(&mut s, "Clone Legion");
     target_opponent(&mut s);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let focus = s.action_space().focus.clone();
-    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(aang)));
     settle(&mut s);
-    let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+    let copies = s.battlefield_permanents_named(0, "Aang, Swift Savior");
     assert_eq!(copies.len(), 2);
-    let token = card_of(&s, *copies.iter().find(|id| **id != ogre).unwrap());
+    let copy = *copies.iter().find(|id| **id != aang).unwrap();
+    let token = card_of(&s, copy);
     assert!(!s.game().state[token].is_card());
     assert_eq!(focus, [s.game().state[token].id]);
+    let pack = default_content_pack();
+    assert!(pack
+        .transforming_faces(&s.game().state[card_of(&s, aang)])
+        .is_some());
+    assert!(pack.transforming_faces(&s.game().state[token]).is_none());
+    s.game_mut().transform_permanent(copy);
+    assert_eq!(s.game().state[token].name, "Aang, Swift Savior");
 }

@@ -122,7 +122,7 @@ fn entry_choice_adaptive_automaton() {
 }
 
 #[test]
-fn entry_choice_clone_makes_its_own_type_choice() {
+fn cr_707_6_clone_makes_its_own_creature_type_choice() {
     use crate::support::{
         inspect::{permanent_named, permanent_of},
         play::{choose_entry_value, resolve_top, spend_colorless},

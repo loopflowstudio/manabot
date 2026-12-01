@@ -317,3 +317,71 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
         }
     }
 }
+
+#[test]
+fn cr_614_5_each_doubler_applies_once_to_two_damage() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Gray Ogre", "Twinflame Tyrant"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    }
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(8));
+    s.assert_life(1, 12);
+}
+
+#[test]
+fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
+    use crate::support::{
+        inspect::mode_labels,
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
+        card::{CardType, CardTypes, GraveyardMover, Redirect},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment", "Sol Ring"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let enchantment = card_of(&s, enchantment);
+    s.game_mut().state[enchantment].types = CardTypes::new([CardType::Enchantment]);
+    s.game_mut().state[enchantment]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::Matching(CardPredicate::default()),
+            to: Redirect::Exile,
+        });
+    let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, creature);
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to: Redirect::OwnerLibraryShuffled { reveal: false },
+        });
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::Target(
+        TargetSpec::Creature,
+    ))];
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for (word, zone) in [("exile", ZoneType::Exile), ("library", ZoneType::Library)] {
+        let mut branch = s.clone();
+        let index = labels
+            .iter()
+            .position(|label| label.to_lowercase().contains(word))
+            .expect("replacement option");
+        branch.step_action(index);
+        assert_eq!(zone_of(&branch, card), Some(zone));
+    }
+}
