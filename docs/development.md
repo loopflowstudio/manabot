@@ -73,15 +73,43 @@ Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
-**Rust managym workspace** (`managym/Cargo.toml`, `managym/src/**`,
-`managym/state/**`, `managym/cards/**`):
+**Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
+`managym/src/**`, `managym/state/**`, `managym/cards/**`):
 
 ```bash
 cd managym
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
+
+While iterating on a card definition in `managym/cards/src/<set>.rs`, run its
+directed test without recompiling `managym-engine`:
+
+```bash
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+```text
+   Compiling managym-cards v0.3.1 (.../managym/cards)
+   Compiling managym v0.3.1 (.../managym)
+     Running tests/cards.rs (...)
+
+running 1 test
+test lea::ancestral_recall_draws_three ... ok
+```
+
+The workspace is four crates: `managym-state` (`managym/state/`),
+`managym-cards` (`managym/cards/`), `managym-engine` (`managym/src/`), and the
+thin top crate `managym` (`managym/extension.rs`). Because `managym-engine`
+depends only on `managym-state` and resolves the card sets at link time through
+`managym_card_sets()`, editing a card keeps `managym-engine` fresh in the same
+worktree and cacheable via `sccache` in a fresh worktree (`[profile.dev]` keeps
+`incremental = false`). A card edit still compiles `managym-cards`, `managym`
+and `tests/cards.rs`; running the full suite also rebuilds `managym-engine`'s
+own unit tests because they play real cards through its dev-dependency on
+`managym-cards`. Rebuilding the Python extension after a card edit likewise
+skips recompiling `managym-engine` and relinks only `managym`.
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
@@ -951,8 +979,9 @@ unless `--allow-break --reason "<why>"` is passed explicitly.
 
 ### Build and verify
 
-Before publishing a release PR, update both Python project versions, all three
-Rust crate versions and the exact `managym` dependency together. Refresh
+Before publishing a release PR, update both Python project versions, all four
+Rust crate versions (`managym`, `managym-engine`, `managym-state`,
+`managym-cards`) and the exact `managym` dependency together. Refresh
 `uv.lock` with `uv lock` and `managym/Cargo.lock` with
 `cargo metadata --manifest-path managym/Cargo.toml --format-version 1`, then run
 the release metadata check and `tests/infra/test_release.py` command below.

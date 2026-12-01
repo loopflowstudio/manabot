@@ -3,9 +3,34 @@
 Directed behavior tests for individual cards, in the `managym-cards` crate
 beside the sets. This folder mirrors `managym/cards/src/`: `tla.rs` holds
 tests about cards filed in `src/tla.rs`, `lea.rs` those in `src/lea.rs`, and
-so on. The test binary is `tests/cards.rs`; run it from `managym/` with
-`cargo test -p managym-cards --test cards` (or `... --test cards tla::` for
-one set).
+so on.
+
+After editing a card in `managym/cards/src/<set>.rs`, run its directed test
+from the repository root (or drop `--manifest-path managym/Cargo.toml` inside
+`managym/`):
+
+```sh
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+```text
+   Compiling managym-cards v0.3.1 (.../managym/cards)
+   Compiling managym v0.3.1 (.../managym)
+     Running tests/cards.rs (...)
+
+running 1 test
+test lea::ancestral_recall_draws_three ... ok
+```
+
+`managym-engine` (`managym/src/`) is not listed under `Compiling`: it stays
+fresh in the same worktree — and hits `sccache` in a fresh worktree — because
+the engine depends only on `managym-state` and resolves the card sets at link
+time through `managym_card_sets()`. A card edit still compiles `managym-cards`,
+the thin `managym` facade crate (`managym/extension.rs`), and the `tests/cards.rs`
+test binary (use `... --test cards tla::` to filter to one set, or
+`cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`). Running
+the full workspace suite also rebuilds `managym-engine`'s own unit tests,
+because they play real cards through its dev-dependency on `managym-cards`.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).
