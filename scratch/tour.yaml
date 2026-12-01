@@ -1,39 +1,41 @@
-at: 6f2d5f12f2bed3482e5d55922fd7e72ddbb9160f
+at: 611b383990fdc50186e6d405fa07b6f0b8701538
 first:
   - path: docs/evaluation.md
-    why: Scoring scopes, commands, and admission rules
-  - path: manabot/tactics/__main__.py
-    why: Shared validation with optional admission recording
+    why: Scoring commands, admission rules, and calibration
+  - path: manabot/tactics/positions/playing_around/pay_for_the_counter.json
+    why: A lethal spell through a possible counter
   - path: manabot/tactics/position.py
-    why: Derives distinct hands from remaining deck copies
+    why: Which hands the authored deck can produce
   - path: manabot/tactics/play.py
-    why: Shared prelude, world forks, and canonical hero views
+    why: World construction, hand identity, and canonical hero views
+  - path: manabot/tactics/adversary.py
+    why: Forced wins across villain replies and indistinguishable hands
   - path: manabot/tactics/proof.py
-    why: Forced wins, belief refutations, and unlisted card probes
+    why: Authored lines, unlisted moves, and format card substitutions
   - path: manabot/tactics/validation.py
-    why: Runs the format probe for every hidden-hand validation
-  - path: manabot/tactics/score.py
-    why: Greedy policy play against the refuting villain
-  - path: manabot/tactics/run.py
-    why: Reports which hidden hands beat the solver
-  - path: tests/tactics/test_tactics_playing_around.py
-    why: Heartless Act regression and shared belief proofs
-  - path: manabot/tactics/positions/playing_around/leave_quench_for_the_sweeper.json
-    why: Either attacker is lethal after the repair
-  - path: manabot/tactics/positions/playing_around/
-    why: Ten proved hidden-hand positions
+    why: Proof and baseline evidence behind each verdict
   - path: manabot/tactics/admission.py
-    why: Admission evidence and the fixed calibration roster
+    why: Admitted identities and the frozen launch roster
+  - path: manabot/tactics/score.py
+    why: Solver decisions and villain replies across worlds
+  - path: manabot/tactics/run.py
+    why: CPU workers and lost-hand reports
+  - path: manabot/tactics/__main__.py
+    why: Validation, admission recording, scoring, and calibration commands
+  - path: tests/tactics/test_tactics_playing_around.py
+    why: Concealed replies and the Heartless Act counterexample
+  - path: tests/tactics/test_tactics_position_proof.py
+    why: Public wins, refutations, and scoring witnesses
   - path: tests/tactics/test_tactics_admission.py
-    why: Coverage floors and proofs for the full suite
+    why: Reproduces proof node counts from stored admissions
   - path: experiments/reports/tactics_win_or_lose_calibration.md
-    why: Frozen prediction, disclosure, and calibration results
+    why: Frozen prediction and measured checkpoint results
   - path: manabot/tactics/CATALOG.md
     why: Candidate coverage and remaining card dependencies
   - path: manabot/tactics/admitted.json
-    why: Roster and proof evidence for all 115 positions
+    why: Recorded evidence for all 115 positions
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated Academy positions replayed through live Commands
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: Appended Scryfall shells for the ten added printings
+    why: Scryfall shells for the ten added printings
