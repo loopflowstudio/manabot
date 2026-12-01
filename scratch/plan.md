@@ -52,19 +52,18 @@ pub struct PublicStepLog {
 ## Done in This Checkout
 
 - `ee375a617` — `PublicEventLog` no longer records passes; regression in `tests/belief/test_deck_hypothesis.py`; Track 2 note in `docs/belief-and-memory.md`. Public API check matched.
+- `d60073412` — Native absolute-seat boards and the opt-in journal capture both priority-pass paths, spell commits and Shared Roots. Five focused stream tests and three existing observation regressions passed.
 
 ## Passes Remaining for PR 1
 
-1. **Native public fact log + `Observation::public(game)` + commit-time grouping reader with `step_roles`.**
-   Implement `managym/src/agent/public_steps.rs` and `Observation::public(game)` in `managym/src/agent/observation.rs`, wire rules sites (`Game::emit`, both `on_pass` callers, `CostPaid`, `Activated`, opening, combat, modes), opt-in on `Game`, rollback/clone semantics, `last_decision_cursor`, Rust grouping reader emitting `step_header` + `step_roles` (`Subject`, `Target`, `Paid`, `Attacker`, `Blocker`, `Blocked`, `CostRemoved`) + commit-time boards, and `setattr` export on `managym._managym`.
+1. **Commit bindings, exhaustive rules coverage, and packed export.**
+   Extend `managym/src/agent/public_steps.rs` from the first three fact kinds to the exhaustive event classification and six group families. Wire land, activation, costs, opening, combat and public choices at their rules sites. Audit that the board before each fact names the preceding public state, including in batches, and that the after board comes from the relevant commit. Derive `step_header` and ragged `step_roles` using the observation encoder's joins. Bind paid mana sources and actual tap transitions separately where they differ (see `scratch/questions.md`). Expose the viewer-rebased packed slice through private `setattr` hooks on `managym._managym`.
    Tests in this pass:
-   - **Shared Roots 0-action pair:** Forest in hand vs. Forest in library + Decline → byte-identical opponent slice & derived groups.
-   - **Hidden-hand + dispatch invariance:** castable instant vs. dead card crossed with `skip_trivial=true/false` → byte-identical boards, facts, roles, and groups.
-   - **Possible-world resample invariance:** resample opponent's hidden zones → byte-identical public boards and step outputs.
+   - Extend the native Shared Roots, hidden-hand and dispatch pairs to compare packed bytes and roles. Extend the sampled-board check to emitted steps from sampled games.
    - **Payment invariance + positive control:** manual vs. automatic payment with identical public spend produces identical `Paid` tags; tapping Blue instead of Red produces *different* `Paid` tags / commit boards.
    - **Combat & target positive controls:** changing a public target or swapping two blockers' assigned attackers changes `step_roles`.
    - **Private-choice invariance:** differing scry order, mulligan bottoming, and face-down permanent identities yield identical public outputs.
-   - **20-`Action` audit test**, mid-payment cancel rollback vs. never-started, cursor slicing across a growing pass run, and clone isolation.
+   - **20-`Action` audit test**, mid-payment rollback vs. never-started, and `PassRun` split tests for material public changes and turn boundaries.
 2. **TLA census + docs + contract checks.**
    Run census on ≥40 TLA games (`tla_frontier` deck pairs) + long TLA fixture: report median/p90/p99/max facts, unique cut boards, derived groups by family (target median ≤ 250 groups/game, p99 ≤ 512), pass-run descriptor counts, packed host bytes/step, native construct+encode µs/step, and `bench_steps` disabled vs. enabled overhead. Record findings in this plan. Update Track 2 in `docs/belief-and-memory.md` to the 4-PR design and decision-memory caveat. Verify `uv run python scripts/public_api.py check`, `tests/test_public_api_contract.py`, `tests/model/test_pinned_pilot.py`, and `tests/belief/test_deck_hypothesis.py`.
 

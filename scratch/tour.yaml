@@ -1,11 +1,19 @@
-at: ee375a617be15c3bd905e2e0c24683a07121c6bc
+at: d60073412e16d1a1f2e08263a14cbeea14fd9262
 first:
   - path: scratch/plan.md
-    why: Private search and pass cursor counterexamples
+    why: Completed native slice and remaining rules coverage
+  - path: managym/src/agent/observation.rs
+    why: Common-knowledge projection in absolute seats
+  - path: managym/src/agent/public_steps.rs
+    why: Immutable facts, board cuts, pass grouping and tests
+  - path: managym/src/flow/tick.rs
+    why: Shared path for explicit and automatic passes
+  - path: managym/src/flow/zones.rs
+    why: Rules hook for spell and search commits
   - path: docs/belief-and-memory.md
     why: Deck predictor's current priority-pass behavior
   - path: manabot/belief/deck_gameplay.py
     why: Suppression of dispatch-dependent passes
   - path: tests/belief/test_deck_hypothesis.py
-    why: Paired game test with automatic and explicit passes
+    why: Paired game with automatic and explicit passes
 hide: []

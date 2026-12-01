@@ -14,3 +14,15 @@
 
 - PR 2: compare 4 action-conditioned queries over raw object embeddings (0.83 ms on M4 Max) vs. Factored `w64l2` `ObjectEncoder` with role-tag scatter-add (1.58 ms) on the four tactical slices; only test RMT (5.16 ms, ~14× slower supervised training) if Factored misses a token-level memory-conditioned board parse.
 - PR 4: measure true full-loop wall time including `hand_prediction_fit.step_from_games` (currently excluded from `training_seconds` in `self_play.py`), and compare append (zero-init + `-4` attention bias) vs. head-only cross-attention on equal updates and equal wall time.
+
+# PR 1 implementation notes
+
+- Start with native priority passes, spell commits and library searches. These
+  rules transitions exercise the public projection, staging and grouping.
+- Use immutable roster printings for open decklists. Current unseen and
+  remaining sideboard counts are absent from the public board. Closed
+  decklists omit both rosters.
+- A mana receipt can name a source tapped before the announcement. Use its
+  mana origins for attribution and the payment's actual tap transitions for
+  reconstructing availability at the start of the payment. An object removed
+  as a cost also needs its pre-removal public state for that reconstruction.
