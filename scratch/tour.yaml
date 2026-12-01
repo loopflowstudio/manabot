@@ -1,11 +1,23 @@
-at: 7d4a9dc984a65a3e28877b8849d6b5b4a1d5461c
+at: 532bb26c0903d67f5220f48b9254eb74a4865c45
 first:
   - path: .lf/wave/coverage/research/coverage-2026-12/roadmap.md
-    why: Coverage stages, shared dependencies and closure gates
+    why: Coverage stages, closure gates and follow-up Tasks
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.md
+    why: Adventure, Class and companion foundations
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.md
+    why: Companion predicates, setup and alternative costs
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.md
+    why: Planeswalkers, storm and overlapping owners
   - path: .lf/wave/coverage/research/coverage-2026-12/inventory.md
-    why: Snapshot sources, join boundaries and measurement method
+    why: Snapshot sources, identity joins and counting method
   - path: .lf/wave/coverage/GOAL.md
-    why: Durable scope and the VOW exception
+    why: Durable scope and VOW sequencing
   - path: .lf/wave/coverage/research/coverage-2026-12/arena.tsv
-    why: Arena backlog by first tagged set
+    why: Arena backlog grouped by first tagged set
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.jsonl
+    why: Exact Elemental assignments by Oracle identity
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.jsonl
+    why: Exact Crucible assignments by Oracle identity
+  - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.jsonl
+    why: Exact Gaelaria assignments by Oracle identity
 hide: []
