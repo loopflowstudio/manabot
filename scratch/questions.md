@@ -166,3 +166,10 @@ Assumptions taken with nobody present; each is reversible.
 - Pass 12 admits a second, prelude-based blocking position beside *pay for
   the counter* so the first slice exercises the turn-2 land-play and
   prelude-fork cases on a real puzzle.
+
+## Write-docs for `playing_around` (2026-11-30, headless)
+
+- Settled `report.md` miss reporting as a conditional fifth column (`Lost hand`)
+  shown when the scored subset contains `playing_around` positions, preserving
+  the four-column `report.md` bytes on `tla-launch` and other public-info-only
+  subsets. Reversible in pass 12.

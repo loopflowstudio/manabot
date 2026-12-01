@@ -449,4 +449,12 @@ failures `failed`, no traces, no training-loop hook, no GPU.
 ## User-facing docs
 
 `docs/evaluation.md` (`#beyond-win-rate`, `#tactics-suite`) and
-`manabot/README.md`, updated in `9c7a78912`.
+`manabot/README.md`: updated for the ten public-information categories in
+`9c7a78912`, and pre-updated for `playing_around` (category table,
+belief-synchronized scoring and `Lost hand` column on subsets with
+`playing_around`, `villain_hands` schema and `pay_for_the_counter.json`
+example, world-forking `prelude` rule, hero-only tested window, information-set
+proof / per-world trap checks, and `trap_never_wins` /
+`worlds_distinguishable` reasons). Pass 12 should match `report.md`'s
+conditional `Lost hand` column (four-column table kept on `tla-launch`) and
+per-world `validate` / `results.json` evidence.

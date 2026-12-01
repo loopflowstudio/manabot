@@ -987,10 +987,11 @@ check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
-For 105 win-or-lose tactical positions across ten skill categories, each
-proved against every legal reply and scored against a villain that poses the
-authored threat, with `--subset tla` (all 81 TLA-legal positions) and
-`--subset tla-launch` (the frozen 40-position calibration roster), see the
+For win-or-lose tactical positions across eleven skill categories — ten
+public-information categories plus multi-world `playing_around` positions —
+each proved against every legal reply and scored against a refuting villain,
+with `--subset tla` (every TLA-legal position) and `--subset tla-launch` (the
+frozen 40-position calibration roster), see the
 [tactics suite](../docs/evaluation.md#tactics-suite).
 
 For capacity configuration, component counts, versioned architecture receipts and

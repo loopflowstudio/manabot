@@ -142,8 +142,9 @@ A win rate can rise while a specific skill is missing, so two bounded probes
 sit beside it:
 
 - **[Tactics suite](#tactics-suite)** scores admitted win-or-lose tactical
-  positions across ten skill categories (lethal, race, alpha strike, blocking,
-  combat tricks, holding up, threat assessment, sequencing, mana, and stack),
+  positions across eleven skill categories (ten public-information categories —
+  lethal, race, alpha strike, blocking, combat tricks, holding up, threat
+  assessment, sequencing, mana, and stack — plus multi-world playing around),
   each verified by a two-sided proof against every legal opponent reply. It
   provides fast training feedback and competency diagnosis, not a substitute for
   paired tournaments on release decisions, and must not be pooled with full-game
@@ -907,12 +908,15 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-105 win-or-lose tactical positions, with at least ten positions in each
-category. Every admitted position has a two-sided proof.
-The right play forces a game win by the deadline against
-every legal villain reply. For each trap, the proof finds a strategy that
-prevents a timely hero win, through a villain win, a draw, or a game still
-live at the deadline.
+win-or-lose tactical positions across eleven categories (at least ten positions
+in each). Every admitted position has a two-sided proof. On the ten
+public-information categories, the right play forces a game win by the deadline
+against every legal villain reply, and for each trap the proof finds a villain
+strategy that prevents a timely hero win (through a villain win, a draw, or a
+game still live at the deadline). On `playing_around`, the right play forces a
+game win by the deadline across every declared hidden opponent hand
+(`villain_hands`) without branching on unseen cards, while each trap wins
+against at least one hand and loses to a refutation against at least one other.
 
 | Category | Skill tested |
 | --- | --- |
@@ -926,17 +930,18 @@ live at the deadline.
 | `sequencing` | Land, spell, trigger, and attack order (prowess, landfall, ETB) |
 | `mana` | Which lands to tap, exact colored mana, holding a color |
 | `stack` | Respond on the stack, order triggers, sacrifice in response |
+| `playing_around` | Force a win across every plausible hidden opponent hand (removal, trick, counter, or blank) without seeing it |
 
 Three scopes are available through `--subset`:
 
 - **Full suite (`--subset all`, default):** all admitted positions across the
   broader `managym` card catalog.
 - **TLA positions (`--subset tla`):** every admitted position whose decks are
-  legal *Avatar: The Last Airbender* (TLA) set Limited decks (81 of 105), so
-  checkpoints trained on TLA can score it. It grows as TLA positions are
-  admitted.
-- **Launch roster (`--subset tla-launch`):** the frozen 40 TLA positions of the
-  win-or-lose calibration. Their keys are recorded in
+  legal *Avatar: The Last Airbender* (TLA) set Limited decks — including
+  TLA-only `playing_around` positions — so checkpoints trained on TLA can score
+  them. It grows as TLA positions are admitted.
+- **Launch roster (`--subset tla-launch`):** the frozen 40 public-information
+  TLA positions of the win-or-lose calibration. Their keys stay recorded in
   `manabot/tactics/admitted.json` under `tla_launch`.
 
 Use the suite for fast training feedback and competency diagnosis, not as a
@@ -973,7 +978,7 @@ band table, and one row per position) and action-level `results.json` under
 
 Fast training feedback and competency diagnosis. Use paired tournaments for release and promotion decisions.
 
-100 positions · subset `all` · suite `<sha256>`
+115 positions · subset `all` · suite `<sha256>`
 
 Solver `checkpoint:path/to/policy.safetensors` · closed decklists · refuting villain · CPU (torch)
 Checkpoint SHA-256 `<sha256>`
@@ -983,7 +988,15 @@ Checkpoint SHA-256 `<sha256>`
 | alpha_strike | 6/10 | 60.0% |
 | blocking | 4/10 | 40.0% |
 | ... | ... | ... |
-| **Overall** | **54/100** | **54.0%** |
+| playing_around | 5/10 | 50.0% |
+| **Overall** | **59/115** | **51.3%** |
+
+...
+
+| Position | Category | Band | Rate | Lost hand |
+| --- | --- | --- | ---: | --- |
+| lethal/burn_the_blocker | lethal | heuristic_solvable | 100.0% | |
+| playing_around/pay_for_the_counter | playing_around | beyond_heuristic | 0.0% | It'll Quench Ya! |
 ```
 
 Pass `--solver random`, `--solver heuristic`, `--solver flat_mc`, or
@@ -999,8 +1012,8 @@ inference scope on it once, and chooses greedily by argmax over legal actions. `
 header names it after `CPU`.
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
-  against a villain that never gives the game away. Each villain reply is
-  chosen from the current state alone:
+  against a villain that never gives the game away. On public-information
+  positions, each villain reply is chosen from the current state alone:
   1. When hero has no forced win by `win_by`, villain plays a proved
      refutation.
   2. When hero still has a forced win, villain plays the first reply under
@@ -1017,13 +1030,30 @@ header names it after `CPU`.
   loses `holding_up/keep_rings_for_the_manland` and
   `holding_up/make_the_bolt_wait_for_the_pump` on turn 2, and loses
   `combat_tricks/leave_two_for_the_double_hit` to a block.
+- **Playing around hidden hands (`playing_around`).** Scoring carries all
+  declared `villain_hands` together as one belief, starting from identical hero
+  views. Whenever worlds share the same canonical hero view, the solver is
+  called once and its chosen action index is applied to every world in that
+  belief, so it cannot branch on hidden cards. Villain replies per belief: if no
+  information-set strategy wins from the current belief, villain plays the
+  proved belief refutation — concealing the hidden card whenever concealing
+  refutes hero's play; otherwise each world uses its single-world refuting
+  reply. Worlds then partition by canonical hero view, and any singleton world
+  continues on the single-world loop. A trial counts as solved only when hero
+  wins by `win_by` in every world, and still counts as one trial in category,
+  band, and overall aggregates. When a scored subset includes `playing_around`
+  positions, `report.md` adds the `Lost hand` column naming the villain hand(s)
+  that beat each miss (subsets with none, such as `tla-launch`, keep the
+  four-column table); `results.json` retains each world's outcome and action
+  line.
 - **Setup and determinism.** Every position runs under
   `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
   deck admission checked once per position. Because each deck's cards beyond
-  the injected setup are copies of one basic land type, draws are deterministic
-  and each position runs on its single proved deal seed. Repeated runs write
-  byte-identical `results.json` and `report.md`, including the chosen action
-  line per position.
+  the injected setup (and `villain_hands` union on `playing_around`) are copies
+  of one basic land type, draws are deterministic and each position runs on its
+  single proved deal seed (forked per world after `prelude` on
+  `playing_around`). Repeated runs write byte-identical `results.json` and
+  `report.md`, including the chosen action line(s) per position.
 - **Failures and exclusions.** Card/deck admission failures, capacity failures,
   non-finite legal logits, or a score-time villain search exceeding the admission node budget mark that
   position `failed` rather than a tactical miss, exclude it from category and
@@ -1102,22 +1132,89 @@ line, trap lines, and `win_by` deadline (see
 }
 ```
 
+A `playing_around` position adds `villain_hands` — two or more equal-size
+candidate opponent hands — while keeping `setup.villain.hand` empty and listing
+the multiset union of those hands in `decks.villain`:
+
+```json
+{
+  "name": "pay_for_the_counter",
+  "category": "playing_around",
+  "note": "Cast Lightning Strike first with two Mountains up to pay for It'll Quench Ya! instead of spending mana on Iroh's Demonstration first.",
+  "decks": {
+    "hero": {"Iroh's Demonstration": 1, "Lightning Strike": 1, "Mountain": 38},
+    "villain": {"Island": 38, "It'll Quench Ya!": 1, "Otter-Penguin": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Iroh's Demonstration", "Lightning Strike"],
+      "battlefield": [
+        {"name": "Mountain"}, {"name": "Mountain"},
+        {"name": "Mountain"}, {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Island"}, {"name": "Island"}, {"name": "Otter-Penguin"}
+      ]
+    }
+  },
+  "villain_hands": [["Island"], ["It'll Quench Ya!"]],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Lightning Strike"},
+    {"kind": "target", "side": "villain", "player": true}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}]
+  ],
+  "win_by": 1
+}
+```
+
+```sh
+uv run python -m manabot.tactics validate manabot/tactics/positions/playing_around/pay_for_the_counter.json
+```
+
+When accepted, the JSON output reports `"decision": "accept"` with the forced
+win across both worlds and, per trap in `validation.proof`, a hand in which the
+trap wins (`["Island"]`) alongside the refuting hand (`["It'll Quench Ya!"]`)
+and its refuting action line.
+
 - **Rebuilding from spec.** Each run resets with the deal seed, keeps opening
   hands, injects hands, battlefield and life at seat 0's turn-1 main priority
   through `scenario_*`, applies `tapped`, `damage` and `counters` in a second
   `edit_game_state` batch, and replays `prelude` up to the tested hero
   decision. Phase, turn, stack, mana pool, graveyard and library order cannot
-  be injected directly; positions reach later steps through `prelude`.
+  be injected directly; positions reach later steps through `prelude`. On
+  `playing_around`, the builder parks the multiset union of `villain_hands` on
+  the bottom of villain's library, runs `prelude` once with villain's hand
+  empty (so `prelude` never uses cards from `villain_hands`), and then forks one
+  world per hand and deals that hand at the tested root.
 - **Information-fair construction rules.** A forced win must be decidable from
-  what hero can see. `validate` abandons a position if `setup.villain.hand` is
-  non-empty (`hidden_villain_card`) — every villain threat must be public (on
-  the battlefield, via activated abilities, or in the graveyard) — or if either
-  deck's cards beyond the setup cards are not copies of a single basic land
-  type (`nonuniform_library`). Decks must contain at least 40 cards from the
-  engine catalog. The frozen launch roster requires legal TLA set Limited
-  decks. Choose card interactions with
-  deterministic outcomes through the deadline. The proof branches on player
-  decisions in the admitted deal.
+  what hero can see.
+  - **Public-information categories (10 categories):** `setup.villain.hand` must
+    be empty (`hidden_villain_card`) — every villain threat must be public (on
+    the battlefield, via activated abilities, or in the graveyard) — and
+    `villain_hands` is forbidden (`build_error`).
+  - **`playing_around`:** `setup.villain.hand` stays empty
+    (`hidden_villain_card` otherwise) and `villain_hands` is required: at least
+    two hands of equal size, distinct as multisets (otherwise `build_error`).
+    `decks.villain` must contain villain's battlefield plus the multiset union
+    (per-card maximum) of `villain_hands` (`build_error` if short). Unheld
+    alternates sit on the bottom of villain's library, so positions must not
+    shuffle or search villain's library within `win_by`. The category tests
+    strict dominance across `villain_hands` (one line wins against every listed
+    hand); belief-weighted expected-value trade-offs and explicitly revealed
+    opponent hand cards are out of scope.
+  - **Decks and libraries:** either deck's cards beyond the setup cards (and
+    the `villain_hands` union on `playing_around`) must be copies of a single
+    basic land type (`nonuniform_library`). Decks must contain at least 40
+    cards from the engine catalog. `--subset tla` and the frozen launch roster
+    require legal TLA set Limited decks. Choose card interactions with
+    deterministic outcomes through the deadline; the proof branches on player
+    decisions in the admitted deal.
 - **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
@@ -1126,55 +1223,83 @@ line, trap lines, and `win_by` deadline (see
   `trigger`, `card` names the visible source of a pending trigger. For
   `target_ability`, supply the ability controller's `side` and the visible
   source's `card`. Use an optional zero-based `index` when several offers
-  match, such as multiple abilities from one source. Choices follow the native chooser,
-  so a line can include both seats, such as the villain block between the
-  hero's attack and combat trick. Traps and allowed prefixes end with a hero
-  choice. Matching zero or multiple legal actions without a valid
+  match, such as multiple abilities from one source. On public-information
+  positions, choices follow the native chooser, so a line can include both
+  seats, such as the villain block between the hero's attack and combat trick;
+  traps and allowed prefixes end with a hero choice. On `playing_around`, the
+  tested window (`win[:tactic_steps]`, every `allow_prefixes` entry, and every
+  trap) must be hero-only choices before villain splits the belief, while the
+  rest of `win` (`win[tactic_steps:]`) replays in `villain_hands[0]` and may
+  include both seats. Matching zero or multiple legal actions without a valid
   disambiguator is a validation error naming the choice and offered actions.
 - **`win_by`.** The last turn on which a hero game win counts; play and search
   stop after it. Non-terminal board predicates are not accepted; every puzzle
   is stated as forcing a game win or losing to a refutation.
 - **Two-sided admission checks.** `validate` takes the first eligible deal seed
   in order (skipping deals where opening-hand forced pass skipping crosses
-  hero's turn-1 main priority) and runs an AND-OR search to `win_by`
-  where hero nodes succeed if at least one legal action forces a win and
-  villain nodes succeed only if every legal reply (blocks, activations,
-  priority passes) still loses:
-  1. **Win proof:** the root position is a forced win (`win_by(turn)`) against
-     every legal villain reply. `win` records a complete reference variation
-     through the terminal win. The proof checks that each hero choice in the
-     reference preserves the forced win.
-  2. **Allowed prefixes:** each entry in `allow_prefixes` is an alternative
-     solution and must keep the forced win after each of its hero choices,
-     like the reference (`prefix_loses` otherwise), so a cooperative villain
-     reply in the prefix cannot rescue a losing hero move.
-  3. **Trap proof:** after each trap in `traps`, the two-sided search must find
-     a villain refutation strategy under which no hero continuation wins by
-     the deadline (`trap_wins` otherwise). Validation shows a representative
-     line for each refutation.
-  4. **Cook check:** at tested hero decisions on the reference and allowed
-     prefixes, an unlisted choice that still forces a win is an
-     `unintended_line`. `tactic_steps` counts hero choices. An unauthored
-     villain reply leaves the continuation to the solver. All searches for a
-     position share a budget of 200,000 nodes by default and one transposition
-     table keyed by the native state digest. Exceeding the budget reports
-     `adversary_incomplete`. The 105 admitted proofs take 110,689 nodes in
-     total; the test suite re-proves every admission.
-  5. **Ladder:** against the scoring villain, `random` over 32 solver seeds
-     must solve ≤ 0.20 (`too_easy` otherwise). The native `heuristic` plays
-     once and is recorded without gating: a solve derives band
-     `heuristic_solvable`, a miss `beyond_heuristic`. Flat MC is not part of
-     admission.
+  hero's turn-1 main priority). On public-information categories it runs an
+  AND-OR search to `win_by` where hero nodes succeed if at least one legal
+  action forces a win and villain nodes succeed only if every legal reply
+  (blocks, activations, priority passes) still loses. On `playing_around` it
+  runs an information-set belief search over worlds grouped by canonical hero
+  view (viewer-visible state equal up to entity-id renaming, so raw `card.id`
+  differences across turns do not split beliefs): hero must pick one action
+  index for every world sharing a hero view, and every resulting villain reply
+  and hero-view partition must win.
+  1. **Tested window (`playing_around`):** `win[:tactic_steps]`, every
+     `allow_prefixes` entry, and every trap must replay as hero-only choices
+     with equal canonical hero views across all worlds
+     (`worlds_distinguishable` otherwise).
+  2. **Win proof:** on public-information positions, the root is a forced win
+     by `win_by` against every legal villain reply, `win` replays to a terminal
+     win, and every hero choice in `win` preserves the forced win. On
+     `playing_around`, every step of `win[:tactic_steps]` preserves a forced
+     information-set win across all worlds (`win_failed` otherwise), and the
+     rest of `win` replays to a win in `villain_hands[0]` without relying on a
+     cooperative villain reply.
+  3. **Allowed prefixes:** each entry in `allow_prefixes` is an alternative
+     solution and must keep the forced win (information-set win on
+     `playing_around`) after each of its hero choices (`prefix_loses`
+     otherwise), so a cooperative villain reply in the prefix cannot rescue a
+     losing hero move.
+  4. **Trap proof:** on public-information positions, after each trap in
+     `traps`, the two-sided search must find a villain refutation strategy
+     under which no hero continuation wins by the deadline (`trap_wins`
+     otherwise). On `playing_around`, each trap is checked per world with
+     perfect information: it must win in at least one world (`trap_never_wins`
+     otherwise) and lose in at least one world (`trap_wins` otherwise).
+     Validation shows a representative refutation line (and on
+     `playing_around`, both a winning hand and the refuting hand).
+  5. **Cook check:** on public-information positions, an unlisted choice at a
+     tested hero decision on the reference or allowed prefixes that still
+     forces a win is an `unintended_line`; `tactic_steps` counts hero choices,
+     and an unauthored villain reply leaves the continuation to the solver. On
+     `playing_around`, the check walks the full hero prefix tree through
+     `tactic_steps` over the belief and flags any unlisted move with a forced
+     information-set win as `unintended_line`. All searches for a position
+     share a budget of 200,000 nodes by default and one transposition table
+     keyed by the native state digest (or sorted member digests for beliefs).
+     Exceeding the budget reports `adversary_incomplete`. The test suite
+     re-proves every admission.
+  6. **Ladder:** against the scoring villain (belief-synchronized on
+     `playing_around`), `random` over 32 solver seeds must solve ≤ 0.20
+     (`too_easy` otherwise). The native `heuristic` plays once and is recorded
+     without gating: a solve derives band `heuristic_solvable`, a miss
+     `beyond_heuristic`. Flat MC is not part of admission.
 - **Verdicts and identity.** `review` returns `accept`, `modify` (`trap_wins`,
-  `prefix_loses`, `too_easy`, `unintended_line`, `adversary_incomplete`), or `abandon`
-  (`build_error`, `hidden_villain_card`, `nonuniform_library`,
-  `illegal_choice`, `ambiguous_choice`, `win_failed`, `ladder_failed`, or any
-  failure at `attempt >= max_attempts`). Trap and cook reasons include the deal
-  seed and native action line. The suite's identity hashes every canonical
-  position file with `managym.world_identity()["card_digest"]`. The proof
-  quantifies over all legal villain replies, but the recorded ladder and the
-  scoring villain's fallback use the native heuristic, so a heuristic change
-  calls for re-running `validate --admit`.
+  `trap_never_wins`, `prefix_loses`, `too_easy`, `unintended_line`,
+  `adversary_incomplete`), or `abandon` (`build_error`, `hidden_villain_card`,
+  `nonuniform_library`, `worlds_distinguishable`, `illegal_choice`,
+  `ambiguous_choice`, `win_failed`, `ladder_failed`, or any failure at
+  `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
+  include the deal seed and native action line (and the relevant villain hand
+  on `playing_around`). The suite's identity hashes every canonical position
+  file with `managym.world_identity()["card_digest"]`; `villain_hands` is
+  omitted when unset, so public-information admissions and the `tla-launch`
+  identity keep their digests unchanged. The proof quantifies over all legal
+  villain replies, but the recorded ladder and the scoring villain's fallback
+  use the native heuristic, so a heuristic change calls for re-running
+  `validate --admit`.
 
 ### Calibrate against held-out tournaments
 
