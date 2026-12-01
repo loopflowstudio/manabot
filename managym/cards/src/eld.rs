@@ -32,7 +32,54 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thrill_of_possibility(),
         wildborn_preserver(),
         scorching_dragonfire(),
+        embercleave(),
     ]
+}
+
+fn embercleave() -> CardDefinition {
+    let text_box = "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}";
+    CardDefinition {
+        key: "eld.embercleave",
+        scryfall_id: "aaae15dd-11b6-4421-99e9-365c7fe4a5d6",
+        printed: PrintedCharacteristics {
+            name: "Embercleave".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Equipment".into()],
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![
+                StaticAbility::CostsLessPerPermanent(CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                }),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![
+                        Modification::pump(1, 1),
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::DoubleStrike,
+                            Keyword::Trample,
+                        ])),
+                    ],
+                ),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::AttachSourceTo {
+                    what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn epic_downfall() -> CardDefinition {
@@ -80,7 +127,7 @@ fn fabled_passage() -> CardDefinition {
                     min: 0,
                     max: EffectValue::Fixed(1),
                     effects: vec![
-                        Effect::return_to_battlefield(ObjectSelector::Selected, true),
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
                             condition: Condition::ControlsAtLeast {
@@ -418,7 +465,7 @@ fn charming_prince() -> CardDefinition {
                                     Effect::exile(ObjectSelector::Target(spec)),
                                     Effect::at_next_end_step(
                                         ObjectSelector::Moved,
-                                        vec![Effect::return_to_battlefield(
+                                        vec![Effect::put_onto_battlefield(
                                             ObjectSelector::Remembered,
                                             false,
                                         )],

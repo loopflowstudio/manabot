@@ -218,8 +218,10 @@ the card. Pass card names in a sequence, even for a single card.
 
 `Limited.of_boosters` uses supported Scryfall booster-flagged printings from
 indexed Limited sets and their bonus sheets. Pass the host set code. For
-example, `["tla"]` includes the 61 TLE Source Material cards, and `["stx"]`
-includes supported Mystical Archive cards. See the
+example, `["tla"]` includes the 61 TLE Source Material cards, `["fdn"]`
+includes the 10 Foundations Special Guests (SPG), and `["stx"]` includes
+supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play
+Booster pool. Standalone `spg` has no booster index. See the
 [bonus sheet pairings](../scripts/cards/refresh_printings.py).
 
 Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
