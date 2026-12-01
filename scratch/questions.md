@@ -45,3 +45,9 @@ so the previous cohort's edited artifacts do not make a later edit a hit.
 The default assumes card authors run successive edits in the same target.
 The directed Ancestral Recall measurements cover one edited string on macOS.
 Ubuntu linkage and the cost across the full debug suite remain for CI.
+
+## Built-seam concept review (2026-12-01), taken headless
+
+Q1a content pack sole `CardSets` reader; Q2a `melded_faces`; Q3a keep
+incremental test profile; Q4 keep `managym/extension.rs`. Alternatives in plan
+"Pass 4".

@@ -96,6 +96,40 @@ Pass 2 (`ec9a568f9`, `9a0902f18`) ran three alternating cohorts of `bde0e6578` v
 
 Pass 3 (`acb932d4f` benchmark driver) compared three incremental scopes in 12 timed runs. The final manifest's directed test passed on macOS and Cargo reused the engine library. The report records the default, startup and disk costs, and raw receipts.
 
+Pass 4 (next, from the built-seam concept review `scratch/concept-review.page.html`, 2026-12-01; headless took every recommendation, `ship-review` surfaces each):
+
+1. **Content pack is the engine's only reader of `CardSets`** [Q1a; passed
+   over 1b: crate-visible `card_sets()` keeps five paths around the registry
+   through the unsafe symbol]. Make `card_sets()` private to
+   `managym/src/cards/content_pack.rs`; add `ContentPack::cards_printed_in(&self, set)`
+   and `cards_in_booster(&self, set)` delegating to the fn pointers (nothing
+   added to `content_digest`). Move `cards/setups.rs:88`, `world.rs:74`,
+   `python/deck_bindings.rs:627,781` and `flow/resolution_tests.rs:7811` onto
+   `default_content_pack()`. Must keep: `authored_setups` by-key lookup still
+   rejects fixtures (keep a by-key map over the pack's authored card rows);
+   printing metadata stays out of digests.
+2. **`CardSets.ragnarok` → `melded_faces: fn() -> Vec<ObjectDefinition>`**
+   (doc: faces two melded cards share, CR 713) [Q2a; passed over 2b: a card
+   name as a rules-type field]. Loop in `ContentPack::default` registering each
+   last; `fin::ragnarok` stays the authoring fn. Definition ids/digests must not
+   move (`cards/tokens.rs:877` test covers it).
+3. One comment beside `autobins = false` in `managym/src/Cargo.toml`: the
+   conformance binary under `src/bin/` belongs to the top package because it
+   plays games and needs cards linked (file path stays — wheel source bytes).
+4. `managym/cards/tests/cards/README.md:29` "facade crate" → "top crate".
+5. Update `AGENTS.md`/`managym/README.md` if they name `ragnarok` or say
+   callers use `card_sets()`.
+
+Kept as built: Q3a incremental test profile for `managym-cards`/`managym`
+(passed over 3b opt-in env var: −27 s per repeat edit outweighs +20 s/+330 MiB
+once per card-untouched worktree); Q4 root name `managym/extension.rs`.
+
+Pass 4 checks: debug `cargo test -p managym-engine --lib` filters for
+content pack/tokens/resolution emblem test, the directed Ancestral Recall card
+test, `cargo check --features python`, and the engine still `Fresh` after a
+card edit. The pass teaches whether the pack API can hold printings without a
+second by-key path.
+
 ## Docs written upfront (`write-docs`)
 
 The final manifest and benchmark are reflected in these guides.
@@ -126,4 +160,14 @@ selective suite routing (LOO-655); moving `managym/src/**/*.rs` on disk.
 - Workspace `cargo fmt --all -- --check` reported existing differences in 12
   unrelated files. The Rust files changed here pass formatting checks.
 - Defer workspace Clippy, nextest, the allocator modes, and Engine Budget example
-  runs to CI or review. Ubuntu still needs to prove the real-tree linker path.
+  runs to CI or review. Ubuntu still needs to prove the real-tree linker path:
+  no PR exists yet, so no ubuntu job has linked a test binary, example or the
+  wheel. Publishing runs it; on a link failure add `managym/build.rs` emitting
+  `-Wl,-u,managym_card_sets`. CI's `Swatinem/rust-cache` exports
+  `CARGO_INCREMENTAL=0`, so the incremental test profile should not change CI
+  (read from docs, not run).
+- Separate outcome: a fresh, card-untouched worktree pays ~20 s and 330 MiB
+  once for its first card test under the incremental profile. Seeding its
+  target from a built sibling (post-checkout hook or lf worktree step, the
+  LOO-922 precedent, plus registering `manabot` worktrees in the shared
+  sccache config) removes it; needs its own paired measurement.
