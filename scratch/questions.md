@@ -54,3 +54,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     subject. Per-object occurrences bind its counterpart in the assignment,
     and their conditions retain their serialized shape. The regression
     exercises the same distinction as CR 700.1. Its ledger section is deferred.
+15. **Post-Pass-5 concept review questions (2026-12-01, at `f3455cf2f`)**
+    were unanswered; recommended answers taken: Q1 a (replace `per` on block
+    triggers with an optional predicate for the other creature, reversing
+    question 13's Q1), Q2 all three small fixes. See plan Pass 6.
+    Reversible until the trigger fields ship.

@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–5 are implemented. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–5 are implemented; Pass 6 (post-Pass-5 concept review) is next. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -50,7 +50,7 @@ Nobody answered the review's questions; each recommended direction is taken and 
 2. **CR 111.4 token names are a separate outcome** (review Q2 → a). About fifty token names would change and they feed the naming vocabulary checkpoints record. Here: write the 111.4 #1 test faithfully, `#[ignore = "MTG-<n>: …"]`, file the bug Task (derive unnamed token names from subtypes + "Token"; only named tokens store a name). No rename attempt in Pass 2. *Passed over*: renaming here.
 3. **Ledger shape** (review Q3 → a): single bug-id owner, `unreviewed`, reviewed-section list, rules date — folded into the taxonomy above.
 4. **`LayerCount::CardsInHand`** is added for Maro as planned; unifying `LayerCount` with `EffectValue` is deferred (see Deferred findings).
-5. **Block triggers get subjects and occurrence counts**. `Blocks` and `BecomesBlocked` carry `subject` and `per`, like `Attacks`.
+5. **Block triggers name the other creature, not an occurrence count** (post-Pass-5 review Q1 → a, taken headless, for review). Pass 5 gave `Blocks`/`BecomesBlocked` a `per` field; on block triggers `Per::Object` counts and binds the creature on the other side, while on `Attacks` it counts and binds the subject, and `BecomesBlocked { by, per: Batch }` describes a text CR 509.3 does not list. Replace with `Blocks { subject, attacker: Option<CardPredicate> }` and `BecomesBlocked { subject, by: Option<CardPredicate> }`: `None` = "blocks"/"becomes blocked", once per subject, binds the subject (CR 509.3a, c); `Some(pred)` = once per matching other creature, binds it (509.3b, d, f). *Passed over*: keeping `per` with corrected docs and rejecting `Batch` with `by` (leaves two meanings of `Per`). Free now; after merge it needs `token_renames.rs` entries.
 6. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
 
 ## Done when
@@ -228,6 +228,17 @@ first-run failures, and proposed follow-on Tasks.
 ### Pass 5 — As-built concept review fixes in `95a7841ba`
 
 Block occurrence counts, exhaustive ability predicates, library-top visibility, cycling vocabulary retirement, and ledger corrections. The review choices are in [questions 13–14](questions.md).
+
+### Pass 6 — Post-Pass-5 concept review fixes (next)
+
+From `scratch/concept-review.html` (review of `f3455cf2f`); answers taken headless ([question 15](questions.md)):
+
+1. Replace `per` on `TriggerCondition::Blocks` / `BecomesBlocked` with `attacker` / `by: Option<CardPredicate>` (decision 5). Keep the `BlocksAssigned` whole-declaration event and once-per-subject matching from Pass 5. Update Wall of Tears (`attacker: Some(default)`), the 509.3f recoloring example (`by: Some(white)`), the description template (two arms), learning tokens/observability witnesses, and any `per`-based serialization on these two variants.
+2. Add the mirror test for `Blocks`: plain "blocks" and "blocks a creature", one blocker, asserting which permanent each binds (beside the existing 509.3 `BecomesBlocked` regression).
+3. Restore `!facts.has_no_abilities` in the departed (LKI) arm of the no-abilities predicate; drop the exhaustive `BattlefieldFacts` field list there.
+4. Remove `(Variant, "KeywordAction::Cycle", None)` from `managym/src/cards/token_renames.rs:11` — the variant never existed at the branch base. If a guard requires it, record why in the report.
+
+Checks: debug nextest for the rules combat/509 tests, Stronghold cards, cards observability and the ledger; rebuild cp313 and rerun pinned pilot + record-vocabulary + `public_api.py check`; rerun authored parity if source hashes move. Remaining full suites and Engine Budget stay with CI.
 
 ## Deferred findings
 
