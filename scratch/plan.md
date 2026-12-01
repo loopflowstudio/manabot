@@ -121,7 +121,7 @@ Engine in `managym/src/flow/day_night.rs` (`TurnState::day_night`/`previous_turn
 ### Slice 2 — Transform triggers + Howlpack Piper, Concealing Curtains — built (`87924d6b9`, tests fixed `91c3aad3c`)
 NOTE: Into the Night's discard is `Move(Selected, Graveyard)` from hand, which the engine commits as a discard, so Slice 5's discard count will see it. Activation tests in five-color fixtures need `spend_colorless` after `activate`, and constructed positions show single-target choices (`target_opponent`).
 
-### Slice 3 — Recipient damage trigger + Ill-Tempered Loner, Ballista Watcher — built (see commit after `91c3aad3c`)
+### Slice 3 — Recipient damage trigger + Ill-Tempered Loner, Ballista Watcher — built (`7a32c840e`)
 `GameEvent::PermanentDealtDamage { object, amount, combat }` aggregated per damaged permanent in `check_recipient_damage_triggers` (before SBAs, so a lethally damaged Loner still triggers); `TriggerCondition::IsDealtDamage { subject, kind }`; `EffectFrame::damaged` set from committed `ProposedDamageTarget::Object` members in `EventBinding::Damage`, read by `ObjectSelector::DamagedThisWay` (separate from `this_way`, which mill/discard own). Tests: `ill_tempered_loner_triggers_once_for_simultaneous_damage`, `howlpack_avenger_triggers_for_each_damaged_permanent`, `ballista_wielder_keeps_a_damaged_creature_from_blocking`. Not covered: prevented-damage zero-trigger case (follows from `committed`). New tokens need the Slice 5 catalog freeze (pinned pilot / vocabulary Python checks after the extension rebuild).
 
 ### Slice 4 — Graveyard-Exile Activation Cost & Linked-Exile Play Trigger (2 Cards)
