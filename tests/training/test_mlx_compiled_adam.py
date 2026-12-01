@@ -15,7 +15,7 @@ import mlx.nn as nn
 from mlx.utils import tree_flatten, tree_map
 
 from manabot.backends.mlx import learner, state
-from manabot.backends.mlx.learner import Adam, AdamMoments, Learner
+from manabot.backends.mlx.learner import Adam, Learner
 from manabot.backends.mlx.rl import NumericalError
 from manabot.backends.mlx.runtime import Runtime, preserve_rng
 from manabot.env.observation import ObservationSpace
@@ -63,9 +63,7 @@ def test_compiled_matches_eager_over_rate_changes(device: mx.DeviceType) -> None
             mx.eval(
                 model.parameters(), reference.parameters(), actual.state, expected.state
             )
-            assert_arrays_equal(
-                dict(tree_flatten(actual.state)), dict(tree_flatten(expected.state))
-            )
+            assert_arrays_equal(actual.state, expected.state)
             actual_weights = dict(tree_flatten(model.parameters()))
             expected_weights = dict(tree_flatten(reference.parameters()))
             if device == mx.cpu:
@@ -99,9 +97,9 @@ def test_restore_replaces_traced_state_and_keeps_leaf_clocks(
         rate: mx.array,
         gradients: dict[str, mx.array],
         parameters: dict[str, mx.array],
-        moments: dict[str, AdamMoments],
+        moments: dict[str, mx.array],
         lags: dict[str, mx.array],
-    ) -> tuple[mx.array, dict[str, mx.array], dict[str, AdamMoments]]:
+    ) -> tuple[mx.array, dict[str, mx.array], dict[str, mx.array]]:
         nonlocal traces
         traces += 1
         return learner.adam_step(step, rate, gradients, parameters, moments, lags)
@@ -163,14 +161,14 @@ def test_partial_gradients_preserve_moments_and_initialize_new_leaves() -> None:
     adam = Adam()
     weight = model.layers[0].weight
     adam.update(model, {"layers": [{"weight": mx.ones_like(weight)}]})
-    before = dict(tree_flatten(adam.state))
+    before = dict(adam.state)
     first_weight = model.layers[0].weight
     second_bias = model.layers[1].bias
 
     adam.update(model, {"layers": [{}, {"bias": mx.ones_like(second_bias)}]})
 
     assert int(adam.step) == 2
-    after = dict(tree_flatten(adam.state))
+    after = adam.state
     for field in ("m", "v"):
         key = f"layers.0.weight.{field}"
         np.testing.assert_array_equal(after[key], before[key])

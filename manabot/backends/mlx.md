@@ -379,6 +379,7 @@ step are compiled (`mx.compile`). Each `PackedGRU` gathers and projects its
 tokens once, and its recurrence is an `mx.custom_function` with a hand-written
 VJP: autograd never traces the per-step slices, whose whole-input zero
 cotangents would make the backward quadratic in the number of steps.
+Collection samples once per group across execution chunks.
 
 `Adam` compiles each leaf's moment update and parameter step into one fused
 kernel by default. MLX reuses the trace for the same gradient paths, moment
@@ -400,7 +401,6 @@ learner = Learner(policy, minibatch_rows=64)
 learner.optimizer = Adam(compiled=False)
 ```
 
-Collection samples once per group across execution chunks.
 Portable exports contain the policy’s float32 parameters and lookup buffers.
 
 ### Profile captured learner minibatches

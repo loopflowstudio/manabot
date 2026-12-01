@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager, nullcontext
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -73,22 +73,19 @@ def update_ema(ema: "MLXActorCritic", agent: "MLXActorCritic", decay: float) -> 
     mx.eval(ema.parameters())
 
 
-class AdamMoments(TypedDict):
-    m: mx.array
-    v: mx.array
-
-
 def adam_step(
     step: mx.array,
     learning_rate: mx.array,
     gradients: dict[str, mx.array],
     parameters: dict[str, mx.array],
-    moments: dict[str, AdamMoments],
+    moments: dict[str, mx.array],
     lags: dict[str, mx.array],
-) -> tuple[mx.array, dict[str, mx.array], dict[str, AdamMoments]]:
+) -> tuple[mx.array, dict[str, mx.array], dict[str, mx.array]]:
     """Compute one Adam update over matching leaves keyed by MLX tree path.
 
-    A leaf named in `lags` started `lag` steps after the global clock, so its
+    `moments` holds each gradient leaf's `<leaf>.m` and `<leaf>.v`, the keys
+    `Adam.state` uses, and the updated moments return under the same keys. A
+    leaf named in `lags` started `lag` steps after the global clock, so its
     bias correction uses `next_step - lag`; every other leaf uses the global
     clock. `lags` is read only."""
     next_step = step + 1
@@ -96,11 +93,10 @@ def adam_step(
     rate = learning_rate / (1 - beta1**next_step)
     correction = mx.rsqrt(1 - beta2**next_step)
     weights: dict[str, mx.array] = {}
-    updated: dict[str, AdamMoments] = {}
+    updated: dict[str, mx.array] = {}
     for name, gradient in gradients.items():
-        state = moments[name]
-        m = beta1 * state["m"] + (1 - beta1) * gradient
-        v = beta2 * state["v"] + (1 - beta2) * mx.square(gradient)
+        m = beta1 * moments[f"{name}.m"] + (1 - beta1) * gradient
+        v = beta2 * moments[f"{name}.v"] + (1 - beta2) * mx.square(gradient)
         leaf_rate, leaf_correction = rate, correction
         if (lag := lags.get(name)) is not None:
             age = next_step - lag
@@ -109,7 +105,7 @@ def adam_step(
         weights[name] = parameters[name] - (leaf_rate * m) / (
             mx.sqrt(v) * leaf_correction + 1e-5
         )
-        updated[name] = {"m": m, "v": v}
+        updated[f"{name}.m"], updated[f"{name}.v"] = m, v
     return next_step, weights, updated
 
 
@@ -151,19 +147,19 @@ class Adam:
         state = self.state
         grads: dict[str, mx.array] = {}
         weights: dict[str, mx.array] = {}
-        moments: dict[str, AdamMoments] = {}
+        moments: dict[str, mx.array] = {}
         lags: dict[str, mx.array] = {}
 
         def collect(name: str, gradient: mx.array, parameter: mx.array) -> None:
             grads[name] = gradient
             weights[name] = parameter
-            if (m := state.get(f"{name}.m")) is not None:
-                moments[name] = {"m": m, "v": state[f"{name}.v"]}
-                if (lag := state.get(f"{name}.lag")) is not None:
-                    lags[name] = lag
+            m, v = f"{name}.m", f"{name}.v"
+            if m in state:
+                moments[m], moments[v] = state[m], state[v]
             else:
-                zeros = mx.zeros_like(parameter)
-                moments[name] = {"m": zeros, "v": zeros}
+                moments[m] = moments[v] = mx.zeros_like(parameter)
+            if (lag := state.get(f"{name}.lag")) is not None:
+                lags[name] = lag
 
         # Traverse only the parameters with gradients, even when passed a whole Module.
         tree_map_with_path(collect, gradients, parameters)
@@ -171,11 +167,7 @@ class Adam:
             self.step, self.learning_rate, grads, weights, moments, lags
         )
         # Leaves absent from this gradient tree keep their moments.
-        following = {**state, "step": step}
-        for name, leaf in next_moments.items():
-            following[f"{name}.m"] = leaf["m"]
-            following[f"{name}.v"] = leaf["v"]
-        self.state = following
+        self.state = {**state, **next_moments, "step": step}
         return tree_map_with_path(lambda name, _: updated[name], gradients)
 
     def update(self, model: nn.Module, gradients: dict[str, object]) -> None:
