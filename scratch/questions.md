@@ -36,3 +36,10 @@ since games are two-player. Yoshimaru and Vigorbloom Charm declare one
 lea.rs cards gained directed tests in `tests/cards/lea.rs` as ledger
 evidence. The extension for the Python checks was built with the dev
 profile rather than `--release`, to keep the shared machine's load down.
+
+Slice 9 (concept review): discard visibility becomes an explicit bit on
+`CardMoved` rather than being derived from `to`/`face_down`. If folding the
+discard cost into `discard_card: Option<Box<CardPredicate>>` breaks the
+pinned pilot, the break is recorded rather than keeping two fields. F3
+(turn-history readers) is deferred to a separate Task; its open choice is
+whether the policy sees the whole previous-turn history or only read fields.
