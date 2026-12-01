@@ -180,7 +180,7 @@ def test_jax_architecture_parity_with_torch(name: str, overrides: dict) -> None:
     settings = Settings(2.5e-4, 0.2, 0.1, 0.05, 0.1, 0.002)
     t_loss = minibatch_loss(tb, tp, tl, t_prep, targets, settings)
     j_loss = minibatch_loss(jb, jp, jl, j_prep, targets, settings)
-    assert float(j_loss) == pytest.approx(float(t_loss), rel=LOSS_TOLERANCE), name
+    assert float(j_loss) == pytest.approx(float(t_loss.detach()), rel=LOSS_TOLERANCE), name
 
     t_grads = canonical_parameters(tl.gradients(t_loss))
     j_grads = jl.gradients(j_loss)

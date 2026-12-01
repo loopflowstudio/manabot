@@ -32,6 +32,7 @@ evaluation and baseline verification also run on MLX in explicit CPU float32.
 | --- | --- | --- |
 | `torch` | the reference: training, evaluation, the CLI and Academy | [below](#the-torch-backend) |
 | `mlx` | full policy architecture parity, damped and PPO training, live tokens, belief sampling/fitting, portable cross-backend continuation, sampled health, local evaluation, and portable policy and belief containers | [mlx.md](mlx.md) |
+| `jax` | full policy architecture parity, damped and PPO training, live tokens, portable cross-backend continuation, and local evaluation (`--extra jax` for CUDA/Linux or `jax` on CPU) | [jax_l4.md](../../experiments/reports/jax_l4.md) |
 
 ## Which backend on Apple Silicon
 
