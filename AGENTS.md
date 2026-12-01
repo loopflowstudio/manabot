@@ -800,6 +800,10 @@ or inspecting a newly cast spell. Call `spend_colorless` explicitly to preserve
 the colors in `five_color_setup`; tests of color, restriction, rider or expiry
 choices select their intended native offer.
 
+Drive a resolving spell or ability to test a zone move with a mandatory
+choice, such as ordering a departing meld pair. Its resolution frame retains
+the move until the choice commits.
+
 An `ObjectId` names one appearance of a card, token or copy in one zone (CR
 109) and goes stale when that object changes zones (CR 400.7), stack to
 battlefield included; a `CardId` names the physical `Card` (CR 108: owner and
