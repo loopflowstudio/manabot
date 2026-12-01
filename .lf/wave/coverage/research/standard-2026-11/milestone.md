@@ -1,5 +1,7 @@
 # Standard milestone — 2026-11-04
 
+The [December coverage roadmap](../coverage-2026-12/roadmap.md) is the current plan.
+
 Status: proposed sequence plus separate research Task [MTG-245](loopflow://manabot/task/MTG-245), authorized to launch. Tasks 04 and 08 remain actual training/evaluation runs; no training experiment has been launched.
 Accepted direction: full post-rotation Standard; faithful, trusted rules, performance and composable code first; coherent changes; large shared changes early; complete FDN first, then generally newer sets. Bugs do not automatically revoke playability or invalidate every run. Preserve evidence so conclusions can be scoped.
 
