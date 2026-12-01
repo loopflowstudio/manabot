@@ -805,6 +805,27 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
     }
 }
 
+fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
+    let permissions = CostPermissionContext::from_help(Help {
+        waterbend: generic,
+        ..Default::default()
+    });
+    game.payable_with_help(
+        PAYER,
+        &Mana::parse(pool),
+        &ManaCost::default().with_generic(generic),
+        permissions,
+    )
+}
+
+fn grant_double_green_tap<V>() -> Modification<V> {
+    Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+        tap_source: true,
+        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        ..Default::default()
+    }))
+}
+
 #[test]
 fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     let mut game = payment_game(
@@ -832,15 +853,10 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         Modification::DoesntUntap,
         EffectDuration::WhileYouControlSource,
     );
-    let cost = ManaCost::parse("5");
-    let permissions = CostPermissionContext::from_help(Help {
-        waterbend: 5,
-        ..Default::default()
-    });
     let states = game.payment_cache.borrow().coupled_states;
-    assert!(!game.payable_with_help(PAYER, &Mana::default(), &cost, permissions));
+    assert!(!can_waterbend(&game, 5, ""));
     assert_eq!(game.payment_cache.borrow().coupled_states, states);
-    assert!(game.payable_with_help(PAYER, &Mana::parse("G"), &cost, permissions));
+    assert!(can_waterbend(&game, 5, "G"));
     assert!(game.payment_cache.borrow().coupled_states > states);
 
     // The untap restriction may coexist with a record that opens new supply.
@@ -848,14 +864,10 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         None,
         PAYER,
         [game.affected_permanent(forest).unwrap()],
-        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
-            effects: vec![Effect::add_mana(Mana::parse("GG"))],
-            ..Default::default()
-        })),
+        grant_double_green_tap(),
         EffectDuration::Indefinite,
     );
-    assert!(game.payable_with_help(PAYER, &Mana::default(), &cost, permissions));
+    assert!(can_waterbend(&game, 5, ""));
 }
 
 #[test]
@@ -868,20 +880,10 @@ fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
     game.state[object].statics.push(StaticAbility::continuous(
         StaticScope::This,
         Some(Condition::UnspentManaAtLeast { count: 1 }),
-        vec![Modification::GrantActivated(Box::new(
-            ActivatedAbilityDefinition {
-                tap_source: true,
-                effects: vec![Effect::add_mana(Mana::parse("GG"))],
-                ..Default::default()
-            },
-        ))],
+        vec![grant_double_green_tap()],
     ));
     assert!(game.characteristics(ogre).activated_abilities.is_empty());
-    let permissions = CostPermissionContext::from_help(Help {
-        waterbend: 3,
-        ..Default::default()
-    });
-    assert!(game.payable_with_help(PAYER, &Mana::default(), &ManaCost::parse("3"), permissions));
+    assert!(can_waterbend(&game, 3, ""));
 }
 
 #[test]

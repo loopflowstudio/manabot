@@ -167,3 +167,7 @@ The successful witness still costs more on larger boards. At 32, 48 and 64 sourc
 All 82 debug payment tests, three benchmark fixture tests and the layer payment fork test passed again. The shortfall test recorded zero coupled visits with the untap restriction active. A coexisting grant of a mana ability still made the same cost payable. The benchmark fixture checked the opposing target's restriction across the land drop and the presence of Kuruk's exhaust at twenty sources.
 
 **Advance.** The measured exponential rejection is gone, the threshold digests match on both sides of twenty, and the release controls show no regression requiring another optimization pass.
+
+## Compress check
+
+After consolidating direct payment arithmetic and moving Kuruk setup behind the benchmark feature, all 82 debug payment tests and the Kuruk land-drop test passed. The debug harness reproduced the eight-row capture SHA-256 and the 18,19 actions and land-step digest from decision pass 3.

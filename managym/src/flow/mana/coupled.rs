@@ -225,7 +225,7 @@ impl<'a> CoupledPayment<'a> {
     /// maximum bounds its contribution only if payment cannot open new supply.
     pub(super) fn waterbend_shortfall(
         &self,
-        model: &PaymentModel<'_>,
+        sources: &[ManaSource],
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
@@ -241,9 +241,9 @@ impl<'a> CoupledPayment<'a> {
             return false;
         }
         let supply = u64::from(pool.usable_total(cost))
-            + model
-                .direct_taps(cost, Taps::Any)
-                .map(|tap| u64::from(tap.worth()))
+            + sources
+                .iter()
+                .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
         supply < u64::from(cost.generic()) && self.fixed_waterbend_sources()
     }
@@ -253,31 +253,33 @@ impl<'a> CoupledPayment<'a> {
     /// production, control and the set of eligible taps unchanged during payment.
     fn fixed_waterbend_sources(&self) -> bool {
         let game = self.game;
-        // DoesntUntap applies during the untap step; payment never advances the turn.
-        game.state
+        // Payment never reaches the untap step.
+        if game
+            .state
             .effects
             .iter()
-            .all(|effect| matches!(effect.modification, Modification::DoesntUntap))
-            && game.functioning_command_objects(None).next().is_none()
-            && game.state.permanents.iter().flatten().all(|permanent| {
-                let object = &game.state[permanent.object];
-                object.triggered_mana_abilities.is_empty()
-                    && !object
-                        .activated_abilities
-                        .iter()
-                        .any(ActivatedAbilityDefinition::is_mana_ability)
-                    && object.statics.iter().all(|ability| match ability {
-                        StaticAbility::BlockRestriction(_) => true,
-                        // Spell discounts apply when pricing a cast, before payment.
-                        StaticAbility::SpellsCostLess(_) => true,
-                        StaticAbility::KeywordGrant(grant) => {
-                            grant.keywords.iter().all(|keyword| {
-                                matches!(keyword, Keyword::Flying | Keyword::Indestructible)
-                            })
-                        }
-                        _ => false,
-                    })
-            })
+            .any(|effect| effect.modification != Modification::DoesntUntap)
+            || game.functioning_command_objects(None).next().is_some()
+        {
+            return false;
+        }
+        let allowed_keywords = Keywords::of(&[Keyword::Flying, Keyword::Indestructible]);
+        game.state.permanents.iter().flatten().all(|permanent| {
+            let object = &game.state[permanent.object];
+            object.triggered_mana_abilities.is_empty()
+                && !object
+                    .activated_abilities
+                    .iter()
+                    .any(ActivatedAbilityDefinition::is_mana_ability)
+                && object.statics.iter().all(|ability| match ability {
+                    // The cost is already priced and no blockers are declared during payment.
+                    StaticAbility::BlockRestriction(_) | StaticAbility::SpellsCostLess(_) => true,
+                    StaticAbility::KeywordGrant(grant) => {
+                        grant.keywords.without(allowed_keywords) == Keywords::default()
+                    }
+                    _ => false,
+                })
+        })
     }
 
     pub(super) fn plan(

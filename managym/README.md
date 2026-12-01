@@ -673,18 +673,14 @@ source preference starts from that shared witness. Adding a kind of mana
 source needs no change here unless it should join the direct class, which
 requires a test comparing both paths on that source.
 
-With Avatar Kuruk and Ozai, the Phoenix King on the battlefield, producing
-mana can change Ozai's keywords. Before searching tap orders for Waterbend
-`{20}`, the planner checks whether spendable mana in the pool and the
-untapped sources can reach twenty. A creature that taps for two usable mana
-contributes at most two, even though it can also tap to waterbend. The planner
-rejects a shortfall only when both seats' rules establish that supply cannot
-grow during payment. Gran-Gran can tap to waterbend, and her discount applies
-when pricing a spell, so she contributes one tap toward Kuruk's activation.
-Ty Lee can keep an opposing creature tapped during its controller's untap
-step. Her resolved restriction leaves the same sources available during payment.
-If floating mana could grant a new mana ability, the planner searches the
-payment in order.
+Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
+counts spendable pooled mana and each untapped permanent's larger contribution.
+A creature that taps for two usable mana can contribute two mana or waterbend
+for one. A shortfall rules out the activation only when the rules on both
+seats keep the payer's supply from growing. Ozai's changing keywords,
+Gran-Gran's spell discount and Ty Lee's untap-step restriction preserve that
+ceiling. A mana ability that becomes available after another tap requires an
+ordered search.
 
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching

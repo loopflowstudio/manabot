@@ -18,8 +18,7 @@ use managym::{
     allocator, benchmark_layers, benchmark_payments,
     flow::{event::GameEvent, turn::StepKind},
     state::{
-        effect::{EffectDuration, Modification},
-        game_object::{PermanentId, PlayerId},
+        game_object::PlayerId,
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
         zone::ZoneType,
@@ -903,31 +902,10 @@ fn build(recipe: &Recipe) -> Env {
             .expect("opening hand offers keep");
         env.step(keep as i64).unwrap();
     }
-    let mut ty_lee = None;
     for (i, seat) in recipe.seats.iter().enumerate() {
         env.scenario_clear_hand(i).unwrap();
         for name in &seat.battlefield {
-            let id = env.scenario_force_battlefield(i, name, true).unwrap();
-            if recipe.state.starts_with("kuruk-waterbend") {
-                let game = env.fixture_game_mut();
-                let id = PermanentId(id);
-                if name == "The Legend of Kuruk" {
-                    game.transform_permanent(id);
-                } else if name == "Ty Lee, Chi Blocker" {
-                    ty_lee = game.permanent_object(id);
-                } else if let (1, Some(source)) = (i, ty_lee) {
-                    // Start after Ty Lee's optional entry trigger has resolved.
-                    game.state.permanents[id].as_mut().unwrap().tapped = true;
-                    game.record_continuous(
-                        Some(source),
-                        Some(source),
-                        PlayerId(0),
-                        [game.affected_permanent(id).unwrap()],
-                        Modification::DoesntUntap,
-                        EffectDuration::WhileYouControlSource,
-                    );
-                }
-            }
+            env.scenario_force_battlefield(i, name, true).unwrap();
         }
         for name in &seat.hand {
             env.scenario_force_card_in_hand(i, name).unwrap();
@@ -1155,6 +1133,9 @@ fn build(recipe: &Recipe) -> Env {
                 permanent.chosen = Some(std::sync::Arc::new(choice));
             }
         }
+    }
+    if recipe.state.starts_with("kuruk-waterbend") {
+        benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
     env.scenario_refresh().unwrap();
     env
