@@ -292,17 +292,8 @@ number of retired instructions to a function.
 1. **Copy lookup complete in `9c78a4493`.** The 426 search and 18 step samples in `copiable_object` led to one lookup for the face and timestamp and a fast path when no copy record exists. Steps are inside the 2% band. Search remains 3.41% above the profile base.
 2. **Priority lock hoisted in `e6d737846`; lock flag in `67f478606`.** Hoisting cut 0.04% (steps) and 0.07–0.08% (search). The reprofile below showed the remaining `nonmana_priority_locked` scan still at 201 samples, so the layer board now records whether any functioning static is a nonmana lock and skips the scan otherwise: steps 37,566,024,181 → 37,479,580,756 (−0.23%), search 653,288,423,992 → 650,650,567,317 (−0.40%), identical step digest and all four search records (action counts, simulations, score digests). 19 Samut, Yuriko, Proft, split-second, cascade, Stingcaster, Uldaros and Drannith debug tests pass. Search is now +2.92% and steps +1.08% over `ac2b7d6bb`.
    **Reprofile of `e6d737846` vs `ac2b7d6bb`** (`/tmp/mtg543-profile.BLTRVr/e6d7-*.profile`, `subtree.py`): 35,153 vs 34,092 search samples (+1,061). Priority enumeration +459 (`compute_player_actions` 9,976 vs `priority_action_space` 9,517): cost check `payable_spell_cost` 2,074 vs `can_pay_cast_with_targets` 1,663 (+411, containing `price_spell_cost` 215, `unpriced_spell_cost` 189, `spell_cost_branches` 76, `spell_extra_costs` 69), lock scan +201 (now removed), `castable_mana_value` +196, allocator −400. Layer evaluation +458 (`evaluate_board` 6,175 vs 5,717): `push_instructions` +341, of which static `condition`/`condition_holds` +140, zone-entry counting +146, `CharacteristicView::matches` +84 with new predicate closures (`matches::{closure#12}` 98, `matches_choice` 63) and 76 `memmove` samples absent from the base.
-3. **Next: compile additional-cost alternatives once per affordability query.**
-   The reprofile ranks it first (+411 in `payable_spell_cost`). Search had 105 samples in the union of `spell_extra_costs` and
-   `spell_cost_branches`. The branch asks for the alternatives to select a
-   cost branch, asks again for nonmana parts, and asks again inside
-   `unpriced_spell_cost` for mana parts. Hypothesis: passing the selected
-   components through affordability and pricing removes redundant traversal
-   even when a curated spell has no additional costs. Preserve alternative
-   order, hybrid announcement before reductions, exact receipts and every
-   payable choice. Check Countersculpt, Karn and Twinned Vision's flashback
-   reduction in debug, plus the Behold and Karn twobrid stress receipts.
-4. **Then: layer predicate matching (+341 in `push_instructions`).** Find
+3. **Cost alternatives compiled once in `1c6c562ef`.** `payable_spell_cost` computes the branches once and passes the selected one through affordability and `unpriced_spell_cost_with`. Against parent `7a9bbe462` (which now includes main `b68b2d886`; the merge alone moved steps 37,479,580,756 → 37,587,525,966): steps 37,587,525,966 → 37,523,246,991 (−0.17%), search 652,555,045,199 → 650,789,658,852 (−0.27%), identical step digest and all four search records. Countersculpt, Karn, Twinned Vision, Behold and 13 additional/flashback/behold debug tests pass; all 30 Behold and Karn twobrid `bench_states` rows (work counts and witness digests) match. Versus `ac2b7d6bb` (not the new merge base): steps +1.20%, search +2.94%. Next pass should rebuild the base at merge base `b68b2d886` before judging the 2% band.
+4. **Next: layer predicate matching (+341 in `push_instructions`).** Find
    which branch change added the `memmove` and the new
    `CharacteristicView::matches` closures (likely the multi-word property
    sets in `state/src/subtype.rs` / `predicate.rs`) and remove the copy.
