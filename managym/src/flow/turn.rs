@@ -409,9 +409,11 @@ pub struct TurnState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub additional_combats: Vec<AdditionalCombat>,
     /// During an additional combat phase that limits its attackers: which
-    /// creatures can attack ("only land creatures can attack").
+    /// creatures can attack ("only land creatures can attack"). Boxed: it is
+    /// rarely set and would otherwise hold a whole predicate inline in every
+    /// cloned game.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub combat_attackers: Option<CardPredicate>,
+    pub combat_attackers: Option<Box<CardPredicate>>,
     pub current_phase: usize,
     pub current_step: usize,
     pub step_initialized: bool,
@@ -542,9 +544,9 @@ impl TurnState {
     /// unrestricted extra combat needs no new scheduling state to display.
     pub fn public_schedule(&self) -> crate::experience::ScheduleView {
         use crate::experience::{CombatView, ScheduleView};
-        let combat = |attackers: &Option<CardPredicate>| CombatView {
+        let combat = |attackers: Option<&CardPredicate>| CombatView {
             player_index: self.active_player.0 as u32,
-            attackers: attackers.as_ref().map(|predicate| {
+            attackers: attackers.map(|predicate| {
                 crate::agent::ability_description::predicate_description(predicate, "creatures")
             }),
         };
@@ -557,12 +559,12 @@ impl TurnState {
                 .collect(),
             resume_with: self.resume_with.map(|player| player.0 as u32),
             current_combat: (self.current_phase_kind() == PhaseKind::Combat)
-                .then(|| combat(&self.combat_attackers)),
+                .then(|| combat(self.combat_attackers.as_deref())),
             additional_combats: self
                 .additional_combats
                 .iter()
                 .rev()
-                .map(|pending| combat(&pending.attackers))
+                .map(|pending| combat(pending.attackers.as_ref()))
                 .collect(),
         }
     }
@@ -638,7 +640,7 @@ impl TurnState {
         if self.current_phase_kind() == PhaseKind::Combat {
             // CR 500.8: an additional combat phase follows this one.
             if let Some(combat) = self.additional_combats.pop() {
-                self.combat_attackers = combat.attackers;
+                self.combat_attackers = combat.attackers.map(Box::new);
                 return;
             }
             self.combat_attackers = None;

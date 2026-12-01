@@ -149,7 +149,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             extra_turns: turn.extra_turns.clone(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
-            combat_attackers: turn.combat_attackers.clone(),
+            combat_attackers: turn.combat_attackers.as_deref().cloned(),
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,
