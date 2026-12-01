@@ -1,31 +1,33 @@
-at: 2abd8dfb8538178048d27df336086267f26c8ce2
+at: 3a6979430be904af5319d7aadb5cd9445865f1c0
 first:
   - path: .lf/wave/coverage/research/coverage-2026-12/roadmap.md
-    why: Target order, closure gates and follow-up Tasks
+    why: Coverage stages, delivery order and verification gates
   - path: .lf/wave/coverage/research/coverage-2026-12/inventory.md
-    why: Snapshot sources, Oracle joins and reproduction commands
+    why: Frozen inputs, identity joins and reproduction commands
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.md
-    why: Adventure, Class and companion foundations
+    why: Review tiers and the first cube batches
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.md
-    why: Companion predicates, setup and alternative costs
+    why: Companion setup and costs after Elemental
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.md
-    why: Planeswalkers, storm and overlapping owners
+    why: Remaining batches after both earlier cubes
   - path: .lf/wave/coverage/GOAL.md
-    why: Durable scope and VOW sequencing
+    why: Wave scope and VOW sequencing
   - path: .lf/wave/coverage/research/coverage-2026-12/tools/audit.py
-    why: Join printing, catalog and target membership
+    why: Join exports into the December inventory
   - path: .lf/wave/coverage/research/coverage-2026-12/tools/cube_ledgers.py
-    why: Rebuild cube assignments using the frozen judgments
-  - path: .lf/wave/coverage/research/coverage-2026-12/tools/enums.py
-    why: Recalculate the rules vocabulary measurements
+    why: Assign delivery owners and apply reviewed cohorts
   - path: .lf/wave/coverage/research/coverage-2026-12/tools/verify_roadmap.py
-    why: Compare regenerated evidence with the December snapshot
-  - path: .lf/wave/coverage/research/coverage-2026-12/arena.tsv
-    why: Arena backlog grouped by first tagged set
+    why: Reconcile roadmap tables and compare complete snapshot files
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/enums.py
+    why: Reproduce the rules vocabulary measurements
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.jsonl
-    why: December Elemental assignments by Oracle identity
+    why: Per-card judgments and obligations for Elemental
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.jsonl
-    why: December Crucible assignments by Oracle identity
+    why: Per-card judgments and obligations for Crucible
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.jsonl
-    why: December Gaelaria assignments by Oracle identity
-hide: []
+    why: Per-card judgments and obligations for Gaelaria
+  - path: .lf/wave/coverage/research/coverage-2026-12/arena.tsv
+    why: Arena backlog by first tagged set
+hide:
+  - path: scratch/concept-review.html
+    why: Compiled copy of the concept review page

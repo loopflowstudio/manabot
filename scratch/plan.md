@@ -19,7 +19,10 @@ Arena cards, plus authoring scale and rules verification. Research root:
   VOW first and MTG-597 before HOB, distinguished admission from verification,
   and clarified the Stage 2 release condition. The December snapshot stays
   reproducible via `R/tools/`. MTG-597's updated brief is synced and unstarted.
-  The verifier matched all 1,162 cube rows and the Arena TSV byte for byte.
+  The verifier matched all 1,162 cube rows and the Arena data rows.
+- `3a6979430` simplified cohort assignments and checked the published
+  tables directly against the inventory. All 1,162 ledger rows and the
+  complete 195-set Arena TSV, including its header, reproduced byte for byte.
 
 ## Choices for ship review
 
