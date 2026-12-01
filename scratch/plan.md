@@ -1,11 +1,12 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: docs committed in `fce25e217`. Implementation pass 1 stopped before
-changing the engine. See **Pass 1 findings** before starting another pass.
-The concept review's headless choices are marked **[review]** below for
-`ship-review`.
+Status: docs committed in `fce25e217` (describe the superseded five-column
+design; revise in pass 1). Pass 1 (`9ce5ac2a0`) stopped before changing the
+engine on three counterexamples. The fresh concept review
+(`scratch/concept-review.html`, after pass 1) reshaped the engine change;
+its recommendations are taken below and marked **[review]** for `ship-review`.
 
-## Docs (written before implementation)
+## Docs (written before implementation; pass 1 revises them to `asks` + `is_reference`)
 
 - `docs/observation-and-model.md` (`Explicit joins and ability slices`, v11 layout widths, `actions.mode_selects`, host-only readings, `relations.asking`, `facts` reference joins and `ContinuationFrame.effect_execution_reference_positions`)
 - `manabot/README.md` (`ModelConfig(world="world", explicit_joins=True)`)
@@ -27,8 +28,8 @@ decision.**
    program lands on the player and the frame is told apart only by
    `id / 128` — the largest unjoined ordinal in the area.
 2. **Program references are joins.** At each `effect_execution` reference token
-   the program GRU receives the referenced object's embedding (definition
-   embedding for departed LKI objects) and the 1-based slot integer reads 0.
+   the program GRU receives the referenced object's embedding, resolved through
+   the frame's kind-10 row (object, else definition, else nothing) and the 1-based slot integer reads 0.
 3. **Parents propagate.** `frame_context` propagates top-down along
    host-indexed `relation::PARENT` edges (nonlinear residual MLP per depth
    level).
@@ -95,37 +96,55 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
    `world is not None` (slices need a catalog) — `ValueError` at construction.
 2. **Programs add to their frame only, not also the player** **[review]**.
    Passed over: both.
-3. **Asking frame is an appended `relations.asking` flag** on the rows of the
-   frame whose decision this is; host turns it into `decision_frames [B]`
-   **[review]**. Passed over: a per-action column, or filling
-   `action.continuation` for every action — stored checkpoints read that column
-   (pinned pilot would change) and it means "the frame this offer picks" for
-   `ChooseTrigger`.
-4. **`actions.mode_selects`** category appended, written in the
-   `Action::ChooseMode` arms in `managym/src/agent/observation.rs` (~L2718):
-   0 not a rules mode, 1 spell mode, 2 triggered-ability mode **[review]**. The
-   mode slice is the asking frame's `source_definition`, `ability`,
-   `spell_profile` plus the action's `mode`. Replaces the earlier host
-   inference table (seven negative conditions over frame headers), which would
-   attach a wrong program when a new decision reuses `ChooseMode`.
-5. **Fact columns appended, no new `TokenKind`**: `reference`,
-   `reference_definition`, `is_reference` (renamed from `reference_slot`: it
-   is a flag that tells an unrevealed reference from a plain integer)
-   **[review]**. `learning_schema_sha256` is pinned on every stored v11
-   checkpoint (`manabot/model/interface.py`, `manabot/model/world.py`), so a
-   `TokenKind` is ruled out.
-6. **`ContinuationFrame.effect_execution_reference_positions`** (`pub`,
-   `#[serde(default, skip_serializing_if = "Vec::is_empty")]`) — needed so
-   replayed captures carry positions; lands on the published `managym` stub
-   **[review; irreversible once shipped]**. Alternative: wait for a release that
-   can add a reference token kind.
-7. **New structural columns are host-only readings.** `facts.is_reference`,
-   `relations.asking` and `actions.mode_selects` get `PLACED_READINGS` entries
-   that give no numeric input width (`Reading.MASK` or equivalent), so default
-   fresh models' widths don't move and Rust `projection.rs`'s hardcoded 5 fact
-   numeric fields still match Python `Layout.fact_width`. `reference` gathers,
-   `reference_definition` looks up (also width 0) (my call; alternative: let
-   them reach the default model as features — rejected, "off, nothing moves").
+3. **Asking is one frame-level category `ContinuationFrame.asks`**
+   (omitted when 0) projected as appended `relations.asks`: 0 not asking,
+   1 asking, 2 a spell's mode, 3 a triggered ability's mode; written where the
+   frame is built from the `PendingChoice`/`Decision` in hand. Host turns it
+   into `decision_frames [B]`; the mode slice is the asking frame's
+   `source_definition`, `ability`, `spell_profile` plus the action's `mode`.
+   Nothing is added to actions, so canonical action JSON, the pinned pilot's
+   offer hash and viewer identities do not move **[review; field name and
+   codes irreversible once shipped, append-only]**. Passed over: the earlier
+   `relations.asking` flag plus per-action `actions.mode_selects` (repeats one
+   decision fact on every action row and changes hashed action JSON); reusing
+   the `decision` column (always serialized, read by stored checkpoints).
+4. **References resolve through their kind-10 row on the host.** Only one
+   fact column is appended: `facts.is_reference`. The host maps a flagged
+   program token (frame f, slot s) to the kind-10 row (f, ordinal = s) and
+   reads that row's `reference` if present, else `reference_definition`, else
+   nothing (covers departed objects, pending token definitions, copy faces,
+   player-only references). A flagged token with no matching row in a batch
+   that did not overflow is an admission `ValueError` **[review]**. Passed
+   over: engine-written `facts.reference`/`reference_definition` (second owner
+   of the reference, two more words on every fact row for every model).
+   No `TokenKind` (`learning_schema_sha256` pinned on stored checkpoints).
+5. **`ReferenceSlot` newtype.** `reference_slot` returns it; the token writer
+   handles it like `CardDefId`: emits the same single integer token (sequence
+   unchanged) and records its position in
+   `ContinuationFrame.effect_execution_reference_positions` (`pub`, serde
+   default, skipped when empty). Direct and nested (applied replacement
+   tuples) references share one path; `scry_kept_on_top` reads recorded
+   positions instead of skipping the count; a debug assertion requires a
+   position for every reference **[review; field irreversible once shipped]**.
+6. **Recordings state their columns.** The `ObservationBatch` archive header
+   records each packed table's column count; a missing entry means the widths
+   of the first format-1 writer (small frozen table). Decoding builds the
+   layout at those widths, the digest still guards the bytes, and consumers
+   ask the layout whether it supplies a named column: `accepts_layout` for
+   default models (saved prefix), typed refusal naming the column under
+   `explicit_joins` **[review]**. Passed over: zero-widening old rows (zero is
+   a claim), a format 2 refusing format 1 (`from_bytes` shipped in 0.3.1;
+   `main` stays patch-compatible), a converter.
+7. **Old forms under `explicit_joins`.** Narrow archive and a captured frame
+   with references but no positions raise typed errors at preparation naming
+   what is missing. A capture from before `asks` cannot be told from "no frame
+   asks": it reads the all-frames mean, documented in
+   `docs/observation-and-model.md` **[review]**. Passed over: refusing by
+   capture revision (needs a revision witness on every capture path). One
+   test per form. New structural columns (`facts.is_reference`,
+   `relations.asks`) are host-only readings with zero numeric width, so
+   default fresh models' widths and Rust `projection.rs`'s 5 fact numeric
+   fields don't move.
 8. **Parent propagation**: `parent_projection = Linear(2W,W) → Tanh →
    Linear(W,W)` residual, applied per topological depth level with
    out-of-place `index_add` / `.at[].add`; zero device ops when no nesting.
@@ -144,79 +163,57 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
    ability, spell mode (arg0 = profile 0 front/1 adventure/2 omen), triggered
    mode, spell/activated/triggered clause. ~2–2.5k slices.
 
-## Constraints found in de-risking (still true)
+## Constraints (source-checked)
 
 - Plain integers and reference slots share `(TokenKind::Integer, n)`
-  (`effect_execution.rs` ~L481: `objects()` emits a count then 1-based slots),
-  so matching by value corrupts counts. Positions are recorded in
-  `Projection::reference` (`self.tokens.len() - 1`).
-- `tests/fixtures/effect-execution-v8.json` deserializes frames with
-  `deny_unknown_fields` and asserts appended `facts` columns are zero; serde
-  default keeps it passing untouched.
-- `observability.rs` (~L3526, L3897) destructures `ContinuationFrame`
-  exhaustively — register the new field there; also `managym/__init__.pyi`,
-  `tests/public_api.json` (plain `record`).
-- `observation_extents.rs` joins need `Object(fact::REFERENCE, 1)`.
-- `observation_layout.rs` test: replace `columns.last() == "valid"` (~L1214)
-  with `columns[fact::VALID]`, widths 12 → 15.
-- Fresh models today read `relation::PARENT` as `GATHER`, which
-  `projection/objects.rs` never reads — they don't see parents at all.
-- `action.continuation_index` is set only for `ChooseTrigger`
-  (`observation.rs` L1250).
-- Kind-11 standalone damage relations have their own frame and `PARENT = 0`.
-
-## Pass 1 findings
-
-- **The planned reference-position hook misses applied replacement sources.**
-  `managym/src/agent/effect_execution.rs` calls `reference_slot` directly
-  when it writes `applied replacements`. The source slot is the first integer
-  in each serialized tuple, alongside ordinary rule integers. A position
-  recorded only by `Projection::reference` leaves that slot numeric, so
-  renumbering references would still change the program encoding. The
-  replacement-order fixture in `managym/src/flow/proposed_event.rs` produces
-  these retained identities. Realign the token-writing boundary to record
-  positions for both direct and nested references while preserving the
-  existing token sequence. Definition-only references also include pending
-  token definitions and copy faces, in addition to departed objects.
-- **Appending columns breaks existing packed v11 archives.**
-  `managym/src/python/observation_batch/archive.rs` hashes the exact
-  shapes and packed fields and rejects a different schema before reading the
-  tables. Stored checkpoint reading prefixes do not apply to this reader.
-  The format is used by learner parity captures and belief-training inputs.
-  Realign the first pass around a verified old-archive read path before
-  appending columns. The regression needs a payload emitted before the change.
-- **Keep action metadata outside canonical viewer JSON.**
-  `managym/src/agent/observation_json.rs` writes the action space into the
-  bytes bound by semantic viewer identities and search witnesses.
-  `scripts/pinned_pilot.py` also hashes the ordered actions from `toJSON()`.
-  Decide where to retain the engine's mode category so capture replay restores
-  the join without changing those bytes.
-
-The documentation commit was the only earlier result available. The source
-checks confirmed the direct replacement-slot writer and exact packed schema
-check. Native and Python runtime checks are deferred until the revised slice
-has an implementation.
+  (`managym/src/agent/effect_execution.rs`: `objects()` emits a count then
+  1-based slots; `applied replacements` tuples call `reference_slot` directly
+  and serialize a bare slot; the replacement-order fixture in
+  `managym/src/flow/proposed_event.rs` produces them).
+- `managym/src/python/observation_batch/archive.rs` rebuilds the layout from
+  saved capacities and compares a digest of the current column table: any
+  appended column makes existing archives unreadable today. Used by learner
+  parity captures and belief-training inputs (whether any outlives its
+  revision is unverified).
+- `managym/src/agent/observation_json.rs` writes the action space into bytes
+  bound by viewer identities and search witnesses; `scripts/pinned_pilot.py`
+  hashes `toJSON()` actions. Frame fields with omitted defaults (`x`,
+  `spell_profile`, `division_remaining`) are the established route.
+- `tests/fixtures/effect-execution-v8.json` uses `deny_unknown_fields` and
+  asserts appended `facts` columns are zero; serde default keeps it passing.
+- `observability.rs` destructures `ContinuationFrame` exhaustively; also
+  update `managym/__init__.pyi`, `tests/public_api.json` (plain `record`).
+- `observation_layout.rs` test: replace `columns.last() == "valid"` with
+  `columns[fact::VALID]`, widths 12 → 13.
+- Fresh models read `relation::PARENT` as `GATHER`, never read by
+  `projection/objects.rs`. `action.continuation_index` is set only for
+  `ChooseTrigger`. Kind-11 damage relations have their own frame, `PARENT = 0`.
 
 ## Passes
 
-1. **Engine appends + compatibility.** All native ABI changes at once so
-   pinned pilot, public API record, observability guards and fixtures settle
-   once: three fact columns + positions field + extents; `relations.asking`;
-   `actions.mode_selects`; placed readings; admission of
-   `facts.reference_definition`. Implementer lists every decision kind with no
-   asking frame (opening hands, delegated decisions, combat damage assignment,
-   …) and confirms each is intended — record the list here. Teaches whether
-   appends really leave stored checkpoints and v8 captures untouched.
-2. **Frame owns program and references.** `ModelConfig.explicit_joins`;
-   host slabs `facts/programs/{frames, ref_targets, ref_mask, ref_definitions}`,
+1. **Recordings state their columns + engine facts** (next). (a) Before any
+   column change, emit an archive fixture from today's writer and commit it;
+   add per-table column counts to the archive header with the frozen
+   first-writer table; decode at saved widths; layout "supplies column"
+   query. (b) `ReferenceSlot`, `effect_execution_reference_positions`,
+   `ContinuationFrame.asks`, `facts.is_reference`, `relations.asks`,
+   host-only placed readings, extents. List every decision kind with no
+   asking frame (opening hands, delegated, combat damage assignment, where a
+   triggered ability's mode is chosen…) and record it here. Revise
+   `docs/observation-and-model.md` and `managym/README.md` to the two-column
+   design. Done when: the old-archive fixture decodes, pinned pilot / v8
+   capture / public API record / `observability.rs` pass untouched in
+   meaning. Teaches whether appends leave stored data readable.
+2. **Frame owns program and references.** `ModelConfig.explicit_joins`; host
+   slabs `facts/programs/{frames, ref_rows}` via kind-10 resolution,
    id/ordinal zeroing under the flag; Torch `FactEncoder`/`ContinuationEncoder`
-   and MLX mirrors; capacity-truncation test.
+   and MLX mirrors; capacity-truncation and old-form refusal tests.
 3. **Parents and the asking frame.** Host depth levels + validation,
-   `decision_frames`; propagation; decisions read the asking frame.
-4. **Slices.** Native catalog, `catalog_tables(slices=True)`, binding /
-   rebinding, host lookups using `mode_selects` + asking frame, encoders,
-   `PolicyInference` slice cache, `ObjectEncoder`.
-5. **Combined parity, public API, overhead measurement.**
+   `decision_frames` from `relations.asks`; propagation.
+4. **Slices.** Native catalog, binding/rebinding, host lookups from the
+   asking frame's `asks`, encoders, `PolicyInference` slice cache.
+5. **Combined parity, public API, overhead measurement** (count the saved
+   fact-row words with the flag off).
 
 ## Deferred findings
 
