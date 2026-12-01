@@ -15,8 +15,9 @@ one set).
 - Single-card tests referenced by the
   [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
   (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) live in
-  their card's set file; update the ledger if you rename or un-ignore one so
-  `cr_examples_ledger` stays green.
+  their card's set file; update the ledger if you rename one so
+  `cr_examples_ledger` stays green. An ignored referenced test must carry
+  `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.

@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f); ready for Pass 1. Nothing built yet. Stacked on MTG-588 (PR #684, open; ledger guard not on `main`).
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`); ready for Pass 1. Nothing built yet. Stacked on MTG-588 (PR #684, open; ledger guard not on `main`).
 
 ## User-visible outcome
 
@@ -23,7 +23,7 @@ Settled direction from the updated MTG-589 Task brief and Jack Heart's steer com
 ### Choices made for review (headless; reversible assumptions also in `scratch/questions.md`)
 
 1. **The ledger has three statuses: `tested`, `needs`, `out-of-scope`.** Pass 1 deletes `Status::Unreviewed`, the `REVIEWED` allowlist and `Status::Bug`. `deny_unknown_fields` on the tagged enum then rejects `unreviewed` and `bug` by type. A `tested` row whose test carries `#[ignore]` must have the `MTG-<n>: …` reason form; the guard reads open bugs from those attributes, so fixing a bug is one edit in the test. The 3 existing `bug` rows become `tested`. A new rules edition changes `EXAMPLE_COUNT` and classifies its rows in that change. *Passed over*: keeping `bug` as a greppable ledger word (the ignore reasons are greppable and name the Task); keeping `Unreviewed` as a forbidden variant. (Concept review finding 3, question 4 → a.)
-2. **Pass 1 classifies all 144 rows.** 39 become `tested`; the other 105 become `needs`: 51 with mechanic slugs, and 54 naming the card or primitive Pass 2 or 3 adds (e.g. `card:banisher-priest`, `werewolf-transform`). Passes 2 and 3 only move rows from `needs` to `tested`; a primitive that grows leaves its row where it already is. Every pass lands alone. (Finding 4.)
+2. **Pass 1 classifies all 144 rows.** 39 become `tested`; the other 105 become `needs`: 51 with mechanic slugs, and 54 naming the card or primitive Pass 2 or 3 adds in lowercase kebab-case to match the slug validator (e.g. `card-banisher-priest`, `werewolf-transform`). Passes 2 and 3 only move rows from `needs` to `tested`; a primitive that grows leaves its row where it already is. Every pass lands alone. (Finding 4.)
 3. **Full-card fidelity gate carried forward from MTG-588.** A card with any ability needing a whole unimplemented mechanic or major subsystem (`Guile`, `Wheel of Sun and Moon`, `Yixlid Jailer`, `Ashiok, Wicked Manipulator`, `Sutured Ghoul`, `Duplicant`, `Cytoshape`, `Vesuvan Doppelganger`) stays a `needs` row. No partial cards, no proxies.
 4. **Indefinite `Effect::BecomeCopy { of, exceptions }` in Pass 3** over `Object::become_copy_of` (`managym/state/src/game_object.rs:760`), sharing `CopyException` with `EntersAsCopy`. Unlocks `201.5b #3`, `202.3b #3`, `707.4 #1`, `707.9a #1`, `707.11 #1`. Temporary copy effects (`701.27d #2` Cytoshape) stay `needs: ["temporary-copy-effects"]`.
 5. **Last turn's casts are a record, not counters.** The turn boundary moves `TurnState.spells_cast` into `previous_spells_cast: [Vec<RecordedCast>; 2]` instead of dropping it. One reading `EffectValue::SpellsCastLastTurn { by: CastBy }` (`CastBy::{AllPlayers, MostByOnePlayer}`) with the existing `Condition::Compare` expresses both Werewolf wordings; no new `Condition`. `player_turn_state` appends a `spells_cast_last_turn` column (policy input, LLM text and learning tokens in the same change). "Last turn" is the previous turn taken, which covers extra and skipped turns. Check the `TurnState` inline `size_of` ceiling. *Passed over*: the plan's two counters and two conditions, which answer two cards and no third. (Finding 1.)
@@ -157,7 +157,7 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 
 *Delivers a landable ledger with zero unclassified rows and teaches which existing-engine examples fail first.*
 
-- Guard: delete `Unreviewed`, `Bug`, `REVIEWED` (choice 1); convert the 3 `bug` rows to `tested`; require the `MTG-<n>: …` form on any ignored tested reference. Update `managym/README.md` (ledger section, lines ~420–490: statuses, "mark the row `bug`", "replace its `unreviewed` rows and add the section").
+- Guard: delete `Unreviewed`, `Bug`, `REVIEWED` (choice 1); convert the 3 `bug` rows to `tested`; require the `MTG-<n>: …` form on any ignored tested reference. Keep the pre-written docs (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`) aligned if any detail shifts.
 - Classify all 144 rows (choice 2): 51 mechanic `needs`, 54 card/primitive `needs` for Passes 2–3, 39 `tested`.
 - Tests for the 39:
   - Parts 2 & 3 (11): `202.2a #1`, `202.3 #1`, `202.3f #1`, `205.1b #1–#2`, `205.3b #1`, `205.3c #1` (`Dryad Arbor`), `205.3e #1`, `205.4b #1`, `302.3 #1`, `305.5 #1`.

@@ -417,8 +417,9 @@ before using its historical Task attribution.
 ### Comprehensive Rules example ledger
 
 Every worked `Example:` in the Comprehensive Rules effective 2026-11-06 (278
-entries) is tracked in `tests/fixtures/cr_examples.jsonl` in CR order, with a
-one-line summary in our own words. [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+entries) is classified in `tests/fixtures/cr_examples.jsonl` in CR order, with a
+one-line paraphrase in our own words and no vendored rules text.
+[Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
 Run the ledger guard in debug from the repository root.
 
@@ -435,43 +436,55 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 Each line is one JSON object keyed by `(rule, n)` (1-based within the rule):
 
 ```json
-{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"blocked attacker divides combat damage freely among blockers"}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"unnamed token created without a specified name is named subtypes plus Token"}
-{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"+1/+1 and -1/-1 counters cancel only after SBA checks death LKI"}
-{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer (simultaneous control gain across multiple opponents)","summary":"Blatant Thievery gains control of each opponent's target simultaneously"}
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
+{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
 ```
 
-The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
+The three statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
 
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
-  the file and `#[test]` exist and are not `#[ignore]`. Several rows may name
-  one test.
-- **`bug`** — names `test` in the same form. The guard requires that test to
-  exist and carry `#[ignore = "MTG-<n>: …"]`; the test attribute is the single
-  owner of the bug Task ID, with no separate bug field in the JSONL row.
-- **`needs`** — carries a nonempty `needs` list of mechanic or subsystem slugs
-  (for example `["undying"]` or `["multi-kicker", "regeneration"]`) when the
-  example's card or interaction requires a whole keyword mechanic or major
-  subsystem the engine lacks.
+  the module is unconditionally registered and the unconditional `#[test]`
+  exists. If the test carries `#[ignore]`, it must use the
+  `#[ignore = "MTG-<n>: …"]` form; the test attribute is the single owner of an
+  open bug Task ID, so fixing a bug removes `#[ignore]` without touching the
+  ledger. Several rows may name one test.
+- **`needs`** — carries a nonempty `needs` list of lowercase kebab-case mechanic
+  or subsystem slugs (for example `["undying"]` or
+  `["multi-kicker", "regeneration"]`) when the example's card or interaction
+  requires a whole keyword mechanic or major subsystem the engine lacks.
 - **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
   competitive rules (multiplayer, tournament procedure, unmodelled casual
   formats such as stickers).
-- **`unreviewed`** — carries no extra fields and marks examples in CR sections
-  still under review or awaiting review. The guard holds the reviewed-section
-  list and fails if any `unreviewed` row falls inside it, or if the entry
-  count drifts from the pinned 2026-11-06 edition (278).
+
+The guard also enforces strict `(rule, n)` order, the entry count for the pinned
+2026-11-06 edition (278), one-line paraphrases with no `Example:` prefix, and
+rejects any other status.
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries or `-p managym-cards --test cards`
 for `cards::` entries (inside the `cards` binary, module paths drop the
-`cards::` prefix):
+`cards::` prefix; pass `--run-ignored all` when running a known-bug test):
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_510_1c_elvish_regrower_damage_split)' --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   -p managym-cards --test cards -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --run-ignored all --test-threads 2
+```
+
+To list every missing mechanic in the ledger with the rows each unlocks:
+
+```bash
+jq -r 'select(.status=="needs") | .needs[] as $s | "\($s)\t\(.rule) #\(.n)"' \
+  managym/tests/fixtures/cr_examples.jsonl | sort
+```
+
+```text
+arbitrary-count-targeting	608.2f #2
+...
+undying	704.8 #1
 ```
 
 When adding or updating CR example tests:
@@ -484,9 +497,10 @@ When adding or updating CR example tests:
   whole unimplemented keyword mechanic rather than authoring a partial card.
 - Never weaken an example to make it pass. Fix a small general engine bug in
   the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
-  with a filed bug Task and mark the ledger row `bug`.
-- When reviewing another CR section, replace its `unreviewed` rows and add the
-  section to the reviewed list in `tests/rules/cr_examples_ledger.rs`.
+  with a filed bug Task and keep the ledger row `tested`.
+- When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
+  and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
+  added example as `tested`, `needs`, or `out-of-scope` in the same change.
 
 ### Native allocator
 
