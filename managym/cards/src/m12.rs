@@ -1,15 +1,15 @@
 //! Magic 2012.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
         Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect, StaticAbility,
         StaticContinuous, StaticScope,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         jade_mage(),
         sorin_s_thirst(),
         garruks_horde(),
+        master_thief(),
     ]
 }
 
@@ -299,6 +300,32 @@ fn garruks_horde() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
     statics: vec![StaticAbility::RevealLibraryTop, StaticAbility::CastFromLibraryTop(CardPredicate::creature())],
             text_box: "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn master_thief() -> CardDefinition {
+    let text_box = "When this creature enters, gain control of target artifact for as long as you control this creature.";
+    CardDefinition {
+        key: "m12.master_thief",
+        scryfall_id: "77c273d3-ef0f-40c6-baf5-e39279d10509",
+        printed: PrintedCharacteristics {
+            name: "Master Thief".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::GainControl {
+                player: PlayerSelector::You,
+                what: ObjectSelector::Target(TargetSpec::Permanent {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                }),
+                duration: EffectDuration::WhileYouControlSource,
+            }])],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

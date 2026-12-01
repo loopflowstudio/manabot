@@ -1,12 +1,14 @@
 //! Innistrad.
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
-    Per, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     AdditionalCost, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
+    PrintedCharacteristics, ReplacementEffect, SacrificeCost, SpellCostReduction, StaticAbility,
+    StaticScope,
 };
+use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
@@ -21,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vampire_interloper(),
         diregraf_ghoul(),
         altar_s_reap(),
+        heartless_summoning(),
     ]
 }
 
@@ -226,6 +229,36 @@ fn altar_s_reap() -> CardDefinition {
             text_box:
                 "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
                     .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn heartless_summoning() -> CardDefinition {
+    let text_box =
+        "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1.";
+    CardDefinition {
+        key: "isd.heartless_summoning",
+        scryfall_id: "14f8f638-b7fc-4e38-8623-ce7d2ebc82e6",
+        printed: PrintedCharacteristics {
+            name: "Heartless Summoning".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![
+                StaticAbility::SpellsCostLess(SpellCostReduction {
+                    first_on_own_turn: false,
+                    predicate: CardPredicate::creature(),
+                    condition: Condition::Always,
+                    generic: 2.into(),
+                }),
+                StaticAbility::continuous(
+                    StaticScope::YouControl(CardPredicate::creature()),
+                    None,
+                    vec![Modification::pump(-1, -1)],
+                ),
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

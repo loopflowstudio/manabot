@@ -1225,20 +1225,9 @@ impl Game {
                 if modification == Modification::PhasedOut {
                     affected = self.phase_out_set(affected);
                 }
-                // "For as long as you control [this]" with this gone or
-                // already someone else's lasts no time at all.
-                let source_object = frame.source_ref().filter(|source| {
-                    self.lookup_current_permanent(*source)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .is_some_and(|permanent| permanent.controller == frame.controller)
-                });
-                if *duration == EffectDuration::WhileYouControlSource && source_object.is_none() {
-                    return None;
-                }
                 self.record_continuous(
                     frame.source(),
-                    source_object,
+                    frame.source_ref(),
                     frame.controller,
                     affected,
                     modification,
@@ -1895,8 +1884,9 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| self.affected_permanent(id))
                     .collect();
-                self.apply_continuous(
+                self.record_continuous(
                     frame.source(),
+                    frame.source_ref(),
                     player,
                     affected,
                     Modification::Control,

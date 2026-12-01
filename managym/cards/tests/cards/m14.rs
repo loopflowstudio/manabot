@@ -95,3 +95,64 @@ fn rise_of_the_dark_realms_takes_every_graveyard_creature_under_the_caster() {
         "both Sailors and the Drake entered with Momo under one controller"
     );
 }
+
+#[test]
+fn cr_610_3d_banisher_priests_return_both_cards_together() {
+    use crate::support::{
+        game::{five_color_setup, inject_ability},
+        inspect::{card_of, zone_of},
+        play::{cast, enter_until_target, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Ability, Condition, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Banisher Priest",
+        "Day of Judgment",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let targets = ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    let cards = targets.map(|id| card_of(&s, id));
+    // Each returning creature checks that the other is already on the battlefield.
+    for card in cards {
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::ControlsAtLeast {
+                    count: 2,
+                    predicate: CardPredicate::creature(),
+                    distinct_names: false,
+                }),
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+            },
+        );
+    }
+    let priests = targets.map(|target| {
+        let priest = enter_until_target(&mut s, "Banisher Priest");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        priest
+    });
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    let hand = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in priests {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 2);
+}

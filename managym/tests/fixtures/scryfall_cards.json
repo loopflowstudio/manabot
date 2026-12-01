@@ -232,6 +232,16 @@
     "toughness": null,
     "type_line": "Instant — Lesson"
   },
+  "Act of Treason": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Act of Treason",
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
+    "type_line": "Sorcery"
+  },
   "Adamant Will": {
     "colors": [
       "W"
@@ -1244,6 +1254,18 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Bird Wizard"
   },
+  "Banisher Priest": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Banisher Priest",
+    "oracle_text": "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
   "Banishing Light": {
     "colors": [
       "W"
@@ -1265,6 +1287,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Bark-Knuckle Boxer": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Bark-Knuckle Boxer",
+    "oracle_text": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Raccoon Berserker"
   },
   "Barrels of Blasting Jelly": {
     "colors": [],
@@ -2469,6 +2503,26 @@
     "toughness": "2",
     "type_line": "Creature — Orc Warlock"
   },
+  "Chimeric Staff": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{4}",
+    "name": "Chimeric Staff",
+    "oracle_text": "{X}: This artifact becomes an X/X Construct artifact creature until end of turn.",
+    "type_line": "Artifact"
+  },
+  "Chittering Host": {
+    "colors": [],
+    "keywords": [
+      "Haste",
+      "Menace"
+    ],
+    "name": "Chittering Host",
+    "oracle_text": "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Creature — Eldrazi Horror"
+  },
   "Circuitous Route": {
     "colors": [
       "G"
@@ -3042,6 +3096,18 @@
     "toughness": "11",
     "type_line": "Artifact Creature — Golem"
   },
+  "Daunting Defender": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Daunting Defender",
+    "oracle_text": "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Cleric"
+  },
   "Dauntless Veteran": {
     "colors": [
       "W"
@@ -3465,6 +3531,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Divination": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Divination",
+    "oracle_text": "Draw two cards.",
+    "type_line": "Sorcery"
   },
   "Divine Resilience": {
     "colors": [
@@ -4636,6 +4712,18 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "False Demise": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "False Demise",
+    "oracle_text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control.",
+    "type_line": "Enchantment — Aura"
+  },
   "Fanatical Firebrand": {
     "colors": [
       "R"
@@ -5365,6 +5453,16 @@
     "toughness": "5",
     "type_line": "Creature — Human Warrior Ally"
   },
+  "Fling": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Fling",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target.",
+    "type_line": "Instant"
+  },
   "Flopsie, Bumi's Buddy": {
     "colors": [
       "G"
@@ -5905,6 +6003,25 @@
     "toughness": null,
     "type_line": "Legendary Artifact — Equipment"
   },
+  "Glasspool Mimic": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Glasspool Mimic",
+    "oracle_text": "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter Rogue"
+  },
+  "Glasspool Shore": {
+    "colors": [],
+    "keywords": [],
+    "name": "Glasspool Shore",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U}.",
+    "type_line": "Land"
+  },
   "Gleaming Barrier": {
     "colors": [],
     "keywords": [
@@ -6183,6 +6300,20 @@
     "power": "4",
     "toughness": "4",
     "type_line": "Creature — Minotaur Pirate"
+  },
+  "Graf Rats": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Meld"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Graf Rats",
+    "oracle_text": "At the beginning of combat on your turn, if you both own and control this creature and a creature named Midnight Scavengers, exile them, then meld them into Chittering Host.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Rat"
   },
   "Gran-Gran": {
     "colors": [
@@ -6531,6 +6662,16 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Heartless Summoning": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Heartless Summoning",
+    "oracle_text": "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1.",
+    "type_line": "Enchantment"
+  },
   "Heartwood Crafter": {
     "colors": [
       "G"
@@ -6844,6 +6985,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Enchantment — Aura"
+  },
+  "Honor of the Pure": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Honor of the Pure",
+    "oracle_text": "White creatures you control get +1/+1.",
+    "type_line": "Enchantment"
   },
   "Honorbound Page": {
     "colors": [
@@ -8182,6 +8333,16 @@
     "toughness": "2",
     "type_line": "Legendary Creature — Human Warlock"
   },
+  "Liliana's Contract": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Liliana's Contract",
+    "oracle_text": "When this enchantment enters, you draw four cards and you lose 4 life.\nAt the beginning of your upkeep, if you control four or more Demons with different names, you win the game.",
+    "type_line": "Enchantment"
+  },
   "Liliana, Dreadhorde General": {
     "colors": [
       "B"
@@ -8638,6 +8799,18 @@
     "toughness": "4",
     "type_line": "Legendary Creature — Human Warrior Ally"
   },
+  "Master Thief": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Master Thief",
+    "oracle_text": "When this creature enters, gain control of target artifact for as long as you control this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Rogue"
+  },
   "Mayhem Devil": {
     "colors": [
       "B",
@@ -8814,6 +8987,18 @@
     "power": "3",
     "toughness": "2",
     "type_line": "Creature — Zombie Knight"
+  },
+  "Midnight Scavengers": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Midnight Scavengers",
+    "oracle_text": "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Rogue"
   },
   "Midnight Snack": {
     "colors": [
@@ -9483,6 +9668,14 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Orb of Dreams": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Orb of Dreams",
+    "oracle_text": "Permanents enter tapped.",
+    "type_line": "Artifact"
+  },
   "Ordeal of Nylea": {
     "colors": [
       "G"
@@ -9532,6 +9725,16 @@
     "power": "3",
     "toughness": "1",
     "type_line": "Creature — Bird Horse"
+  },
+  "Otherworldly Journey": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Otherworldly Journey",
+    "oracle_text": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it.",
+    "type_line": "Instant — Arcane"
   },
   "Otter-Penguin": {
     "colors": [
@@ -10265,6 +10468,18 @@
     "toughness": null,
     "type_line": "Artifact — Equipment"
   },
+  "Quicksilver Gargantuan": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{U}{U}",
+    "name": "Quicksilver Gargantuan",
+    "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Shapeshifter"
+  },
   "Quicksilver, Brash Blur": {
     "colors": [
       "R"
@@ -10561,6 +10776,18 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Elf Shaman"
+  },
+  "Recoup": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Recoup",
+    "oracle_text": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "type_line": "Sorcery"
   },
   "Redcap Gutter-Dweller": {
     "colors": [
@@ -11584,6 +11811,21 @@
     "toughness": "5",
     "type_line": "Creature — Dragon"
   },
+  "Siege Wurm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample",
+      "Convoke"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Siege Wurm",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nTrample",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Wurm"
+  },
   "Silence the Echo": {
     "colors": [
       "B"
@@ -12531,6 +12773,13 @@
     "power": "4",
     "toughness": "2",
     "type_line": "Creature — Zombie"
+  },
+  "Svogthos, the Restless Tomb": {
+    "colors": [],
+    "keywords": [],
+    "name": "Svogthos, the Restless Tomb",
+    "oracle_text": "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.",
+    "type_line": "Land"
   },
   "Swab Goblin": {
     "colors": [
@@ -14564,6 +14813,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Wall of Omens": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Wall of Omens",
+    "oracle_text": "Defender\nWhen this creature enters, draw a card.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Wall"
   },
   "Wall of Stone": {
     "colors": [

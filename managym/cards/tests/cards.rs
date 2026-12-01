@@ -41,6 +41,8 @@ mod afr;
 mod akh;
 #[path = "cards/ala.rs"]
 mod ala;
+#[path = "cards/all.rs"]
+mod all;
 #[path = "cards/apc.rs"]
 mod apc;
 #[path = "cards/arb.rs"]
@@ -55,6 +57,8 @@ mod bfz;
 mod blb;
 #[path = "cards/bng.rs"]
 mod bng;
+#[path = "cards/bok.rs"]
+mod bok;
 #[path = "cards/bro.rs"]
 mod bro;
 #[path = "cards/c13.rs"]

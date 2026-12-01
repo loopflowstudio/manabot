@@ -16,6 +16,7 @@ mod aer;
 mod afr;
 mod akh;
 mod ala;
+mod all;
 mod apc;
 mod arb;
 mod atq;
@@ -23,6 +24,7 @@ mod avr;
 mod bfz;
 mod blb;
 mod bng;
+mod bok;
 mod bro;
 mod c13;
 mod c14;
@@ -169,7 +171,7 @@ pub fn managym_card_sets() -> CardSets {
         cards: catalog,
         tokens: token_catalog,
         emblems: emblem_catalog,
-        meld_results: || vec![fin::ragnarok()],
+        meld_results: || vec![emn::chittering_host(), fin::ragnarok()],
         cards_printed_in,
         cards_in_booster,
     }
@@ -215,11 +217,13 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     arb::cards,
     atq::cards,
     ala::cards,
+    all::cards,
     apc::cards,
     avr::cards,
     bfz::cards,
     blb::cards,
     bng::cards,
+    bok::cards,
     bro::cards,
     c14::cards,
     c15::cards,

@@ -330,6 +330,17 @@ impl CopyException {
                 definition.keywords = definition.keywords.union(*keywords);
             }
             Self::SetBasePt { power, toughness } => {
+                // CR 707.9d: a copy with fixed P/T omits any CDA that defines
+                // either characteristic being replaced.
+                definition.statics.retain(|ability| {
+                    !matches!(ability, StaticAbility::Continuous(effect)
+                    if effect.characteristic_defining && effect.modifications.iter().any(
+                        |modification| matches!(modification, Modification::SetBasePt {
+                            power: defined_power, toughness: defined_toughness,
+                        } if (power.is_some() && defined_power.is_some())
+                            || (toughness.is_some() && defined_toughness.is_some()))
+                    ))
+                });
                 definition.power = power.or(definition.power);
                 definition.toughness = toughness.or(definition.toughness);
             }

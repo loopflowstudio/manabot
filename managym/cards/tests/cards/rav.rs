@@ -186,3 +186,114 @@ fn guardian_of_vitu_ghazi_convoker_chooses_which_owed_color_it_pays() {
         );
     }
 }
+
+#[test]
+fn cr_613_6_svogthos_keeps_the_additive_modifier_over_live_base_power() {
+    use crate::support::{
+        game::{deck, move_card, until_end_of_turn, Scenario},
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{effect::Modification, zone::ZoneType},
+    };
+
+    let mut s = Scenario::new(
+        deck(&[
+            ("Forest", 25),
+            ("Swamp", 25),
+            ("Gray Ogre", 11),
+            ("Svogthos, the Restless Tomb", 1),
+        ]),
+        deck(&[("Forest", 40)]),
+        613_064,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let tomb = s.force_permanent_on_battlefield(0, "Svogthos, the Restless Tomb");
+    let creatures: Vec<_> = s
+        .game()
+        .state
+        .latest_objects()
+        .filter_map(|(id, object)| (object.name == "Gray Ogre").then_some(id))
+        .collect();
+    for &card in &creatures[..10] {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    let animate = |s: &mut Scenario| {
+        until_end_of_turn(s, tomb, Modification::BecomeCreature);
+        until_end_of_turn(
+            s,
+            tomb,
+            Modification::SetBasePt {
+                power: Some(3),
+                toughness: Some(3),
+            },
+        );
+    };
+    animate(&mut s);
+    until_end_of_turn(&mut s, tomb, Modification::pump(1, 1));
+    assert_eq!(s.game().characteristics(tomb).pt(), (4, 4));
+    s.set_player_mana_pool(0, "3BG");
+    activate(&mut s, tomb, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let land = s.game().characteristics(tomb);
+    assert!(land.types.is_land() && land.types.is_creature());
+    assert!(land.colors.contains(&Color::Black) && land.colors.contains(&Color::Green));
+    assert_eq!(land.pt(), (11, 11));
+    move_card(&mut s, creatures[10], ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(tomb).pt(), (12, 12));
+    move_card(&mut s, creatures[0], ZoneType::Hand);
+    assert_eq!(s.game().characteristics(tomb).pt(), (11, 11));
+    animate(&mut s);
+    assert_eq!(s.game().characteristics(tomb).pt(), (4, 4));
+}
+
+#[test]
+fn cr_702_51b_siege_wurm_convokes_after_heartless_summoning() {
+    let mut s = five_color_unfunded_setup(&[
+        "Heartless Summoning",
+        "Siege Wurm",
+        "Runeclaw Bear",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Heartless Summoning");
+    let convokers = ["Runeclaw Bear", "Runeclaw Bear", "Gray Ogre"]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let wurm = force_new_card_in_hand(&mut s, 0, "Siege Wurm");
+    cast_card(&mut s, wurm);
+    for id in convokers {
+        choose(
+            &mut s,
+            |action| matches!(action, Action::WaterbendTap { permanent, .. } if *permanent == id),
+        );
+        // If a green creature could pay a generic pip, choose its green pip.
+        if offer_labels(&s)
+            .iter()
+            .any(|label| label.ends_with("pays {G} (convoke)"))
+        {
+            let index = offer_labels(&s)
+                .iter()
+                .position(|label| label.ends_with("pays {G} (convoke)"))
+                .unwrap();
+            s.step_action(index);
+        }
+    }
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    let spent = &top_spell(&s).spent;
+    assert_eq!(spent.total(), 2);
+    assert_eq!(
+        spent
+            .contributed(How::Tapped, Toward::Convoke)
+            .collect::<Vec<_>>(),
+        convokers.map(|id| card_of(&s, id))
+    );
+    resolve_everything(&mut s);
+    let wurm = s.battlefield_permanents_named(0, "Siege Wurm")[0];
+    assert_eq!(s.game().characteristics(wurm).pt(), (4, 4));
+}

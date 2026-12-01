@@ -1,14 +1,14 @@
 //! Zendikar Rising.
 use managym_state::ability::{
     Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, ManaAbility, PrintedCharacteristics,
+    Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
 };
-use managym_state::effect::Modification;
-use managym_state::mana::{Mana, ManaCost};
+use managym_state::effect::{CopyException, Modification};
+use managym_state::mana::{Color, Mana, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -41,6 +41,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
             ..Default::default()
         },
         nullpriest_of_oblivion(),
+        glasspool_mimic(),
     ]
 }
 
@@ -298,4 +299,42 @@ text_box: "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spel
 },
 ..Default::default()
 }
+}
+
+fn glasspool_mimic() -> CardDefinition {
+    let back_text = "This land enters tapped.\n{T}: Add {U}.";
+    let text_box = "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.";
+    CardDefinition {
+        key: "znr.glasspool_mimic",
+        scryfall_id: "5adcb500-8c77-4925-8e2c-1243502827d1",
+        printed: PrintedCharacteristics {
+            name: "Glasspool Mimic".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into(), "Rogue".into()],
+            power: Some(0),
+            toughness: Some(0),
+            modal_back: true,
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                scope: Scope::YouControl,
+                predicate: CardPredicate::creature(),
+                exceptions: vec![CopyException::AddSubtypes(vec![
+                    "Shapeshifter".into(),
+                    "Rogue".into(),
+                ])],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Glasspool Shore".into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::single(Color::Blue),
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
 }

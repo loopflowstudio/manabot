@@ -1109,6 +1109,7 @@ impl Game {
         let mut died = Vec::new();
         let mut destroyed = Vec::new();
         let mut shuffles = Vec::new();
+        let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
         // Sacrifice is committed with this batch, after all replacement
@@ -1225,6 +1226,13 @@ impl Game {
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }
                     shuffles.push((owner, revealed_in_library.then_some(*object_id)));
+                } else if shuffle_moved {
+                    // The shuffle survives a replacement that sends the object
+                    // to a different zone (CR 701.24c).
+                    let owner = self.state.entry_object(*object_id).owner;
+                    if !shuffles.iter().any(|(seat, _)| *seat == owner) {
+                        shuffles.push((owner, None));
+                    }
                 }
             }
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);

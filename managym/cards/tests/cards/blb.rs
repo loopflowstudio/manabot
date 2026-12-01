@@ -460,3 +460,45 @@ fn three_tree_mascot_changeling_and_once_per_turn_mana() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(offers_ability(&mut s, mascot, 0));
 }
+
+#[test]
+fn cr_700_14_bark_knuckle_boxer_expends_across_spells() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Bark-Knuckle Boxer", "Divination"]);
+    s.set_player_mana_pool(0, "3GU");
+    let boxer = cast(&mut s, "Bark-Knuckle Boxer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let boxer = permanent_of(&s, boxer).unwrap();
+    assert!(!keywords(&s, boxer).has(Keyword::Indestructible));
+    cast(&mut s, "Divination");
+    spend_colorless(&mut s);
+    let events = s.drain_events();
+    let spends: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::SpellCast {
+                spend_before,
+                spend_after,
+                ..
+            } => Some((*spend_before, *spend_after)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spends, [(0, 2), (2, 5)]);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert!(keywords(&s, boxer).has(Keyword::Indestructible));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}

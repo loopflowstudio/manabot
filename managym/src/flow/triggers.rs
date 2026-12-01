@@ -1217,8 +1217,12 @@ impl Game {
                         if once && emitted {
                             return;
                         }
-                        let context =
-                            self.trigger_context(ability.reads_triggering_object(), &member, event);
+                        let context = self.trigger_context(
+                            leaf,
+                            ability.reads_triggering_object(),
+                            &member,
+                            event,
+                        );
                         if intervening_if.as_ref().is_some_and(|condition| {
                             !self.check_intervening_if(
                                 condition,
@@ -1531,6 +1535,7 @@ impl Game {
     /// resulting stack ability read the same occurrence (CR 603.4).
     fn trigger_context(
         &self,
+        condition: &TriggerCondition,
         reads_triggering: bool,
         member: &TriggerMember,
         event: &GameEvent,
@@ -1557,6 +1562,13 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            GameEvent::CardMoved {
+                object_id,
+                to: ZoneType::Graveyard,
+                ..
+            } if matches!(condition, TriggerCondition::PutIntoGraveyard { .. }) => {
+                Some(Target::GraveyardCard(*object_id))
+            }
             // "That creature" / "that source" of a damage trigger: the dealing
             // permanent live or as it last existed, else the dealing spell,
             // as `subject_matches_damage_source` matched it.
@@ -1761,7 +1773,12 @@ impl Game {
                         |member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
-                                context: self.trigger_context(reads_triggering, &member, event),
+                                context: self.trigger_context(
+                                    leaf,
+                                    reads_triggering,
+                                    &member,
+                                    event,
+                                ),
                                 remembered: self.member_remembered(&member, reads_remembered),
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
@@ -2328,17 +2345,23 @@ impl Game {
                 TriggerCondition::EntersTheBattlefield { subject }
                 | TriggerCondition::Dies { subject }
                 | TriggerCondition::LeavesTheBattlefield { subject },
-                GameEvent::CardMoved { from, to, .. },
+                GameEvent::CardMoved {
+                    from, to, departed, ..
+                },
             ) => {
                 let matches_move = match condition {
                     TriggerCondition::EntersTheBattlefield { .. } => {
                         *to == ZoneType::Battlefield && *from != Some(ZoneType::Battlefield)
                     }
                     TriggerCondition::Dies { .. } => {
-                        *from == Some(ZoneType::Battlefield) && *to == ZoneType::Graveyard
+                        departed.is_some()
+                            && *from == Some(ZoneType::Battlefield)
+                            && *to == ZoneType::Graveyard
                     }
                     TriggerCondition::LeavesTheBattlefield { .. } => {
-                        *from == Some(ZoneType::Battlefield) && *to != ZoneType::Battlefield
+                        departed.is_some()
+                            && *from == Some(ZoneType::Battlefield)
+                            && *to != ZoneType::Battlefield
                     }
                     _ => unreachable!(),
                 };

@@ -1853,7 +1853,7 @@ impl Game {
                     .next_back()
                     .unwrap_or(0);
             }
-            EventBinding::Moved { shuffle, .. } => {
+            EventBinding::Moved { .. } => {
                 let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
                     frame.this_way = results
@@ -1862,19 +1862,6 @@ impl Game {
                         .filter(|(_, event)| is_discard(event))
                         .flat_map(|(result, _)| result.arrivals())
                         .collect();
-                }
-                let mut owners = Vec::new();
-                for &object_id in &frame.moved {
-                    let owner = self.state[object_id].owner;
-                    if shuffle
-                        && self.state.zones.zone_of(object_id) == Some(ZoneType::Library)
-                        && !owners.contains(&owner)
-                    {
-                        owners.push(owner);
-                    }
-                }
-                for owner in owners {
-                    self.shuffle_library(owner);
                 }
             }
             EventBinding::ThisWay => frame.this_way = moved.collect(),

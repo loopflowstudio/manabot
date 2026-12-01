@@ -224,3 +224,47 @@ fn cr_608_2b_sorin_s_thirst_with_illegal_target_does_not_gain_life() {
     assert_eq!(zone_of(&s, thirst), Some(ZoneType::Graveyard));
     s.assert_life(0, 20);
 }
+
+#[test]
+fn cr_611_2b_master_thief_requires_control_of_its_source() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Master Thief", "Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let thief_card = enter_until_target(&mut s, "Master Thief");
+    let thief = permanent_of(&s, thief_card).unwrap();
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(artifact)));
+    let steal_thief = |s: &mut crate::support::game::Scenario| {
+        let affected = s.game().affected_permanent(thief).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(permanent(s, thief).controller, PlayerId(1));
+    };
+    let mut interrupted = s.clone();
+    steal_thief(&mut interrupted);
+    settle(&mut interrupted);
+    assert_eq!(permanent(&interrupted, artifact).controller, PlayerId(1));
+    assert_eq!(interrupted.game().effects_on(artifact).count(), 0);
+
+    settle(&mut s);
+    assert_eq!(permanent(&s, artifact).controller, PlayerId(0));
+    assert_eq!(
+        s.game().effects_on(artifact).next().unwrap().source_object,
+        Some(card_of(&s, thief))
+    );
+    steal_thief(&mut s);
+    assert_eq!(permanent(&s, artifact).controller, PlayerId(1));
+}

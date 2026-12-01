@@ -1174,6 +1174,18 @@ impl Game {
                 self.state
                     .turn
                     .record_graveyard_arrival(arrival, old_zone == Some(ZoneType::Battlefield));
+                // CR 713.8: a second physical card arrives, with no second
+                // permanent departing. The primary move represents both in
+                // the public event history.
+                self.emit_trigger_event(GameEvent::CardMoved {
+                    object_id: arrival,
+                    departed: None,
+                    from: old_zone,
+                    to: to_zone,
+                    controller: event_controller,
+                    discarded: false,
+                    face_down: false,
+                });
             }
             self.capture_object_move(arrival, old_zone, Some(to_zone), event_controller);
             arrival

@@ -158,3 +158,129 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
     assert_eq!(permanent(&s, land).controller, PlayerId(0));
 }
+
+pub(super) fn meld_chittering_host(
+    s: &mut crate::support::game::Scenario,
+    owner: usize,
+) -> (
+    managym::state::game_object::PermanentId,
+    [managym::state::game_object::ObjectId; 2],
+) {
+    use crate::support::inspect::card_of;
+    use managym::flow::turn::StepKind;
+
+    let fronts = ["Graf Rats", "Midnight Scavengers"]
+        .map(|name| s.force_permanent_on_battlefield(owner, name));
+    let cards = fronts.map(|id| card_of(s, id));
+    s.advance_to_active_step(owner, StepKind::BeginningOfCombat);
+    settle(s);
+    let hosts = s.battlefield_permanents_named(owner, "Chittering Host");
+    assert_eq!(hosts.len(), 1);
+    (hosts[0], cards)
+}
+
+#[test]
+fn cr_701_42c_graf_rats_token_cannot_meld() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::spend_colorless,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Rite of Replication"]);
+    let rats = s.force_permanent_on_battlefield(1, "Graf Rats");
+    let scavengers = s.force_permanent_on_battlefield(0, "Midnight Scavengers");
+    let scavengers = card_of(&s, scavengers);
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Rite of Replication");
+    assert!(s.choose_target(Target::Permanent(rats)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Graf Rats")[0];
+    assert!(!s.game().state[card_of(&s, token)].is_card());
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Chittering Host")
+        .is_empty());
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(zone_of(&s, scavengers), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+#[test]
+fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
+    use crate::support::{
+        game::inject_ability,
+        inspect::{card_of, zone_of},
+        play::enter_until_target,
+    };
+    use managym::{
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            ability::{Ability, Actor, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Meteor Golem"]);
+    let (host, cards) = meld_chittering_host(&mut s, 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    let witnesses = ["Forest", "Island"].map(|name| s.force_permanent_on_battlefield(0, name));
+    for (id, (condition, effect)) in witnesses.into_iter().zip([
+        (
+            TriggerCondition::Dies {
+                subject: TriggerSubject::any(CardPredicate::creature()),
+            },
+            Effect::gain_life(1),
+        ),
+        (
+            TriggerCondition::PutIntoGraveyard {
+                whose: Actor::AnyPlayer,
+                predicate: CardPredicate::default(),
+                except_from: None,
+            },
+            Effect::return_to_hand(ObjectSelector::Triggering),
+        ),
+    ]) {
+        let card = card_of(&s, id);
+        inject_ability(
+            &mut s,
+            card,
+            Ability::Triggered {
+                condition,
+                intervening_if: None,
+                effects: vec![effect],
+            },
+        );
+    }
+    s.drain_events();
+    enter_until_target(&mut s, "Meteor Golem");
+    assert!(s.choose_target(Target::Permanent(host)));
+    let in_zone = |s: &crate::support::game::Scenario, zone| {
+        cards
+            .iter()
+            .filter(|&&card| zone_of(s, card) == Some(zone))
+            .count()
+    };
+    s.advance_until(
+        |s| in_zone(s, ZoneType::Graveyard) == 2,
+        "both cards reach the graveyard".into(),
+    );
+    s.advance_until(
+        |s| in_zone(s, ZoneType::Hand) > 0,
+        "one graveyard trigger returns its card".into(),
+    );
+    assert_eq!(in_zone(&s, ZoneType::Hand), 1);
+    settle(&mut s);
+    assert_eq!(in_zone(&s, ZoneType::Hand), 2);
+    let events = s.drain_events();
+    for (id, count) in witnesses.into_iter().zip([1, 2]) {
+        let card = card_of(&s, id);
+        let fired = events.iter().filter(|event| {
+            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == card)
+        });
+        assert_eq!(fired.count(), count);
+    }
+}

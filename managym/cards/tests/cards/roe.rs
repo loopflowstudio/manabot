@@ -725,3 +725,18 @@ fn foundations_5f_wildheart_invoker() {
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     assert!(!keywords(&s, ogre).has(Keyword::Trample));
 }
+
+#[test]
+fn cr_707_5_clone_triggers_wall_of_omens_on_entry() {
+    use crate::support::{game::five_color_setup, inspect::permanent_of, play::cast_clone_as};
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Wall of Omens", "Clone"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let clone = cast_clone_as(&mut s, wall);
+    let copy = s.game().characteristics(permanent_of(&s, clone).unwrap());
+    assert_eq!(copy.name, "Wall of Omens");
+    assert!(copy.keywords.has(Keyword::Defender));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
