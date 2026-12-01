@@ -521,6 +521,7 @@ fn all_aboard() -> PrintedCharacteristics {
                 under: Some(PlayerSelector::Owner),
                 tapped: false,
                 transformed: false,
+                attacking: false,
                 with_counter: None,
                 linked: None,
                 library_end: None,

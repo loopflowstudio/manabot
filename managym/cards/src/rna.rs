@@ -60,6 +60,7 @@ fn gate_colossus() -> CardDefinition {
                         to: ZoneType::Library,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: None,
                         linked: None,

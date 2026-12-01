@@ -1588,6 +1588,11 @@ pub enum Effect {
         /// Enter with the back face up; a card without one stays where it is.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         transformed: bool,
+        /// Enter the battlefield attacking (CR 508.4): during its
+        /// controller's combat it attacks a defender chosen as it enters;
+        /// otherwise it simply enters. Independent of `tapped`.
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        attacking: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1631,6 +1636,9 @@ pub enum Effect {
         count: EffectValue,
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
+        /// "a tapped and attacking token that's a copy" (CR 508.4).
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        tapped_and_attacking: bool,
     },
     OptionalPayment {
         cost: PaymentCost,
@@ -1862,7 +1870,10 @@ pub enum Effect {
     },
     /// Reveal each object `what` names (CR 701.20): its definition becomes
     /// public, and a later library placement in this resolution keeps that
-    /// knowledge ("reveal it, then shuffle and put that card on top").
+    /// knowledge ("reveal it, then shuffle and put that card on top"). A
+    /// card revealed in its library makes that position public. The
+    /// revealed objects are bound as `CardsThisWay` ("if a creature card is
+    /// revealed this way").
     Reveal {
         what: ObjectSelector,
     },
@@ -3226,6 +3237,7 @@ impl Effect {
             of,
             count: count.into(),
             exceptions: Vec::new(),
+            tapped_and_attacking: false,
         }
     }
 
@@ -3252,6 +3264,7 @@ impl Effect {
             to,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             linked: None,
@@ -3269,6 +3282,7 @@ impl Effect {
             to: ZoneType::Library,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             linked: None,
@@ -3300,6 +3314,7 @@ impl Effect {
                 to: ZoneType::Battlefield,
                 tapped: false,
                 transformed: true,
+                attacking: false,
                 under,
                 with_counter: with_counter.map(Into::into),
                 linked: None,
@@ -3322,6 +3337,7 @@ impl Effect {
             with_counter,
             under: Some(PlayerSelector::Owner),
             transformed: false,
+            attacking: false,
             linked: None,
             library_end: None,
         }
@@ -3349,6 +3365,7 @@ impl Effect {
             to: ZoneType::Battlefield,
             tapped,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             linked: None,
@@ -3379,6 +3396,7 @@ impl Effect {
             to: ZoneType::Exile,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: None,
             with_counter: None,
             linked: Some(linked),

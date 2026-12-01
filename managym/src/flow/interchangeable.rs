@@ -1365,6 +1365,7 @@ impl<'a> ReferenceCensus<'a> {
                 shuffle: _,
                 library_end: _,
                 reveal: _,
+                attacking: _,
             } => {
                 if let Some((linked_source, _)) = linked {
                     self.mark_linked_ability_source(*linked_source);

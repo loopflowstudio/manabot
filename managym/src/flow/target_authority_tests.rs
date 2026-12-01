@@ -935,6 +935,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
             linked: None,

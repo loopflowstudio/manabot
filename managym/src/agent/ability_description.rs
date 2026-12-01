@@ -1162,6 +1162,7 @@ fn move_description(
     to: ZoneType,
     tapped: bool,
     transformed: bool,
+    attacking: bool,
     under: Option<&PlayerSelector>,
     with_counter: Option<&EntryCounters>,
     linked: Option<LinkedExile>,
@@ -1183,6 +1184,13 @@ fn move_description(
             }
             if transformed {
                 text.push_str(" transformed");
+            }
+            if attacking {
+                text.push_str(if tapped {
+                    " and attacking"
+                } else {
+                    " attacking"
+                });
             }
             if let Some(entry) = with_counter {
                 let kind = counter_description(entry.kind);
@@ -1599,14 +1607,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
-        CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
+        CreateTokenCopy { of, count, exceptions, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped_and_attacking),
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { what, optional } => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
-        Move { what, to, tapped, transformed, under, with_counter, linked, library_end, unrevealed, face_down: _ } => {
+        Move { what, to, tapped, transformed, attacking, under, with_counter, linked, library_end, unrevealed, face_down: _ } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
-            else { move_description(triggering, what, *to, *tapped, *transformed, under.as_ref(), with_counter.as_ref(), *linked) }
+            else { move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked) }
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
@@ -1847,12 +1855,18 @@ fn copy_description(
     of: &ObjectSelector,
     count: &EffectValue,
     exceptions: &[CopyException<EffectValue>],
+    tapped_and_attacking: bool,
 ) -> String {
+    let entry = if tapped_and_attacking {
+        "tapped and attacking "
+    } else {
+        ""
+    };
     let tokens = if *count == EffectValue::Fixed(1) {
-        "a token that's a copy".into()
+        format!("a {entry}token that's a copy")
     } else {
         format!(
-            "{} tokens that are copies",
+            "{} {entry}tokens that are copies",
             value_description(triggering, count)
         )
     };
@@ -2307,6 +2321,7 @@ mod tests {
                     to: ZoneType::Battlefield,
                     tapped: false,
                     transformed: false,
+                    attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
                     linked: None,

@@ -325,6 +325,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             to: ZoneType::Battlefield,
             tapped: true,
             transformed: false,
+            attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
             linked: None,

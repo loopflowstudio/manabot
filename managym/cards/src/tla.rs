@@ -841,6 +841,7 @@ fn airbender_ascension() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
                                 linked: None,
@@ -1253,6 +1254,7 @@ fn avatar_destiny() -> CardDefinition {
                             to: ZoneType::Battlefield,
                             tapped: false,
                             transformed: false,
+                            attacking: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
                             linked: None,
@@ -3432,6 +3434,7 @@ fn ember_island_production() -> CardDefinition {
                 },
                 CopyException::AddSubtypes(vec![subtype.into()]),
             ],
+            tapped_and_attacking: false,
         }]
     };
 
@@ -7568,6 +7571,7 @@ fn ran_and_shaw() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::This,
                         exceptions: vec![CopyException::Nonlegendary],
+                        tapped_and_attacking: false,
                     }],
                 },
             ],
@@ -11168,6 +11172,7 @@ fn wolfbat() -> CardDefinition {
                         to: ZoneType::Battlefield,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
                         linked: None,
@@ -11419,6 +11424,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 to: ZoneType::Battlefield,
                                 tapped: false,
                                 transformed: false,
+                                attacking: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
                                 linked: None,

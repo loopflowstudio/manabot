@@ -731,6 +731,9 @@ pub(crate) enum EventBinding {
         shuffle: bool,
         library_end: Option<crate::state::ability::LibraryEnd>,
         reveal: bool,
+        /// Battlefield arrivals enter attacking (CR 508.4).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        attacking: bool,
     },
     ThisWay,
     Discard {
@@ -1420,16 +1423,19 @@ impl Game {
             .unwrap_or(self.state.entry_object(object).owner)
     }
 
-    /// CR 508.4: a token created attacking chooses its defender as it enters
-    /// when multiple defenders are legal, and defaults to the sole defender
-    /// otherwise.
+    /// CR 508.4: a permanent put onto the battlefield attacking (a created
+    /// token or a moved card) chooses its defender as it enters when multiple
+    /// defenders are legal, and defaults to the sole defender otherwise.
     fn enter_attacking_choice(
         &self,
         binding: &EventBinding,
         pending: &mut PendingEvent,
     ) -> Option<Decision> {
         let (
-            EventBinding::Created { attacking: true },
+            EventBinding::Created { attacking: true }
+            | EventBinding::Moved {
+                attacking: true, ..
+            },
             ProposedEvent::ZoneMove {
                 object_id,
                 to: ZoneType::Battlefield,

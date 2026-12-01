@@ -1320,6 +1320,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -1333,6 +1334,7 @@ impl Game {
                 to,
                 tapped,
                 transformed,
+                attacking,
                 under,
                 with_counter,
                 linked,
@@ -1428,6 +1430,7 @@ impl Game {
                         shuffle: *to == ZoneType::Library && library_end.is_none(),
                         library_end: *library_end,
                         reveal: *to == ZoneType::Hand && !unrevealed,
+                        attacking: *attacking && *to == ZoneType::Battlefield,
                     },
                     events,
                 ));
@@ -1835,6 +1838,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -2133,10 +2137,25 @@ impl Game {
                         definition: self.state[object].definition_id,
                     });
                 }
-                if matches!(what, ObjectSelector::LibraryTop(_)) {
-                    self.reveal_library_objects(frame.controller, &objects);
+                // A revealed card still in a library makes its position
+                // public in its owner's library (CR 701.20a), whichever
+                // selector named it: the top card, or a looked-at card chosen.
+                for owner in [PlayerId(0), PlayerId(1)] {
+                    let in_library: Vec<ObjectId> = objects
+                        .iter()
+                        .copied()
+                        .filter(|&object| {
+                            self.state[object].owner == owner
+                                && self.state.zones.zone_of(object) == Some(ZoneType::Library)
+                        })
+                        .collect();
+                    if !in_library.is_empty() {
+                        self.reveal_library_objects(owner, &in_library);
+                    }
                 }
                 frame.selected_revealed |= *what == ObjectSelector::Selected;
+                // "If a [card] is revealed this way" reads what was revealed.
+                frame.this_way = objects;
                 None
             }
             Effect::RevealUntil { predicate, to } => {
@@ -2387,6 +2406,7 @@ impl Game {
                 of,
                 count,
                 exceptions,
+                tapped_and_attacking,
             } => {
                 let count = self.effect_value(count, frame);
                 let exceptions: Vec<_> = exceptions
@@ -2424,10 +2444,17 @@ impl Game {
                         definition: Box::new(self.copy_source(copied, exceptions.clone())),
                         controller: frame.controller,
                         count,
-                        entry: ZoneEntry::default(),
+                        entry: ZoneEntry {
+                            tapped: *tapped_and_attacking,
+                            ..Default::default()
+                        },
                     });
-                frame.batch =
-                    Some(self.event_batch(EventBinding::Created { attacking: false }, events));
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created {
+                        attacking: *tapped_and_attacking,
+                    },
+                    events,
+                ));
                 None
             }
             Effect::OptionalPayment {
@@ -3013,6 +3040,7 @@ impl Game {
                             to: ZoneType::Battlefield,
                             tapped: true,
                             transformed: false,
+                            attacking: false,
                             under: Some(PlayerSelector::Owner),
                             with_counter: None,
                             linked: None,

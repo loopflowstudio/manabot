@@ -1,9 +1,9 @@
 //! Innistrad: Crimson Vow.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-        ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd,
+        ObjectProperty, ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
@@ -13,6 +13,7 @@ use managym_state::{
     mana::{Color, Colors, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -21,6 +22,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         undying_malice(),
         falkenrath_forebear(),
         restless_bloodseeker(),
+        olivia_crimson_bride(),
+        runo_stromkirk(),
     ]
 }
 
@@ -208,6 +211,180 @@ fn restless_bloodseeker() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: back_text,
+            ..Default::default()
+        })),
+    }
+}
+
+fn olivia_crimson_bride() -> CardDefinition {
+    let text_box = "Flying, haste\nWhenever Olivia attacks, return target creature card from your graveyard to the battlefield tapped and attacking. It gains \"When you don't control a legendary Vampire, exile this creature.\"";
+    let returned = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate::creature(),
+    };
+    let legendary_vampire = CardPredicate {
+        supertype: Some("Legendary".into()),
+        subtype: Some("Vampire".into()),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "vow.olivia_crimson_bride",
+        scryfall_id: "301dacc9-ef92-4515-b907-a70d6c3fd73e",
+        printed: PrintedCharacteristics {
+            name: "Olivia, Crimson Bride".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into(), "Noble".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(returned.clone()),
+                    effects: vec![
+                        Effect::Move {
+                            unrevealed: false,
+                            face_down: false,
+                            library_end: None,
+                            what: ObjectSelector::Target(returned),
+                            to: ZoneType::Battlefield,
+                            tapped: true,
+                            transformed: false,
+                            attacking: true,
+                            under: None,
+                            with_counter: None,
+                            linked: None,
+                        },
+                        // A state trigger (CR 603.8) the returned creature
+                        // keeps for as long as it is that object.
+                        Effect::indefinitely(
+                            ObjectSelector::Moved,
+                            Modification::GrantTriggered(Box::new(Ability::Triggered {
+                                condition: TriggerCondition::State(Condition::Not(Box::new(
+                                    Condition::ControlsAtLeast {
+                                        distinct_names: false,
+                                        count: 1,
+                                        predicate: legendary_vampire,
+                                    },
+                                ))),
+                                intervening_if: None,
+                                effects: vec![Effect::exile(ObjectSelector::This)],
+                            })),
+                        ),
+                    ],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn runo_stromkirk() -> CardDefinition {
+    let text_box = "Flying\nWhen Runo enters, put up to one target creature card from your graveyard on top of your library.\nAt the beginning of your upkeep, look at the top card of your library. You may reveal that card. If a creature card with mana value 6 or greater is revealed this way, transform Runo.";
+    let back_text = "Flying\nWhenever Krothuss attacks, create a tapped and attacking token that's a copy of another target attacking creature. If that creature is a Kraken, Leviathan, Octopus, or Serpent, create two of those tokens instead.";
+    let buried = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate::creature(),
+    };
+    let attacking = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            attacking: true,
+            ..CardPredicate::creature()
+        },
+    };
+    let copies = |count: i32| Effect::CreateTokenCopy {
+        count: count.into(),
+        of: ObjectSelector::Target(attacking.clone()),
+        exceptions: Vec::new(),
+        tapped_and_attacking: true,
+    };
+    CardDefinition {
+        key: "vow.runo_stromkirk",
+        scryfall_id: "f6c0fca5-b759-4543-95e2-8d712aae5281",
+        printed: PrintedCharacteristics {
+            name: "Runo Stromkirk".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into(), "Cleric".into()],
+            power: Some(1),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        ..TargetRequirement::one(buried.clone())
+                    },
+                    effects: vec![Effect::put_in_library(
+                        ObjectSelector::Target(buried),
+                        LibraryEnd::Top,
+                    )],
+                }]),
+                // Looking is private to Runo's controller; only a card they
+                // choose to reveal becomes public (CR 701.20).
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::SelectCards {
+                        from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
+                        predicate: CardPredicate::default(),
+                        max_mana_value: None,
+                        min: 0,
+                        max: EffectValue::Fixed(1),
+                        effects: vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::Selected,
+                            },
+                            Effect::If {
+                                condition: Condition::CardsThisWayMatch(CardPredicate {
+                                    min_mana_value: Some(6),
+                                    ..CardPredicate::creature()
+                                }),
+                                then: vec![Effect::TransformSource],
+                                otherwise: Vec::new(),
+                            },
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Krothuss, Lord of the Deep".into(),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Kraken".into(), "Horror".into()],
+            power: Some(3),
+            toughness: Some(5),
+            color_override: Some(Colors::from_iter([Color::Blue, Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(attacking.clone()),
+                    effects: vec![Effect::If {
+                        condition: Condition::TargetMatches(CardPredicate {
+                            subtypes_any: vec![
+                                "Kraken".into(),
+                                "Leviathan".into(),
+                                "Octopus".into(),
+                                "Serpent".into(),
+                            ],
+                            ..Default::default()
+                        }),
+                        then: vec![copies(2)],
+                        otherwise: vec![copies(1)],
+                    }],
+                }],
+            }],
+            text_box: back_text.into(),
             ..Default::default()
         })),
     }

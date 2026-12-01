@@ -1,15 +1,22 @@
 //! Tests for cards filed in `src/vow.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, move_from_library, Scenario},
-    inspect::{can_activate, can_activate_card, permanent_of},
+    game::{
+        clear_summoning_sickness, five_color_setup, move_card, move_from_library, pin_top,
+        plant_in_graveyard, Scenario,
+    },
+    inspect::{
+        can_activate, can_activate_card, library_top, now, offered_cards, permanent_of, zone_of,
+    },
     play::{activate, activate_card, activate_named, choose, select_card, settle},
 };
 use managym::{
-    agent::action::Action,
-    flow::turn::StepKind,
+    agent::action::{Action, ActionSpaceKind},
+    flow::{combat::AttackTarget, turn::StepKind},
     state::{
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -225,4 +232,322 @@ fn restless_bloodseeker_transforms_only_at_sorcery_speed() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, seeker));
+}
+
+/// Player 0 attacks with `attackers` alone and resolves the attack
+/// triggers, choosing `target` for target choices when given.
+fn attack_and_settle(s: &mut Scenario, attackers: &[PermanentId], target: Option<Target>) {
+    for attacker in attackers {
+        crate::support::game::clear_summoning_sickness(s, *attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(s, attackers);
+    if let Some(target) = target {
+        assert!(s.choose_target(target));
+    }
+    settle(s);
+}
+
+fn attack_target(s: &Scenario, permanent: PermanentId) -> Option<AttackTarget> {
+    s.game()
+        .state
+        .combat
+        .as_ref()?
+        .attack_targets
+        .iter()
+        .find(|(attacker, _)| *attacker == permanent)
+        .and_then(|(_, target)| *target)
+}
+
+#[test]
+fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_legendary_vampire() {
+    let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre"]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    attack_and_settle(&mut s, &[olivia], None);
+    let returned = permanent_of(&s, ogre).expect("Ogre returned");
+    let entered = &s.game().state.permanents[returned].as_ref().unwrap();
+    assert!(entered.tapped && entered.attacking);
+    assert_eq!(
+        attack_target(&s, returned),
+        Some(AttackTarget::Player(PlayerId(1))),
+        "the sole defender is chosen for it"
+    );
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    s.assert_life(1, 20 - 3 - 2);
+
+    // While Olivia stays, the granted state trigger never fires.
+    s.advance_to_step(StepKind::PostcombatMain);
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+
+    // Olivia leaves: one occurrence triggers and waits (CR 603.8).
+    let olivia = object(&s, olivia);
+    move_card(&mut s, olivia, ZoneType::Graveyard);
+    // Triggers are put on the stack when a player next receives priority.
+    s.pass_priority();
+    let ogre_now = now(&s, ogre);
+    let waiting = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter(|item| match item {
+            StackObject::TriggeredAbility(trigger) => trigger.source_ref() == Some(ogre_now),
+            _ => false,
+        })
+        .count();
+    assert_eq!(waiting, 1, "a state trigger waits once on the stack");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+#[test]
+fn olivia_keeps_the_returned_creature_while_another_legendary_vampire_stays() {
+    let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Runo Stromkirk"]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    s.force_permanent_on_battlefield(0, "Runo Stromkirk");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    attack_and_settle(&mut s, &[olivia], None);
+    let olivia = object(&s, olivia);
+    move_card(&mut s, olivia, ZoneType::Graveyard);
+    s.pass_priority();
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, ogre).is_some(),
+        "Runo is a legendary Vampire"
+    );
+}
+
+/// With an opposing planeswalker the returned creature's controller chooses
+/// what it attacks as it enters (CR 508.4).
+#[test]
+fn olivia_asks_which_defender_the_returned_creature_attacks() {
+    let mut s = five_color_setup(&[
+        "Olivia, Crimson Bride",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+    ]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, olivia);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Player(_)), .. } if *permanent == olivia),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget
+            && s.action_space().actions.len() == 2
+        {
+            break;
+        }
+        s.step_action(0);
+    }
+    let walker_object = object(&s, walker);
+    let offered: Vec<Target> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 2, "the player and the planeswalker");
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let returned = permanent_of(&s, ogre).expect("Ogre returned");
+    assert_eq!(
+        attack_target(&s, returned),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+}
+
+/// Outside its controller's combat, the card simply enters tapped.
+#[test]
+fn returning_attacking_outside_combat_just_enters() {
+    use managym::state::ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec};
+    let mut s = five_color_setup(&["Gray Ogre", "Llanowar Elves"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let spec = TargetSpec::GraveyardCardYouOwn {
+        predicate: managym::state::predicate::CardPredicate::creature(),
+    };
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = object(&s, elves);
+    crate::support::game::inject_ability(
+        &mut s,
+        elves,
+        managym::state::ability::Ability::Triggered {
+            condition: managym::state::ability::TriggerCondition::beginning_of(
+                managym::state::ability::TurnStep::End,
+                managym::state::ability::Actor::You,
+            ),
+            intervening_if: None,
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::Target(spec),
+                    to: ZoneType::Battlefield,
+                    tapped: true,
+                    transformed: false,
+                    attacking: true,
+                    under: None,
+                    with_counter: None,
+                    linked: None,
+                }],
+            }],
+        },
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let returned = permanent_of(&s, ogre).expect("Ogre returned");
+    let entered = s.game().state.permanents[returned].as_ref().unwrap();
+    assert!(entered.tapped && !entered.attacking);
+}
+
+#[test]
+fn runo_stromkirk_puts_a_creature_card_on_top_and_may_decline() {
+    let mut s = five_color_setup(&["Runo Stromkirk", "Craw Wurm"]);
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    crate::support::play::enter_until_target(&mut s, "Runo Stromkirk");
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, wurm));
+
+    let mut declined = five_color_setup(&["Runo Stromkirk", "Craw Wurm"]);
+    let wurm = plant_in_graveyard(&mut declined, 0, "Craw Wurm");
+    crate::support::play::enter_until_target(&mut declined, "Runo Stromkirk");
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, wurm), Some(ZoneType::Graveyard));
+}
+
+/// Advance to player 0's next upkeep, where Runo's look waits.
+fn runo_upkeep(names: &[&str], top: &str) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(names);
+    s.force_permanent_on_battlefield(0, "Runo Stromkirk");
+    let [top] = pin_top(&mut s, &[top])[..] else {
+        unreachable!()
+    };
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..10 {
+        if offered_cards(&s).contains(&top) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(
+        offered_cards(&s).contains(&top),
+        "Runo looks at the top card"
+    );
+    (s, top)
+}
+
+#[test]
+fn runo_stromkirk_transforms_on_revealing_a_big_creature() {
+    let (mut s, wurm) = runo_upkeep(&["Runo Stromkirk", "Craw Wurm"], "Craw Wurm");
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    let krothuss = crate::support::inspect::permanent_named(&s, "Krothuss, Lord of the Deep");
+    assert_eq!(s.game().characteristics(krothuss).pt(), (3, 5));
+    // The revealed card is public and stays on top.
+    let definition = s.game().state[wurm].definition_id;
+    let known = &s.game().state.players[0].known_library;
+    assert_eq!(known.public.get(&0), Some(&definition));
+}
+
+#[test]
+fn runo_stromkirk_keeps_a_declined_look_private() {
+    let (mut s, wurm) = runo_upkeep(&["Runo Stromkirk", "Craw Wurm"], "Craw Wurm");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Runo Stromkirk").len() == 1);
+    let definition = s.game().state[wurm].definition_id;
+    let known = &s.game().state.players[0].known_library;
+    assert_eq!(
+        known.own.get(&0),
+        Some(&definition),
+        "Runo's controller saw it"
+    );
+    assert!(known.public.is_empty(), "the opponent did not");
+}
+
+#[test]
+fn runo_stromkirk_stays_after_revealing_a_small_creature() {
+    let (mut s, ogre) = runo_upkeep(&["Runo Stromkirk", "Gray Ogre"], "Gray Ogre");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Runo Stromkirk").len(), 1);
+    let known = &s.game().state.players[0].known_library;
+    assert_eq!(
+        known.public.get(&0),
+        Some(&s.game().state[ogre].definition_id),
+        "revealed anyway"
+    );
+}
+
+fn krothuss(s: &mut Scenario) -> PermanentId {
+    let runo = s.force_permanent_on_battlefield(0, "Runo Stromkirk");
+    s.game_mut().transform_permanent(runo);
+    runo
+}
+
+#[test]
+fn krothuss_copies_another_attacker_tapped_and_attacking() {
+    let mut s = five_color_setup(&["Runo Stromkirk", "Gray Ogre"]);
+    let krothuss = krothuss(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    attack_and_settle(&mut s, &[krothuss, ogre], None);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 2, "one copy of a non-sea creature");
+    let copy = *ogres.iter().find(|id| **id != ogre).unwrap();
+    let entered = s.game().state.permanents[copy].as_ref().unwrap();
+    assert!(entered.tapped && entered.attacking);
+    assert_eq!(
+        attack_target(&s, copy),
+        Some(AttackTarget::Player(PlayerId(1)))
+    );
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    s.assert_life(1, 20 - 3 - 2 - 2);
+}
+
+#[test]
+fn krothuss_copies_an_octopus_twice() {
+    let mut s = five_color_setup(&["Runo Stromkirk", "Cephalid Inkmage"]);
+    let krothuss = krothuss(&mut s);
+    let inkmage = s.force_permanent_on_battlefield(0, "Cephalid Inkmage");
+    attack_and_settle(&mut s, &[krothuss, inkmage], None);
+    let inkmages = s.battlefield_permanents_named(0, "Cephalid Inkmage");
+    assert_eq!(inkmages.len(), 3);
+    assert!(inkmages.iter().all(|id| {
+        let permanent = s.game().state.permanents[*id].as_ref().unwrap();
+        permanent.attacking
+    }));
+}
+
+#[test]
+fn krothuss_alone_has_no_other_attacker_to_copy() {
+    let mut s = five_color_setup(&["Runo Stromkirk"]);
+    let krothuss = krothuss(&mut s);
+    attack_and_settle(&mut s, &[krothuss], None);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .all(|permanent| s.game().state[permanent.object].is_card()));
 }

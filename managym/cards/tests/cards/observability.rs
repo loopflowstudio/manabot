@@ -938,6 +938,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::Creature),
             exceptions: vec![CopyException::Nonlegendary],
+            tapped_and_attacking: false,
         },
         Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
@@ -2754,6 +2755,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             to: ZoneType::Battlefield,
             tapped: false,
             transformed: false,
+            attacking: false,
             under: Some(player),
             with_counter: None,
             linked: None,
@@ -6366,12 +6368,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));

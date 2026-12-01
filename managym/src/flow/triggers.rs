@@ -17,7 +17,7 @@ use crate::{
     state::{
         ability::{
             Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
+            EffectiveTrigger, GrantKey, KeywordAction, Per, SpellTargetFilter, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
@@ -70,6 +70,32 @@ impl FiredDelayedTrigger {
 enum TriggerAbility<'a> {
     Printed(usize),
     Granted(&'a EffectiveTrigger),
+}
+
+/// One state trigger's occurrence (CR 603.8): the identity a waiting or
+/// stacked occurrence of the same ability shares.
+struct StateTrigger {
+    ability_index: usize,
+    acquired: Option<GrantKey>,
+    inline_effects: Option<Vec<Effect>>,
+    program: bool,
+}
+
+/// A granted trigger's program, keeping its CR 603.4 resolution check.
+fn granted_trigger_program(grant: &EffectiveTrigger) -> Vec<Effect> {
+    let Ability::Triggered {
+        intervening_if,
+        effects,
+        ..
+    } = &grant.ability;
+    match intervening_if {
+        Some(condition) => vec![Effect::If {
+            condition: condition.clone(),
+            then: effects.clone(),
+            otherwise: Vec::new(),
+        }],
+        None => effects.clone(),
+    }
 }
 
 /// The event member bound by a per-object ability, or the matching batch
@@ -1271,23 +1297,12 @@ impl Game {
             let source_object = source.object;
             let (ability_index, granted, program, acquired) = match ability {
                 TriggerAbility::Printed(index) => (index, None, false, None),
-                TriggerAbility::Granted(grant) => {
-                    let Ability::Triggered {
-                        intervening_if,
-                        effects,
-                        ..
-                    } = &grant.ability;
-                    // A granted trigger retains its CR 603.4 resolution check with its program.
-                    let inline = match intervening_if {
-                        Some(condition) => vec![Effect::If {
-                            condition: condition.clone(),
-                            then: effects.clone(),
-                            otherwise: Vec::new(),
-                        }],
-                        None => effects.clone(),
-                    };
-                    (0, Some(inline), grant.program, grant.acquired)
-                }
+                TriggerAbility::Granted(grant) => (
+                    0,
+                    Some(granted_trigger_program(grant)),
+                    grant.program,
+                    grant.acquired,
+                ),
             };
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
@@ -1815,18 +1830,27 @@ impl Game {
     }
 
     /// State triggers (CR 603.8) of battlefield sources whose state holds,
-    /// unless that exact source's occurrence is still waiting or on the stack.
+    /// printed or granted, unless that exact source's occurrence of that
+    /// ability is still waiting or on the stack.
     fn check_state_triggers(&mut self) {
         let mut fired = Vec::new();
         for source in self.indexed_sources(EventKinds::STATE_TRIGGER) {
-            if source.lki.as_ref().is_some_and(|lki| lki.abilities_lost) {
-                continue;
-            }
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
             let object = Some(source.object);
-            for (ability_index, ability) in face.abilities.iter().enumerate() {
+            let printed = face
+                .abilities
+                .iter()
+                .enumerate()
+                .filter(|_| !source.lki.as_ref().is_some_and(|lki| lki.abilities_lost))
+                .map(|(index, ability)| (TriggerAbility::Printed(index), ability));
+            let granted = source
+                .lki
+                .iter()
+                .flat_map(|lki| &lki.granted_abilities)
+                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
+            for (origin, ability) in printed.chain(granted) {
                 let Ability::Triggered { condition, .. } = ability;
                 let holds = match condition {
                     TriggerCondition::NoCounters { kind } => source
@@ -1838,22 +1862,39 @@ impl Game {
                     }
                     _ => continue,
                 };
-                if holds && !self.state_trigger_waiting(object, ability_index) {
-                    fired.push((source.clone(), ability_index));
+                let occurrence = match origin {
+                    TriggerAbility::Printed(index) => StateTrigger {
+                        ability_index: index,
+                        acquired: None,
+                        inline_effects: None,
+                        program: false,
+                    },
+                    TriggerAbility::Granted(grant) => StateTrigger {
+                        ability_index: 0,
+                        acquired: grant.acquired,
+                        inline_effects: Some(granted_trigger_program(grant)),
+                        program: grant.program,
+                    },
+                };
+                if holds && !self.state_trigger_waiting(object, &occurrence) {
+                    fired.push((source.clone(), occurrence));
                 }
             }
         }
-        for (source, ability_index) in fired {
+        for (source, occurrence) in fired {
             let id = self.next_trigger_id();
             let object = source.object;
             let controller = source.controller;
             self.state.pending_triggers_mut().push(PendingTrigger {
                 source_lki: source.lki,
+                inline_effects: occurrence.inline_effects,
+                acquired: occurrence.acquired,
+                program: occurrence.program,
                 ..PendingTrigger::new(
                     id,
                     controller,
                     AbilitySource::new(object, Some(object)),
-                    ability_index,
+                    occurrence.ability_index,
                 )
             });
         }
@@ -1871,22 +1912,23 @@ impl Game {
     }
 
     /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence waits to be put on the stack or is on it.
-    fn state_trigger_waiting(&self, source: Option<ObjectId>, ability_index: usize) -> bool {
-        // A granted or delayed trigger carries its own effects and may share
-        // the printed ability's index; it is never the state trigger.
-        let same = |trigger: &PendingTrigger| {
+    /// source's occurrence waits to be put on the stack or is on it. A
+    /// granted occurrence is its grant's program (CR 607.5); a printed one
+    /// is its definition index with no program of its own, so a delayed or
+    /// granted trigger sharing that index is never mistaken for it.
+    fn state_trigger_waiting(&self, source: Option<ObjectId>, occurrence: &StateTrigger) -> bool {
+        self.unplaced_triggers().any(|trigger| {
             trigger.source_ref() == source
-                && trigger.ability_index == ability_index
-                && trigger.inline_effects.is_none()
-        };
-        self.unplaced_triggers().any(same)
-            || self.state.stack_objects.iter().any(|item| {
-                matches!(item, StackObject::TriggeredAbility(trigger)
-                    if trigger.source_ref() == source
-                        && trigger.ability_index == ability_index
-                        && trigger.inline_effects.is_none())
-            })
+                && trigger.ability_index == occurrence.ability_index
+                && trigger.acquired == occurrence.acquired
+                && trigger.inline_effects == occurrence.inline_effects
+        }) || self.state.stack_objects.iter().any(|item| {
+            matches!(item, StackObject::TriggeredAbility(trigger)
+                if trigger.source_ref() == source
+                    && trigger.ability_index == occurrence.ability_index
+                    && trigger.acquired == occurrence.acquired
+                    && trigger.inline_effects == occurrence.inline_effects)
+        })
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell

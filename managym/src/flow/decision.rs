@@ -3592,6 +3592,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: take_face_up,
+                        attacking: false,
                     },
                     events,
                 ));
@@ -5713,6 +5714,7 @@ mod event_result_tests {
                 shuffle: false,
                 library_end: None,
                 reveal: false,
+                attacking: false,
             };
             game.bind_event_results(&mut frame, &batch, &results);
             assert_eq!(frame.this_way, [discarded]);

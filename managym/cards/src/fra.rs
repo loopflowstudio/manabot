@@ -3310,6 +3310,7 @@ fn face_yourself() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+                tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
             ..Default::default()
