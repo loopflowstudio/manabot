@@ -214,10 +214,8 @@ Prioritize failure modes by what they catch per unit of work:
 3. Exercise the same ability on a copied source, with a different controller,
    after its source leaves, with an illegal target and after being countered.
    Fuzz positions with coverage of which abilities resolve, recording seeds and
-   cases the generator cannot reach. Add slow reference payment, targeting and
-   combat damage calculations for focused differential tests where an
-   independent implementation is tractable.
-   [Lifecycle harness, MTG-602](loopflow://manabot/task/MTG-602) · [Ability coverage fuzzing, MTG-605](loopflow://manabot/task/MTG-605) · [Slow references, MTG-606](loopflow://manabot/task/MTG-606)
+   cases the generator cannot reach.
+   [Lifecycle harness, MTG-602](loopflow://manabot/task/MTG-602) · [Ability coverage fuzzing, MTG-605](loopflow://manabot/task/MTG-605)
 4. Use models reading viewer-safe game traces and 17Lands or trained-policy
    anomalies to choose cases to investigate. A usage or win-rate outlier is a
    prompt to inspect replay and verify a rule, with pool and policy differences

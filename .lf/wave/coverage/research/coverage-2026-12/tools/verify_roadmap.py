@@ -195,8 +195,8 @@ def verify_links(roadmap: str) -> None:
                 assert anchor in slugs, (path, link)
 
     task_ids = re.findall(r"loopflow://manabot/task/MTG-(60[0-8]|59[7-9])", roadmap)
-    assert set(map(int, task_ids)) == set(range(597, 609))
-    excluded = re.compile(r"template clustering|per.card verification level", re.I)
+    assert set(map(int, task_ids)) == set(range(597, 609)) - {606}
+    excluded = re.compile(r"template clustering|per.card verification level|slow reference", re.I)
     for path in [*ROOT.rglob("*.md"), *CUBES_DIR.glob("*.jsonl"), ROOT / "arena.tsv"]:
         assert not excluded.search(path.read_text(encoding="utf-8")), path
     print("Local links, follow-up Task references and scope exclusions checked.")
