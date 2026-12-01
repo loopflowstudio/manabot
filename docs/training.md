@@ -1011,9 +1011,11 @@ What `coordinates/vram_peak_bytes` measures depends on the backend:
   The series can fall when PyTorch reclaims cached memory. Per-update live
   tensor peaks appear in `memory/peak_allocated_cuda_bytes`.
   [PyTorch CUDA memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html#memory-management)
-- **MLX GPU (`mps` / `gpu`):** `max(mx.get_peak_memory(), mx.get_active_memory())`—a
-  true per-window peak that can rise and fall between updates, so the run's peak
-  is the series maximum.
+- **MLX GPU (`mps` / `gpu`):** `max(mx.get_peak_memory(), mx.get_active_memory())`,
+  the per-window peak of live arrays. It excludes MLX's buffer cache
+  (`mx.get_cache_memory()`), so it is not the process's device footprint and is
+  not comparable with the CUDA reserved figure. The run's peak is the series
+  maximum.
 - **CPU (either backend) and Torch MPS:** omitted (never zero and never a
   non-peak proxy, because `torch.mps` exposes no peak counter).
 

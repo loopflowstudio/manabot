@@ -1089,8 +1089,9 @@ def resource_metrics(
 ) -> dict[str, float | int]:
     """Sample process RSS/load and device memory without resetting counters.
 
-    Peak VRAM measures allocator-reserved bytes on Torch CUDA and active bytes
-    on MLX GPU, since startup or the preceding update's reset.
+    Peak VRAM measures allocator-reserved bytes on Torch CUDA and live-array
+    bytes on MLX GPU (excluding MLX's buffer cache), since startup or the
+    preceding update's reset.
     """
     backend = backend or default_backend()
     values: dict[str, float | int] = {
