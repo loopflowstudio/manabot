@@ -80,8 +80,8 @@ def all_flags(flags: list[mx.array]) -> mx.array:
     return mx.stack(flags).all()
 
 
-def read_scalars(scalars: list[mx.array]) -> np.ndarray:
-    return to_numpy(mx.stack(scalars))
+def read_diagnostics(values: list[mx.array]) -> np.ndarray:
+    return to_numpy(mx.concatenate([value.reshape(-1) for value in values]))
 
 
 def float32(array: mx.array) -> mx.array:
