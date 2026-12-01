@@ -26,6 +26,7 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
+from tests.fixtures.observation_rows import packed_batch
 from tests.fixtures.rollout_arrays import projected_fields, trajectory_rows
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input, program_input
@@ -204,15 +205,11 @@ def _plant_unseen_definitions(
     scans them for the catalog subset.
     """
     assert agent.semantic_cards is not None
-    lookup = agent.semantic_cards.definition_rows
+    lookup = agent.semantic_cards.definition_rows.detach().cpu().numpy()
     spans = observation_spans(
         obs, agent.observation_space, bucketed=False, objects=False
     )
-    named = set(
-        lookup[torch.from_numpy(spans.tables["semantic_cards"].integers).long()]
-        .flatten()
-        .tolist()
-    )
+    named = set(lookup[spans.tables["semantic_cards"].integers].ravel().tolist())
     unseen = iter(
         transport
         for transport in range(1, len(lookup))
@@ -226,20 +223,14 @@ def _plant_unseen_definitions(
     ]
     if history:
         sources.append(("events", "source_definition"))
-    tables = dict(spans.tables)
+    edited = {}
     for key, field in sources:
-        rows = tables[key]
+        rows = spans.tables[key]
         assert len(rows.records), f"no live {key} row to plant"
         records = rows.records.copy()
         records[field][0] = next(unseen)
-        tables[key] = replace(rows, records=records)
-    return agent._prepare_rows(
-        replace(spans, tables=tables),
-        agent._admission_spec().tables,
-        False,
-        None,
-        None,
-    )
+        edited[key] = replace(rows, records=records)
+    return agent.prepare(packed_batch(spans.batch, edited))
 
 
 def test_preparation_preserves_object_validity_and_mode_checks() -> None:
@@ -268,6 +259,19 @@ def test_scope_rejects_autograd_closed_and_changed_policy() -> None:
         actual = case.agent(fresh.prepare(case.obs))
         for a, b in zip(actual, expected, strict=True):
             torch.testing.assert_close(a, b, atol=0, rtol=0)
+
+
+def test_scope_rejects_parameter_replacement() -> None:
+    case = _policy()
+    module = case.agent.player_embedding
+    name, parameter = next(iter(module.named_parameters()))
+    parent, _, field = name.rpartition(".")
+    owner = module.get_submodule(parent)
+    with PolicyInference(case.agent) as scope, torch.no_grad():
+        prepared = scope.prepare(case.obs)
+        setattr(owner, field, torch.nn.Parameter(parameter.detach().clone()))
+        with pytest.raises(RuntimeError, match="policy changed"):
+            case.agent(prepared)
 
 
 def test_prepared_collection_matches_reference() -> None:

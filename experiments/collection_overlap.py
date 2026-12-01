@@ -9,16 +9,26 @@ Each arm runs 5 updates on one L4 with 256 streams and 4 native workers.
 Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 ~47.7k rows/update at late-training game lengths. Results:
 `experiments/reports/collection_overlap.md`.
+
+MTG-526's `--serial` names paired exact-quota arms at their respective
+revisions. `native` and `forward` count synchronization warnings on the first
+collection call. Later updates measure throughput without the probe.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+from unittest.mock import patch
+import warnings
 
 from etude.jobs import TrainingJob
-from etude.report import Report
+from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -27,16 +37,22 @@ from experiments import tla_trophies as trophies
 from experiments.tla_frontier import learning, model
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import BatchClosure, IterationSchedule
 from manabot.training.panels import ML, PERF
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.collection import CollectionScope
+    from manabot.infra.profiler import Profiler
+    from manabot.policy.spans import ObservationSelection
     from manabot.training.loops.self_play import SelfPlay
+    from manabot.training.rollout.numerics import SampledRows
 
 
 SEED = 40902
 UPDATES = 5
 EXACT_TRANSITIONS = 186
+LEARNING_BENCHMARK = f"mtg526-collection-held-out-{HEURISTIC_VERSION}"
 
 type BenchSize = Literal["w160l8", "w384l8"]
 
@@ -62,6 +78,7 @@ class Config(trophies.Config):
     batch_closure: BatchClosure
     transitions: int = Field(ge=1)
     workers: Literal[1, 2, 4] = 4
+    sync_probe: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
 
 def _model_config(size: BenchSize) -> ModelConfig:
@@ -80,6 +97,8 @@ def _arm_config(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
+    sync_probe: bool = False,
+    checkpoint_every: int | None = None,
 ) -> Config:
     return Config(
         size=arm.size,
@@ -90,8 +109,9 @@ def _arm_config(
         workers=workers,
         streams=streams,
         rows=arm.rows,
-        checkpoint_every=updates,
+        checkpoint_every=updates if checkpoint_every is None else checkpoint_every,
         device="cuda",
+        sync_probe=sync_probe,
     )
 
 
@@ -136,10 +156,61 @@ def w384l8_exact() -> SelfPlay:
     return _recipe("w384l8-exact")
 
 
+@contextmanager
+def _probe_collection_sync(enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    import torch
+
+    from manabot.backends.torch.collection import CollectionScope
+
+    sample = CollectionScope.sample
+    pending = True
+
+    def first_sample(
+        scope: CollectionScope,
+        observation: ObservationSelection,
+        profiler: Profiler,
+        *,
+        execution_rows: int | None = None,
+    ) -> SampledRows:
+        nonlocal pending
+        if not pending:
+            return sample(scope, observation, profiler, execution_rows=execution_rows)
+        pending = False
+        previous = torch.cuda.get_sync_debug_mode()
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            with warnings.catch_warnings(record=True) as captured:
+                warnings.simplefilter("always")
+                rows = sample(
+                    scope, observation, profiler, execution_rows=execution_rows
+                )
+        finally:
+            torch.cuda.set_sync_debug_mode(previous)
+        sites = Counter(
+            f"{Path(warning.filename).name}:{warning.lineno}"
+            for warning in captured
+            if "synchronizing" in str(warning.message)
+        )
+        print(
+            f"CUDA collection sync warnings for {len(rows.actions)} rows: {dict(sites)}",
+            flush=True,
+        )
+        return rows
+
+    with patch.object(CollectionScope, "sample", first_sample):
+        yield
+
+
 def train(config: Config) -> None:
     from manabot.training.loops.self_play import CLOCKS, self_play
 
-    with track(clocks=CLOCKS, config=config) as run:
+    with (
+        track(clocks=CLOCKS, config=config) as run,
+        _probe_collection_sync(config.sync_probe),
+    ):
         self_play(settings(config), run, updates=config.updates)
 
 
@@ -151,7 +222,24 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
+    serial: Literal["reference", "native", "forward", "scoped", "pool"] | None = None,
+    first_seed: int = SEED,
+    seeds: int = 1,
+    checkpoint_every: int | None = None,
 ) -> list[TrainingJob]:
+    if seeds < 1:
+        raise ValueError("seeds must be positive")
+    if checkpoint_every is not None and checkpoint_every < 1:
+        raise ValueError("checkpoint_every must be positive")
+    arms = (
+        ARMS
+        if serial is None
+        else {
+            f"{arm.size}-{serial}": arm
+            for arm in ARMS.values()
+            if arm.batch_closure == "exact-quota"
+        }
+    )
     return [
         TrainingJob(
             name=name,
@@ -162,6 +250,8 @@ def training_jobs(
                 threads=threads,
                 workers=workers,
                 streams=streams,
+                sync_probe=serial in ("native", "forward"),
+                checkpoint_every=checkpoint_every,
             ),
             smoke=Config(
                 size=arm.size,
@@ -179,17 +269,22 @@ def training_jobs(
                 Variable(name=var, value=str(threads))
                 for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
             ),
-            seeds=(SEED,),
+            seeds=tuple(range(first_seed, first_seed + seeds)),
             repo=str(trophies.ROOT),
             revision=revision,
-            setup=machine_setup(" --extra artifacts"),
+            setup=(
+                machine_setup(" --extra artifacts --extra dev")
+                + "uv run --no-sync pytest -q -ra tests/training/test_collection_readback.py\n"
+                if arm.size == "w160l8" and serial == "forward"
+                else machine_setup(" --extra artifacts")
+            ),
             inputs=(trophies.corpus_input(),),
             extras=("artifacts",),
             max_hours=hours,
             max_usd=Decimal(str(usd_per_run)),
             max_attempts=1,
         )
-        for name, arm in ARMS.items()
+        for name, arm in arms.items()
     ]
 
 
@@ -197,6 +292,13 @@ def report() -> Report:
     return Report(
         clock="updates",
         labels={name: name for name in ARMS},
+        score=Score(table="plays", value="score", reference=0.5),
+        evals=(
+            Curve(
+                title="Score against the held-out heuristic",
+                matches=Matches(tournament=LEARNING_BENCHMARK),
+            ),
+        ),
         perf=PERF,
         ml=ML,
     )
