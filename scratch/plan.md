@@ -78,6 +78,25 @@ tensors per `+512` fact slots.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
 
+## Next pass (Pass 3, small): one meaning of "warm start" on both backends
+
+Concept review at HEAD (`scratch/concept-review.html`, after `0d630a573`)
+confirmed f2–f4 built and found one residue this change introduced (f7):
+`manabot/backends/mlx/runtime.py:176-179` copies `value_semantic`,
+`belief_binding` and `world_binding` from the pretrained policy onto the fresh
+learner; Torch `create_policy` (`backends/torch/runtime.py:53-68`) copies
+weights and readings only. Choice for review (review Q2(a), recommended): drop
+the three assignments so both backends carry weights and readings only. Why
+safe: self-play checkpoints always write `value_semantic: "signed_outcome"`
+(`training/loops/self_play.py:789`), and the readers of these fields
+(`sim/search/puct.py`, `sim/search/local_update.py`, `sim/policy_provider.py`)
+act on checkpoints loaded through `restore_value_semantic`/the checkpoint
+readers, not on a live learner. Passed over: (b) copy on both through one shared
+helper — no learner reader needs them. Implement: delete the lines (and the
+`hasattr` guard), confirm no learner-side reader with grep, run
+`tests/model/test_fdn_capacity.py` MLX warm-start cases and the MLX self-play
+warm-start tests. Then the release check below; advance if it passes.
+
 ## Acceptance check
 
 ```bash
