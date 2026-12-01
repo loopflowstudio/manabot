@@ -47,7 +47,9 @@ use managym::{
     search_state::witness,
     state::{
         ability::{Effect, ObjectSelector},
-        card::{ActivatedAbilityDefinition, Keyword, Keywords, SpellProfile, StaticAbility},
+        card::{
+            ActivatedAbilityDefinition, CardType, Keyword, Keywords, SpellProfile, StaticAbility,
+        },
         effect::{CopyEffect, CopyException, EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost, ManaExpiry, ManaRestriction, SpendingContext},
@@ -6147,6 +6149,20 @@ fn white_lotus_tile_adds_one_color_for_the_largest_shared_type() {
     activate(&mut s, tile, 0);
     choose_mode(&mut s, 3);
     assert_eq!(*pool(&s), Mana::parse("RRR"));
+
+    until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::SetTypes {
+            types: vec![CardType::Kindred, CardType::Enchantment],
+            subtypes: vec!["Ogre".into()],
+        },
+    );
+    s.set_player_mana_pool(0, "0");
+    untap(&mut s, tile);
+    activate(&mut s, tile, 0);
+    choose_mode(&mut s, 3);
+    assert_eq!(*pool(&s), Mana::parse("RRR"), "includes Kindred permanents");
 }
 
 #[test]

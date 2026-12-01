@@ -32,9 +32,9 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{EffectValue, TargetRequirement},
+        ability::{Aggregate, EffectValue, ObjectProperty, ObjectSelector, TargetRequirement},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, Keyword,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
             TargetCostReduction,
         },
@@ -736,9 +736,12 @@ impl Game {
                 }
                 StaticAbility::CostsLessByGreatestPower(predicate) => {
                     self.controller_value(
-                        &EffectValue::GreatestPowerYouControl {
-                            predicate: predicate.clone(),
-                        },
+                        &ObjectSelector::each_you_control(CardPredicate {
+                            card_type: Some(CardType::Creature),
+                            ..predicate.clone()
+                        })
+                        .property(ObjectProperty::Power, Aggregate::Max)
+                        .non_negative(),
                         player,
                     )
                     .max(0) as usize

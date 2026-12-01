@@ -1,8 +1,8 @@
 //! Gatecrash.
 use super::rtr::guildgate;
 use managym_state::ability::{
-    Ability, Actor, AttackSize, Effect, EffectValue, ObjectSelector, Per, PlayerSelector, Scope,
-    TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, AttackSize, Effect, ObjectProperty, ObjectSelector, Per,
+    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, LayerCount, LayerValue,
@@ -241,14 +241,16 @@ fn prime_speaker_zegana() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
-                count: EffectValue::GreatestPowerYouControl {
-                    predicate: CardPredicate::creature(),
-                },
+                count: ObjectSelector::each_you_control(CardPredicate::creature())
+                    .property(ObjectProperty::Power, Aggregate::Max)
+                    .non_negative(),
                 condition: None,
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::draw_cards(EffectValue::SourcePower)],
+                vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()

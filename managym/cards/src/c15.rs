@@ -31,8 +31,9 @@ fn dread_summons() -> CardDefinition {
                 Effect::CreateToken {
                     token: "token.zombie_2_2_b".into(),
                     count: EffectValue::Objects {
-                        of: Box::new(ObjectSelector::CardsThisWay),
-                        predicate: Some(CardPredicate::creature()),
+                        of: Box::new(
+                            ObjectSelector::CardsThisWay.matching(CardPredicate::creature()),
+                        ),
                         in_zone: Some(ZoneType::Graveyard),
                     },
                     tapped_and_attacking: false,

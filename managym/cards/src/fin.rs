@@ -52,7 +52,7 @@ fn cecil() -> CardDefinition {
                 effects: vec![
                     Effect::LoseLife {
                         player: PlayerSelector::You,
-                        amount: EffectValue::TriggerDamage,
+                        amount: EffectValue::TriggeringAmount,
                     },
                     Effect::If {
                         condition: Condition::AtMostHalfStartingLife,

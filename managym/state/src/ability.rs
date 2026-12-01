@@ -1218,114 +1218,24 @@ pub enum EffectValue {
         property: ObjectProperty,
         aggregate: Aggregate,
     },
-    LifeTotal(PlayerSelector),
-    LifeGainedThisTurn(PlayerSelector),
-    LifeLostThisTurn(PlayerSelector),
-    /// Loyalty abilities the players activated this turn (CR 606,
-    /// `PlayerTurnHistory::loyalty_abilities_activated`).
-    LoyaltyActivationsThisTurn(PlayerSelector),
-    /// How much more life the players have than their starting life totals
-    /// (CR 103.4): "at least 10 life more than your starting life total";
-    /// negative when below it.
-    LifeAboveStarting(PlayerSelector),
-    SpellManaSpent(Box<ObjectSelector>),
-    SpellManaValue(Box<ObjectSelector>),
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
     X,
-    NegativeX,
-    /// Creatures `controller` controls with +1/+1 counters on them (Dai Li Agents).
-    CreaturesWithCounters,
-    BattlefieldMatching {
-        predicate: CardPredicate,
-    },
-    GraveyardMatching {
-        base: i32,
-        predicate: CardPredicate,
-    },
-    CardsDrawnMinus {
-        subtract: u32,
-    },
-    /// The greatest number of creatures you control that share a creature
-    /// type (CR 205.3m).
-    GreatestSharedCreatureType,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
-    /// Actual amount of the damage event that triggered this ability.
-    TriggerDamage,
     /// Amount from the event that triggered this ability (damage dealt or life lost).
     TriggeringAmount,
     /// Total life actually lost to this scope's latest LoseLife instruction.
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
     CardsDrawnThisWay,
-    /// The source permanent's current power ("where X is this creature's
-    /// power"); last-known power after departure, 0 outside a resolution.
-    SourcePower,
-    /// The counters on the source as it died, less a stated amount.
-    DeathCountersMinus {
-        kind: CounterKind,
-        subtract: i32,
-    },
-    /// The power of the creature the source is attached to ("where X is
-    /// equipped creature's power"), at least 0; 0 when it is attached to none.
-    AttachedCreaturePower,
-    /// Attacking creatures `controller` controls matching `predicate`, as
-    /// the effect resolves ("search for up to that many").
-    AttackingMatching {
-        predicate: CardPredicate,
-    },
-    /// Permanents `controller` has sacrificed this turn.
-    PermanentsSacrificedThisTurn,
-    /// "The number of spells you've cast this turn."
-    SpellsCastThisTurn,
     CreaturesDiedThisTurn,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
-    /// The total power of the creatures tapped to pay the resolving
-    /// ability's cost ("charge counters equal to its power", station, CR
-    /// 702.184a), each read as the ability resolves or from its last known
-    /// information once it has left; 0 outside a resolution.
-    PowerTappedToPay,
-    /// The power of the permanent whose event fired the trigger, from its
-    /// last known information once it has left ("where X is that
-    /// creature's power").
-    TriggeringPower,
-    /// The mana value of the spell whose casting fired the trigger ("you lose
-    /// life equal to its mana value"), its announced X included while it is
-    /// on the stack.
-    TriggeringManaValue,
-    /// The toughness of the frame's primary target, from its last known
-    /// information once it has left ("you gain life equal to its
-    /// toughness").
-    TargetToughness,
-    TargetPower,
-    /// Permanents `controller` owns that an opponent controls.
-    OwnedPermanentsOpponentsControl,
-    /// Multiply the inner value by `factor`, then divide, rounding down.
-    /// The result is one quantity and produces one event (CR 119.9).
-    Scaled {
-        factor: i32,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        divisor: Option<std::num::NonZeroU16>,
-        value: Box<EffectValue>,
-    },
-    /// The greatest power among creatures `controller` controls that match
-    /// [predicate] ("non-Human creatures you control"); 0 with none.
-    GreatestPowerYouControl {
-        predicate: CardPredicate,
-    },
-    /// Cards in `controller`'s hand.
-    CardsInHand,
     /// Number of objects named by a resolution result or selector.
     Objects {
         of: Box<ObjectSelector>,
-        /// Count only matching card objects when present, using their current
-        /// characteristics. Unfiltered `Moved` counts the committed moves
-        /// even if a successor has since changed zones again.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        predicate: Option<CardPredicate>,
         /// Count only objects now in this zone: "put into a graveyard this
         /// way" excludes a milled card a replacement exiled instead (CR
         /// 614.6), "return it to your hand" one that went elsewhere.
@@ -1658,11 +1568,18 @@ impl ObjectSelector {
         }
     }
 
-    /// Count every object named by this selector.
+    pub fn matching(self, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            of: Box::new(self),
+            predicate,
+        }
+    }
+
+    /// Count every object named by this selector. Bare `Moved` counts the
+    /// committed moves, even if an arrival has since changed zones again.
     pub fn count(self) -> EffectValue {
         EffectValue::Objects {
             of: Box::new(self),
-            predicate: None,
             in_zone: None,
         }
     }
@@ -3833,12 +3750,6 @@ impl EffectValue {
         self.at_least(0)
     }
 
-    pub fn scale(value: i32, factor: i32, divisor: Option<std::num::NonZeroU16>) -> i32 {
-        let divisor = divisor.map_or(1, |n| i64::from(n.get()));
-        let scaled = (i64::from(factor) * i64::from(value)).div_euclid(divisor);
-        scaled.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
-    }
-
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Property {
@@ -3849,26 +3760,16 @@ impl EffectValue {
             Self::Property { of, .. } if **of == ObjectSelector::This => {
                 read == ContextRead::SourceLki
             }
-            Self::SourcePower => read == ContextRead::SourcePower,
-            Self::PowerTappedToPay => read == ContextRead::PaidCost,
-            Self::TriggeringPower
-            | Self::TriggeringManaValue
-            | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
+            Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::Scaled { value: inner, .. } => inner.reads(read),
-            Self::Property { of, .. }
-            | Self::Objects { of, .. }
-            | Self::SpellManaValue(of)
-            | Self::SpellManaSpent(of) => of.reads(read),
+            Self::Property { of, .. } | Self::Objects { of, .. } => of.reads(read),
             _ => false,
         }
     }
 
     pub fn reads_source(&self) -> bool {
         match self {
-            Self::SourcePower => true,
             Self::Arithmetic { left, right, .. } => left.reads_source() || right.reads_source(),
-            Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.reads_source(),
             _ => false,
         }
@@ -3878,22 +3779,12 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => {
                 left.is_resolution_only() || right.is_resolution_only()
             }
-            Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
-            Self::Player { who, .. }
-            | Self::LifeTotal(who)
-            | Self::LifeLostThisTurn(who)
-            | Self::LifeGainedThisTurn(who)
-            | Self::LoyaltyActivationsThisTurn(who)
-            | Self::LifeAboveStarting(who) => !matches!(
+            Self::Player { who, .. } => !matches!(
                 who,
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
             ),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.is_resolution_only(),
-            Self::SpellManaSpent(_)
-            | Self::SpellManaValue(_)
-            | Self::X
-            | Self::NegativeX
-            | Self::TriggerDamage
+            Self::X
             | Self::TargetShare
             | Self::TargetDivision
             | Self::TriggeringAmount
@@ -3902,12 +3793,7 @@ impl EffectValue {
             | Self::CardsDrawnThisWay
             | Self::ManaSpentToCast
             | Self::ColorsSpentToCast
-            | Self::PowerTappedToPay
-            | Self::TriggeringPower
-            | Self::TriggeringManaValue
-            | Self::TargetPower
-            | Self::SpellsCastBeforeTriggering(_)
-            | Self::TargetToughness => true,
+            | Self::SpellsCastBeforeTriggering(_) => true,
             _ => false,
         }
     }

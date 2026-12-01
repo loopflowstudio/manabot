@@ -39,7 +39,6 @@ use crate::{
             AbilitySource, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, Colors, ManaCost},
-        payment::How,
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::CardPredicate,
         stack_object::{
@@ -393,100 +392,6 @@ impl<'a> GameValueEnv<'a> {
         }
         Some(())
     }
-
-    // These leaves share the board reads used by the composed expressions.
-    fn board_atom(&self, value: &EffectValue) -> Option<i32> {
-        let game = self.game;
-        let controller = self.controller;
-        let quantity = |quantity| game.player_quantity(controller, quantity);
-        Some(match value {
-            EffectValue::LifeTotal(who)
-            | EffectValue::LifeAboveStarting(who)
-            | EffectValue::LifeGainedThisTurn(who)
-            | EffectValue::LifeLostThisTurn(who)
-            | EffectValue::LoyaltyActivationsThisTurn(who) => {
-                let quantity = match value {
-                    EffectValue::LifeGainedThisTurn(_) => PlayerQuantity::LifeGainedThisTurn,
-                    EffectValue::LifeLostThisTurn(_) => PlayerQuantity::LifeLostThisTurn,
-                    EffectValue::LoyaltyActivationsThisTurn(_) => {
-                        PlayerQuantity::LoyaltyActivationsThisTurn
-                    }
-                    _ => PlayerQuantity::LifeTotal,
-                };
-                let total = self.player(who, quantity)?;
-                if matches!(value, EffectValue::LifeAboveStarting(_)) {
-                    total.saturating_sub(self.player(who, PlayerQuantity::StartingLife)?)
-                } else {
-                    total
-                }
-            }
-            EffectValue::CardsDrawnMinus { subtract } => game.state.turn.history[controller.0]
-                .cards_drawn
-                .saturating_sub(*subtract)
-                as i32,
-            EffectValue::PermanentsSacrificedThisTurn => {
-                quantity(PlayerQuantity::PermanentsSacrificedThisTurn)
-            }
-            EffectValue::SpellsCastThisTurn => quantity(PlayerQuantity::SpellsCastThisTurn),
-            EffectValue::CardsInHand => quantity(PlayerQuantity::CardsInHand),
-            EffectValue::CreaturesDiedThisTurn => game.creatures_died_this_turn(),
-            EffectValue::SourcePower => self
-                .source
-                .and_then(|source| game.permanent_power_or_lki(source))
-                .unwrap_or(0),
-            EffectValue::AttachedCreaturePower => self
-                .source_permanent()
-                .map_or(0, |source| game.attached_creature_power(source)),
-            EffectValue::BattlefieldMatching { predicate }
-            | EffectValue::AttackingMatching { predicate } => game
-                .layer_views(game.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    let permanent = game.live_permanent(*id);
-                    (!matches!(value, EffectValue::AttackingMatching { .. }) || permanent.attacking)
-                        && if self.chosen.is_some() {
-                            self.matches(permanent.object, predicate)
-                        } else {
-                            super::layers::matches_view(game, *id, predicate, view, None)
-                        }
-                })
-                .count() as i32,
-            EffectValue::CreaturesWithCounters => game
-                .layer_views(game.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    view.is_creature()
-                        && game
-                            .live_permanent(*id)
-                            .counter_count(CounterKind::PlusOnePlusOne)
-                            > 0
-                })
-                .count() as i32,
-            EffectValue::GraveyardMatching { base, predicate } => {
-                base.saturating_add(game.count_graveyard_matching(controller, predicate) as i32)
-            }
-            EffectValue::GreatestSharedCreatureType => {
-                game.greatest_shared_creature_type(controller) as i32
-            }
-            EffectValue::GreatestPowerYouControl { predicate } => game
-                .layer_views(game.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    view.is_creature()
-                        && if self.chosen.is_some() {
-                            self.matches(game.live_permanent(*id).object, predicate)
-                        } else {
-                            super::layers::matches_view(game, *id, predicate, view, None)
-                        }
-                })
-                .map(|(_, view)| view.power)
-                .max()
-                .unwrap_or(0)
-                .max(0),
-            EffectValue::OwnedPermanentsOpponentsControl => game
-                .iter_battlefield_permanents(PlayerId(1 - controller.0))
-                .filter(|id| game.state[game.live_permanent(*id).object].owner == controller)
-                .count() as i32,
-            _ => return None,
-        })
-    }
 }
 
 impl ValueEnv for GameValueEnv<'_> {
@@ -554,26 +459,13 @@ impl ValueEnv for GameValueEnv<'_> {
         }
     }
 
-    fn objects(
-        &self,
-        of: &ObjectSelector,
-        predicate: Option<&CardPredicate>,
-        zone: Option<ZoneType>,
-    ) -> Option<i32> {
-        if matches!(of, ObjectSelector::Moved) && predicate.is_none() && zone.is_none() {
+    fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
+        if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.moved.len() as i32);
         }
         let mut count = 0;
         self.for_each_object(of, |object, _| {
-            if zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone))
-                && predicate.is_none_or(|predicate| {
-                    if self.chosen.is_some() {
-                        self.matches(object, predicate)
-                    } else {
-                        self.game.object_matches_predicate(object, predicate)
-                    }
-                })
-            {
+            if zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone)) {
                 count += 1;
             }
         })?;
@@ -595,8 +487,10 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
-        self.board_atom(value)
-            .or_else(|| self.game.frame_value_atom(value, self.frame?, self.slot))
+        match value {
+            EffectValue::CreaturesDiedThisTurn => Some(self.game.creatures_died_this_turn()),
+            _ => self.game.frame_value_atom(value, self.frame?, self.slot),
+        }
     }
 }
 
@@ -667,13 +561,6 @@ impl Game {
                 self.object_lki(object)
                     .map(|lki| Self::departed_property(lki, property))
             })
-    }
-
-    /// [`Game::target_property`] as a count, zero without a target.
-    fn target_count(&self, target: Option<Target>, property: ObjectProperty) -> i32 {
-        target
-            .and_then(|target| self.target_property(target, property))
-            .map_or(0, PropertyValue::count)
     }
 
     /// A target permanent's or spell's property as it is, or as it last
@@ -843,76 +730,28 @@ impl Game {
         frame: &EffectFrame,
         slot: Option<ResolutionTarget>,
     ) -> Option<i32> {
-        let primary = || slot.map(|s| s.target).or_else(|| frame.primary_target());
-        let controller = frame.controller;
         Some(match value {
-            EffectValue::SpellManaSpent(of) | EffectValue::SpellManaValue(of) => {
-                // A chosen or triggering spell keeps its exact identity after a counter.
-                let stack_spell = |target| match target {
-                    Target::StackSpell(object) => Some(object),
-                    _ => None,
-                };
-                let object = match of.as_ref() {
-                    ObjectSelector::Target(_) => slot
-                        .or_else(|| frame.active_targets().next())
-                        .and_then(|t| stack_spell(t.target)),
-                    ObjectSelector::Triggering => frame.context.and_then(stack_spell),
-                    _ => self.select(of, frame).first().copied(),
-                };
-                object
-                    .and_then(|object| self.spell_info(object))
-                    .map_or(0, |spell| match value {
-                        EffectValue::SpellManaSpent(_) => i32::from(spell.spent),
-                        _ => i32::from(spell.mana_value),
-                    })
-            }
             EffectValue::X => frame.x,
-            EffectValue::DeathCountersMinus { kind, subtract } => frame
-                .source_ref()
-                .and_then(|object| self.object_lki(object))
-                .map_or(0, |lki| {
-                    lki.counters.get(*kind).saturating_sub(*subtract).max(0)
-                }),
-            EffectValue::NegativeX => -frame.x,
             EffectValue::TargetShare => slot
                 .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TargetPower => self.target_count(primary(), ObjectProperty::Power),
-            EffectValue::TriggeringPower => self.target_count(frame.context, ObjectProperty::Power),
-            EffectValue::TriggeringManaValue => {
-                self.target_count(frame.context, ObjectProperty::ManaValue)
-            }
-            EffectValue::TargetToughness => self.target_count(primary(), ObjectProperty::Toughness),
-            EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
+            EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
-            EffectValue::PowerTappedToPay => frame
-                .spent
-                .paid_as(How::Tapped)
-                .filter_map(|object| {
-                    self.object_property_or_lki(object, ObjectProperty::Power)
-                        .map(PropertyValue::count)
-                })
-                .map(|power| power.max(0))
-                .sum(),
             EffectValue::ManaSpentToCast => i32::from(frame.spent.total()),
             EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
             EffectValue::TargetDivision => frame
                 .active_targets()
                 .next()
                 .map_or(0, |slot| slot.division),
-            EffectValue::SourcePower => frame
-                .source_ref()
-                .and_then(|source| self.permanent_power_or_lki(source))
-                .unwrap_or(0),
             EffectValue::SpellsCastBeforeTriggering(predicate) => {
                 let Some(Target::StackSpell(spell)) = frame.context else {
                     return Some(0);
                 };
                 self.state
                     .turn
-                    .casts_before(controller, spell)
+                    .casts_before(frame.controller, spell)
                     .map_or(0, |casts| {
                         casts
                             .iter()
@@ -2762,7 +2601,6 @@ impl Game {
                                 condition: Condition::Compare {
                                     left: Box::new(EffectValue::Objects {
                                         of: Box::new(ObjectSelector::Moved),
-                                        predicate: None,
                                         in_zone: Some(ZoneType::Library),
                                     }),
                                     op: crate::state::ability::CompareOp::Gt,

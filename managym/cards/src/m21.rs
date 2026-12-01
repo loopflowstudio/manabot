@@ -1,7 +1,8 @@
 //! Core Set 2021.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+    TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
@@ -193,7 +194,7 @@ fn heartfire_immolator() -> CardDefinition {
                 mana_cost: ManaCost::parse("{R}"),
                 sacrifice_source: true,
                 effects: vec![Effect::deal_damage(
-                    EffectValue::SourcePower,
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                     ObjectSelector::Target(TargetSpec::Permanent {
                         predicate: CardPredicate {
                             card_types_any: vec![CardType::Creature, CardType::Planeswalker],

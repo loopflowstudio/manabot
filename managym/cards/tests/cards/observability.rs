@@ -72,11 +72,12 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
-            KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Ability, Actor, Aggregate, AttackSize, Condition, DamageKind, DamageRecipientFilter,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+            Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
+            ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
+            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
@@ -91,6 +92,7 @@ use managym::{
         permanent::Permanent,
         player::Player,
         predicate::CardPredicate,
+        subtype::SubtypeCategory,
     },
     Game, PlayerConfig,
 };
@@ -535,6 +537,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     match selector {
         ObjectSelector::ExactSource => "ObjectSelector::ExactSource",
         ObjectSelector::This => "ObjectSelector::This",
+        ObjectSelector::Affected => "ObjectSelector::Affected",
         ObjectSelector::ClauseTarget(_) => "ObjectSelector::ClauseTarget",
         ObjectSelector::Target(_) => "ObjectSelector::Target",
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
@@ -619,6 +622,7 @@ fn scope_token(scope: Scope) -> &'static str {
     match scope {
         Scope::YouControl => "Scope::YouControl",
         Scope::OpponentsControl => "Scope::OpponentsControl",
+        Scope::YouOwnOpponentsControl => "Scope::YouOwnOpponentsControl",
         Scope::Battlefield => "Scope::Battlefield",
         Scope::DamagedBySourceInCombat => "Scope::DamagedBySourceInCombat",
         Scope::TargetPlayerControls => "Scope::TargetPlayerControls",
@@ -957,7 +961,13 @@ const EFFECT_VARIANTS: usize = 113;
 fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
     let target = || TargetSpec::Creature;
-    let value = || EffectValue::CreaturesWithCounters;
+    let value = || {
+        ObjectSelector::each_you_control(CardPredicate {
+            with_counter: true,
+            ..CardPredicate::creature()
+        })
+        .count()
+    };
     let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
         Effect::BecomeCopy {
@@ -1176,12 +1186,11 @@ fn effect_witnesses() -> Vec<Effect> {
             target: TargetSpec::Opponent,
         },
         Effect::ExileUntilNonlandCastFree {
-            below: EffectValue::BattlefieldMatching {
-                predicate: CardPredicate {
-                    subtype: Some("Mountain".into()),
-                    ..Default::default()
-                },
-            },
+            below: ObjectSelector::each_you_control(CardPredicate {
+                subtype: Some("Mountain".into()),
+                ..Default::default()
+            })
+            .count(),
         },
         Effect::ExileEachLibraryTopCastFree,
         Effect::CopyAndCast {
@@ -1330,7 +1339,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddOneColorManaValue {
             chosen_color: false,
             creature_purposes: vec![],
-            amount: EffectValue::GreatestSharedCreatureType,
+            amount: ObjectSelector::each_you_control(CardPredicate::default()).property(
+                ObjectProperty::Subtypes(SubtypeCategory::Creature),
+                Aggregate::MostCommon,
+            ),
         },
         Effect::AddManaPerColor {
             predicate: creature(),
@@ -1630,7 +1642,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 },
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
-            left: Box::new(EffectValue::LifeTotal(PlayerSelector::You)),
+            left: Box::new(EffectValue::player(
+                PlayerSelector::You,
+                PlayerQuantity::LifeTotal,
+            )),
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
@@ -2219,7 +2234,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CostsLess {
             amount: EffectValue::Fixed(3),
             condition: Some(Condition::compare(
-                EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeGainedThisTurn),
                 managym::state::ability::CompareOp::Ge,
                 3,
             )),
@@ -2787,6 +2802,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Scope::Battlefield,
         Scope::TargetPlayerControls,
         Scope::DamagedBySourceInCombat,
+        Scope::YouOwnOpponentsControl,
     ];
     let excepts = [
         None,
@@ -2845,6 +2861,14 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             "{name}"
         );
     }
+    // Witness the layer-only selector on its own.
+    let affected = ObjectSelector::Affected;
+    let tokens = rules_tokens_unchecked(&affected, default_content_pack()).unwrap();
+    assert!(tokens.contains(&(
+        TokenKind::Variant as u16,
+        name_value(selector_token(&affected)),
+    )));
+
     for player in player_selector_witnesses() {
         let name = player_selector_token(&player);
         let effect = Effect::Move {
@@ -5954,10 +5978,17 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
         .unwrap();
     let rules = tokens_of(definition);
     assert!(rules.contains(&(TokenKind::Field, name_value("station"))));
-    assert!(rules.contains(&(
-        TokenKind::Variant,
-        name_value("EffectValue::PowerTappedToPay")
-    )));
+    for variant in [
+        "EffectValue::Property",
+        "ObjectSelector::Paid",
+        "How::Tapped",
+        "ObjectProperty::Power",
+    ] {
+        assert!(
+            rules.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
 }
 
 /// A permanent sacrificed to bargain or to forage is a contribution toward
@@ -7034,12 +7065,17 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Giada, Font of Hope",
             &[
                 "EntryScope::OtherYouControl",
-                "EffectValue::BattlefieldMatching",
+                "EffectValue::Objects",
+                "ObjectSelector::Each",
             ][..],
         ),
         (
             "Prime Speaker Zegana",
-            &["EffectValue::GreatestPowerYouControl"][..],
+            &[
+                "EffectValue::Property",
+                "ObjectProperty::Power",
+                "Aggregate::Max",
+            ][..],
         ),
         (
             "Banner of Kinship",

@@ -11,8 +11,8 @@ use crate::{
     flow::{event::GameEvent, game::Game, turn::StepKind},
     state::{
         ability::{
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, LibraryEnd,
-            ObjectSelector, TargetRequirement, TargetSpec,
+            Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+            LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement, TargetSpec,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -4993,7 +4993,8 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     game.record_object_lki(lki);
                     frame.bind_source(Some(object), Some(source));
                     frame.queue = vec![Effect::GainLife {
-                        amount: EffectValue::SourcePower,
+                        amount: ObjectSelector::This
+                            .property(ObjectProperty::Power, Aggregate::Sum),
                     }]
                     .into();
                     frame.completion = FrameCompletion::Event {

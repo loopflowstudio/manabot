@@ -1350,7 +1350,9 @@ graveyard restores Monica Rambeau.
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
     objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
     `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
-    you own that an opponent controls). `selector.property(property, aggregate)`
+    you own that an opponent controls). `Moved.count()` counts committed
+    moves. `Moved.matching(predicate).count()` counts still-present arrivals
+    with matching current characteristics. `selector.property(property, aggregate)`
     (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
     `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
     `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds

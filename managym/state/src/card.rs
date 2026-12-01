@@ -1196,7 +1196,7 @@ pub struct ActivatedAbilityDefinition {
     pub saddle: Option<i32>,
     /// "Station": tap another untapped creature you control (CR 702.184a).
     /// The effects read that creature's power from the activation's receipt
-    /// (`EffectValue::PowerTappedToPay`).
+    /// (read through `ObjectSelector::Paid`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub station: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
@@ -1282,6 +1282,12 @@ pub enum LayerValue {
 }
 
 impl LayerValue {
+    pub fn scale(value: i32, factor: i32, divisor: Option<std::num::NonZeroU16>) -> i32 {
+        let divisor = divisor.map_or(1, |n| i64::from(n.get()));
+        let scaled = (i64::from(factor) * i64::from(value)).div_euclid(divisor);
+        scaled.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    }
+
     pub fn count(count: LayerCount) -> Self {
         Self::Count(Box::new(count))
     }

@@ -1,7 +1,7 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Scope,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -132,7 +132,10 @@ fn noxious_gearhulk() -> CardDefinition {
                             // Its last known toughness, only if it was destroyed.
                             Effect::If {
                                 condition: Condition::Moved,
-                                then: vec![Effect::gain_life(EffectValue::TargetToughness)],
+                                then: vec![Effect::gain_life(
+                                    ObjectSelector::Target(TargetSpec::Creature)
+                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                                )],
                                 otherwise: vec![],
                             },
                         ],

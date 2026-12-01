@@ -2,8 +2,9 @@
 use super::enters_prepared;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
-        Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, Keyword,
@@ -1085,7 +1086,7 @@ fn emeritus_of_truce() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
                     Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(EffectValue::TargetPower)],
+                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::Creature).property(ObjectProperty::Power, Aggregate::Sum))],
                     },
                 ],
                 ..Default::default()

@@ -323,9 +323,13 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(EffectValue::AttackingMatching {
-                    predicate: elf,
-                })],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..elf
+                    })
+                    .count(),
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

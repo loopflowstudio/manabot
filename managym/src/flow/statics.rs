@@ -28,7 +28,7 @@ use crate::{
     },
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     ops::Deref,
     sync::{Arc, OnceLock},
 };
@@ -1473,7 +1473,7 @@ impl Game {
                 factor,
                 divisor,
                 value,
-            } => EffectValue::scale(
+            } => LayerValue::scale(
                 self.off_battlefield_layer_value(value, printing, controller),
                 *factor,
                 *divisor,
@@ -1592,14 +1592,6 @@ impl Game {
             .filter(|&creature| self.with_layer_view(creature, Characteristics::is_creature))
     }
 
-    /// The power of the creature `source` is attached to, at least 0; 0 when
-    /// it is attached to no creature (`EffectValue::AttachedCreaturePower`).
-    pub(crate) fn attached_creature_power(&self, source: PermanentId) -> i32 {
-        self.attached_creature(source).map_or(0, |creature| {
-            self.with_layer_view(creature, |v| v.power.max(0))
-        })
-    }
-
     /// `value` as a static ability of `source` reads it: values relative to
     /// that permanent, else as its controller's quantity.
     pub(crate) fn static_value(
@@ -1678,24 +1670,6 @@ impl Game {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
     }
 
-    pub(crate) fn greatest_shared_creature_type(&self, controller: PlayerId) -> usize {
-        // A creature with all creature types shares each listed one.
-        self.with_layer_board(|board| {
-            let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-            let mut all = 0;
-            for id in self.iter_battlefield_permanents(controller) {
-                match &board.view(id).creature_types {
-                    CreatureTypes::All => all += 1,
-                    CreatureTypes::Listed(listed) => {
-                        for creature_type in listed {
-                            *counts.entry(creature_type.clone()).or_default() += 1;
-                        }
-                    }
-                }
-            }
-            counts.into_values().max().unwrap_or(0) + all
-        })
-    }
     /// Instant timing for `player` casting `card`: printed instant or flash,
     /// or a conditional "as though it had flash" that currently holds.
     pub(crate) fn has_instant_timing(

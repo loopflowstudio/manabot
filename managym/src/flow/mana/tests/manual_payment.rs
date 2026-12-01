@@ -14,7 +14,8 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+            Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
+            TargetSpec,
         },
         card::{
             ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform,
@@ -127,6 +128,7 @@ fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
         sacrifice: Some(SacrificeCost {
             predicate: CardPredicate::creature(),
             another: true,
+            count: 1,
             or_mana: Some(ManaCost::parse("{R}")),
         }),
         ..Default::default()
@@ -163,6 +165,7 @@ fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
             sacrifice: Some(SacrificeCost {
                 predicate: CardPredicate::creature(),
                 another: true,
+                count: 1,
                 or_mana: Some(ManaCost::parse("{R}")),
             }),
             effects: vec![Effect::gain_life(1)],
@@ -546,7 +549,10 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         source: DamageSource::any(Actor::You),
         recipient: DamageRecipient::any(Actor::You),
         combat: Some(false),
-        transform: DamageTransform::add(EffectValue::LifeGainedThisTurn(PlayerSelector::You)),
+        transform: DamageTransform::add(EffectValue::player(
+            PlayerSelector::You,
+            PlayerQuantity::LifeGainedThisTurn,
+        )),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("GGR"),
@@ -1131,9 +1137,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let source = game.state.permanents[permanent].as_mut().unwrap();
         source.chosen = chosen_color.then(|| Arc::new(EntryChoice::Color(Color::Red)));
         let object = source.object;
-        let amount = EffectValue::BattlefieldMatching {
-            predicate: CardPredicate::creature(),
-        };
+        let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
             Effect::AddOneColorManaValue {
                 amount,

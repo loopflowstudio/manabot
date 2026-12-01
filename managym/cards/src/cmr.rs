@@ -1,6 +1,9 @@
 //! Commander Legends.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, Scope, TriggerCondition},
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, Scope,
+        TriggerCondition,
+    },
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
         StateBasedAction, StaticAbility, StaticScope,
@@ -60,7 +63,7 @@ fn volcanic_torrent() -> CardDefinition {
                 effects: vec![Effect::Cascade],
             }],
             spell_effects: vec![Effect::deal_damage(
-                EffectValue::SpellsCastThisTurn,
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::SpellsCastThisTurn),
                 ObjectSelector::each(
                     Scope::OpponentsControl,
                     CardPredicate {

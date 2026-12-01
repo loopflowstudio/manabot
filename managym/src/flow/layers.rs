@@ -31,7 +31,7 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::{borrow::Cow, cell::Cell, collections::BTreeMap, ops::Range, sync::Arc};
+use std::{borrow::Cow, cell::Cell, ops::Range, sync::Arc};
 
 impl Game {
     /// Form and layer-1 copy records determine the copiable face. Later
@@ -486,32 +486,11 @@ impl ReadSet {
                 self.value(left);
                 self.value(right);
             }
-            EffectValue::Scaled { value: inner, .. } => self.value(inner),
-            EffectValue::GraveyardMatching { predicate, .. } if predicate.reads_power() => {
-                self.fields |= CARD_TYPES
-            }
-            EffectValue::SourcePower => self.fields |= POWER,
-            EffectValue::GreatestSharedCreatureType => self.fields |= CARD_TYPES | SUBTYPES,
-            EffectValue::CreaturesWithCounters => {
-                self.fields |= CARD_TYPES;
-                self.state.counters = true;
-            }
-            EffectValue::GreatestPowerYouControl { predicate } => {
-                self.fields |= CARD_TYPES | POWER;
-                self.predicate(predicate);
-            }
-            EffectValue::BattlefieldMatching { predicate }
-            | EffectValue::AttackingMatching { predicate } => self.predicate(predicate),
             EffectValue::Property { of, property, .. } => {
                 self.property(*property);
                 self.selector(of);
             }
-            EffectValue::Objects { of, predicate, .. } => {
-                if let Some(p) = predicate {
-                    self.predicate(p);
-                }
-                self.selector(of);
-            }
+            EffectValue::Objects { of, .. } => self.selector(of),
             EffectValue::Player {
                 quantity:
                     PlayerQuantity::LifeTotal
@@ -519,11 +498,7 @@ impl ReadSet {
                     | PlayerQuantity::LifeGainedThisTurn
                     | PlayerQuantity::LifeLostThisTurn,
                 ..
-            }
-            | EffectValue::LifeTotal(_)
-            | EffectValue::LifeAboveStarting(_)
-            | EffectValue::LifeGainedThisTurn(_)
-            | EffectValue::LifeLostThisTurn(_) => self.state.life = true,
+            } => self.state.life = true,
             _ => {}
         }
     }
@@ -1841,17 +1816,10 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
         })
     }
 
-    fn objects(
-        &self,
-        of: &ObjectSelector,
-        predicate: Option<&CardPredicate>,
-        zone: Option<ZoneType>,
-    ) -> Option<i32> {
+    fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         let mut count = 0;
         self.for_each_object(of, |object| {
-            if zone.is_none_or(|zone| self.eval.game.state.zones.zone_of(object) == Some(zone))
-                && predicate.is_none_or(|p| self.matches(object, p))
-            {
+            if zone.is_none_or(|zone| self.eval.game.state.zones.zone_of(object) == Some(zone)) {
                 count += 1;
             }
         })?;
@@ -1870,13 +1838,10 @@ impl ValueEnv for LayerValueEnv<'_, '_, '_, '_> {
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
-        if value.is_resolution_only() {
-            return None;
+        match value {
+            EffectValue::CreaturesDiedThisTurn => Some(self.eval.game.creatures_died_this_turn()),
+            _ => None,
         }
-        Some(
-            self.eval
-                .comparison_atom(value, self.source?, self.controller),
-        )
     }
 }
 
@@ -2356,7 +2321,7 @@ impl Eval<'_, '_, '_> {
                 factor,
                 divisor,
                 value,
-            } => EffectValue::scale(
+            } => LayerValue::scale(
                 self.layer_value(value, object, controller, source, affected),
                 *factor,
                 *divisor,
@@ -2446,72 +2411,6 @@ impl Eval<'_, '_, '_> {
             },
             value,
         )
-    }
-
-    fn comparison_atom(
-        &self,
-        value: &EffectValue,
-        source: NodeSource,
-        controller: PlayerId,
-    ) -> i32 {
-        let controlled = || self.controlled(controller);
-        match value {
-            EffectValue::SourcePower => source.permanent.map_or(0, |id| self.view(id).power),
-            EffectValue::AttachedCreaturePower => source
-                .permanent
-                .and_then(|id| self.game.attached_permanent(id))
-                .filter(|id| self.view(*id).is_creature())
-                .map_or(0, |id| self.view(id).power.max(0)),
-            EffectValue::GreatestPowerYouControl { predicate } => controlled()
-                .filter(|&id| self.view(id).is_creature() && self.matches(id, predicate, None))
-                .map(|id| self.view(id).power)
-                .max()
-                .unwrap_or(0)
-                .max(0),
-            EffectValue::GreatestSharedCreatureType => {
-                let mut counts = BTreeMap::new();
-                let mut all = 0;
-                for id in controlled().filter(|&id| self.view(id).is_creature()) {
-                    let view = self.view(id);
-                    if view.has_all_creature_types() {
-                        all += 1;
-                        continue;
-                    }
-                    for subtype in view.subtypes.iter().filter(|s| is_creature_type(s)) {
-                        *counts.entry(subtype).or_insert(0) += 1;
-                    }
-                }
-                all + counts.into_values().max().unwrap_or(0)
-            }
-            EffectValue::CreaturesWithCounters => controlled()
-                .filter(|&id| {
-                    self.view(id).is_creature()
-                        && self
-                            .game
-                            .live_permanent(id)
-                            .counter_count(CounterKind::PlusOnePlusOne)
-                            > 0
-                })
-                .count() as i32,
-            EffectValue::AttackingMatching { predicate }
-            | EffectValue::BattlefieldMatching { predicate } => controlled()
-                .filter(|&id| {
-                    self.matches(id, predicate, None)
-                        && (!matches!(value, EffectValue::AttackingMatching { .. })
-                            || self.game.live_permanent(id).attacking)
-                })
-                .count() as i32,
-            EffectValue::GraveyardMatching { base, predicate } => {
-                base.saturating_add(self.graveyard_count(controller, predicate))
-            }
-            EffectValue::OwnedPermanentsOpponentsControl => self
-                .controlled(PlayerId(1 - controller.0))
-                .filter(|id| {
-                    self.game.state[self.game.live_permanent(*id).object].owner == controller
-                })
-                .count() as i32,
-            _ => self.game.controller_value(value, controller),
-        }
     }
 
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {

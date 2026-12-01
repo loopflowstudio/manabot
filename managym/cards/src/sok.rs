@@ -1,7 +1,8 @@
 //! Saviors of Kamigawa.
 use managym_state::{
     ability::{
-        CompareOp, Condition, Effect, EffectValue, PlayerSelector, TargetRequirement, TargetSpec,
+        CompareOp, Condition, Effect, EffectValue, PlayerQuantity, PlayerSelector,
+        TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
@@ -24,7 +25,11 @@ fn hidetsugus_second_rite() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             // The life total is asked as the spell resolves (CR 608.2c).
             spell_effects: vec![Effect::If {
-                condition: Condition::compare(EffectValue::LifeTotal(player()), CompareOp::Eq, 10),
+                condition: Condition::compare(
+                    EffectValue::player(player(), PlayerQuantity::LifeTotal),
+                    CompareOp::Eq,
+                    10,
+                ),
                 then: vec![Effect::DealDamageToPlayer {
                     player: player(),
                     amount: EffectValue::Fixed(10),

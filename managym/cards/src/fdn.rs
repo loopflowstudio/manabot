@@ -2,8 +2,8 @@
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
@@ -267,10 +267,13 @@ fn revenge_of_the_rats() -> CardDefinition {
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
                 token: "token.black_rat".into(),
-                count: EffectValue::GraveyardMatching {
-                    base: 0,
+                count: ObjectSelector::ZoneMatching {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
                     predicate: CardPredicate::creature(),
-                },
+                    except: None,
+                }
+                .count(),
                 tapped_and_attacking: false,
                 tapped: true,
             }],
@@ -1343,7 +1346,10 @@ fn midnight_snack() -> CardDefinition {
                 sacrifice_source: true,
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                    amount: EffectValue::player(
+                        PlayerSelector::You,
+                        PlayerQuantity::LifeGainedThisTurn,
+                    ),
                 }],
                 ..Default::default()
             }],
@@ -1540,8 +1546,10 @@ fn ashroot_animist() -> CardDefinition {
                         Effect::until_end_of_turn(
                             ObjectSelector::Target(TargetSpec::CreatureYouControl),
                             Modification::ModifyPt {
-                                power: EffectValue::SourcePower,
-                                toughness: EffectValue::SourcePower,
+                                power: ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
+                                toughness: ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
                             },
                         ),
                     ],
@@ -3596,12 +3604,13 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     min_select: 0,
                     max_select: 1,
                     predicate: CardPredicate::creature(),
-                    max_mana_value: Some(Box::new(EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
+                    max_mana_value: Some(Box::new(
+                        ObjectSelector::each_you_control(CardPredicate {
                             card_type: Some(CardType::Land),
                             ..Default::default()
-                        },
-                    })),
+                        })
+                        .count(),
+                    )),
                 }],
                 ..Default::default()
             }],
@@ -3635,7 +3644,6 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                     condition: Condition::compare(
                         EffectValue::Objects {
                             of: Box::new(ObjectSelector::Triggering),
-                            predicate: None,
                             in_zone: Some(ZoneType::Graveyard),
                         },
                         CompareOp::Gt,
@@ -3962,10 +3970,13 @@ fn nine_lives_familiar() -> CardDefinition {
                         under: None,
                         with_counter: Some(EntryCounters {
                             kind: CounterKind::Revival,
-                            count: EffectValue::DeathCountersMinus {
-                                kind: CounterKind::Revival,
-                                subtract: 1,
-                            },
+                            count: ObjectSelector::This
+                                .property(
+                                    ObjectProperty::Counters(CounterKind::Revival),
+                                    Aggregate::Sum,
+                                )
+                                .minus(1)
+                                .non_negative(),
                         }),
                         linked: None,
                         library_end: None,
@@ -4344,7 +4355,9 @@ fn elenda_saint_of_dusk() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal).minus(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife),
+                        ),
                         CompareOp::Gt,
                         0,
                     )),
@@ -4356,7 +4369,9 @@ fn elenda_saint_of_dusk() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal).minus(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife),
+                        ),
                         CompareOp::Ge,
                         10,
                     )),
@@ -4537,8 +4552,9 @@ fn soul_shackled_zombie() -> CardDefinition {
                         Effect::If {
                             condition: Condition::compare(
                                 EffectValue::Objects {
-                                    of: Box::new(ObjectSelector::Moved),
-                                    predicate: Some(CardPredicate::creature()),
+                                    of: Box::new(
+                                        ObjectSelector::Moved.matching(CardPredicate::creature()),
+                                    ),
                                     in_zone: Some(ZoneType::Exile),
                                 },
                                 CompareOp::Ge,

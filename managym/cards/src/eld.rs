@@ -173,9 +173,11 @@ fn return_of_the_wildspeaker() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Modal {
                 modes: vec![
-                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
-                        predicate: non_human(),
-                    })],
+                    vec![Effect::draw_cards(
+                        ObjectSelector::each_you_control(non_human())
+                            .property(ObjectProperty::Power, Aggregate::Max)
+                            .non_negative(),
+                    )],
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(non_human()),
                         Modification::pump(3, 3),

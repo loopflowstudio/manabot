@@ -1,8 +1,9 @@
 //! Tarkir: Dragonstorm.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -48,7 +49,7 @@ fn scavenger_regent() -> CardDefinition {
             ObjectSelector::each(Scope::Battlefield, CardPredicate {
                 not_subtypes: vec!["Dragon".into()], ..CardPredicate::creature()
             }),
-            Modification::ModifyPt { power: EffectValue::NegativeX, toughness: EffectValue::NegativeX },
+            Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },
         )],
         text_box: "Each non-Dragon creature gets -X/-X until end of turn. (Then shuffle this card into its owner's library.)".into(),
         ..Default::default()
@@ -206,7 +207,8 @@ fn teval_arbiter_of_virtue() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::You,
-                    amount: EffectValue::TriggeringManaValue,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::ManaValue, Aggregate::Sum),
                 }],
             }],
             text_box: text_box.into(),

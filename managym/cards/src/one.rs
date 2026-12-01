@@ -1,7 +1,7 @@
 //! Phyrexia: All Will Be One.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
         TriggerCondition,
     },
     card::{
@@ -47,7 +47,8 @@ fn ovika_enigma_goliath() -> CardDefinition {
                 effects: vec![
                     Effect::create_tokens(
                         "token.phyrexian_goblin_1_1_r",
-                        EffectValue::TriggeringManaValue,
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::ManaValue, Aggregate::Sum),
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::CreatedThisWay,

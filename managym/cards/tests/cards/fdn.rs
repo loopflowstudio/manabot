@@ -1885,7 +1885,9 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             observation_layout::stack, observation_rows::InputRows,
         },
         state::{
-            ability::{CompareOp, Condition, Effect, EffectValue, ObjectSelector, TargetSpec},
+            ability::{
+                Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+            },
             player::ManaPayment,
             target::Target,
         },
@@ -1897,12 +1899,12 @@ fn attack_batch_spell_payment_comparison_survives_countering() {
             plant_in_graveyard(&mut s, 0, "Consider");
         }
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-        let target = || Box::new(ObjectSelector::Target(TargetSpec::Spell));
+        let target = || ObjectSelector::Target(TargetSpec::Spell);
         s.game_mut().state[counter].spell_effects.push(Effect::If {
             condition: Condition::compare(
-                EffectValue::SpellManaSpent(target()),
+                target().property(ObjectProperty::ManaSpent, Aggregate::Sum),
                 CompareOp::Lt,
-                EffectValue::SpellManaValue(target()),
+                target().property(ObjectProperty::ManaValue, Aggregate::Sum),
             ),
             then: vec![Effect::gain_life(1)],
             otherwise: Vec::new(),

@@ -1,9 +1,9 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayWindow,
-        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, PlayWindow, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, LayerValue,
@@ -672,7 +672,10 @@ fn glamdring_foe_hammer() -> CardDefinition {
                     first_on_own_turn: false,
                     predicate: spells(),
                     condition: Condition::Always,
-                    generic: EffectValue::AttachedCreaturePower,
+                    generic: ObjectSelector::Attached
+                        .matching(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
                 },
             )],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {

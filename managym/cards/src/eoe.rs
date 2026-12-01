@@ -4,8 +4,8 @@
 //! conditioned on its charge counters.
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per,
-        PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+        ObjectSelector, Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -13,6 +13,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::ManaCost,
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -69,7 +70,9 @@ fn lumen_class_frigate() -> CardDefinition {
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::Charge,
-                    EffectValue::PowerTappedToPay,
+                    ObjectSelector::Paid(How::Tapped)
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
                 )],
                 ..Default::default()
             }],
@@ -173,9 +176,9 @@ fn unravel() -> CardDefinition {
                 },
                 Effect::If {
                     condition: Condition::compare(
-                        EffectValue::SpellManaSpent(that_spell()),
+                        that_spell().property(ObjectProperty::ManaSpent, Aggregate::Sum),
                         CompareOp::Lt,
-                        EffectValue::SpellManaValue(that_spell()),
+                        that_spell().property(ObjectProperty::ManaValue, Aggregate::Sum),
                     ),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],

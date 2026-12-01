@@ -1,8 +1,8 @@
 //! Modern Horizons.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -107,7 +107,10 @@ fn fists_of_flame() -> CardDefinition {
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::ModifyPt {
-                        power: EffectValue::CardsDrawnMinus { subtract: 0 },
+                        power: EffectValue::player(
+                            PlayerSelector::You,
+                            PlayerQuantity::CardsDrawnThisTurn,
+                        ),
                         toughness: EffectValue::Fixed(0),
                     },
                 ),

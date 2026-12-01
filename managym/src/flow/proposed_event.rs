@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::decision::Decision;
 use crate::state::{
-    ability::{Actor, EffectValue},
+    ability::Actor,
     card::{
         DamageRecipient, DamageSource, DamageTransform, EntryScope, EntryUnless, GraveyardMover,
         Redirect, SpellProfile,
@@ -599,17 +599,7 @@ impl ReplacementCandidate {
                 "Enter tapped".into()
             }
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
-                let count = match count {
-                    EffectValue::Fixed(n) => n.to_string(),
-                    EffectValue::X => "X".into(),
-                    EffectValue::GreatestPowerYouControl { .. } => "greatest power".into(),
-                    EffectValue::BattlefieldMatching { .. } => "number already controlled".into(),
-                    EffectValue::Arithmetic { .. }
-                    | EffectValue::Objects { .. }
-                    | EffectValue::Player { .. }
-                    | EffectValue::Property { .. } => describe_value(count),
-                    _ => "computed".into(),
-                };
+                let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),

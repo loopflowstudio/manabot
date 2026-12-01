@@ -21,12 +21,7 @@ pub(super) trait ValueEnv {
         property: ObjectProperty,
         aggregate: Aggregate,
     ) -> Option<i32>;
-    fn objects(
-        &self,
-        of: &ObjectSelector,
-        predicate: Option<&CardPredicate>,
-        zone: Option<ZoneType>,
-    ) -> Option<i32>;
+    fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32>;
     fn player(&self, who: &PlayerSelector, quantity: PlayerQuantity) -> Option<i32>;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
@@ -45,25 +40,12 @@ fn read_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
             let right = read_value(env, right)?;
             Some(arithmetic(*op, left, right))
         }
-        EffectValue::Scaled {
-            factor,
-            divisor,
-            value,
-        } => Some(EffectValue::scale(
-            read_value(env, value)?,
-            *factor,
-            *divisor,
-        )),
         EffectValue::Property {
             of,
             property,
             aggregate,
         } => env.property(of, *property, *aggregate),
-        EffectValue::Objects {
-            of,
-            predicate,
-            in_zone,
-        } => env.objects(of, predicate.as_ref(), *in_zone),
+        EffectValue::Objects { of, in_zone } => env.objects(of, *in_zone),
         EffectValue::Player { who, quantity } => env.player(who, *quantity),
         _ => env.atom(value),
     }
@@ -157,9 +139,6 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
         EffectValue::Property { of, .. } if **of == ObjectSelector::This => {
             *value = EffectValue::Fixed(evaluate_value(env, value));
         }
-        EffectValue::DeathCountersMinus { .. } | EffectValue::SourcePower => {
-            *value = EffectValue::Fixed(evaluate_value(env, value));
-        }
         EffectValue::Arithmetic { left, right, .. } => {
             bind_departed_source(left, env);
             bind_departed_source(right, env);
@@ -167,12 +146,6 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
                 (left.as_ref(), right.as_ref()),
                 (EffectValue::Fixed(_), EffectValue::Fixed(_))
             ) {
-                *value = EffectValue::Fixed(evaluate_value(env, value));
-            }
-        }
-        EffectValue::Scaled { value: inner, .. } => {
-            bind_departed_source(inner, env);
-            if matches!(inner.as_ref(), EffectValue::Fixed(_)) {
                 *value = EffectValue::Fixed(evaluate_value(env, value));
             }
         }

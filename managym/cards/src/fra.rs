@@ -5,8 +5,9 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
         DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
         DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
-        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
-        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
@@ -310,7 +311,10 @@ fn the_theorist() -> CardDefinition {
                         Effect::PutCounters {
                             on: ObjectSelector::each_you_control(CardPredicate::creature()),
                             kind: CounterKind::PlusOnePlusOne,
-                            amount: EffectValue::CardsInHand,
+                            amount: EffectValue::player(
+                                PlayerSelector::You,
+                                PlayerQuantity::CardsInHand,
+                            ),
                         },
                     ],
                 ),
@@ -1336,7 +1340,6 @@ fn overwrite_the_multiverse() -> CardDefinition {
     ))];
     effects.extend(Effect::empower_jace(EffectValue::Objects {
         of: Box::new(ObjectSelector::Moved),
-        predicate: None,
         in_zone: Some(ZoneType::Exile),
     }));
     CardDefinition {
@@ -1434,9 +1437,9 @@ fn repurposed_enforcer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: Effect::empower_jace(EffectValue::BattlefieldMatching {
-                    predicate: CardPredicate::creature(),
-                }),
+                effects: Effect::empower_jace(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                ),
             }],
             ..Default::default()
         },
@@ -1983,7 +1986,10 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     Per::Batch,
                 ),
                 intervening_if: Some(Condition::compare(
-                    EffectValue::LoyaltyActivationsThisTurn(PlayerSelector::You),
+                    EffectValue::player(
+                        PlayerSelector::You,
+                        PlayerQuantity::LoyaltyActivationsThisTurn,
+                    ),
                     CompareOp::Ge,
                     1,
                 )),
@@ -2304,11 +2310,9 @@ fn garruk_veiled_butcher() -> CardDefinition {
                         },
                         Effect::If {
                             condition: Condition::compare(
-                                EffectValue::Objects {
-                                    of: Box::new(ObjectSelector::CardsThisWay),
-                                    predicate: Some(CardPredicate::nonland()),
-                                    in_zone: None,
-                                },
+                                ObjectSelector::CardsThisWay
+                                    .matching(CardPredicate::nonland())
+                                    .count(),
                                 CompareOp::Lt,
                                 2,
                             ),
@@ -4137,7 +4141,7 @@ fn chandra_chill_of_compliance() -> CardDefinition {
 }
 
 fn enlightened_confidant() -> CardDefinition {
-    let gained = EffectValue::LifeGainedThisTurn(PlayerSelector::You);
+    let gained = EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeGainedThisTurn);
     CardDefinition {
         key: "fra.enlightened_confidant",
         scryfall_id: "483fcc58-cc6e-4452-a696-7b38e117c837",
@@ -4179,11 +4183,9 @@ fn enlightened_confidant() -> CardDefinition {
 }
 
 fn seasoned_cryomancer() -> CardDefinition {
-    let discarded = EffectValue::Objects {
-        of: Box::new(ObjectSelector::CardsThisWay),
-        predicate: Some(CardPredicate::nonland()),
-        in_zone: None,
-    };
+    let discarded = ObjectSelector::CardsThisWay
+        .matching(CardPredicate::nonland())
+        .count();
     let targets = ObjectSelector::Targets(TargetSpec::Creature);
     CardDefinition {
         key: "fra.seasoned_cryomancer",
@@ -4389,7 +4391,7 @@ fn hexhaven_invigorator() -> CardDefinition {
                 effects: vec![Effect::Modal {
                     modes: vec![vec![Effect::search_library(
                         CardPredicate::card_type(CardType::Land),
-                        EffectValue::TriggerDamage,
+                        EffectValue::TriggeringAmount,
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )], vec![]],
                 }],
@@ -4919,12 +4921,7 @@ fn recursive_recruitment() -> CardDefinition {
                     condition: Condition::CastFrom { zone: Some(ZoneType::Graveyard), owner: None },
                     then: vec![Effect::put_counters(
                         ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne,
-                        EffectValue::Scaled {
-                            factor: 1, divisor: std::num::NonZeroU16::new(3),
-                            value: Box::new(EffectValue::GraveyardMatching {
-                                base: 0, predicate: CardPredicate::default(),
-                            }),
-                        },
+                        ObjectSelector::Zone(ZoneType::Graveyard).count().div_down(3),
                     )],
                     otherwise: vec![],
                 },
@@ -5064,7 +5061,6 @@ fn sphinxs_approach() -> CardDefinition {
                             condition: Condition::Compare {
                                 left: Box::new(EffectValue::Objects {
                                     of: Box::new(ObjectSelector::Moved),
-                                    predicate: None,
                                     in_zone: Some(ZoneType::Exile),
                                 }),
                                 op: CompareOp::Eq,
@@ -5543,11 +5539,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::Creature),
                         Modification::ModifyPt {
-                            power: EffectValue::Scaled {
-                                factor: -1,
-                                divisor: None,
-                                value: Box::new(ObjectSelector::Zone(ZoneType::Graveyard).count()),
-                            },
+                            power: ObjectSelector::Zone(ZoneType::Graveyard).count().negated(),
                             toughness: 0.into(),
                         },
                     )],

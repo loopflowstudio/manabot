@@ -1,7 +1,7 @@
 //! Oath of the Gatewatch.
 use managym_state::ability::{
     Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, TargetSpec,
+    PlayerQuantity, PlayerSelector, TargetSpec,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -65,7 +65,9 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
                     mana_cost: ManaCost::parse("{1}{W}{B}"),
                     sacrifice: another_creature(),
                     condition: Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal).minus(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife),
+                        ),
                         CompareOp::Ge,
                         10,
                     )),

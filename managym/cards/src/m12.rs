@@ -1,8 +1,8 @@
 //! Magic 2012.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -91,7 +91,8 @@ fn warstorm_surge() -> CardDefinition {
                 },
                 // The creature is the source of the damage, not this enchantment.
                 effects: vec![Effect::DealDamage {
-                    amount: EffectValue::TriggeringPower,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::Target(TargetSpec::AnyTarget),
                     by: Some(ObjectSelector::Triggering),
                 }],
