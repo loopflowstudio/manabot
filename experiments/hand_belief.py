@@ -83,11 +83,18 @@ def journal_roots(
     games_dir: Path,
     space: ObservationSpace,
     rng: np.random.Generator,
+    *,
+    roots_per_seat: int = 8,
 ) -> Iterator[JournalTrajectory]:
     _, games = JournalCursor().read_new_games(games_dir)
     for key, game, skip_trivial in games:
         trajectory = extract_hand_trajectory(
-            game, space, game_key=key, rng=rng, skip_trivial=skip_trivial
+            game,
+            space,
+            game_key=key,
+            rng=rng,
+            skip_trivial=skip_trivial,
+            roots_per_seat=roots_per_seat,
         )
         if trajectory is not None:
             yield JournalTrajectory(game, skip_trivial, trajectory)
@@ -211,26 +218,35 @@ def materialized_count(
             game, skip_trivial=entry.skip_trivial
         ):
             draw = drawn.get((entry.trajectory.game_key, index))
-            if draw is None:
-                continue
-            viewer = obs.agent.player_index
-            opponent = game.players[1 - viewer]
-            seed = int(rng.integers(2**63))
-            try:
-                branch = env.hypothesize_decklist(
-                    env.known_decklist(viewer),
-                    managym.Deck(opponent.decklist, opponent.sideboard),
-                    seed,
-                )
-                world = branch.materialize_sampled_hand(
-                    viewer, branch.hidden_hand_constraints_json(viewer), draw, seed
-                )
-            except managym.AgentError:
-                continue
-            if dict(world.hand_snapshot(1 - viewer).cards) != draw:
-                raise ValueError("materialized world does not contain the sampled hand")
-            opened += 1
+            if draw is not None:
+                opened += materializes(game, env, obs, draw, int(rng.integers(2**63)))
     return opened
+
+
+def materializes(
+    game: GameInputs,
+    env: managym.Env,
+    obs: managym.Observation,
+    draw: dict[str, int],
+    seed: int,
+) -> bool:
+    """Deal the opponent's true deck around a sampled hand at a replayed root."""
+    viewer = obs.agent.player_index
+    opponent = game.players[1 - viewer]
+    try:
+        branch = env.hypothesize_decklist(
+            env.known_decklist(viewer),
+            managym.Deck(opponent.decklist, opponent.sideboard),
+            seed,
+        )
+        world = branch.materialize_sampled_hand(
+            viewer, branch.hidden_hand_constraints_json(viewer), draw, seed
+        )
+    except managym.AgentError:
+        return False
+    if dict(world.hand_snapshot(1 - viewer).cards) != draw:
+        raise ValueError("materialized world does not contain the sampled hand")
+    return True
 
 
 def score_table(

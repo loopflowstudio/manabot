@@ -51,6 +51,7 @@ class HandBeliefTraining(StrictModel):
             "attention_layers": self.attention_layers,
             "num_attention_heads": self.num_attention_heads,
             "attention_on": True,
+            "stream_norm": True,
             "attention_feedforward_dim": None,
             "value_aggregation": "masked_mean",
             "value_kind": "scalar",

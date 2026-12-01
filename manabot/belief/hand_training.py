@@ -84,12 +84,18 @@ def sample_training_batch(
     *,
     batch_size: int,
     prefixes_per_row: int,
+    root_weights: np.ndarray | None = None,
 ) -> HandTrainingBatch:
-    """Choose distinct decisions and expand their labels into random prefixes."""
-    sampled = [
-        roots[i]
-        for i in rng.choice(len(roots), size=min(batch_size, len(roots)), replace=False)
-    ]
+    """Choose distinct decisions and expand their labels into random prefixes.
+
+    `root_weights` ([roots], summing to one) sets each root's draw probability,
+    for example to stratify by turn; omitted, roots are drawn uniformly.
+    """
+    eligible = len(roots) if root_weights is None else np.count_nonzero(root_weights)
+    picks = rng.choice(
+        len(roots), size=min(batch_size, eligible), replace=False, p=root_weights
+    )
+    sampled = [roots[i] for i in picks]
     rows = ObservationSelection.concatenate([root.observation for root in sampled])
     inputs = HandInputs.batch([root.conditions for root in sampled])
     labels = np.zeros(inputs.definition_ids.shape, dtype=np.int32)

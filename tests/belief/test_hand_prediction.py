@@ -753,3 +753,44 @@ def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
     assert actual[0] != actual[1]
     assert observations[0] == observations[1]
     assert drawn[0] == drawn[1]
+
+
+def test_root_weights_draw_only_weighted_roots() -> None:
+    space = ObservationSpace()
+    engine = managym.Env(seed=7)
+    obs, _ = engine.reset(
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("viewer", {"Forest": 40}),
+                managym.PlayerConfig("opponent", {"Mountain": 40}),
+            ],
+            decklists="closed",
+        )
+    )
+    rows = ObservationSelection(space, ((encode_policy_batch(space, [obs]), 0),))
+    roots = []
+    for size in (1, 2, 3, 4):
+        deck = {"Mountain": 40}
+        conditions = hand_conditions(
+            deck,
+            json.dumps(
+                {"hand_size": size, "pool": deck, "known_hand": {}, "foretold": 0}
+            ),
+        )
+        assert conditions is not None
+        roots.append(
+            HandTrajectoryRoot(
+                0, 1, rows, conditions, conditions.target({"Mountain": size})
+            )
+        )
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        batch = sample_training_batch(
+            roots,
+            rng,
+            batch_size=4,
+            prefixes_per_row=1,
+            root_weights=np.array([0.0, 0.5, 0.0, 0.5]),
+        )
+        # Only the weighted roots (hidden sizes 2 and 4) are ever drawn.
+        assert sorted(batch.hidden_sizes.tolist()) == [2.0, 4.0]

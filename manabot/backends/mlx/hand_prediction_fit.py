@@ -64,8 +64,12 @@ def train_steps(
     steps: int,
     batch_size: int = 16,
     prefixes_per_row: int = 2,
+    root_weights: np.ndarray | None = None,
 ) -> float:
-    """Update in place, leave the predictor in eval mode, and return mean CE per draw."""
+    """Update in place, leave the predictor in eval mode, and return mean CE per draw.
+
+    `root_weights` ([roots], summing to one) sets each root's draw probability.
+    """
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     model.encoder.clear_cache()
@@ -75,7 +79,11 @@ def train_steps(
     with mx.stream(model.encoder.inference_device):
         for _ in range(steps):
             batch = sample_training_batch(
-                roots, rng, batch_size=batch_size, prefixes_per_row=prefixes_per_row
+                roots,
+                rng,
+                batch_size=batch_size,
+                prefixes_per_row=prefixes_per_row,
+                root_weights=root_weights,
             )
             loss, gradients = loss_and_grad(
                 model,
