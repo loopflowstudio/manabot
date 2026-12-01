@@ -156,6 +156,9 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     archive.writestr("managym/_managym.cpython.so", b"native fixture")
                     archive.writestr("managym/Cargo.lock", "# lockfile fixture\n")
                     archive.writestr(
+                        "managym/src/flow/mana/tests/manual_payment.rs", "// fixture\n"
+                    )
+                    archive.writestr(
                         "managym/academy/site/index.html", "Academy fixture"
                     )
                     archive.writestr(
@@ -175,6 +178,10 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     contents.append(("academy/__init__.py", ""))
                 contents.extend(
                     [
+                        (
+                            "managym/src/flow/mana/tests/manual_payment.rs",
+                            "// fixture\n",
+                        ),
                         ("managym/academy/site/index.html", "Academy fixture"),
                         (
                             "managym/academy/packs/elemental-world/v2/manifest.json",
@@ -209,18 +216,25 @@ def test_engine_artifacts_reject_the_top_level_academy_shim(
         _load("validate").validate(tmp_path, True)
 
 
-def test_engine_wheel_ships_the_lockfile_training_provenance_hashes(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("path", "error"),
+    [
+        ("managym/Cargo.lock", "provenance lockfile"),
+        ("managym/src/flow/mana/tests/manual_payment.rs", "missing engine sources"),
+    ],
+)
+def test_engine_wheel_ships_the_files_training_provenance_hashes(
+    tmp_path: Path, path: str, error: str
 ) -> None:
     _artifacts(tmp_path)
     wheel = next(tmp_path.glob("managym-*cp313*.whl"))
     with zipfile.ZipFile(wheel) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
-    del files["managym/Cargo.lock"]
+    del files[path]
     with zipfile.ZipFile(wheel, "w") as archive:
         for name, data in files.items():
             archive.writestr(name, data)
-    with pytest.raises(ValueError, match="provenance lockfile"):
+    with pytest.raises(ValueError, match=error):
         _load("validate").validate(tmp_path, True)
 
 

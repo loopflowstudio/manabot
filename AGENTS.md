@@ -493,6 +493,10 @@ change already touches it; do not rewrite a module only for style. Rust in
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
   formatting only the root package does not format the `src` (`managym-engine`),
   `state` and `cards` crates.
+- Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
