@@ -6,7 +6,29 @@
 2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
 3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs (placement and stack). 19 focused debug tests passed.
 4. Pass 4 (`2fbc0d35a`) applied review finding f1 from `e0436d90c`. Every projected trigger program shows its intervening condition, including Face Yourself's end-step trigger.
-5. Concept review of `a5e1d9ed7` against `main`: "nothing to change in this work." No implementation remains; next is ship review and publication.
+5. Concept review of `a5e1d9ed7` against `main`: "nothing to change in this work" for the trigger-modes panic.
+6. **Next pass: the sibling `TargetClause` panic (steer, Jack Heart, 2026-12-01).** Quote:
+   "Audit and fix both placement-before-resolution invariants (Effect::TriggerModes at
+   resolution.rs:2896 and Effect::TargetClause at resolution.rs:1704) together … with
+   focused Rust regression tests for both." Crash: `l4_depth_stabilizers/w384l8-base@40902`,
+   update 276, `main@aa18b26`, `resolution.rs:1704` `unreachable!("clauses are bound before
+   resolution")` (now `managym/src/flow/resolution.rs:1695`).
+   Starting facts: `bind_effect_clauses` (`managym/state/src/ability.rs:3594`) binds only
+   top-level `TargetClause`s; callers are `resolution.rs:620/797/846`. A clause nested
+   under `Effect::If` (main's acquired intervening-if wrapper, which this branch removed),
+   a chosen mode, `May`/`Optional`, or reached by a path that skips those three callers
+   panics. Pass:
+   - Reproduce on `main` first: find which TLA card/path (Koh inheriting a targeted
+     trigger with an "if"? 25+ TLA `TargetClause` sites in `managym/cards/src/tla.rs`)
+     reaches the arm, and whether this branch already closes it.
+   - Audit every place, copy, queue and resolve path for spells and abilities whose
+     program holds a `TargetClause` (nested included); bind it at the shared authority
+     (`TriggerRule`/placement) so both invariants have one owner. If a nested clause
+     is legal authoring, bind recursively or reject it in the catalog test.
+   - Regression test reproducing the exact card/scenario in
+     `managym/cards/tests/cards/tla.rs` (or the card's set file), plus a CR 603 rules test
+     if the path is general. Debug nextest, rebuild extension, pinned pilot check.
+   - Update the PR draft title/body to cover both panics.
 
 ## Crash evidence
 
