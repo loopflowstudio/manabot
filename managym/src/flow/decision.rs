@@ -1858,6 +1858,16 @@ impl Game {
                 }
             }
             EventBinding::ThisWay => frame.this_way = moved.collect(),
+            EventBinding::Milled => {
+                frame.this_way = moved
+                    .filter(|object| {
+                        self.state
+                            .zones
+                            .zone_of(*object)
+                            .is_some_and(ZoneType::is_public)
+                    })
+                    .collect();
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,

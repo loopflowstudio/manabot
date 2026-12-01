@@ -2636,10 +2636,7 @@ fn cycle_of_renewal() -> CardDefinition {
                 Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(2),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 ),
             ],
             text_box: text_box.into(),
@@ -3289,10 +3286,7 @@ fn earthbender_ascension() -> CardDefinition {
                         Effect::search_library(
                             CardPredicate::basic_land(),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(
-                                ObjectSelector::Selected,
-                                true,
-                            )],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                         ),
                     ],
                 },
@@ -6000,10 +5994,7 @@ fn kyoshi_island_plaza() -> CardDefinition {
                                 ..Default::default()
                             },
                         },
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
                 Ability::Triggered {
@@ -6017,10 +6008,7 @@ fn kyoshi_island_plaza() -> CardDefinition {
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(1),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -7430,10 +7418,7 @@ fn price_of_freedom() -> CardDefinition {
                         if_paid: vec![Effect::search_library(
                             CardPredicate::basic_land(),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(
-                                ObjectSelector::Selected,
-                                true,
-                            )],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                         )],
                         if_declined: vec![],
                     }],
@@ -8099,7 +8084,7 @@ fn sandbender_scavengers() -> CardDefinition {
                         if_paid: vec![
                             Effect::move_to(ObjectSelector::This, ZoneType::Exile),
                             Effect::if_you_do(vec![Effect::WhenYouDo {
-                                effects: vec![Effect::return_to_battlefield(
+                                effects: vec![Effect::put_onto_battlefield(
                                     ObjectSelector::Target(within_power()),
                                     false,
                                 )],
@@ -8339,10 +8324,7 @@ fn shared_roots() -> CardDefinition {
             spell_effects: vec![Effect::search_library(
                 CardPredicate::basic_land(),
                 EffectValue::Fixed(1),
-                vec![Effect::return_to_battlefield(
-                    ObjectSelector::Selected,
-                    true,
-                )],
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -9189,10 +9171,7 @@ fn the_earth_king() -> CardDefinition {
                                 ..Default::default()
                             },
                         },
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -10550,7 +10529,7 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                                 min: 0,
                                 max: EffectValue::Fixed(1),
                                 effects: vec![
-                                    Effect::return_to_battlefield(ObjectSelector::Selected, true),
+                                    Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                                     Effect::put_in_library(
                                         ObjectSelector::This,
                                         managym_state::ability::LibraryEnd::Bottom,
@@ -11504,7 +11483,7 @@ fn zuko_s_conviction() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
-                then: vec![Effect::return_to_battlefield(
+                then: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),

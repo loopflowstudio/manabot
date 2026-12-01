@@ -802,6 +802,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "the cards found this way include a {}",
             predicate_description(predicate, "card")
         ),
+        Condition::ObjectsShareColor { of } => format!(
+            "at least two of {} share a color",
+            selector_description(triggering, of)
+        ),
         Condition::TriggeringSpellMatches(predicate) => format!(
             "that spell is a {}",
             predicate_description(predicate, "spell")
@@ -1509,6 +1513,9 @@ pub(crate) fn mana_choices_description(choices: &[Mana]) -> String {
         return "mana".into();
     };
     if choices.len() == 1 {
+        if first.total() == 0 {
+            return "no mana".into();
+        }
         return mana_description(first);
     }
     let uniform = choices.iter().all(|mana| {
@@ -1885,6 +1892,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition: Condition::Always, then, .. } => effects_description_in(triggering, then),
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
+        RepeatWhile { effects, condition } => format!("{}. If {}, repeat this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition)),
         DealDamage { amount: EffectValue::TargetDivision, what, by: Some(by) } => format!("{} deals divided damage to {}",selector_description(triggering, by),selector_description(triggering, what)),
         DealDamage { amount, what, by: Some(by) } => format!("{} deals X damage to {}, where X is {}",selector_description(triggering, by),selector_description(triggering, what),value_description(triggering, amount)),
         DealDamage { amount: EffectValue::TargetDivision, what, by: None } => format!("Deal divided damage to {}",selector_description(triggering, what)),
@@ -1895,7 +1903,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DrawCards { count } => format!("Draw {} cards", value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),
         MayCastExiled { what, if_declined } => format!("You may cast {}. If you don't, {}", selector_description(triggering, what), effects_description_in(triggering, if_declined)),
-        CreateEmblem { key } => format!("Get an emblem with “{}”", managym_cards::emblem_catalog().iter().find(|e| e.key == key).expect("registered emblem").printed.text_box),
+        CreateEmblem { key } => {
+            let pack = default_content_pack();
+            let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
+            format!("Get an emblem with “{}”", emblem.printed.text_box)
+        },
         CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped } => format!("Create {count} {}{} token{}{}",if *tapped { "tapped " } else { "" },default_content_pack().token_name(token),if *count == 1 { "" } else { "s" },if *tapped_and_attacking { " tapped and attacking" } else { "" }),
         CreateToken { token, count, tapped_and_attacking, .. } => format!("Create X {} tokens, where X is {}{}",default_content_pack().token_name(token),value_description(triggering, count),if *tapped_and_attacking { ". They enter tapped and attacking" } else { "" }),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
@@ -1928,6 +1940,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             description
         },
+        AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),

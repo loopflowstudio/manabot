@@ -190,10 +190,11 @@ Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["tla"])` uses the indexed TLA Play Booster pool,
-including its TLE Source Material cards. Use `Limited(cards)` with a verified
-card list for sets without a booster index. `Constructed.of_sets(["tla"])`
-uses supported TLA printings with Constructed copy and sideboard limits.
+`Limited.of_boosters(["tla"])` includes the TLE Source Material cards, and
+`Limited.of_boosters(["fdn"])` includes the Foundations Special Guests (SPG).
+Use `Limited(cards)` with a verified card list for sets without a booster
+index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
+Constructed copy and sideboard limits.
 The [deck-building guide](../docs/deck-building.md) shows how to check a named
 deck and compute legal picks for a batch.
 
@@ -210,17 +211,23 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary and game-state
-   types (cards, zones, mana, effects), re-exported here as `managym::state`;
+3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
+   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
 4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
-   and their tests, reached by the engine only through `managym_cards::catalog()` and `token_catalog()`;
-   **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
+   and their tests; exports the single link-time `managym_card_sets() -> CardSets`
+   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
+   provider to register definitions and serve set and booster printing lookups.
+   **`src/cards/`** also holds rules fixtures, authored setups, pool support and
+   learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
+8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
+   `rlib`), binaries, examples and integration tests that re-export `managym-engine`
+   and link `managym-cards`
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -245,13 +252,18 @@ filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow: python → agent → flow → state/infra, and across crates
-`managym` → `managym-cards` → `managym-state`. `cargo test` in this directory
-runs all three (the workspace's default members).
+Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
+Across crates, `managym` depends on both `managym-engine` (`src/`) and
+`managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
+`managym-engine` has no compile-time library dependency on `managym-cards`
+(only a dev-dependency for its unit tests); `managym-cards` dev-depends on
+`managym` for its card behavior tests. `cargo test` in this directory runs all
+four workspace members.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
-by the `pack_key` frozen evidence records). Carry that complete config
+by the `pack_key` frozen evidence records). The setup resolves each card key
+against eligible rows in the world pool. Carry that complete config
 when swapping seats or rebuilding roots: deck and sideboard together identify
 an authored setup. `PlayerConfig::new` intentionally gives custom setups an
 empty sideboard; it does not infer one from card names or a matching main deck.
@@ -377,10 +389,19 @@ not by direct calls to resolution helpers.
 ## Build and test
 
 ```bash
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
+
+For a card edit, run its directed test from this directory:
+
+```bash
+cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+The engine library stays fresh between card edits in the same target directory.
+[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
 
 **CI runs `cargo test` in debug — validate in debug before landing.** The
 engine guards its invariants with `debug_assert!`, which compiles out of
@@ -640,7 +661,12 @@ source loses the ability during payment. It reserves the source’s owed tap,
 counters and sacrifice through nested decisions. Its unpaid life fee
 follows its mana, including when a spending decision holds the announcement.
 Mana output reads the board after all activation costs and their replacements
-resolve. A sacrificed source keeps its entry choice for output that depends
+resolve. Bloom Tender adds one mana per distinct color among its controller's
+permanents, using their effective colors. If none have a color, it produces
+zero mana and no mana abilities trigger from that tap.
+Bloom Tenders sharing a controller read one color union per layer board.
+An output restricted to matching permanents checks its predicate at each use.
+A sacrificed source keeps its entry choice for output that depends
 on its chosen color or type. An announced non-mana activated ability likewise
 keeps its finalized definition through X selection, targeting and payment: if
 paying its mana cost ends a static effect that granted it or shifts ability
@@ -675,6 +701,15 @@ answer and assert the same affordability and the same first witness. Automatic
 source preference starts from that shared witness. Adding a kind of mana
 source needs no change here unless it should join the direct class, which
 requires a test comparing both paths on that source.
+
+Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
+counts spendable pooled mana and each untapped permanent's larger contribution.
+A creature that taps for two usable mana can contribute two mana or waterbend
+for one. A shortfall rules out the activation only when the rules on both
+seats keep the payer's supply from growing. Ozai's changing keywords,
+Gran-Gran's spell discount and Ty Lee's untap-step restriction preserve that
+ceiling. A mana ability that becomes available after another tap requires an
+ordered search.
 
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
@@ -734,6 +769,15 @@ search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Ordinary boards use
 the pure solver and its shared `PaymentCache`.
 
+When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
+The engine tests one Druid's activation by reserving its tap and checking
+its possible outputs against the remaining mana sources. Grim Tutor costs
+three mana, so three additional identical Druids cover every payment those
+copies could make. The result applies to each Druid. The native game still
+chooses the executable payment order. If another mana ability needs a
+creature with hexproof, tapping the last untapped Druid can disable it.
+The engine then checks each activation on its own game fork.
+
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
 finish at 1 life. If paying opens `Decision::OrderReplacement`, the payer sees
@@ -782,7 +826,7 @@ Neither input creates an executable decision binding.
 
 
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 512
+`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
@@ -950,7 +994,10 @@ known attachment identifies the exact permanent it last enchanted or equipped.
 `SelectCards` snapshots eligible exact objects from its selector, retains min/max
 cardinality across choices, and runs the chosen effects in a child scope with
 `ObjectSelector::Selected`. `CardsThisWay` names the scope's latest mill/discard
-result independently of a later `Move`; the caller keeps those results while
+result independently of a later `Move`. A mill instruction tracks only the
+cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
+the same opponent target when two nonland arrivals share a color, including
+cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
 ordinary `MillCards`, `If`, `SelectCards`, `Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
@@ -1181,6 +1228,11 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+An activation that requires a sacrifice accounts for waterbend when offering
+the ability and each sacrifice or mana alternative.
+Fiend Artisan offers an X only if the player can pay the mana and still
+sacrifice another creature. A creature reserved for the sacrifice can tap
+for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
 Spring opens the blue/red bonus choice before committing the new mana. The

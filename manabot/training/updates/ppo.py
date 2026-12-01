@@ -141,6 +141,8 @@ def update_iteration(
         return diagnostics
     if len(retained):
         advantages = rl.standardized_advantages(advantages, to_device(retained, dev))
+    used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
+    batch_actions_host = batch.actions.reshape(-1)
     size = max(1, math.ceil(len(training_rows) / learning.minibatches))
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
@@ -154,6 +156,9 @@ def update_iteration(
                 execution_rows = learner.execution_rows or size
                 split = len(logical_rows) > execution_rows
                 actor_count = int(actor_rows[logical_rows].sum())
+                track_behavior_ratio = (
+                    used_learner_weights and health["optimizer_steps"] == 0
+                )
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, dev
                 )
@@ -272,6 +277,12 @@ def update_iteration(
                             logits, value, logs = map(
                                 rl.constant, (logits, value, logs)
                             )
+                            if track_behavior_ratio:
+                                readback.add_behavior(
+                                    logs,
+                                    rows.log_probabilities,
+                                    batch_actions_host[rows_host],
+                                )
                             evidence = partial(
                                 minibatch_evidence,
                                 admitted,
@@ -319,7 +330,7 @@ def update_iteration(
                                     learning.max_grad_norm,
                                     recorder=observer,
                                     accumulated=split,
-                                    validate=readback.finish,
+                                    validate=partial(readback.finish, health=health),
                                     learning_rate=(
                                         diagnostics["learning_rate"]
                                         if diagnostics["optimizer_exposures"] == 0

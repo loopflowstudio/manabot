@@ -217,6 +217,22 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   `KeyError: 'attempt'`. The `docs/engine-python.md` batched example prints
   seeds 42/45 and `[42, 47]`.
 - Training game journals (`diagnostics: detailed`): run `etude train manabot/recipes/local.py --experiment NAME --config '{"updates": 200, "diagnostics": "detailed"}'` from a supervised `Popen(start_new_session=True)`, poll `game-journals/operation.json` and `os.killpg(..., SIGKILL)` while `collection` is pending after update 1; copy `vector-N.jsonl` and replay it with `manabot.training.state.game_errors --attempt 1`. Kills land at `ready` boundaries; a pending native step is reachable only through the `os._exit` child fixtures. Compare on/off runs by safetensors tensor bytes (metadata differs by `run_id`; the dev venv has no `safetensors` package, so read the little-endian u64 header length, the JSON header and each tensor's `data_offsets` slice directly); `SelfPlay.workers=2` gives sharded files.
+- Watchdog escalation and stand-down at `standard`: make a real slow step
+  without load by pausing the run. Start `.venv/bin/etude train
+  manabot/recipes/local.py` with `Popen(start_new_session=True)`. When
+  `operation.json` shows `collection` pending at update ≥ 4, so the trailing
+  rate exists, `os.killpg(pid, SIGSTOP)`. Wait 60–90 s, then send `SIGCONT`.
+  The collection's rate falls below a quarter of trailing and writes an
+  `escalate` row, snapshot and stacks. The next collection is journaled; the
+  marker `sequence` jumps by hundreds as per-step markers appear, then the
+  run writes a `stand_down` row. Afterwards the sequence grows by 2 per phase
+  and `vector-0.jsonl` stops growing. For a stall, pass `"stall_seconds": 30`
+  and pause longer than that. On a loaded laptop, learning alone can exceed
+  30 s and escalate naturally. A journaled collection longer than
+  `stall_seconds` does not stand down. Phase seconds are too noisy under load
+  to show journaling overhead, so the marker sequence is the reliable signal.
+  SIGKILL during the journaled collection to check that the snapshot and
+  journal survive and replay.
 - Ctrl-C a run as a terminal does: fork it on a pty (`pty.fork()`, then
   write `\x03` to the master). The first SIGINT is Etude's saved stop (exit
   75); a second is a hard interrupt. Without a tty, uv 0.9.22 forwards a
@@ -403,9 +419,20 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   with `GameErrorPolicy(recover_capacity=True, threshold=0.95, window=50,
   warmup=50)`. For the benchmark CLI, run `uv run python
   scripts/bench_training_update.py --streams 4 --updates 2 --batch-closure
-  exact-quota --transitions 16`. Note `manabot.training.state.game_errors` CLI
-  expects `context["identities"]`, which `self_play`'s default ledger does not
-  write; verify failure receipts directly with `replay_attempt(GameAttempt.model_validate(entry["attempt"]))`.
+  exact-quota --transitions 16`.
+- Failed-game ledger replay (`out/game-attempts/*.jsonl`): copy
+  `manabot/recipes/local.py` into `.runs/` and `model_copy` in
+  `observation.max_permanents_per_player` and `GameErrorPolicy(recover_capacity=True,
+  threshold=0.95, window=50, warmup=50)` with `streams=4, transitions=64`. At 7
+  every game fails and the run ends in `GameErrorLimit` after 50 lines (the
+  Task's "failed run"); at 11 one update gives a mix of `resource_limit` and
+  `completed` lines. Replay with `uv run python -m
+  manabot.training.state.game_errors <ledger> --attempt N`; `main()` re-runs
+  the module in a bounded subprocess, so to run main's CLI, put main's file
+  in place (`git show main:<path> > <path>`) rather than invoking a copy. A
+  pre-change ledger is the same lines without top-level `identities`; resume
+  over one with `etude train ... --resume --until updates=2`. Append a comment
+  to a `managym/*.py` file for real source drift (revert after).
 - Native vector threads (`SelfPlay.workers`, `VectorEnv(threads=)`): copy
   `manabot/recipes/local.py` into `.runs/` with `workers`, `streams` (8) and
   a `model_copy` override dict (for `batch_closure`/`learning_seats`), train
@@ -459,6 +486,16 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   checkpoints by encoding about 60 random-play `managym.Env` observations of
   `Match(selected_match())` with `encode_policy_batch` and evaluating on
   `resolve("torch")` and `resolve("mlx", precision="float32")`.
+- Peak VRAM (`coordinates/vram_peak_bytes`): run `local.py` on MLX
+  (`--config '{"backend":"mlx","device":"mps"}' --until updates=2`, ~14 s), on
+  CPU and on Torch `{"device":"mps"}` under separate `--experiment` names (one
+  `ETUDE_HOME` refuses a changed backend with `run_identity_conflict`). MLX
+  logged ~349–358 MB per update; CPU and Torch MPS omit the key. Then
+  `--resume --until updates=3` the MLX run and run the guard snippet from
+  `docs/training.md#peak-vram`. Render each experiment with `etude report`;
+  in the 1400-wide screenshot the Process memory/Peak VRAM row starts near
+  y=1800. CPU pages list the key in the "not logged by these runs" footer.
+  CUDA needs a rented GPU.
 - Report screenshots without `academy/ui/node_modules`: Playwright's cached
   `~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome
   for Testing.app/.../Google Chrome for Testing --headless=new
@@ -482,3 +519,20 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   engine source is newer than the installed build (MTG-548: an 8-minute
   one-update `local.py` run under load ~90, most of it the rebuild). After
   building the extension yourself, call `.venv/bin/etude` directly.
+- Row budgets and checkpoint generations (`max_facts` and other `RowLimit`
+  sizes, MTG-584): train a parent with a `.runs/` recipe that `model_copy`s
+  `observation.max_facts=512` into `settings(config)` (about 15 s,
+  `--until updates=1`), then a child at the default with `pretrained` and
+  `teacher` set to it and a `Kickstart(policy_weight=1, fade_updates=4)`;
+  `teacher_policy_kl` near 1e-6 at update 1 shows the teacher ran on the
+  widened rows. Changing a stride (`max_stack_objects`) or `max_actions` must
+  refuse before training with `pretrained policy has another observation
+  config (<field>)` (or `teacher policy ...`). For the real trophy journey,
+  `tla_trophy.settings` needs `experiments/data/mtg409/pools-v2/corpus.json`
+  (`doppler run -p manabot -c prd -- uv run --extra artifacts python -m
+  manabot.data fetch <path>`) and the standing `tla-v2` teacher; sibling
+  checkouts' `.runs/` often hold it as `00002000-raw.safetensors` (27,688,498
+  bytes; check `sha256` against `cohort(RECIPE_VERSION).teacher`). Its 8-head
+  model refuses as a warm start into the 5x32 recipe by design; use it as
+  teacher only with `tla_trophy.smoke_config` values (`device: cpu`,
+  `streams: 2`, `rows: 64`), about 2.5 min for one update.

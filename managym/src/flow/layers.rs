@@ -578,6 +578,10 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
             Effect::AddMana { amount, .. } | Effect::AddOneColorManaValue { amount, .. } => {
                 reads.value(amount);
             }
+            Effect::AddManaPerColor { predicate } => {
+                reads.fields |= COLORS;
+                reads.predicate(predicate);
+            }
             _ => {}
         }
     }

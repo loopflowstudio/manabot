@@ -753,7 +753,14 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
-        encoded, state = self._encode_objects(obs)
+        return self._forward_distribution_body(obs, self._prepared_programs(obs))
+
+    def _forward_distribution_body(
+        self,
+        obs: Prepared[torch.Tensor],
+        programs: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        encoded, state = self._encode_objects(obs, programs)
         capacity = obs.legal.shape
         batches, slots = obs.legal_batches, obs.legal_slots
         # The optional trailing token is a critic input, never an action focus.
@@ -780,9 +787,7 @@ class ActorCritic(nn.Module):
             self.last_raw_logits = logits.detach().cpu()
         return logits, self._value_from_objects(encoded, state.validity)
 
-    def _encode_objects(
-        self, obs: Prepared[torch.Tensor]
-    ) -> tuple[torch.Tensor, EmbeddedObservation]:
+    def _prepared_programs(self, obs: Prepared[torch.Tensor]) -> torch.Tensor | None:
         if not isinstance(obs, Prepared) or not isinstance(obs.legal, torch.Tensor):
             raise TypeError(
                 "policy forward requires device Prepared rows from prepare/on_device"
@@ -803,6 +808,11 @@ class ActorCritic(nn.Module):
                     "cached inference policy changed; clear_cache before reuse"
                 )
             programs = self._program_cache
+        return programs
+
+    def _encode_objects(
+        self, obs: Prepared[torch.Tensor], programs: torch.Tensor | None
+    ) -> tuple[torch.Tensor, EmbeddedObservation]:
         state = self._gather_object_embeddings(obs, programs)
         live = None
         if obs.live_index is not None and obs.live_offsets is not None:
@@ -1269,7 +1279,7 @@ class ObjectEncoder(ActorCritic):
 
         Semantic definitions have the prepared catalog coverage.
         """
-        encoded, state = self._encode_objects(obs)
+        encoded, state = self._encode_objects(obs, self._prepared_programs(obs))
         return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
 
     def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:

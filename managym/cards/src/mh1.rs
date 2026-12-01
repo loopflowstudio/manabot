@@ -52,10 +52,7 @@ fn springbloom_druid() -> CardDefinition {
                     Effect::if_you_do(vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         2.into(),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )]),
                 ],
             )],
@@ -144,7 +141,7 @@ fn prismatic_vista() -> CardDefinition {
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
-                    vec![Effect::return_to_battlefield(
+                    vec![Effect::put_onto_battlefield(
                         ObjectSelector::Selected,
                         false,
                     )],

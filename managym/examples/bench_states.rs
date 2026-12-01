@@ -16,7 +16,7 @@ use managym::{
         vector_env::VectorEnv,
     },
     allocator, benchmark_layers, benchmark_payments,
-    flow::event::GameEvent,
+    flow::{event::GameEvent, turn::StepKind},
     state::{
         game_object::PlayerId,
         permanent::CounterKind,
@@ -34,6 +34,8 @@ const STATES: &[(&str, &str)] = &[
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
     ("counted-tap", "Forest, Supportive Parents, Compassionate Healer; counted tap scans stop once a single use is funded. Residual rollout replanning spans changing tapped resources and saved callers; sharing answers across steps needs a separate cache/invalidation design"),
     ("waterbend-x", "Forest, Katara, Bender's Waterskin, Herbalist; one payment per X"),
+    ("kuruk-waterbend", "Avatar Kuruk, Islands and Swamps, then Gran-Gran, Ty Lee and Spirits as space permits. Ty Lee keeps an opposing Gray Ogre tapped. N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
+    ("kuruk-waterbend-ozai", "Same sources as kuruk-waterbend, with opposing Ozai, the Phoenix King, whose abilities depend on unspent mana. Defaults 4,6,8"),
     ("duplicate-creatures", "Gray Ogre on both sides; attack, block and damage checkpoints"),
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
     ("herald-statics", "One Herald of Eternal Dawn per seat among a growing cycle of static abilities; protection checks during combat"),
@@ -59,7 +61,7 @@ const STATES: &[(&str, &str)] = &[
     ("venom-team", "Venom Connoisseur with N Gray Ogres and two entering Allies; resolve the second ability and grant the whole team deathtouch"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
     ("myojin-discard", "Myojin of Night's Reach makes an opponent simultaneously discard N Wilt-Leaf Lieges and N Gray Ogres"),
-    ("lathril-elves", "Lathril and N other untapped Elves; the planner checks a complete payment per next tap. Defaults 10,11,12"),
+    ("lathril-elves", "Lathril and N other untapped Elves with distinct +1/+1 counter counts; the planner checks a complete payment per next tap. Defaults 10,11,12"),
     ("entry-cascade", "Arahbo, Impact Tremors, Doubling Season, Gratuitous Violence and Goblin Oriflamme beside N creatures cycling Helpful Hunter, Ajani's Pridemate, Hinterland Sanctifier, Felidar Savior and Fog Bank; a Cat token's entry orders Tremors and N/5 Sanctifiers, whose life gains trigger every Pridemate (rules-quadratic); Fog Bank's prevention competes with Violence's doubling in combat"),
     ("storm-copies", "Thousand-Year Storm after N earlier Pillar Launch casts, with 2N creatures available for each copy"),
     ("entry-choices", "N Secluded Courtyards with distinct chosen creature types beside up to 8 differently chosen Heraldic Banners and Adaptive Automatons; payment restrictions and layer evaluation"),
@@ -71,7 +73,7 @@ const STATES: &[(&str, &str)] = &[
     ("mixed", "Gray Ogre + cycle of statics and mana sources on both sides; avoids ordinary-activation tap scans. Residual many-small-plan rollout cost needs cross-step payment caching keyed by resources, pools, life and saved obligations; not a per-plan explosion"),
     ("choices", "Azula Always Lies modes and targets; Joo Dee chosen sacrifice among many creatures"),
     ("names", "The Rise of Sozin chapter II; catalog-wide bounded naming groups beside a large graveyard"),
-    ("convoke-duplicates", "Guardian of Vitu-Ghazi + Appeal to Eirdu; N other Guardians and N Forests. Identical sources still yield one direct-tap offer per creature"),
+    ("convoke-duplicates", "Guardian of Vitu-Ghazi + Appeal to Eirdu; one convoke offer covers N identical Guardians beside N Forests"),
     ("convoke-diverse", "Guardian of Vitu-Ghazi + Appeal to Eirdu; N creatures cycling eight color mixes (two are mana sources) and N lands cycling four kinds. The payment step grows with N squared and a search reply with N cubed: a step asks a number of payment plans that grows with N, each over the whole board, and search tries one tap per source. One payment model answers every tap offer of a decision"),
     ("delve-graveyard", "Teval, Sire of Seven Deaths, three lands and N graveyard cards cycling eight names; one exile offer per card, no payment search"),
     ("improvise-artifacts", "Ironheart, one Island and N artifacts cycling Treasure, Prism, Waterskin, Scarecrow Guide and Battle Fan; the payment step and search grow as in convoke-diverse, beside one plan per mana ability"),
@@ -88,11 +90,19 @@ const STATES: &[(&str, &str)] = &[
     ("keep-one-each-type", "Liliana, Dreadhorde General (-9) facing 2N + 4 mixed and multi-type permanents (artifact creatures, creatures, artifacts, lands, enchantments, planeswalkers); measures per-type keep choices"),
     ("attack-planeswalkers", "N Gray Ogres facing 6 distinct opposing planeswalkers; measures per-attacker defender choices, combat preview, observation, and search across attackers x planeswalkers"),
     ("command-emblems", "Vivien Reid static anthem emblem and Kaito, Cunning Infiltrator cast-trigger emblem in the command zone beside N Gray Ogres per side; measures command-zone layers, triggers, observation and search"),
+    ("bloom-tender-coupled", "N Bloom Tenders beside Progenitus and a Treasure; five-color mana output and payment for a second Progenitus"),
+    ("memorial-wide-combat", "Akroma's Memorial over N Gray Ogres facing N red, black and green blockers"),
+    ("fiend-artisan-search", "Fiend Artisan beside N creatures, N creature cards in the graveyard and forty library creatures; announce X, reserve a sacrifice and search"),
+    ("paradise-druid-taps", "N Paradise Druids paying for Grim Tutor; cold hexproof views before and after tapping a Druid"),
+    ("paradise-druid-control", "N Bender's Waterskins paying for Grim Tutor, matching the Druid's mana output without a tap-dependent static"),
+    ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
+    ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
 const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
     "step:activate",
+    "step:land",
     "step:attack",
     "step:block",
     "step:damage",
@@ -173,6 +183,9 @@ struct Seat {
     /// Moved from hand to the battlefield through the zone move, so entry
     /// replacements ("enters prepared") apply.
     entered: Vec<String>,
+    /// Stacked on top of the library in this order, last card drawn first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    library_top: Vec<String>,
 }
 impl Seat {
     fn add(&mut self, name: &str, count: usize) {
@@ -204,6 +217,55 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        "bloom-tender-coupled" => {
+            seats[0].add("Bloom Tender", size);
+            seats[0].add("Progenitus", 1);
+            seats[0].cycle(&["token.treasure"], 1);
+            seats[0].hand.push("Progenitus".into());
+        }
+        "memorial-wide-combat" => {
+            seats[0].add("Akroma's Memorial", 1);
+            seats[0].add("Gray Ogre", size);
+            seats[0].add("Mountain", 1);
+            seats[0].hand.push("Lightning Bolt".into());
+            seats[1].cycle(&["Gray Ogre", "Knight of Malice", "Giant Spider"], size);
+        }
+        "fiend-artisan-search" => {
+            let seat = &mut seats[0];
+            seat.add("Fiend Artisan", 1);
+            seat.cycle(&["Llanowar Elves", "Gray Ogre"], size);
+            seat.cycle(&["token.treasure"], 1);
+            seat.graveyard = vec!["Gray Ogre".into(); size];
+            seat.library_top = ["Llanowar Elves", "Gray Ogre", "Wind Drake", "Giant Spider"]
+                .into_iter()
+                .cycle()
+                .take(40)
+                .map(String::from)
+                .collect();
+        }
+        "paradise-druid-taps" | "paradise-druid-control" => {
+            let source = if name == "paradise-druid-taps" {
+                "Paradise Druid"
+            } else {
+                "Bender's Waterskin"
+            };
+            seats[0].add(source, size);
+            seats[0].hand.push("Grim Tutor".into());
+        }
+        "embercleave-wide-attack" => {
+            seats[0].cycle(&["Gray Ogre", "Hill Giant", "Bear Cub"], size);
+            seats[0].add("Mountain", 2);
+            seats[0].hand.push("Embercleave".into());
+            seats[1].add("Gray Ogre", size);
+            seats[1].add("Plains", 1);
+            seats[1].hand.push("Condemn".into());
+        }
+        "tutelage-mill-chain" => {
+            seats[0].add("Sphinx's Tutelage", 1);
+            seats[0].add("Island", 2);
+            seats[0].hand.push("Think Twice".into());
+            seats[1].library_top = vec!["Wind Drake".into(); 2 * size];
+        }
         "joraga-blocks" => {
             seats[0].cycle(&["Wind Drake", "Gray Ogre"], size);
             seats[1].cycle(&["Giant Spider", "Gray Ogre"], size);
@@ -263,6 +325,28 @@ fn recipe(name: &str, size: usize) -> Recipe {
                     }
                 }
             }
+        }
+        "kuruk-waterbend" | "kuruk-waterbend-ozai" => {
+            let seat = &mut seats[0];
+            seat.add("The Legend of Kuruk", 1);
+            seat.cycle(&["Island", "Swamp"], size / 2);
+            let other_creatures = size.div_ceil(2) - 1;
+            let named = ["Gran-Gran", "Ty Lee, Chi Blocker"];
+            for name in named.iter().take(other_creatures) {
+                seat.add(name, 1);
+            }
+            seat.cycle(
+                &["token.spirit"],
+                other_creatures.saturating_sub(named.len()),
+            );
+            // A castable instant keeps priority with this seat after the land drop.
+            seat.hand.extend(["Swamp".into(), "Unsummon".into()]);
+            let opponent = if name == "kuruk-waterbend-ozai" {
+                "Ozai, the Phoenix King"
+            } else {
+                "Gray Ogre"
+            };
+            seats[1].add(opponent, 1);
         }
         "storm-copies" => {
             for seat in &mut seats {
@@ -770,6 +854,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "blast-discard"
             | "myojin-discard"
             | "militant-mill"
+            | "fiend-artisan-search"
+            | "tutelage-mill-chain"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -793,6 +879,7 @@ fn build(recipe: &Recipe) -> Env {
                 .chain(&seat.hand)
                 .chain(&seat.graveyard)
                 .chain(&seat.entered)
+                .chain(&seat.library_top)
             {
                 *deck.entry(name.clone()).or_default() += 1;
             }
@@ -800,7 +887,10 @@ fn build(recipe: &Recipe) -> Env {
         })
         .collect();
     let mut setup = GameSetup::from(players);
-    if matches!(recipe.state.as_str(), "float-origins" | "mixed-pools") {
+    if matches!(
+        recipe.state.as_str(),
+        "float-origins" | "mixed-pools" | "paradise-druid-taps" | "paradise-druid-control"
+    ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
     let mut env = Env::new(7, true, false);
@@ -845,10 +935,31 @@ fn build(recipe: &Recipe) -> Env {
                 .unwrap();
             game.move_object(card, ZoneType::Battlefield);
         }
-        for token in &seat.tokens {
+        if !seat.library_top.is_empty() {
+            // Remove every named copy before stacking, so repeated names stay distinct.
+            for name in &seat.library_top {
+                env.scenario_force_card_in_hand(i, name).unwrap();
+            }
+            let game = env.fixture_game_mut();
+            let player = PlayerId(i);
+            let hand = game.state.zones.zone_objects(ZoneType::Hand, player);
+            let top: Vec<_> = hand
+                .iter()
+                .skip(hand.len() - seat.library_top.len())
+                .copied()
+                .collect();
+            for card in top {
+                game.state.place_object(card, player, ZoneType::Library);
+            }
+        }
+        for (index, token) in seat.tokens.iter().enumerate() {
             let game = env.fixture_game_mut();
             let id = game.create_token(token, PlayerId(i)).unwrap();
-            game.state.permanents[id].as_mut().unwrap().summoning_sick = false;
+            let permanent = game.state.permanents[id].as_mut().unwrap();
+            permanent.summoning_sick = false;
+            if recipe.state == "lathril-elves" {
+                permanent.change_counters(CounterKind::PlusOnePlusOne, index as i32);
+            }
         }
         for _ in 0..seat.manifests {
             let game = env.fixture_game_mut();
@@ -1023,6 +1134,9 @@ fn build(recipe: &Recipe) -> Env {
             }
         }
     }
+    if recipe.state.starts_with("kuruk-waterbend") {
+        benchmark_payments::prepare_kuruk(env.fixture_game_mut());
+    }
     env.scenario_refresh().unwrap();
     env
 }
@@ -1040,6 +1154,7 @@ fn nth_action(env: &mut Env, kind: &str, nth: usize) -> Option<usize> {
     let offered = actions(env);
     let matching = offered.iter().enumerate().filter(|(_, a)| match kind {
         "cast" => matches!(a, Action::CastSpell { .. }),
+        "land" => matches!(a, Action::PlayLand { .. }),
         "activate" => matches!(
             a,
             Action::ActivateAbility { .. } | Action::ActivateCardAbility { .. }
@@ -1291,6 +1406,100 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "kuruk-waterbend" | "kuruk-waterbend-ozai" | "bloom-tender-coupled" => return result,
+        "fiend-artisan-search" => {
+            let mut x_choice = follow(root, &[("activate", 0)]);
+            assert_eq!(x_choice.action_space_kind(), Some(ActionSpaceKind::Modal));
+            let max_x = actions(&mut x_choice)
+                .iter()
+                .enumerate()
+                .filter_map(|(i, action)| match action {
+                    Action::ChooseMode { mode, .. } => Some((*mode, i)),
+                    _ => None,
+                })
+                .max()
+                .expect("Fiend Artisan offers X");
+            let mut sacrifice = x_choice.fork().unwrap();
+            sacrifice.step(max_x.1 as i64).unwrap();
+            assert_eq!(
+                sacrifice.action_space_kind(),
+                Some(ActionSpaceKind::LookAndSelect)
+            );
+            let resolution = before_resolution(follow(&sacrifice, &[("choice", 0)]), false);
+            let search = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                search.action_space_kind(),
+                Some(ActionSpaceKind::LookAndSelect)
+            );
+            result.extend([
+                ("announce-x".into(), x_choice),
+                ("sacrifice".into(), sacrifice),
+                ("resolution".into(), resolution),
+                ("search-library".into(), search),
+            ]);
+            return result;
+        }
+        "paradise-druid-taps" | "paradise-druid-control" => {
+            let mut tapped = follow(root, &[("activate", 0)]);
+            if tapped.action_space_kind() != Some(ActionSpaceKind::Priority) {
+                tapped = follow(&tapped, &[("choice", 0)]);
+            }
+            assert!(tapped
+                .fixture_game_mut()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .any(|permanent| permanent.tapped));
+            result.push(("after-tap".into(), tapped));
+            return result;
+        }
+        "embercleave-wide-attack" => {
+            let mut attacking = combat(root, false).expect("declare attackers");
+            while attacking.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                let index = first_action(&mut attacking, "attack").unwrap_or(0);
+                attacking.step(index as i64).unwrap();
+            }
+            let state = &attacking.fixture_game_mut().state;
+            assert_eq!(state.turn.current_step_kind(), StepKind::DeclareAttackers);
+            assert_eq!(
+                state.combat.as_ref().unwrap().attackers().len(),
+                recipe.size
+            );
+            let resolution = before_resolution(follow(&attacking, &[("cast", 0)]), false);
+            let attach = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                attach.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.extend([
+                ("attackers-declared".into(), attacking),
+                ("resolution".into(), resolution),
+                ("after-resolution".into(), attach),
+            ]);
+            return result;
+        }
+        "tutelage-mill-chain" => {
+            let draw = before_resolution(follow(root, &[("cast", 0)]), false);
+            let after_draw = follow(&draw, &[("resolve", 0)]);
+            let resolution = before_resolution(after_draw, false);
+            let mut milled = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                milled
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                    .len(),
+                // After the blue pairs, two Plains end the repeat.
+                recipe.size * 2 + 2
+            );
+            result.extend([
+                ("resolution".into(), resolution),
+                ("after-resolution".into(), milled),
+            ]);
+            return result;
+        }
         "joraga-blocks" => {
             let cast = follow(root, &[("cast", 0)]);
             let resolution = before_resolution(cast, false);
@@ -1751,6 +1960,7 @@ fn run(
         }
         if (layer == "step:damage" && checkpoint != "damage")
             || (layer == "step:resolve" && checkpoint != "resolution")
+            || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
         }
@@ -2011,6 +2221,7 @@ fn main() {
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
             ("lathril-elves", None) => vec![10, 11, 12],
+            ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
             ("restricted-filter" | "distinct-restrictions" | "mixed-pools", None) => vec![2, 3, 4],
             (_, None) => vec![4, 8, 16],
         };
@@ -2054,6 +2265,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
+        for (name, size) in [
+            ("kuruk-waterbend", 18),
+            ("kuruk-waterbend", 19),
+            ("kuruk-waterbend", 25),
+            ("kuruk-waterbend-ozai", 18),
+            ("kuruk-waterbend-ozai", 19),
+        ] {
+            let mut before = build(&recipe(name, size));
+            let mut after = follow(&before, &[("land", 0)]);
+            for (env, sources) in [(&mut before, size), (&mut after, size + 1)] {
+                let game = env.fixture_game_mut();
+                let target = game.state.zones.battlefield_objects(PlayerId(1))[0];
+                let target = game.state.permanent_of(target).unwrap();
+                assert!(game.state.permanents[target].as_ref().unwrap().tapped);
+                assert!(game.doesnt_untap(target));
+                assert_eq!(env.current_agent_index(), Some(0));
+                assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+                let exhaust = actions(env).into_iter().any(|action| {
+                    matches!(action, Action::ActivateAbility { permanent, .. }
+                        if env.fixture_game_mut().characteristics(permanent).name == "Avatar Kuruk")
+                });
+                assert_eq!(exhaust, sources >= 20, "{name} with {sources} sources");
+            }
+        }
+    }
+
     #[test]
     fn history_positions_reach_the_measured_choices() {
         for (name, kind, count) in [
@@ -2118,11 +2358,37 @@ mod tests {
                     .find(|(label, _)| label == "cast-choice")
                     .expect("duplicate convoke reaches a payment choice");
                 let mut env = payment.fork().unwrap();
-                let taps = actions(&mut env)
-                    .into_iter()
-                    .filter(|action| matches!(action, Action::WaterbendTap { .. }))
-                    .count();
-                assert_eq!(taps, recipe.size);
+                let game = env.fixture_game_mut();
+                let mut taps = game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, action)| match action {
+                        Action::WaterbendTap { permanent, .. } => Some((index, *permanent)),
+                        _ => None,
+                    });
+                let (offer, permanent) = taps.next().expect("a convoke tap");
+                assert!(taps.next().is_none());
+                let guardians: std::collections::BTreeSet<_> = game
+                    .state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| game.state[p.object].name == "Guardian of Vitu-Ghazi")
+                    .map(|p| p.object)
+                    .collect();
+                assert_eq!(guardians.len(), recipe.size);
+                let represented = std::iter::once(game.permanent_object(permanent).unwrap())
+                    .chain(
+                        game.action_aliases()
+                            .iter()
+                            .filter(|(index, _)| *index == offer)
+                            .map(|(_, object)| *object),
+                    )
+                    .collect();
+                assert_eq!(guardians, represented);
             }
             if name == "duplicate-creatures" {
                 assert!(points.iter().any(|(label, _)| label == "attack"));

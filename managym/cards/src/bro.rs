@@ -34,7 +34,7 @@ fn demolition_field() -> CardDefinition {
         if_paid: vec![Effect::search_library(
             CardPredicate::basic_land(),
             1.into(),
-            vec![Effect::return_to_battlefield(
+            vec![Effect::put_onto_battlefield(
                 ObjectSelector::Selected,
                 false,
             )],

@@ -20,6 +20,7 @@ use crate::{
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::{is_creature_type, CreatureTypes},
@@ -229,6 +230,9 @@ impl Characteristics {
 pub(crate) struct DerivedCache {
     revisions: Revisions,
     board: Option<Arc<LayerBoard>>,
+    /// Union of effective colors among each player's phased-in permanents.
+    /// Filled on demand and valid for the same revisions as the board.
+    permanent_colors: [Option<u8>; 2],
     /// Copiable payloads survive unrelated board revisions and are shared by forks.
     sources: Vec<Option<Arc<SourceSeed>>>,
     /// Indexed by PermanentId, as are the authoritative permanent slots.
@@ -471,6 +475,7 @@ impl DerivedCache {
         }
         if board_changed {
             self.board = None;
+            self.permanent_colors = [None; 2];
         }
         self.revisions = revisions;
     }
@@ -817,6 +822,33 @@ impl Game {
     pub(super) fn layer_view(&self, id: PermanentId) -> Arc<Characteristics> {
         self.with_layer_board(|board| board.view_arc(id))
     }
+
+    pub(super) fn colors_among_permanents(
+        &self,
+        player: PlayerId,
+        predicate: &CardPredicate,
+    ) -> u8 {
+        let scan = || {
+            self.layer_views(self.iter_battlefield_permanents(player))
+                .filter(|(id, view)| matches_view(self, *id, predicate, view, None))
+                .fold(0, |colors, (_, view)| colors | Color::bits(&view.colors))
+        };
+        // A predicate can read live status (e.g. tapped) even when that
+        // status doesn't invalidate the board's layered characteristics.
+        if *predicate != CardPredicate::default() {
+            return scan();
+        }
+        let revisions = self.state.revisions();
+        let cached = self.derived.borrow_mut().at(revisions).permanent_colors[player.0];
+        if let Some(colors) = cached {
+            debug_assert_eq!(colors, scan(), "stale permanent colors");
+            return colors;
+        }
+        let colors = scan();
+        self.derived.borrow_mut().permanent_colors[player.0] = Some(colors);
+        colors
+    }
+
     /// One immutable board read for a whole-board consumer. In debug this
     /// validates the entire board once, rather than once per permanent.
     pub(super) fn layer_views(
@@ -1927,6 +1959,19 @@ impl Game {
                     .iter()
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate))
             }),
+            Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
+                // Multiple target clauses can name the same object.
+                let mut first = [None; Color::COLORS.len()];
+                self.select(of, frame).into_iter().any(|object| {
+                    let colors = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].color_bits(),
+                        |permanent| Color::bits(&self.layer_view(permanent).colors),
+                    );
+                    first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {
+                        colors & color.bit() != 0 && *seen.get_or_insert(object) != object
+                    })
+                })
+            }),
             Condition::TriggeringSpellMatches(predicate) => matches!(
                 triggering,
                 Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate)
@@ -2169,6 +2214,58 @@ mod cache_tests {
         assert!(rejects_stale_board(|| {
             fork.layer_board();
         }));
+    }
+
+    #[test]
+    fn permanent_colors_follow_control_and_phasing_in_each_fork() {
+        let first = PlayerId(0);
+        let second = PlayerId(1);
+        let deck = [("Gray Ogre".into(), 40)].into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck),
+                PlayerConfig::new("b", [("Forest".into(), 40)].into()),
+            ],
+            418,
+            true,
+        );
+        game.play().unwrap();
+        let ogre = game
+            .scenario_force_battlefield(first, "Gray Ogre", true)
+            .unwrap();
+        let any = CardPredicate::default();
+        let tapped = CardPredicate {
+            tapped: true,
+            ..Default::default()
+        };
+        let red = Color::Red.bit();
+        assert_eq!(game.colors_among_permanents(first, &any), red);
+        assert_eq!(game.colors_among_permanents(second, &any), 0);
+        assert_eq!(game.colors_among_permanents(first, &tapped), 0);
+        game.tap_permanent(ogre, false);
+        assert_eq!(game.colors_among_permanents(first, &tapped), red);
+
+        let mut fork = game.clone();
+        let affected = fork.affected_permanent(ogre).unwrap();
+        fork.apply_continuous(
+            None,
+            second,
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(fork.colors_among_permanents(first, &any), 0);
+        assert_eq!(fork.colors_among_permanents(second, &any), red);
+        fork.apply_continuous(
+            None,
+            second,
+            [affected],
+            Modification::PhasedOut,
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(fork.colors_among_permanents(second, &any), 0);
+        assert_eq!(game.colors_among_permanents(first, &any), red);
+        assert_eq!(game.colors_among_permanents(second, &any), 0);
     }
 
     #[test]

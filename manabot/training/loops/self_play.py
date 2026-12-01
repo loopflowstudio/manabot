@@ -41,7 +41,7 @@ from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, policy_input_mismatch
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -96,6 +96,7 @@ from manabot.training.state.backend import (
     Continuation,
     SelfPlayBackend,
     SelfPlayLearner,
+    SelfPlayRuntime,
     require_continuation,
 )
 from manabot.training.state.continuation import (
@@ -530,53 +531,36 @@ def behavior(
     return learner.agent
 
 
-def pretrained_policy(
-    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
+def load_published_policy(
+    settings: SelfPlay,
+    space: ObservationSpace,
+    backend: SelfPlayBackend,
+    *,
+    role: Literal["pretrained", "teacher"],
 ) -> BackendPolicy:
-    """The published policy, admitted against these settings.
-
-    The run's model is built with its readings, so a warm start reads its
-    inputs exactly as the published policy did, whatever the current rule.
-    """
-    assert settings.pretrained is not None
+    """Load a checkpoint that can read the run's observations and decks."""
+    path = settings.teacher if role == "teacher" else settings.pretrained
+    assert path is not None
     with backend.runtime.preserve_rng(settings.device):
-        published, published_space = backend.load_policy(
-            settings.pretrained,
+        policy, published_space = backend.load_policy(
+            path,
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
-    if published_space.config != space.config:
-        raise ValueError("pretrained policy has another observation config")
+    if mismatch := policy_input_mismatch(published_space, space):
+        raise ValueError(f"{role} policy has another observation config ({mismatch})")
     if settings.deck_source is not None:
-        validate_agent_decks(published, settings.deck_source.players())
+        validate_agent_decks(policy, settings.deck_source.players())
     else:
-        validate_agent_setup(published, Match(root_match(settings)).to_rust())
-    return published
+        validate_agent_setup(policy, Match(root_match(settings)).to_rust())
+    return policy
 
 
 def teacher_policy(
     settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
 ) -> BackendPolicy:
-    """Load and admit the frozen published teacher checkpoint against this run.
-
-    Unlike `pretrained_policy`, the teacher's `ModelConfig` is independent of
-    the student's (width, depth, heads and architecture may differ). Only
-    observation config, deck admission and (when value distillation is active)
-    value head compatibility are required.
-    """
-    assert settings.teacher is not None
-    with backend.runtime.preserve_rng(settings.device):
-        teacher, teacher_space = backend.load_policy(
-            settings.teacher,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
-        )
-    if teacher_space.config != space.config:
-        raise ValueError("teacher policy has another observation config")
-    if settings.deck_source is not None:
-        validate_agent_decks(teacher, settings.deck_source.players())
-    else:
-        validate_agent_setup(teacher, Match(root_match(settings)).to_rust())
+    """The frozen teacher can use its own architecture for distillation."""
+    teacher = load_published_policy(settings, space, backend, role="teacher")
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -648,7 +632,7 @@ def create(
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
     published = (
-        pretrained_policy(settings, space, backend)
+        load_published_policy(settings, space, backend, role="pretrained")
         if settings.pretrained is not None
         else None
     )
@@ -1065,36 +1049,40 @@ def step(
             belief_metrics.update(
                 backend.hand_prediction_fit.step_from_games(hand_belief, out / "games")
             )
-    return (
+    row = (
         metric_row(metrics)
         | rates
         | {f"coordinates/{k}": v for k, v in counts.coordinates().items()}
         | phases
         | probe
         | belief_metrics
-        | resource_metrics(device, backend=backend)
+        | resource_metrics(backend.runtime, device)
         | {
             "execution/backend": backend.name,
             "execution/device": learner.agent.device_type,
             "execution/precision": settings.precision,
         }
     )
+    # The next window includes work between updates, including checkpoints.
+    backend.runtime.reset_peak_memory(device)
+    return row
 
 
-def resource_metrics(
-    device: str, *, backend: SelfPlayBackend | None = None
-) -> dict[str, float | int]:
-    """Process RSS/load and device allocator observations, sampled after each update.
+def resource_metrics(runtime: SelfPlayRuntime, device: str) -> dict[str, float | int]:
+    """Sample process RSS/load and device memory without resetting counters.
 
-    CUDA values are process high-water marks since process start; MPS values
-    are current tensor/driver allocations, not peaks. No sampling thread.
+    Peak VRAM measures allocator-reserved bytes on Torch CUDA and live-array
+    bytes on MLX GPU (excluding MLX's buffer cache), since startup or the
+    preceding update's reset.
     """
-    backend = backend or default_backend()
     values: dict[str, float | int] = {
         "coordinates/rss_bytes": psutil.Process().memory_info().rss,
         "coordinates/host_load_1m": os.getloadavg()[0],
+        **runtime.memory_metrics(device),
     }
-    return values | backend.runtime.memory_metrics(device)
+    if (peak := runtime.vram_peak_bytes(device)) is not None:
+        values["coordinates/vram_peak_bytes"] = peak
+    return values
 
 
 # ---------------------------------------------------------------------------

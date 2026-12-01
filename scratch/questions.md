@@ -59,3 +59,8 @@ Slice 10 (F6): the batch member is a generic `TriggerMember::Cards(Vec<ObjectId>
 rather than a discard-specific variant, so a later moved-card batch event reuses it.
 Slice 10 as built: "those cards" binds through `ObjectSelector::Remembered`
 like a batch attack, not `Triggering`, whose context is one `Target`.
+
+Sync with main: both sides recorded the same Academy setups and Commands.
+Use main's fixture files as inputs and regenerate their derived fields from
+the merged engine. Keep main's public-zone mill binding and the branch's
+discard binding, and carry `Except::Triggering` into the shared selector check.

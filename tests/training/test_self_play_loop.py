@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Literal
+from unittest.mock import Mock, call
 
 from etude.train.read import read
 from etude.train.tracking import Stopped
@@ -31,9 +32,12 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state.backend import SelfPlayBackend
+from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
+from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
+from tests.training.game_error_fixtures import replay_receipt
 
 SEED = 197
 
@@ -102,6 +106,53 @@ def test_one_seat_exact_quota_keeps_recent_events() -> None:
         }
     )
     assert settings.model.recent_events
+
+
+def test_self_play_ledger_replay_checks_the_recorded_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    base = gray_ogre_self_play(horizon=2)
+    policy = GameErrorPolicy(recover_capacity=True, warmup=50, window=50)
+    settings = base.model_copy(
+        update={
+            "device": "cpu",
+            "games_per_stream": 1,
+            "observation": base.observation.model_copy(
+                update={"max_permanents_per_player": 11}
+            ),
+            "game_errors": policy,
+        }
+    )
+    with recording(
+        experiment="test",
+        run="ledger",
+        seed=SEED,
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    ) as run:
+        self_play(settings, run, updates=1)
+
+    path = out / "game-attempts/0000.jsonl"
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    identities = runtime_identities()
+    outcome_lines: dict[str, int] = {}
+    for line, entry in enumerate(entries, start=1):
+        outcome = entry["attempt"]["outcome"]
+        outcome_lines[outcome] = line
+        assert entry["context"] == {"out": str(out), "seed": SEED, "update": 0}
+        if outcome == "completed":
+            assert "identities" not in entry
+        else:
+            assert entry["identities"] == identities
+    assert outcome_lines.keys() == {"completed", "resource_limit"}
+
+    replay = replay_receipt(path, outcome_lines["resource_limit"])
+    assert replay["status"] == "failed"
+    assert replay["matches_binding"] is True
+    assert replay["at_retained_failure"] is True
+    assert replay["matches_error"] is True
 
 
 @pytest.mark.parametrize(
@@ -462,16 +513,74 @@ def test_live_ppo_requires_a_horizon_but_retained_records_omit_it() -> None:
 
 
 def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = resolve("torch").runtime
+    reset = Mock()
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 123)
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", lambda: 456)
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", reset)
     monkeypatch.setattr(torch.mps, "current_allocated_memory", lambda: 12)
     monkeypatch.setattr(torch.mps, "driver_allocated_memory", lambda: 45)
-    cuda = loop.resource_metrics("cuda")
+    cuda = loop.resource_metrics(runtime, "cuda")
     assert cuda["memory/peak_allocated_cuda_bytes"] == 123
-    assert cuda["memory/peak_reserved_cuda_bytes"] == 456
-    mps = loop.resource_metrics("mps")
+    assert cuda["coordinates/vram_peak_bytes"] == 456
+    assert "memory/peak_reserved_cuda_bytes" not in cuda
+    mps = loop.resource_metrics(runtime, "mps")
     assert mps["memory/allocated_mps_bytes"] == 12
     assert mps["memory/driver_allocated_mps_bytes"] == 45
+    assert "coordinates/vram_peak_bytes" not in mps
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    runtime.reset_peak_memory("mps")
+    runtime.reset_peak_memory("cpu")
+    reset.assert_not_called()
+    runtime.reset_peak_memory("cuda")
+    reset.assert_called_once_with()
+
+
+@pytest.mark.parametrize("device", ["mps", "gpu"])
+def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
+    mx = pytest.importorskip("mlx.core")
+    backend = resolve("mlx")
+    runtime = backend.runtime
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
+    reset = Mock()
+    monkeypatch.setattr(mx, "reset_peak_memory", reset)
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    runtime.reset_peak_memory("cpu")
+    reset.assert_not_called()
+    gpu = loop.resource_metrics(runtime, device)
+    assert gpu["coordinates/vram_peak_bytes"] == 456
+    assert gpu["memory/active_mlx_bytes"] == 123
+    runtime.reset_peak_memory(device)
+    reset.assert_called_once_with()
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 12)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 45)
+    next_window = loop.resource_metrics(backend.runtime, device)
+    assert next_window["coordinates/vram_peak_bytes"] == 123
+    assert next_window["memory/active_mlx_bytes"] == 12
+
+
+def test_self_play_reads_peak_before_resetting_each_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = resolve("torch")
+    counter = Mock()
+    counter.read.side_effect = [456, 123]
+    monkeypatch.setattr(backend.runtime, "vram_peak_bytes", counter.read)
+    monkeypatch.setattr(backend.runtime, "reset_peak_memory", counter.reset)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    track = tmp_path / "track"
+    with recording(
+        experiment="test", run="vram", clocks=CLOCKS, directory=track
+    ) as run:
+        self_play(gray_ogre_self_play(horizon=2), run, updates=2, backend=backend)
+
+    points = read(track, "test", "vram").points(
+        "coordinates/vram_peak_bytes", "updates"
+    )
+    assert list(points.x) == [1, 2]
+    assert list(points.y) == [456, 123]
+    assert counter.mock_calls == [call.read("cpu"), call.reset("cpu")] * 2
 
 
 def test_damped_forward_floor_records_two_updates(

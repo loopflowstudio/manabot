@@ -31,14 +31,19 @@ def bonus_sheet_hosts() -> dict[tuple[str, str], str]:
         ("sta", "*"): "stx",  # https://magic.wizards.com/en/news/feature/collecting-strixhaven-school-mages-2021-03-25
         ("wot", "*"): "woe",  # https://magic.wizards.com/en/news/feature/collecting-wilds-of-eldraine
     }
-    # Only the Source Material printings from TLE appear in TLA boosters.
-    # https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
-    source_material = PRINTINGS.parent / "tests/fixtures/tle-bonus-sheet.jsonl"
-    for line in source_material.read_text(encoding="utf-8").splitlines():
-        printing = json.loads(line)["tle_printing_id"]
-        if ("tle", printing) in hosts:
-            raise ValueError(f"Duplicate bonus sheet selector: tle {printing}")
-        hosts["tle", printing] = "tla"
+    fixtures = PRINTINGS.parent / "tests/fixtures"
+    for sheet, host, filename in (
+        # https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
+        ("tle", "tla", "tle-bonus-sheet.jsonl"),
+        # https://magic.wizards.com/en/news/feature/collecting-foundations
+        ("spg", "fdn", "fdn-spg-bonus-sheet.jsonl"),
+    ):
+        for line in (fixtures / filename).read_text(encoding="utf-8").splitlines():
+            printing = json.loads(line)[f"{sheet}_printing_id"]
+            selector = (sheet, printing)
+            if selector in hosts:
+                raise ValueError(f"Duplicate bonus sheet selector: {sheet} {printing}")
+            hosts[selector] = host
     return hosts
 
 

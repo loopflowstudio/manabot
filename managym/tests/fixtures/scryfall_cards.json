@@ -471,6 +471,16 @@
     "toughness": null,
     "type_line": "Legendary Planeswalker — Ajani"
   },
+  "Akroma's Memorial": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{7}",
+    "name": "Akroma's Memorial",
+    "oracle_text": "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
   "Alacrian Jaguar": {
     "colors": [
       "G"
@@ -1645,6 +1655,20 @@
     "toughness": "4",
     "type_line": "Creature — Vampire Noble"
   },
+  "Bloom Tender": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vivid"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bloom Tender",
+    "oracle_text": "Vivid — {T}: For each color among permanents you control, add one mana of that color.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Elf Druid"
+  },
   "Bloomvine Regent": {
     "colors": [
       "G"
@@ -2543,6 +2567,18 @@
     "mana_cost": "{1}{G}",
     "name": "Compel Brutality",
     "oracle_text": "Choose one —\n• Target creature you control deals damage equal to its power to target creature or planeswalker an opponent controls.\n• Target planeswalker you control deals damage equal to its loyalty to target creature or planeswalker an opponent controls.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Condemn": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Condemn",
+    "oracle_text": "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness.",
     "power": null,
     "toughness": null,
     "type_line": "Instant"
@@ -4083,6 +4119,21 @@
     "oracle_text": "Choose one —\n• Create a token that's a copy of target creature you control, except it's not legendary and it's a 4/4 Hero in addition to its other types.\n• Create a token that's a copy of target creature an opponent controls, except it's not legendary and it's a 2/2 Coward in addition to its other types.",
     "type_line": "Sorcery"
   },
+  "Embercleave": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Embercleave",
+    "oracle_text": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
   "Emergency Phytomedic": {
     "colors": [
       "G",
@@ -4756,6 +4807,19 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Fiend Artisan": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{B/G}{B/G}",
+    "name": "Fiend Artisan",
+    "oracle_text": "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Nightmare"
   },
   "Fiendish Panda": {
     "colors": [
@@ -5832,6 +5896,20 @@
     "toughness": "2",
     "type_line": "Creature — Goblin Pirate"
   },
+  "Goblin Bushwhacker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Kicker"
+    ],
+    "mana_cost": "{R}",
+    "name": "Goblin Bushwhacker",
+    "oracle_text": "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin Warrior"
+  },
   "Goblin Firebomb": {
     "colors": [],
     "keywords": [
@@ -6036,6 +6114,18 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Creature — Human Scout Ally"
+  },
+  "Grim Tutor": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Grim Tutor",
+    "oracle_text": "Search your library for a card, put that card into your hand, then shuffle. You lose 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
   },
   "Grow from the Ashes": {
     "colors": [
@@ -9345,6 +9435,18 @@
     "toughness": null,
     "type_line": "Enchantment"
   },
+  "Paradise Druid": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Paradise Druid",
+    "oracle_text": "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Elf Druid"
+  },
   "Paradox Shaper": {
     "colors": [
       "B",
@@ -11715,6 +11817,18 @@
     "toughness": "5",
     "type_line": "Creature — Sphinx"
   },
+  "Sphinx's Tutelage": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Sphinx's Tutelage",
+    "oracle_text": "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.",
+    "type_line": "Enchantment"
+  },
   "Spinner of Souls": {
     "colors": [
       "G"
@@ -12509,6 +12623,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Temporal Manipulation": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}{U}",
+    "name": "Temporal Manipulation",
+    "oracle_text": "Take an extra turn after this one.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
   },
   "Teo, Spirited Glider": {
     "colors": [

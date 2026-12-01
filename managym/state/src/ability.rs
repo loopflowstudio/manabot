@@ -395,10 +395,10 @@ pub enum TriggerCondition {
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
 /// of a specific controller ("you"). Statics, `ActiveIf` and intervening-if
-/// clauses ask it of the game state alone; `Effect::If` asks it as an
+/// clauses ask it of the game state alone; `Effect::If` and `Effect::RepeatWhile` ask it as an
 /// instruction resolves, when the resolution-only questions
 /// ([`Condition::is_resolution_only`]) can also read the resolving spell or
-/// ability. Definitions never use those outside `Effect::If`.
+/// ability.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Condition {
     Compare {
@@ -560,6 +560,11 @@ pub enum Condition {
     /// Resolution only: a card the scope's latest mill, discard or reveal found matches
     /// [predicate] ("When you discard a nonland card this way").
     CardsThisWayMatch(CardPredicate),
+    /// Resolution only: two distinct objects selected by `of` share a color
+    /// (CR 105.2). Colorless is the absence of a color.
+    ObjectsShareColor {
+        of: Box<ObjectSelector>,
+    },
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
@@ -704,6 +709,7 @@ impl Condition {
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
+            Self::ObjectsShareColor { of } => of.reads(read),
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
@@ -714,10 +720,11 @@ impl Condition {
     }
     /// Whether answering reads the asking ability's source permanent or the
     /// permanent that triggered it, so the condition is meaningful only in
-    /// `Effect::If` and intervening-if clauses.
+    /// resolving instructions and intervening-if clauses.
     pub fn reads_source(&self) -> bool {
         match self {
             Condition::Compare { left, right, .. } => left.reads_source() || right.reads_source(),
+            Condition::ObjectsShareColor { of } => of.reads_source(),
             Condition::Kicked
             | Condition::OwnsMeldPair { .. }
             | Condition::SourceCountersAtLeast { .. }
@@ -738,7 +745,7 @@ impl Condition {
     }
 
     /// Whether answering needs a resolving spell or ability, so the
-    /// condition is meaningful only inside `Effect::If`.
+    /// condition is meaningful only while resolving an instruction.
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Condition::Compare { left, right, .. } => {
@@ -750,6 +757,7 @@ impl Condition {
             | Condition::TargetDealtDamageThisTurn
             | Condition::TargetCardExiled(_)
             | Condition::CardsThisWayMatch(_)
+            | Condition::ObjectsShareColor { .. }
             | Condition::TriggeringSpellMatches(_)
             | Condition::Moved
             | Condition::TargetControlledByYou
@@ -1317,8 +1325,9 @@ pub enum ObjectSelector {
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
     /// they now exist ("then return it to the battlefield").
     Moved,
-    /// Cards moved by the latest mill or discard in this scope. Later Move
-    /// instructions do not replace this distinct instruction result.
+    /// Cards moved by the latest mill or discard in this scope. Milled cards
+    /// are tracked only to a public zone (CR 701.17c). Later moves do not
+    /// replace this distinct instruction result.
     CardsThisWay,
     /// Exact objects chosen by the enclosing SelectCards operation.
     Selected,
@@ -1960,6 +1969,12 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         otherwise: Vec<Effect>,
     },
+    /// Perform `effects` once, then repeat while `condition` holds after
+    /// each pass. All passes share the resolution frame and its targets.
+    RepeatWhile {
+        effects: Vec<Effect>,
+        condition: Condition,
+    },
     /// The source deals `amount` damage to each creature, permanent or
     /// player `what` names (a `Target` selector may name a player),
     /// `amount` read as the instruction resolves; the excess dealt to the
@@ -2260,6 +2275,11 @@ pub enum Effect {
     Simultaneously {
         effects: Vec<Effect>,
     },
+    /// Add one mana of each color among matching permanents the controller
+    /// controls, using their current colors (CR 105.2, 613.1e).
+    AddManaPerColor {
+        predicate: CardPredicate,
+    },
 }
 
 /// How long a player may play cards an effect exiled.
@@ -2448,6 +2468,38 @@ pub enum TargetRelation {
 }
 
 impl ObjectSelector {
+    fn reads_source(&self) -> bool {
+        let excepts_source = |except: &Option<Except>| {
+            matches!(except, Some(Except::This | Except::Triggering))
+                || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
+        };
+        match self {
+            Self::This | Self::ExactSource | Self::Triggering | Self::Attached => true,
+            Self::Matching { of, predicate } => of.reads_source() || predicate.reads_source(),
+            Self::LibraryTop(count) => count.reads_source(),
+            Self::Each {
+                of,
+                except,
+                predicate,
+                exact_mana_value,
+                max_mana_value,
+            } => {
+                matches!(of, Scope::DamagedBySourceInCombat)
+                    || excepts_source(except)
+                    || predicate.reads_source()
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.reads_source())
+            }
+            Self::Chosen { predicate, except }
+            | Self::ZoneMatching {
+                predicate, except, ..
+            } => excepts_source(except) || predicate.reads_source(),
+            _ => false,
+        }
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Triggering => read == ContextRead::TriggeringObject,
@@ -2632,7 +2684,11 @@ impl Effect {
                         .iter()
                         .any(|exception| modification_reads(&exception.modification()))
             }
-            Self::If { condition, .. } if condition.reads(read) => true,
+            Self::If { condition, .. } | Self::RepeatWhile { condition, .. }
+                if condition.reads(read) =>
+            {
+                true
+            }
             Self::Repeat { count, .. } if count.reads(read) => true,
             Self::SelectCards {
                 max,
@@ -2723,6 +2779,7 @@ impl Effect {
                 ..
             }
             | Self::ForEachTarget { effects }
+            | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
             | Self::TargetClause { effects, .. }
             | Self::ForPlayer { effects, .. }
@@ -2903,8 +2960,8 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
-            Effect::MayOnceEachTurn { effects: then } => {
-                then.iter().find_map(|effect| effect.target_spec())
+            Effect::MayOnceEachTurn { effects } | Effect::RepeatWhile { effects, .. } => {
+                effects.iter().find_map(Effect::target_spec)
             }
             Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
@@ -2988,6 +3045,7 @@ impl Effect {
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
@@ -3346,9 +3404,9 @@ impl Effect {
         }
     }
 
-    /// "Return [what] to the battlefield [tapped]" under the resolving
+    /// "Put [what] onto the battlefield [tapped]" under the resolving
     /// player's control.
-    pub fn return_to_battlefield(what: ObjectSelector, tapped: bool) -> Self {
+    pub fn put_onto_battlefield(what: ObjectSelector, tapped: bool) -> Self {
         Effect::Move {
             unrevealed: false,
             face_down: false,
@@ -3453,25 +3511,7 @@ impl EffectValue {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Triggering => true,
-                ObjectSelector::Each {
-                    except,
-                    predicate,
-                    exact_mana_value,
-                    max_mana_value,
-                    ..
-                } => {
-                    matches!(except, Some(Except::This | Except::Triggering))
-                        || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
-                        || predicate.reads_source()
-                        || [exact_mana_value, max_mana_value]
-                            .into_iter()
-                            .flatten()
-                            .any(|v| v.reads_source())
-                }
-                _ => false,
-            },
+            | Self::DistinctManaValues { of } => of.reads_source(),
             _ => false,
         }
     }
