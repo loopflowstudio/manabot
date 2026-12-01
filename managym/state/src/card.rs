@@ -852,6 +852,7 @@ impl ActivatedAbilityDefinition {
         if self.zone != ActivationZone::Battlefield
             || self.loyalty.is_some()
             || self.sacrifice.is_some()
+            || self.exile_from_graveyard.is_some()
             || self.waterbend
             || self.exile_source
             || self.return_source
@@ -1019,6 +1020,15 @@ impl ActivationZone {
     }
 }
 
+/// "Exile `count` [predicate] cards from your graveyard" as an activation
+/// cost (CR 602.2b): distinct cards, chosen and exiled one at a time while
+/// the cost is paid.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct GraveyardExileCost {
+    pub predicate: CardPredicate,
+    pub count: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SacrificeCost {
     pub predicate: CardPredicate,
@@ -1136,6 +1146,8 @@ pub struct ActivatedAbilityDefinition {
     pub tap_grantor: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sacrifice: Option<SacrificeCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exile_from_graveyard: Option<GraveyardExileCost>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own_turn_only: bool,
     /// "Activate only if [condition]" (CR 602.5b), asked of the activating

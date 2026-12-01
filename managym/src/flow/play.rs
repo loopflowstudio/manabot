@@ -702,6 +702,12 @@ impl Game {
         if let Some(sink) = self.presentation.as_deref_mut() {
             sink.land_play = Some(object);
         }
+        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                player,
+                exiled: object,
+            });
+        }
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.batch = Some(self.event_batch(
             EventBinding::None,
@@ -1642,6 +1648,7 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
+        let exiled = (self.state.zones.zone_of(object) == Some(ZoneType::Exile)).then_some(object);
         // CR 601.2i — A cast spell is put onto the stack.
         let object =
             self.push_spell_to_stack(object, player, targets.clone(), target_req_indices, cast);
@@ -1670,6 +1677,9 @@ impl Game {
             object_id: object,
             targets: targets.clone(),
         });
+        if let Some(exiled) = exiled {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed { player, exiled });
+        }
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
     }
 

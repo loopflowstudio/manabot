@@ -83,6 +83,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             ),
         ),
         token(
+            "token.wolf_3_2_r",
+            "001cc57e-f3fc-4790-a9e5-171b2e3e8739",
+            creature(
+                face("Wolf", [CardType::Creature], &["Wolf"], ""),
+                3,
+                2,
+                [Color::Red],
+            ),
+        ),
+        token(
             "token.insect_1_1_g",
             "f3ac66f8-4bb2-42bd-9a18-7da9c3839c8b",
             creature(

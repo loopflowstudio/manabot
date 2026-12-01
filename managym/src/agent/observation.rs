@@ -2561,6 +2561,7 @@ impl Observation {
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::PermanentDealtDamage { .. }
+            | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }

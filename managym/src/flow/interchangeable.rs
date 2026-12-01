@@ -943,6 +943,7 @@ impl<'a> ReferenceCensus<'a> {
                 amount: _,
                 combat: _,
             } => self.mark_object(*object),
+            GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1101,6 +1102,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }
+            | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)

@@ -171,6 +171,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
         TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
+        TriggerCondition::PlaysExiledWithThis { .. } => EventKinds::of(EventKind::ExiledCardPlayed),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
             EventKinds::of(EventKind::CombatDamageTotals)
         }
@@ -2374,6 +2375,13 @@ impl Game {
                         source_controller,
                         *object,
                     )
+            }
+            (
+                TriggerCondition::PlaysExiledWithThis { who },
+                GameEvent::ExiledCardPlayed { player, exiled },
+            ) => {
+                who.includes(source_controller, *player)
+                    && self.exiled_with_this(source_object, *exiled)
             }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object

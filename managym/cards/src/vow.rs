@@ -2,13 +2,13 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, DayNight, Effect, EffectValue,
-        ObjectProperty, ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        LinkedExile, ObjectProperty, ObjectSelector, Per, PlayWindow, PlayerSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        CardTypes, GraveyardExileCost, Keyword, Keywords, PrintedCharacteristics, Restriction,
+        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, ManaCost},
@@ -38,6 +38,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         concealing_curtains(),
         ill_tempered_loner(),
         ballista_watcher(),
+        kessig_wolfrider(),
+        voltaic_visionary(),
     ]
 }
 
@@ -933,4 +935,94 @@ fn ballista_watcher() -> CardDefinition {
             )
         },
     )
+}
+
+// ---------------------------------------------------------------------------
+// Graveyard-exile costs and linked exile (CR 602.2b, 607.2a)
+// ---------------------------------------------------------------------------
+
+fn kessig_wolfrider() -> CardDefinition {
+    let text_box = "Menace\n{2}{R}, {T}, Exile three cards from your graveyard: Create a 3/2 red Wolf creature token.";
+    CardDefinition {
+        key: "vow.kessig_wolfrider",
+        scryfall_id: "180b1a4f-c071-4742-9c57-9d775be0ed4f",
+        printed: PrintedCharacteristics {
+            name: "Kessig Wolfrider".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(1),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{R}"),
+                tap_source: true,
+                exile_from_graveyard: Some(GraveyardExileCost {
+                    predicate: CardPredicate::default(),
+                    count: 3,
+                }),
+                effects: vec![Effect::create_tokens("token.wolf_3_2_r", 1)],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn voltaic_visionary() -> CardDefinition {
+    let front = "{T}: This creature deals 2 damage to you. Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.\nWhen you play a card exiled with this creature, transform this creature.";
+    CardDefinition {
+        key: "vow.voltaic_visionary",
+        scryfall_id: "a8b85386-462b-46f8-9412-fd47ed1dc1da",
+        printed: PrintedCharacteristics {
+            name: "Voltaic Visionary".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PlaysExiledWithThis { who: Actor::You },
+                intervening_if: None,
+                effects: vec![Effect::TransformSource],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                sorcery_timing: true,
+                effects: vec![
+                    Effect::deal_damage(2, ObjectSelector::You),
+                    Effect::exile_linked(
+                        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
+                        LinkedExile::WithSource,
+                    ),
+                    Effect::GrantPlay {
+                        what: ObjectSelector::Moved,
+                        until: PlayWindow::ThisTurn,
+                        play_lands: true,
+                        flashback: false,
+                        face_down: false,
+                        condition: None,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: front.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Volt-Charged Berserker".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Berserker".into()],
+            power: Some(4),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Red])),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::default()),
+            )],
+            text_box: "This creature can't block.".into(),
+            ..Default::default()
+        })),
+    }
 }

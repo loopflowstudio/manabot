@@ -497,6 +497,8 @@ impl Game {
                     ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
                 CostComponent::Forage { .. } =>
                     ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
+                CostComponent::ExileFromGraveyard { .. } =>
+                    ("additional_cost", "Choose a card in your graveyard to exile as an activation cost. Each exile commits immediately; the cost completes once the stated number of cards are exiled."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
                     ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
                 CostComponent::RemoveCounters { .. } =>

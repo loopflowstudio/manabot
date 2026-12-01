@@ -146,6 +146,13 @@ pub enum CostComponent {
         or_mana: ManaCost,
         exiled: u8,
     },
+    /// Exile `remaining` more cards matching `predicate` from the payer's
+    /// graveyard (`ActivatedAbilityDefinition::exile_from_graveyard`), one
+    /// at a time; each exile commits at once.
+    ExileFromGraveyard {
+        predicate: CardPredicate,
+        remaining: u8,
+    },
     /// The mana still owed, and how its payer may pay part of it without
     /// mana. Each such payment is a contribution and reduces `cost`.
     Mana {
@@ -659,6 +666,56 @@ impl Game {
         objects
     }
 
+    /// The graveyard cards `player` may exile toward a graveyard-exile
+    /// activation cost: matching cards other than the ability's own source,
+    /// grouped by definition so interchangeable copies sit together.
+    pub(crate) fn graveyard_exile_candidates(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+    ) -> Vec<ObjectId> {
+        let mut candidates: Vec<ObjectId> = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .iter()
+            .copied()
+            .filter(|object| Some(*object) != source)
+            .filter(|object| self.object_matches_predicate(*object, predicate))
+            .collect();
+        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
+        candidates
+    }
+
+    /// What `player` may exile next for a pending graveyard-exile cost:
+    /// nothing unless enough cards remain and the mana still owed can be
+    /// paid, since each exile commits the payment.
+    pub(crate) fn graveyard_exile_objects(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+    ) -> Vec<ObjectId> {
+        let CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } = &payment.owed[0]
+        else {
+            return Vec::new();
+        };
+        let candidates = self.graveyard_exile_candidates(
+            player,
+            self.payment_source_object(&payment.operation),
+            predicate,
+        );
+        if candidates.len() < usize::from(*remaining)
+            || !self.can_pay_with_mana_abilities(player, payment.mana().0, None)
+        {
+            return Vec::new();
+        }
+        candidates
+    }
+
     /// The cards in `player`'s graveyard that may be exiled to pay for
     /// `spell` (delve, forage), in graveyard order. A spell cast from the
     /// graveyard waits there until it is paid for, but it is being cast and
@@ -855,6 +912,12 @@ impl Game {
                 }
                 if let Some(cost) = &ability.sacrifice {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
+                }
+                if let Some(cost) = &ability.exile_from_graveyard {
+                    owed.push(CostComponent::ExileFromGraveyard {
+                        predicate: cost.predicate.clone(),
+                        remaining: cost.count,
+                    });
                 }
                 let cost = if ability.mana_cost.x == 0 {
                     ability.mana_cost.clone()
@@ -1228,6 +1291,32 @@ impl Game {
                     } else {
                         payment.owed.remove(0);
                     }
+                }
+            }
+            CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            } => {
+                if !self
+                    .graveyard_exile_objects(player, &payment)
+                    .contains(&object)
+                {
+                    return Err(AgentError(
+                        "not a graveyard card this cost can exile".into(),
+                    ));
+                }
+                self.pending_choice = None;
+                let card = self.move_object(object, ZoneType::Exile);
+                payment
+                    .receipt
+                    .contribute(card, How::Exiled, Toward::Printed);
+                if remaining > 1 {
+                    payment.owed[0] = CostComponent::ExileFromGraveyard {
+                        predicate,
+                        remaining: remaining - 1,
+                    };
+                } else {
+                    payment.owed.remove(0);
                 }
             }
             CostComponent::RemoveCounters {

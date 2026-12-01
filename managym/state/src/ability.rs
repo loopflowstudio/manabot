@@ -373,6 +373,13 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         kind: DamageKind,
     },
+    /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
+    /// played or a spell cast (on its cast, CR 601.2i) from exile while it
+    /// is linked to this exact object's ability. A later incarnation of the
+    /// source has no link (CR 400.7).
+    PlaysExiledWithThis {
+        who: Actor,
+    },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
     /// the ability's source is that graveyard object.
@@ -3793,7 +3800,8 @@ impl TriggerCondition {
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }
-            | Self::IsDealtDamage { .. } => None,
+            | Self::IsDealtDamage { .. }
+            | Self::PlaysExiledWithThis { .. } => None,
         }
     }
 

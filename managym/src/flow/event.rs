@@ -254,6 +254,13 @@ pub enum GameEvent {
         #[serde(skip)]
         combat: bool,
     },
+    /// A player played a land or cast a spell from exile; `exiled` is the
+    /// card's exile appearance, which linked abilities name (CR 607.2a).
+    /// Trigger-only (`Game::emit_trigger_event`).
+    ExiledCardPlayed {
+        player: PlayerId,
+        exiled: ObjectId,
+    },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
     /// split is one entry. Trigger-only (`Game::emit_trigger_event`); the
@@ -310,6 +317,7 @@ pub enum EventKind {
     CardsLeftGraveyard,
     SourceDealtDamage,
     PermanentDealtDamage,
+    ExiledCardPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
     PermanentTransformed,
@@ -333,6 +341,7 @@ impl GameEvent {
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
+            GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,

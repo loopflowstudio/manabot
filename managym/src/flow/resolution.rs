@@ -728,18 +728,35 @@ impl Game {
         let creator = frame.source_ref()?;
         let set = match frame.acquired {
             Some(key) => crate::state::ability::AbilitySet::Acquired(key),
-            None => {
-                // Only triggered-ability frames record `ability_face`; spell
-                // and activated-ability frames fall back to the source's face
-                // now (or as it last existed), then its base card.
-                let def = frame
-                    .ability_face
-                    .or_else(|| self.observed_source_definition(creator))
-                    .unwrap_or_else(|| self.state.source_base(creator).0);
-                crate::state::ability::AbilitySet::Printed(def)
-            }
+            // Only triggered-ability frames record `ability_face`; spell and
+            // activated-ability frames fall back to the source's face now.
+            None => match frame.ability_face {
+                Some(face) => crate::state::ability::AbilitySet::Printed(face),
+                None => self.printed_ability_set(creator),
+            },
         };
         Some(crate::state::ability::LinkedAbilitySource { creator, set })
+    }
+
+    /// The printed ability set of `object`'s face now (or as it last
+    /// existed), else its base card (CR 607.1a).
+    pub(crate) fn printed_ability_set(
+        &self,
+        object: ObjectId,
+    ) -> crate::state::ability::AbilitySet {
+        crate::state::ability::AbilitySet::Printed(
+            self.observed_source_definition(object)
+                .unwrap_or_else(|| self.state.source_base(object).0),
+        )
+    }
+
+    /// Whether `exiled` was exiled by a printed linked ability of exactly
+    /// `source` on its current face (CR 607.2a, 400.7).
+    pub(crate) fn exiled_with_this(&self, source: ObjectId, exiled: ObjectId) -> bool {
+        let set = self.printed_ability_set(source);
+        self.state.exile_links.iter().any(|link| {
+            link.source == source && link.exiled_object == exiled && link.ability_set == set
+        })
     }
 
     /// The face an ability on the stack came from: the card as it stands

@@ -420,6 +420,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 subject_phrase(subject, ["a", "another"], "permanent", attached)
             )
         }
+        TriggerCondition::PlaysExiledWithThis { who } => format!(
+            "Whenever {} a card exiled with this",
+            actor_does(*who, "play", "plays")
+        ),
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",

@@ -840,10 +840,9 @@ impl Env {
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
         let mut result = {
-            let game = self
-                .game
-                .as_mut()
-                .ok_or_else(|| AgentError("env.apply_offer_submission called before reset".to_string()))?;
+            let game = self.game.as_mut().ok_or_else(|| {
+                AgentError("env.apply_offer_submission called before reset".to_string())
+            })?;
             let agent = current_agent(game)?;
             let done = game
                 .apply_offer_submission(offers, submission)
@@ -2124,8 +2123,8 @@ fn choice_capture_tracks_live_commitments_and_resets() {
             })
             .to_vec()
     };
-    let mut env = Env::new(7, true, false)
-        .with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
+    let mut env =
+        Env::new(7, true, false).with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
     env.enable_choice_capture().unwrap();
     env.reset(setup()).unwrap();
     let opening = env.committed_choices().unwrap().to_vec();

@@ -210,7 +210,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
-        | TriggerCondition::IsDealtDamage { .. } => FunctionZones::Default,
+        | TriggerCondition::IsDealtDamage { .. }
+        | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
     }
 }
 

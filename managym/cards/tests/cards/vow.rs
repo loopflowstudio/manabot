@@ -4,9 +4,10 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        force_new_card_in_hand, pin_top, until_end_of_turn, Scenario,
+        force_new_card_in_hand, move_card, pin_top, plant_in_graveyard, until_end_of_turn,
+        Scenario,
     },
-    inspect::{hand, keywords},
+    inspect::{can_activate, hand, keywords, now, offered_cards, offered_cards_with_aliases},
     play::{
         activate, attack_with, cast, cast_card, castable, pass_until, select_card, settle,
         spend_colorless, target_opponent,
@@ -17,9 +18,9 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::DayNight,
-        card::Keyword,
+        card::{BlockRestriction, Keyword, StaticAbility},
         effect::Modification,
-        game_object::{PermanentId, Target},
+        game_object::{ObjectId, PermanentId, Target},
         zone::ZoneType,
     },
 };
@@ -397,6 +398,135 @@ fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
     activate(&mut s, ballista, 0);
     assert_eq!(settle_counting_opponent_targets(&mut s), 1);
     s.assert_life(1, 18);
+}
+
+/// Kessig Wolfrider's ability needs three cards in its controller's
+/// graveyard. Paying exiles three chosen cards one at a time, interchangeable
+/// copies folded into one offer, and makes a 3/2 red Wolf.
+#[test]
+fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
+    let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre", "Hill Giant"]);
+    let wolfrider = s.force_permanent_on_battlefield(0, "Kessig Wolfrider");
+    clear_summoning_sickness(&mut s, wolfrider);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, wolfrider), "two cards are not enough");
+
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, wolfrider));
+    activate(&mut s, wolfrider, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s).len(), 2, "the two Gray Ogres fold");
+    assert_eq!(offered_cards_with_aliases(&s).len(), 3);
+    select_card(&mut s, giant);
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    spend_colorless(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    settle(&mut s);
+    let wolf = only(&s, 0, "Wolf");
+    let wolf = s.game().characteristics(wolf);
+    assert_eq!((wolf.power, wolf.toughness), (3, 2));
+    assert!(
+        s.game().state.permanents[wolfrider]
+            .as_ref()
+            .unwrap()
+            .tapped
+    );
+}
+
+/// Resolve Voltaic Visionary's ability with `top` on top of the library and
+/// return the exiled card.
+fn visionary_exiles(s: &mut Scenario, visionary: PermanentId, top: &str) -> ObjectId {
+    let card = pin_top(s, &[top])[0];
+    activate(s, visionary, 0);
+    settle(s);
+    s.assert_life(0, 18);
+    let exiled = now(s, card);
+    assert_eq!(s.game().state.zones.zone_of(exiled), Some(ZoneType::Exile));
+    exiled
+}
+
+fn play_exiled_land(s: &mut Scenario, land: ObjectId) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PlayLand { object, .. } if *object == land))
+        .expect("the exiled land is playable");
+    s.step_action(index);
+}
+
+/// Playing a land Voltaic Visionary exiled transforms it into Volt-Charged
+/// Berserker, which can't block; casting an exiled spell transforms it on
+/// cast, while the spell is still on the stack.
+#[test]
+fn voltaic_visionary_transforms_when_its_exiled_card_is_played() {
+    let mut s = five_color_setup(&["Voltaic Visionary", "Mountain"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Voltaic Visionary");
+    clear_summoning_sickness(&mut s, visionary);
+    let mountain = visionary_exiles(&mut s, visionary, "Mountain");
+    assert_eq!(name(&s, visionary), "Voltaic Visionary");
+    play_exiled_land(&mut s, mountain);
+    settle(&mut s);
+    assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
+    assert!(s
+        .game()
+        .characteristics(visionary)
+        .static_abilities
+        .iter()
+        .any(|ability| matches!(
+            ability,
+            StaticAbility::BlockRestriction(BlockRestriction::CantBlock(_))
+        )));
+
+    let mut s = five_color_setup(&["Voltaic Visionary", "Gray Ogre"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Voltaic Visionary");
+    clear_summoning_sickness(&mut s, visionary);
+    let ogre = visionary_exiles(&mut s, visionary, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the trigger is above the spell"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the Ogre is still a spell"
+    );
+}
+
+/// A card exiled by an earlier incarnation of Voltaic Visionary is linked to
+/// that object only (CR 400.7, 607.2a): after a flicker, playing it
+/// transforms nothing.
+#[test]
+fn voltaic_visionary_after_a_flicker_is_not_linked_to_its_exiled_card() {
+    let mut s = five_color_setup(&["Voltaic Visionary", "Mountain"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Voltaic Visionary");
+    clear_summoning_sickness(&mut s, visionary);
+    let mountain = visionary_exiles(&mut s, visionary, "Mountain");
+    let card = s.game().state.permanents[visionary]
+        .as_ref()
+        .unwrap()
+        .object;
+    let exiled = move_card(&mut s, card, ZoneType::Exile);
+    let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+    let returned = s.game().state.permanent_of(returned).unwrap();
+    play_exiled_land(&mut s, mountain);
+    settle(&mut s);
+    assert_eq!(name(&s, returned), "Voltaic Visionary");
+    assert!(s.game().state.stack_objects.is_empty());
 }
 
 // ---------------------------------------------------------------------------
