@@ -12,12 +12,20 @@ one set).
 - Engine rules that are not about one card — injected abilities, fixture cards
   such as Crossroads of Destiny, token mechanics — stay in the engine's
   `managym/tests/rules/`.
+- Single-card tests referenced by the
+  [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
+  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) live in
+  their card's set file; update the ledger if you rename or un-ignore one so
+  `cr_examples_ledger` stays green.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
 - Scenario helpers shared with the rules tests live in the engine's
   `managym/tests/support/`, mounted here by path: `game.rs` builds a game,
   `play.rs` drives it and `inspect.rs` reads it.
+- Direct fixture moves can queue triggers at an existing priority decision.
+  Step through trigger placement before calling `settle`, which also returns
+  when the stack and suspended decisions are already empty.
 
 Tests and coverage never qualify or gate a card. A card is supported when its
 set file defines it (see `managym/src/world.rs`); a missing test is a gap to

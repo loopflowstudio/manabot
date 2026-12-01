@@ -892,6 +892,7 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
+                self.record_revealed_library_top(owner);
                 self.remember_library_decklist(owner);
                 self.state
                     .library_order_pins_mut(owner)

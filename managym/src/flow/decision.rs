@@ -117,6 +117,8 @@ pub enum FrameCompletion {
     Activated {
         ability: crate::state::stack_object::ActivatedAbilityOnStack,
         source_after_cost: Option<ObjectId>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cycling: bool,
     },
     /// Read the mana output after all counter and sacrifice costs commit.
     ManaOutput(Box<PendingManaOutput>),
@@ -1619,6 +1621,7 @@ impl Game {
                     FrameCompletion::Activated {
                         mut ability,
                         source_after_cost,
+                        cycling,
                     } => {
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
@@ -1639,6 +1642,10 @@ impl Game {
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
+                        let cycled = cycling.then_some(GameEvent::CardCycled {
+                            object: ability.source_object,
+                            player: ability.controller,
+                        });
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
                         self.presentation_activated(&ability);
@@ -1646,6 +1653,9 @@ impl Game {
                         // CR 602.2i: the ability is activated once on the stack and paid for.
                         if let Some(event) = loyalty {
                             self.emit(event);
+                        }
+                        if let Some(event) = cycled {
+                            self.emit_trigger_event(event);
                         }
                     }
                     FrameCompletion::TurnFaceUp(object) => {

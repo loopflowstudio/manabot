@@ -827,6 +827,11 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
+            GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::BlockAssigned { blocker, attacker } => {
+                self.mark_permanent(*blocker);
+                self.mark_permanent(*attacker);
+            }
             GameEvent::CardMoved {
                 object_id,
                 departed,
@@ -1258,6 +1263,7 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                ..
             } => {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);

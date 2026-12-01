@@ -3241,7 +3241,7 @@ impl Game {
     pub(crate) fn current_mana_output(
         &self,
         effect: &Effect,
-        controller: PlayerId,
+        frame: &EffectFrame,
         chosen: Option<&EntryChoice>,
     ) -> Option<Effect> {
         match effect {
@@ -3259,13 +3259,13 @@ impl Game {
                 )
             }) =>
             {
-                let branch = if self.check_static_condition(condition, controller) {
+                let branch = if self.check_static_condition(condition, frame.controller) {
                     then
                 } else {
                     otherwise
                 };
                 Some(
-                    self.current_mana_output(&branch[0], controller, chosen)
+                    self.current_mana_output(&branch[0], frame, chosen)
                         .unwrap_or_else(|| branch[0].clone()),
                 )
             }
@@ -3275,7 +3275,7 @@ impl Game {
                 until_end_of_combat: false,
             } if !matches!(amount, EffectValue::Fixed(1)) => {
                 let mut output = Mana::default();
-                for _ in 0..self.controller_value(amount, controller) {
+                for _ in 0..self.effect_value(amount, frame) {
                     output.add(mana);
                 }
                 Some(Effect::add_mana(output))
@@ -3285,13 +3285,13 @@ impl Game {
                 chosen_color,
                 creature_purposes,
             } => Some(crate::state::card::materialize_one_color_mana(
-                self.controller_value(amount, controller),
+                self.effect_value(amount, frame),
                 *chosen_color,
                 creature_purposes,
                 chosen,
             )),
             Effect::AddManaPerColor { predicate } => {
-                let colors = self.colors_among_permanents(controller, predicate);
+                let colors = self.colors_among_permanents(frame.controller, predicate);
                 let mut output = Mana::default();
                 for color in Color::COLORS {
                     output.mana[color as usize] = u8::from(colors & color.bit() != 0);
@@ -3306,10 +3306,13 @@ impl Game {
     fn upfront_mana_outputs(
         &self,
         player: PlayerId,
+        source: Option<ObjectId>,
         effect: &Effect,
         chosen: Option<&EntryChoice>,
     ) -> Vec<Mana> {
-        let output = self.current_mana_output(effect, player, chosen);
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.bind_source(source, source);
+        let output = self.current_mana_output(effect, &frame, chosen);
         mana_output_choices(output.as_ref().unwrap_or(effect))
             .expect("an announced mana ability has a mana output")
     }
@@ -3529,7 +3532,7 @@ impl Game {
                             && (!ability.tap_source || can_tap)
                             && self.check_activation_terms(player, ability).is_ok()
                             && !source.activation_used(*index, ability)
-                            && source.can_pay_counters(ability)
+                            && source.can_pay_counters(ability, 0)
                     })
                     .filter_map(|(index, ability)| {
                         let (output, suffix) = ability.mana_parts()?;
@@ -3737,6 +3740,7 @@ impl Game {
                     let mut outputs = source.map_or_else(Vec::new, |source| {
                         self.upfront_mana_outputs(
                             player,
+                            Some(source.object),
                             &activation.output,
                             source.chosen.as_deref(),
                         )
@@ -5450,7 +5454,7 @@ impl Game {
             frame: caller,
             decision: Decision::ManaChoice {
                 player,
-                choices: self.upfront_mana_outputs(player, &output, chosen.as_deref()),
+                choices: self.upfront_mana_outputs(player, source, &output, chosen.as_deref()),
                 production: ManaProduction::Output { source, tapped },
                 resume,
             },

@@ -153,13 +153,21 @@ impl Game {
                 Some(format!("{verb} {}", face.name))
             }
             Action::ActivateAbility {
+                player,
                 permanent,
                 ability_index,
-                ..
             } => {
                 let view = self.characteristics(*permanent);
                 let ability = view.activated_abilities.get(*ability_index)?;
                 if let Some(cost) = ability.loyalty {
+                    let adjustment = self.loyalty_cost_adjustment(*player, *permanent);
+                    let cost = match cost {
+                        _ if adjustment == 0 => cost.to_string(),
+                        crate::state::card::LoyaltyCost::Fixed(value) => {
+                            format!("[{:+}]", i32::from(value) + adjustment)
+                        }
+                        crate::state::card::LoyaltyCost::MinusX => format!("[−X {adjustment:+}]"),
+                    };
                     return Some(format!(
                         "{} {cost}: {}",
                         view.name,
@@ -799,7 +807,7 @@ impl Game {
                 if self
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
-                    || !permanent.can_pay_counters(ability)
+                    || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || permanent.activation_used(ability_index, ability)
                     || (ability.discard_card
                         && self
@@ -971,6 +979,16 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
+        if self.cast_has_prohibitions(player) {
+            let prohibited = if self.cast_needs_x_announcement(object, cast) {
+                self.legal_x_values(player, object, cast).is_empty()
+            } else {
+                self.cast_prohibited(player, object, cast)
+            };
+            if prohibited {
+                return None;
+            }
+        }
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
         let cost = self.effective_spell_cost(player, object, cast, None)?;

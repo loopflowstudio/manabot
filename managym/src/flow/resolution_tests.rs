@@ -2913,6 +2913,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             FrameCompletion::Activated {
                 ability: activated,
                 source_after_cost: Some(spell),
+                cycling: false,
             },
             None,
             casting_or_activating,

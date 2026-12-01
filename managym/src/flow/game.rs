@@ -680,6 +680,7 @@ impl PendingChoice {
 /// - `life`: both life totals and this turn's life gain/loss totals, which a
 ///   static condition may read ("as long as you have 25 or more life");
 ///   compared like `mana_pools`.
+/// - `hand`: changes to hand sizes, read by effects such as Maro.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
 ///   inspects counters; `+1/+1`, `-1/-1`, and keyword counters advance
@@ -694,6 +695,7 @@ impl PendingChoice {
 pub(crate) struct Revisions {
     pub characteristics: u32,
     pub mana_pools: u32,
+    pub hand: u32,
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
@@ -1059,6 +1061,9 @@ impl TrackedState {
         entry_copy: bool,
     ) -> ObjectId {
         let from_zone = self.state.zones.zone_of(object);
+        if to_zone == ZoneType::Hand || from_zone == Some(ZoneType::Hand) {
+            self.revisions.hand += 1;
+        }
         let touches = |zone: ZoneType| matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard);
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
@@ -1101,6 +1106,7 @@ impl DerefMut for TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.counters += 1;
+        self.revisions.hand += 1;
         &mut self.state
     }
 }
@@ -1150,8 +1156,10 @@ pub struct Game {
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
-    pub(crate) capture_originals:
-        std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>,
+    /// Captured copy identities exist only while a diagnostic sink is enabled.
+    pub(crate) capture_originals: Option<
+        std::sync::Arc<std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>>,
+    >,
     pub(crate) capture_drawing: Option<ObjectId>,
     pub(crate) card_capture: Option<crate::flow::card_capture::CardCapture>,
     pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
@@ -1204,7 +1212,7 @@ pub struct Game {
 
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
-// for each occupied row. TrackedState holds six u32 revision counters (24 bytes)
+// for each occupied row. TrackedState holds seven u32 revision counters
 // beside GameState.
 #[cfg(target_pointer_width = "64")]
 const _: () = {

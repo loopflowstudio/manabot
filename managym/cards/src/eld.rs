@@ -33,6 +33,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wildborn_preserver(),
         scorching_dragonfire(),
         embercleave(),
+        giant_killer(),
     ]
 }
 
@@ -531,4 +532,41 @@ text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remov
 },
 ..Default::default()
 }
+}
+
+fn giant_killer() -> CardDefinition {
+    use managym_state::card::InsetSpell;
+
+    CardDefinition {
+        key: "eld.giant_killer",
+        scryfall_id: "75754468-2850-42e6-ab22-61ff7b9d1214",
+        printed: PrintedCharacteristics {
+            name: "Giant Killer".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Peasant".into()],
+            power: Some(1),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+        tap_source: true,
+        mana_cost: ManaCost::parse("{1}{W}"),
+        effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+        ..Default::default()
+    }],
+    inset: Some(InsetSpell::Adventure(PrintedCharacteristics {
+        name: "Chop Down".into(),
+        mana_cost: Some(ManaCost::parse("{2}{W}")),
+        types: CardTypes::new([CardType::Instant]),
+        subtypes: vec!["Adventure".into()],
+        spell_effects: vec![Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
+            predicate: CardPredicate { min_power: Some(4), ..CardPredicate::creature() },
+        }))],
+        text_box: "Destroy target creature with power 4 or greater. (Then exile this card. You may cast the creature later from exile.)".into(),
+        ..Default::default()
+    }.into())),
+            text_box: "{1}{W}, {T}: Tap target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

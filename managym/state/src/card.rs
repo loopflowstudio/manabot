@@ -366,6 +366,7 @@ pub enum StaticScope {
     /// "creatures you control with flying", Badgermole's "with +1/+1
     /// counters on them").
     YouControl(CardPredicate),
+    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -474,6 +475,8 @@ pub enum Restriction {
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
     /// attack declaration, obeyed whenever the creature can attack.
     AttacksEachCombat,
+    CantBlock,
+    BlocksEachCombat,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1088,6 +1091,9 @@ pub struct ActivatedAbilityDefinition {
     /// hand abilities carry it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub discard_source: bool,
+    /// This activation is cycling or a typecycling variant (CR 702.29).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cycling: bool,
     /// Discard a chosen card from hand as an activation cost.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub discard_card: bool,
@@ -1219,6 +1225,7 @@ fn fixed_as_number<S: serde::Serializer>(
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LayerCount {
+    CardsInHand,
     YouControl(CardPredicate),
     Graveyard {
         who: crate::ability::Actor,
@@ -1453,6 +1460,13 @@ pub enum StaticAbility {
     Ward(PaymentCost),
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// Both players see the top card of this permanent's controller's library.
+    RevealLibraryTop,
+    CantCast {
+        who: crate::ability::Actor,
+        spells: CardPredicate,
+    },
+    LoyaltyAbilitiesCostAdditional(i32),
     /// "You may cast [predicate] spells from the top of your library."
     CastFromLibraryTop(CardPredicate),
     SpendAnyManaToCast(CardPredicate),
@@ -2385,5 +2399,25 @@ mod keyword_tests {
             assert!(all.has(keyword));
             assert!(!Keywords::default().has(keyword));
         }
+    }
+}
+
+impl PrintedCharacteristics {
+    pub fn has_abilities(&self) -> bool {
+        self.keywords != Keywords::default()
+            || !self.abilities.is_empty()
+            || !self.statics.is_empty()
+            || !self.mana_abilities.is_empty()
+            || !self.triggered_mana_abilities.is_empty()
+            || !self.activated_abilities.is_empty()
+            || !self.spell_effects.is_empty()
+            || !self.replacement_effects.is_empty()
+            || self.types.is_land()
+                && self.subtypes.iter().any(|subtype| {
+                    matches!(
+                        subtype.as_str(),
+                        "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
+                    )
+                })
     }
 }

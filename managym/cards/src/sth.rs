@@ -10,7 +10,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![intruder_alarm(), youthful_knight()]
+    vec![intruder_alarm(), youthful_knight(), wall_of_tears()]
 }
 
 fn youthful_knight() -> CardDefinition {
@@ -59,6 +59,38 @@ fn intruder_alarm() -> CardDefinition {
                 ))],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wall_of_tears() -> CardDefinition {
+    use managym_state::ability::{Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, TurnStep};
+
+    CardDefinition {
+        key: "sth.wall_of_tears",
+        scryfall_id: "4638d815-fb86-490c-84d6-777a1c6131d6",
+        printed: PrintedCharacteristics {
+            name: "Wall of Tears".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wall".into()],
+            power: Some(0),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Defender]),
+    abilities: vec![Ability::Triggered {
+        condition: TriggerCondition::Blocks { subject: TriggerSubject::This },
+        intervening_if: None,
+        effects: vec![Effect::CreateDelayedTrigger {
+            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(TurnStep::EndOfCombat, Actor::AnyPlayer))),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            remember: Some(ObjectSelector::Triggering),
+            effects: vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+        }],
+    }],
+            text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
             ..Default::default()
         },
         ..Default::default()

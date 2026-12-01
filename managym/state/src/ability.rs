@@ -158,6 +158,8 @@ pub enum TriggerCondition {
     /// "When you cast this spell" (CR 603.2): functions while the source is
     /// a spell on the stack, and its caster controls the trigger.
     YouCastThis,
+    /// "When you cycle this card" (CR 702.29c).
+    YouCycleThis,
     /// Spend the threshold mana on spells during one turn.
     Expend(u32),
     /// The inner condition only while the source permanent is attacking
@@ -200,6 +202,15 @@ pub enum TriggerCondition {
         attacked_kind: AttackedKind,
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
+    },
+    /// When subject blocks an attacker, once for each such attacker.
+    Blocks {
+        subject: TriggerSubject,
+    },
+    /// When subject is blocked by a matching creature, once for each match.
+    BecomesBlocked {
+        subject: TriggerSubject,
+        by: CardPredicate,
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
@@ -321,11 +332,14 @@ pub enum TriggerCondition {
         any_of: Vec<KeywordAction>,
     },
     /// "Whenever a [predicate] card is put into [whose] graveyard from
-    /// anywhere" (Bloodchief Ascension): once per card, never a token
+    /// anywhere" (Bloodchief Ascension) or except from a specific zone
+    /// (Disa the Restless): once per card, never a token
     /// (tokens are not cards); the graveyard's owner is "that player".
     PutIntoGraveyard {
         whose: Actor,
         predicate: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_from: Option<ZoneType>,
     },
     /// One or more physical cards leave the controller’s graveyard in one event.
     CardsLeaveYourGraveyard,
@@ -824,6 +838,7 @@ pub enum TurnStep {
     FirstMain,
     Combat,
     End,
+    EndOfCombat,
 }
 
 /// A keyword action a `TriggerCondition::Performs` event watches.
@@ -840,6 +855,7 @@ pub enum KeywordAction {
     /// Discarding a card (CR 701.9): once for each card put into its
     /// owner's graveyard from their hand.
     Discard,
+    Cycle,
 }
 
 impl KeywordAction {
@@ -1115,6 +1131,7 @@ pub enum EffectValue {
     },
     /// Cards in `controller`'s hand.
     CardsInHand,
+    CreaturesAttackedThisTurn,
     /// Number of objects named by a resolution result or selector.
     Objects {
         of: Box<ObjectSelector>,
@@ -2112,6 +2129,8 @@ pub enum Effect {
     /// (CR 115.7): to another legal target, if there is one.
     ChangeTarget {
         target: TargetSpec,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        may_keep: bool,
     },
     /// Learn, without a sideboard (1v1 constructed): "You may discard a
     /// card. If you do, draw a card."
@@ -2869,7 +2888,7 @@ impl Effect {
             }
             | Effect::MillUntil { player, .. } => player.target_spec(),
             Effect::ExileLinked { target, .. } => Some(target),
-            Effect::ChangeTarget { target }
+            Effect::ChangeTarget { target, .. }
             | Effect::OwnerPutsIntoLibrary { target, .. }
             | Effect::RevealHandDiscardChosen { target, .. } => Some(target),
             Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
@@ -3708,12 +3727,15 @@ impl TriggerCondition {
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
+            | Self::YouCycleThis
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
+            | Self::Blocks { .. }
+            | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

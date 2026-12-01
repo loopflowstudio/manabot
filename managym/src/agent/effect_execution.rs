@@ -627,9 +627,13 @@ impl<'a> Projection<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                cycling,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
+                if *cycling {
+                    self.field("cycling", cycling);
+                }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
                 self.field("ability", &ability.ability_index);

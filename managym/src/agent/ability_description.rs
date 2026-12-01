@@ -204,6 +204,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         }
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
+        TriggerCondition::YouCycleThis => "When you cycle this card".into(),
         TriggerCondition::NoCounters { kind } => {
             format!("When this has no {} counters on it", counter_description(*kind))
         }
@@ -219,6 +220,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached)
         ),
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
+        TriggerCondition::Blocks { subject } =>
+            format!("{} blocks a creature", subject_description(subject, attached)),
+        TriggerCondition::BecomesBlocked { subject, by } =>
+            format!("{} becomes blocked by {}", subject_description(subject, attached), predicate_description(by, "creature")),
         TriggerCondition::Attacks {
             subject,
             per,
@@ -348,6 +353,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 TurnStep::FirstMain => "first main phase",
                 TurnStep::Combat => "combat",
                 TurnStep::End => "end step",
+                TurnStep::EndOfCombat => "end of combat step",
             };
             format!("At the beginning of {whose} {step}")
         }
@@ -362,14 +368,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 alternatives(&actions)
             )
         }
-        TriggerCondition::PutIntoGraveyard { whose, predicate } => format!(
-            "Whenever a {} is put into {} from anywhere",
+        TriggerCondition::PutIntoGraveyard {
+            whose,
+            predicate,
+            except_from,
+        } => format!(
+            "Whenever a {} is put into {} from anywhere{}",
             predicate_description(predicate, "card"),
             match whose {
                 Actor::You => "your graveyard",
                 Actor::Opponent => "an opponent's graveyard",
                 Actor::AnyPlayer => "a graveyard",
-            }
+            },
+            except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
         TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
@@ -536,6 +547,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
         KeywordAction::Airbend => ("airbend", "airbends"),
+        KeywordAction::Cycle => ("cycle a card", "cycles a card"),
         KeywordAction::Discard => ("discard a card", "discards a card"),
     };
     agree(who, plain, third_person).into()
@@ -793,6 +805,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         put_into_graveyard_this_turn,
         subtypes_any,
         colors_any,
+        not_colors,
+        no_abilities,
+        even_mana_value,
         not_subtypes,
         supertype,
         nonbasic,
@@ -897,6 +912,15 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
+    }
+    if *no_abilities {
+        terms.push("with no abilities".into());
+    }
+    for color in not_colors.iter() {
+        terms.push(format!("non{}", color_word(color)));
+    }
+    if *even_mana_value {
+        terms.push("with even mana value".into());
     }
     if *not_flying {
         terms.push("without flying".into());
@@ -1333,6 +1357,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the greatest power among {} you control",
             predicate_description(predicate, "creatures")
         ),
+        EffectValue::CreaturesAttackedThisTurn => {
+            "the number of creatures you attacked with this turn".into()
+        }
         EffectValue::CardsInHand => "the number of cards in your hand".into(),
         EffectValue::CardsDrawnMinus { subtract } => {
             format!("the number of cards you have drawn this turn minus {subtract} (minimum zero)")
@@ -1725,7 +1752,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CopyTriggeringSpellForEach { each } => format!("Copy that spell for {} it could target. Each copy targets a different one of them", selector_description(triggering, each)),
         CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
         CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
-        ChangeTarget { target } => format!("Change the target of {}", target_description(target)),
+        ChangeTarget { target, may_keep } => {
+            if *may_keep {
+                format!("You may choose new targets for {}", target_description(target))
+            } else {
+                format!("Change the target of {}", target_description(target))
+            }
+        },
         WhenYouDo { effects } => format!("When you do: {}", effects_description_in(triggering, effects)),
         CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
             "{}{}{}{} ({}), {}",
@@ -2181,6 +2214,7 @@ mod tests {
                 TriggerCondition::PutIntoGraveyard {
                     whose: Actor::Opponent,
                     predicate: CardPredicate::default(),
+                    except_from: None,
                 },
                 "Whenever a card is put into an opponent's graveyard from anywhere",
             ),

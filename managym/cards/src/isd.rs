@@ -4,8 +4,8 @@ use managym_state::ability::{
     Per, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    AdditionalCost, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
 };
 use managym_state::mana::ManaCost;
 use managym_state::permanent::CounterKind;
@@ -20,6 +20,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         stromkirk_noble(),
         vampire_interloper(),
         diregraf_ghoul(),
+        altar_s_reap(),
     ]
 }
 
@@ -201,6 +202,30 @@ fn tribute_to_hunger() -> CardDefinition {
                 ),
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn altar_s_reap() -> CardDefinition {
+    CardDefinition {
+        key: "isd.altar_s_reap",
+        scryfall_id: "4dc2eec4-7e68-45d5-8736-6b32a47c671b",
+        printed: PrintedCharacteristics {
+            name: "Altar's Reap".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+
+            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                predicate: CardPredicate::creature(),
+                another: false,
+                or_mana: None,
+            }))],
+            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            text_box:
+                "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
+                    .into(),
             ..Default::default()
         },
         ..Default::default()
