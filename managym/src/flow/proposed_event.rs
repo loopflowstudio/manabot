@@ -774,6 +774,8 @@ pub(crate) enum EventBinding {
         source: Option<ObjectId>,
         grant: crate::state::ability::LinkedGrant,
     },
+    /// Milled cards can be followed only into a public zone (CR 701.17c).
+    Milled,
 }
 
 impl EventBinding {

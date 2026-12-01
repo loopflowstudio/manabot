@@ -12,6 +12,7 @@ from manabot.belief.deck_belief import (
     DeckBatch,
     DeckBelief,
     DeckEvidence,
+    DeckSample,
     UniformDeckBelief,
     deck_counts,
     deck_evidence,
@@ -716,9 +717,8 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     )
     assert "Sozin's Comet" not in evidence.known_main
 
-    # This seed makes the hidden-slot-free proposals miss Comet in both priors.
-    sample_seed = 1
-    batch = deck_belief.sample(evidence, count=4, seed=sample_seed)
+    batch = deck_belief.sample(evidence, count=4, seed=1)
+    assert all("Sozin's Comet" in sample.deck.main for sample in batch.samples)
     result = hypothesized_worlds(engine, batch, deck_belief.format, seed=0)
     assert len(result.worlds) == 4
     assert result.infeasible == result.exhausted == 0
@@ -734,10 +734,14 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     assert with_hands.native_worlds == 4
     assert not model.observations
 
-    without = replace(evidence, hidden_slots=())
-    unconditioned = deck_belief.sample(without, count=4, seed=sample_seed)
-    assert all(
-        "Sozin's Comet" not in sample.deck.main for sample in unconditioned.samples
+    # A deck with only the public cards and basic lands cannot fill the Foretell slot.
+    main = dict(evidence.known_main)
+    main["Mountain"] = main.get("Mountain", 0) + evidence.remaining_main
+    unsupported = managym.Deck(main, dict(evidence.known_sideboard))
+    unconditioned = replace(
+        batch,
+        evidence=replace(evidence, hidden_slots=()),
+        samples=(DeckSample(unsupported),) * len(batch.samples),
     )
     with pytest.raises(EmptyDeckSupport) as rejected:
         hypothesized_worlds(engine, unconditioned, deck_belief.format, seed=0)
