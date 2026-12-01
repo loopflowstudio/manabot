@@ -218,14 +218,15 @@ scores used the index-0 villain, which the dated line also records.
 
 ## Next passes
 
-8. **Sound scoring and proof contract** (R1, R2, R4, R5, R3): one schema
-   change and one re-admission of all 105 positions. Delivers: villain that
-   never throws, proved prefixes, CI re-proof, `win_by`, new ladder band,
-   readable evidence, `tla`/`tla-launch`. Docs (`docs/evaluation.md`
-   `#tactics-suite` lines ~934–1160, `manabot/README.md`) updated in the same
-   pass. Re-score 105 twice with `w160l8` update 2000 for byte identity and
-   the ≤300 s / launch ≤120 s budget. Teaches: how many prior solves were
-   villain gifts.
+8. **Sound scoring and proof contract** — built in `5c793f900` + docs `9c7a78912`.
+   Re-admitted 105 (110,687 proof nodes, was 224k; 54 heuristic_solvable / 51
+   beyond). `answer_the_next_trigger` hit 7/32 random under the new villain;
+   added a stunned Turtle-Duck decoy and a second trap (5/32). Identical
+   permanents collapse into one target offer, so a duplicate decoy does nothing.
+   `w160l8` u2000: 42/105 (41 before; none lost, `vigilant_flyer_pays_for_a_clock`
+   gained), byte-identical twice, full 10.3 s, `tla-launch` 5.4 s, random 7.4 s.
+   Passive hero solves 8/105, all "don't act early" puzzles or index-0
+   target/mode prompts. No `tla_launch` writer was added (roster is frozen).
 9. **Worker layering** (R6) if pass 8 leaves time; otherwise it is the pass.
    Re-time `calibrate` on the 40-row roster without re-reporting.
 

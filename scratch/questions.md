@@ -117,3 +117,16 @@ Assumptions taken with nobody present; each is reversible.
   schema/CLI boundaries; both change before merge, so still reversible.
 - The frozen calibration report gets a dated line (subset rename, index-0
   villain) rather than a rerun; rerun is a deferred experiment.
+
+## Pass 8 (2026-11-30, headless)
+
+- The scoring villain's "beats a passive hero" probe rolls out each villain
+  reply with a hero that only attacks and passes against the native heuristic
+  villain; the first reply where that hero misses `win_by` is chosen and kept
+  as a plan. Simpler than recursing the probe; reversible.
+- `score --solver random` uses solver seeds 0–31, the same as admission, so its
+  per-position rate equals the recorded ladder.
+- R3 "with a writer": no CLI writes `tla_launch`; the roster stays frozen in
+  `admitted.json`. Add one only if a later roster is frozen.
+- `answer_the_next_trigger` was hardened with a stunned Turtle-Duck decoy and
+  a second trap instead of being replaced.
