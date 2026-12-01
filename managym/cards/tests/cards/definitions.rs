@@ -9,7 +9,7 @@
 //! condition or an `ActiveIf`.
 
 use managym::state::{
-    ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+    ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition, TurnStep},
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
     effect::Modification,
     permanent::CounterKind,
@@ -124,7 +124,7 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
 }
 
 /// These predicate slots also run after their asking ability's source has
-/// been discarded: pending rules choices, stored mana/combat restrictions,
+/// been discarded: pending rules choices, stored restrictions and permissions,
 /// and the sampling constraints kept for private selections.
 fn sourceless_predicate_slot(path: &[String]) -> bool {
     let [.., kind, field] = path else {
@@ -162,7 +162,11 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
             Value::Object(fields) => {
                 for (key, child) in fields {
                     path.push(key.clone());
-                    let sourceless = sourceless || key == "triggered_mana_abilities";
+                    let sourceless = sourceless
+                        || matches!(
+                            key.as_str(),
+                            "triggered_mana_abilities" | "LoyaltyAtInstantSpeed"
+                        );
                     if sourceless && key == "source_relation" {
                         found.push(format!("/{}", path.join("/")));
                     } else {
@@ -207,6 +211,21 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
             CardPredicate::namesake(),
         ));
     assert!(misplaced_source_relations(&definition).is_empty());
+}
+
+#[test]
+fn rejects_source_relation_in_stored_loyalty_permission() {
+    let definition = PrintedCharacteristics {
+        spell_effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::You,
+            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::namesake())),
+        )],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/ApplyContinuous/modification/LoyaltyAtInstantSpeed/source_relation"]
+    );
 }
 
 /// The printed characteristics of every card face, token and emblem.
