@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Pass 1 is complete. Pass 2 adds the cards that compose from existing rules types. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 are complete. Pass 3 adds the remaining shared rules primitives. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
 
 ## User-visible outcome
 
@@ -156,17 +156,13 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 
 Pass 1 (`54ac3d1c1`) classified all 278 ledger rows and verified the tests for 38 existing-engine examples. CR 609.2 #1 needs casting surcharges. See [first runs](report.md#pass-1-first-runs).
 
-### Pass 2 — New cards on existing rules types (23 definitions, 21 examples) (next)
-
-*Moves 21 rows `needs` → `tested`; teaches whether existing types really cover meld, flashback, convoke, expend and copy.*
-
-- Cards in verified debut sets (`/tmp/mtg589-debut-printings.json`; new modules `all.rs`, `bok.rs`): `Liliana's Contract` (`m19`, `201.2b #1`; check nameless face-down creatures are excluded), `Banisher Priest` (`m14`, `610.3d #1`), `Master Thief` (`m12`, `611.2b #1`), `Honor of the Pure` (`m10`, `613.5 #1`), `Act of Treason` (`m10`, `613.6 #2`), `Svogthos, the Restless Tomb` (`rav`, `613.6 #4`), `Orb of Dreams` (`bok`, `614.12 #3`), `Daunting Defender` (`ons`, `615.10 #1`), `Bark-Knuckle Boxer` (`blb`) + `Divination` (`m10`, `700.14 #1`), `Recoup` (`ody`, `701.24c #2`), `Midnight Scavengers` + `Graf Rats` + `Chittering Host` (`emn`, `701.42c #1`, `713.8 #1`, `713.8c #3`), `Heartless Summoning` (`isd`) + `Siege Wurm` (`rav`, `702.51b #1`), `Chimeric Staff` (`usg`, `707.2 #1`), `Wall of Omens` (`roe`, `707.5 #2`), `Quicksilver Gargantuan` (`som`, `707.9d #1`), `Glasspool Mimic // Glasspool Shore` (`znr`, `707.9d #2`), `Fling` (`sth`, `707.10 #2`), `Otherworldly Journey` (`chk`, `713.8c #1`), `False Demise` (`all`, `713.8c #2`).
-- Land the CR 707.9d fix (`CopyException::SetBasePt::apply`, `managym/state/src/effect.rs:332-335`: drop P/T-defining CDAs) and small first-run fixes.
-- Refresh `scryfall_cards.json` rows for these cards; focused debug nextest (`rules_tests`, `conformance_tests`, `cards::scryfall`, `cards::observability`, new set tests).
+Pass 2 (`936555477`) added 23 debut definitions and verified 21 more ledger examples, including the shared fixes for control durations, copy CDAs, redirected shuffles and meld graveyard triggers. See [first runs](report.md#pass-2-first-runs).
 
 ### Pass 3 — Shared primitives + remaining cards (37 cards, 2 tokens, 33 examples)
 
 *Moves the last 33 expressible rows to `tested` using the vocabulary in choices 4–8.*
+
+Keep the shuffle of a redirected move in the event batch when changing library redirects. Run the CR 707.10 #2 Fling witness alongside the new spell copy and payment cases.
 
 1. Copy: `BecomeCopy`, `CopyException::{AddTypes, SetColors, SetCreatureTypes, GrantActivated}`, `CopySpell` (+ fold of `CopyTriggeringSpellForEach`), color-narrowed `ManaSpentToCast`, `without_mana` (CR 707.10 #3), `EntersAsCopy` other-creatures scope and chained entry copy. Cards: `The Ever-Changing 'Dane` (`dmc`), `Unstable Shapeshifter` (`tmp`), `Quirion Elves` (`mir`), `Olivia Voldaren` (`isd`), `Copy Artifact` (`lea`), `Altered Ego` (`soi`), `Fork` (`lea`) + `Emerald Charm` (`vis`), `Dawnglow Infusion` (`shm`), `Frontline Heroism` (`j25`) + `Anointed Procession` (`akh`) + `token.soldier_haste`, `Croaking Counterpart` (`mid`), `Essence of the Wild` (`isd`) + `Rusted Sentinel` (`m12`).
 2. Werewolves: `previous_spells_cast` record, `SpellsCastLastTurn { by }`, `player_turn_state` column, `Transforms` event. Cards: `Huntmaster of the Fells` (`dka`, + `token.wolf`), `Delver of Secrets` (`isd`), `Village Ironsmith`, `Instigator Gang` (`isd`), `Afflicted Deserter` (`dka`).
