@@ -281,8 +281,18 @@ def multi_test(mounts: dict[str, str], split_mounts: dict[str, str]) -> list[str
         module for module, root in split_mounts.items() if root in affected_roots
     ]
     targets = [mounts[module] for module in modules]
-    filters = [f"{module}::" for module in modules] if "cards" in targets else None
-    return test_command(targets, filters=filters)
+    if "cards" not in targets:
+        return test_command(targets)
+    # Libtest's substring filters also match suffixes such as jou:: in pjou::.
+    shadowing = [
+        module
+        for module in sorted(mounts.keys() - set(modules))
+        if module.endswith(tuple(modules))
+    ]
+    return [
+        *test_command(targets, filters=[f"{module}::" for module in modules]),
+        *(flag for module in shadowing for flag in ("--skip", f"{module}::")),
+    ]
 
 
 def test_count(command: list[str], stdout: str) -> int:
@@ -337,11 +347,13 @@ def measure(
     command: list[str],
     edit: str | None = None,
     paths: tuple[str, ...] = (),
+    *,
+    target_name: str = "target",
 ) -> Sample:
     if edit is not None:
         for path in paths:
             edit_source(tree, path, edit)
-    target = tree / "target"
+    target = tree / target_name
     env = {**cache.env, "CARGO_TARGET_DIR": str(target)}
     timing = target / "cargo-timings/cargo-timing.html"
     timing.unlink(missing_ok=True)
@@ -471,8 +483,8 @@ def record_sample(
     )
 
 
-def debug_target(tree: Path) -> DebugTarget:
-    target = tree / "target/debug"
+def debug_target(tree: Path, target_name: str) -> DebugTarget:
+    target = tree / target_name / "debug"
     kib = int(run(["du", "-sk", str(target)], cwd=tree).split()[0])
     incremental = sorted(
         {path.name.split("-", 1)[0] for path in (target / "incremental").glob("*-*")}
@@ -488,7 +500,12 @@ def seed_revision(
     output: Path,
     receipt: Benchmark,
 ) -> set[str]:
-    suite = measure(cache, tree, 0, arm, "workspace_test_build", SUITE)
+    # Cargo can reuse built artifacts locally even when a different package
+    # selection changes the sccache key. Seed directed targets separately.
+    workspace_target = "workspace-target"
+    suite = measure(
+        cache, tree, 0, arm, "workspace_test_build", SUITE, target_name=workspace_target
+    )
     record_sample(
         output, receipt, replace(suite, debug_target=debug_target(tree)), seed=True
     )
@@ -561,7 +578,7 @@ def cohort_edits(
             profile,
             case,
             command[:2] + options + command[2:],
-            f"cohort {cohort} profile {int(off)} {label}",
+            f"cohort {cohort} profile {int(off)}: {label}",
             paths,
         )
         verify_rebuild(
@@ -660,14 +677,6 @@ def compare(repo: Path, base: str, candidate: str, output: Path) -> None:
             for arm, revision in receipt.revisions.items()
         }
         mounts = {arm: test_mounts(tree) for arm, tree in seeds.items()}
-        directs = {
-            arm: test_command([mapping["lea"]], filters=[CARD_TESTS["lea"]], exact=True)
-            for arm, mapping in mounts.items()
-        }
-        multis = {
-            arm: multi_test(mapping, mounts["candidate"])
-            for arm, mapping in mounts.items()
-        }
         crates = {
             "base": {},
             "candidate": {
@@ -680,48 +689,68 @@ def compare(repo: Path, base: str, candidate: str, output: Path) -> None:
             for arm, tree in seeds.items()
         }
 
-        # Alternate which layout and profile goes first under shared load.
-        arms = [
-            ("base", False),
-            ("candidate", False),
-            ("base", True),
-            ("candidate", True),
-        ]
-        for cohort in range(1, 4):
-            order = arms if cohort % 2 else list(reversed(arms))
-            counts: set[int | None] = set()
-            for arm, off in order:
-                index = cohort + (3 if off else 0)
-                with worktree(repo, trees[arm][index], receipt.revisions[arm]) as tree:
-                    for sample in cohort_edits(
-                        caches[arm],
-                        tree,
-                        cohort,
-                        arm,
-                        off=off,
-                        directed=directs[arm],
-                        multi=multis[arm],
-                        crates=crates[arm],
-                        required=required[arm],
-                    ):
-                        record_sample(output, receipt, sample)
-                        if sample.case == "multi_set_edit":
-                            counts.add(sample.tests_passed)
-            if len(counts) != 1:
-                raise RuntimeError(f"cohort {cohort} ran different tests: {counts}")
+        compare_edits(repo, receipt, output, trees, mounts, crates, caches, required)
 
-        for arm, revision in receipt.revisions.items():
-            with worktree(repo, trees[arm][7], revision) as tree:
-                set_edits(
+
+def compare_edits(
+    repo: Path,
+    receipt: Benchmark,
+    output: Path,
+    trees: dict[str, list[Path]],
+    mounts: dict[str, dict[str, str]],
+    crates: dict[str, dict[str, str]],
+    caches: dict[str, Cache],
+    required: dict[str, set[str]],
+) -> None:
+    directs = {
+        arm: test_command([mapping["lea"]], filters=[CARD_TESTS["lea"]], exact=True)
+        for arm, mapping in mounts.items()
+    }
+    multis = {
+        arm: multi_test(mapping, mounts["candidate"]) for arm, mapping in mounts.items()
+    }
+    # Alternate which layout and profile goes first under shared load.
+    arms = [
+        ("base", False),
+        ("candidate", False),
+        ("base", True),
+        ("candidate", True),
+    ]
+    for cohort in range(1, 4):
+        order = arms if cohort % 2 else list(reversed(arms))
+        counts: set[int | None] = set()
+        for arm, off in order:
+            index = cohort + (3 if off else 0)
+            with worktree(repo, trees[arm][index], receipt.revisions[arm]) as tree:
+                for sample in cohort_edits(
                     caches[arm],
                     tree,
+                    cohort,
                     arm,
-                    mounts[arm],
-                    crates[arm],
-                    required[arm],
-                    output,
-                    receipt,
-                )
+                    off=off,
+                    directed=directs[arm],
+                    multi=multis[arm],
+                    crates=crates[arm],
+                    required=required[arm],
+                ):
+                    record_sample(output, receipt, sample)
+                    if sample.case == "multi_set_edit":
+                        counts.add(sample.tests_passed)
+        if len(counts) != 1:
+            raise RuntimeError(f"cohort {cohort} ran different tests: {counts}")
+
+    for arm, revision in receipt.revisions.items():
+        with worktree(repo, trees[arm][7], revision) as tree:
+            set_edits(
+                caches[arm],
+                tree,
+                arm,
+                mounts[arm],
+                crates[arm],
+                required[arm],
+                output,
+                receipt,
+            )
 
 
 def main() -> None:

@@ -17,6 +17,7 @@ Headless kickoff — reversible choices taken and recorded for review:
 
 # Pass 3 measurement choices
 
-10. The three-file edit touches LEA, GTC and SOS. The baseline filters its one test binary to all modules mounted by the three split roots, and each cohort checks that the same number of tests passed.
+10. The three-file edit touches LEA, GTC and SOS. The baseline filters its one test binary to all modules mounted by the three split roots, and each cohort checks that the same number of tests passed. Comparing listings caught one extra baseline `pjou::` test selected by `jou::`. After excluding that suffix collision, all 202 names matched.
 11. The VOW trial runs the shared printing-index test. This revision has no VOW-specific test root.
 12. The rules-type trial changes a comment beside `CardType` to invalidate Cargo's state dependency without changing game behavior. The workspace build comparison measures cold build and link time and allocated debug target space.
+13. Workspace and directed seed builds use separate targets. Reusing the workspace artifacts locally skipped cache entries required by the scoped package selection in a fresh worktree. The timed cohorts use the corrected cache seed.

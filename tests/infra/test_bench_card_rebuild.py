@@ -49,7 +49,8 @@ def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
     roots = tmp_path / "managym/cards/tests"
     roots.mkdir(parents=True)
     for root, modules in {
-        "d_g": ("dka", "gtc"),
+        "d_g": ("dka", "gtc", "jou"),
+        "n_r": ("pjou",),
         "h_l": ("lea",),
         "sos": ("sos",),
         "tla": ("tla",),
@@ -78,8 +79,11 @@ def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
         "--",
         "dka::",
         "gtc::",
+        "jou::",
         "lea::",
         "sos::",
+        "--skip",
+        "pjou::",
     ]
 
 
