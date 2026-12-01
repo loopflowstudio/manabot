@@ -1,37 +1,37 @@
-at: 7958a2c587639220917375545cd4ce1dceff91e8
+at: 75fa0ea9d32245663b5a2988687acada0bca9ccd
 first:
   - path: managym/cards/tests/cards/README.md
-    why: Card authoring commands and the set crate naming rule
+    why: Author a card and select its test root
   - path: docs/benchmarks/card-rebuild.md
-    why: Paired authoring, test and workspace build results
+    why: Measured gains and costs for each edit
   - path: managym/Cargo.toml
-    why: Workspace members and test profile
+    why: Workspace boundaries and incremental test profile
   - path: managym/cards/src/lib.rs
-    why: The catalog registered with the linked engine
+    why: The engine's linked catalog provider
   - path: managym/cards/sets/h_l/src/lib.rs
-    why: Set definitions mounted in place in one bucket
-  - path: managym/cards/shared/src/lib.rs
-    why: Printed objects and constructors shared across sets
-  - path: managym/tests/support/Cargo.toml
-    why: Engine-only dependency and fixture feature
-  - path: managym/tests/support/game.rs
-    why: Scenario setup, snapshot and restoration
-  - path: managym/tests/support/cards.rs
-    why: Shared card scenarios and assertions
+    why: How one crate collects first-printing files
   - path: managym/cards/tests/h_l.rs
-    why: A bucket of test files mounted in place
+    why: Matching tests for that crate
   - path: managym/cards/tests/cards/definitions.rs
-    why: Checks catalog registration and matching test roots
-  - path: managym/pyproject.toml
-    why: Source distribution and wheel file boundaries
-  - path: scripts/release/check.py
-    why: Workspace-wide release version checks
-  - path: tests/infra/test_release.py
-    why: Nested manifest drift and staged source coverage
+    why: Verifies each set and test owner
+  - path: managym/cards/shared/src/lib.rs
+    why: Printed characteristics shared across sets
+  - path: managym/tests/support/Cargo.toml
+    why: Test fixtures depend only on the engine
+  - path: managym/tests/support/game.rs
+    why: Scenario setup and snapshot restoration
+  - path: managym/tests/support/cards.rs
+    why: Common card scenarios and assertions
   - path: scripts/bench_card_rebuild.py
-    why: Matched workloads, cache seeding and crate verification
+    why: Paired revisions, isolated targets and cache checks
   - path: tests/infra/test_bench_card_rebuild.py
-    why: Test scope and cache attribution regressions
+    why: Workspace size, matched workloads and cache attribution
+  - path: managym/pyproject.toml
+    why: Wheel and source distribution boundaries
+  - path: scripts/release/check.py
+    why: Workspace release version checks
+  - path: tests/infra/test_release.py
+    why: Verifies staging and nested manifest versions
 hide:
   - path: docs/benchmarks/card-rebuild-per-set.json
     why: Generated receipt summarized in the benchmark report
