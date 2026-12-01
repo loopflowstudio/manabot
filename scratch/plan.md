@@ -104,9 +104,22 @@ the flag. With the flag it reported `matches_runtime: null`, agreed on the
 binding, and advanced after 558 commands on the current build. The export stayed
 byte-identical.
 
+## Code concept review of `86007eb95` (`scratch/concept-review.html`)
+
+Verdict: the built change matches the design; nothing must change before
+shipping. Counterexamples held (resume across rebuild, native-only receipt
+refused as `false`, `identities: []` exits 2 with the flag, old
+`require_replay_runtime` callers unchanged, frozen throughput protocol
+unaffected). Its one in-scope suggestion, reading the native digest once from
+`runtime_identities()` in `check_replay_runtime`, is passed over: arena replays
+(`require_source=False`) would hash every engine source file, and both values
+come from one file in one process. No implementation work remains; open
+choices are questions 1-3 in `scratch/questions.md` for ship-review.
+
 ## Deferred findings
 
-- **One build comparison across replay commands** (concept review finding 4).
+- **One build comparison across replay commands** (concept review finding 2;
+  the ledger CLI's `false` also does not say whether bytes or source differed).
   `RecordWalker.build_differs` compares version/source/native but skips absent
   keys; `managym.replay` and `manabot.sim.replay` with
   `--allow-changed-runtime` never say whether the build changed. Would take:
