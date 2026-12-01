@@ -1,18 +1,27 @@
 """Replay the MTG-540 FDN capacity receipts through policy input v11."""
 
+from contextlib import closing
 import json
 from pathlib import Path
 from typing import Literal
 
+from etude.checkpoints import CheckpointRef
+from etude.records import ArtifactRef
 import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
-from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ModelConfig
+from manabot.env.env import Env
+from manabot.env.match import Match, Reward
+from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
+from manabot.eval.agents import Sampler, ScalarSampler, read_checkpoint_inputs
+from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.identity import file_sha256
+from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
+from manabot.sim.player import ModelPlayer
+from manabot.sim.search.flat_mc import AgentMatchupPlayer
 from manabot.training.learning import DampedPolicyLearning, Kickstart
 from manabot.training.loops.self_play import (
     SelfPlay,
@@ -157,8 +166,34 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     assert learner.value_semantic is None
     assert getattr(learner, "world_binding", None) is None
 
-    batch = encode_policy_batch(space, [replay_position(attempt)])
+    observation = replay_position(attempt)
+    batch = encode_policy_batch(space, [observation])
     np.testing.assert_allclose(score(teacher, batch), score(learner, batch), atol=1e-6)
+
+    ref = CheckpointRef(
+        address="fixture/policy",
+        artifact=ArtifactRef(
+            uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
+        ),
+    )
+
+    def forward(inputs: Prepared[np.ndarray]) -> np.ndarray:
+        return teacher.evaluate(inputs)[0]
+
+    teacher.cache_programs()
+    scalar = ScalarSampler(Sampler(ref.key, forward), read_checkpoint_inputs(ref))
+    deal_space = shared_space(saved_space, space, seat_mana=False)
+    with closing(
+        Env(Match(attempt.matchup), deal_space, Reward(RewardConfig()))
+    ) as env:
+        count = len(observation.action_space.actions)
+        assert 0 <= scalar.choose(env, observation, seed=1) < count
+        assert 0 <= AgentMatchupPlayer(published).act(env, observation) < count
+        assert (
+            0
+            <= ModelPlayer("old", published).get_action(observation, space=deal_space)
+            < count
+        )
 
     for field, value in (("max_stack_objects", 128), ("max_actions", 32)):
         other = ObservationSpace(space.config.model_copy(update={field: value}))

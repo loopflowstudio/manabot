@@ -28,4 +28,7 @@
    differed there was already refused by the vector path. `card_evaluation._entrants`
    still compares shapes: its runtime fingerprint is checked against each
    registration, so widening there needs its own look (no current caller mixes
-   generations there).
+   generations there). Publication review also moved direct scalar checkpoint
+   encoding to the deal's row budgets, matching the recorded layout. Single
+   checkpoint deals use their recorded budget. Checkpoint-guided search keeps
+   its registered policy configuration.

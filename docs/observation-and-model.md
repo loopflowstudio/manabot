@@ -772,9 +772,9 @@ event and positive decision-memory row budgets may differ.
 A self-play run supplies the row budgets. Its checkpoint and teacher must match
 the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
 game takes the larger budget for each limit across its two seats and applies
-mana settings per seat. `manabot sim` shares one environment, so its two
-checkpoints must also match mana settings; its environment takes the larger
-budgets and each checkpoint encodes at its own.
+mana settings per seat. `manabot sim` takes the larger row budgets and requires
+both checkpoints to agree on mana settings. Checkpoint-guided search keeps its
+registered policy configuration for search decisions.
 Arena registrations bind the exact resolved shapes. Create a new registration
 when the evaluation layout changes.
 

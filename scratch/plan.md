@@ -87,6 +87,10 @@ tensors per `+512` fact slots.
 - QA (`scratch/qa.page.html`) found `manabot sim` and scalar evaluation games
   refusing mixed fact budgets; `shared_space` beside `policy_input_mismatch`
   now sizes the vector runner, `manabot sim` and the scalar evaluation child.
+- Publication review found that plain scalar checkpoint players still encoded
+  at their own budget. They now encode at the shared game's budget, exercised
+  with the 599-fact receipt and the 512-fact checkpoint. Checkpoint-guided
+  search keeps its registered policy configuration.
 - The retained witnesses live in `tests/fixtures/fdn-stack-and-facts-capacity.jsonl`.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
@@ -133,11 +137,10 @@ future GPU work.
 - **Evaluation reads its row budget off the checkpoints** (review Q1; separate
   Task, recommended (a): new tournaments only, retained ones finish under their
   recorded budgets). Vector with two checkpoints widens to the larger budget,
-  checkpoint vs heuristic and scalar deals encode at the checkpoint's own (512
-  for frozen controls), so the same position plays in one path and truncates in
-  another. Fix: `evaluation_space(policy)` beside `policy_input_mismatch`, raising each
-  positive row limit to at least the native default (zeros stay zero for
-  decision memory), used by `admit_active_match` and `ScalarSampler.choose`.
+  while a checkpoint vs heuristic encodes at the checkpoint's own budget (512
+  for frozen controls), so the same position can play in one deal and hit the
+  typed capacity limit in another. New tournaments could raise each positive
+  row limit to at least the native default at game admission.
   Not here: the brief says preserve existing checkpoints' behavior and this
   changes which positions frozen controls are scored on. Bias at census rate
   (19/439,498) is far below noise; truncations are counted in game integrity.

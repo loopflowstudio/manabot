@@ -361,7 +361,12 @@ def _simulate_game(
     while steps < max_steps and not (terminated or truncated):
         seat = env.last_raw_obs.agent.player_index
         player = hero_player if seat == 0 else villain_player
-        obs, _, terminated, truncated, info = env.step(player.get_action(obs))
+        action = (
+            player.get_action(obs, space=env.obs_space)
+            if isinstance(player, ModelPlayer)
+            else player.get_action(obs)
+        )
+        obs, _, terminated, truncated, info = env.step(action)
         steps += 1
 
     outcome = determine_outcome(terminated, info)
