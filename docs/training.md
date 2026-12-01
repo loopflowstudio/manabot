@@ -173,8 +173,8 @@ clipping then applies (see `manabot/training/mps.py`). The repository lock
 installs 2.15; with an older Torch, an MPS run stops before training with a
 message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
-automatic operator fallback is enabled. Precision follows the
-[one rule for every GPU backend](#reduced-precision); TF32 is CUDA-only. Belief
+automatic operator fallback is enabled. Precision is declared per recipe
+([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief
 inputs and frozen opponents are unsupported on MPS. Training monitoring and
 search use CPU. Managed Etude evaluation selects its own
 [inference device](evaluation.md#etude-evaluation). On Apple Silicon, the local,
@@ -1136,6 +1136,8 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `nonfinite_count` | Zero in admitted batches; failures name their invariant. |
 | `actor_rows`, `critic_rows` | Unique selected rows before epoch reuse. Actor-only filtering can leave zero actor rows. |
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
+| `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
+| `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
 | `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
@@ -1146,12 +1148,17 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `clip_fraction` | Ratios outside the clip interval in the last minibatch. |
 | entropy, collection/reference KL, loss | Last optimized minibatch; padding excluded. |
 
-Batch summaries run every update. Gradient counts, per-module norms and
-parameter movement sample the **first optimized minibatch at iteration 1 and
-every 25th iteration**; finiteness checks run on every optimizer step. Missing
-samples are absent, not interpolated. Forced choices and filtering can explain
-zeros; missing gradients or zero parameter movement need investigation. None of
-these measure playing strength.
+Batch summaries run every update. Damped-policy and PPO log behavior drift
+on the first trained minibatch when collection used the learner's weights.
+The four readings are stored before Adam, appear in `incident.json` if the
+first step fails, and are plotted on a log scale in the `ML` panel. Damped-policy
+recipes can also set `max_log_ratio` to reject a step if any sampled action's
+absolute log-ratio exceeds that limit.
+
+Gradient counts, per-module norms and parameter movement sample the **first
+optimized minibatch at iteration 1 and every 25th iteration**. Finiteness
+checks run on every optimizer step. Forced choices and filtering can explain
+zeros. Missing gradients or zero parameter movement need investigation.
 
 Module names follow top-level policy modules such as `policy_head` and
 `semantic_cards`. Object-attention layers are numbered from `attention_0` in
@@ -1203,47 +1210,80 @@ measure optimizer steps in isolation.
 
 ### Reduced precision
 
-A CUDA loop can trade exact float32 arithmetic for tensor-core speed in its
-settings:
+`SelfPlay.precision` states the concrete precision a run trains under
+(`"float32"`, `"tf32"`, or `"bf16"`, defaulting to `"float32"`). There is no
+`"auto"` value on `SelfPlay`, so every run's serialized config and resume check
+records the exact precision used. Recipes call
+`recommended_training_precision(device, model, backend=...)`
+(`manabot.training.learning`) when building settings off-GPU:
 
 ```python
-settings = settings.model_copy(update={"device": "cuda", "precision": "tf32", "bucketed_shapes": True})
+from manabot.infra.config import ModelConfig
+from manabot.training.learning import recommended_training_precision
+
+aligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=5)
+unaligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=8)
+
+recommended_training_precision("cuda", aligned)                  # "bf16"
+recommended_training_precision("cuda", unaligned)                # "float32" (20-wide heads)
+recommended_training_precision("mps", aligned, backend="mlx")    # "bf16"
+recommended_training_precision("mps", aligned, backend="torch")  # "float32"
+recommended_training_precision("cpu", aligned, backend="mlx")    # "float32"
+
+settings = settings.model_copy(
+    update={
+        "device": config.device,
+        "precision": recommended_training_precision(
+            config.device, settings.model, backend=config.backend
+        ),
+        "bucketed_shapes": True,
+        "live_tokens": True,
+    }
+)
 ```
 
-`SelfPlay` settings state their precision, defaulting to float32; nothing
-resolves it from the device or the model's width. Saved regimes recorded the
-precision they ran with, and a checkpoint keeps what its run recorded.
+Training precision selection is separate from MLX's unconfigured policy default
+and from managed evaluation:
+
+| Context | Rule |
+| --- | --- |
+| CUDA training (`backend="torch"`, `device="cuda"`) | `"bf16"` when attention is on, `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`), and head width (`hidden_dim // num_attention_heads`) is divisible by 8; else `"float32"`. Never selects `"tf32"`. |
+| MLX training (`backend="mlx"`, `device="mps"`) | `"bf16"` when `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`); else `"float32"`. |
+| Torch MPS and any CPU training | `"float32"`. (`backend="mlx"` with `device="cuda"` raises `ValueError`.) |
+| Managed evaluation | `recommended_eval_precision` ([Evaluation precision](evaluation.md#etude-evaluation)). |
+| Unconfigured MLX policies | `manabot.backends.mlx.arrays.default_precision` (`bfloat16` from width 160). |
 
 | `precision` | What changes |
 | --- | --- |
 | `float32` (default) | Nothing; the process's own TF32 switches are left as they were. |
-| `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. |
+| `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. Always explicit. |
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
-Managed checkpoint evaluations declare their precision. The automatic evaluation
-probe and unconfigured MLX policies use a bfloat16 width floor of 160, with
-an additional head-width check for CUDA evaluation.
-([Evaluation precision](evaluation.md#etude-evaluation))
-
-Self-play TF32 requires CUDA. Self-play BF16 requires CUDA or MPS. The field
+Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
+`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
 is serialized in every `SelfPlay`, so a run's recorded config names the
 precision it trained under. Declare reduced-precision variants as new recipes.
 Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
+Under reduced precision, watch `numerical/behavior_log_ratio_*`
+([metrics](#metrics)) for collection-vs-learner forward drift before the first
+optimizer step.
 
-On an L4 with bucketed shapes, BF16 training was slower than float32 at
-w160l8, 1.66× faster per learner step at w256l8,
-and 2–2.7× faster at w384l8 ([measurement](../experiments/reports/cuda_precision.md)).
-On an M4 Max at w384l8 with 256 streams, a whole update took 261 s in bfloat16
-against 277 s in float32 on MPS, and 208 s against 263 s on MLX ([measurement](../experiments/reports/mps_retest.md)).
+On an L4 with bucketed shapes and padded attention (no live tokens), BF16
+training was slower than float32 at unaligned 8×20 `w160l8`, 1.66× faster per
+learner step at `w256l8`, and 2–2.7× faster at `w384l8`
+([measurement](../experiments/reports/cuda_precision.md)). On an M4 Max at
+`w384l8` with 256 streams, a whole update took 261 s in bfloat16 against 277 s
+in float32 on MPS, and 208 s against 263 s on MLX
+([measurement](../experiments/reports/mps_retest.md)).
 
-In the earlier [learning A/B](../experiments/reports/precision_ladder.md), BF16 seed
-32401 stopped after 140 completed updates with
-`behavior_log_probability_mismatch`, which kept `auto` at float32. Playing
-strength was not scored, and the failure does not establish a strength
-difference. Its cause was independent of precision: a check then compared
-collection's device `exp` of a subnormal legal probability with the host's,
-which the [sampling contract](#sampling-contract) no longer stores or compares
+In the earlier [learning A/B](../experiments/reports/precision_ladder.md), BF16
+seed 32401 stopped after 140 completed updates with
+`behavior_log_probability_mismatch`. Playing strength was not scored, and the
+failure does not establish a strength difference. Its cause was independent of
+precision: a check then compared collection's device `exp` of a subnormal legal
+probability with the host's, which the [sampling contract](#sampling-contract)
+no longer stores or compares
 ([cause and proof](../experiments/reports/bf16_behavior_logs.md)). The A/B
 used bucketed shapes without live-token attention; their combination with
 BF16 has no learning admission from this run. TF32 remains explicit.

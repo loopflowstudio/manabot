@@ -3,26 +3,38 @@
 A trial derives its settings from this baseline and calls train_settings.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 from etude.jobs import TrainingJob
 from etude.report import Report
-from etude.spec import Variable
+from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
 
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.config import (
+    ModelConfig,
+    ObservationConfig,
+    validate_training_model,
+)
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
-from manabot.recipes.tla_trophy_cohort import MEDIUM, Preset
+from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION, Preset, cohort
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import IterationSchedule
+from manabot.training.learning import (
+    IterationSchedule,
+    Kickstart,
+    recommended_training_precision,
+)
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import self_play_report
 from manabot.training.state.game_errors import GameErrorPolicy
 import managym
+
+DEFAULT_MINIBATCH_ROWS = 256
+DEFAULT_EPOCHS = 2
+DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
 
 
 class Config(SelfPlayRecipe):
@@ -35,13 +47,72 @@ class Config(SelfPlayRecipe):
     rows: int = Field(default=512, ge=1)
 
 
+def kickstart(
+    fade_updates: int,
+    *,
+    policy_weight: float = DEFAULT_KICKSTART_POLICY_WEIGHT,
+    value_weight: float = 0.0,
+    schedule: Literal["linear", "cosine"] = "linear",
+) -> Kickstart:
+    """Default cross-architecture kickstarting schedule (weight 0.2, linear fade)."""
+    return Kickstart(
+        policy_weight=policy_weight,
+        value_weight=value_weight,
+        schedule=schedule,
+        fade_updates=fade_updates,
+    )
+
+
+def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> Input:
+    """Etude input binding for the standing cohort's default kickstart teacher.
+
+    Swap to `TrainingJob(..., parents={name: ...})` once the next Etude release
+    ships parent checkpoint bindings.
+    """
+    artifact = cohort(version).teacher.checkpoint.artifact
+    if artifact.sha256 is None or artifact.size_bytes is None:
+        raise ValueError(
+            f"standing teacher for {version!r} is missing digest or byte size"
+        )
+    return Input(
+        name=name,
+        key=f"sha256/{artifact.sha256}",
+        sha256=artifact.sha256,
+        size_bytes=artifact.size_bytes,
+        uri=artifact.uri,
+    )
+
+
 def settings(config: Config) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
+    # 5x32 keeps the 6,557,442-parameter budget of w160l8 while aligning head_dim=32
+    # for CUDA bf16 flash attention (validated by validate_training_model).
+    model = validate_training_model(
+        ModelConfig(
+            world=managym.WORLD_SETUP,
+            hidden_dim=160,
+            attention_layers=8,
+            num_attention_heads=5,
+            attention_feedforward_dim=1280,
+            value_aggregation="masked_mean",
+            focus_film=True,
+            stream_norm=True,
+        )
+    )
     learning = move_learning(
         IterationSchedule(steps=2000, reference_steps=REFERENCE_UPDATES)
     ).model_copy(
-        update={"tau_scale": 0.1, "advantage_quantile": 0.75, "min_advantage": 0.01}
+        update={
+            "tau_scale": 0.1,
+            "advantage_quantile": 0.75,
+            "min_advantage": 0.01,
+            "minibatch_rows": DEFAULT_MINIBATCH_ROWS,
+            "epochs": DEFAULT_EPOCHS,
+        }
+    )
+    precision = recommended_training_precision(
+        config.device, model, backend=config.backend
     )
     return SelfPlay(
         deck_source=UniformDecks(
@@ -60,23 +131,14 @@ def settings(config: Config) -> SelfPlay:
             max_focus_objects=2,
             max_events=32,
         ),
-        # Keep the eight width-20 heads of the float32 Colab controls.
-        model=ModelConfig(
-            world=managym.WORLD_SETUP,
-            hidden_dim=160,
-            attention_layers=8,
-            num_attention_heads=8,
-            value_aggregation="masked_mean",
-            focus_film=True,
-            stream_norm=True,
-        ),
+        model=model,
         learning=learning,
         device=config.device,
         streams=config.streams,
         threads=config.threads,
         transitions=1 if local else 64,
         workers=config.workers,
-        precision="float32",
+        precision=precision,
         bucketed_shapes=True,
         live_tokens=not local,
         bootstrap_rows=config.rows,
@@ -100,7 +162,10 @@ def train_settings(settings: SelfPlay, config: Config) -> None:
     backend = resolve(config.backend)
     backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings, run, updates=config.updates, backend=backend)
+        resolved = settings
+        if resolved.learning.kickstart is not None and resolved.teacher is None:
+            resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
+        self_play(resolved, run, updates=config.updates, backend=backend)
 
 
 def train(config: Config) -> None:
@@ -141,6 +206,7 @@ def training_job[C: Config](
     smoke: C,
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
+    inputs: Sequence[Input] = (),
 ) -> TrainingJob[C]:
     """Declare a training job with its preset's checkpoint grid and caps."""
     if (config.updates, config.checkpoint_every) != (
@@ -164,7 +230,7 @@ def training_job[C: Config](
         repo=str(ROOT),
         revision=revision,
         setup=machine_setup(" --extra artifacts"),
-        inputs=(corpus_input(),),
+        inputs=(corpus_input(), *inputs),
         extras=("artifacts",),
         max_hours=preset.max_hours,
         max_usd=preset.max_usd,

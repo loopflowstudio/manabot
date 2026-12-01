@@ -193,8 +193,11 @@ def validate_precision(precision: str, device: torch.device) -> None:
         raise ValueError(f"unsupported Torch precision: {precision!r}")
     if precision == "tf32" and device.type != "cuda":
         raise ValueError("precision tf32 requires CUDA")
-    if precision == "bf16" and device.type not in {"cuda", "mps"}:
-        raise ValueError("precision bf16 requires CUDA or MPS")
+    if precision == "bf16":
+        if device.type not in {"cuda", "mps"}:
+            raise ValueError("precision bf16 requires CUDA or MPS")
+        if device.type == "cuda" and not torch.cuda.is_bf16_supported():
+            raise ValueError("precision bf16 is not supported on this CUDA device")
 
 
 def forward_precision(
@@ -216,6 +219,18 @@ def no_grad() -> AbstractContextManager[object]:
 # -- Learner -------------------------------------------------------------------
 
 
+def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> bool:
+    """Enable fused Adam on CUDA and MPS when every parameter matches and is floating-point."""
+    return (
+        device.type in {"cuda", "mps"}
+        and bool(parameters)
+        and all(
+            p.device.type == device.type and p.is_floating_point()
+            for p in parameters
+        )
+    )
+
+
 class Learner:
     """Trainable policy and Adam state shared by every update.
 
@@ -232,6 +247,7 @@ class Learner:
         precision: "Precision" = "float32",
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
+        fused_adam: bool = True,
     ) -> None:
         if minibatch_rows < 1:
             raise ValueError("minibatch_rows must be positive")
@@ -247,7 +263,13 @@ class Learner:
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial
         # Adam configuration in snapshots even when selection skips all rows.
-        self.optimizer = torch.optim.Adam(self.agent.parameters(), lr=2.5e-4, eps=1e-5)
+        parameters = list(self.agent.parameters())
+        self.optimizer = torch.optim.Adam(
+            parameters,
+            lr=2.5e-4,
+            eps=1e-5,
+            fused=fused_adam and _use_fused_adam(self.device, parameters),
+        )
         self.profiler = Profiler()
 
     def forward_precision(self) -> AbstractContextManager[object]:

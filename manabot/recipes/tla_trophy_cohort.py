@@ -5,7 +5,7 @@ pair checkpoints without opening the control runs or fetching policy weights.
 """
 
 from argparse import ArgumentParser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
 
@@ -13,7 +13,7 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 
-RECIPE_VERSION = "tla-v1"
+RECIPE_VERSION = "tla-v2"
 
 
 @dataclass(frozen=True)
@@ -369,6 +369,132 @@ LARGE_40902 = ControlRun(
 )
 
 
+V2_MEDIUM_HEURISTIC_TOURNAMENTS = (
+    "tla-bf16-held-out-32-screen-ep2",
+    "tla-bf16-held-out-extra-128-screen-ep2-u400",
+)
+
+V2_MEDIUM_40901 = ControlRun(
+    experiment="tla_aligned_bf16",
+    run="screen-ep2@40901",
+    seed=40901,
+    commit="19cf5408d24b",
+    machine="Colab L4",
+    slots=2,
+    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    checkpoints=(
+        ControlCheckpoint(
+            50,
+            3842.7632875449995,
+            "8b8922b9a11d70cecb39995d64a88cbe383d4991b35cc0dc5d628a8819dbba46",
+            33978842,
+        ),
+        ControlCheckpoint(
+            100,
+            7279.020867567009,
+            "f74eb85b34813e39a1a9998f6998e0b3fc5c5d371da5873cfa5feda02caf856b",
+            33978842,
+        ),
+        ControlCheckpoint(
+            150,
+            10905.791012448017,
+            "5d94665efb773e360b3806ebd6dfd875896e79ab1649926471e4f27f493c93de",
+            33978842,
+        ),
+        ControlCheckpoint(
+            200,
+            14862.513737091022,
+            "5dc14aa64f2dd6923a84220dc6feebc0681bb0053187d18d355c89dfaae4baba",
+            33978842,
+        ),
+        ControlCheckpoint(
+            250,
+            18653.596067341045,
+            "953762291d55a368dca2fa1a9e5fede32dac43d4552167e9bc0d0f503ec3ad62",
+            33978842,
+        ),
+        ControlCheckpoint(
+            300,
+            22911.882810646035,
+            "33ff427c14843af1fc48de337f7c1021331aecef5a537e7f462445ea5724d540",
+            33978842,
+        ),
+        ControlCheckpoint(
+            350,
+            27027.790012445035,
+            "f44bd119150c95b1ee06a7f2cfd56b1cbc5381000c6109e4a1eaa3d01cfa7818",
+            33978842,
+        ),
+        ControlCheckpoint(
+            400,
+            31285.755203575056,
+            "c4c90b1b86aa223a0c9b15d934646116d9e97038246392d92f3ed2a9901c0d01",
+            33978850,
+        ),
+    ),
+)
+
+V2_MEDIUM_40902 = ControlRun(
+    experiment="tla_aligned_bf16",
+    run="screen-ep2@40902",
+    seed=40902,
+    commit="19cf5408d24b",
+    machine="Colab L4",
+    slots=2,
+    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    checkpoints=(
+        ControlCheckpoint(
+            50,
+            4125.841608293003,
+            "c3eeaaf8bf340e114473483312974c99de7f5ed6d759a57306ea8c90a3e8949f",
+            33978842,
+        ),
+        ControlCheckpoint(
+            100,
+            7836.980507001003,
+            "38a68ccfb67394696adde9f259d96d19c9550c343f20d3bb059e9b14573456a4",
+            33978842,
+        ),
+        ControlCheckpoint(
+            150,
+            11759.355310577997,
+            "1854a80ae449dfc5df84f21ef50126dc44a6a7f20933da74360b00fac5121656",
+            33978842,
+        ),
+        ControlCheckpoint(
+            200,
+            15834.825157455987,
+            "3cf403fe8ae118786d84870c062128a329bc705fa159434e5aac62c968d9b0c7",
+            33978842,
+        ),
+        ControlCheckpoint(
+            250,
+            19797.339314336972,
+            "dd8658e9140a0fc2f4116e78e8648b1ccf53ce76fdddcaae458e86ae69d1e3fe",
+            33978842,
+        ),
+        ControlCheckpoint(
+            300,
+            23856.437510870957,
+            "f78dde4b91ee7441d4b01d49f5e8922a2632712f02db6eeaed141872db4099e3",
+            33978842,
+        ),
+        ControlCheckpoint(
+            350,
+            27969.84181112198,
+            "2386583bd5420ecea5932e8b568f0a2a1e8d7056b841d2bfe49e2eda253c7f70",
+            33978842,
+        ),
+        ControlCheckpoint(
+            400,
+            32458.340014754976,
+            "270fe6f648754bcfed75b510e5f38eb01a1620636c0701f4861e2e2b32b86aad",
+            33978850,
+        ),
+    ),
+)
+
+
 COHORTS = {
     "tla-v1": Cohort(
         version="tla-v1",
@@ -378,6 +504,18 @@ COHORTS = {
         # Worst medium control seed's u351–400 mean, per combat probe.
         saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
         heuristic_version="native-v3",
+    ),
+    "tla-v2": Cohort(
+        version="tla-v2",
+        medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
+        # Retains the tla-v1 u2000 champion as the LARGE baseline and kickstart
+        # teacher until the first 2,000-update tla-v2 run completes. Clear its
+        # native-v3 heuristic tournaments so native-v4 reports never overlay them.
+        large=(replace(LARGE_40902, heuristic_tournaments=()),),
+        anchors=(LARGE_40902.player(2000),),
+        # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
+        saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
+        heuristic_version="native-v4",
     ),
 }
 

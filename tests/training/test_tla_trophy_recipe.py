@@ -1,13 +1,19 @@
-"""The standing recipe reproduces the two Colab incumbents field for field."""
+"""The standing tla-v2 recipe uses aligned-head bf16, wide minibatches, and epochs=2."""
 
 import pytest
 
-from experiments import tla_learning_utilization, tla_trophies, tla_trophies_colab
+from experiments import (
+    tla_aligned_bf16,
+    tla_learning_utilization,
+    tla_trophies,
+    tla_trophies_colab,
+)
 from manabot.env.observation import ObservationSpace
+from manabot.infra.config import validate_training_model
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM, SMALL, Preset
+from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM, SMALL, Preset, cohort
 import managym
 
 
@@ -28,34 +34,83 @@ def fixture_pools(split: PoolSplit) -> tuple[Pool, ...]:
     )
 
 
-def test_standing_settings_match_both_incumbents(
+def test_standing_settings_match_promoted_tla_v2_and_keep_v1_frozen(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
     monkeypatch.setattr(tla_trophies, "playable", fixture_pools)
 
-    medium_config = next(
-        job.config
-        for job in tla_learning_utilization.training_jobs()
-        if job.name == "control"
-    )
     default = tla_trophy.Config()
     assert default == tla_trophy.preset_config(MEDIUM)
     medium = tla_trophy.settings(default)
-    assert medium == tla_learning_utilization.settings(medium_config)
-
-    large_config = next(
-        job.config for job in tla_trophies_colab.training_jobs() if job.name == "w160l8"
-    )
-    large = tla_trophy.settings(tla_trophy.preset_config(LARGE))
-    assert large == tla_trophies_colab.settings(large_config)
-
+    validate_training_model(medium.model)
+    assert medium.model.hidden_dim == 160
+    assert medium.model.attention_layers == 8
+    assert medium.model.num_attention_heads == 5
+    assert medium.model.attention_feedforward_dim == 1280
+    assert medium.precision == "bf16"
+    assert medium.learning.minibatch_rows == 256
+    assert medium.learning.epochs == 2
     assert medium.model.world == managym.WORLD_SETUP
     assert medium.model.catalog_records()
     assert (
         fresh_policy_tables(ObservationSpace(medium.observation), medium.model).catalog
         is not None
     )
+
+    cpu_smoke = tla_trophy.settings(tla_trophy.smoke_config())
+    assert cpu_smoke.precision == "float32"
+
+    screen_ep2 = next(
+        job.config
+        for job in tla_aligned_bf16.training_jobs()
+        if job.name == "screen-ep2"
+    )
+    screen_settings = tla_aligned_bf16.settings(screen_ep2)
+    assert medium.model == screen_settings.model
+    assert medium.precision == screen_settings.precision
+    assert medium.learning == screen_settings.learning
+
+    # Frozen tla-v1 experiment modules keep their original float32 w160l8 settings.
+    v1_medium_config = next(
+        job.config
+        for job in tla_learning_utilization.training_jobs()
+        if job.name == "control"
+    )
+    v1_medium = tla_learning_utilization.settings(v1_medium_config)
+    assert v1_medium.model.num_attention_heads == 8
+    assert v1_medium.precision == "float32"
+    v1_large_config = next(
+        job.config for job in tla_trophies_colab.training_jobs() if job.name == "w160l8"
+    )
+    v1_large = tla_trophies_colab.settings(v1_large_config)
+    assert v1_large.model.num_attention_heads == 8
+    assert v1_large.precision == "float32"
+
+
+def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:
+    schedule = tla_trophy.kickstart(fade_updates=200)
+    assert schedule.policy_weight == 0.2
+    assert schedule.value_weight == 0.0
+    assert schedule.schedule == "linear"
+    assert schedule.fade_updates == 200
+
+    binding = tla_trophy.teacher_input()
+    teacher = cohort().teacher.checkpoint.artifact
+    assert binding.name == "teacher"
+    assert binding.uri == teacher.uri
+    assert binding.sha256 == teacher.sha256
+    assert binding.size_bytes == teacher.size_bytes
+
+    job = tla_trophy.training_job(
+        "kickstart-example",
+        preset=MEDIUM,
+        train=tla_trophy.train,
+        config=tla_trophy.preset_config(MEDIUM),
+        smoke=tla_trophy.smoke_config(),
+        inputs=(binding,),
+    )
+    assert [inp.name for inp in job.inputs] == ["pools.json", "teacher"]
 
 
 @pytest.mark.parametrize("preset", [SMALL, MEDIUM, LARGE], ids=lambda p: p.name)

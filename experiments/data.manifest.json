@@ -113610,6 +113610,22 @@
    "sha256": "eca5de00c954425a2c688645e2360af5d01823fa79a4f91ef1111062c636df7e",
    "bytes": 818632
   },
+  "experiments/data/tla_aligned_bf16/bench_summary.json": {
+   "sha256": "bd62fc814b8d183b1767c6753797372248c5fc691db1ff1b03e72af12107f319",
+   "bytes": 9900
+  },
+  "experiments/data/tla_aligned_bf16/eval_summary.json": {
+   "sha256": "9ada0d1ff66ee9f5a331adfbdb6d6ad7518ad9bcc4bff4b59c338b751ed123d2",
+   "bytes": 800
+  },
+  "experiments/data/tla_aligned_bf16/screen_training_summary.json": {
+   "sha256": "ccb7b4b89f5a8ce0ce3714e46f6f07db1293b0001b428e389659bb1f72f05da1",
+   "bytes": 7899
+  },
+  "experiments/data/tla_aligned_bf16/sdpa_receipts.json": {
+   "sha256": "ae972cb82ae08af301dfde920592223d337a037de133bc6e21392d9bf6f35cc3",
+   "bytes": 6817
+  },
   "experiments/data/tla_learning_utilization/cost_and_utilization_breakdown.svg": {
    "sha256": "045a2268f993c6fb927f058bfcce5af52fd2f79e888f06d519439d063afeb3c1",
    "bytes": 5715

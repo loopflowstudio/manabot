@@ -43,6 +43,7 @@ from experiments import (
     mana_taps,
     opponent_memory,
     seat_comparison,
+    tla_aligned_bf16,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -84,6 +85,14 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         seat_comparison,
         ("--revision", "HEAD"),
         {"seat-comparison-one": 4, "seat-comparison-both": 4},
+    ),
+    (
+        tla_aligned_bf16,
+        (),
+        {
+            **{name: 1 for name in tla_aligned_bf16.BENCH_ARMS},
+            **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
+        },
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (
@@ -158,6 +167,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
+        "tla_aligned_bf16",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",

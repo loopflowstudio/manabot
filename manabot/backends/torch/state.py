@@ -92,11 +92,23 @@ def restore_adam(
     admit_adam(
         adam, {name: tuple(p.shape) for name, p in parameters.items()}, step=adam.step
     )
+    device_step_params = {
+        parameter
+        for group in optimizer.param_groups
+        if group.get("fused") or group.get("capturable")
+        for parameter in group["params"]
+    }
     entries = {}
     for key, parameter in parameters.items():
         if count := adam.param_steps.get(key, 0):
             entries[parameter] = {
-                "step": torch.tensor(float(count), dtype=torch.float32, device="cpu"),
+                "step": torch.tensor(
+                    float(count),
+                    dtype=torch.float32,
+                    device=parameter.device
+                    if parameter in device_step_params
+                    else "cpu",
+                ),
                 "exp_avg": torch.tensor(adam.exp_avg[key], device=parameter.device),
                 "exp_avg_sq": torch.tensor(
                     adam.exp_avg_sq[key], device=parameter.device
