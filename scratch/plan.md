@@ -49,8 +49,9 @@ competency diagnosis, not a substitute for paired tournaments.
 
 105 admitted positions, 10 categories ≥10 each, two-sided proof, 10 new
 cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295, `w160l8`
-0.667). Concept review found the scoring villain unsound (R1 below), so
-Done-when 1, 3 and 4 hold only after pass 8.
+0.667). Passes 8–9 made the proof and scoring sound per the `bcb50f598`
+review; the `71a82d726` review (below) found the villain still replays
+`win`'s cooperative moves, so Done-when 3–4 numbers hold after pass 10.
 
 ## Design changes
 
@@ -98,8 +99,10 @@ here first.
 ### Scoring against the refuting villain
 
 A checkpoint plays hero greedily; the villain plays the proof's adversary
-(search-backed: picks a refutation when the hero's state is lost; while hero
-still wins it poses the real threat, never a fixed-order move — R1). Solved = hero wins by the horizon. So a checkpoint is
+(search-backed: plays the proved refutation when the hero's state is lost;
+while hero still wins it plays a reply a passive hero cannot beat, else the
+heuristic — never `win`'s villain moves, which `prove()` does not require to
+threaten; F1). Solved = hero wins by the horizon. So a checkpoint is
 credited only for lines that actually force the win, including conversion
 after the key move. Score-time search reuses the admission node budget; over
 budget is `failed`, not a miss.
@@ -166,70 +169,61 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `bcb50f598` (`scratch/concept-review.html`)
+## Concept review at `71a82d726` (`scratch/concept-review.html`)
 
-Recommended options taken (headless; each reversible until merge):
+The `bcb50f598` review (R1–R6) is settled by passes 8–9; its schema, subset,
+ladder and evidence fixes check out. Recommended options taken (headless,
+reversible until merge):
 
-- **R1 (Q1a) Scoring villain throws games.** `refuting_action`
-  (`proof.py:113-116`) returns action index 0 whenever hero still has a forced
-  win. At priority that is often an activation: villain animates Treetop
-  Village / pays waterbend with Flexible Waterbender at turn-2 upkeep, tapping
-  its own attacker. A hero that never casts anything scores solved on
-  `holding_up/keep_rings_for_the_manland` and
-  `make_the_bolt_wait_for_the_pump` (11/105 overall per the review). Index 0
-  disagrees with the authored villain move on 135 decisions in 56 positions.
-  Fix: on the `win` prefix play `win`'s villain move; off it, play and cache
-  the proved refutation when hero is lost; when hero still wins, prefer a
-  reply that beats a passive no-spell hero, else `managym.Heuristic()`.
-  Heuristic-only fallback was measured worse (passive hero solves 18/105).
-  Regression test: a pass-and-attack hero loses both named positions on turn 2.
-- **R2 (Q2a) Proof rule gaps.** `prove()` does not check
-  `adversary(allowed).won` for `allow_prefixes`;
-  `race/clear_the_reach_before_lifelink` `allow_prefixes[0]` loses on turn 2
-  (240 nodes) — remove it and reject losing prefixes. CI
-  (`test_checked_in_admissions_bind_current_positions_and_replay_wins`) only
-  replays `win`; add a transposition cache to `adversary()` (sequential full
-  proof is 76.8 s / 224,010 nodes) so CI re-proves wins, traps and prefixes.
-  Collapse `Goal` + dead `horizon_turns` into `win_by: PositiveInt` (rewrites
-  105 JSON files; schema boundary).
-- **R3 (Q3a) Subset names.** 81 of 105 positions are TLA-Limited-legal, but
-  `--subset tla` selects only the frozen 40-row `tla_launch` roster. Make
-  `tla` derive from `deck_issues(position, tla=True)`; name the frozen roster
-  `--subset tla-launch` with a writer, and add a dated line to
-  `tactics_win_or_lose_calibration.md` mapping its command to `tla-launch`.
-- **R4 (Q4a) Ladder.** Admission gates on `prove()` + 32-trial random; record
-  heuristic and proof nodes (`band: heuristic_solvable | beyond_heuristic`).
-  Drop the 1-trial flat MC from `validate` (80–100× the proof's cost); keep
-  `score --solver flat_mc` on demand. `score --solver random` runs
-  `RANDOM_TRIALS`.
-- **R5 Evidence wire.** `target_ability` actions record `subjects=()` and
-  `description=None` (`stack/pick_the_lethal_trigger`); `PlayedAction` emits
-  raw integer `step`/`action_type`. Unify ability-target subjects into
-  `action_evidence`, emit enum names; fold `AbilityTarget` into `Target` if it
-  stays simple.
-- **R6 Workers.** `run.py` launches `manabot.tactics.__main__:score_worker`
-  (library → CLI); Torch hardcoded (`__main__.py:41`); `calibrate()` spawns
-  64 cold workers sequentially (475 s). Move the worker into a library module,
-  add `--backend {torch,mlx}` like `manabot.eval.local`, reuse one pool across
-  checkpoints.
-
-The frozen calibration reports stay unchanged except the dated R3 line; their
-scores used the index-0 villain, which the dated line also records.
+- **F1 (Q1a) Scoring villain replays a cooperative witness.** `score_deal()`
+  seeds `plans` with `position.win` (`score.py:96`), but `prove()` never
+  requires `win`'s villain moves to threaten; 24/105 `win` lines have villain
+  decline an attack or block. Measured: passive hero solves
+  `combat_tricks/leave_two_for_the_double_hit` (villain declines the block);
+  `w160l8` u2000 falsely solves `race/vigilant_flyer_pays_for_a_clock`
+  (villain spares Momo) — the 41→42 in the calibration report. `proof.py:205`
+  also caches unproved `passive_rollout` lines in the same bypass list.
+  Fix: delete `Moves`, `path()`, `plans` and the per-deal `win` replay;
+  `villain_reply(play, position, search)` = proved refutation if lost (the
+  `Search.table` makes it O(1)), else first reply a passive hero cannot beat,
+  else `managym.Heuristic()`. Review measured: holding-up regressions still
+  lose for passive hero; heuristic 54/105 unchanged; random stays ≤ 0.20
+  everywhere, four counts change (`leave_two_for_the_double_hit` 2→0,
+  `hold_flash_for_both_attackers` 1→0, `only_vigilant_bodies_go_twice` 0→2,
+  `remove_the_lord_before_damage` 2→3); `w160l8` u2000 42→41.
+  Passed over (1b): keep `plans=[win]` and rewrite 24 `win` files.
+- **F2 (Q2a) Inference scope per position.** `score_checkpoint()` enters
+  `policy.inference_scope()` per position; each entry re-caches the card
+  programs (0.90 s for `w160l8`) and exit clears them. One scope per checkpoint
+  scored 105 positions single-thread in 9.44 s (vs 31.7–41.7 s on 4 workers).
+  Fix: `score_worker()` holds one scope per opened checkpoint (`ExitStack`,
+  closed on switch/exit) and passes it to `score_checkpoint()`; standalone
+  calls open their own. Replace raw `logits[0].argmax()` with finite-legal
+  validation (as `eval/agents.py:289-293`) so NaN marks the position `failed`.
+  Drop stale `manabot/tactics/__main__.py` from `_BACKEND_ROOTS`
+  (`tests/test_package_boundaries.py:561`).
+- **F3 (Q3a) Prefixes checked only at the end.** `prove()` checks
+  `adversary(...).won` after every hero decision on `win.line`
+  (`proof.py:287-298`) but only at the endpoint of `allow_prefixes`
+  (`300-304`); a losing first hero move rescued by a cooperative villain reply
+  would pass and also escape `cook()`. Fix: one helper for both, regression
+  test with a mixed-seat prefix whose first hero move loses.
 
 ## Next passes
 
-8. **Sound scoring and proof contract** — `5c793f900` + docs `9c7a78912`.
-   105 re-admitted (110,687 proof nodes); `w160l8` u2000 42/105; passive hero
-   8/105.
-9. **Worker layering** (R6) — `4d33f4249`. `score_worker` in
-   `manabot/tactics/run.py`, one pool with next-job dispatch shared across
-   checkpoints (`score_suites`), `--backend {torch,mlx}`. `calibrate` on the
-   40-row roster: 310 s wall (was 475 s) at load average ~36 on 16 cores, so
-   the number is noisy; same run gave ρ 0.667 / 0.295, equal to the frozen
-   report (not re-reported). MLX and Torch solve the same 4/40 for
-   `w64` u0 (MLX needs `uv run --extra mlx`).
+8. **Sound scoring and proof contract** — `5c793f900`, docs `9c7a78912`.
+9. **Worker layering** — `4d33f4249`; `calibrate` 40-row roster 310 s (was
+   475 s, noisy load), ρ 0.667 / 0.295 unchanged; MLX = Torch on `w64` u0.
+10. **Plan-free villain, one inference scope, uniform prefix proof** (F1–F3).
+    Delivers: regression tests (passive hero loses `leave_two_for_the_double_hit`;
+    villain attacks with Cat-Owl on turn 2 of `vigilant_flyer_pays_for_a_clock`;
+    losing mixed-seat prefix rejected), all 105 re-admitted (four random counts
+    move), two byte-identical four-worker scores of `w160l8` u2000 (expect
+    41/105) with wall time, `docs/evaluation.md#tactics-suite` scoring-villain
+    text updated, and a dated line in
+    `experiments/reports/tactics_win_or_lose_calibration.md` noting the false
+    solve. Teaches the real full-suite wall time after F2.
 
-All planned passes are built.
 Then delete `scratch/` in the pre-land commit.
 
 ## Deferred findings

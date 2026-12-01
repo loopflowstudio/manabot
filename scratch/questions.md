@@ -130,3 +130,9 @@ Assumptions taken with nobody present; each is reversible.
   `admitted.json`. Add one only if a later roster is frozen.
 - `answer_the_next_trigger` was hardened with a stunned Turtle-Duck decoy and
   a second trap instead of being replaced.
+
+## Concept review at 71a82d726 (2026-11-30, headless)
+
+- Took 1a, 2a, 3a. The plan-free villain changes scoring results (w160l8
+  u2000 42→41) after the frozen calibration report; recorded as a dated
+  line, not a rerun. The 81-position recalibration stays deferred.
