@@ -165,7 +165,8 @@ fn wolf_strike_without_its_creature_deals_no_damage() {
     cast(&mut s, "Wolf Strike");
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(giant)));
-    move_card(&mut s, card_of(&s, ogre), ZoneType::Hand);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
@@ -968,9 +969,10 @@ fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
 fn a_copied_spell_does_not_count_toward_day() {
     let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
     inject_ability(
         &mut s,
-        card_of(&s, giant),
+        giant_card,
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
