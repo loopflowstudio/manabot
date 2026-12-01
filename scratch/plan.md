@@ -95,47 +95,40 @@ Pass 2 (`ec9a568f9`, `9a0902f18`) ran three alternating cohorts of `bde0e6578` v
 
 Pass 3 (`acb932d4f`, `213b6fc44`) compared three incremental scopes in 12 timed runs and enabled incremental test builds for `managym-cards` and `managym`. The report records the repeat-edit gains, first-test costs and raw receipts.
 
-Pass 4 (`a2998f6ec`, from the concept review `scratch/concept-review.page.html`,
-2026-12-01). The headless run took each recommendation for `ship-review` to consider.
+Pass 4 (`a2998f6ec`, `13d6b7105`) made the content pack the engine's only
+`CardSets` reader (printing lookups are pack methods outside `content_digest`),
+replaced `ragnarok` with a melded-faces list registered last, and moved setups,
+world pool, deck bindings and the emblem test onto the pack. The rebuilt macOS
+extension kept the catalog digest and all 1,219 ids/keys/names (Ragnarok 1218);
+the directed Ancestral Recall edit left `managym-engine` Fresh; the wheel kept
+all 155 engine Rust files and `Cargo.lock` byte for byte. Kept as built: Q3a
+incremental test profile (passed over 3b opt-in env var), Q4 `managym/extension.rs`.
 
-1. **Content pack is the engine's only reader of `CardSets`** [Q1a; passed
-   over 1b: crate-visible `card_sets()` keeps five paths around the registry
-   through the unsafe symbol]. Make `card_sets()` private to
-   `managym/src/cards/content_pack.rs`; add `ContentPack::cards_printed_in(&self, set)`
-   and `cards_in_booster(&self, set)` delegating to the fn pointers (nothing
-   added to `content_digest`). Move `cards/setups.rs:88`, `world.rs:74`,
-   `python/deck_bindings.rs:627,781` and `flow/resolution_tests.rs:7811` onto
-   `default_content_pack()`. Must keep: `authored_setups` by-key lookup still
-   rejects fixtures (keep a by-key map over the pack's authored card rows);
-   printing metadata stays out of digests.
-2. **`CardSets.ragnarok` → `melded_faces: fn() -> Vec<ObjectDefinition>`**
-   (doc: faces two melded cards share, CR 713) [Q2a; passed over 2b: a card
-   name as a rules-type field]. Loop in `ContentPack::default` registering each
-   last and keep `fin::ragnarok` as the authoring fn. Preserve definition IDs and
-   the content digest. The token test in `cards/tokens.rs` checks that Ragnarok
-   is still a definition reference.
-3. One comment beside `autobins = false` in `managym/src/Cargo.toml`: the
-   conformance binary under `src/bin/` belongs to the top package because it
-   plays games and needs cards linked (file path stays — wheel source bytes).
-4. `managym/cards/tests/cards/README.md:29` "facade crate" → "top crate".
-5. Update `AGENTS.md`/`managym/README.md` if they name `ragnarok` or say
-   callers use `card_sets()`.
+Pass 5 (next; from the concept review of `13d6b7105`,
+`scratch/concept-review.page.html`, headless recommendations taken, for
+`ship-review` to surface):
 
-Kept as built: Q3a incremental test profile for `managym-cards`/`managym`
-(passed over 3b opt-in env var: −27 s per repeat edit outweighs +20 s/+330 MiB
-once per card-untouched worktree); Q4 root name `managym/extension.rs`.
+1. **`CardSets.melded_faces` → `meld_results`** [Q1a; passed over 1b: keep the
+   name, fix only the citation — the engine already says "meld result" in
+   eleven places]. Rename the field (`managym/state/src/card.rs:1797`), the
+   provider fn (`managym/cards/src/lib.rs:171,177`), the loop in
+   `ContentPack::default` (`content_pack.rs:258`), its module comments and the
+   AGENTS.md sentence. Fix the citation on the field and on `fin::ragnarok`
+   (`fin.rs:192`). The review says CR 712.4c; the engine and `docs/engine.md`
+   also cite CR 713.8 for meld ordering, so check the rule number against the
+   current CR text and use the one that matches the other meld citations.
+   Ids and content digest must not move.
+2. **Authored setups resolve keys from `world_pool()` eligible rows** [Q2a;
+   passed over 2b: keep `authored_cards_by_key`, a second copy of the
+   eligibility rule]. Replace `setups.rs:109` with a by-key map over
+   `world_pool()` rows where `eligibility == Eligibility::Eligible` and `key`
+   is set; `build` reads `row.registry_name`. Keep the error text and the Pass 4
+   fixture-rejection test (`setups.rs:188`), which should pass unchanged.
+3. Checks: the setups and content pack unit tests, the cards token test, the
+   directed card test, and a rebuilt extension's catalog digest/ids unchanged.
 
-Pass 4 checks passed on macOS for the content pack, tokens, authored setups,
-world pool and four-emblem board (14 engine tests) and
-`cargo check --features python`. The directed Ancestral Recall test passed
-before and after a text edit. Cargo reported `Fresh managym-engine` and
-`Compiling managym-cards` for the edit.
-
-The rebuilt macOS CPython 3.13 extension matched the previous catalog digest
-and all 1,219 definition IDs, keys and names, including Ragnarok at ID 1218.
-Seven Python tests passed for set and booster formats and their errors. The
-wheel contained byte-identical copies of all 155 engine Rust files and
-`Cargo.lock`.
+After Pass 5 the remaining obligation is the ubuntu link (needs a PR; see
+Deferred findings). With Pass 5 green, advance.
 
 ## Docs written upfront (`write-docs`)
 
@@ -158,6 +151,13 @@ Splitting `tests/cards.rs`; a `manabot` `post-checkout` hook, target seeding
 selective suite routing (LOO-655); moving `managym/src/**/*.rs` on disk.
 
 ## Deferred findings
+
+- Separate outcome (review Q3a, its own Task): the content pack records which
+  rows are meld results and fixtures at registration instead of inferring it
+  from an empty key and a Scryfall id (`ObjectDefinition::is_meld_result`).
+  Today a keyed meld result would silently become deck-eligible. Touches
+  `ObjectDefinition`, `pool.rs`, `flow/state_edit.rs`; needs a test that a
+  keyed meld result is still rejected from decks.
 
 - Pass 1 passed 111 release and CI-selection tests, checked the unpacked source
   distribution with `cargo check --locked --features python`, and played a

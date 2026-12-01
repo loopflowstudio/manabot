@@ -51,3 +51,9 @@ Ubuntu linkage and the cost across the full debug suite remain for CI.
 Q1a content pack sole `CardSets` reader; Q2a `melded_faces`; Q3a keep
 incremental test profile; Q4 keep `managym/extension.rs`. Alternatives in plan
 "Pass 4".
+
+## Seam concept review after Pass 4 (2026-12-01), taken headless
+
+Q1a rename `melded_faces` → `meld_results` (citation to be checked: review
+says CR 712.4c, engine also cites 713.8); Q2a setups read `world_pool()`;
+Q3a pack-recorded definition kinds become their own Task.
