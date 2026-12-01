@@ -1401,20 +1401,6 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
     out.announced_receipt(payment);
 }
 
-fn trigger_reads<'a>(
-    face: impl FnOnce() -> Option<&'a crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    inline: Option<&[Effect]>,
-    read: ContextRead,
-) -> bool {
-    match inline {
-        Some(effects) => read.in_effects(effects),
-        None => face()
-            .and_then(|face| face.abilities.get(index))
-            .is_some_and(|ability| ability.reads(read)),
-    }
-}
-
 impl Game {
     /// The headers already encode which parts of the game this viewer can see
     /// and their order. Each frame carries the last-known facts it reads.
@@ -1483,12 +1469,9 @@ impl Game {
     pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
         match object {
             StackObject::ActivatedAbility(ability) => read.in_effects(&ability.effects),
-            StackObject::TriggeredAbility(ability) => trigger_reads(
-                || Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                ability.ability_index,
-                ability.inline_effects.as_deref(),
-                read,
-            ),
+            StackObject::TriggeredAbility(ability) => {
+                crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+            }
             StackObject::Spell(spell) => {
                 read.in_effects(self.state[spell.object].spell_effects_in_mode(spell.mode))
             }
@@ -1552,12 +1535,8 @@ fn project_pending_trigger(
 ) {
     let game = out.game;
     if let Some(target) = trigger.context.filter(|_| {
-        trigger_reads(
-            || game.pending_trigger_face(trigger),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            ContextRead::TriggeringObject,
-        )
+        game.pending_trigger_rule(trigger)
+            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
         out.retained_target(target);
     }
