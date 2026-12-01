@@ -8,8 +8,7 @@
   its frames after hashing the policy observation.
 - The regressions use constructed positions. The original MTG-540 receipts at
   `c61dad81c` have not been replayed.
-- The Lost Days regression checks frame payloads directly. MTG-584 owns fact
-  capacity sizing.
-- Payer snapshots are written only where the frame reads `Paid` (review 1a,
-  taken headless). Open: is there a card whose frame needs the payer's
-  last-known facts without reading `Paid`? None found yet.
+- The Lost Days regression checks the frame payloads and uses the default
+  encoder limits. MTG-584 owns fact capacity sizing.
+- Payer snapshots follow `ContextRead::PaidCost` (review option 1a, selected
+  in the headless pass). A spell checks the program for its announced mode.

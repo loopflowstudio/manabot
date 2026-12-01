@@ -32,8 +32,11 @@ pinned-pilot recording are the compatibility baseline.
 - Uncharted Voyage and its child Surveil each join the departed Ran and Shaw
   token to its catalog row and carry the Nonlegendary exception. Both frames
   carry the snapshot and contribute text.
-- The original Lost Days and its four Mirrorwing copies each carry the
-  departed waterbend payer and the reference used by that spell's receipt.
+- The original Lost Days and its four Mirrorwing copies each keep the
+  departed Hama's `paid by` reference, contribution and `Paid with` text.
+  The constructed position fits the default 512 fact rows. Ayli keeps its
+  departed payer's snapshot in policy and text and resolves using the last
+  known toughness.
 - A cast caller can hold two departed objects of the same definition while the
   announcement independently describes the one it reads. The text pass still
   agrees with the policy pass.
@@ -57,35 +60,12 @@ pinned-pilot recording are the compatibility baseline.
 - `fa682841b` centralized frame projection and passed 22 focused Rust tests
   with the earlier shared-snapshot design. The QA pages in scratch record that
   design's results.
+- `e074bbe45` gated payer snapshots on `ContextRead::PaidCost` (review option
+  1a). Four focused native receipt tests and all 19 Python tests for the pinned
+  pilot, effect-execution inputs and heuristic passed with the rebuilt CPython
+  3.13 debug wheel.
 - The original MTG-540 R2 receipts have not been replayed. The Voyage and Lost
   Days regressions use constructed positions.
-
-## Next pass: write a payer's snapshot only where the frame reads it
-
-The concept review at `37bf1b7e6` (`scratch/concept-review.page.html`) found
-the plan's own rule unapplied to receipts: `Projection::receipt`
-(`managym/src/agent/effect_execution.rs:746`) calls `object("paid by", …)`,
-which always appends the departed payer's snapshot. The source and triggering
-object are gated (`reads_source_lki`, `reads_triggering_object`, ~:1486). So
-Lost Days and four copies still write five unread Hama snapshots, which matches
-the Task's second reproducer (562 > 512; not re-measured). The Lost Days test
-(`managym/cards/tests/cards/tla.rs:1757`) asserts that repetition.
-
-Choice (review option 1a, taken headless; marked for ship-review): `receipt`
-always writes `contribution` and the `paid by` reference; it adds the
-snapshot only when the frame's program reads `ContextRead::PaidCost`
-(`ObjectSelector::Paid`). Passed over: 1b, leaving it all to MTG-584, which
-pays every time for facts nothing reads; 1c, a separate Task, which ships
-the reproducer unfixed. Reversible: it removes tokens and adds no vocabulary.
-
-- Add `reads_paid_cost` beside the two predicates. `stack_object_reads`
-  (:1431) returns `false` for spells today; make it inspect a spell's own
-  effects. Resolution and announcement frames use the same test.
-- Text keeps `Paid with: …`; only `Last known …` drops where unread.
-- Rewrite the Lost Days test: five frames keep the `paid by` reference and
-  carry no snapshot; assert the observation's fact count fits the default.
-- Add a test where a `Paid` reader (e.g. a sacrifice-power payoff) keeps the
-  snapshot. Rerun the pinned-pilot and effect-execution consumer tests.
 
 ## Deferred findings
 
@@ -98,6 +78,6 @@ the reproducer unfixed. Reversible: it removes tokens and adds no vocabulary.
 
 Refresh the title and description of PR #668 during delivery. Lead with
 catalog-copy compaction and describe each continuation frame as carrying its
-own last-known facts, and say whether the Lost Days position fits 512
-facts. The current body still describes the dropped cross-frame pointer and
+own last-known facts. Report that the constructed Lost Days position fits
+512 facts. The current body still describes the dropped cross-frame pointer and
 `last known in frame` token. Engine Budget and the broad suites run in CI.
