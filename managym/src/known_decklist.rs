@@ -17,6 +17,7 @@ use crate::{
     cards::{content_pack::default_content_pack, deck_admission::admit_deck},
     decision::ObservationIdentity,
     flow::{game::Game, search::mix_seed},
+    format,
     state::{
         card::CardDefId,
         deck::Deck,
@@ -348,8 +349,9 @@ fn is_foretell_bearer(id: CardDefId) -> bool {
 fn foretell_bearer_names() -> Vec<String> {
     default_content_pack()
         .definitions()
-        .filter(|row| row.kind == ObjectKind::Card && row.foretell().is_some())
-        .map(|row| row.name.clone())
+        .zip(format::eligible())
+        .filter(|(row, eligible)| **eligible && row.foretell().is_some())
+        .map(|(row, _)| row.name.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()

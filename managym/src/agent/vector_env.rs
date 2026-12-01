@@ -1278,7 +1278,9 @@ mod tests {
             player_policy::PlayerPolicy,
             vector_env::{SlotLoad, VectorEnv},
         },
+        cards::content_pack::default_content_pack,
         flow::setup::FAIL_CONSTRUCTION,
+        format,
         infra::profiler::InfoValue,
         state::{
             game_object::PlayerId,
@@ -1724,16 +1726,11 @@ mod tests {
             observation_encoder::{ActionOverflow, ObservationEncoderConfig},
             observation_rows::InputRows,
         };
-        let land_names: Vec<String> = crate::cards::content_pack::default_content_pack()
+        let land_names: Vec<String> = default_content_pack()
             .definitions()
-            .filter(|def| {
-                def.kind == crate::state::game_object::ObjectKind::Card
-                    && def.printed.types.is_land()
-                    && crate::cards::content_pack::default_content_pack()
-                        .definition_id(&def.printed.name)
-                        .is_some()
-            })
-            .map(|def| def.printed.name.clone())
+            .zip(format::eligible())
+            .filter(|(def, eligible)| **eligible && def.printed.types.is_land())
+            .map(|(def, _)| def.printed.name.clone())
             .take(70)
             .collect();
         assert_eq!(land_names.len(), 70);
