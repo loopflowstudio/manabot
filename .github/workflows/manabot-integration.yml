@@ -96,7 +96,7 @@ jobs:
         if: matrix.group == 'experiment'
         run: |
           uv run pytest -n logical --durations=20 \
-            tests/verify/ \
+            tests/verify/ tests/tactics/ \
             --ignore=tests/verify/test_learning_regression.py \
             tests/training/test_monitor_evaluation.py \
             tests/training/test_game_errors.py \

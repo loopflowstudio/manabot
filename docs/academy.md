@@ -1878,8 +1878,10 @@ recorded it, which the refusal names. Academy keeps the source file as written.
 
 Evaluation runs recorded before this format use command traces
 (`traces/<cell-id>.commands.jsonl.gz`) instead. They open through the same
-command and file picker, verified by manabot. Stop any running Academy server
-and install it into the same environment, at the matching release version:
+command and file picker, verified by manabot. Traces from the retired S1–S5
+checkpoint scenarios require the manabot build that recorded them. Stop any
+running Academy server and install manabot into the same environment, at the
+matching release version:
 
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot

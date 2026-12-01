@@ -50,4 +50,3 @@ After `code` (`cf7e6009-c0cd-45d1-ba8d-babf0bd98f4e`) completed the 105-position
    - **Scoring:** Checkpoint plays greedily in every world `h ∈ H` against that world's plan-free refuting adversary; the position is solved iff hero wins in all worlds `h ∈ H`.
 3. **Include TLA-only `playing_around` positions** so retained world-bound TLA checkpoints (`w64` / `w160l8`) can be scored on them immediately alongside any broader-catalog positions (staying within the ~100 total new-card budget; 10 cards built so far).
 4. **Keep belief-weighted EV trade-off puzzles deferred** (where playing around Card X genuinely loses in the blank-hand world and requires a prior over `H`).
-

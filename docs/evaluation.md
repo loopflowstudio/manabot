@@ -1554,8 +1554,8 @@ requires the table must check this status and can reject the evaluation without
 relabeling verified games. It never retries or rewrites the played game.
 A worker death or deadline still leaves unfinished verification unavailable;
 a hung callback shares that supervised deadline. Tables are mode 0600 and are not attached to Academy viewer records.
-Ordinary canonical game records support these hooks; legacy Command traces
-retain their existing verification reader.
+Canonical game records support these hooks. Legacy Command traces from
+ordinary games retain their verification reader.
 
 Per-game callbacks run in the bounded replay child, so expensive Python analysis
 counts toward its replay deadline. Final `finish` aggregation runs once in the
@@ -1568,7 +1568,8 @@ A failed game's `failures/*.jsonl` file is a settled capture snapshot. A pending
 call is retained as unknown and is never attempted while viewing it. Diagnose
 it with `uv run --no-project python -m managym.replay <file>` on the recorded
 runtime (or explicitly allow a changed runtime for diagnostic replay). Old
-Command traces and event journals remain readable.
+Command traces and event journals from ordinary games remain readable. Traces
+from the retired S1–S5 checkpoint scenarios require their recording build.
 
 An audit-view dictionary has the retained Command-trace shape and carries its
 canonical `record`; it is a derived view for reports, not another stored
