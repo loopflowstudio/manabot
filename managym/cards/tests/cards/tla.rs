@@ -13144,6 +13144,18 @@ fn suki_courageous_rescuer_makes_an_ally_once_when_another_permanent_leaves_on_y
     );
 }
 
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Momo's mode is chosen as its leave trigger is put on the stack; the
 /// counter mode is offered only with a creature to target, and its target
 /// is chosen right after.
@@ -13155,17 +13167,7 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    let modes = |s: &Scenario| -> Vec<usize> {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(modes(&s), vec![0, 2], "no creature for the counter");
+    assert_eq!(offered_modes(&s), vec![0, 2], "no creature for the counter");
     assert!(
         s.game().state.stack_objects.is_empty(),
         "not yet on the stack"
@@ -13181,7 +13183,7 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Hand);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    assert_eq!(modes(&s), vec![0, 1, 2]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2]);
     choose_mode(&mut s, 1);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -14086,17 +14088,7 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    let modes = |s: &Scenario| {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(modes(&s), vec![0, 1, 2, 3]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2, 3]);
     choose_mode(&mut s, 1);
     resolve_until_priority(&mut s);
     assert_eq!(counters(&s, zuko), 1);
@@ -14108,7 +14100,11 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    assert_eq!(modes(&s), vec![0, 2, 3], "the counter mode was chosen");
+    assert_eq!(
+        offered_modes(&s),
+        vec![0, 2, 3],
+        "the counter mode was chosen"
+    );
     choose_mode(&mut s, 3);
     resolve_until_priority(&mut s);
     let moved = permanent_of(&s, zuko_card).expect("returned");
@@ -15759,17 +15755,6 @@ fn koh_the_face_stealer_chooses_momos_mode_after_leaving() {
 fn koh_the_face_stealer_remembers_zukos_chosen_modes_across_turns() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Zuko, Conflicted"]);
     let koh = koh_inherits(&mut s, "Zuko, Conflicted");
-    let offered_modes = |s: &Scenario| {
-        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
     let starting_life = s.life(0);
     for (expected, mode) in [(&[0, 1, 2, 3][..], 1), (&[0, 2, 3][..], 0)] {
         s.advance_to_active_step(1, StepKind::Main);

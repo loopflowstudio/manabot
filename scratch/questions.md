@@ -21,3 +21,5 @@
 - Keep explicit target clauses at the top level of the placed program.
   The catalog uses that shape after selecting a mode. Conditional branches
   with their own targets use a reflexive trigger when the rules call for one.
+- Keep showing partially chosen modes in trigger descriptions. Placement and
+  the projected program use the whole rule until the choice is final.

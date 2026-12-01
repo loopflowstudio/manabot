@@ -31,13 +31,13 @@ use crate::{
         },
     },
     state::{
-        ability::{Effect, TriggerRule},
+        ability::{ContextRead, Effect},
         card::CardDefId,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::SpellLki,
+        stack_object::{SpellLki, StackObject},
     },
 };
 
@@ -1362,21 +1362,15 @@ pub(crate) fn project_pending_payment(
     out.finish(frame);
 }
 
-impl Game {
-    pub(super) fn stack_object_reads<'a>(
-        &self,
-        object: &'a crate::state::stack_object::StackObject,
-        effect_reads: fn(&Effect) -> bool,
-        trigger_reads: fn(TriggerRule<'a>) -> bool,
-    ) -> bool {
-        use crate::state::stack_object::StackObject;
-        match object {
-            StackObject::ActivatedAbility(ability) => ability.effects.iter().any(effect_reads),
-            StackObject::TriggeredAbility(ability) => {
-                trigger_reads(crate::flow::resolution::stacked_trigger_rule(ability))
-            }
-            StackObject::Spell(_) => false,
+pub(super) fn stack_object_reads(object: &StackObject, read: ContextRead) -> bool {
+    match object {
+        StackObject::ActivatedAbility(ability) => {
+            ability.effects.iter().any(|effect| effect.reads(read))
         }
+        StackObject::TriggeredAbility(ability) => {
+            crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+        }
+        StackObject::Spell(_) => false,
     }
 }
 
@@ -1417,32 +1411,24 @@ pub(crate) fn project_division(
 /// Both text and policy read these same public facts.
 pub(crate) fn project_stack_object(
     game: &Game,
-    object: &crate::state::stack_object::StackObject,
+    object: &StackObject,
     viewer: PlayerId,
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    use crate::state::stack_object::StackObject;
     let mut out = Projection::new(game, viewer, text);
     if let StackObject::Spell(spell) = object {
         out.division(&spell.targets, &spell.target_shares);
     }
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(
-        object,
-        Effect::reads_source_lki,
-        TriggerRule::reads_source_lki,
-    ) {
+    if stack_object_reads(object, ContextRead::SourceLki) {
         out.retained_object(object.source_object());
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability.context.filter(|_| {
-            game.stack_object_reads(
-                object,
-                Effect::reads_triggering_object,
-                TriggerRule::reads_triggering_object,
-            )
+            crate::flow::resolution::stacked_trigger_rule(ability)
+                .reads(ContextRead::TriggeringObject)
         }) {
             out.retained_target(target);
         }
@@ -1467,7 +1453,7 @@ pub(crate) fn project_pending_trigger(
     }
     if let Some(target) = trigger.context.filter(|_| {
         game.pending_trigger_rule(trigger)
-            .is_some_and(TriggerRule::reads_triggering_object)
+            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
         out.retained_target(target);
     }

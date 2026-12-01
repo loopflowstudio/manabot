@@ -37,33 +37,19 @@ impl TriggerText {
     }
 }
 
-impl crate::flow::game::Game {
-    pub(crate) fn pending_trigger_description(
-        &self,
-        trigger: &crate::flow::trigger::PendingTrigger,
-    ) -> Option<String> {
-        let face = self.pending_trigger_face(trigger)?;
-        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
-        Some(trigger_description(
-            face,
-            self.unnamed_label(trigger.source_object()),
-            trigger
-                .inline_effects
-                .is_none()
-                .then_some(trigger.ability_index),
-            self.pending_trigger_rule(trigger)?,
-            chosen.then_some(trigger.chosen_modes.as_slice()),
-            trigger.x,
-            trigger.triggering_amount,
-        ))
-    }
-}
-
 pub(crate) fn pending_trigger_description(
     game: &crate::flow::game::Game,
     trigger: &crate::flow::trigger::PendingTrigger,
 ) -> Option<String> {
-    game.pending_trigger_description(trigger)
+    let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+    Some(trigger_description(
+        game.pending_trigger_face(trigger)?,
+        game.unnamed_label(trigger.source_object()),
+        game.pending_trigger_rule(trigger)?,
+        chosen.then_some(trigger.chosen_modes.as_slice()),
+        trigger.x,
+        trigger.triggering_amount,
+    ))
 }
 
 pub(super) fn stacked_trigger_description(
@@ -73,10 +59,6 @@ pub(super) fn stacked_trigger_description(
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
         game.unnamed_label(trigger.source_object()),
-        trigger
-            .inline_effects
-            .is_none()
-            .then_some(trigger.ability_index),
         crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
@@ -90,7 +72,6 @@ pub(super) fn stacked_trigger_description(
 fn trigger_description(
     object: &crate::state::card::PrintedCharacteristics,
     unnamed: &str,
-    printed_index: Option<usize>,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
     x: i32,
@@ -101,9 +82,8 @@ fn trigger_description(
     } else {
         &object.name
     };
-    let (event, triggering) = match printed_index {
-        Some(index) => {
-            let Ability::Triggered { condition, .. } = &object.abilities[index];
+    let (event, triggering) = match rule.event {
+        Some(condition) => {
             let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
                 "equipped creature"
             } else {
@@ -141,7 +121,7 @@ fn trigger_description(
             format!(
                 "chosen mode {}: {}",
                 modes.join(", "),
-                effects_description_in(triggering, &rule.chosen(chosen_modes))
+                effects_description_in(triggering, &rule.effects_for_modes(Some(chosen_modes)))
             )
         }
         _ => effects_description_in(triggering, rule.effects),
@@ -1956,7 +1936,7 @@ fn continuous_description_in(
             format!("{subject} gains an activated ability: {ability:?}{until}")
         }
         Modification::GrantTriggered(ability) => {
-            let crate::state::ability::Ability::Triggered {
+            let Ability::Triggered {
                 condition,
                 intervening_if,
                 effects,
@@ -2343,15 +2323,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = trigger_description(
-            &object,
-            "",
-            Some(0),
-            object.abilities[0].trigger_rule(),
-            None,
-            0,
-            0,
-        );
+        let text = trigger_description(&object, "", object.abilities[0].trigger_rule(), None, 0, 0);
         assert!(text.contains("Exile that spell"), "{text}");
         assert!(
             text.contains("Return that permanent to its owner's hand"),

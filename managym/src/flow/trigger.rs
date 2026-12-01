@@ -220,6 +220,10 @@ fn is_true(value: &bool) -> bool {
 }
 
 impl PendingTrigger {
+    pub(crate) fn final_modes(&self) -> Option<&[usize]> {
+        self.modes_chosen.then_some(&self.chosen_modes)
+    }
+
     /// A newly fired occurrence, before its controller chooses modes or targets.
     pub fn new(
         id: TriggerId,

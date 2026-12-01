@@ -95,6 +95,9 @@ including modes and fresh reflexive or delayed triggers.
 - The pinned v11 pilot passed again after rebuilding and atomically installing
   the CPython 3.13 extension for pass 6. Its legal offers and probabilities
   matched the recording.
+- The compress pass passed 13 CR 603 tests and 12 focused card tests, including
+  both Koh regressions, the Face Yourself projection and Ravenous Amulet's
+  last-known counters. Rustfmt passed on the eight edited Rust files.
 - The full suites and engine budget are deferred to CI.
 
 ## Deferred findings

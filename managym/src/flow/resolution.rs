@@ -136,6 +136,7 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
+            event: None,
             effects,
             intervening_if: trigger.intervening_if.as_deref(),
         },
@@ -834,7 +835,9 @@ impl Game {
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
         let rule = stacked_trigger_rule(&triggered);
-        let effects = rule.chosen(&triggered.chosen_modes).into_owned();
+        let effects = rule
+            .effects_for_modes(Some(&triggered.chosen_modes))
+            .into_owned();
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability = triggered
@@ -902,7 +905,7 @@ impl Game {
             }
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
-                stacked_trigger_rule(trigger).target_requirements(&trigger.chosen_modes)
+                stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
         }
     }

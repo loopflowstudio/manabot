@@ -99,21 +99,14 @@ impl Ability {
         }
     }
 
-    pub fn reads_triggering_object(&self) -> bool {
-        self.trigger_rule().reads_triggering_object()
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.trigger_rule().reads(ContextRead::Remembered)
-    }
-
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             effects,
             intervening_if,
-            ..
+            condition,
         } = self;
         TriggerRule {
+            event: Some(condition),
             effects,
             intervening_if: intervening_if.as_ref(),
         }
@@ -123,6 +116,8 @@ impl Ability {
 /// The rules a trigger occurrence follows, whichever way it is carried.
 #[derive(Clone, Copy)]
 pub struct TriggerRule<'a> {
+    /// The event condition, when the occurrence refers to a printed ability.
+    pub event: Option<&'a TriggerCondition>,
     pub effects: &'a [Effect],
     pub intervening_if: Option<&'a Condition>,
 }
@@ -135,10 +130,13 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
-    /// Modal triggers run the chosen modes in rules order (CR 700.2b).
-    pub fn chosen(self, chosen_modes: &[usize]) -> std::borrow::Cow<'a, [Effect]> {
-        match self.modes() {
-            Some(Effect::TriggerModes { modes, .. }) => modes
+    /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
+    pub fn effects_for_modes(
+        self,
+        chosen_modes: Option<&[usize]>,
+    ) -> std::borrow::Cow<'a, [Effect]> {
+        match (self.effects, chosen_modes) {
+            ([Effect::TriggerModes { modes, .. }], Some(chosen_modes)) => modes
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| chosen_modes.contains(index))
@@ -149,15 +147,15 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
-    /// The clauses chosen at placement, in the order resolution uses them.
-    pub fn target_requirements(self, chosen_modes: &[usize]) -> Vec<TargetRequirement> {
-        effect_target_requirements(&self.chosen(chosen_modes))
+    /// Target clauses belong to the program selected at placement.
+    pub fn target_requirements(self, chosen_modes: Option<&[usize]>) -> Vec<TargetRequirement> {
+        effect_target_requirements(&self.effects_for_modes(chosen_modes))
     }
 
     /// Show the intervening condition with the program in observation frames.
     /// Until modes are chosen, show the whole rule.
     pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
-        let effects = chosen_modes.map_or_else(|| self.effects.into(), |modes| self.chosen(modes));
+        let effects = self.effects_for_modes(chosen_modes);
         match self.intervening_if {
             Some(condition) => vec![Effect::If {
                 condition: condition.clone(),
@@ -169,19 +167,7 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
-    pub fn reads_source_power(self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-
-    pub fn reads_source_lki(self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-
-    pub fn reads_triggering_object(self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    fn reads(self, read: ContextRead) -> bool {
+    pub fn reads(self, read: ContextRead) -> bool {
         self.effects.iter().any(|effect| effect.reads(read))
             || self
                 .intervening_if
@@ -702,7 +688,7 @@ impl CompareOp {
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ContextRead {
+pub enum ContextRead {
     SourcePower,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
@@ -2629,23 +2615,7 @@ impl Default for Effect {
 }
 
 impl Effect {
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-    /// Reads a source characteristic other than power, which a stacked
-    /// ability keeps as last known information once its source has left.
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         let target_reads_power = match self {
             Self::TargetClause { requirement, .. } => requirement.reads_source_power(),
             _ => self
