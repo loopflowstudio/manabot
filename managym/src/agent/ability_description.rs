@@ -9,7 +9,7 @@ use crate::state::{
         DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
         Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
         PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        TriggerRule, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -37,33 +37,19 @@ impl TriggerText {
     }
 }
 
-impl crate::flow::game::Game {
-    pub(crate) fn pending_trigger_description(
-        &self,
-        trigger: &crate::flow::trigger::PendingTrigger,
-    ) -> Option<String> {
-        let face = self.source_face(
-            trigger.source_object(),
-            self.pending_trigger_definition(trigger),
-        )?;
-        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
-        Some(trigger_description(
-            face,
-            self.unnamed_label(trigger.source_object()),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            chosen.then_some(trigger.chosen_modes.as_slice()),
-            trigger.x,
-            trigger.triggering_amount,
-        ))
-    }
-}
-
 pub(crate) fn pending_trigger_description(
     game: &crate::flow::game::Game,
     trigger: &crate::flow::trigger::PendingTrigger,
 ) -> Option<String> {
-    game.pending_trigger_description(trigger)
+    let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+    Some(trigger_description(
+        game.pending_trigger_face(trigger)?,
+        game.unnamed_label(trigger.source_object()),
+        game.pending_trigger_rule(trigger)?,
+        chosen.then_some(trigger.chosen_modes.as_slice()),
+        trigger.x,
+        trigger.triggering_amount,
+    ))
 }
 
 pub(super) fn stacked_trigger_description(
@@ -73,8 +59,7 @@ pub(super) fn stacked_trigger_description(
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
         game.unnamed_label(trigger.source_object()),
-        trigger.ability_index,
-        trigger.inline_effects.as_deref(),
+        crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
         trigger.triggering_amount,
@@ -84,12 +69,10 @@ pub(super) fn stacked_trigger_description(
 /// A triggered ability's text with its X filled in where its event binds
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
-/// Inline delayed payloads take precedence: their ability index is not a card slot.
-pub(crate) fn trigger_description(
+fn trigger_description(
     object: &crate::state::card::PrintedCharacteristics,
     unnamed: &str,
-    index: usize,
-    inline: Option<&[Effect]>,
+    rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
     x: i32,
     triggering_amount: i32,
@@ -99,60 +82,51 @@ pub(crate) fn trigger_description(
     } else {
         &object.name
     };
-    if let Some(effects) = inline {
-        return format!(
-            "{name} — delayed ability: {}",
-            effects_description_in(
+    let (event, triggering) = match rule.event {
+        Some(condition) => {
+            let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
+                "equipped creature"
+            } else {
+                "enchanted creature"
+            };
+            (
+                condition_description(condition, attached),
                 TriggerText {
-                    noun: "permanent",
+                    noun: triggering_noun(condition),
                     amount: triggering_amount,
-                    x: Some(("that many", x))
+                    x: bound_x(condition).map(|label| (label, x)),
                 },
-                effects
             )
-        );
-    }
-    let Ability::Triggered {
-        condition,
-        intervening_if,
-        effects,
-    } = &object.abilities[index];
-    let triggering = TriggerText {
-        noun: triggering_noun(condition),
-        amount: triggering_amount,
-        x: bound_x(condition).map(|label| (label, x)),
+        }
+        None => (
+            "delayed ability".into(),
+            TriggerText {
+                noun: "permanent",
+                amount: triggering_amount,
+                x: Some(("that many", x)),
+            },
+        ),
     };
-    let intervening = intervening_if
-        .as_ref()
+    let intervening = rule
+        .intervening_if
         .map(|condition| format!(", if {}", condition_text_in(triggering, condition)))
         .unwrap_or_default();
-    let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
-        "equipped creature"
-    } else {
-        "enchanted creature"
-    };
     // A chosen modal trigger reads as the modes it will run (CR 700.2).
-    let program = match (effects.as_slice(), chosen_modes) {
-        ([Effect::TriggerModes { .. }], Some([])) => "no modes chosen".into(),
-        ([Effect::TriggerModes { .. }], Some(chosen_modes)) => {
+    let program = match (rule.modes(), chosen_modes) {
+        (Some(_), Some([])) => "no modes chosen".into(),
+        (Some(_), Some(chosen_modes)) => {
             let mut chosen = chosen_modes.to_vec();
             chosen.sort_unstable();
             let modes: Vec<_> = chosen.iter().map(|mode| (mode + 1).to_string()).collect();
             format!(
                 "chosen mode {}: {}",
                 modes.join(", "),
-                effects_description_in(
-                    triggering,
-                    &crate::state::ability::chosen_trigger_effects(effects, chosen_modes)
-                )
+                effects_description_in(triggering, &rule.effects_for_modes(Some(chosen_modes)))
             )
         }
-        _ => effects_description_in(triggering, effects),
+        _ => effects_description_in(triggering, rule.effects),
     };
-    format!(
-        "{name} — {}{intervening}: {program}",
-        condition_description(condition, attached),
-    )
+    format!("{name} — {event}{intervening}: {program}")
 }
 
 /// What a trigger's event calls its triggering object: a cast's spell, a
@@ -2015,7 +1989,7 @@ fn continuous_description_in(
             format!("{subject} gains an activated ability: {ability:?}{until}")
         }
         Modification::GrantTriggered(ability) => {
-            let crate::state::ability::Ability::Triggered {
+            let Ability::Triggered {
                 condition,
                 intervening_if,
                 effects,
@@ -2403,7 +2377,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = trigger_description(&object, "", 0, None, None, 0, 0);
+        let text = trigger_description(&object, "", object.abilities[0].trigger_rule(), None, 0, 0);
         assert!(text.contains("Exile that spell"), "{text}");
         assert!(
             text.contains("Return that permanent to its owner's hand"),
