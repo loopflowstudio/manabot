@@ -13,6 +13,9 @@
   code Graph to use when they are scheduled.
 - Concept-review questions 1–4 answered with the recommended options
   (admitted first; MTG-597 converts; cubes after Standard gap reaches zero
-  once; VOW heads the order). See plan "Choices made headless".
+  once; VOW heads the order). See plan "Choices for ship review".
 - Generators go to `R/tools/` as snapshot evidence rather than
   `scripts/cards/`; MTG-597 owns any lasting tool.
+- The committed cube ledgers supply the original human judgments to the
+  snapshot generator. It recomputes identity, ownership and dependency
+  joins from the captured exports without a second judgment file.

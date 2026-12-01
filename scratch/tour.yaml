@@ -1,23 +1,31 @@
-at: 532bb26c0903d67f5220f48b9254eb74a4865c45
+at: 2abd8dfb8538178048d27df336086267f26c8ce2
 first:
   - path: .lf/wave/coverage/research/coverage-2026-12/roadmap.md
-    why: Coverage stages, closure gates and follow-up Tasks
+    why: Target order, closure gates and follow-up Tasks
+  - path: .lf/wave/coverage/research/coverage-2026-12/inventory.md
+    why: Snapshot sources, Oracle joins and reproduction commands
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.md
     why: Adventure, Class and companion foundations
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.md
     why: Companion predicates, setup and alternative costs
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.md
     why: Planeswalkers, storm and overlapping owners
-  - path: .lf/wave/coverage/research/coverage-2026-12/inventory.md
-    why: Snapshot sources, identity joins and counting method
   - path: .lf/wave/coverage/GOAL.md
     why: Durable scope and VOW sequencing
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/audit.py
+    why: Join printing, catalog and target membership
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/cube_ledgers.py
+    why: Rebuild cube assignments using the frozen judgments
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/enums.py
+    why: Recalculate the rules vocabulary measurements
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/verify_roadmap.py
+    why: Compare regenerated evidence with the December snapshot
   - path: .lf/wave/coverage/research/coverage-2026-12/arena.tsv
     why: Arena backlog grouped by first tagged set
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/elemental.jsonl
-    why: Exact Elemental assignments by Oracle identity
+    why: December Elemental assignments by Oracle identity
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/crucible.jsonl
-    why: Exact Crucible assignments by Oracle identity
+    why: December Crucible assignments by Oracle identity
   - path: .lf/wave/coverage/research/coverage-2026-12/cubes/gaelaria.jsonl
-    why: Exact Gaelaria assignments by Oracle identity
+    why: December Gaelaria assignments by Oracle identity
 hide: []
