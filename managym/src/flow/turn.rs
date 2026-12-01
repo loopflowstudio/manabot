@@ -431,7 +431,16 @@ impl TurnState {
         self.history.iter().any(|seat| seat.creatures_died > 0)
     }
 
-    /// Whether any seat `who` names, relative to `you`, has a turn history
+    /// Each player's history for `turn`, by player index. A turn with no
+    /// recorded events keeps no previous history.
+    pub fn histories(&self, turn: HistoryTurn) -> Option<&[PlayerTurnHistory; 2]> {
+        match turn {
+            HistoryTurn::ThisTurn => Some(&self.history),
+            HistoryTurn::LastTurn => self.previous_history.as_deref(),
+        }
+    }
+
+    /// Whether any seat `who` names, relative to `you`, has a `turn` history
     /// matching `done`.
     pub fn any_history(
         &self,
@@ -440,21 +449,17 @@ impl TurnState {
         turn: HistoryTurn,
         done: impl Fn(&PlayerTurnHistory) -> bool,
     ) -> bool {
-        let empty = [PlayerTurnHistory::default(); 2];
-        let history = match turn {
-            HistoryTurn::ThisTurn => &self.history,
-            HistoryTurn::LastTurn => self.previous_history.as_deref().unwrap_or(&empty),
-        };
-        history
-            .iter()
-            .enumerate()
-            .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
+        self.histories(turn).is_some_and(|histories| {
+            histories
+                .iter()
+                .enumerate()
+                .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
+        })
     }
 
     pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
-        self.previous_history
-            .as_ref()
-            .map_or(0, |history| history[player.0].noncombat_damage_taken)
+        self.histories(HistoryTurn::LastTurn)
+            .map_or(0, |histories| histories[player.0].noncombat_damage_taken)
     }
 
     pub fn attack_count(&self, object: ObjectId) -> u32 {

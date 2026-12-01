@@ -3195,7 +3195,7 @@ impl DerivedStatus<'_> {
             Self::Live { game, id, .. } => game
                 .live_permanent(*id)
                 .entered_this_turn(game.state.turn.turn_number),
-            Self::Departed { facts, turn } => *turn != 0 && facts.entry_turn == *turn,
+            Self::Departed { facts, turn } => facts.entered_this_turn(*turn),
         }
     }
 }

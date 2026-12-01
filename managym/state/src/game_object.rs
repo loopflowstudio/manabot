@@ -332,6 +332,14 @@ pub struct BattlefieldFacts {
     pub face_down: bool,
 }
 
+impl BattlefieldFacts {
+    /// Whether this object entered the battlefield on `turn` (never a
+    /// preexisting object, whose entry turn is zero).
+    pub fn entered_this_turn(&self, turn: u32) -> bool {
+        turn != 0 && self.entry_turn == turn
+    }
+}
+
 /// Battlefield facts retained for a departed exact object.
 ///
 /// Ordinary copiable values resolve through the immutable catalog. A departure

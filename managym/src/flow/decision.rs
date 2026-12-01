@@ -7,10 +7,7 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
-use std::{
-    collections::{HashSet, VecDeque},
-    sync::Arc,
-};
+use std::{collections::VecDeque, sync::Arc};
 
 use rand::seq::SliceRandom;
 
@@ -2282,22 +2279,17 @@ impl Game {
             },
             Decision::Discard {
                 player, selected, ..
-            } => {
-                let selected: HashSet<_> = selected.iter().copied().collect();
-                ActionSpace {
-                    player: Some(*player),
-                    kind: ActionSpaceKind::Discard,
-                    actions: select_objects(
-                        *player,
-                        self.state
-                            .zone_cards(ZoneType::Hand, *player)
-                            .map(|card| self.state.object_of(card))
-                            .filter(|object| !selected.contains(object)),
-                        false,
-                    ),
-                    focus: source_focus,
-                }
-            }
+            } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Discard,
+                actions: select_objects(
+                    *player,
+                    self.discard_candidates(*player, None)
+                        .filter(|object| !selected.contains(object)),
+                    false,
+                ),
+                focus: source_focus,
+            },
 
             Decision::SelectCards {
                 player,

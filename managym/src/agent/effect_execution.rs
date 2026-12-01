@@ -880,8 +880,7 @@ impl<'a> Projection<'a> {
         if battlefield.tapped {
             self.field("last known tapped", &true);
         }
-        let turn = game.state.turn.turn_number;
-        if turn != 0 && battlefield.entry_turn == turn {
+        if battlefield.entered_this_turn(game.state.turn.turn_number) {
             self.field("last known entered this turn", &true);
         }
         if let Some(attached) = attached_to {
