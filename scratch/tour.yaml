@@ -1,6 +1,14 @@
-at: 2817dc6528b68b60fddced0c85d2782e00711514
+at: 8a325d7141e97c7b807902241f6f26f93314fb42
 first:
   - path: scratch/plan.md
-    why: L4 cache timings, exact targets, and saved-state divergence
+    why: L4 diagnostics and the paired-seed strength trial
+  - path: experiments/reports/tla_teacher_actor_rows.md
+    why: Teacher target statistics and the strength prediction
+  - path: docs/learning.md
+    why: When the teacher can skip unselected rows
+  - path: manabot/training/updates/damped_policy.py
+    why: Teacher admission, legal support, and target alignment
+  - path: tests/training/test_learner_readback.py
+    why: Mixed chunks and dense value distillation coverage
   - path: AGENTS.md
-    why: Workload limits established after the local memory reset
+    why: Full-size workload limits for development machines
