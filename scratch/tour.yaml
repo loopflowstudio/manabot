@@ -1,4 +1,4 @@
-at: ff859b1591d1fe4b2b85287270c9b0944633f58a
+at: 9a0902f1862c112bbc47696027d7fd0692891dfa
 first:
   - path: managym/cards/tests/cards/README.md
     why: The directed card edit and test loop
@@ -14,10 +14,16 @@ first:
     why: Binds the provider and assembles the engine's catalog
   - path: managym/extension.rs
     why: Links both crates and re-exports the engine
+  - path: scripts/bench_card_rebuild.py
+    why: Measures paired edits and checks engine cache attribution
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Rejects invalid edits, test counts and cache attribution
   - path: scripts/release/validate.py
     why: Checks engine source retention across release artifacts
   - path: tests/infra/test_release.py
     why: Covers source staging and version alignment
+  - path: docs/benchmarks/card-rebuild.json
+    why: Paired timing, cache and Cargo freshness evidence
 hide:
   - path: managym/Cargo.lock
     why: Cargo records the new local crate dependency graph
