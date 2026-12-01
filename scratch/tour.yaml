@@ -1,5 +1,7 @@
-at: 1bdc02428ed6f975f2d6596dee00bc3094ac6900
+at: 431ee293c0846d02133560bc5ea756c7f3e5216d
 first:
+  - path: scratch/plan.md
+    why: Records the clause key collision and remaining design work
   - path: docs/observation-and-model.md
     why: Describes frame ownership and saved model compatibility
   - path: manabot/infra/config.py

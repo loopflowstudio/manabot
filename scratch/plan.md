@@ -1,10 +1,12 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
 Status: Passes 1–3 built native metadata, archive compatibility, frame-owned
-programs and asking-frame context. The earlier attempt (`9ce5ac2a0`) stopped on three
-counterexamples before changing the engine or producing runtime results. The
-follow-up concept review (`scratch/concept-review.html`) reshaped the design.
-Its recommendations are marked **[review]** for `ship-review`.
+programs and asking-frame context. Pass 4 found a collision in the proposed
+printed clause join. Resolve it in review before building the slice catalog.
+The earlier attempt (`9ce5ac2a0`) stopped on three counterexamples before
+changing the engine or producing runtime results. The follow-up concept review
+(`scratch/concept-review.html`) reshaped the design. Its recommendations are
+marked **[review]** for `ship-review`.
 
 ## Docs
 
@@ -167,7 +169,8 @@ to flipping the fresh default in this PR at ship-review.
    Add `parent_projection` to `_SEQUENCES` in `manabot/backends/mlx/checkpoint.py`.
    The engine emits parent before child, so the host cycle check is admission
    only.
-9. **Slices** live in separate `semantic_cards.slice_{keys,rows,tokens,lengths}`
+9. **Proposed slices** (key requires revision after pass 4) live in separate
+   `semantic_cards.slice_{keys,rows,tokens,lengths}`
    buffers (`bind_catalog` requires `len(tokens) == len(definition_keys)`),
    encoded by the shared `token_embedding` + GRU; `bias=False` projections
    (`slice_action`, `slice_stack`, pre-Tanh `continuation.slice_projection`)
@@ -207,12 +210,9 @@ to flipping the fresh default in this PR at ship-review.
 1. **Archive widths and native join metadata** built in `914b9d949`, with the pre-change archive in `12a731733`.
 2. **Frame-owned programs and execution reference joins** built in `25b802872` on Torch and MLX, including fresh catalog admission and saved v11 compatibility.
 3. **Parents and the asking frame** built in `1bdc02428` on Torch and MLX, including prepared batch joins.
-4. **Slices** (next). Build the native slice catalog, binding/rebinding, host
-   lookups, encoders and `PolicyInference` slice cache. Read the asking
-   header's source, ability, spell profile and `asks` in
-   `managym/src/policy_input/projection/objects.rs`. The prepared
-   `decision_frames` array indexes pooled frames, while relation row positions
-   include each header's detail rows.
+4. **Slices**. Replan the key and its native provenance before implementing the
+   catalog, binding, preparation, encoders and inference cache. See the
+   counterexample below.
 5. **Combined parity, public API, overhead measurement** (the appended physical
    fields are one byte per live fact row and four per live relation row).
 
@@ -231,6 +231,44 @@ program and reference joins as well. Malformed packed parents raised
 shared context, logits and values agreed in float32 after safetensors load.
 The pinned pilot, archive and public API checks passed. Cached inference on the
 native choice returned 20 legal probabilities summing to 1.0.
+
+## Pass 4 counterexample
+
+Bumi, King of Three Trials can choose two printed modes with two Lessons in
+the graveyard. Choose the counters and scry modes (0 and 1), or the counters
+and earthbend modes (0 and 2). Both produce a placing-trigger frame with the
+same definition, ability 0, spell profile 0, no single chosen mode, and
+active clause 0. The first clause targets a player in the first position and
+a controlled land in the second. The resolved `frame.program` differs, but the
+planned slice key cannot distinguish the two clauses.
+
+`cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards bumi_ -- --nocapture`
+passed all five tests with a temporary two-position witness. The shared
+`(kind, asks, source.definition, ability, spell_profile, mode, active_clause)`
+was `(8, 1, Some(152), Some(0), 0, None, Some(0))`. The witness checked that
+only the scry position offered player 0, only the earthbend position offered
+the controlled Forest, and the emitted programs differed. Keep those two
+positions for a regression that asserts the revised joins differ.
+
+`managym/src/flow/triggers.rs` derives the requirements from the chosen
+effects. `managym/state/src/ability.rs` assembles those effects in printed
+order and returns the requirements as a list for the resulting program.
+`managym/src/agent/continuation.rs` writes the local clause index and the
+single-mode summary into relations. The existing
+`bumi_two_chosen_modes_project_as_the_program_while_targeting` card test
+covers the same loss of the single-mode field during placement and on the stack.
+
+Review should start at the native targeting requirements and preserve a clause's
+printed origin when composing selected modes, then carry that join into
+`continuation.rs` and `policy_input/projection/objects.rs`. The targeted
+program can also contain clauses with no printed origin. The slice design
+needs to say how those clauses are read. Check activation provenance at the
+same boundary. `layers.rs` can clear or filter the effective activated list
+before appending grants, so an in-range offer index alone cannot certify a
+printed ability. The starting points are `Observation::action_focus` and
+the activation offer projection in `observation.rs`.
+
+Slice implementation, combined parity and overhead measurement are pending.
 
 ## Asking frame coverage
 
