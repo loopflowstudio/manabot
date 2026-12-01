@@ -30,10 +30,11 @@ non-stepping overhead ~70× (0.31 → 18–37 s/update) for the rest of the run.
 4. Requested detailed (constructor, `escalate()`, `diagnostics.request`),
    caller `journal_path=`, Command journals and `Env(enable_profiler=True)` are
    never disabled by recovery.
-5. **Latest escalation wins**: a second escalation in one run re-arms cleanly
-   and replaces `PRODUCER.snapshot.json` / `PRODUCER.jsonl`;
-   `escalations.jsonl` keeps the full history. Docs say so. A run whose level
-   is detailed only because it is being watched keeps its evidence through
+5. A second escalation replaces `PRODUCER.snapshot.json`. It replaces
+   `PRODUCER.jsonl` if stand-down reached a native boundary, and keeps the
+   journal open if both transitions happened between calls.
+   `escalations.jsonl` keeps the full history. A run whose level is detailed
+   only because it is being watched keeps its evidence through
    `CaptureScope.retire_cursors()`.
 
 Acceptance check:
@@ -135,44 +136,23 @@ no change was needed; the review showed otherwise).
 
 - Pass 1, native toggle, capture ownership and diagnostics recovery, built in `7600daf50`.
 - Pass 2, recovery, re-arm, pinned detail and crash tests plus operator docs, built in `7600daf50`.
+- Pass 3, sustained-slowdown adaptation **[review]** and same-path journal continuity, built in `3a4c7b5a1`.
 
-- **Pass 3 (next): bound a sustained slowdown and drop the identity-keyed re-arm.**
-  From the post-build review (`scratch/concept-review.html`, 11:12): with an
-  injected clock, 20 healthy updates then a sustained 10× slowdown gave
-  `d s d s …` for 40 updates, 40 `escalations.jsonl` rows, each disarm reading
-  "recovered", and trailing rate frozen at 1000. Cause:
-  `managym/diagnostics.py:225` returns before the EMA fold, so the trailing rate
-  never learns the triggering sample (journaled samples stay unfolded — keep that).
-  1. `_progress`: escalate, then fold the triggering sample (drop the `return`
-     at :225). Expected: transient u134 still one escalate/disarm pair;
-     sustained 10× settles at standard after ~5 pairs.
-  2. `_disarm` reason `"stood down after clean …"` (`diagnostics.py:258`) and the
-     example row in `docs/training.md:1663`; any doc prose saying "recovered".
-  3. `recording.py:785,795`: store the path as given and compare by value
-     (`!=`); remove the fresh-`Path` wrapper and its comment. A stand-down and
-     re-arm with no intervening native boundary keeps the contiguous journal.
-     Adjust the re-arm test only if it asserts first-window bytes vanished with
-     no boundary in between; keep its readable/replayable assertion.
-  4. New test in `tests/env/test_diagnostics.py`: sustained slowdown with an
-     injected clock; assert escalations stop after a bounded count and level
-     ends `"standard"`.
-  Then rerun the acceptance check's Python tests.
-  **[review]** chosen: adapt (review question 1a). Passed over: backoff/cap on
-  re-arms (new state and constant) and holding detailed until an unjournaled
-  healthy rate (the pre-Task cost).
+With an injected 10× slowdown, the review saw 40 events across 40 updates
+with the trailing rate frozen at 1000. The pass 3 fixture recorded five
+escalate/disarm pairs, then stayed standard for the remaining 30 updates.
+The second escalation used a trailing rate of 820, confirming that the
+triggering sample was included and the journaled sample was excluded.
+The scalar journal retained its boundary sequence across a same-path re-arm
+between calls. The buffered fixture requested frames only on recovery
+updates 135 and 138. The profiler turned off after each window, and the
+replacement journal survived cursor retirement byte for byte.
 
-Re-arming can happen before the capture observes stand-down or after play
-continued without digest recording. The new journal starts a fresh boundary
-sequence and keeps any pre-gap digests aligned with their original actions.
-The buffered collection fixture requested frames only during recovery updates
-135 and 138. After each recovery the profiler was off. The second incident
-replaced the first cursor, and the replayable journal survived cursor
-retirement byte for byte.
-
-Verification: 128 targeted Python tests, the public API check, Ruff, and the
-Rust profiler reset test passed. The local workspace Rust format check reports
-existing differences. Comparing all four edited Rust files with `origin/main`
-showed identical formatter suggestions. Clippy stops at the existing
+Pass 3 verification: 123 Python acceptance tests, the public API check, and
+Ruff lint and format checks passed. The prior pass's focused Rust profiler
+reset test passed. The full debug Rust suite and Clippy are deferred to CI.
+The prior workspace format check showed the same suggestions on the four
+edited Rust files as `origin/main`. Clippy stopped at the existing
 `reversed_empty_ranges` lint in `managym/src/flow/play.rs:1803`.
 
 ## Decisions taken headless (see `scratch/questions.md`)
@@ -180,8 +160,8 @@ showed identical formatter suggestions. Clippy stops at the existing
 - Sustained slowdown: trailing rate absorbs the triggering sample so escalations
   stop (alternative: keep alternating, or stay detailed).
 
-- Second escalation: latest wins (alternative: numbered per-escalation files —
-  changes documented paths and grows without bound on a recurring slow step).
+- Second escalation: latest snapshot and one journal per producer, with the
+  journal continuing if stand-down and re-arm happen between native calls.
 - `diagnostics.request` pins detailed until the run ends; a way to stand a live
   run back down is not in this Task.
 
