@@ -17,7 +17,7 @@ use crate::{
         continuation::{kind, ContinuationFrame, VisibleReference},
     },
     cards::{
-        content_pack::default_content_pack,
+        content_pack::{default_content_pack, spell_face},
         tokens::{name_value, TokenKind, TokenWriter},
     },
     flow::{
@@ -617,14 +617,14 @@ impl<'a> Projection<'a> {
             }
             FrameCompletion::DiscardPayment(payment) => {
                 self.field("return", &"resume discard payment");
-                self.receipt(&payment.receipt, None);
+                self.announced_receipt(payment);
                 self.payment(payment);
             }
             FrameCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
-                    self.receipt(&payment.receipt, None);
+                    self.announced_receipt(payment);
                 }
                 self.field("return", &"paid announcement");
                 self.field("payer", player);
@@ -742,8 +742,9 @@ impl<'a> Projection<'a> {
     /// which object produced each unit is in the text only and adds no policy
     /// tokens. Life paid is an amount. Each object that paid otherwise is a
     /// reference, with what was done to it and the part of the cost it paid
-    /// (`shown_contributions`).
-    fn receipt(&mut self, spent: &PaymentReceipt, source: Option<ObjectId>) {
+    /// (`shown_contributions`). Departed payers carry their snapshots when the
+    /// program reads the objects that paid.
+    fn receipt(&mut self, spent: &PaymentReceipt, source: Option<ObjectId>, reads_paid: bool) {
         if !spent.mana().is_empty() {
             self.mana_spent(spent);
         }
@@ -757,7 +758,13 @@ impl<'a> Projection<'a> {
         }
         for paid in &shown {
             self.field("contribution", &(paid.how, paid.toward));
-            self.object("paid by", paid.object);
+            self.reference(
+                "paid by",
+                self.game.visible_reference(paid.object, self.viewer),
+            );
+            if reads_paid {
+                self.retained_object(paid.object);
+            }
         }
         let (game, viewer) = (self.game, self.viewer);
         self.summary(|| {
@@ -767,6 +774,24 @@ impl<'a> Projection<'a> {
                 .collect();
             format!("Paid with: {}.", paid.join("; "))
         });
+    }
+
+    fn announced_receipt(&mut self, payment: &Payment) {
+        let reads_paid = !payment.receipt.contributions().is_empty()
+            && match &payment.operation {
+                Operation::Spell(spell) => {
+                    spell_face(&self.game.state[spell.object], spell.cast.profile).is_some_and(
+                        |face| {
+                            face.spell_effects_in_mode(spell.mode)
+                                .any(Effect::reads_paid_cost)
+                        },
+                    )
+                }
+                Operation::Activation { ability, .. } => {
+                    ability.effects.iter().any(Effect::reads_paid_cost)
+                }
+            };
+        self.receipt(&payment.receipt, None, reads_paid);
     }
 
     fn mana_spent(&mut self, spent: &PaymentReceipt) {
@@ -1349,7 +1374,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             n => format!("{n} counters left to remove."),
         });
     }
-    out.receipt(&payment.receipt, None);
+    out.announced_receipt(payment);
 }
 
 fn trigger_reads<'a>(
@@ -1444,7 +1469,9 @@ impl Game {
                 effect_reads,
                 ability_reads,
             ),
-            StackObject::Spell(_) => false,
+            StackObject::Spell(spell) => self.state[spell.object]
+                .spell_effects_in_mode(spell.mode)
+                .any(effect_reads),
         }
     }
 }
@@ -1470,7 +1497,7 @@ pub(crate) fn division_description(
         .join(", ")
 }
 
-/// Project the payment and any departed object the trigger reads.
+/// Project the payment and any departed object the spell or ability reads.
 /// Both text and policy read these same public facts.
 fn project_stack_object(
     out: &mut Projection<'_>,
@@ -1498,7 +1525,9 @@ fn project_stack_object(
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, Some(object.source_object()));
+        let reads_paid = !spent.contributions().is_empty()
+            && game.stack_object_reads(object, Effect::reads_paid_cost, Ability::reads_paid_cost);
+        out.receipt(spent, Some(object.source_object()), reads_paid);
     }
 }
 
@@ -1580,7 +1609,18 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame) {
         .source()
         .and_then(|object| game.observed_source_definition(object));
     if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        out.receipt(&effect.spent, effect.source());
+        let reads_paid = !effect.spent.contributions().is_empty()
+            && effect
+                .queue
+                .iter()
+                .chain(
+                    effect
+                        .iteration
+                        .iter()
+                        .flat_map(|iteration| &iteration.effects),
+                )
+                .any(Effect::reads_paid_cost);
+        out.receipt(&effect.spent, effect.source(), reads_paid);
     }
     if let Some(player) = effect.triggering_player {
         out.field("triggering player", &player);
@@ -1649,7 +1689,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                 }
                 SpendCompletion::Resolution(payment) => {
                     out.effects("if paid", &payment.if_paid);
-                    out.receipt(&payment.receipt, None);
+                    let reads_paid = payment.if_paid.iter().any(Effect::reads_paid_cost);
+                    out.receipt(&payment.receipt, None, reads_paid);
                     if let Some(key) = payment.spends {
                         out.object("once each turn source", key.0);
                         out.field("once each turn ability", &key.2);
@@ -1804,7 +1845,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::Payment(progress) => {
             out.field("remaining payment", &progress.owed);
-            out.receipt(&progress.receipt, None);
+            let reads_paid = progress.if_paid.iter().any(Effect::reads_paid_cost);
+            out.receipt(&progress.receipt, None, reads_paid);
             out.effects("if paid", &progress.if_paid);
             out.effects("if declined", &progress.if_declined);
             if let Some(key) = &progress.spends {

@@ -1039,7 +1039,10 @@ own `pre-event object` reference (relation kind 10) and last-known
 characteristics. A frame records a given object once, even if several
 instructions read it. A current object with the same characteristics uses
 `snapshot: current characteristics`. Decision context and capture render the
-same frame-local information in text.
+same frame-local information in text. A receipt keeps each `paid by` reference
+and its contribution. The payer's last-known characteristics accompany the
+receipt when the frame's program reads the objects that paid, as Ayli does
+when it reads a sacrificed creature's toughness.
 
 A departed or pending copy can reference the shown catalog row, the copied
 source's row, or its back face when that row and the inherited exceptions

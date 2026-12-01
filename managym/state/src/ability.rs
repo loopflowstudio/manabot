@@ -111,6 +111,10 @@ impl Ability {
         self.reads(ContextRead::TriggeringObject)
     }
 
+    pub fn reads_paid_cost(&self) -> bool {
+        self.reads(ContextRead::PaidCost)
+    }
+
     pub fn reads_remembered(&self) -> bool {
         self.reads(ContextRead::Remembered)
     }
@@ -2575,6 +2579,10 @@ impl Effect {
     }
     pub fn reads_triggering_object(&self) -> bool {
         self.reads(ContextRead::TriggeringObject)
+    }
+
+    pub fn reads_paid_cost(&self) -> bool {
+        self.reads(ContextRead::PaidCost)
     }
 
     pub fn reads_remembered(&self) -> bool {

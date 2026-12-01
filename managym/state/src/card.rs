@@ -2075,16 +2075,19 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_mode(&self, mode: Option<usize>) -> Vec<Effect> {
+        self.spell_effects_in_mode(mode).cloned().collect()
+    }
+
+    /// The announced spell's program, borrowing its effects for inspection.
+    pub fn spell_effects_in_mode(&self, mode: Option<usize>) -> impl Iterator<Item = &Effect> {
         self.spell_effects
             .iter()
-            .flat_map(|effect| match (effect, mode) {
+            .flat_map(move |effect| match (effect, mode) {
                 (Effect::Modal { modes }, Some(index)) => {
                     modes.get(index).map(Vec::as_slice).unwrap_or_default()
                 }
                 _ => std::slice::from_ref(effect),
             })
-            .cloned()
-            .collect()
     }
 
     pub fn target_requirements_for_mode(&self, mode: Option<usize>) -> Vec<TargetRequirement> {

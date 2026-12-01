@@ -36,6 +36,7 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
+        observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
     },
@@ -1754,7 +1755,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
 }
 
 #[test]
-fn lost_days_copies_each_keep_the_last_known_waterbend_payer() {
+fn lost_days_copies_keep_waterbend_receipts_within_default_fact_capacity() {
     let viewer = PlayerId(0);
     let mut s = five_color_setup(&[
         "Hama, the Bloodbender",
@@ -1811,13 +1812,24 @@ fn lost_days_copies_each_keep_the_last_known_waterbend_payer() {
             frame.effect_execution_references[slot as usize - 1].definition,
             Some(definition)
         );
-        let pre_event = tokens
-            .iter()
-            .position(|&token| token == label("pre-event object"))
-            .unwrap();
-        assert_eq!(tokens[pre_event + 1], tokens[paid + 1]);
-        assert!(tokens.contains(&label("last known characteristics")));
+        assert!(!tokens.contains(&label("pre-event object")));
+        assert!(!tokens.contains(&label("last known characteristics")));
     }
+    InputRows::read(&observation, &Default::default())
+        .expect("the five Lost Days frames fit the default observation limits");
+
+    let actor = s.action_space().player.unwrap();
+    let pending = s.game().decision_context(actor).unwrap().pending;
+    assert_eq!(
+        pending
+            .iter()
+            .filter(|line| line.starts_with("Paid with:") && line.contains("Hama, the Bloodbender"))
+            .count(),
+        5
+    );
+    assert!(!pending
+        .iter()
+        .any(|line| line.starts_with("Last known Hama")));
 }
 
 /// Hama's waterbend {4} for Appeal to Eirdu keeps Appeal's convoke: an
