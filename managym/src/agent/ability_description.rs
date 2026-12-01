@@ -194,25 +194,24 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached)
         ),
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
-        TriggerCondition::Blocks { subject, per } => {
+        TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
-            match per {
-                Per::Object => format!("{subject} blocks a creature"),
-                Per::Batch => format!("{subject} blocks"),
+            match attacker {
+                Some(predicate) => format!(
+                    "Whenever {subject} blocks {}",
+                    with_indefinite_article(&predicate_description(predicate, "creature"))
+                ),
+                None => format!("Whenever {subject} blocks"),
             }
         }
-        TriggerCondition::BecomesBlocked { subject, by, per } => {
+        TriggerCondition::BecomesBlocked { subject, by } => {
             let subject = subject_description(subject, attached);
-            match per {
-                Per::Object => format!(
-                    "{subject} becomes blocked by {}",
-                    predicate_description(by, "creature")
+            match by {
+                Some(predicate) => format!(
+                    "Whenever {subject} becomes blocked by {}",
+                    with_indefinite_article(&predicate_description(predicate, "creature"))
                 ),
-                Per::Batch if *by == CardPredicate::default() => format!("{subject} becomes blocked"),
-                Per::Batch => format!(
-                    "{subject} becomes blocked by one or more {}",
-                    predicate_description(by, "creatures")
-                ),
+                None => format!("Whenever {subject} becomes blocked"),
             }
         }
         TriggerCondition::Attacks {
@@ -625,15 +624,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("you have {count} or more unspent mana")
         }
         Condition::AttackedThisTurn => "you attacked this turn".into(),
-        Condition::CastThisTurn(predicate) => {
-            let spell = predicate_description(predicate, "spell");
-            let article = if spell.starts_with(['a', 'e', 'i', 'o', 'u']) {
-                "an"
-            } else {
-                "a"
-            };
-            format!("you've cast {article} {spell} this turn")
-        }
+        Condition::CastThisTurn(predicate) => format!(
+            "you've cast {} this turn",
+            with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -774,6 +768,15 @@ fn color_word(color: Color) -> &'static str {
         Color::Colorless => "colorless",
         Color::Generic => "generic",
     }
+}
+
+fn with_indefinite_article(phrase: &str) -> String {
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {phrase}")
 }
 
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
@@ -2166,6 +2169,37 @@ mod tests {
     #[test]
     fn trigger_descriptions_fill_one_template_per_event() {
         let cases = [
+            (
+                TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: None,
+                },
+                "Whenever this blocks",
+            ),
+            (
+                TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: Some(CardPredicate::default()),
+                },
+                "Whenever this blocks a creature",
+            ),
+            (
+                TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by: None,
+                },
+                "Whenever this becomes blocked",
+            ),
+            (
+                TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by: Some(CardPredicate {
+                        colors_any: vec![Color::White],
+                        ..Default::default()
+                    }),
+                },
+                "Whenever this becomes blocked by a white creature",
+            ),
             (
                 TriggerCondition::Casts {
                     targets: SpellTargetFilter::Any,
