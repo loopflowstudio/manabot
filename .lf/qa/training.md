@@ -404,6 +404,19 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   warmup=50)`. For the benchmark CLI, run `uv run python
   scripts/bench_training_update.py --streams 4 --updates 2 --batch-closure
   exact-quota --transitions 16`.
+- Failed-game ledger replay (`out/game-attempts/*.jsonl`): copy
+  `manabot/recipes/local.py` into `.runs/` and `model_copy` in
+  `observation.max_permanents_per_player` and `GameErrorPolicy(recover_capacity=True,
+  threshold=0.95, window=50, warmup=50)` with `streams=4, transitions=64`. At 7
+  every game fails and the run ends in `GameErrorLimit` after 50 lines (the
+  Task's "failed run"); at 11 one update gives a mix of `resource_limit` and
+  `completed` lines. Replay with `uv run python -m
+  manabot.training.state.game_errors <ledger> --attempt N`; `main()` re-runs
+  the module in a bounded subprocess, so to run main's CLI, put main's file
+  in place (`git show main:<path> > <path>`) rather than invoking a copy. A
+  pre-change ledger is the same lines without top-level `identities`; resume
+  over one with `etude train ... --resume --until updates=2`. Append a comment
+  to a `managym/*.py` file for real source drift (revert after).
 - Native vector threads (`SelfPlay.workers`, `VectorEnv(threads=)`): copy
   `manabot/recipes/local.py` into `.runs/` with `workers`, `streams` (8) and
   a `model_copy` override dict (for `batch_closure`/`learning_seats`), train
