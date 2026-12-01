@@ -67,3 +67,12 @@ incremental test profile; Q4 keep `managym/extension.rs`. Alternatives in plan
 
 The card-test README owns the worked command and expected Cargo output.
 The development and engine guides keep a runnable example and link there.
+
+## Large set files after QA (2026-12-01)
+
+QA measured one-string edits from a clean incremental baseline: the
+`managym-cards` library took 1.0 s for `lea.rs` and 17.8 s for `tla.rs`
+(11,585 lines), about its non-incremental cost. Splitting `tla.rs` (and
+`fdn.rs`) into modules would let incremental compilation reuse the rest of
+the set. That changes the one-set-file layout in `CLAUDE.md`, so it is a
+separate Task, not part of MTG-585.

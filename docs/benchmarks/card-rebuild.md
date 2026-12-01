@@ -79,6 +79,23 @@ first unedited test in this run. After three edits it used about 477 MiB
 more than the non-incremental target. The dev profile keeps incremental
 compilation off. These measurements cover one card's text edit on this Mac.
 
+An incremental repeat recompiles the edited set file's module, so its cost
+grows with that file. One string edit to the first card of each set, built
+after an unedited build in the same target on `c480d1c33`, compiled the
+`managym-cards` library in:
+
+| Set file | Lines | `managym-cards` library, s |
+| --- | ---: | ---: |
+| `lea.rs` | 577 | 1.0 |
+| `sos.rs` | 1,235 | 1.9 |
+| `fra.rs` | 3,317 | 3.4 |
+| `fdn.rs` | 5,088 | 5.5 |
+| `tla.rs` | 11,585 | 17.8 |
+
+The engine library stayed fresh in every case, and `tests/cards.rs` took
+about 1.4 seconds. A TLA edit gains little from incremental compilation.
+These are single runs, not a paired comparison.
+
 ## Reproduce
 
 Run from the repository root with the pinned Loopflow sccache configured as
