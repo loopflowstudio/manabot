@@ -129,10 +129,7 @@ fn ordeal_of_nylea() -> CardDefinition {
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(2),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -206,10 +203,7 @@ fn burnished_hart() -> CardDefinition {
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(2),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 )],
                 ..Default::default()
             }],

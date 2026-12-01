@@ -54,8 +54,9 @@ At realign on 2026-11-30, slice 6 had resolved the last card review finding. CI 
 
 ## Deferred findings
 
-- `put_onto_battlefield` constructor rename across callers (finding 5): a small engine-wide cleanup Task.
-- CR 701.17c and face-down exile: `ZoneType::is_public` treats all exile as public; no current card mills into face-down exile. Decide when one does.
+- Ship review (2026-12-01, verbatim in `scratch/ship-review-decisions.md`):
+  - `f2` (`Effect::return_to_battlefield` → `Effect::put_onto_battlefield`): fixed on this branch across `managym/state/src/ability.rs` and all 29 caller files.
+  - Dropped by Jack Heart: `f1` (`bloom-tender-coupled` coupled payment scaling), `f3` (CR 701.17c face-down exile mill tracking), `f4` (`AddManaPerColor` scope), `f5` (`RepeatWhile` mandatory-loop draw bound), `f6` (three shapes for "share").
 - Prior art (Phase, XMage, Forge) for the new primitives was not checked; no local checkout.
 
 ---

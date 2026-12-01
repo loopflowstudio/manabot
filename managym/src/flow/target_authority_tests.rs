@@ -1350,7 +1350,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     };
     let mut pending = trigger(
         source,
-        vec![Effect::return_to_battlefield(
+        vec![Effect::put_onto_battlefield(
             ObjectSelector::Target(spec),
             false,
         )],

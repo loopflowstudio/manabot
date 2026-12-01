@@ -3338,9 +3338,9 @@ impl Effect {
         }
     }
 
-    /// "Return [what] to the battlefield [tapped]" under the resolving
+    /// "Put [what] onto the battlefield [tapped]" under the resolving
     /// player's control.
-    pub fn return_to_battlefield(what: ObjectSelector, tapped: bool) -> Self {
+    pub fn put_onto_battlefield(what: ObjectSelector, tapped: bool) -> Self {
         Effect::Move {
             unrevealed: false,
             face_down: false,

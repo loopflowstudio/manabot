@@ -127,7 +127,7 @@ fn fabled_passage() -> CardDefinition {
                     min: 0,
                     max: EffectValue::Fixed(1),
                     effects: vec![
-                        Effect::return_to_battlefield(ObjectSelector::Selected, true),
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
                             condition: Condition::ControlsAtLeast {
@@ -465,7 +465,7 @@ fn charming_prince() -> CardDefinition {
                                     Effect::exile(ObjectSelector::Target(spec)),
                                     Effect::at_next_end_step(
                                         ObjectSelector::Moved,
-                                        vec![Effect::return_to_battlefield(
+                                        vec![Effect::put_onto_battlefield(
                                             ObjectSelector::Remembered,
                                             false,
                                         )],

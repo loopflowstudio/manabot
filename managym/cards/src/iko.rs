@@ -65,7 +65,7 @@ fn fiend_artisan() -> CardDefinition {
                     min: 0,
                     max: 1.into(),
                     effects: vec![
-                        Effect::return_to_battlefield(ObjectSelector::Selected, false),
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::ShuffleLibrary,
                     ],
                     if_declined: vec![Effect::ShuffleLibrary],

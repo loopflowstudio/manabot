@@ -1,0 +1,184 @@
+<h1>MTG-544 ship review: Foundations Special Guests &amp; FDN Play Booster pool</h1>
+
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/667">#667</a> · <strong>Task:</strong> MTG-544 · <strong>Branch:</strong> <code>jack/mtg-544-implement-the-10-fdn-special-guests-spg-cards</code></p>
+
+<h2>1. What was built</h2>
+
+<p>All ten missing Foundations Special Guests (<code>SPG</code> #74–#83) are now defined in <code>managym</code> and indexed into the Foundations Play Booster pool. <code>cards_in_booster("fdn")</code> and <code>managym.format.Limited.of_boosters(["fdn"])</code> now return all <strong>286</strong> cards (276 main-set FDN booster cards + 10 SPG bonus-sheet cards), while <code>Constructed.of_sets(["fdn"])</code> continues to exclude standalone SPG printings.</p>
+
+<pre>$ git diff --stat origin/main..HEAD -- managym/cards/src/boosters.tsv
+ managym/cards/src/boosters.tsv | 12 ++++++++++--
+# Added fdn booster membership for:
+#   dis.condemn, eld.embercleave, eve.bloom_tender, fut.akroma_s_memorial,
+#   iko.fiend_artisan, ori.sphinx_s_tutelage, p02.temporal_manipulation,
+#   s99.grim_tutor, war.paradise_druid, zen.goblin_bushwhacker</pre>
+
+<p>Against MTG-540's frozen 17Lands FDN PremierDraft trophy corpus (<code>experiments/data/mtg540/pools-v1/corpus.json</code>, unchanged), <code>Limited.of_boosters(["fdn"])</code> and world admission now accept <strong>16,554 / 16,554</strong> pools (14,899 train including 525 SPG pools; 1,655 held-out including 71 SPG pools; <strong>0 exclusions</strong>, down from 596).</p>
+
+<p>The branch also unified sacrifice-cost activation payability under one owner (fixing priority vs X-selection vs sacrifice-choice disagreement) and eliminated superlinear mana-payment scaling on <code>Paradise Druid</code> boards (size-32 casts fell from 121.16M to 10.22M retired instructions, 1.27× growth from 16 to 32, with curated <code>bench_steps</code> and <code>bench_search</code> at or below branch base).</p>
+
+<p><strong>How to try it:</strong> <code>uv run python -c 'from managym.format import Limited; print(len(Limited.of_boosters(["fdn"]).cards))'</code></p>
+
+<h2>2. How it works</h2>
+
+<h3>Three new shared rules primitives (Bloom Tender, Sphinx's Tutelage)</h3>
+
+<p>Seven of the ten cards (<code>Akroma's Memorial</code>, <code>Paradise Druid</code>, <code>Embercleave</code>, <code>Goblin Bushwhacker</code>, <code>Condemn</code>, <code>Temporal Manipulation</code>, <code>Grim Tutor</code>) compose directly from existing engine types. The other three added small shared primitives or a payment fix:</p>
+
+<ul>
+  <li><strong>Bloom Tender</strong> (<code>eve.bloom_tender</code>) adds <code>Effect::AddManaPerColor { predicate }</code>, reading effective Layer-5 colors via a per-board cached controller color union in <code>DerivedCache</code>.</li>
+  <li><strong>Sphinx's Tutelage</strong> (<code>ori.sphinx_s_tutelage</code>) adds <code>Effect::RepeatWhile { effects, condition }</code>, <code>Condition::ObjectsShareColor { of }</code>, and <code>EventBinding::Milled</code> so CR 701.17c tracks only cards arriving in public zones (graveyard or exile, excluding shuffles like <code>Progenitus</code>).</li>
+</ul>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="2510-2526">
+  <lf-note line="2516">Lowers to body followed by <code>If { condition, then: [RepeatWhile] }</code> so mid-mill replacement choices (e.g. Dryad Militant) can suspend and resume cleanly across forks.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="1868-1883">
+  <lf-note line="1871">CR 701.17c: cards moved to a hidden zone by a replacement effect are dropped from <code>frame.this_way</code>, ending Tutelage's repeat.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/statics.rs" lines="824-851">
+  <lf-note line="840">Unrestricted <code>AddManaPerColor</code> reuses one color bitmask per controller per <code>LayerBoard</code> revision, cutting 16-Tender cast cost by 24.5% while preserving debug recomputation.</lf-note>
+</lf-diff>
+
+<h3>Single owner for sacrifice-bearing activation payability (Fiend Artisan)</h3>
+
+<p>Concept review caught that non-X activations with a sacrifice cost priced obligations separately in <code>priority_actions</code> from X/waterbend activations in <code>mana.rs</code>. Both paths now share <code>activation_payable</code> and <code>sacrifice_payment_choices</code>, reserving a sacrifice candidate (which may still tap for mana first) with full announced obligations and <code>or_mana</code> fallback.</p>
+
+<lf-diff path="managym/src/flow/action.rs" lines="822-844">
+  <lf-note line="838">Removed the duplicate non-X sacrifice block; every permanent activation routes through <code>has_legal_activation_x</code> or <code>activation_payable</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="4741-4802">
+  <lf-note line="4761">Reserves the chosen permanent against leaving while still allowing it to tap for mana before sacrifice.</lf-note>
+</lf-diff>
+
+<h3>Fast independent-tap affordability (Paradise Druid)</h3>
+
+<p>Tapping <code>Paradise Druid</code> removes hexproof, which forced coupled native-fork payment search even when no mana ability read hexproof. When every mana ability on the board is a simple non-reading tap and only hexproof changes on tap, activation offer checks reserve the chosen permanent and run the pure arithmetic solver over at most <code>pips</code> identical copies, sharing cached results across equivalent sources while keeping native search for execution and dependent boards.</p>
+
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="154-187">
+  <lf-note line="175">Inspects copiable rules on both sides so any non-hexproof static, mana trigger, or board-reading mana ability stays on the native fork search.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="3861-3891">
+  <lf-note line="3879">Debug builds cross-check every arithmetic answer against native coupled search; release drops size-32 Druid casts from 121.16M to 10.22M instructions.</lf-note>
+</lf-diff>
+
+<h3>FDN Play Booster bonus-sheet indexing</h3>
+
+<lf-diff path="scripts/cards/refresh_printings.py" lines="31-48">
+  <lf-note line="39">Maps the 10 Scryfall <code>("spg", printing_id)</code> rows in <code>fdn-spg-bonus-sheet.jsonl</code> to host set <code>fdn</code>, mirroring TLE → TLA.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<table>
+  <thead>
+    <tr><th>Type / Table</th><th>Location</th><th>Role</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>Effect::AddManaPerColor { predicate }</code></td>
+      <td><code>managym/state/src/ability.rs</code></td>
+      <td>Dynamic mana output producing one mana per effective color among matching permanents you control; tokenized for policy observability.</td>
+    </tr>
+    <tr>
+      <td><code>Effect::RepeatWhile { effects, condition }</code></td>
+      <td><code>managym/state/src/ability.rs</code></td>
+      <td>Do-while effect lowered to body + conditional tail; supports suspended decisions inside the body.</td>
+    </tr>
+    <tr>
+      <td><code>Condition::ObjectsShareColor { of }</code></td>
+      <td><code>managym/state/src/ability.rs</code></td>
+      <td>True when any two resolved objects in <code>of</code> share at least one color.</td>
+    </tr>
+    <tr>
+      <td><code>EventBinding::Milled</code> &amp; <code>ZoneType::is_public</code></td>
+      <td><code>managym/src/flow/proposed_event.rs</code>, <code>managym/state/src/zone.rs</code></td>
+      <td>CR 701.17c filter binding only milled cards that land in public zones to <code>frame.this_way</code>.</td>
+    </tr>
+    <tr>
+      <td><code>Game::activation_payable</code> &amp; <code>sacrifice_payment_choices</code></td>
+      <td><code>managym/src/flow/mana.rs</code></td>
+      <td>Single payability owner shared by priority offers, X bounds, and pending sacrifice choices.</td>
+    </tr>
+    <tr>
+      <td><code>DerivedCache::permanent_colors</code></td>
+      <td><code>managym/src/flow/statics.rs</code></td>
+      <td>Per-player effective color bitmask cached on the current <code>LayerBoard</code> revisions.</td>
+    </tr>
+    <tr>
+      <td><code>fdn-spg-bonus-sheet.jsonl</code> → <code>boosters.tsv</code> / <code>reprints.tsv</code></td>
+      <td><code>managym/cards/tests/fixtures/</code>, <code>managym/cards/src/</code></td>
+      <td>10 Foundations SPG printings mapped to host set <code>fdn</code>; exposed via <code>cards_in_booster("fdn")</code> and <code>Limited.of_boosters(["fdn"])</code>.</td>
+    </tr>
+    <tr>
+      <td>New first-printing card modules: <code>eve.rs</code>, <code>s99.rs</code></td>
+      <td><code>managym/cards/src/</code></td>
+      <td>Hold <code>eve.bloom_tender</code> and <code>s99.grim_tutor</code>; the other 8 cards append to existing first-printing modules (<code>dis</code>, <code>eld</code>, <code>fut</code>, <code>iko</code>, <code>ori</code>, <code>p02</code>, <code>war</code>, <code>zen</code>).</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><strong>No v11 schema or public API break:</strong> New <code>Effect</code> / <code>Condition</code> variants are registered in <code>observability.rs</code> and <code>Milled</code> in <code>record_vocabulary.rs</code>; v11 columns, Command shapes, and the public API snapshot are unchanged.</li>
+  <li><strong>Independent-tap shortcut preconditions:</strong> <code>independent_tap_pips</code> triggers only when there are no active continuous effects, command objects, suspended decisions, mana triggers, non-hexproof statics, or board-reading mana abilities, and only plain mana-pip obligations remain. Any violation falls back to native coupled search.</li>
+  <li><strong>Mana-ability bitmask cap removed:</strong> Sources with &gt;64 mana abilities skip the <code>u64</code> dedup mask instead of panicking.</li>
+  <li><strong><code>AddManaPerColor</code> token scope:</strong> Implicitly scopes to "permanents you control". Changing the enum shape later requires a token rename entry before checkpoints depend on it.</li>
+  <li><strong>Academy demo fixtures regenerated:</strong> Adding 10 definitions shifted recorded digests in <code>managym/academy/fixtures/</code>; commands and offers are unchanged.</li>
+  <li><strong>No security-relevant surfaces touched:</strong> Pure rules engine, card tables, tests, and local benchmark/fixture files.</li>
+</ul>
+
+<h2>5. Findings left outside this PR</h2>
+
+<lf-component name="decision" id="f1" title="1. Coupled payment search scaling on dynamic/sacrifice mana boards (bloom-tender-coupled)" recommendation="File Task">
+  <p>After caching controller colors, <code>bloom-tender-coupled</code> (Bloom Tenders + Treasure sacrifice) still scales 3.07× from 16 to 32 sources (25.81M → 79.29M instructions). Its profile sits in trigger-index construction and payment-source reconstruction per native fork—outside the pure arithmetic solver's preconditions. Widening the special case here would add risk for a small 4-source cost (4.7M). Best tracked in <code>engine-performance</code> with <code>bloom-tender-coupled</code> at 16/32 as the benchmark.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Rename Effect::return_to_battlefield to put_onto_battlefield across callers" recommendation="Drop">
+  <p><code>iko.fiend_artisan</code> uses <code>Effect::return_to_battlefield(ObjectSelector::Selected, false)</code> for putting a searched creature from library onto the battlefield, matching older cards. Pure naming nit across shared callers; not worth a separate Task unless bundling with broader <code>Effect</code> cleanup.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. CR 701.17c face-down exile mill tracking" recommendation="Drop">
+  <p><code>ZoneType::is_public</code> treats all exile as public. No implemented card mills into face-down exile; revisit if and when one is added.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. AddManaPerColor scopes by predicate rather than ObjectSelector" recommendation="Drop">
+  <p>Every printed "for each color among" card (Bloom Tender, Faeburrow Elder) checks permanents you control, and mana outputs finalize without a resolution frame. Leave as-is until a card needs another scope.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. RepeatWhile has no CR 104.4b mandatory-loop draw bound" recommendation="Drop">
+  <p>Sphinx's Tutelage always terminates against a finite library (and hidden-zone replacements clear <code>this_way</code>). Add a loop bound with draw outcome only when a card can reach a fixed point.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Three separate shapes for 'share' predicates/conditions" recommendation="Drop">
+  <p><code>TargetRequirement.shares_creature_type</code>, <code>EffectValue::GreatestSharedCreatureType</code>, and <code>Condition::ObjectsShareColor</code> answer different questions (targeting, counting, resolution check). Generalize to <code>ObjectsShare { of, quality }</code> only when a second resolution-time share card arrives.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+
+<ol>
+  <li><strong>Coupled payment follow-up (<code>f1</code>):</strong>
+    <div data-choice="q1" data-label="1. Coupled payment follow-up (f1)">
+      <button data-value="1a">1a — File an engine-performance Task for bloom-tender-coupled native-fork scaling</button>
+      <button data-value="1b">1b — Drop it (don't file a Task)</button>
+      <button data-value="1c">1c — Fix it in this PR before delivering</button>
+    </div>
+  </li>
+  <li><strong>Deferred rules &amp; naming nits (<code>f2</code>–<code>f6</code>):</strong>
+    <div data-choice="q2" data-label="2. Deferred nits (f2-f6)">
+      <button data-value="2a">2a — Drop all five (f2–f6)</button>
+      <button data-value="2b">2b — File or fix specific ones (note IDs in reply)</button>
+    </div>
+  </li>
+  <li><strong>Next step for MTG-544:</strong>
+    <div data-choice="q3" data-label="3. Next step">
+      <button data-value="3a">3a — Proceed to deliver (land PR #667 and let deliver/ci-fix resolve CI)</button>
+      <button data-value="3b">3b — Build more on this branch first</button>
+    </div>
+  </li>
+</ol>
