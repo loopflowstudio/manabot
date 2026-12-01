@@ -47,6 +47,7 @@ mod ecl;
 mod eld;
 mod emn;
 mod eoe;
+mod eve;
 mod fdn;
 mod fin;
 pub use fin::ragnarok;
@@ -119,6 +120,7 @@ mod rix;
 mod rna;
 mod roe;
 mod rtr;
+mod s99;
 mod scg;
 mod shm;
 mod snc;
@@ -232,6 +234,7 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     eld::cards,
     emn::cards,
     eoe::cards,
+    eve::cards,
     fdn::cards,
     fin::cards,
     fra::cards,
@@ -299,6 +302,7 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     rna::cards,
     roe::cards,
     rtr::cards,
+    s99::cards,
     scg::cards,
     shm::cards,
     snc::cards,

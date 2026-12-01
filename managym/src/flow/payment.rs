@@ -1142,7 +1142,7 @@ impl Game {
                     .ok_or_else(|| {
                         AgentError("tap cost must be an untapped permanent you control".into())
                     })?;
-                if !self.tap_activation_payment_possible(player, &payment, Some(tapped)) {
+                if !self.activation_payment_possible(player, &payment, Some(tapped)) {
                     return Err(AgentError(
                         "tap cost selection cannot complete the activation".into(),
                     ));
