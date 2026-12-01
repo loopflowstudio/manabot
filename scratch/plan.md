@@ -60,8 +60,44 @@ pinned-pilot recording are the compatibility baseline.
 - The original MTG-540 R2 receipts have not been replayed. The Voyage and Lost
   Days regressions use constructed positions.
 
+## Next pass: write a payer's snapshot only where the frame reads it
+
+The concept review at `37bf1b7e6` (`scratch/concept-review.page.html`) found
+the plan's own rule unapplied to receipts: `Projection::receipt`
+(`managym/src/agent/effect_execution.rs:746`) calls `object("paid by", …)`,
+which always appends the departed payer's snapshot. The source and triggering
+object are gated (`reads_source_lki`, `reads_triggering_object`, ~:1486). So
+Lost Days and four copies still write five unread Hama snapshots, which matches
+the Task's second reproducer (562 > 512; not re-measured). The Lost Days test
+(`managym/cards/tests/cards/tla.rs:1757`) asserts that repetition.
+
+Choice (review option 1a, taken headless; marked for ship-review): `receipt`
+always writes `contribution` and the `paid by` reference; it adds the
+snapshot only when the frame's program reads `ContextRead::PaidCost`
+(`ObjectSelector::Paid`). Passed over: 1b, leaving it all to MTG-584, which
+pays every time for facts nothing reads; 1c, a separate Task, which ships
+the reproducer unfixed. Reversible: it removes tokens and adds no vocabulary.
+
+- Add `reads_paid_cost` beside the two predicates. `stack_object_reads`
+  (:1431) returns `false` for spells today; make it inspect a spell's own
+  effects. Resolution and announcement frames use the same test.
+- Text keeps `Paid with: …`; only `Last known …` drops where unread.
+- Rewrite the Lost Days test: five frames keep the `paid by` reference and
+  carry no snapshot; assert the observation's fact count fits the default.
+- Add a test where a `Paid` reader (e.g. a sacrifice-power payoff) keeps the
+  snapshot. Rerun the pinned-pilot and effect-execution consumer tests.
+
+## Deferred findings
+
+- Three spellings of one card in a frame: `pre-event object`, raw
+  `last known definition` id and `copy definition`. Dropping the raw id
+  changes stored pilots' inputs and needs a declared pinned-pilot break;
+  it belongs with the next minor release's removals.
+
 ## Delivery
 
 Refresh the title and description of PR #668 during delivery. Lead with
 catalog-copy compaction and describe each continuation frame as carrying its
-own last-known facts. Engine Budget and the broad suites run in CI.
+own last-known facts, and say whether the Lost Days position fits 512
+facts. The current body still describes the dropped cross-frame pointer and
+`last known in frame` token. Engine Budget and the broad suites run in CI.
