@@ -14,6 +14,6 @@
 6. Evaluation budget (concept review Q1): encode every checkpoint at current
    default row budgets? Recommended (a) separate Task, new tournaments only.
    Changes frozen controls' scored positions, so not folded in here.
-7. Warm-start metadata (concept review Q2): use Torch's behavior on both
-   backends. Checkpoint readers use the published critic units and bindings.
+7. Warm-start metadata (concept review Q2): built as (a) in `f1a613bd5`, Torch's
+   behavior on both backends. Checkpoint readers use the published critic units and bindings.
    A fresh self-play learner publishes its own critic units and match binding.

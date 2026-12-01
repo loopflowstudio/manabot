@@ -78,6 +78,12 @@ tensors per `+512` fact slots.
 - `f1a613bd5` aligns MLX with Torch by keeping checkpoint critic units and
   bindings on the loaded source policy. The fresh learner takes the weights
   and readings. Self-play publishes its own signed-outcome declaration.
+- Concept review at `0d630a573` (`scratch/concept-review.html`, 12:16) had one
+  in-scope finding (f7: MLX warm start copied the checkpoint's
+  `value_semantic`/`belief_binding`/`world_binding`); `f1a613bd5` built its
+  recommended (a). `sim/search/local_update.py` reads `world_binding` off a
+  checkpoint it loads itself, never a warm-started learner. Its other findings
+  are the Deferred findings below. No implementation work remains.
 - The retained witnesses live in `tests/fixtures/fdn-stack-and-facts-capacity.jsonl`.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
