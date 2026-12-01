@@ -96,6 +96,36 @@ including exact student weights and Adam state against two uncached passes
 with fixed rollout targets and a first-epoch teacher numerical incident. The
 public API snapshot matched. Full-size MLX verification remains deferred.
 
+### Pass 2 review and next comparison
+
+The four sealed receipts agree on the host, build and settings. Their u2
+collection clocks show how much the workload varied within this one model size.
+
+| u2 collection metric | Base 1 | Cache 1 | Cache 2 | Base 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Native stepping (s) | 3.30 | 3.92 | 3.54 | 3.38 |
+| Observation encoding (s) | 0.68 | 0.72 | 0.71 | 0.67 |
+| Inference and action selection (s) | 20.62 | 23.60 | 30.99 | 20.68 |
+| Mean collection rows per inference call | 101.1 | 95.9 | 68.6 | 103.7 |
+
+The learner-only adapter ran no evaluation and emitted no `performance.json`.
+The uncached arms already differed in reported u1 loss (0.63375 and 0.55996)
+at identical decision, exposure and step counts. Only cumulative u2 action
+and outcome digests were retained, so the first differing choice is unknown.
+
+Iterate on the two-epoch cache. Extend
+`.runs/mtg-575/epochs/verify_targets.py` to restore the same initial student,
+optimizer and RNG state for two uncached learners on one fixed CUDA rollout.
+Verify initial digests, then compare the loss, gradients, updated weights
+and Adam moments at each step until the first difference. If the controls
+repeat, compare the cache from `.runs/mtg-575/epochs/cache-with-tests.patch`
+under the same conditions, including step and skip counts. A divergence in
+both uncached learners identifies where repeatability first fails. Matching
+controls and cache justify returning to the ordinary interleaved u2 runs
+for matched choices, outcomes, saved state and timing. Keep diagnostic
+synchronization and hashing outside the timing runs. Cache adoption remains
+open pending that evidence.
+
 ## Actor-only performance review and cache direction
 
 Keep the dense teacher forward. On the same L4, the two sealed u2 receipts
