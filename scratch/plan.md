@@ -3,7 +3,7 @@
 ## Passes
 
 1. Pass 1 was committed as `8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b`. Printed and inline triggers share placement, stack rules and intervening-condition checks. All 66 focused debug tests passed across two runs.
-2. Pass 2 runs the Koh regressions in the release profile and prepares the PR account from the audit and verification below. Leave publishing to the Graph.
+2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
 
 ## Crash evidence
 
@@ -19,6 +19,22 @@ unbound `Effect::TriggerModes` reached the resolver. Wrapping an acquired
 intervening condition in `Effect::If` also hid mode and target clauses. Koh
 can reach that path with Wardens of the Cycle or Fire Nation Engineer.
 
+## PR draft
+
+**Choose inherited trigger modes before placing the ability on the stack**
+
+Koh, the Face Stealer could inherit a modal ability and crash a TLA
+self-play worker when the trigger resolved. Inherited and delayed abilities
+now use the same mode and target choices as printed triggers. Players choose
+a mode first, see its legal targets, and see the chosen mode on the stack.
+
+Acquired triggers carry their intervening “if” condition alongside their
+effects. This keeps their mode and target clauses visible during placement and
+lets resolution recheck the condition before counting the trigger as resolved.
+
+The TLA worker stopped at update 228 without recording the failed game. The
+engine audit traced the panic to the inherited trigger placement path.
+
 ## Verification
 
 - Nextest covered Koh, CR 603, match-state hashes and target authority.
@@ -30,7 +46,8 @@ can reach that path with Wardens of the Cycle or Fire Nation Engineer.
   all-features Clippy stopped on existing lints. The same check with
   `--cap-lints warn` compiled successfully and reported no diagnostics in
   changed lines.
-- Run the release regression with
+- All six Koh tests passed in the release profile (nextest run
+  `cd2125f2-a846-4a91-a973-9bd5c61c7e58`). The run used
   `CARGO_BUILD_JOBS=2 cargo nextest run --release --manifest-path managym/Cargo.toml -p managym-cards --test cards --test-threads 2 -E 'test(tla::koh_the_face_stealer)'`.
   The full suites belong to CI.
 
