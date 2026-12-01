@@ -769,6 +769,8 @@ policy. To continue a run with its Adam and EMA, continue the run
 ([recovery](#recovery)). The published model must equal the run's, with one
 exception: a control that keeps the decision log may seed a memory encoder
 ([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
+A fresh learner uses the checkpoint's weights and readings with the run's row
+budgets. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 ## Experiments
 
@@ -1636,7 +1638,7 @@ A run that stops making progress has already left what locates it:
 
 ```sh
 cat ~/.etude/track/demo/out/game-journals/operation.json      # the phase that did not return
-cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it was noticed, and why
+cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it escalated or stood down, and why
 less ~/.etude/track/demo/out/game-journals/stacks.txt         # every thread's stack
 ```
 
@@ -1649,18 +1651,37 @@ No option is needed for these. Training runs
 | `detailed` | Also writes a durable journal of every producer's games, `game-journals/PRODUCER.jsonl`, before and after each native call; marks each batched inference step; and turns on the engine's profiler scopes. |
 | `off` | No marker, watchdog, journal or per-step read. |
 
-The run moves itself from `standard` to `detailed`, and records the reason in
-`escalations.jsonl`, when no operation returns for `stall_seconds` (default
-600) or collection falls below a quarter of its trailing decisions per second. On a
-stall the watchdog first writes each producer's games in progress to its
-`PRODUCER.snapshot.json` and dumps the stacks, then journals later calls to
-`PRODUCER.jsonl`. You can ask for the same at any time:
+A stall lasting `stall_seconds` (default 600), or collection below a quarter
+of its trailing decisions per second, triggers detailed diagnostics. For
+example, a slow collection saves the current games and stacks. The next
+collection runs with per-call journaling. If it returns cleanly within
+`stall_seconds`, training resumes at `standard`. A later non-step phase that
+reports progress can also establish recovery. The watchdog includes the slow
+sample in its trailing rate and skips the journaled window.
+
+Look for the pair of events in `escalations.jsonl`.
+
+```json
+{"automatic": true, "event": "escalate", "operation": "collection", "reason": "collection rate 4.2 below 0.25 of trailing 24.0", "timestamp": 1764612000.0}
+{"automatic": true, "event": "stand_down", "operation": "collection", "reason": "stood down after clean collection", "timestamp": 1764612035.0}
+```
+
+After recovery, per-step markers stop. Each producer stops its watchdog
+journal and profiler on its next native call. The snapshot and journal
+survive collector replacement and remain available if the run hangs or exits
+during recovery. A later escalation refreshes the snapshot and starts a
+fresh journal unless the previous one is still open. Older history rows
+without an `event` field record escalations.
+
+To keep detailed logging for the rest of a running job, create the request
+file. This records an escalation with `"automatic": false`. The watchdog
+continues capturing snapshots and stacks on stalls and slowdowns.
 
 ```sh
 touch ~/.etude/track/demo/out/diagnostics.request     # the watchdog reads it within a second
 ```
 
-or declare a new run detailed from the start:
+To start a run with detailed logging, set `diagnostics` in its config.
 
 ```sh
 uv run etude train manabot/recipes/local.py --experiment journal-demo --config '{"diagnostics": "detailed"}'
@@ -1775,9 +1796,8 @@ larger of the last checkpoint size and 64 KiB. Allow for one oversized record
 and a temporary checkpoint during compaction. Directory entries are synced on
 creation/replacement. Phase-only changes do not serialize action prefixes, but
 fresh decision frames still need serialization and each boundary needs durable
-I/O. This is the cost of the `detailed` level; the `standard` level writes
-only the operation marker. CUDA rates are not yet measured; the comparison is
-[recording cost](../experiments/recording_cost.md).
+I/O. A standard run pays this per-call cost during watchdog escalation.
+CUDA rates are still unmeasured. See [recording cost](../experiments/recording_cost.md).
 
 A deterministic fixture with a 10,000-action prefix and five publications wrote
 32,743 bytes instead of the previous full-snapshot path's 153,601 bytes. Both
@@ -1788,11 +1808,10 @@ throughput.
 
 Retained file count is bounded by the run's maximum simultaneous producers;
 bytes depend on active prefixes and the compaction allowance. Successful games
-supersede earlier inputs; this is not a complete game archive. Final cursors
-remain after close, and immutable failure receipts stay separate. A torn final
-append reports an incomplete tail and projects only complete records; malformed
-complete records
-or sequence gaps fail inspection. An incomplete first checkpoint is rejected.
+supersede earlier inputs while a journal is active. Final cursors remain after
+close. Immutable failure receipts stay separate. A torn final append reports an
+incomplete tail and projects only complete records. Malformed complete records,
+sequence gaps and an incomplete first checkpoint fail inspection.
 A missing return acknowledgment remains pending with unknown outcome.
 
 The run registers the journal directory before training starts and registers

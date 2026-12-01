@@ -1787,6 +1787,18 @@ pub struct EmblemDefinition {
     pub printed: PrintedCharacteristics,
 }
 
+/// Catalogs and printing indexes supplied by the linked card sets.
+#[derive(Clone, Copy)]
+pub struct CardSets {
+    pub cards: fn() -> &'static [CardDefinition],
+    pub tokens: fn() -> &'static [TokenDefinition],
+    pub emblems: fn() -> &'static [EmblemDefinition],
+    /// The combined back-face definitions of meld pairs (CR 713.5c).
+    pub meld_results: fn() -> Vec<ObjectDefinition>,
+    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+}
+
 /// A registered row of the engine's catalog, the definition a [`CardDefId`]
 /// names: a card face, token, emblem or rules fixture. The kind of object the
 /// row creates is separate from its copiable characteristics.

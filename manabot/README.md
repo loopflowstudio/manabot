@@ -173,7 +173,9 @@ linked capture audit for boundaries and supervision limits.
 A stalled run has already left its phase, every thread's stack and the games
 in progress under the private `out/game-journals/` directory: an operation
 marker and a watchdog are on by default, and the run raises itself to durable
-per-call journals when it stalls or slows. Ask for them from the start with
+per-call journals when it stalls or slows, then stands back down once a
+subsequent phase returns cleanly. The watchdog escalates again on a later
+stall or slowdown. Ask for persistent detail from the start with
 `--config '{"diagnostics": "detailed"}'`, or in a running job with
 `touch <out>/diagnostics.request`. `record_games` (0, 1 or a fraction) keeps
 finished games under `out/games/` for Academy and statistics. Recording,
@@ -1002,7 +1004,7 @@ expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 and 2,048). Details carry structured
 granted, copy-exception and continuation programs, changed colors and
 keyword-counter timestamps. Local counters, subtypes, names, used abilities and
-copy exceptions use `facts` (default 512 rows). The model encodes each payload once and routes its contribution into
+copy exceptions use `facts` (default 2048 rows). The model encodes each payload once and routes its contribution into
 named objects before attention; action focus remains addressable. Sum reduction
 preserves edge multiplicity and shared gradients; it is learned compression,
 not a proof of injective embeddings or improved play.
