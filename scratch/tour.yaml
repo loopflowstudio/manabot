@@ -1,0 +1,14 @@
+at: 8f51a9ad13a5a7b4d1752d30104f67e00f2af3b3
+first:
+  - path: managym/README.md
+    why: Ledger format and how to run an example
+  - path: managym/tests/fixtures/cr_examples.jsonl
+    why: Rule ordinals, summaries, statuses, and test paths
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Edition, scope, and test references checked offline
+  - path: managym/src/flow/play.rs
+    why: Cast admission checks the number of required targets
+  - path: managym/tests/rules/cr_601_casting.rs
+    why: Distinct targets within clauses and sharing across clauses
+  - path: managym/tests/rules/cr_603_trigger_examples.rs
+    why: Examples for event timing and delayed triggers

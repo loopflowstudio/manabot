@@ -1,0 +1,22 @@
+# MTG-588 assumptions and questions
+
+Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in `scratch/plan.md`:
+
+1. **Ledger status for Task 2 & Task 3 sections (Parts 2, 3, 609–616, 700–703/705+):**
+   Marked `unreviewed` (renamed from `pending` per concept review) (with clear multiplayer/casual/procedure rows marked `out-of-scope`) rather than `needs`, so MTG-588 does not conflate deferred sections with verified missing engine mechanics. Guard test forbids `unreviewed` inside its reviewed-section list.
+2. **Stickers (`123.6b #1`, `123.6c #1–#3`) and `Blatant Thievery` (`608.2f #1`):**
+   Marked `out-of-scope` (Unfinity/casual stickers outside modeled competitive formats; Blatant Thievery requires 2+ opponents to exercise simultaneous multi-target control gain). `101.4 #1` (APNAP simultaneous sacrifice) applies in 2-player and is tested rather than excluded.
+3. **Full-card fidelity gate on missing cards:**
+   Cards that have any ability needing a whole new keyword mechanic (e.g. `Heart-Piercer Manticore` for Embalm, `Spitting Image` for Retrace, `Plague Spores` for Regeneration, `Stormscape Battlemage` for multi-kicker + Regeneration) stay `needs` rows instead of being authored with omitted abilities.
+4. **CR 111.4 unnamed token naming (`Dwarven Reinforcements`):**
+   Settled headless per concept review: ignored test + filed bug Task here; the rename (~50 tokens, naming vocabulary) is its own outcome.
+5. **No content-hash or refresh script (Vision D):**
+   Deferred out of MTG-588 per `scratch/design.md`.
+6. **Concept review questions 1–3 (2026-12-01)** were unanswered; recommended answers (a) taken for all three — see plan "Concept review" section. Reversible until cards and tokens ship.
+
+7. **CR 112.4 #1.** This example needs a stack continuous-effect model.
+   The spell path reads colors from the spell's characteristics and the
+   battlefield path applies color modifications to live permanents. No
+   existing effect changes a spell's color and carries it into its successor
+   appearance. The row records `stack-continuous-effects` as a missing
+   subsystem, leaving the other Pass 1 examples independent of it.
