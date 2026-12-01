@@ -1318,7 +1318,7 @@ graveyard restores Monica Rambeau.
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
 - Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id; `cargo test` in `managym/` covers all three crates.
+  printing's Scryfall id. Run `cargo test` in `managym/` to cover all four crates.
 - Tokens are not cards. A token is a `TokenDefinition` in
   [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same

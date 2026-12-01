@@ -24,10 +24,10 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Condition, DelayedEvent, DelayedExpiry,
+            effect_target_requirements, Condition, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
             ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec,
+            TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -48,6 +48,33 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+impl EffectFrame {
+    /// Lower the placed program's clauses using the same order as its target
+    /// requirements. Retargeting and copying keep those requirement indices.
+    fn for_stack(
+        controller: PlayerId,
+        effects: Vec<Effect>,
+        targets: Vec<ResolutionTarget>,
+    ) -> Self {
+        let mut bound = Vec::new();
+        let mut index = 0;
+        for effect in effects {
+            match effect {
+                Effect::TargetClause { effects, .. } => {
+                    bound.push(Effect::SelectTargetRequirement { index });
+                    index += 1;
+                    bound.extend(effects);
+                }
+                effect => bound.push(effect),
+            }
+        }
+        Self {
+            targets,
+            ..Self::new(controller, bound)
+        }
+    }
+}
 
 /// Characteristics of the spell or ability source, with its decision's
 /// controller. An ability keeps its controller even if its source changes hands.
@@ -109,17 +136,14 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
     })
 }
 
-/// The effects a stacked trigger runs: its inline program, or its printed
-/// ability narrowed to the chosen modes (CR 700.2b).
-pub(crate) fn stacked_trigger_effects(
-    trigger: &TriggeredAbilityOnStack,
-) -> std::borrow::Cow<'_, [Effect]> {
+pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline_effects {
-        Some(effects) => effects.as_slice().into(),
-        None => crate::state::ability::chosen_trigger_effects(
-            stacked_trigger_face(trigger).abilities[trigger.ability_index].effects(),
-            &trigger.chosen_modes,
-        ),
+        Some(effects) => TriggerRule {
+            event: None,
+            effects,
+            intervening_if: trigger.intervening_if.as_deref(),
+        },
+        None => stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),
     }
 }
 
@@ -129,16 +153,18 @@ pub(crate) fn stacked_trigger_effects(
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
 ) -> Option<std::borrow::Cow<'_, [Effect]>> {
-    if let Some(effects) = &trigger.inline_effects {
-        return trigger.program.then(|| effects.as_slice().into());
-    }
-    catalog_join_misses(
-        stacked_trigger_face(trigger),
-        trigger.source_definition_id,
-        trigger.ability_index,
-        Some(&trigger.chosen_modes),
-    )
-    .then(|| stacked_trigger_effects(trigger))
+    let chosen_modes = Some(trigger.chosen_modes.as_slice());
+    let show_program = if trigger.inline_effects.is_some() {
+        trigger.program
+    } else {
+        catalog_join_misses(
+            stacked_trigger_face(trigger),
+            trigger.source_definition_id,
+            trigger.ability_index,
+            chosen_modes,
+        )
+    };
+    show_program.then(|| stacked_trigger_rule(trigger).shown(chosen_modes))
 }
 
 /// Whether a viewer joining `definition`'s catalog row at `index` (and the
@@ -157,17 +183,13 @@ pub(crate) fn catalog_join_misses(
     let catalog = default_content_pack()
         .definition(definition)
         .and_then(|row| row.abilities.get(index));
-    let modal = matches!(
-        ability.map(Ability::effects),
-        Some([Effect::TriggerModes { .. }])
-    );
+    let modal = ability.is_some_and(|ability| ability.trigger_rule().modes().is_some());
     catalog != ability || (modal && chosen_modes.is_some_and(|modes| modes.len() != 1))
 }
 
 /// The single chosen mode of a modal trigger, which a viewer joins to the
 /// catalog program; `None` for any other trigger.
 pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    // Inline triggers never choose modes (`pending_mode_rule`).
     match trigger.chosen_modes.as_slice() {
         [mode] => Some(*mode),
         _ => None,
@@ -691,20 +713,17 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = crate::state::ability::bind_effect_clauses(
-            self.state[object].spell_effects_for_mode(spell.mode),
-        );
+        let effects = self.state[object].spell_effects_for_mode(spell.mode);
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
             x: i32::from(spell.x),
             spent: spell.spent,
-            targets,
             completion: FrameCompletion::Spell {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::new(spell.controller, effects)
+            ..EffectFrame::for_stack(spell.controller, effects, targets)
         };
         self.run_frame(frame);
     }
@@ -867,14 +886,10 @@ impl Game {
             source_transforms: ability.source_transforms,
             x: ability.x,
             spent: ability.paid,
-            targets,
             attached: ability.attached,
             grantor: ability.granted_by.map(|grant| grant.grantor),
             acquired: ability.acquired,
-            ..EffectFrame::new(
-                ability.controller,
-                crate::state::ability::bind_effect_clauses(effects),
-            )
+            ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
     }
@@ -892,17 +907,16 @@ impl Game {
             .as_ref()
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
-        // Inline (non-printed) effects have no printed ability. A modal
-        // printed ability keeps its index and intervening "if".
-        let effects = stacked_trigger_effects(&triggered).into_owned();
+        let rule = stacked_trigger_rule(&triggered);
+        let effects = rule
+            .effects_for_modes(Some(&triggered.chosen_modes))
+            .into_owned();
+        let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
-        let (ability, intervening_if) = if triggered.inline_effects.is_some() {
-            (None, None)
-        } else {
-            let Ability::Triggered { intervening_if, .. } =
-                &stacked_trigger_face(&triggered).abilities[triggered.ability_index];
-            (Some(triggered.ability_index), intervening_if.clone())
-        };
+        let ability = triggered
+            .inline_effects
+            .is_none()
+            .then_some(triggered.ability_index);
 
         let mut frame = EffectFrame {
             program,
@@ -917,16 +931,12 @@ impl Game {
             triggering_amount: triggered.triggering_amount,
             x: triggered.x,
             spent: triggered.spent,
-            targets,
             context: triggered.context,
             triggering_player: triggered.player,
             ability,
             ability_face: ability.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
-            ..EffectFrame::new(
-                triggered.controller,
-                crate::state::ability::bind_effect_clauses(effects),
-            )
+            ..EffectFrame::for_stack(triggered.controller, effects, targets)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -968,7 +978,7 @@ impl Game {
             }
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
-                effect_target_requirements(&stacked_trigger_effects(trigger))
+                stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
         }
     }
