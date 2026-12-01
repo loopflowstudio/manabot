@@ -102,7 +102,7 @@ fn rise_of_the_dark_realms() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::ZoneMatching {
                     except: None,
                     zone: ZoneType::Graveyard,

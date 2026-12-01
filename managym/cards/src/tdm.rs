@@ -95,7 +95,7 @@ fn claim_territory() -> PrintedCharacteristics {
                     max_mana_value: None,
                     min: 1,
                     max: EffectValue::Fixed(1),
-                    effects: vec![Effect::return_to_battlefield(ObjectSelector::Selected, true)],
+                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     if_declined: vec![],
                 },
                 Effect::return_to_hand(ObjectSelector::Selected),
