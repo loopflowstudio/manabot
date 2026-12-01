@@ -21,3 +21,9 @@ Headless kickoff — reversible choices taken and recorded for review:
 11. The VOW trial runs the shared printing-index test. This revision has no VOW-specific test root.
 12. The rules-type trial changes a comment beside `CardType` to invalidate Cargo's state dependency without changing game behavior. The workspace build comparison measures cold build and link time and allocated debug target space.
 13. Workspace and directed seed builds use separate targets. Reusing the workspace artifacts locally skipped cache entries required by the scoped package selection in a fresh worktree. The timed cohorts use the corrected cache seed.
+
+# Built-code concept review (2026-12-01) choices taken headlessly
+
+14. Test-root rule fixed as "the root named after the set crate that compiles the set file", checked by the catalog guard (review Q1 a).
+15. The 1 MB `docs/benchmarks/card-rebuild-per-set.json` stays committed beside the MTG-585 receipt (review Q2 a); alternative: publish to the artifact store.
+16. `enters_prepared` move to `managym-state` waits for FRA PRs #670/#673 (review Q3 a); only a doc comment now.

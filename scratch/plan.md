@@ -176,6 +176,12 @@ Pass 2 done in `5fcb4dac9`: extracted `managym-test-support`, preserved all 134 
 
 Pass 3 done in `216e607bc` and `4cda4b854`. The driver matched all 202 multi-set tests across both layouts and verified every required cache hit. The committed receipt records 69 trials. Default medians were 38.54 → 8.20 s for a fresh Ancestral Recall test, 3.05 → 1.49 s for its repeat, 4.08 → 4.55 s for the three-root run, and 43.14 → 38.86 s for a state edit. The authoring check dropped from 0.90 to 0.19 s, and the set-only check took 0.12 s. The single cold workspace test build took 100.51 → 122.72 s with 2,182 → 2,189 MiB of debug artifacts. The repeat and multi-set timings support keeping incremental compilation scoped to `managym-cards` in the test profile.
 
+Pass 4 (next, from the built-code review; one short pass, no layout change):
+
+1. **One test-root rule, checked.** A set's tests are mounted by `managym/cards/tests/<name>.rs` where `managym/cards/sets/<name>/` mounts its set file. Extend `every_set_file_is_registered_and_every_card_test_file_is_mounted` (`managym/cards/tests/cards/definitions.rs:48`) to assert the root mounting `tests/cards/<set>.rs` has the name of the set crate mounting `src/<set>.rs` (`definitions.rs`, `scryfall.rs`, `observability.rs` keep `catalog`/`observability`). Replace the "own root … or its first letter's bucket root" choice in `managym/cards/tests/cards/README.md:75-80` (and any skill/README echo of it) with that rule; a new set in its own crate gets its own root (the first VOW test creates `tests/vow.rs`). Probe: mount a test file in the wrong root and see the guard name both crates; run `--test catalog`.
+2. **Report opening states both directions.** Rewrite the opening of `docs/benchmarks/card-rebuild.md` to say plainly: large gain on the first build in a fresh worktree and on small sets; none on TLA (19.64 → 18.62 s) or on a rules-type edit (43.14 → 38.86 s); the three-root multi-set gate slightly slower (4.08 → 4.55 s, ranges disjoint); one cold workspace test build about 22 s longer (100.51 → 122.72 s, one sample each). Put the one-minute load (230–342 on 16 logical CPUs) in its limits, and note the Ubuntu Rust Tests duration arrives with the first CI run. Doc only; no reruns.
+3. **Doc comment on `enters_prepared`** (`managym/cards/shared/src/lib.rs:104`), the only undocumented item in the shared crate.
+
 ## Done when
 
 - Editing a card in `managym/cards/src/<set>.rs` lets an author run `cargo check -p managym-cards` (rechecking only that set crate and the aggregator) without linking, and `cargo test -p managym-cards --test <target> <filter>` without recompiling `managym-engine`, `managym-test-support`, `managym-cards-tokens`, or any untouched set crate (and hitting shared `sccache` for all of them in fresh worktrees).
@@ -185,11 +191,16 @@ Pass 3 done in `216e607bc` and `4cda4b854`. The driver matched all 202 multi-set
 
 ## Deferred findings
 
+- **Splitting `tla.rs`/`fdn.rs` internally** (review finding 4): a set file is one compile unit, so a TLA repeat edit stays ~18.6 s. Needs a set made of several modules behind one `cards()` and a path-stable identity for `tle-allocation.jsonl`. File only if a large set becomes active again.
+- **CI Rust Tests duration** with 16 roots: measured by the PR's first CI run; add it to the report beside the local cold build.
+
 - **`enters_prepared` as `PrintedCharacteristics::prepared` in `managym-state`** (concept review Q3 recommendation): a rules-shape constructor belongs beside the other constructors. Takes a state-crate edit plus 35 call-site rewrites in `fra.rs`/`sos.rs`; do it after FRA PRs #670/#673 land, then `managym-cards-shared` holds only printed objects.
 
 ## Concept review (2026-12-01) — settled
 
-All findings above are folded into the plan: one check command (Q1 a), shared owner for Lightning Bolt (Q2 a), no `vow` stub root, three-shape benchmark, gate wording, `#[path]` as steady state. Q3 taken as (b) for now (deferred). Q4 (another edit shape) open for review; none added.
+Plan review: one check command (Q1 a), shared owner for Lightning Bolt (Q2 a), no `vow` stub root, three-shape benchmark, `#[path]` as steady state; Q3 deferred (b); Q4 (another edit shape) none added.
+
+Built-code review of `f88e90a80` (`scratch/concept-review.html`): "the concepts line up". Two fix-here findings queued as Pass 4; `enters_prepared` stays deferred; TLA's 18.62 s repeat edit is a separate outcome (Deferred findings). Receipt location (review Q2) taken as (a): `docs/benchmarks/card-rebuild-per-set.json` stays committed beside the MTG-585 receipt. **For review:** alternative (b) publish it to the artifact store, passed over because the earlier 170 KB receipt sets the precedent and the report links it.
 
 ## Docs written (`write-docs`, 2026-12-01)
 
