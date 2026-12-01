@@ -1,4 +1,4 @@
-at: bce6191ec2fdb0a3db28d8cb6a259b4c3cad5c4a
+at: 9c78a449399cebe063a686a2c574e8ae5a92ed7c
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -8,6 +8,8 @@ first:
     why: Player targets and combat destinations in play
   - path: managym/state/src/ability.rs
     why: Player draws, property values, and shared payments
+  - path: managym/state/src/effect.rs
+    why: Latest temporary copy and timestamp per appearance
   - path: managym/state/src/card.rs
     why: Cost, replacement, and characteristics definitions
   - path: managym/src/flow/payment.rs

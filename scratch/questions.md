@@ -73,3 +73,5 @@
   target so the fixture reaches the copy resolution at every measured size.
 - Start optimization with Hall's copy lookups. They appeared directly in
   both curated profiles and can be measured independently of cast legality.
+- Copy and phasing presence use booleans in the existing effect index.
+  Record retention already rebuilds both, so neither needs a counter.

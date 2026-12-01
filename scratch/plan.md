@@ -289,20 +289,7 @@ samples. Steps had 2,158 and 2,228 respectively. The following counts are
 inclusive stack samples. They locate work and cannot attribute an exact
 number of retired instructions to a function.
 
-1. **Read the copiable face and timestamp together.** Search spent 426
-   branch samples in `copiable_object`, including 257 directly from
-   `evaluate_board` and 101 from `object_mana_value`. Steps had 18,
-   including nine from `populate_permanents`. Layer evaluation grew from
-   16.77% to 18.57% of search samples. The curated decks contain no Hall.
-   Hypothesis: ordinary objects pay for Hall's temporary copy lookup, and
-   each layer seed looks up the same record again for its timestamp.
-   Remove the second lookup and let the common path borrow the current form
-   directly when there are no copy records. Keep one authority for the
-   latest exact-appearance record and its timestamp. Any presence index
-   belongs with the existing effect indices and must survive retain and
-   fork. Check the Hall copy/Clone/cleanup test, CR 613 in debug, and
-   `hall-of-echoes` at all three sizes. Check ordinary observations and
-   search with the shared receipt gate below.
+1. **Copy lookup complete in `9c78a4493`.** The 426 search and 18 step samples in `copiable_object` led to one lookup for the face and timestamp and a fast path when no copy record exists. Steps are inside the 2% band. Search remains 3.41% above the profile base.
 2. **Evaluate the player-wide priority lock once per offer scan.** Search
    sampled `nonmana_priority_locked` 282 times, 158 directly from
    `cast_prohibited` and 120 from `nonmana_activation_prohibited`. Steps
@@ -332,6 +319,31 @@ workloads return within the card gate's 2% band, or reprofile if the remaining
 slices fail to explain the excess. The base already spent 21.97% of search
 samples in trigger source indexing and 11.19% in payment-model construction.
 Those broader costs belong to `engine-performance`.
+
+### Hall copy lookup measurements
+
+The uninstrumented, locked release builds at synced parent `5723e7436` and
+`9c78a4493` ran the default workloads on the same M4 Max.
+
+| Workload | Parent instructions | After copy lookup | Change | Above profile base |
+| --- | ---: | ---: | ---: | ---: |
+| Steps | 38,053,900,499 | 37,578,226,358 | −1.25% | +1.34% |
+| Search | 664,660,968,351 | 653,728,813,634 | −1.64% | +3.41% |
+
+Both builds matched the recorded step digest, every search action count,
+simulation count and full score digest, with zero cap hits. The nine Hall
+work rows and the final digest at each size matched the pre-slice benchmark
+binary. At sizes 4, 8 and 16 the candidate used 107.30M, 108.10M and
+110.02M instructions versus 107.20M, 108.17M and 110.15M. The first
+size-four launch after linking used 132.28M. Repeating that case gave
+107.30M with identical output. These process totals include startup.
+
+All 29 selected Hall, CR 613, phasing and payment debug checks passed.
+Both `bench_states` debug self-tests failed identically on the candidate
+and on a separate build of synced main (`c20901af4`). Lathril yielded no
+intermediate tap choices at size 10, and Convoke offered one direct tap at
+size 4. Their expectations were nine checkpoints and four offers. These
+pre-existing benchmark fixtures are an `engine-performance` follow-up.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
