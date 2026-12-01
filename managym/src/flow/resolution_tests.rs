@@ -2815,7 +2815,9 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     assert_eq!(batch.cursor, 0);
     assert_eq!(batch.events[1].applied.len(), 1);
     let replacement_source = source
-        .observed_object_id(batch.events[1].applied[0].source)
+        .state
+        .permanent_of(batch.events[1].applied[0].source)
+        .expect("replacement source remains on the battlefield")
         .0 as i32;
     assert_eq!(source.state.zones.zone_of(land), Some(ZoneType::Hand));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
