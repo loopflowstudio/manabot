@@ -36,7 +36,7 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
-        observation_limits::ObservationLimits,
+        observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
@@ -1816,11 +1816,9 @@ fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
         assert!(!tokens.contains(&label("pre-event object")));
         assert!(!tokens.contains(&label("last known characteristics")));
     }
-    let limits = ObservationLimits {
-        facts: 512,
-        ..Default::default()
-    };
-    InputRows::read(&observation, &limits).expect("the five Lost Days frames fit in 512 fact rows");
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.facts = 512;
+    InputRows::read(&observation, &config).expect("the five Lost Days frames fit in 512 fact rows");
 
     let actor = s.action_space().player.unwrap();
     let pending = s.game().decision_context(actor).unwrap().pending;
