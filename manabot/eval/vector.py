@@ -140,6 +140,31 @@ class SlotState[M: Match]:
         return sum(self.decision_counts.values())
 
 
+def vector_space(
+    candidate: ObservationSpace, opponent: ObservationSpace | None
+) -> ObservationSpace:
+    """Size the shared encoder for both seats, retaining the candidate's settings."""
+    if opponent is None:
+        return candidate
+    if mismatch := policy_input_mismatch(opponent, candidate, seat_mana=False):
+        raise ValueError(
+            f"players have different vector observation layouts ({mismatch})"
+        )
+
+    # Admission fixes object strides and action capacity. Only row budgets can grow.
+    limits = candidate.layout.limits
+    wider = {
+        f"max_{name}": count
+        for name, count in opponent.layout.limits.as_dict().items()
+        if count > getattr(limits, name)
+    }
+    return (
+        ObservationSpace(candidate.config.model_copy(update=wider))
+        if wider
+        else candidate
+    )
+
+
 def admit_active_match[M: Match](
     match: M,
     spec: PairingSpec,
@@ -168,23 +193,7 @@ def admit_active_match[M: Match](
     player_spaces = {
         name: inputs[name].space if name in inputs else None for name in players
     }
-    # Pairing admission requires a checkpoint in the candidate seat.
-    space = inputs["candidate"].space
-    opponent = inputs.get("opponent")
-    if opponent is not None:
-        if mismatch := policy_input_mismatch(opponent.space, space, seat_mana=False):
-            raise ValueError(
-                f"players have different vector observation layouts ({mismatch})"
-            )
-        if opponent.space.layout != space.layout:
-            # The shared encoder needs room for both seats. Fixed strides and
-            # action capacity already agree, so only row budgets can grow.
-            opposite = opponent.space.layout.limits.as_dict()
-            limits = {
-                f"max_{name}": max(count, opposite[name])
-                for name, count in space.layout.limits.as_dict().items()
-            }
-            space = ObservationSpace(space.config.model_copy(update=limits))
+    space = vector_space(inputs["candidate"].space, player_spaces["opponent"])
 
     plan = build_cell_plan(
         key=admitted.request.key,

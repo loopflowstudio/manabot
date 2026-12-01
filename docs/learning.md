@@ -434,10 +434,10 @@ learning = DampedPolicyLearning(
 Set `teacher=Path(...)` on `SelfPlay` alongside `learning.kickstart`. The
 teacher is admitted against the run's observation space and deck setup,
 independently of the student's width, depth, heads or architecture, and remains
-frozen in eval mode. Row limits (such as a `max_facts=512` teacher kickstarting
-a `max_facts=2048` student) may differ; object strides, focus width, policy
-history, decision-memory settings, action capacity/overflow and mana settings
-must match. On each update before the fade horizon, the learner
+frozen in eval mode. A teacher trained with a 512-fact limit can read rows from a
+2,048-fact run. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+
+On each update before the fade horizon, the learner
 computes teacher forward passes under `no_grad` on the trained rows only and
 adds `teacher_policy_weight * KL(π_teacher ‖ π_student)` to the damped policy
 loss (and, when `value_weight > 0`, `teacher_value_weight` times the critic loss

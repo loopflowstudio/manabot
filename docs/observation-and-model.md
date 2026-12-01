@@ -741,10 +741,6 @@ print(config.limits.permanents_per_player, config.limits.facts, config.limits.st
 # 96 2048 32
 space = ObservationSpace(config)
 assert space.layout.limits == config.limits
-
-# Pin a legacy row budget, or choose a deeper stack stride for a new cohort:
-legacy_facts = ObservationConfig(max_facts=512)
-deep_stack = ObservationConfig(max_stack_objects=128)
 ```
 
 All ten non-memory limits must be positive (`> 0`), and the four
@@ -767,31 +763,17 @@ Preparation, bucketing and decision-memory capture use the producing batch's
 row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
 `evaluate_observation` widens it to score every legal offer.
 
-**Reader compatibility across row limits.** One reader rule governs whether a
-policy can read rows produced under another `ObservationConfig`: the native
-layout must be accepted (matching object strides, `max_focus_objects`,
-`policy_history_version`, and decision-memory table presence) and the decision
-contract must match (`max_actions`, `action_overflow`,
-`decision_memory_include_own`, plus `mana_payment` and `mana_floats` when one
-policy reads another's seat). Row limits (`max_facts`, `max_relations`,
-`max_effects`, `max_effect_details`, `max_effect_members`, `max_events`, and
-positive `max_decision_*` capacities) may differ:
+For self-play warm starts, kickstart teachers and shared vector evaluation,
+checkpoints must also agree on policy history, decision-memory table presence,
+`decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
+raises a `ValueError` naming the incompatible field. Fact, relation, effect,
+event and positive decision-memory row budgets may differ.
 
-- **Self-play warm start and kickstarting:** `SelfPlay.pretrained` and
-  `SelfPlay.teacher` admit a checkpoint whose row limits differ from the run's
-  (for example, a `max_facts=512` teacher kickstarting a `max_facts=2048`
-  student). Object-stride, action-capacity, overflow, focus, history,
-  decision-memory or mana-setting mismatches raise a `ValueError` naming the
-  first field that differs.
-- **Shared vector evaluation:** Two checkpoints seated in one vector evaluation
-  may differ in row limits (and in seat-specific `mana_payment` and
-  `mana_floats`). The vector encodes at the widest row limits of the seated
-  policies, so a `max_facts=2048` candidate plays directly against a
-  `max_facts=512` control in one vector. Mismatched object strides or decision
-  contracts raise a `ValueError` naming the first field that differs.
-- **Arena registration:** Arena registration still binds the exact resolved
-  observation shapes used for evaluation. Create a new registration for a
-  changed evaluation layout and retain the recorded ABI on existing evidence.
+A self-play run supplies the row budgets. Its checkpoint and teacher must match
+the run's `mana_payment` and `mana_floats`. A vector deal takes the larger
+budget for each limit across its two seats and applies mana settings per seat.
+Arena registrations bind the exact resolved shapes. Create a new registration
+when the evaluation layout changes.
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 
@@ -821,31 +803,28 @@ the live board. An explicit lower `max_permanents_per_player` also reduces
 padding at the cost of rejecting boards that exceed it. For example,
 `elemental_self_play()` keeps `40` to match frozen `elemental-long-183-v1`.
 
-#### Fact row budget (`max_facts=2048`) and stack stride (`max_stack_objects=32`)
+#### Memory cost of fact rows
 
-`facts` is a row limit, so its default of `2048` adds no slots to the object
-table and breaks no existing checkpoint:
+Native CSR observations store only live fact rows. With `live_tokens=True`,
+the padded fact bucket depends on the largest live count in the minibatch.
+The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
+rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM
+for this workload still requires a CUDA run.
 
-- **Native CSR `ObservationBatch`:** stores live fact rows only (`0` bytes added
-  for unused capacity).
-- **Bucketed `live_tokens=True` CUDA training (`w160l8` 5×32, `B=256`):**
-  minibatches with at most `512` facts bucket to the same power of two and pay
-  `0 MB` extra relative to `max_facts=512`; minibatches with `513–1,024` facts
-  (such as the `599`-fact FDN trophy census peak) bucket to `1,024` at `3.36 GB`
-  saved `bf16` tensors (`0 MB` extra for headroom above `1,024`); and a
-  `1,025–2,048`-fact minibatch buckets to `2,048`, with an estimated `4.9 GB`
-  of saved tensors against the `11 GiB` per-process VRAM budget on a 2-slot Colab L4.
-- **Unbucketed padded forwards:** each additional `512` fact slots adds
-  `13.76 MB` to host `Prepared` and roughly `750 MB` of `bf16` saved tensors at
-  `B=256`. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
-  `mana_taps`, `opponent_memory`) keep explicit `max_facts=512`.
+| Most facts in a position | Fact bucket | bf16 saved tensors |
+| --- | --- | --- |
+| Up to 512 | Up to 512 | Same as the 512-fact budget |
+| 513–1,024 | 1,024 | 3.36 GB |
+| 1,025–2,048 | 2,048 | About 4.9 GB (estimate) |
 
-`stack_objects` is an object stride (like `permanents_per_player`), so its
-default stays `32` to preserve object coordinates and checkpoint compatibility
-with existing cohorts. Exceeding the stack or fact limit raises typed
-`managym.ObservationCapacity` naming the field, count and capacity. A new cohort
-or offline probe that needs deeper stacks sets `ObservationConfig(max_stack_objects=128)` (or
-`managym.ObservationLimits(stack_objects=128)`).
+Unbucketed padded forwards allocate for the configured limit. Each additional
+512 fact slots adds 13.76 MB to host `Prepared` and about 750 MB of bf16 saved
+tensors at 256 rows. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
+`mana_taps`, `opponent_memory`) keep `max_facts=512`.
+
+Exceeding a stack or fact limit raises `managym.ObservationCapacity` with the
+field, count and capacity. A cohort that needs deeper stacks can set
+`ObservationConfig(max_stack_objects=128)` to define new object coordinates.
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.

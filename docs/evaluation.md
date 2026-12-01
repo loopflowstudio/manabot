@@ -484,18 +484,12 @@ memory), and calls the worker's cached synchronous `Logits` forward
 policy-cache capacity directly: grouping pending deals by checkpoint set,
 preferring already-resident policies, reserving a deal's policies until its
 last leg finishes gameplay, and releasing capacity so waiting deals admit
-cleanly (a failed load is never held). Checkpoints in one deal must agree on
-object strides (`cards_per_player`,
-`permanents_per_player`, `stack_objects`), `max_focus_objects`,
-`policy_history_version`, `max_actions`, `action_overflow`, and
-decision-memory capture (`decision_memory` presence and
-`decision_memory_include_own`). Checkpoints that differ only in row limits
-(for example, a `max_facts=2048` candidate against a `max_facts=512` control)
-share one vector encoded at the widest row limits of the seated policies.
-Deals with the same resulting layout, action-overflow policy and capture
-settings can share a vector even when their seat-specific mana settings differ.
-Stride or decision-contract mismatches between seated policies raise a
-`ValueError` naming the first field that differs.
+cleanly (a failed load is never held). A deal encodes at the larger row budget for each
+limit across its seated checkpoints. For example, a 512-fact control plays a
+2,048-fact candidate at 2,048. Deals can share a vector when their resulting
+layout, action overflow and decision-memory capture settings match. Each seat
+keeps its own mana settings. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+
 Finished deals verify on background replay threads
 (`concurrent.futures`, waited with `FIRST_COMPLETED`, while `managym.Env`
 releases the GIL during `reset`, `step`, and `state_digest`) while the main

@@ -531,55 +531,36 @@ def behavior(
     return learner.agent
 
 
-def pretrained_policy(
-    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
+def load_published_policy(
+    settings: SelfPlay,
+    space: ObservationSpace,
+    backend: SelfPlayBackend,
+    *,
+    role: Literal["pretrained", "teacher"],
 ) -> BackendPolicy:
-    """The published policy, admitted against these settings.
-
-    The run's model is built with its readings, so a warm start reads its
-    inputs exactly as the published policy did, whatever the current rule.
-    """
-    assert settings.pretrained is not None
+    """Load a checkpoint that can read the run's observations and decks."""
+    path = settings.teacher if role == "teacher" else settings.pretrained
+    assert path is not None
     with backend.runtime.preserve_rng(settings.device):
-        published, published_space = backend.load_policy(
-            settings.pretrained,
+        policy, published_space = backend.load_policy(
+            path,
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
     if mismatch := policy_input_mismatch(published_space, space):
-        raise ValueError(
-            f"pretrained policy has another observation config ({mismatch})"
-        )
+        raise ValueError(f"{role} policy has another observation config ({mismatch})")
     if settings.deck_source is not None:
-        validate_agent_decks(published, settings.deck_source.players())
+        validate_agent_decks(policy, settings.deck_source.players())
     else:
-        validate_agent_setup(published, Match(root_match(settings)).to_rust())
-    return published
+        validate_agent_setup(policy, Match(root_match(settings)).to_rust())
+    return policy
 
 
 def teacher_policy(
     settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
 ) -> BackendPolicy:
-    """Load and admit the frozen published teacher checkpoint against this run.
-
-    Unlike `pretrained_policy`, the teacher's `ModelConfig` is independent of
-    the student's (width, depth, heads and architecture may differ). Only
-    observation compatibility, deck admission and (when value distillation is active)
-    value head compatibility are required.
-    """
-    assert settings.teacher is not None
-    with backend.runtime.preserve_rng(settings.device):
-        teacher, teacher_space = backend.load_policy(
-            settings.teacher,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
-        )
-    if mismatch := policy_input_mismatch(teacher_space, space):
-        raise ValueError(f"teacher policy has another observation config ({mismatch})")
-    if settings.deck_source is not None:
-        validate_agent_decks(teacher, settings.deck_source.players())
-    else:
-        validate_agent_setup(teacher, Match(root_match(settings)).to_rust())
+    """The frozen teacher can use its own architecture for distillation."""
+    teacher = load_published_policy(settings, space, backend, role="teacher")
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -651,7 +632,7 @@ def create(
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
     published = (
-        pretrained_policy(settings, space, backend)
+        load_published_policy(settings, space, backend, role="pretrained")
         if settings.pretrained is not None
         else None
     )

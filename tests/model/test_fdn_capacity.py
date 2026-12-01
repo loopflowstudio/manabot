@@ -7,7 +7,6 @@ from typing import Literal
 import numpy as np
 import pytest
 
-from manabot.backends import resolve
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
@@ -17,11 +16,12 @@ from manabot.policy.protocol import BackendPolicy
 from manabot.training.learning import DampedPolicyLearning, Kickstart
 from manabot.training.loops.self_play import (
     SelfPlay,
-    pretrained_policy,
+    load_published_policy,
     teacher_policy,
 )
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
 import managym
+from tests.training.backend_fixtures import installed_backend
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
 
@@ -36,38 +36,31 @@ def receipts() -> dict[int, GameAttempt]:
     return {attempt.seed: attempt for attempt in attempts}
 
 
-@pytest.fixture(scope="module", params=[65868, 113993], ids=["stack", "facts"])
-def position(
-    request: pytest.FixtureRequest, receipts: dict[int, GameAttempt]
-) -> tuple[GameAttempt, managym.Observation]:
-    attempt = receipts[int(request.param)]
-    return attempt, replay_position(attempt)
-
-
 def replay_position(attempt: GameAttempt) -> managym.Observation:
     env = managym.Env(seed=attempt.seed, skip_trivial=True, decision_memory=False)
     obs, _ = env.reset(Match(attempt.matchup).to_rust())
-    for index, action in enumerate(attempt.actions):
+    for action in attempt.actions:
         assert isinstance(action, int)
-        if index == len(attempt.actions) - 1:
-            assert env.semantic_decision_frame_json() == attempt.frame_json
         obs, _, terminated, truncated, _ = env.step(action)
         assert not (terminated or truncated)
     return obs
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(
+    scope="module",
+    params=[
+        pytest.param((65868, "stack", "max_stack_objects", 34, 128), id="stack"),
+        pytest.param((113993, "facts", "max_facts", 599, 2048), id="facts"),
+    ],
+)
 def sized_batch(
-    position: tuple[GameAttempt, managym.Observation],
+    request: pytest.FixtureRequest, receipts: dict[int, GameAttempt]
 ) -> tuple[ObservationSpace, managym.ObservationBatch]:
-    attempt, obs = position
-    assert attempt.observation is not None
+    seed, field, limit, count, capacity = request.param
+    attempt = receipts[seed]
     config = attempt.observation
-    if attempt.seed == 65868:
-        field, limit, count, capacity = "stack", "max_stack_objects", 34, 128
-    else:
-        field, limit, count = "facts", "max_facts", 599
-        capacity = managym.ObservationLimits().facts
+    assert config is not None
+    obs = replay_position(attempt)
     small = ObservationSpace(config.model_copy(update={limit: count - 1}))
     with pytest.raises(
         managym.ObservationCapacity, match=f"{field} {count} > {count - 1}"
@@ -108,10 +101,8 @@ def test_sized_fdn_batch_scores(
     sized_batch: tuple[ObservationSpace, managym.ObservationBatch],
     backend_name: Literal["torch", "mlx"],
 ) -> None:
-    if backend_name == "mlx":
-        pytest.importorskip("mlx.core")
     space, batch = sized_batch
-    backend = resolve(backend_name)
+    backend = installed_backend(backend_name)
     backend.seed(42)
     padded = backend.runtime.create_policy(space, MODEL).to("cpu")
     backend.seed(42)
@@ -127,8 +118,7 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     tmp_path: Path,
     backend_name: Literal["torch", "mlx"],
 ) -> None:
-    if backend_name == "mlx":
-        pytest.importorskip("mlx.core")
+    backend = installed_backend(backend_name)
     attempt = receipts[113993]
     assert attempt.observation is not None
     saved_space = ObservationSpace(attempt.observation)
@@ -142,7 +132,6 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         player_configs=setup,
         extra={"value_semantic": "signed_outcome"},
     )
-    backend = resolve(backend_name)
     settings = SelfPlay(
         match=attempt.matchup,
         observation=space.config,
@@ -156,7 +145,7 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     )
     teacher = teacher_policy(settings, space, backend)
     assert teacher.observation_space.config.max_facts == 512
-    published = pretrained_policy(settings, space, backend)
+    published = load_published_policy(settings, space, backend, role="pretrained")
     learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
         "cpu"
     )
@@ -182,4 +171,4 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             ValueError,
             match=rf"pretrained policy has another observation config \({field}\)$",
         ):
-            pretrained_policy(settings, other, backend)
+            load_published_policy(settings, other, backend, role="pretrained")

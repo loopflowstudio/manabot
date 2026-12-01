@@ -17,3 +17,6 @@
 7. Warm-start metadata (concept review Q2): built as (a) in `f1a613bd5`, Torch's
    behavior on both backends. Checkpoint readers use the published critic units and bindings.
    A fresh self-play learner publishes its own critic units and match binding.
+8. Self-play loads teachers and warm starts through one checkpoint loader.
+   The role selects the path and identifies admission errors. Teacher-specific
+   distillation checks stay with the teacher.

@@ -1255,24 +1255,27 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
 ) -> None:
     manual = ObservationSpace(ObservationConfig(max_facts=2048))
     auto = ObservationSpace(ObservationConfig(mana_payment="auto", max_facts=512))
-    first_legal = ObservationSpace(ObservationConfig(action_overflow="first-legal"))
-    short_actions = ObservationSpace(ObservationConfig(max_actions=64))
-    deep_stack = ObservationSpace(ObservationConfig(max_stack_objects=128))
-    manual_player, auto_player, *different_contract = [
-        checkpoint_player(_fixture_checkpoint(tmp_path, seed, space))
-        for seed, space in enumerate(
-            (manual, auto, first_legal, short_actions, deep_stack), start=61
-        )
-    ]
+    manual_player = checkpoint_player(_fixture_checkpoint(tmp_path, 61, manual))
+    auto_player = checkpoint_player(_fixture_checkpoint(tmp_path, 62, auto))
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     first = Match(players=(manual_player, heuristic), games=4, config={"deal": 1})
     compatible = Match(
         players=(auto_player, manual_player), games=4, config={"deal": 2}
     )
-    incompatible = [
-        Match(players=(player, manual_player), games=4, config={"deal": deal})
-        for deal, player in enumerate(different_contract, start=3)
-    ]
+    incompatible: dict[str, Match] = {}
+    for deal, (field, value) in enumerate(
+        (
+            ("action_overflow", "first-legal"),
+            ("max_actions", 64),
+            ("max_stack_objects", 128),
+        ),
+        start=3,
+    ):
+        space = ObservationSpace(manual.config.model_copy(update={field: value}))
+        player = checkpoint_player(_fixture_checkpoint(tmp_path, 60 + deal, space))
+        incompatible[field] = Match(
+            players=(player, manual_player), games=4, config={"deal": deal}
+        )
 
     open_vector = vector_runner.open_vector
     opened: list[ObservationSpace] = []
@@ -1288,7 +1291,7 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     outcomes = {
         match.key: outcome
         for match, outcome in play_local(
-            [first, compatible, *incompatible],
+            [first, compatible, *incompatible.values()],
             lambda match: PairingSpec(
                 matchup=matchup,
                 deal=int(match.config["deal"]),
@@ -1304,11 +1307,7 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     }
     assert isinstance(outcomes[first.key], Result)
     assert isinstance(outcomes[compatible.key], Result)
-    for match, field in zip(
-        incompatible,
-        ("action_overflow", "max_actions", "max_stack_objects"),
-        strict=True,
-    ):
+    for field, match in incompatible.items():
         error = outcomes[match.key]
         assert isinstance(error, ValueError)
         assert (

@@ -111,6 +111,9 @@ CPU and MPS. The public API snapshot matched and Ruff checks passed.
 Pass 3 passed all 100 acceptance and targeted tests in 347 s, including the
 Torch and MLX warm-start metadata regression and MLX memory branches on CPU
 and MPS. The public API snapshot matched and Ruff checks passed.
+The compress pass shared checkpoint loading and deck admission between warm
+starts and teachers and isolated vector row-budget selection. Both retained
+receipts and the mixed-budget vector regression passed (9 tests, 15.99 s).
 The focused Rust debug test remains for CI after its build spent eight minutes
 compiling under shared load in Pass 1. Live CUDA memory validation remains
 future GPU work.
