@@ -1,0 +1,179 @@
+<h1>MTG-542 concept review: discard, blocker and turn-history rules</h1>
+
+<p><strong>Area taken.</strong> The branch authors 103 FRA cards. Most of them compose
+from reviewed types. The new concepts are in the shared trigger, condition, value and history
+vocabulary: discard triggers, blocker triggers, alternative triggers, the
+current-turn and previous-turn player history, permanent damage history,
+entered-this-turn predicates, filtered discard costs and the seven new
+<code>player_turn_state</code> columns plus permanent column 62. This page reviews that
+vocabulary at <code>HEAD</code> against base <code>c20901af4</code>. It does not review card-by-card text fidelity, which
+Slices 1–8 checked with directed tests.</p>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr><td>"Whenever a player discards one or more cards" (Tinybones)</td><td><code>TriggerCondition::Discards { who, per }</code> over <code>CardMoved{discarded}</code> / <code>CardsDiscarded</code></td><td>yes</td><td>An event over an <code>Actor</code>, with <code>Per</code> selecting the object or the batch, as the house rule requires.</td></tr>
+<tr><td>"When you discard this card" (Titanbones)</td><td><code>TriggerCondition::ThisDiscarded { by }</code> + trigger-only <code>GameEvent::CardDiscarded</code></td><td><strong>no</strong></td><td>This is one action, a player discarding a card, under two names. <code>ThisDiscarded</code> is a fused <code>&lt;Subject&gt;&lt;Event&gt;</code> variant. Its event is emitted only when the zone mover finds the trigger in the card's printed face. <strong>Biggest mismatch</strong> (F1).</td></tr>
+<tr><td>"Whenever … blocks" (Tetsuko Umezawa, Pursuer)</td><td><code>TriggerCondition::Blocks { subject, per }</code>, trigger-only <code>BlockersCommitted</code> beside observation-only <code>BlockersDeclared</code></td><td>yes</td><td>It splits the trigger and presentation records in the same way as <code>CombatDamageTotals</code> / <code>CombatDamageToPlayers</code>.</td></tr>
+<tr><td>"When X or Y" on one ability (Danitha)</td><td><code>TriggerCondition::AnyOf</code></td><td>yes</td><td>The ability triggers once per event and takes its bindings from the first matching alternative (recorded in <code>questions.md</code>).</td></tr>
+<tr><td>"if you scried/surveilled/searched this turn"</td><td><code>Condition::PerformedThisTurn { who, any_of: [KeywordAction] }</code> → <code>PlayerTurnHistory::performed</code></td><td>yes</td><td>It uses the same <code>KeywordAction</code> vocabulary as <code>Performs</code>, so the trigger and the condition share one noun.</td></tr>
+<tr><td>"cards you discarded / milled this turn", "creatures that died this turn"</td><td><code>EffectValue::CardsDiscardedThisTurn</code>, <code>CardsFromLibraryToGraveyardThisTurn</code>, <code>CreaturesDiedThisTurn</code> (plus older <code>LifeGainedThisTurn</code>, <code>LifeLostThisTurn</code>, <code>LoyaltyActivationsThisTurn</code>)</td><td><strong>partly</strong></td><td>A player knows one record, what each player did this turn. That record is <code>PlayerTurnHistory</code>, but readers reach it through one fused variant per field. Only <code>DealtNoncombatDamage</code> has the new <code>turn: HistoryTurn</code> axis (F3).</td></tr>
+<tr><td>"an opponent was dealt noncombat damage last turn" (Ingris)</td><td><code>Condition::DealtNoncombatDamage { who, turn }</code>, <code>TurnState::previous_history</code> (shared <code>Arc</code>), column 21</td><td>yes</td><td>The previous turn is the same record kept for one more turn. The observation projects only the field that a card reads.</td></tr>
+<tr><td>"has dealt combat damage" / "dealt damage this turn" (one permanent)</td><td><code>PermanentDamageHistory</code> bit-set, <code>Condition::SourceDealtCombatDamage</code>, permanent column 62</td><td>yes</td><td>One owner for damage facts that outlast the marked damage. The JSON keeps <code>dealt_damage_this_turn</code>.</td></tr>
+<tr><td>"creature that entered this turn" (Gallia, Mabel)</td><td><code>CardPredicate.entered_this_turn</code>, <code>BattlefieldFacts.entry_turn</code> in LKI</td><td>yes</td><td>It follows the exact incarnation (CR 400.7), so LKI cannot qualify on a later turn.</td></tr>
+<tr><td>"toughness 2 or less"</td><td><code>CardPredicate.max_toughness: Option&lt;i32&gt;</code> beside <code>min_toughness: Option&lt;u8&gt;</code></td><td>nit</td><td>One bound uses two integer types (F4).</td></tr>
+<tr><td>"other" in a triggered ability (Roiling Canopy)</td><td><code>Except::Triggering</code></td><td>yes</td><td>It is an <code>Except</code> variant over an existing selector, with no new verb.</td></tr>
+<tr><td>"Discard a legendary card:" cost (Solitary Cell)</td><td><code>discard_card: bool</code> <em>and</em> <code>discard_filter: Option&lt;Box&lt;CardPredicate&gt;&gt;</code>, reconciled by <code>discards_chosen_card()</code></td><td><strong>no</strong></td><td>One cost is stored in two fields. A definition can set both, and nothing defines what that would mean (F2).</td></tr>
+<tr><td>The ability's source deals the damage, or "it deals damage to that player"</td><td><code>Effect::DealDamageToPlayer { by: Option&lt;ObjectSelector&gt; }</code></td><td>yes</td><td>It mirrors <code>DealDamage { by }</code>. Merging the two verbs is older than this branch and out of scope.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: discarding <em>this</em> card is a second event and a second trigger</h2>
+
+<p>The engine already records every discard as <code>CardMoved { discarded: true }</code>, and
+<code>Discards { per: Object }</code> reads it. <code>ThisDiscarded</code> adds a second trigger
+noun, and the zone mover emits a second event, <code>CardDiscarded</code>. The mover emits it
+only if it finds a <code>ThisDiscarded</code> trigger on the card's
+<em>printed</em> face:</p>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="1104-1180">
+  <lf-note line="1158">The zone mover inspects card definitions to decide which rules events exist. Whether an event happens depends on whether something reads it.</lf-note>
+  <lf-note line="1166"><code>source_face</code> is the printed face, so a granted "when you discard this card" never fires. The rules do not make that distinction.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/state/src/ability.rs" lines="129-146">
+  <lf-note line="138">This is a <code>&lt;Subject&gt;&lt;Event&gt;</code> variant. The house rule requires an event over its actor, with object actors written as <code>TriggerSubject</code>.</lf-note>
+</lf-diff>
+
+<p>The next discard cards need a card restriction anyway, as in "whenever you discard a creature card",
+"whenever an opponent causes you to discard this card" and "whenever you discard a nonland card". Under the current shape each of those becomes another
+variant or another trigger-only event. Forge has one <code>Discarded</code> trigger mode that
+takes a <code>ValidCard</code> filter (<code>Card.Self</code> for "this card") and a
+<code>ValidCause</code>, and a separate <code>DiscardedAll</code> for the batch. That is the
+shape recommended here.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<pre><code>TriggerCondition::Discards { who: Actor, per: Per }
+TriggerCondition::ThisDiscarded { by: Actor }
+
+GameEvent::CardMoved { discarded: true, .. }   // every discard
+GameEvent::CardsDiscarded { player, count }    // batch
+GameEvent::CardDiscarded { object, player, definition }
+    // emitted only if the printed face has ThisDiscarded
+
+trigger_ability_sources: special case CardDiscarded
+event_origin:            special case CardDiscarded</code></pre>
+</div>
+<div slot="after">
+<pre><code>TriggerCondition::Discards {
+    who: Actor,
+    per: Per,
+    card: TriggerSubject,   // any() | This | Matching{predicate}
+}
+// Titanbones:
+Discards { who: You, per: Object, card: TriggerSubject::This }
+
+GameEvent::CardMoved { discarded: true, .. }   // every discard
+GameEvent::CardsDiscarded { player, count }    // batch
+
+trigger_ability_sources: a discarded card is a source of its
+own `card: This` abilities, alongside the existing case for a
+card that left the battlefield.
+Visibility (CR 603.2f): checked when matching, from CardMoved.</code></pre>
+</div>
+</lf-component>
+
+<p><strong>What must survive.</strong></p>
+<ul>
+<li>A replacement can send a discarded card to exile, and the card still counts as discarded. <code>CardMoved</code> already carries <code>discarded</code> in that case (see the comment at <code>zones.rs:1158</code>).</li>
+<li>A source that nobody saw does not trigger. Today the mover computes <code>discard_visible</code> and never emits the event. After the change, <code>CardMoved</code> needs a field for that visibility, or the matching code must derive it from <code>to</code>, <code>face_down</code> and a shuffle flag.</li>
+<li>The Titanbones directed tests and the hand-ability test, where Solitary Cell discards its own source, must keep passing unchanged.</li>
+</ul>
+<p><strong>Counterexample to test.</strong> A card discarded face down into a shuffled library must still trigger. Today the visibility check admits it through <code>shuffle_library == Some(true)</code>, and the after shape must keep that case.</p>
+<p><strong>Cost.</strong> The serialized trigger vocabulary changes, so learning tokens need a
+<code>token_renames.rs</code> entry for <code>ThisDiscarded</code>. The pinned-pilot check must pass or record the break. The change touches no card other than Titanbones.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1. Fold ThisDiscarded and CardDiscarded into Discards { card: TriggerSubject }" recommendation="Fix here">
+<p>This work. Targets: <code>TriggerCondition::ThisDiscarded</code> (<code>managym/state/src/ability.rs:138</code>);
+<code>GameEvent::CardDiscarded</code> (<code>flow/event.rs</code>); the printed-face scan at
+<code>flow/zones.rs:1158-1176</code>; the special cases in <code>flow/triggers.rs</code>
+<code>trigger_ability_sources</code> (around line 2274) and <code>event_origin</code> (around line 2778);
+<code>interchangeable.rs:837</code>; and the <code>CardDiscarded</code> arm of the observation filter.
+Narrowest reproduction of the defect: a static ability that grants "When you discard this card, …" to cards
+in hand. No FRA card does this, but the engine would silently drop the trigger, because
+<code>source_face</code> reads only the printed face.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2. One field for a discard-a-card cost" recommendation="Fix here">
+<p>This work. <code>ActivatedAbilityDefinition</code> has both <code>discard_card: bool</code> and
+<code>discard_filter: Option&lt;Box&lt;CardPredicate&gt;&gt;</code>:</p>
+<lf-diff path="managym/state/src/card.rs" lines="1097-1102"></lf-diff>
+<p>Recommendation: keep one field, <code>discard_card: Option&lt;Box&lt;CardPredicate&gt;&gt;</code>, where
+<code>Some(default)</code> means any card. Then delete <code>discards_chosen_card()</code>.
+The card helper <code>CardPredicate::any()</code>, or the existing default, keeps the four current
+<code>discard_card: true</code> sites (fra.rs:541, 3051, 6193 and tla.rs:7468) at one line each.
+A <code>bool</code> to <code>Option</code> change alters the serialized field value, so check the
+token serializer and the pinned pilot. If the pilot breaks, the alternative is
+<code>discard_card: bool</code> plus a predicate that defaults to any card. That alternative still allows two states with one meaning, so it was not chosen.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3. Read player turn history through one value, not one variant per field" recommendation="File Task">
+<p>This is a separate outcome. The branch added three fused variants and is not the place to rewrite the vocabulary.
+A player knows one record, <code>PlayerTurnHistory</code>, but readers reach it through
+<code>EffectValue::{LifeGained,LifeLost,LoyaltyActivations,CardsDiscarded,CardsFromLibraryToGraveyard}ThisTurn(PlayerSelector)</code>,
+<code>CreaturesDiedThisTurn</code> and a dozen <code>Condition::*ThisTurn</code> / <code>*AtLeast</code>
+variants. <code>resolution.rs:400-433</code> maps each variant back to a field. Of all of them, only <code>DealtNoncombatDamage</code>
+takes <code>turn: HistoryTurn</code>.</p>
+<p>Proposed shape: <code>EffectValue::TurnHistory { who: PlayerSelector, count: TurnCount, turn: HistoryTurn }</code>,
+with <code>TurnCount</code> naming the count fields of <code>PlayerTurnHistory</code>, and a comparison condition over an
+<code>EffectValue</code> to replace the <code>*AtLeast</code> family. With that shape the next twenty "if you did X this turn" or "last turn"
+cards become card-file edits.</p>
+<p>Constraint: a <code>LastTurn</code> reader of any field must be visible to the policy.
+Either project the whole previous history as a second block of <code>player_turn_state</code>, using the same column names under a
+<code>last_turn_</code> prefix, or admit <code>LastTurn</code> only for fields that have a column. Today only column 21 exists.
+Cost: learning-token renames for every replaced variant (<code>token_renames.rs</code>), a pinned-pilot record and ability-description templates.</p>
+<button data-lf='{"kind":"task.create","title":"Read player turn history through one EffectValue and a comparison Condition"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="F4. max_toughness and min_toughness use different integer types" recommendation="Drop">
+<p>Nit. <code>min_toughness: Option&lt;u8&gt;</code> and <code>max_toughness: Option&lt;i32&gt;</code>. The signed upper bound
+correctly accepts negative toughness, and an unsigned lower bound cannot express a meaningful bound below zero. The difference is defensible, so leave it,
+unless F3's comparison form later replaces both with a <code>Compare</code> over <code>Property</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="F5. Turn-history writes have three owners" recommendation="Drop">
+<p>Nit. Turn-history counters are written in three places:</p>
+<ul>
+<li>the <code>emit</code> match in <code>zones.rs:604-616</code> (scry, surveil, search and loyalty);</li>
+<li>the zone mover (library to graveyard, permanents left and creatures died);</li>
+<li>batch completion in <code>proposed_event.rs:1324</code> (cards discarded).</li>
+</ul>
+<p>Each site is where the fact is committed, so the counts are right. This is noted only so that F3 can give the history one
+<code>record(event)</code> entry point if it touches these sites.</p>
+</lf-component>
+
+<h2>Composability check (two cards through each new mechanism)</h2>
+<ul>
+<li><code>AnyOf</code>: Danitha, Spear of Agony and Danitha, Sword of Hope. Neither card needed engine code.</li>
+<li><code>Blocks</code>: Tetsuko Umezawa, Pursuer, and any "whenever a creature you control blocks" card, written as <code>Matching</code>. These are card-file edits.</li>
+<li><code>PerformedThisTurn</code>: Proctor of Potential (scry or surveil) and Denzilore Fatehold. These are card-file edits.</li>
+<li><code>Discards</code> / <code>ThisDiscarded</code>: Tinybones composes. A second "this card" variant ("when an opponent causes you to discard this") needs only
+the <code>by</code> field. A filtered variant ("discard a creature card") needs a new field on <em>both</em> variants. That is why F1 recommends one variant.</li>
+<li><code>discard_filter</code>: Solitary Cell. Any later "Discard an X card:" cost composes, but it carries F2's two-field ambiguity with it.</li>
+</ul>
+
+<h2>Workspace checks</h2>
+<p>The <code>fra::</code> discard tests (Tinybones, Titanbones, Solitary Cell and Jiang Yanggu) ran in debug at <code>HEAD</code> with <code>cargo nextest</code>: all 8 matching tests passed. Slice 8 recorded the public-API, pinned-pilot and
+Academy-fixture checks at <code>ace9f44cb</code>, and <code>c15bacc33</code> re-recorded the digests, so this review did not repeat them.</p>
+
+<h2>Questions</h2>
+<ol>
+<li>F1: Should <code>CardMoved</code> carry an explicit <code>revealed</code>/visible bit for discard visibility, or should the trigger matcher derive visibility from <code>to</code>/<code>face_down</code>? (a) explicit bit (recommended: one owner for the fact); (b) derive.</li>
+<li>F2: If the bool-to-Option change breaks the pinned pilot, should the break be recorded (a) or should the two-field shape be kept (b)?</li>
+<li>F3: For previous-turn history, should the policy see (a) the full previous <code>PlayerTurnHistory</code> as a second column block, or (b) only the fields a card reads?</li>
+</ol>
