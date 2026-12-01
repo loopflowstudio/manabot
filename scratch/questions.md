@@ -11,3 +11,8 @@
 - Loopflow requires `--run` to specify a Graph at creation. The nine
   unstarted verification Tasks inherit coverage membership and name the
   code Graph to use when they are scheduled.
+- Concept-review questions 1–4 answered with the recommended options
+  (admitted first; MTG-597 converts; cubes after Standard gap reaches zero
+  once; VOW heads the order). See plan "Choices made headless".
+- Generators go to `R/tools/` as snapshot evidence rather than
+  `scripts/cards/`; MTG-597 owns any lasting tool.
