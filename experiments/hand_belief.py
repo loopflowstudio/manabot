@@ -477,7 +477,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "demo":
         if not args.checkpoint.is_file():
             show.error(
-                "provide a hand predictor checkpoint from a live run with --checkpoint"
+                f"no hand predictor checkpoint at {args.checkpoint}; "
+                "run `live` first or pass --checkpoint"
             )
         demo(args.checkpoint, args.seed, args.device)
         return

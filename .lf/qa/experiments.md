@@ -32,3 +32,9 @@ Read when the change touches experiment launches or reports (`experiments/`).
   r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
   track renders a page of "names tournament …, which nothing holds" warnings
   with empty panels; that is missing data, not a broken report.
+- Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
+  --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
+  exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
+  takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
+  with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
+  and scores must match Torch exactly.
