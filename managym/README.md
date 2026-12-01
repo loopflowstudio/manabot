@@ -930,12 +930,10 @@ pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
 name/value facts, with viewer-safe reference slots in relation kind 10; a frame
-that retains nothing emits no occurrence. The first frame that reads a
-departed object writes its last-known snapshot. Later frames keep their own
-reference and point to the owner's frame and snapshot ordinal. Catalog-matched
-copies use a definition reference and ordered exceptions. Decision context and
-capture render text with the same projection, so only the owner contributes a
-“Last known” line to Academy's pending list.
+that retains nothing emits no occurrence. Each frame that reads a departed
+object carries its last-known snapshot. Catalog-matched copies use a
+definition reference and ordered exceptions. Decision context and capture
+render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
 for the token and text encodings.
 

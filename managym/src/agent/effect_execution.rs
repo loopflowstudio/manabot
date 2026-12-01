@@ -9,8 +9,6 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
-use std::collections::BTreeMap;
-
 use serde::Serialize;
 
 use crate::{
@@ -47,7 +45,6 @@ use crate::{
     },
 };
 
-const LAST_KNOWN_IN_FRAME: &str = "last known in frame";
 const KEPT_ON_TOP: &str = "kept on top";
 const CHOSEN_INSTRUCTION: &str = "chosen instruction";
 
@@ -193,7 +190,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known land",
     "last known tapped",
     "last known attachment",
-    LAST_KNOWN_IN_FRAME,
     "last known definition",
     "last known spell",
     "last known spell profile",
@@ -304,20 +300,10 @@ struct Projection<'a> {
     references: Vec<VisibleReference>,
     text: Option<Text>,
     objects_read: Vec<ObjectId>,
-    /// One-based (owner frame, ordinal) for each emitted snapshot.
-    snapshots: &'a mut BTreeMap<ObjectId, (usize, usize)>,
-    frame: usize,
-    owned_snapshots: usize,
 }
 
 impl<'a> Projection<'a> {
-    fn new(
-        game: &'a Game,
-        viewer: PlayerId,
-        text: bool,
-        snapshots: &'a mut BTreeMap<ObjectId, (usize, usize)>,
-        frame: usize,
-    ) -> Self {
+    fn new(game: &'a Game, viewer: PlayerId, text: bool) -> Self {
         Self {
             game,
             viewer,
@@ -326,9 +312,6 @@ impl<'a> Projection<'a> {
             references: Vec::new(),
             text: text.then(Text::default),
             objects_read: Vec::new(),
-            snapshots,
-            frame,
-            owned_snapshots: 0,
         }
     }
 
@@ -436,20 +419,6 @@ impl<'a> Projection<'a> {
         true
     }
 
-    /// Write a pointer to a previously emitted snapshot or reserve its address.
-    fn owns_snapshot(&mut self, object: ObjectId) -> bool {
-        if let Some(&(frame, ordinal)) = self.snapshots.get(&object) {
-            self.field_tokens(LAST_KNOWN_IN_FRAME, &(frame, ordinal));
-            self.note(|| format!("{LAST_KNOWN_IN_FRAME}: R{frame}#{ordinal}"));
-            return false;
-        }
-        self.owned_snapshots += 1;
-        let (frame, ordinal) = (self.frame, self.owned_snapshots);
-        self.snapshots.insert(object, (frame, ordinal));
-        self.note(|| format!("last known snapshot: R{frame}#{ordinal}"));
-        true
-    }
-
     /// A departed spell as it last existed on the stack (CR 608.2h): what a
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
@@ -458,9 +427,6 @@ impl<'a> Projection<'a> {
         }
         let definition = VisibleReference::definition(Some(spell.definition_id.0));
         self.reference("pre-event object", definition);
-        if !self.owns_snapshot(spell.object) {
-            return;
-        }
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
@@ -859,14 +825,10 @@ impl<'a> Projection<'a> {
             self.field("snapshot", &"current characteristics");
             return;
         }
-        if !self.owns_snapshot(lki.object) {
-            return;
-        }
-        let (game, viewer) = (self.game, self.viewer);
         self.summary(|| {
             format!(
                 "Last known {}{}: power {}, toughness {}; counters {:?}.",
-                Self::label(game.visible_reference(lki.object, viewer)),
+                Self::label(reference),
                 if lki.battlefield.attacking {
                     ", attacking"
                 } else if lki.battlefield.in_combat {
@@ -920,7 +882,7 @@ impl<'a> Projection<'a> {
         if let Some(attached) = attached_to {
             self.reference(
                 "last known attachment",
-                game.visible_reference(*attached, viewer),
+                self.game.visible_reference(*attached, self.viewer),
             );
         }
         self.field("last known definition", definition_id);
@@ -1407,14 +1369,13 @@ fn trigger_reads<'a>(
 
 impl Game {
     /// The headers already encode which parts of the game this viewer can see
-    /// and their order. Both products assign snapshot addresses in that order.
+    /// and their order. Each frame carries the last-known facts it reads.
     pub(crate) fn project_effect_execution(
         &self,
         viewer: PlayerId,
         frames: &mut [ContinuationFrame],
         text: bool,
     ) {
-        let mut snapshots = BTreeMap::new();
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
         let mut parts = self
@@ -1424,8 +1385,8 @@ impl Game {
             .into_iter()
             .chain(self.state.suspended_decision.as_ref())
             .flat_map(SuspendedResolution::continuation);
-        for (index, frame) in frames.iter_mut().enumerate() {
-            let mut out = Projection::new(self, viewer, text, &mut snapshots, index + 1);
+        for frame in frames {
+            let mut out = Projection::new(self, viewer, text);
             if frame.trigger_damage > 0 {
                 out.field("DamageEvent::Amount", &frame.trigger_damage);
             }
@@ -2086,6 +2047,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::{
         cards::tokens::{name_value, TokenKind},
@@ -2108,8 +2071,7 @@ mod tests {
     }
 
     fn entry_notes(game: &Game, face: EntryFace) -> Vec<String> {
-        let mut snapshots = BTreeMap::new();
-        let mut out = Projection::new(game, PlayerId(0), true, &mut snapshots, 1);
+        let mut out = Projection::new(game, PlayerId(0), true);
         out.entry(&ZoneEntry {
             face,
             ..Default::default()
@@ -2137,8 +2099,7 @@ mod tests {
     }
 
     fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
-        let mut snapshots = BTreeMap::new();
-        let mut out = Projection::new(game, PlayerId(0), false, &mut snapshots, 1);
+        let mut out = Projection::new(game, PlayerId(0), false);
         write(&mut out);
         let mut frame = ContinuationFrame::default();
         out.finish(&mut frame);
@@ -2371,7 +2332,7 @@ mod tests {
     }
 
     #[test]
-    fn last_known_cast_caller_assigns_distinct_ordinals_to_the_same_definition() {
+    fn last_known_cast_caller_and_announcement_each_describe_departed_objects() {
         use crate::state::mana::ManaCost;
 
         let viewer = PlayerId(0);
@@ -2440,7 +2401,7 @@ mod tests {
         });
 
         let mut frames = game.continuation_frames(viewer);
-        let owner = frames
+        let caller = frames
             .iter()
             .position(|frame| frame.kind == kind::RESOLUTION)
             .unwrap();
@@ -2448,45 +2409,41 @@ mod tests {
             .iter()
             .position(|frame| frame.kind == kind::ANNOUNCEMENT)
             .unwrap();
-        assert!(owner < announcement);
-        assert_eq!(
-            frames[owner]
-                .effect_execution
-                .iter()
-                .filter(|&&token| token == label("last known characteristics"))
-                .count(),
-            2,
-        );
-        let tokens = &frames[announcement].effect_execution;
-        let pointer = tokens
-            .iter()
-            .position(|&token| token == label(LAST_KNOWN_IN_FRAME))
-            .unwrap();
-        assert_eq!(
-            tokens[pointer + 2..pointer + 4],
-            [
-                (TokenKind::Integer as u16, (owner + 1) as i32),
-                (TokenKind::Integer as u16, 2),
-            ]
-        );
-        game.project_effect_execution(viewer, &mut frames, true);
-        let owner_description = frames[owner]
-            .effect_execution_description
-            .as_deref()
-            .unwrap();
-        for ordinal in 1..=2 {
-            assert!(owner_description
-                .contains(&format!("last known snapshot: R{}#{ordinal}", owner + 1)));
+        assert!(caller < announcement);
+        let definition = default_content_pack().definition_id("Mountain").unwrap().0;
+        for (index, count) in [(caller, 2), (announcement, 1)] {
+            let frame = &frames[index];
+            assert_eq!(
+                frame
+                    .effect_execution
+                    .iter()
+                    .filter(|&&token| token == label("last known characteristics"))
+                    .count(),
+                count,
+            );
+            assert_eq!(
+                referenced_definition(frame, "pre-event object"),
+                Some(definition)
+            );
         }
-        let description = frames[announcement]
-            .effect_execution_description
-            .as_deref()
-            .unwrap();
-        assert!(description.contains(&format!("last known in frame: R{}#2", owner + 1)));
-        assert!(frames[announcement]
-            .effect_execution_summary
-            .iter()
-            .all(|line| !line.starts_with("Last known")));
+
+        game.project_effect_execution(viewer, &mut frames, true);
+        for (index, count) in [(caller, 2), (announcement, 1)] {
+            let frame = &frames[index];
+            assert!(frame
+                .effect_execution_description
+                .as_deref()
+                .unwrap()
+                .contains("last known characteristics:"));
+            assert_eq!(
+                frame
+                    .effect_execution_summary
+                    .iter()
+                    .filter(|line| line.starts_with("Last known Mountain:"))
+                    .count(),
+                count,
+            );
+        }
     }
 
     #[test]

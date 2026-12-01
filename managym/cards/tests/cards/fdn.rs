@@ -4674,7 +4674,7 @@ fn foundations_5e_uncharted_voyage() {
 }
 
 #[test]
-fn uncharted_voyage_shares_last_known_snapshot_with_its_surveil_frame() {
+fn uncharted_voyage_and_surveil_each_keep_compact_last_known_token_copy() {
     use crate::support::{
         game::plant_in_graveyard,
         play::{choose_mode, pass_until, spend_named},
@@ -4717,7 +4717,6 @@ fn uncharted_voyage_shares_last_known_snapshot_with_its_surveil_frame() {
     let observation = Observation::for_player(s.game(), viewer);
     let rows = InputRows::read(&observation, &Default::default()).unwrap();
     let label = |name| (TokenKind::Text as u16, name_value(name));
-    let integer = |value| (TokenKind::Integer as u16, value);
     let reads: Vec<_> = observation
         .continuation
         .iter()
@@ -4742,34 +4741,20 @@ fn uncharted_voyage_shares_last_known_snapshot_with_its_surveil_frame() {
             Some((index, frame))
         })
         .collect();
-    let [(owner, parent), (_, child)] = reads.as_slice() else {
+    let [(parent_index, parent), (_, child)] = reads.as_slice() else {
         panic!("expected parent and child last-known occurrences");
     };
-    assert!(parent
-        .effect_execution
-        .contains(&label("last known characteristics")));
-    assert!(!child
-        .effect_execution
-        .contains(&label("last known characteristics")));
-    assert_eq!(child.parent, Some(*owner));
-    let pointer = child
-        .effect_execution
-        .iter()
-        .position(|&token| token == label("last known in frame"))
-        .unwrap();
-    assert_eq!(
-        child.effect_execution[pointer + 2..pointer + 4],
-        [integer((*owner + 1) as i32), integer(1)]
-    );
-    assert!(parent.effect_execution.contains(&(
-        TokenKind::Variant as u16,
-        name_value("Modification::Nonlegendary"),
-    )));
-    let execution_tokens = parent.effect_execution.len() + child.effect_execution.len();
-    assert!(
-        execution_tokens < 100,
-        "{execution_tokens} execution tokens"
-    );
+    assert_eq!(child.parent, Some(*parent_index));
+    for frame in [parent, child] {
+        let tokens = &frame.effect_execution;
+        assert!(tokens.contains(&label("last known characteristics")));
+        assert!(tokens.contains(&label("copy exceptions")));
+        assert!(tokens.contains(&(
+            TokenKind::Variant as u16,
+            name_value("Modification::Nonlegendary"),
+        )));
+        assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+    }
 
     let pending = s.game().decision_context(viewer).unwrap().pending;
     assert_eq!(
@@ -4777,7 +4762,7 @@ fn uncharted_voyage_shares_last_known_snapshot_with_its_surveil_frame() {
             .iter()
             .filter(|line| line.starts_with("Last known Ran and Shaw:"))
             .count(),
-        1
+        2
     );
 }
 

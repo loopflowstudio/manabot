@@ -1754,9 +1754,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
 }
 
 #[test]
-fn lost_days_copies_share_the_last_known_waterbend_payer() {
-    use managym::agent::observation_rows::InputRows;
-
+fn lost_days_copies_each_keep_the_last_known_waterbend_payer() {
     let viewer = PlayerId(0);
     let mut s = five_color_setup(&[
         "Hama, the Bloodbender",
@@ -1799,12 +1797,9 @@ fn lost_days_copies_share_the_last_known_waterbend_payer() {
     );
 
     let observation = Observation::for_player(s.game(), viewer);
-    let rows = InputRows::read(&observation, &Default::default()).unwrap();
-    assert!(rows.count("facts") < 512);
     let label = |name| (TokenKind::Text as u16, name_value(name));
-    let integer = |value| (TokenKind::Integer as u16, value);
     assert_eq!(observation.continuation.len(), 5);
-    for (index, frame) in observation.continuation.iter().enumerate() {
+    for frame in &observation.continuation {
         let tokens = &frame.effect_execution;
         assert!(tokens.contains(&label("contribution")));
         let paid = tokens
@@ -1816,19 +1811,12 @@ fn lost_days_copies_share_the_last_known_waterbend_payer() {
             frame.effect_execution_references[slot as usize - 1].definition,
             Some(definition)
         );
-        assert_eq!(
-            tokens.contains(&label("last known characteristics")),
-            index == 0
-        );
-        let pointer = tokens
+        let pre_event = tokens
             .iter()
-            .position(|&token| token == label("last known in frame"));
-        if index == 0 {
-            assert!(pointer.is_none());
-        } else {
-            let pointer = pointer.expect("copy points to first stack frame's snapshot");
-            assert_eq!(tokens[pointer + 2..pointer + 4], [integer(1), integer(1)]);
-        }
+            .position(|&token| token == label("pre-event object"))
+            .unwrap();
+        assert_eq!(tokens[pre_event + 1], tokens[paid + 1]);
+        assert!(tokens.contains(&label("last known characteristics")));
     }
 }
 

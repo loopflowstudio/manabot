@@ -1034,21 +1034,12 @@ Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
 rejection use the same authority as other decisions.
 
-The first continuation frame to read a departed permanent or spell writes its
-last-known snapshot. Each later frame keeps its own `pre-event object`
-reference (relation kind 10) and writes `last known in frame: (frame, ordinal)`.
-Both numbers are one-based. The frame is the owner's continuation-program fact
-`id`, and the ordinal counts snapshots first written in that frame. Public
-stack frames run top-down, then the acting viewer's private caller chain and
-trigger placement. A current object with the same characteristics still uses
-`snapshot: current characteristics`.
-
-For example, if Uncharted Voyage writes its departed target's snapshot first
-in frame 1, the child Surveil frame points to `(1, 1)`. Decision capture
-labels the owner `last known snapshot: R1#1` and the pointer
-`last known in frame: R1#1`. Only the owner contributes a “Last known” line to
-Academy's pending list. Snapshot sharing preserves the owner's policy tokens.
-Existing v11 checkpoints initialize the new pointer token at the table mean.
+Each continuation frame that reads a departed permanent or spell writes its
+own `pre-event object` reference (relation kind 10) and last-known
+characteristics. A frame records a given object once, even if several
+instructions read it. A current object with the same characteristics uses
+`snapshot: current characteristics`. Decision context and capture render the
+same frame-local information in text.
 
 A departed or pending copy can reference the shown catalog row, the copied
 source's row, or its back face when that row and the inherited exceptions
