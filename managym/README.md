@@ -262,7 +262,8 @@ four workspace members.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
-by the `pack_key` frozen evidence records). Carry that complete config
+by the `pack_key` frozen evidence records). The setup resolves each card key
+against eligible rows in the world pool. Carry that complete config
 when swapping seats or rebuilding roots: deck and sideboard together identify
 an authored setup. `PlayerConfig::new` intentionally gives custom setups an
 empty sideboard; it does not infer one from card names or a matching main deck.

@@ -1,9 +1,8 @@
 //! Authored setups: the fixed decklists in `content/semantic/current/setups.json`.
 //!
-//! Each setup names its decks by card key and becomes one [`AuthoredSetup`]:
-//! its decks as player configurations over the one catalog
-//! ([`crate::cards::content_pack::default_content_pack`]), like any other
-//! match. A setup is named by its preset (`two_deck`) or by the key frozen
+//! Each setup resolves its deck entries by card key against eligible
+//! [`world_pool`] rows and becomes one [`AuthoredSetup`]. A setup is named
+//! by its preset (`two_deck`) or by the key frozen
 //! evidence records for it (`ur-lessons-vs-gw-allies`, `pack_key` in
 //! `setups.json`). Card behavior comes only from the set files; this file is
 //! decklists.
@@ -15,11 +14,8 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{
-    content_pack::{default_content_pack, ContentPack},
-    ContentError,
-};
-use crate::state::{card::ObjectDefinition, game_object::ObjectKind, player::PlayerConfig};
+use super::{world_pool, ContentError, ContentPool, Eligibility, PoolDefinition};
+use crate::state::player::PlayerConfig;
 
 const SETUPS: &str = include_str!("../../../content/semantic/current/setups.json");
 
@@ -88,7 +84,7 @@ pub fn authored_setups() -> Result<&'static [AuthoredSetup], ContentError> {
         .get_or_init(|| {
             let sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS)
                 .map_err(|error| ContentError(format!("setups.json: {error}")))?;
-            let by_key = authored_cards_by_key(default_content_pack());
+            let by_key = eligible_cards_by_key(world_pool());
             sources
                 .into_iter()
                 .map(|(preset, source)| build(preset, source, &by_key))
@@ -106,18 +102,18 @@ pub fn authored_setup(name: &str) -> Result<&'static AuthoredSetup, ContentError
         .ok_or_else(|| ContentError(format!("unknown authored setup {name:?}")))
 }
 
-fn authored_cards_by_key(pack: &ContentPack) -> BTreeMap<&'static str, &ObjectDefinition> {
-    // Only authored front faces carry card keys. Tokens and emblems have keys of their own.
-    pack.definitions()
-        .filter(|definition| definition.kind == ObjectKind::Card && !definition.key.is_empty())
-        .map(|definition| (definition.key, definition))
+fn eligible_cards_by_key(pool: &ContentPool) -> BTreeMap<&str, &PoolDefinition> {
+    pool.definitions
+        .iter()
+        .filter(|row| row.eligibility == Eligibility::Eligible)
+        .filter_map(|row| row.key.as_deref().map(|key| (key, row)))
         .collect()
 }
 
 fn build(
     preset: String,
     source: SetupSource,
-    by_key: &BTreeMap<&str, &ObjectDefinition>,
+    by_key: &BTreeMap<&str, &PoolDefinition>,
 ) -> Result<AuthoredSetup, ContentError> {
     let context = |message: String| ContentError(format!("setup {preset}: {message}"));
 
@@ -130,13 +126,13 @@ fn build(
         let resolve = |entries: &[EntrySource]| {
             let mut out = BTreeMap::new();
             for entry in entries {
-                let definition = by_key
+                let row = by_key
                     .get(entry.definition.as_str())
                     .ok_or_else(|| context(format!("unknown card {:?}", entry.definition)))?;
                 if entry.count == 0 {
                     return Err(context(format!("invalid entry {:?}", entry.definition)));
                 }
-                if out.insert(definition.name.clone(), entry.count).is_some() {
+                if out.insert(row.registry_name.clone(), entry.count).is_some() {
                     return Err(context(format!("repeated entry {:?}", entry.definition)));
                 }
             }
@@ -166,6 +162,7 @@ fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::content_pack::default_content_pack;
 
     #[test]
     fn setups_reject_rules_fixtures() {
@@ -185,11 +182,22 @@ mod tests {
                 sideboard: vec![],
             }],
         };
-        let error = build("fixture".into(), source, &authored_cards_by_key(pack)).unwrap_err();
+        let by_key = eligible_cards_by_key(world_pool());
+        let error = build("fixture".into(), source, &by_key).unwrap_err();
         assert_eq!(
             error.0,
             format!("setup fixture: unknown card {:?}", fixture.key)
         );
+    }
+
+    #[test]
+    fn setups_exclude_keyed_unsupported_rows() {
+        let pool = world_pool();
+        assert!(pool
+            .definitions
+            .iter()
+            .any(|row| row.key.as_deref() == Some("token.ally")));
+        assert!(!eligible_cards_by_key(pool).contains_key("token.ally"));
     }
 
     #[test]

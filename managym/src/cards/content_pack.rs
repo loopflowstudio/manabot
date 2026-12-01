@@ -3,7 +3,7 @@
 //! A [`ContentPack`] maps card names and token and emblem keys to stable [`CardDefId`]s
 //! and their [`ObjectDefinition`] rows. A process holds one ([`default_content_pack`]):
 //! every card, token and emblem definition in `managym-cards` plus the rules fixtures, in
-//! name order, with each double-faced card's back face right after its front and melded faces
+//! name order, with each double-faced card's back face right after its front and meld results
 //! at the end. It also provides the linked set and booster printing indexes.
 //! Cards resolve by name; tokens and emblems resolve by their definition keys. Every
 //! match, authored setup and search fork runs on it. Its digest and manifest
@@ -210,7 +210,7 @@ impl ContentPack {
 
 /// A freshly allocated catalog: every current card and token from
 /// `managym-cards` and the rules fixtures, in name order (tokens sharing a
-/// name follow key order), with melded faces registered last.
+/// name follow key order), with meld results registered last.
 /// Matches share [`default_content_pack`]; a
 /// separate allocation exists to show that match state identity ignores it.
 impl Default for ContentPack {
@@ -255,8 +255,8 @@ impl Default for ContentPack {
                 }),
             }
         }
-        for face in (sets.melded_faces)() {
-            out.register(face);
+        for result in (sets.meld_results)() {
+            out.register(result);
         }
         out
     }

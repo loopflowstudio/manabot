@@ -168,13 +168,13 @@ pub fn managym_card_sets() -> CardSets {
         cards: catalog,
         tokens: token_catalog,
         emblems: emblem_catalog,
-        melded_faces,
+        meld_results,
         cards_printed_in,
         cards_in_booster,
     }
 }
 
-fn melded_faces() -> Vec<ObjectDefinition> {
+fn meld_results() -> Vec<ObjectDefinition> {
     vec![fin::ragnarok()]
 }
 

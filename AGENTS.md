@@ -670,7 +670,7 @@ types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 (`managym/state/`) and are re-exported as `managym::state`. `managym-state`
 also defines `CardSets`, and `managym-cards` exports the single link-time
 provider `managym_card_sets() -> CardSets`. The engine's `ContentPack` reads
-that symbol, registers cards, tokens, emblems and melded faces, and provides
+that symbol, registers cards, tokens, emblems and meld results, and provides
 set and booster printing lookups. The thin top crate (`managym`,
 `managym/extension.rs`) links `managym-engine` and `managym-cards`.
 Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
