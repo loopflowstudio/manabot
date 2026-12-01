@@ -23,7 +23,7 @@ from manabot.policy.protocol import BackendName
 from manabot.sim import native_game
 from manabot.sim.registration import PlayerRegistration
 import managym
-from managym.recording import read_record
+from managym.recording import read_record, runtime_identities
 
 _NATIVE_ENV = managym.Env
 
@@ -141,6 +141,31 @@ def _lost_payment_worker(
         deadline_unix,
         backend_name,
     )
+
+
+def replay_receipt(path: Path, line: int = 1) -> dict[str, Any]:
+    """Replay a private training receipt on its recorded build through the bounded CLI."""
+    before = path.read_bytes()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "manabot.training.state.game_errors",
+            str(path),
+            "--attempt",
+            str(line),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=40,
+    )
+    assert result.returncode == 0, result.stderr
+    assert path.read_bytes() == before
+    assert path.stat().st_mode & 0o777 == 0o600
+    replay = json.loads(result.stdout)
+    assert replay["matches_runtime"] is True
+    assert replay["native_sha256"] == runtime_identities()["engine_extension_sha256"]
+    return replay
 
 
 def _bounded_fixture_replay(
