@@ -342,6 +342,11 @@ impl StaticSources {
     }
 }
 
+fn is_spell_keyword_grant(ability: &StaticAbility) -> bool {
+    matches!(ability, StaticAbility::KeywordGrant(grant)
+        if matches!(grant.scope, StaticScope::SpellsYouControl(_)))
+}
+
 fn is_nonmana_lock(ability: &StaticAbility) -> bool {
     matches!(
         ability,
@@ -370,6 +375,8 @@ pub(super) struct LayerBoard {
     pub(super) has_nonmana_lock: bool,
     /// Some functioning static makes spells cost more (CR 601.2f).
     pub(super) has_spell_cost_increase: bool,
+    /// Some functioning static grants keywords to its controller's spells.
+    pub(super) has_spell_keyword_grant: bool,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -506,6 +513,7 @@ impl Game {
             let mut has_entry_trigger_suppression = false;
             let mut has_nonmana_lock = false;
             let mut has_spell_cost_increase = false;
+            let mut has_spell_keyword_grant = false;
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -588,6 +596,7 @@ impl Game {
                         has_entry_trigger_suppression |=
                             matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                         has_nonmana_lock |= is_nonmana_lock(ability);
+                        has_spell_keyword_grant |= is_spell_keyword_grant(ability);
                         has_spell_cost_increase |=
                             matches!(ability, StaticAbility::SpellsCostMore { .. });
                         if let StaticAbility::Restriction(rule) = ability {
@@ -625,6 +634,7 @@ impl Game {
                     has_entry_trigger_suppression |=
                         matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                     has_nonmana_lock |= is_nonmana_lock(ability);
+                    has_spell_keyword_grant |= is_spell_keyword_grant(ability);
                     has_spell_cost_increase |=
                         matches!(ability, StaticAbility::SpellsCostMore { .. });
                     apply_play_static(
@@ -687,6 +697,7 @@ impl Game {
                 has_entry_trigger_suppression,
                 has_nonmana_lock,
                 has_spell_cost_increase,
+                has_spell_keyword_grant,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,
@@ -1471,6 +1482,9 @@ impl Game {
         // Mana spent on the spell can give it a keyword (CR 106.6).
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
+        }
+        if !self.layer_board().has_spell_keyword_grant {
+            return keywords;
         }
         self.for_each_functioning_static(Some(controller), |_, ability| {
             if let StaticAbility::KeywordGrant(grant) = ability {
