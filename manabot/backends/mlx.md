@@ -384,7 +384,10 @@ cotangents would make the backward quadratic in the number of steps.
 kernel by default. MLX reuses the trace for the same gradient paths, moment
 layout, and array shapes and dtypes. A restore with lagged leaves can add a
 trace. The optimizer passes the learning rate as a float32 array, so rate
-changes reuse the trace. The parity tests require exact agreement on CPU and
+changes reuse the trace. `Adam.state` is a flat dictionary keyed by MLX tree
+path (`step`, `learning_rate`, `<leaf>.m`, `<leaf>.v` and, for a leaf restored
+behind the global step, `<leaf>.lag`); the lags enter the step read-only. The
+parity tests require exact agreement on CPU and
 exact moments and step counts on Metal. Metal weights use `rtol=1e-6` and
 `atol=1e-7` to allow for fused rounding. For eager parity checks or debugging,
 replace the optimizer before setting the learning rate, loading saved state,

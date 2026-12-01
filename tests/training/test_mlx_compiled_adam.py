@@ -100,10 +100,11 @@ def test_restore_replaces_traced_state_and_keeps_leaf_clocks(
         gradients: dict[str, mx.array],
         parameters: dict[str, mx.array],
         moments: dict[str, AdamMoments],
+        lags: dict[str, mx.array],
     ) -> tuple[mx.array, dict[str, mx.array], dict[str, AdamMoments]]:
         nonlocal traces
         traces += 1
-        return learner.adam_step(step, rate, gradients, parameters, moments)
+        return learner.adam_step(step, rate, gradients, parameters, moments, lags)
 
     monkeypatch.setattr(learner, "_compiled_adam_step", mx.compile(counted_step))
     with mx.stream(mx.gpu), preserve_rng():

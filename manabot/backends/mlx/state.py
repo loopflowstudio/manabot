@@ -56,7 +56,7 @@ def load_policy_arrays(agent: MLXActorCritic, arrays: Mapping[str, np.ndarray]) 
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:
-    state = dict(tree_flatten(learner.optimizer.state))
+    state = learner.optimizer.state
     if int(state["step"]) != step:
         raise ValueError("adam/step differs from the optimizer count")
     steps: dict[str, int] = {}
@@ -99,7 +99,7 @@ def load_adam(learner: Learner, adam: AdamState) -> int:
             )
             if count < adam.step:
                 state[f"{leaf}.lag"] = mx.array(adam.step - count, dtype=mx.uint64)
-    learner.optimizer.state = tree_unflatten(state)
+    learner.optimizer.state = state
     return sum(count < adam.step for count in adam.param_steps.values())
 
 
