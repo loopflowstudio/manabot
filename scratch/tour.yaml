@@ -1,4 +1,4 @@
-at: 5822b4446082301c960808eb6784e0118eceb672
+at: a556bbbccd7753c1faabf1d60697159feafe8576
 first:
   - path: experiments/reports/pro_game_ingest.md
     why: Cached funnel, proof nodes, and Flat MC results.
@@ -11,17 +11,17 @@ first:
   - path: manabot/tactics/position.py
     why: Shared tactical positions contain the playable state.
   - path: manabot/tactics/proof.py
-    why: Search opponent deviations and record library access.
+    why: Deviation walk, controls, and library access in one proof.
   - path: manabot/tactics/validation.py
-    why: Apply authored checks and confirm library-sensitive deals.
+    why: Required deal count and library-sensitive confirmation.
   - path: manabot/tactics/ingest/verification.py
     why: Bound proof and confirmation across ranked completions.
   - path: manabot/tactics/ingest/turn_search.py
     why: Keep timed choices and skip redundant manual payments.
   - path: manabot/tactics/ingest/reconstruct.py
-    why: Catalog binding, unsupported state, and activation matching.
+    why: Catalog lookups, unsupported state, and activation matching.
   - path: manabot/tactics/ladder.py
-    why: Share random and heuristic scoring across proved deals.
+    why: One solve count for every solver across proved deals.
   - path: manabot/tactics/play.py
     why: Native injection and replay of the tested decision.
   - path: manabot/tactics/ingest/replay_archive.py
