@@ -71,3 +71,5 @@
 - Card performance uses the current merge base with main for the curated
   comparison. Hall's stress board uses vanilla creatures beside the legendary
   target so the fixture reaches the copy resolution at every measured size.
+- Start optimization with Hall's copy lookups. They appeared directly in
+  both curated profiles and can be measured independently of cast legality.

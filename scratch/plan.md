@@ -261,10 +261,77 @@ The stress receipts hash to SHA-256
 `49ef804cc24772349126a6997eb36ab5454a15dbe6b87bfa1e4531fbfea4a74d`
 over lines of `shape size digest` sorted by shape and then numeric size.
 
-**Next:** `optimize`. Both curated workloads exceed the 2% threshold with
-identical behavior digests. Scope `engine-measure` to the added instruction
-cost in default `bench_steps` and `bench_search` against `ac2b7d6bb`.
-Carry pre-existing global hotspots to `engine-performance` Tasks.
+## Engine measurement and optimization slices
+
+The card-performance readings above remain the baseline. A second comparison
+of `ac2b7d6bb` and `5d4820fc7` used the same M4 Max, locked release builds,
+default arguments and no benchmark feature. Each binary ran once under
+`/usr/bin/time -l` and once separately under `sample` at 1 ms through exit.
+The one-minute load average was 81.7 before timing. Wall time is recorded
+for context. Retired instructions reproduce the regression.
+
+| Workload | Base wall | Branch wall | Base instructions | Branch instructions | Change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Steps | 3.17 s | 3.19 s | 37,079,924,363 | 38,065,686,708 | +2.66% |
+| Search | 37.62 s | 44.08 s | 632,172,153,154 | 664,649,415,829 | +5.14% |
+
+All four runs of each binary matched the behavior receipts above, including
+the full search score digests, action counts and cap hits. A separate
+`bench_states` run covered all 12 named FRA shapes together at 4, 8 and 16
+with `--features benchmark` and `--layers actions,step,characteristics`.
+It returned 195 rows and BLAKE3
+`4144b288b22c011ab6097a86a542560b180a990f09b9df47a2649429b818aae9`.
+Only Loot entered payment search, with at most 5 calls and 3 expanded
+states. The size-by-size instruction readings above still apply.
+
+The search profiles contained 34,092 base and 39,695 branch main-thread
+samples. Steps had 2,158 and 2,228 respectively. The following counts are
+inclusive stack samples. They locate work and cannot attribute an exact
+number of retired instructions to a function.
+
+1. **Read the copiable face and timestamp together.** Search spent 426
+   branch samples in `copiable_object`, including 257 directly from
+   `evaluate_board` and 101 from `object_mana_value`. Steps had 18,
+   including nine from `populate_permanents`. Layer evaluation grew from
+   16.77% to 18.57% of search samples. The curated decks contain no Hall.
+   Hypothesis: ordinary objects pay for Hall's temporary copy lookup, and
+   each layer seed looks up the same record again for its timestamp.
+   Remove the second lookup and let the common path borrow the current form
+   directly when there are no copy records. Keep one authority for the
+   latest exact-appearance record and its timestamp. Any presence index
+   belongs with the existing effect indices and must survive retain and
+   fork. Check the Hall copy/Clone/cleanup test, CR 613 in debug, and
+   `hall-of-echoes` at all three sizes. Check ordinary observations and
+   search with the shared receipt gate below.
+2. **Evaluate the player-wide priority lock once per offer scan.** Search
+   sampled `nonmana_priority_locked` 282 times, 158 directly from
+   `cast_prohibited` and 120 from `nonmana_activation_prohibited`. Steps
+   sampled it seven times. Hypothesis: repeated stack keyword and functioning
+   static scans for one player explain part of the new cost. Reuse the first
+   answer within an immutable priority enumeration and delete those repeat
+   scans. Keep source-specific checks per object and check the current state
+   on nested casts and activation submission. Check Samut, Yuriko, Proft
+   and the split-second cascade tests, with mana abilities, special actions
+   and both seats retaining their legal offers.
+3. **Compile additional-cost alternatives once per affordability query.**
+   Search had 105 samples in the union of `spell_extra_costs` and
+   `spell_cost_branches`. The branch asks for the alternatives to select a
+   cost branch, asks again for nonmana parts, and asks again inside
+   `unpriced_spell_cost` for mana parts. Hypothesis: passing the selected
+   components through affordability and pricing removes redundant traversal
+   even when a curated spell has no additional costs. Preserve alternative
+   order, hybrid announcement before reductions, exact receipts and every
+   payable choice. Check Countersculpt, Karn and Twinned Vision's flashback
+   reduction in debug, plus the Behold and Karn twobrid stress receipts.
+
+After each slice, rerun both uninstrumented binaries against these readings.
+Keep a slice only if it reduces retired instructions with matching behavior
+and stress witnesses. Preserve observation capacities, native trivial-choice
+skipping, cache invalidation and debug recomputation. Stop when both
+workloads return within the card gate's 2% band, or reprofile if the remaining
+slices fail to explain the excess. The base already spent 21.97% of search
+samples in trigger source indexing and 11.19% in payment-model construction.
+Those broader costs belong to `engine-performance`.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
