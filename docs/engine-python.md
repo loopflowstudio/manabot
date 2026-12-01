@@ -980,12 +980,11 @@ with Diagnostics(Path("run/diagnostics"), captures=[vector]) as diagnostics:
         update(batch)
 ```
 
-If a phase stops returning, `run/diagnostics` already holds `operation.json`
-(the phase, pending or returned, when it began and its sequence number),
-`escalations.jsonl` (an appended history of when diagnostics escalated and why),
-`stacks.txt` (every Python thread's stack) and `PRODUCER.snapshot.json` for each
-capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
-`read_record`. Nothing has to be switched on first.
+Read `run/diagnostics/operation.json` for the most recent phase, its sequence
+number and whether it returned. On escalation, the watchdog dumps each Python
+thread's stack to `stacks.txt` and saves each capture's cached games to
+`PRODUCER.snapshot.json`. Subsequent native calls write `PRODUCER.jsonl`,
+readable with `read_record`.
 
 | Level | What runs |
 |---|---|
@@ -993,14 +992,38 @@ capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
 | `"detailed"` | Also the durable per-call [journal](#keep-a-durable-journal) of every capture and the engine's profiler scopes, reported in `info["profiler"]`. |
 | `"off"` | Nothing: no per-step read, no write, no thread. |
 
-The watchdog raises the level to `"detailed"` and records the reason when no
-operation returns within `stall_seconds`, or when the rate you report with
-`operation.progress(decisions)` falls below `slow_fraction` of its trailing
-rate. You can raise it yourself with `diagnostics.escalate("reason")`, or start
-at `Diagnostics(..., level="detailed")`. Mark inference microsteps with
-`operation("inference", per_step=True)`; only detailed diagnostics writes those
-markers. Progress reported by an operation measures that phase alone, excluding
-time spent learning or exporting between collections.
+The watchdog raises `diagnostics.level` to `"detailed"` when a pending
+operation goes `stall_seconds` without a transition, or when
+`operation.progress(decisions)` reports a rate below `slow_fraction` of the
+trailing rate. Progress measures time in that phase. The trailing rate includes
+the triggering sample so it can adapt to sustained slowdowns. It skips samples
+during automatic escalation because they include journaling time.
+
+Recovery requires a non-`per_step` operation that starts after escalation,
+returns cleanly within `stall_seconds`, and either repeats the stalled phase
+name or reports progress. For an escalation outside a phase, a subsequent
+top-level `diagnostics.progress(decisions)` within `stall_seconds` also counts.
+Until recovery the watchdog stays detailed, including across a raised
+operation. On recovery it returns to `"standard"` and stops writing markers for
+`operation("inference", per_step=True)`. At the next native boundary each
+capture closes the watchdog's journal, stops requesting isolated-step decision
+frames for it, and disables the profiler if the watchdog enabled it.
+Caller-supplied journals, Command journals and previously enabled profilers
+keep recording. Use `profiler_enabled` and `disable_profiler()` on `Env` or
+`VectorEnv` for direct profiler control.
+
+Each row in `escalations.jsonl` records the `event` (`escalate` or
+`stand_down`), `automatic`, `reason`, `operation` and `timestamp`. Older rows
+without `event` record escalations. The snapshot and journal remain on disk.
+Each later escalation replaces the snapshot. Its first journaled call starts
+a fresh file if the previous journal closed, or continues the open file if
+both transitions happened between native calls.
+
+Starting with `level="detailed"`, calling `diagnostics.escalate("reason")`, or
+creating `run/diagnostics.request` sets `diagnostics.requested` to
+`"detailed"` for the rest of the run and records `"automatic": false`. The
+watchdog continues logging automatic stalls and slowdowns, refreshing snapshots
+and dumping stacks.
 
 What a stall leaves depends on the call that hung. The buffered `VectorEnv`
 calls, the rollout pool and flat-MC scoring release Python's interpreter lock
