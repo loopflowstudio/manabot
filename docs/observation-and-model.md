@@ -324,13 +324,13 @@ this decision.**
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and
-`ObjectEncoder`. Enabling the field adds parameters and changes
-`architecture_identity`, so it cannot be toggled on a trained checkpoint and
-readers that predate it reject the unknown field. With `explicit_joins=False`,
-stored v11 checkpoints keep their saved column readings. The join path requires
-its structural columns in packed archives and reference positions in captures
-with execution references. Playing strength with `explicit_joins=True` remains
-unmeasured.
+`ObjectEncoder`. Fresh model configurations select the join architecture and
+save `explicit_joins=True`. Saved v11 configurations with an omitted or false
+field load the legacy architecture and its saved column readings through the
+0.3.x line. The architectures have distinct parameters and checkpoint identities.
+The join path requires its structural columns in packed archives and reference
+positions in captures with execution references. Playing strength with
+`explicit_joins=True` remains unmeasured.
 
 ### Bucketed padding
 

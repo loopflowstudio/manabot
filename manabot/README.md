@@ -868,11 +868,10 @@ both default off and omit their fields when off.
 `ModelConfig(world="world", explicit_joins=True)` routes continuation programs
 to their own frame, joins `effect_execution` reference tokens to live objects or
 departed definitions, propagates parent-frame context to the asking frame, and
-gathers printed ability, mode and clause slices from the card catalog instead of
-matching integer ordinals
-([explicit joins and ability slices](../docs/observation-and-model.md#explicit-joins-and-ability-slices));
-it requires `world`, defaults off (omitted when serialized), and runs on both
-Torch and MLX.
+gathers printed ability, mode and clause slices from the card catalog. Fresh
+models use this architecture on Torch and MLX. Saved configurations with an
+omitted or false `explicit_joins` field load the legacy architecture through
+the 0.3.x line. [Explicit joins and ability slices](../docs/observation-and-model.md#explicit-joins-and-ability-slices)
 
 Elemental combat,
 [sacrifice/landfall](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-sacrifice.md) and [Temur](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-temur.md) compiled admission is implemented;
