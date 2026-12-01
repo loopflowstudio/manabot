@@ -4526,6 +4526,44 @@ fn tetsuko_umezawa_triggers_only_for_each_qualifying_committed_blocker() {
     s.assert_life(1, 18);
 }
 
+/// Forge, XMage and phase-rs bind "that creature's controller" when the
+/// block trigger is put on the stack (XMage
+/// `BlocksAllTriggeredAbilityTest::test_FilterAndTargetPlayer_TetsukoUmezawaPursuer`):
+/// the blocker leaving first does not change who is dealt damage.
+#[test]
+fn tetsuko_umezawa_damages_the_blockers_controller_after_it_leaves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, until_end_of_turn},
+        play::{attack_with, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{effect::Modification, zone::ZoneType},
+    };
+
+    let name = "Tetsuko Umezawa, Pursuer";
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    let tetsuko = s.force_permanent_on_battlefield(0, name);
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(&mut s, blocker, Modification::pump(-1, 2));
+    clear_summoning_sickness(&mut s, tetsuko);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, tetsuko);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let blocker = s.game().permanent_object(blocker).unwrap();
+    move_card(&mut s, blocker, ZoneType::Graveyard);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+}
+
 #[test]
 fn roiling_canopy_counts_five_other_forests_at_trigger_and_resolution() {
     use crate::support::{

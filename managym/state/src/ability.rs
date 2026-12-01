@@ -214,7 +214,7 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// When a creature is declared as a blocker (CR 509.4d).
+    /// When a creature is declared as a blocker (CR 509.3a).
     Blocks {
         subject: TriggerSubject,
         per: Per,

@@ -64,3 +64,37 @@ Sync with main: both sides recorded the same Academy setups and Commands.
 Use main's fixture files as inputs and regenerate their derived fields from
 the merged engine. Keep main's public-zone mill binding and the branch's
 discard binding, and carry `Except::Triggering` into the shared selector check.
+
+Slice 11 (size): the `Game` ceiling was fixed by boxing
+`TurnState::combat_attackers` (256 bytes inline, set only during an
+attacker-restricted extra combat) rather than narrowing `PlayerTurnHistory`
+counts, which would have changed five protocol schemas, the Pydantic
+experience models and the Python API. Linux x86_64 `Game` 5280 → 5024,
+macOS 5256 → 5008 (cross-checked with `--target x86_64-unknown-linux-gnu
+--no-default-features`, since mimalloc's C build needs a Linux sysroot).
+
+Slice 11 prior-art audit (phase-rs `turns.rs`/`ledger.rs`/`trigger_matchers.rs`,
+Forge `Player.onCleanupPhase`/`TriggerDiscardedAll`/`PhaseHandler`, XMage
+watchers and `BlocksAllTriggeredAbilityTest`):
+- Turn-history rollover at the end of the last phase matches Forge and XMage;
+  "last turn" is the immediately preceding turn, extra turns included. If
+  turn skipping (CR 614.10) is ever added, a skipped turn must not roll
+  history over (phase-rs guards this).
+- Discard batching per discarding player and matching-only batch binding
+  match Forge `TriggerDiscardedAll.setTriggeringObjects`. Adopted nothing.
+- Blocks: a creature blocking several attackers was listed once per attacker
+  in `BlockersCommitted`; deduplicated per CR 509.3a (latent: no card grants
+  multi-blocking yet). The doc citation moved from 509.4d to 509.3a.
+  "That creature's controller" binds at trigger time, as in all three
+  engines; directed test added.
+- Adoptable for F3: phase-rs applies every ledger write through one typed
+  edit. The managym analogue is one `TurnState` recording entry point for
+  every `PlayerTurnHistory` write, with readers declaring the `history`
+  revision. Today writers mix `turn_history_mut` (history), the
+  `record_life_change`/`record_noncombat_damage_taken` paths (life) and raw
+  `DerefMut` writes (every counter), and several history conditions
+  (`AttackedThisTurn`, `LandEnteredThisTurn`, `CardsDrawnAtLeast`,
+  `BentAllFourThisTurn`, `SacrificedThisTurnAtLeast`) declare no revision.
+- Open check: `CardMoved.visible` is set for a discard shuffled into a
+  library (`zones.rs` ~1106); CR 701.9c says such a card's characteristics
+  are undefined unless revealed. No FRA card does it today.

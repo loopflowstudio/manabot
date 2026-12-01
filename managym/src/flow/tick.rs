@@ -460,7 +460,14 @@ impl Game {
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
                     let by_attacker = &self.state.combat.as_ref().unwrap().attacker_to_blockers;
-                    let blockers = by_attacker.values().flatten().copied().collect::<Vec<_>>();
+                    // CR 509.3a: a creature blocking several attackers still
+                    // blocks once.
+                    let mut blockers = Vec::new();
+                    for &blocker in by_attacker.values().flatten() {
+                        if !blockers.contains(&blocker) {
+                            blockers.push(blocker);
+                        }
+                    }
                     let assignments = by_attacker
                         .iter()
                         .filter_map(|(&attacker, blockers)| {
