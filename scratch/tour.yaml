@@ -1,35 +1,41 @@
-at: 431ee293c0846d02133560bc5ea756c7f3e5216d
+at: f431efaf763c76d7402a035404d2bf8d3c722a93
 first:
   - path: scratch/plan.md
-    why: Records the clause key collision and remaining design work
+    why: Records the Bumi collision and the remaining slicing work
   - path: docs/observation-and-model.md
-    why: Describes frame ownership and saved model compatibility
+    why: Explains frame context, program roles and checkpoint compatibility
   - path: manabot/infra/config.py
     why: Selects the architecture for fresh and saved configurations
-  - path: managym/src/agent/effect_execution.rs
-    why: Marks reference positions as execution emits program tokens
+  - path: managym/__init__.pyi
+    why: Declares the continuation fields available to capture readers
   - path: managym/src/agent/continuation.rs
-    why: Writes viewer-safe references and identifies the asking frame
+    why: Projects asking frames, clause positions and printed join misses
+  - path: managym/state/src/ability.rs
+    why: Gives target selection and token writing the same order
+  - path: managym/src/cards/tokens.rs
+    why: Records clause starts in the source program token stream
+  - path: managym/src/agent/effect_execution.rs
+    why: Marks execution reference positions while writing tokens
+  - path: managym/src/agent/observation_encoder.rs
+    why: Marks program occurrences, clause starts and reference slots
   - path: managym/src/policy_input/projection/records.rs
-    why: Resolves slot references and routes program facts to frames
+    why: Groups programs by role and resolves their reference slots
   - path: managym/src/policy_input/projection/objects.rs
-    why: Schedules parent edges and identifies the asking frame
-  - path: manabot/policy/prepare.py
-    why: Holds host routes shared by both backends
+    why: Schedules parent edges and finds the asking frame
   - path: manabot/policy/batching.py
     why: Rebases frame routes and program joins across prepared batches
   - path: manabot/backends/torch/facts.py
-    why: Joins object or definition embeddings before the program GRU
-  - path: manabot/backends/torch/continuation.py
-    why: Pools frame programs and propagates parent context through children
+    why: Joins references before the program GRU
   - path: manabot/backends/torch/policy.py
-    why: Uses the asking frame to contextualize each live object
+    why: Adds asking-frame context to the full relation mean
   - path: manabot/backends/mlx/policy.py
-    why: Applies those same routes in MLX
+    why: Applies the same program and frame routes in MLX
   - path: managym/src/python/observation_batch/archive.rs
     why: Restores archived column widths before checking the schema
+  - path: managym/cards/tests/cards/tla.rs
+    why: Covers Bumi's two targeting programs and zero chosen modes
   - path: tests/model/test_explicit_joins.py
-    why: Checks frame context, malformed links, batching and backend agreement
+    why: Checks frame context, program roles and backend agreement
   - path: tests/verify/test_effect_execution_input.py
     why: Checks native markers and archived policy output parity
 hide:

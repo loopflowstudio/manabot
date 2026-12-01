@@ -5,12 +5,13 @@ programs and asking-frame context. Pass 4 stopped on a printed clause key
 collision (Bumi). The concept review at `9af08999e`
 (`scratch/concept-review.html`) resolved it and found that the built asking
 frame replaces the mean. Its recommendations were taken headlessly and are
-marked **[review]** for `ship-review`. The next pass, 5, reworks the built
-area and the unreleased columns before slices are built.
+marked **[review]** for `ship-review`. Pass 5 adds the asking frame to the
+relation mean and introduces native program roles and miss metadata. Pass 6
+builds the slices.
 
 ## Docs
 
-- `docs/observation-and-model.md` (`Explicit joins and ability slices`, `relations.asks`, `facts.is_reference` (becomes `facts.program_role` in pass 5) and `ContinuationFrame.effect_execution_reference_positions`)
+- `docs/observation-and-model.md` (`Explicit joins and ability slices`, `relations.asks`, `relations.reads_own_program`, `facts.program_role`, and continuation token positions)
 - `manabot/README.md` (`ModelConfig(world="world", explicit_joins=True)`)
 - `manabot/backends/mlx.md` (`explicit_joins` backend coverage)
 - `managym/README.md` (packed archive widths and native continuation metadata)
@@ -181,7 +182,7 @@ to flipping the fresh default in this PR at ship-review.
    `docs/observation-and-model.md` **[review]**. Passed over: refusing by
    capture revision (needs a revision witness on every capture path). One
    test per form. The new structural columns (`facts.program_role`,
-   `relations.asks`) have zero numeric width. The legacy path keeps its
+   `relations.asks`, `relations.reads_own_program`) have zero numeric width. The legacy path keeps its
    numeric projection widths, including five fact numeric fields.
 8. **Parent propagation**: `parent_projection = Linear(2W,W) → Tanh →
    Linear(W,W)` residual, applied per topological depth level with
@@ -194,13 +195,14 @@ to flipping the fresh default in this PR at ship-review.
    clause `(…, mode, clause)` where mode is the frame's single chosen mode or
    none. The frame's join holds when the engine applies the
    `catalog_join_misses` rule and writes no `frame.program`. The engine states
-   the miss on the frame: a field such as `reads_own_program` beside `asks`,
+   the miss on the frame as `reads_own_program`,
    omitted when false. It covers "up to" with zero modes, where the composed program is
    empty. Activation offers need the same hold-or-miss answer from
    `Observation::action_focus`, because `layers.rs` can drop printed abilities
    before grants. On a miss, the active clause and each chosen target's clause
    join to a role-2 clause-start position in the frame's own program, recorded
-   by the token writer like `ReferenceSlot`. The proposed buffers remain:
+   by the token writer in `ContinuationFrame.program_clause_positions`.
+   The proposed buffers remain:
    `semantic_cards.slice_{keys,rows,tokens,lengths}`, shared
    `token_embedding` + GRU, `bias=False` slice projections built last in
    `__init__`, `_definition_table` under `stream_norm`, and a private native
@@ -223,8 +225,9 @@ to flipping the fresh default in this PR at ship-review.
   bound by viewer identities and search witnesses; `scripts/pinned_pilot.py`
   hashes `toJSON()` actions. Frame fields with omitted defaults (`x`,
   `spell_profile`, `division_remaining`) are the established route.
-- `tests/fixtures/effect-execution-v8.json` uses `deny_unknown_fields` and
-  asserts appended `facts` columns are zero; serde default keeps it passing.
+- `tests/fixtures/effect-execution-v8.json` keeps its original fact and
+  relation prefixes. Old captures supply source and execution occurrence
+  roles from their token lists and no clause or reference markers.
 - `observability.rs` destructures `ContinuationFrame` exhaustively; also
   update `managym/__init__.pyi`, `tests/public_api.json` (plain `record`).
 - Fresh models read `relation::PARENT` as `GATHER` and schedule its edges in
@@ -237,22 +240,18 @@ to flipping the fresh default in this PR at ship-review.
 2. **Frame-owned programs and execution reference joins**: `25b802872` (Torch and MLX).
 3. **Parents and the asking frame**: `1bdc02428` (Torch and MLX).
 4. **Slices (stopped)**: the Bumi counterexample (`9af08999e`) led to the concept review and Decision 9.
-5. **Next: rework the built area and the unreleased columns (concept review findings 1, 3 and 4).**
-   - Use the mean plus the asking-frame context in Torch and MLX, and test that a non-ancestor
-     stack frame changes the asking decision.
-   - Replace `facts.is_reference` with `facts.program_role` (0–4) in the encoder,
-     layout, archive width table, `.pyi`, public API, prepare and docs. Emit
-     clause starts (role 2) in `frame.program`. The host splits occurrences by
-     role, not by the ordinal reset.
-   - Collapse `asks` to 0/1/2 from the pending decision fact. Add the
-     engine-stated join miss on `ContinuationFrame`, with a test on the two
-     Bumi positions and an "up to" trigger with zero modes.
-   - Teaches whether role and miss metadata are enough for slices without
-     another native fact.
-6. **Printed slices with the hold-or-miss gate.** Build the catalog, binding,
+5. **Additive asking context, program roles and native join misses**: `f431efaf7`.
+6. **Next: printed slices with the hold-or-miss gate.** Build the catalog, binding,
    preparation, Torch/MLX encoders and inference cache. Activation offers
    use the hold-or-miss answer from `action_focus`. Join misses join clauses to
    their own-program positions. Restore the docs' slice bullet.
+   Earth Rumble's targeted reflexive trigger reaches `enqueue_inline_trigger`
+   with `program = false`. Its frame reports a miss but currently has no
+   source-program rows. Supply the clauses from the retained inline effects
+   before joining them, and check the saved policy on that path.
+   An older capture can record a source program without the miss marker or
+   clause positions. Use that program as evidence of the miss and require an
+   actual clause-start marker for the clause join.
 7. **Combined parity, public API and overhead measurement.** Measure context
    norms for long programs and the appended physical bytes.
 
@@ -271,6 +270,18 @@ program and reference joins as well. Malformed packed parents raised
 shared context, logits and values agreed in float32 after safetensors load.
 The pinned pilot, archive and public API checks passed. Cached inference on the
 native choice returned 20 legal probabilities summing to 1.0.
+
+Pass 5 ran six focused debug Rust checks. Bumi's two placing frames shared
+the printed coordinates and each marked the clause in its own program. The
+zero-mode stack frame reported a miss with an empty program. The departed
+source with a noncatalog mode asked with code 1. The observation field audit
+and public API snapshot check passed. After rebuilding the CPython 3.13
+extension in the dev profile, 18 focused Python checks passed. A changed
+non-ancestor stack target changed the shared context while the asking
+frame's own context held. Program schedules followed roles when packed
+ordinals changed. Torch and MLX agreed in float32 after a safetensors load,
+the format-1 archive and v8 captures still loaded, and the pinned pilot
+reproduced its recorded game.
 
 ## Pass 4 counterexample (keep as regression)
 
@@ -297,9 +308,9 @@ Requirements are composed in `managym/src/flow/triggers.rs` and
   choices. Retained callers are inactive.
 - Announcements carry 1, and a printed spell mode choice carries 2 (as built).
   Trigger ordering marks the placement cursor with 1. Trigger targeting
-  marks the trigger being placed with 1. Its printed mode choice is built as 3;
-  pass 5 changes it to 2. Waiting triggers and their cursor are inactive during
-  that choice.
+  marks the trigger being placed with 1. The pending mode rule marks it with
+  2 when the printed join holds and 1 when it misses. Waiting triggers and
+  their cursor are inactive during that choice.
 
 ## Deferred findings
 

@@ -16,13 +16,18 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 3b. **`facts.program_role`** (0 not program, 1 source program, 2 clause start,
    3 execution, 4 reference slot) replaces the unreleased `facts.is_reference`
    flag. Name and codes are irreversible. Alternative: keep the flag and append later.
-3c. **Engine-stated join miss on `ContinuationFrame`** (omitted when false),
-   so empty composed programs ("up to" with zero modes) are distinguishable.
+3c. **`ContinuationFrame.reads_own_program` / `relations.reads_own_program`**
+   (omitted from JSON when false), so empty composed programs ("up to" with
+   zero modes) are distinguishable.
+3d. **`ContinuationFrame.program_clause_positions`** (omitted when empty).
+   This carries the writer's zero-based clause-start positions through viewer
+   captures and uses the same clause order as target selection. Unwrapped
+   programs use the first targeting effect as their shared clause start.
 
 ## Reversible, taken as recommended
 
-4. References resolve through kind-10 rows on the host; only `facts.is_reference`
-   is appended (not engine-written `reference`/`reference_definition`).
+4. References resolve through kind-10 rows on the host. `facts.program_role`
+   carries the reference marker.
 5. Archive header records per-table column counts so 0.3.1 archives keep loading
    (alternative: archives bound to their writing revision).
 6. Pre-`asks` captures read the all-frames mean under the flag, documented
@@ -44,3 +49,6 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     carrying printed origin through the engine.
 14. Q5: an "up to" trigger with no chosen modes reads as owning an empty text
     once the engine states the miss, not as the whole modal rule.
+15. Inline trigger frames report a miss independently of whether their
+    source program was already projected. Pass 6 handles targeted inline
+    triggers such as Earth Rumble that currently omit that program.
