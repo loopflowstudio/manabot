@@ -2,13 +2,18 @@
 
 ## Measurement status
 
-The frozen teacher dominates the retained CUDA learner profile. Forwarding
-only actor rows is the candidate to measure. **The matched CUDA comparison is
-deferred, and no implementation slice is open.** On 2026-12-01,
-`uv run --no-sync etude machines` listed two L4 hosts,
-`colab-l4-4x-s2-007932bdf259` and `colab-l4-4x-s2-b2aa51d28373`.
-`uv run --no-sync etude status` showed two active `l4_depth_stabilizers`
-runs on each. The comparison requires idle existing capacity.
+The frozen teacher dominates the retained CUDA learner profile. Actor-only
+teacher forwarding reduced the work but changed the teacher targets on the
+same rollout and diverged in training. The candidate fails the behavior gate
+and was removed from the learner in `e6d137308`. Prepared sharing and
+multi-epoch caching were inactive in this experiment and remain unqualified.
+
+On 2026-12-01, both listed Colab L4s were occupied by
+`l4_depth_stabilizers`. Etude rented a dedicated RunPod L4
+(`exp73-layout-gpu-72c8b1ac55b9`) for the comparison with
+`--hours 2 --max-usd 4`. The first access job was cancelled during setup.
+A shell job installed OpenSSH with the RunPod account's keys, then the
+matched workload ran on the pod through the retained Etude adapter.
 
 Jack Heart: "um yo lets not do this on the mac". Earlier work left one sealed
 MLX baseline and one candidate warmup. The local teacher probe reached
@@ -70,9 +75,65 @@ digests. The candidate lacks a post-warmup row and matching saved state. MLX
 also evaluates lazy arrays outside the teacher timer. This gives a direct
 work count for the warmup and leaves the speed and behavior comparison open.
 
-## Deferred matched comparison
+## RunPod L4 comparison
 
-Use an idle, already available L4 host for all four attempts. Record the host
+Both source trees resolved the same GPU UUID
+`GPU-78890b90-04f2-9d1d-9dc7-f262fe61161c`, driver 595.112.07, writer
+hostname `9a9773ff0cf6`, AMD EPYC 7702 with affinity CPUs 0–127, and
+cgroup v1 CPU quota 1,360,000 µs per 100,000 µs period. CPython 3.13.7
+and Torch 2.15.0+cu132 came from the same locked environment. The native
+extension was built once with Rust 1.98.1 and SHA-256
+`141eb6a6bec19d679376f2051fa8742ed5183f5a7d09a744125c54b2a2816085`.
+The `uv.lock` SHA-256 was
+`dfd264b3e4bb9e79daec8fd5fcba7d37a41b4b805b380040d6958446b4794516`.
+All three attempts recorded the same resolved settings SHA-256,
+`9758f81d33ba02bc9f4ec3ea2fc43e697b2571c4bfa91fc5abd8ee811a96685a`.
+Those settings resolved 7,859 training decks. The receipts and host
+records are in `.runs/mtg-575/l4-receipts/`.
+
+| Sealed u2 metric | Base 1 | Candidate 1 |
+| --- | ---: | ---: |
+| Collection + learner | 248.24 s | 151.96 s |
+| Collection | 41.93 s | 41.44 s |
+| Learner | 206.31 s | 110.53 s |
+| Teacher forward | 139.94 s | 37.81 s |
+| Teacher rows / calls | 56,017 / 219 | 15,277 / 239 |
+| Mean teacher rows per call | 255.8 | 63.9 |
+| Collection rows / calls | 56,017 / 719 | 61,108 / 741 |
+| Actor / critic exposures | 14,005 / 56,017 | 15,277 / 61,108 |
+| Games / idle stream steps | 259 / 128,047 | 259 / 128,588 |
+| Learner RSS / peak VRAM | 3.24 / 6.00 GiB | 3.28 / 6.00 GiB |
+
+The first candidate forwarded 14,513 of the 58,052 warmup rows and
+spent 36.04 s in teacher forward versus 144.37 s for the baseline.
+Collection calls and row counts agreed in the warmup. The u2 sampled-choice,
+game-outcome, raw, EMA and Adam digests differed. The u2 timings describe
+diverged training trajectories. The candidate recorded zero shared teacher
+updates with one learning epoch.
+
+Before repeating the timing attempts, both teacher paths read identical
+native rollout rows under the same frozen weights and BF16 autocast.
+Eight mixed execution chunks forwarded 1,988 dense rows or 449 selected
+actor rows. The dense arms took 4.89 and 4.90 s. The actor-only arms
+took 1.18 and 1.16 s, including explicit CUDA synchronization. Legal
+log-probability hashes matched within each arm and differed across arms.
+The maximum absolute change was 0.343651. This probe
+(`.runs/mtg-575/l4-receipts/l4-targets.json`) isolates the target change to
+the teacher invocation on selected rows. Kernel attribution remains open.
+
+Candidate 2 repeated the 58,052-row warmup with 14,513 teacher rows
+and 35.73 s of teacher forward. During u2 it hit
+`observation capacity exceeded: stack 33 > 32`. The comparison stopped
+at the declared capacity. Candidate 2 has no sealed u2 and Base 2 was
+never started. The full ABBA comparison and baseline repeat drift
+therefore remain unmeasured.
+
+Etude recorded the rental deleted at 19:40 UTC with an estimated cost
+of $0.44. RunPod confirmed deletion with HTTP 404.
+
+## Matched comparison setup
+
+Use a dedicated L4 host for all four attempts. Record the host
 receipt for each attempt, including the Etude writer hostname, CPU model,
 affinity and quota (`TrainingRun.host` in the older receipt format). Match GPU
 UUID, driver, Torch/CUDA, CPython 3.13, locked dependencies and the SHA-256 of
@@ -123,14 +184,14 @@ matched behavior evidence, before calling this a speedup. Compare forwarded
 row counts with each update's actor and critic exposures. Stop on capacity
 failure and keep the declared workload.
 
-## Slices and focused checks
+## Candidate and focused checks
 
-**Candidate to qualify for a slice.** With actor-only filtering and zero
-effective teacher value weight, forward only selected actor rows and skip
-chunks that contain none. Preserve student work, optimizer steps, loss
-denominators, and independent teacher admission when the saved contracts
-differ. Validate legal masks on forwarded rows, including illegal padding
-at either edge of the width comparison.
+The rejected candidate forwarded selected actor rows with actor-only
+filtering and zero effective teacher value weight. It skipped chunks with no
+actor rows, kept the student work and loss denominators, and used independent
+teacher admission for the pinned checkpoint pair. The fixed-rollout probe
+refutes the assumption that the compact teacher input preserves BF16 policy
+targets. The candidate remains reproducible from the retained patch.
 
 - Prepared reuse stays outside the candidate slice. The retained student
   and teacher differ in saved columns and readings across ten buffers
@@ -142,27 +203,17 @@ at either edge of the width comparison.
   on `colab-g4-s4-2f2d27bcc897` (`3e8074acbd2d`) show 39.92 s for
   12,184 actor exposures at one epoch and 75.45 s for 23,442 at two.
   These filtered-critic arms trained on separate rollouts. An epoch cache
-  needs its own matched two-epoch test with the actor-row change enabled
-  in both arms and bounded peak memory. This step schedules none.
+  needs its own matched two-epoch test with the same teacher row selection
+  in both arms and bounded peak memory.
 
-**Delete — do not maintain** after a confirmed win
-
-Remove the policy-only teacher forward over critic-only rows. Keep a single
-teacher-target path and retain the full input when value distillation
-requires it. Prepared sharing and multi-epoch caching have no measured
-deletion in this slice.
-
-Before timing, check empty, mixed and all-actor chunks, positive teacher
-value weight, incompatible saved inputs, legal padding in either width
-direction, inactive teacher after fade-out, and logical loss weighting.
-Use the dense teacher on the identical rollout as the reference. Compare
-raw weights, EMA weights, and Adam tensors and step counters separately in
-key order, and require exact sampled choices and game outcomes in the
-throughput comparison. The focused float32 fixture uses `rtol=1e-5`,
-`atol=2e-6` for learned parameters and `1e-6` absolute for logged loss
-terms. If BF16 shape-dependent numerics change full-run digests, retain the
-mismatch and compare the identical captured rollout before repeating.
-No BF16 outcome or weight tolerance has been validated for this workload.
+The earlier focused float32 fixtures covered empty, mixed and all-actor
+chunks, positive teacher value weight, saved inputs, padding beyond legal
+support, and logical loss weighting. They used the dense teacher on the
+identical rollout as the reference, with `rtol=1e-5` and `atol=2e-6` for
+learned parameters and `1e-6` absolute for logged loss terms. The full
+CUDA attempts compare raw weights, EMA weights, and Adam tensors and step
+counters separately in key order. The behavior gate requires exact sampled
+choices and game outcomes. BF16 outcome and weight tolerances remain open.
 
 ```sh
 uv run --no-sync pytest -q tests/training/test_learner_readback.py
@@ -170,9 +221,11 @@ uv run --no-sync python scripts/public_api.py check
 ```
 
 The existing working patch passed 21 small fixtures (2 skipped) and the
-public API check on this Mac. These are functional checks.
+public API check on this Mac. After the revert, 13 focused fixtures passed
+and the public API check matched the snapshot. The two CUDA-only fixture
+variants are deferred to CI. These are functional checks.
 
-## Deferred commands
+## Reproduction commands
 
 On the prepared CUDA host, stage the recipe, receipt reader, inputs and
 patch under the absolute `data` directory. Set `data` to that directory and
@@ -219,8 +272,8 @@ PYTHONPATH="$data:$PWD" uv run --no-sync python \
   "$data/read_teacher_measurement.py" "$data/l4-retained-$label"
 ```
 
-The retained commands require a free CUDA host and have not been exercised
-there. If a dispatch diagnostic is needed later, use the maintained
+The retained adapter supplied the timing and behavior receipts on the
+rented L4. If a dispatch diagnostic is needed later, use the maintained
 `--device cuda --cuda-counts "$data/l4-$label-counts.json"` option in a
 separate invocation. Those counts cover the whole run and are excluded
 from throughput readings.
