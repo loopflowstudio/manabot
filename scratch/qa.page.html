@@ -1,0 +1,56 @@
+<h1>QA: compiled MLX Adam by default (MTG-555)</h1>
+
+<p>Used through real tracked training: <code>etude train manabot/recipes/local.py</code> with
+<code>{"backend":"mlx", ...}</code>, compared with the merge base (<code>c20901af4</code>) run from a
+detached checkout using the same extension. Machine load average was about 24 throughout, so
+timings are relative only.</p>
+
+<h2>Scenarios</h2>
+
+<h3>1. Fresh MPS run, then resume</h3>
+<p><code>--until updates=1</code>, then <code>--resume --until updates=2</code>: both exit 0 and
+write policies 0–2. The save's <code>learner.safetensors</code> keeps the existing layout
+(<code>adam/step</code> = 288, <code>adam/exp_avg/&lt;module path&gt;</code>, 525 tensors).</p>
+
+<h3>2. CPU bit-identity to main (update 3, raw and EMA, 142 tensors each)</h3>
+<pre>
+raw A vs D: 142 tensors, 0 differ   # branch fresh vs branch 1 → resume → 3
+raw A vs B: 142 tensors, 0 differ   # branch vs main
+raw B vs C: 142 tensors, 0 differ   # main vs main-written save resumed on branch
+ema (same three): 0 differ
+</pre>
+<p>A user resuming a save written before this change continues exactly as they would have on main.</p>
+
+<h3>3. Torch → MLX switch (lagged Adam leaves)</h3>
+<p>Torch run to update 1, its <code>out/</code> copied into a new experiment, continued on MLX CPU to
+update 3 on both branch and main. Both logged <code>run/adam_steps_aligned = 17</code>, so the
+lag path ran, and the update-3 policies were byte-identical (raw and EMA).</p>
+
+<h3>4. MPS: branch vs main against run-to-run noise (update 1)</h3>
+<pre>
+branch vs branch: 110 of 142 differ, max abs diff 1.64e-06
+branch vs main:   112 of 142 differ, max abs diff 2.14e-06
+</pre>
+<p>The branch's difference from main is within Metal's own noise between identical runs.</p>
+
+<h3>5. Optimizer step cost on a w384l8 policy (211 leaves, 40.3M params, MPS)</h3>
+<pre>
+eager    median 16.7 ms  min 15.9 ms
+compiled median  6.7 ms  min  5.9 ms
+eager    median 18.7 ms  min 12.2 ms
+compiled median  7.7 ms  min  7.4 ms
+</pre>
+<p>About 2.5× faster under heavy machine load (the plan measured 9× on an idle synthetic probe).</p>
+
+<h2>Fixed</h2>
+<p>Nothing in the change broke. <code>.lf/qa/training.md</code> now records the optimizer-change
+parity procedure and corrects the MPS run-to-run difference (about 2e-6, not 1e-7).</p>
+
+<h2>Not reached</h2>
+<ul>
+<li>bf16 MLX training and long runs: precision handling is untouched by this change.</li>
+<li>Idle-machine timing of a full <code>Learner.step</code>; load was about 24.</li>
+</ul>
+
+<h2>Still wrong</h2>
+<p>Nothing found. The plan's deferred finding (fuse <code>all_finite</code> and clip scaling) remains for its own Task.</p>

@@ -447,8 +447,15 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   default-numerics parity with `main`, run `local.py --config '{"updates":1}'`
   from a merge-base worktree (copy `managym/_managym.*.so` in when the branch
   leaves Rust untouched; `PYTHONPATH=$PWD ../../../.venv/bin/etude train`) and
-  compare tensor bytes. MLX on `device: "mps"` differs about 1e-7 between two
-  identical runs; use `device: "cpu"` for bit-identity. Cross-read switched
+  compare tensor bytes. MLX on `device: "mps"` differs between two identical
+  runs (up to about 2e-6 in 110 of 142 local tensors after one update); use
+  `device: "cpu"` for bit-identity. For an MLX optimizer change, check on CPU
+  that fresh `--until updates=3`, `updates=1` then `--resume` (in the branch,
+  and from a merge-base-written save), and a Torch→MLX switched run (17
+  `run/adam_steps_aligned` lagged leaves) all match the merge base byte for
+  byte; `git worktree add --detach .runs/qa/base <merge-base>` and run from
+  that directory. The venv has no `safetensors` package: compare files with
+  `mlx.core.load` under `uv run --extra mlx`. Cross-read switched
   checkpoints by encoding about 60 random-play `managym.Env` observations of
   `Match(selected_match())` with `encode_policy_batch` and evaluating on
   `resolve("torch")` and `resolve("mlx", precision="float32")`.
