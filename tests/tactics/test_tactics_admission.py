@@ -1,3 +1,4 @@
+from collections import Counter
 import json
 from pathlib import Path
 
@@ -235,7 +236,11 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
     launch = load_suite(SUITE_ROOT, "tla")
     assert len(launch.positions) == 40
     assert len({entry.position.category for entry in launch.positions}) == 10
-    for entry in load_suite(SUITE_ROOT).positions:
+    suite = load_suite(SUITE_ROOT)
+    categories = Counter(entry.position.category for entry in suite.positions)
+    assert len(categories) == 10
+    assert min(categories.values()) >= 10
+    for entry in suite.positions:
         position = entry.position
         assert entry.admission.digest == position_digest(position)
         root = build_position(position, entry.admission.seed, matchup(position))

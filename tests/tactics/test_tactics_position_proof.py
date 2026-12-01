@@ -12,7 +12,13 @@ from manabot.tactics.play import (
     play_line,
     solved,
 )
-from manabot.tactics.position import CardChoice, Goal, Target, read_position
+from manabot.tactics.position import (
+    AbilityTarget,
+    CardChoice,
+    Goal,
+    Target,
+    read_position,
+)
 from manabot.tactics.proof import ProofBudget, adversary, prove, refuting_action
 import managym
 
@@ -40,6 +46,27 @@ def test_injection_and_side_sensitive_choices() -> None:
     assert hero != villain
     with pytest.raises(PositionError, match="offered actions"):
         resolve_choice(targeting.obs, Target(side="hero", card="Water Tribe Rallier"))
+
+
+def test_stifle_selects_the_lethal_ability_by_source() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/stack/pick_the_lethal_trigger.json"
+    )
+    root = build_position(position, 0, matchup(position))
+    targeting = play_line(root, position, position.win[:1])
+    warstorm = AbilityTarget(side="villain", card="Warstorm Surge")
+    sharpshooter = AbilityTarget(side="villain", card="Goblin Sharpshooter")
+    assert resolve_choice(targeting.obs, warstorm) != resolve_choice(
+        targeting.obs, sharpshooter
+    )
+    with pytest.raises(PositionError, match="offered actions"):
+        resolve_choice(targeting.obs, Target(side="villain", card="Warstorm Surge"))
+    with pytest.raises(PositionError, match="offered actions"):
+        resolve_choice(targeting.obs, AbilityTarget(side="hero", card="Warstorm Surge"))
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.refutations[0].winner == VILLAIN
+    assert proof.refutations[0].turn == 2
 
 
 def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:

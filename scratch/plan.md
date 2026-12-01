@@ -143,10 +143,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 4. **Cards.** Added ten first-printing definitions, renewed 40 launch admissions, and admitted the first broader-catalog position in `da2f3ecac`.
 5. **Blocking and holding up mana.** Froze the calibration roster in `24882d5ee` and admitted 19 positions in `0c30dfa94`, bringing blocking to 11 and holding up to 10.
 6. **Race and alpha strike.** Admitted eight race and six alpha strike positions in `a05b7e211`, bringing both categories to ten.
-7. **Complete the remaining categories.** Admit eight combat tricks, eight
-   stack, seven threat assessment, six mana, and two sequencing positions.
-   Time the complete suite twice with the retained checkpoint, update the docs
-   in item 5, and clear scratch before landing.
+7. **Complete the remaining categories.** Admitted 31 positions (eight combat tricks, eight stack, seven threat assessment, six mana, two sequencing) with the `target_ability` choice; 105 positions, every category ≥10.
 
 ## Choices made for review
 
@@ -295,6 +292,17 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   `#threat_assessment`, `#mana`, and `#sequencing`. Use the existing
   card definitions first. Keep proof trees small enough to score after a
   policy departs from the reference line.
+
+## Pass 7 findings
+
+- `target_ability` names a stack ability by controller and visible source;
+  `stack/pick_the_lethal_trigger` tests it against two simultaneous triggers.
+- Four-worker scores of all 105 positions with retained `w160l8` update 2000
+  took 41.70 s and 31.70 s, solved 41 with zero failures, and wrote
+  byte-identical JSON and Markdown (`.runs/tactics-complete/score-a`, `score-b`).
+  The TLA launch subset scored in 11.58 s and kept identity
+  `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
+- Every Done-when item is built. Delete `scratch/` in the pre-land commit.
 
 ## Deferred findings
 

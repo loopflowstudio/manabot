@@ -45,6 +45,13 @@ class Target(StrictModel):
         return self
 
 
+class AbilityTarget(StrictModel):
+    kind: Literal["target_ability"] = "target_ability"
+    side: Side
+    card: str
+    index: NonNegativeInt | None = None
+
+
 class Block(StrictModel):
     kind: Literal["block"] = "block"
     card: str
@@ -78,7 +85,7 @@ class Scry(StrictModel):
 
 
 Choice = Annotated[
-    CardChoice | Target | Block | Decline | Pass | Mode | Pay | Scry,
+    CardChoice | Target | AbilityTarget | Block | Decline | Pass | Mode | Pay | Scry,
     Field(discriminator="kind"),
 ]
 Line = tuple[Choice, ...]

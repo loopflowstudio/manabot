@@ -1,4 +1,4 @@
-"""Prove and score win-or-lose MTG tactics against every legal reply."""
+"""Prove game wins against every legal reply and score ten MTG tactics categories."""
 
 import argparse
 import json
@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser(
-        "validate", help="Prove and review authored positions"
+        "validate", help="Prove game wins by the deadline and review authored traps"
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)

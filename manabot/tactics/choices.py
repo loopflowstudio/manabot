@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from manabot.tactics.position import (
+    AbilityTarget,
     Block,
     CardChoice,
     Choice,
@@ -100,7 +101,7 @@ def matches(
             and card == choice.card
             and (choice.kind != "attack" or action.declared is True)
         )
-    if isinstance(choice, Target):
+    if isinstance(choice, (Target, AbilityTarget)):
         return kind == ActionType.CHOOSE_TARGET and first == Subject(
             choice.side, choice.card
         )
@@ -155,24 +156,49 @@ def action_evidence(
     )
 
 
+def ability_subjects(
+    obs: managym.Observation, by_id: dict[int, Subject]
+) -> dict[int, Subject]:
+    """Name abilities that point to a visible source permanent."""
+    controllers = {
+        obs.agent.id: side(obs.agent.player_index),
+        obs.opponent.id: side(obs.opponent.player_index),
+    }
+    abilities: dict[int, Subject] = {}
+    for entry in obs.stack_objects:
+        source_id = entry.source_permanent_id
+        if (
+            entry.kind != managym.StackObjectKindEnum.SPELL
+            and source_id is not None
+            and (source := by_id.get(source_id)) is not None
+        ):
+            abilities[entry.stack_object_id] = Subject(
+                controllers[entry.controller_id], source.name
+            )
+    return abilities
+
+
 def resolve_choice(obs: managym.Observation, choice: Choice) -> int:
     """Resolve to a unique offer, or report the offered actions in native order."""
     by_id = subjects(obs)
     space = obs.action_space
     actions = space.actions
     kind = space.action_space_type
+    focus = ability_subjects(obs, by_id) if isinstance(choice, AbilityTarget) else by_id
     indexes = [
         i
         for i, action in enumerate(actions)
         if matches(
             choice,
             action,
-            [by_id.get(identity) for identity in action.focus],
+            [focus.get(identity) for identity in action.focus],
             kind,
         )
     ]
     index = (
-        choice.index if isinstance(choice, (CardChoice, Target, Block, Pay)) else None
+        choice.index
+        if isinstance(choice, (CardChoice, Target, AbilityTarget, Block, Pay))
+        else None
     )
     if index is not None and index < len(indexes):
         return indexes[index]

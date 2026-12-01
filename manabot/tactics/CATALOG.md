@@ -35,13 +35,10 @@ pass validation. Try the whole tree with all legal blocks, declined attacks
 and passes. Rosewater's example of a creature with a seemingly irrelevant
 mana sink illustrates why each reply matters. [That’s the Spirit][rosewater-spirit]
 
-Check the named stack targets in `redirect_the_one_relevant_target` and the
-proposed Stifle and Trickbind positions when authoring. A stack ability has a
-source reference and the current tactics name resolver names stack spells.
-A forced target can skip the choice if it is the sole offer. Prefer other
-rows when a design needs an explicit ability selector. Master Warcraft and
-split second also need engine rules work; the card count treats that effort
-separately from defining cards.
+Use `target_ability` to name a stack ability by its controller and visible
+source. The native engine can skip targeting when a single offer is forced.
+Master Warcraft and split second require engine rules work in addition to
+their card definitions.
 
 | Category | TLA only | Existing outside TLA | Needs new cards |
 | --- | ---: | ---: | ---: |
@@ -145,6 +142,10 @@ crew payment and timing, with game losses for both traps.
 
 ## combat_tricks
 
+The admitted positions include [untapping two attackers for
+blocks](positions/combat_tricks/untap_for_a_second_block.json) and [gaining
+life in the first damage step](positions/combat_tricks/first_strike_saves_the_blocker.json).
+
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
 | `untap_for_a_second_block` | 3 | **TLA** · Fancy Footwork; Earth Kingdom Soldier; Fire Nation Raider; Glider Kids; Rabaroo Troop | Leave exactly the right two attackers tapped until villain commits, then untap them to cover both lanes. Using Footwork to increase turn-one damage leaves an otherwise lethal reply open. | [Black, Tricks][black-tricks] |
@@ -229,6 +230,11 @@ attack on the reference line.
 
 ## mana
 
+[Save Unrestricted Red for Bolt](positions/mana/save_unrestricted_red_for_bolt.json)
+uses White Lotus Hideout's Lesson mana and keeps the Mountain for Lightning
+Bolt. [Waterbend with the Clue](positions/mana/waterbend_with_the_clue_not_the_attacker.json)
+uses an artifact and a summoning-sick creature to preserve both attackers.
+
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
 | `save_the_only_white_source` | 1 | **TLA** · Bender's Waterskin; Great Divide Guide; Enter the Avatar State; Rocky Rebuke; Glider Kids; Walltop Sentries | Reserve the flexible source for white while paying green and generic for the removal. Spending it on the generic payment strands the flying or first-strike trick that opens the remaining block. | [Chapin, Sequencing][chapin-sequencing] |
@@ -247,6 +253,10 @@ attack on the reference line.
 | `use_the_extra_mana_in_one_step` | 1 | **TLA** · Great Divide Guide; Lightning Bolt; Fire Nation Raider<br>**Existing** · Shivan Dragon<br>**New** · High Tide; Candelabra of Tawnos | Make Islands produce more, untap them, and spend the resulting generic blue without walking past the phase boundary. Untapping before Tide misses the amount required to clear the blocker and finish. | [Possibility Storm][possibility-storm] |
 
 ## stack
+
+[Pick the Lethal Trigger](positions/stack/pick_the_lethal_trigger.json)
+puts Warstorm Surge and Goblin Sharpshooter on the stack together. Stifle
+has two legal targets, and the Sharpshooter's single point is survivable.
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |

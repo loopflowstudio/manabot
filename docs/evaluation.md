@@ -907,10 +907,8 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions. The suite currently has 74 positions across
-all ten categories, including ten race and ten alpha strike positions. The
-full suite targets at least ten positions in each category. Every admitted
-position has a two-sided proof.
+105 win-or-lose tactical positions, with at least ten positions in each
+category. Every admitted position has a two-sided proof.
 The right play forces a game win by the deadline against
 every legal villain reply. For each trap, the proof finds a strategy that
 prevents a timely hero win, through a villain win, a draw, or a game still
@@ -1101,9 +1099,11 @@ line, trap lines, and `win_by` goal (see
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
   with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
-  `scry`, `select`, `discard`, or `trigger` (`card` is the trigger's visible
-  source). Use an optional zero-based `index` when several offers match, such
-  as multiple triggers from one source. Choices follow the native chooser,
+  `scry`, `select`, `discard`, `trigger`, or `target_ability`. For
+  `trigger`, `card` names the visible source of a pending trigger. For
+  `target_ability`, supply the ability controller's `side` and the visible
+  source's `card`. Use an optional zero-based `index` when several offers
+  match, such as multiple abilities from one source. Choices follow the native chooser,
   so a line can include both seats, such as the villain block between the
   hero's attack and combat trick. Traps and allowed prefixes end with a hero
   choice. Matching zero or multiple legal actions without a valid
