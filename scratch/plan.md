@@ -290,16 +290,7 @@ inclusive stack samples. They locate work and cannot attribute an exact
 number of retired instructions to a function.
 
 1. **Copy lookup complete in `9c78a4493`.** The 426 search and 18 step samples in `copiable_object` led to one lookup for the face and timestamp and a fast path when no copy record exists. Steps are inside the 2% band. Search remains 3.41% above the profile base.
-2. **Evaluate the player-wide priority lock once per offer scan.** Search
-   sampled `nonmana_priority_locked` 282 times, 158 directly from
-   `cast_prohibited` and 120 from `nonmana_activation_prohibited`. Steps
-   sampled it seven times. Hypothesis: repeated stack keyword and functioning
-   static scans for one player explain part of the new cost. Reuse the first
-   answer within an immutable priority enumeration and delete those repeat
-   scans. Keep source-specific checks per object and check the current state
-   on nested casts and activation submission. Check Samut, Yuriko, Proft
-   and the split-second cascade tests, with mana abilities, special actions
-   and both seats retaining their legal offers.
+2. **Priority lock hoisted in `e6d737846`.** One lock answer per priority enumeration, resolution-cast scan and payment probe. Steps fell 0.04% and search 0.07–0.08% (37,562,543,686 and 653,247,167,164 / 653,201,315,219 instructions; repeat spread 0.007%), with identical step and search digests and 20 Samut, Yuriko, Proft, split-second, cascade and Uldaros debug tests passing. The 282 inclusive samples overstated what repeat scans cost: search remains 3.33% above the profile base. Slice 3's 105 samples cannot close that either, so the next pass reprofiles `e6d737846` against `ac2b7d6bb` before choosing more work.
 3. **Compile additional-cost alternatives once per affordability query.**
    Search had 105 samples in the union of `spell_extra_costs` and
    `spell_cost_branches`. The branch asks for the alternatives to select a
