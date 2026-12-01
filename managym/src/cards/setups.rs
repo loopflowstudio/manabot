@@ -1,9 +1,8 @@
 //! Authored setups: the fixed decklists in `content/semantic/current/setups.json`.
 //!
-//! Each setup names its decks by card key and becomes one [`AuthoredSetup`]:
-//! its decks as player configurations over the one catalog
-//! ([`crate::cards::content_pack::default_content_pack`]), like any other
-//! match. A setup is named by its preset (`two_deck`) or by the key frozen
+//! Each setup resolves its deck entries by card key against eligible
+//! [`world_pool`] rows and becomes one [`AuthoredSetup`]. A setup is named
+//! by its preset (`two_deck`) or by the key frozen
 //! evidence records for it (`ur-lessons-vs-gw-allies`, `pack_key` in
 //! `setups.json`). Card behavior comes only from the set files; this file is
 //! decklists.
@@ -15,8 +14,8 @@ use std::{
 
 use serde::Deserialize;
 
-use super::ContentError;
-use crate::state::{card::CardDefinition, player::PlayerConfig};
+use super::{world_pool, ContentError, Eligibility};
+use crate::state::player::PlayerConfig;
 
 const SETUPS: &str = include_str!("../../../content/semantic/current/setups.json");
 
@@ -85,13 +84,10 @@ pub fn authored_setups() -> Result<&'static [AuthoredSetup], ContentError> {
         .get_or_init(|| {
             let sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS)
                 .map_err(|error| ContentError(format!("setups.json: {error}")))?;
-            let by_key = managym_cards::catalog()
-                .iter()
-                .map(|definition| (definition.key, definition))
-                .collect();
+            let names = eligible_names_by_key();
             sources
                 .into_iter()
-                .map(|(preset, source)| build(preset, source, &by_key))
+                .map(|(preset, source)| build(preset, source, &names))
                 .collect()
         })
         .as_deref()
@@ -106,10 +102,19 @@ pub fn authored_setup(name: &str) -> Result<&'static AuthoredSetup, ContentError
         .ok_or_else(|| ContentError(format!("unknown authored setup {name:?}")))
 }
 
+fn eligible_names_by_key() -> BTreeMap<&'static str, &'static str> {
+    world_pool()
+        .definitions
+        .iter()
+        .filter(|row| row.eligibility == Eligibility::Eligible)
+        .filter_map(|row| Some((row.key.as_deref()?, row.registry_name.as_str())))
+        .collect()
+}
+
 fn build(
     preset: String,
     source: SetupSource,
-    by_key: &BTreeMap<&str, &CardDefinition>,
+    names: &BTreeMap<&str, &str>,
 ) -> Result<AuthoredSetup, ContentError> {
     let context = |message: String| ContentError(format!("setup {preset}: {message}"));
 
@@ -122,13 +127,13 @@ fn build(
         let resolve = |entries: &[EntrySource]| {
             let mut out = BTreeMap::new();
             for entry in entries {
-                let definition = by_key
+                let &name = names
                     .get(entry.definition.as_str())
                     .ok_or_else(|| context(format!("unknown card {:?}", entry.definition)))?;
                 if entry.count == 0 {
                     return Err(context(format!("invalid entry {:?}", entry.definition)));
                 }
-                if out.insert(definition.name.clone(), entry.count).is_some() {
+                if out.insert(name.to_owned(), entry.count).is_some() {
                     return Err(context(format!("repeated entry {:?}", entry.definition)));
                 }
             }
@@ -158,6 +163,23 @@ fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::content_pack::default_content_pack;
+
+    #[test]
+    fn setups_reject_rules_fixtures_and_tokens() {
+        let names = eligible_names_by_key();
+        let pack = default_content_pack();
+        let fixture = pack.definition_id("Crossroads of Destiny").unwrap();
+        let token = pack.token_id("token.ally").unwrap();
+        for id in [fixture, token] {
+            let key = pack.definition(id).unwrap().key;
+            let mut sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS).unwrap();
+            let mut source = sources.remove("two_deck").unwrap();
+            source.decks[0].cards[0].definition = key.into();
+            let error = build("two_deck".into(), source, &names).unwrap_err();
+            assert_eq!(error.0, format!("setup two_deck: unknown card {key:?}"));
+        }
+    }
 
     #[test]
     fn setups_resolve_by_preset_or_evidence_key() {
@@ -183,7 +205,7 @@ mod tests {
         let setup = authored_setup("complexity").unwrap();
         assert_eq!(setup.pack_key, "mtg122-complexity-v1");
         assert_eq!(setup.decks.len(), 6);
-        let catalog = crate::cards::content_pack::default_content_pack();
+        let catalog = default_content_pack();
         for name in ["Savannah Lions", "Glory Seeker", "Hill Giant"] {
             let id = catalog.definition_id(name).unwrap();
             let definition = catalog.definition(id).unwrap();
