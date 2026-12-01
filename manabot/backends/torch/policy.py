@@ -780,16 +780,6 @@ class ActorCritic(nn.Module):
             self.last_raw_logits = logits.detach().cpu()
         return logits, self._value_from_objects(encoded, state.validity)
 
-    def encode_objects(
-        self, obs: Prepared[torch.Tensor]
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        """Return object rows, validity and the definitions those rows read.
-
-        Semantic definitions have the prepared catalog coverage.
-        """
-        encoded, state = self._encode_objects(obs)
-        return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
-
     def _encode_objects(
         self, obs: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, EmbeddedObservation]:
@@ -1271,6 +1261,16 @@ class ObjectEncoder(ActorCritic):
     """The shared object trunk for a model with its own prediction head."""
 
     _object_encoder = True
+
+    def encode_objects(
+        self, obs: Prepared[torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Return object rows, validity and the definitions those rows read.
+
+        Semantic definitions have the prepared catalog coverage.
+        """
+        encoded, state = self._encode_objects(obs)
+        return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
 
     def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         raise TypeError("ObjectEncoder requires encode_objects")

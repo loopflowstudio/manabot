@@ -961,18 +961,6 @@ class MLXActorCritic(nn.Module):
             return logits, expected_outcome(outcome_probabilities(raw))
         return logits, raw.squeeze(-1)
 
-    def encode_objects(
-        self, batch: Prepared[np.ndarray]
-    ) -> tuple[mx.array, mx.array, mx.array | None]:
-        """Return object rows, validity and the semantic definitions those rows read."""
-        with self.forward_precision():
-            state = self._encode_objects(batch)
-        return (
-            state.rows[:, : state.validity.shape[1]],
-            state.validity,
-            state.definitions,
-        )
-
     def _encode_objects(self, batch: Prepared[np.ndarray]) -> _EncodedObjects:
         if not isinstance(batch, Prepared):
             raise TypeError("policy forward requires a Prepared batch")
@@ -1533,6 +1521,18 @@ class ObjectEncoder(MLXActorCritic):
     """The shared object trunk for a model with its own prediction head."""
 
     _object_encoder = True
+
+    def encode_objects(
+        self, batch: Prepared[np.ndarray]
+    ) -> tuple[mx.array, mx.array, mx.array | None]:
+        """Return object rows, validity and the semantic definitions those rows read."""
+        with self.forward_precision():
+            state = self._encode_objects(batch)
+        return (
+            state.rows[:, : state.validity.shape[1]],
+            state.validity,
+            state.definitions,
+        )
 
     def __call__(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
         raise TypeError("ObjectEncoder requires encode_objects")

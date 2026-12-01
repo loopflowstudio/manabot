@@ -54,7 +54,7 @@ under the same names:
 | `__init__.py` | the import guard naming the optional extra, and the files below as attributes loaded on first use (`backend.rl`) |
 | `arrays.py` | conversion to and from NumPy, the float dtype, the device |
 | `runtime.py` | device setup, execution admission and fresh policy construction |
-| `policy.py` | the policy: `prepare`, `encode_objects` (object rows, validity, and encoded program definitions), and the forward over a `Prepared` batch (logits and values) |
+| `policy.py` | the policy: `prepare`, the forward over a `Prepared` batch (logits and values), and internal `ObjectEncoder.encode_objects` |
 | `object_attention.py` | per-head object attention over padded or packed objects |
 | `decision_memory.py` | the decision-memory encoder over prepared records |
 | `collection.py` | frozen collection forwards and the collector's private RNG |

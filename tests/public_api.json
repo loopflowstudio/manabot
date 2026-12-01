@@ -93,10 +93,6 @@
             "kind": "method",
             "signature": "(self, obs)"
           },
-          "encode_objects": {
-            "kind": "method",
-            "signature": "(self, obs)"
-          },
           "evaluate": {
             "kind": "method",
             "signature": "(self, batch)"
