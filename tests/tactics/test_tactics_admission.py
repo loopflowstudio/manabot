@@ -14,7 +14,6 @@ from manabot.tactics.admission import (
     record_admissions,
 )
 from manabot.tactics.ladder import Ladder, SolveCount
-from manabot.tactics.play import build_position, matchup, play_line, solved
 from manabot.tactics.position import (
     CardChoice,
     Decks,
@@ -22,6 +21,7 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
+from manabot.tactics.proof import prove
 from manabot.tactics.validation import Validation, review, validate
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -35,15 +35,15 @@ def test_ladder_and_review_use_one_proved_deal() -> None:
     assert validation.proof.failures == ()
     assert validation.ladder is not None
     assert validation.ladder.random == SolveCount(solved=2, trials=32)
-    assert validation.ladder.heuristic.trials == validation.ladder.flat_mc.trials == 1
+    assert validation.ladder.heuristic.trials == 1
     assert review(validation).decision == "accept"
 
-    search = SolveCount(solved=1, trials=1)
     ladder = Ladder(
-        random=SolveCount(solved=7, trials=32), heuristic=search, flat_mc=search
+        random=SolveCount(solved=7, trials=32),
+        heuristic=SolveCount(solved=1, trials=1),
     )
     easy = validation.model_copy(update={"ladder": ladder})
-    assert ladder.band == "search_solvable"
+    assert ladder.band == "heuristic_solvable"
     assert review(easy).decision == "modify"
     assert [reason.code for reason in review(easy).reasons] == ["too_easy"]
     assert review(easy, attempt=3).decision == "abandon"
@@ -193,7 +193,11 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     result = json.loads((tmp_path / "score-1" / "results.json").read_bytes())
     assert result["subset"] == "all"
     assert len(result["positions"]) == 2
-    assert all(row["deal"]["line"] for row in result["positions"])
+    for row in result["positions"]:
+        assert len(row["deals"]) == 32
+        assert all(deal["line"] for deal in row["deals"])
+        assert row["solved"] == 2
+    assert result["overall"]["trials"] == 64
     assert result["categories"]["lethal"]["positions"] == 2
 
     with pytest.raises(SystemExit):
@@ -233,18 +237,31 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
 
 
 def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
-    launch = load_suite(SUITE_ROOT, "tla")
+    launch = load_suite(SUITE_ROOT, "tla-launch")
     assert len(launch.positions) == 40
     assert len({entry.position.category for entry in launch.positions}) == 10
+    tla = load_suite(SUITE_ROOT, "tla")
+    assert {row.position.key for row in launch.positions} < {
+        row.position.key for row in tla.positions
+    }
     suite = load_suite(SUITE_ROOT)
     categories = Counter(entry.position.category for entry in suite.positions)
     assert len(categories) == 10
     assert min(categories.values()) >= 10
     for entry in suite.positions:
-        position = entry.position
-        assert entry.admission.digest == position_digest(position)
-        root = build_position(position, entry.admission.seed, matchup(position))
-        assert solved(play_line(root, position, position.win), position)
+        assert entry.admission.digest == position_digest(entry.position)
+
+
+@pytest.mark.parametrize(
+    "key",
+    sorted(read_index(SUITE_ROOT / INDEX_NAME).positions),
+)
+def test_checked_in_admissions_reprove_win_prefixes_and_traps(key: str) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    admission = read_index(SUITE_ROOT / INDEX_NAME).positions[key]
+    proof = prove(position, admission.seed)
+    assert proof.failures == ()
+    assert proof.nodes == admission.nodes
 
 
 def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) -> None:
@@ -288,7 +305,7 @@ def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) ->
     index_path.write_text(
         index.model_copy(update={"tla_launch": (position.key,)}).model_dump_json()
     )
-    frozen = load_suite(tmp_path, "tla")
+    frozen = load_suite(tmp_path, "tla-launch")
     record_admissions(
         tmp_path,
         {
@@ -300,7 +317,9 @@ def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) ->
     )
 
     full = load_suite(tmp_path)
-    launch = load_suite(tmp_path, "tla")
+    launch = load_suite(tmp_path, "tla-launch")
+    tla = load_suite(tmp_path, "tla")
+    assert {row.position.key for row in tla.positions} == {position.key, later.key}
     assert {row.position.key for row in full.positions} == {
         position.key,
         later.key,
@@ -315,4 +334,4 @@ def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) ->
         index.model_copy(update={"tla_launch": (broader.key,)}).model_dump_json()
     )
     with pytest.raises(ValueError, match="TLA launch position.*ineligible deck"):
-        load_suite(tmp_path, "tla")
+        load_suite(tmp_path, "tla-launch")

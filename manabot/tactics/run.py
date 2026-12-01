@@ -18,7 +18,8 @@ from manabot.tactics.position import Category, Subset
 from manabot.tactics.score import (
     Baseline,
     DealResult,
-    code_solver,
+    baseline_seeds,
+    baseline_solver,
     score_checkpoint,
     score_deal,
 )
@@ -31,17 +32,26 @@ class PositionResult:
     position: str
     category: Category
     band: Band
-    deal: DealResult | None = None
+    deals: tuple[DealResult, ...] = ()
     failed: str | None = None
 
     @property
+    def solved(self) -> int:
+        return sum(deal.solved for deal in self.deals)
+
+    @property
     def rate(self) -> float | None:
-        return float(self.deal.solved) if self.deal is not None else None
+        if self.failed is not None or not self.deals:
+            return None
+        return self.solved / len(self.deals)
 
 
 @dataclass(frozen=True)
 class Aggregate:
+    """Solved trials over all trials; each position has the solver's trial count."""
+
     positions: int
+    trials: int
     solved: int
     rate: float
 
@@ -69,12 +79,12 @@ def error_message(error: Exception) -> str:
 def position_result(
     entry: SuitePosition,
     *,
-    deal: DealResult | None = None,
+    deals: tuple[DealResult, ...] = (),
     failed: str | None = None,
 ) -> PositionResult:
     position = entry.position
     return PositionResult(
-        position.key, position.category, entry.admission.band, deal, failed
+        position.key, position.category, entry.admission.band, deals, failed
     )
 
 
@@ -86,12 +96,17 @@ def score_entry(
     try:
         if isinstance(solver, str):
             setup = matchup(position)
-            deal = score_deal(position, seed, setup, code_solver(solver, seed))
+            deals = tuple(
+                score_deal(
+                    position, seed, setup, baseline_solver(solver, position, trial)
+                )
+                for trial in baseline_seeds(solver, seed)
+            )
         else:
-            deal = score_checkpoint(position, seed, solver)
+            deals = (score_checkpoint(position, seed, solver),)
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
-    return position_result(entry, deal=deal)
+    return position_result(entry, deals=deals)
 
 
 def collect_scores(
@@ -135,11 +150,12 @@ def collect_scores(
 
 
 def aggregate(rows: Iterable[PositionResult]) -> Aggregate | None:
-    rates = [rate for row in rows if (rate := row.rate) is not None]
-    if not rates:
+    scored = [row for row in rows if row.rate is not None]
+    if not scored:
         return None
-    solved = int(sum(rates))
-    return Aggregate(len(rates), solved, solved / len(rates))
+    trials = sum(len(row.deals) for row in scored)
+    solved = sum(row.solved for row in scored)
+    return Aggregate(len(scored), trials, solved, solved / trials)
 
 
 def aggregate_by[K: str](
@@ -205,18 +221,18 @@ def render_report(result: SuiteResult) -> str:
             lines.append(f"| {name} | — | — |")
         else:
             lines.append(
-                f"| {name} | {summary.solved}/{summary.positions} | {summary.rate:.1%} |"
+                f"| {name} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
     overall = result.overall
     if overall is not None:
         lines.append(
-            f"| **Overall** | **{overall.solved}/{overall.positions}** | **{overall.rate:.1%}** |"
+            f"| **Overall** | **{overall.solved}/{overall.trials}** | **{overall.rate:.1%}** |"
         )
     if result.bands:
         lines.extend(("", "| Band | Solved | Rate |", "| --- | ---: | ---: |"))
         for band, summary in result.bands.items():
             lines.append(
-                f"| {band} | {summary.solved}/{summary.positions} | {summary.rate:.1%} |"
+                f"| {band} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
     lines.extend(
         ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
@@ -230,7 +246,7 @@ def render_report(result: SuiteResult) -> str:
 def result_payload(result: SuiteResult) -> dict[str, object]:
     payload = asdict(result)
     payload["positions"] = [
-        {**data, "rate": row.rate}
+        {**data, "solved": row.solved, "rate": row.rate}
         for data, row in zip(payload["positions"], result.positions, strict=True)
     ]
     return payload

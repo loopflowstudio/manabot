@@ -52,6 +52,5 @@
     [{"kind": "pay", "card": "Waterbending Scroll"}],
     [{"kind": "pay"}]
   ],
-  "goal": {"kind": "win_by", "turn": 2},
-  "horizon_turns": 2
+  "win_by": 2
 }

@@ -1,10 +1,10 @@
 {
   "name": "answer_the_next_trigger",
   "category": "threat_assessment",
-  "note": "Exile Warstorm Surge or the Administrator before it attacks. Exiling the stunned Cavalry leaves the Soldier's arrival trigger to deal lethal damage.",
+  "note": "Exile Warstorm Surge or the Administrator before it attacks. Exiling a stunned creature leaves the Soldier's arrival trigger to deal lethal damage.",
   "decks": {
     "hero": {"Earth Kingdom Soldier": 1, "Glider Kids": 1, "Plains": 37, "Zuko's Exile": 1},
-    "villain": {"Cruel Administrator": 1, "Plains": 37, "Rough Rhino Cavalry": 1, "Warstorm Surge": 1}
+    "villain": {"Cruel Administrator": 1, "Plains": 36, "Rough Rhino Cavalry": 1, "Turtle-Duck": 1, "Warstorm Surge": 1}
   },
   "setup": {
     "hero": {
@@ -25,7 +25,8 @@
       "battlefield": [
         {"name": "Warstorm Surge"},
         {"name": "Cruel Administrator", "tapped": true},
-        {"name": "Rough Rhino Cavalry", "tapped": true, "counters": {"stun": 1}}
+        {"name": "Rough Rhino Cavalry", "tapped": true, "counters": {"stun": 1}},
+        {"name": "Turtle-Duck", "tapped": true, "counters": {"stun": 1}}
       ]
     }
   },
@@ -58,8 +59,11 @@
     [
       {"kind": "cast", "card": "Zuko's Exile"},
       {"kind": "target", "card": "Rough Rhino Cavalry", "side": "villain"}
+    ],
+    [
+      {"kind": "cast", "card": "Zuko's Exile"},
+      {"kind": "target", "card": "Turtle-Duck", "side": "villain"}
     ]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

@@ -43,6 +43,5 @@
     [{"kind": "block", "card": "Turtle-Duck", "attacker": "Callous Inspector"}],
     [{"kind": "block", "card": "Turtle-Duck", "attacker": "Serpent of the Pass"}, {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Serpent of the Pass"}, {"kind": "decline", "card": "First-Time Flyer"}]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

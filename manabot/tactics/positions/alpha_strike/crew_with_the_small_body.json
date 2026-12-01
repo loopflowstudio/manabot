@@ -30,6 +30,5 @@
   "traps": [
     [{"kind": "activate", "card": "Tundra Tank"}, {"kind": "select", "card": "Wartime Protestors"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

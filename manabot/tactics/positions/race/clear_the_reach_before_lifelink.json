@@ -45,15 +45,8 @@
     {"kind": "attack", "card": "Turtle-Duck"},
     {"kind": "decline"}
   ],
-  "allow_prefixes": [
-    [
-      {"kind": "attack", "card": "First-Time Flyer"},
-      {"kind": "attack", "card": "Turtle-Duck"}
-    ]
-  ],
   "traps": [
     [{"kind": "decline"}]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

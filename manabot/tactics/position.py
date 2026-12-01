@@ -20,7 +20,7 @@ Category = Literal[
     "mana",
     "stack",
 ]
-Subset = Literal["all", "tla"]
+Subset = Literal["all", "tla", "tla-launch"]
 
 
 class CardChoice(StrictModel):
@@ -91,11 +91,6 @@ Choice = Annotated[
 Line = tuple[Choice, ...]
 
 
-class Goal(StrictModel):
-    kind: Literal["win_by"]
-    turn: PositiveInt
-
-
 class PermanentSetup(StrictModel):
     name: str
     tapped: bool = False
@@ -130,21 +125,19 @@ class Position(StrictModel):
     allow_prefixes: tuple[Line, ...] = ()
     win: Annotated[Line, Field(min_length=1)]
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
-    goal: Goal
-    horizon_turns: PositiveInt
+    win_by: PositiveInt
+    """The last turn on which the hero's game win counts; play stops after it."""
 
     @property
     def key(self) -> str:
         return f"{self.category}/{self.name}"
 
     @model_validator(mode="after")
-    def check_lines_and_goal(self) -> Self:
+    def check_lines(self) -> Self:
         if self.tactic_steps > len(self.win):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
-        if self.goal.turn > self.horizon_turns:
-            raise ValueError("goal turn exceeds horizon_turns")
         return self
 
 

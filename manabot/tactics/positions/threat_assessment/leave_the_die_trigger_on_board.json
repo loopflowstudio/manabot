@@ -34,6 +34,5 @@
   "traps": [
     [{"kind": "cast", "card": "Path to Redemption"}, {"kind": "target", "side": "villain", "card": "Curious Farm Animals"}]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

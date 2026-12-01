@@ -139,13 +139,13 @@ def build_position(
 
 
 def finished(play: Play, position: Position) -> bool:
-    return play.obs.game_over or play.obs.turn.turn_number > position.goal.turn
+    return play.obs.game_over or play.obs.turn.turn_number > position.win_by
 
 
 def solved(play: Play, position: Position) -> bool:
     return (
         play.obs.game_over
-        and play.obs.turn.turn_number <= position.goal.turn
+        and play.obs.turn.turn_number <= position.win_by
         and play.env.winner_index() == HERO
     )
 

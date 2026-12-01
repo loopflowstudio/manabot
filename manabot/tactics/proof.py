@@ -1,7 +1,8 @@
 """Prove a timely game win by searching both seats' native decisions.
 
 The hero needs one winning child and the villain needs one refutation. Each
-position gets one node budget across the reference line, traps, and cook check.
+position gets one node budget and transposition table across the reference
+line, allowed prefixes, traps and cook check.
 """
 
 from collections.abc import Iterator, Sequence
@@ -20,10 +21,11 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import Position
 import managym
+from managym import ActionEnum as ActionType
 
 NODE_LIMIT = 200_000
 ProofCode = Literal[
-    "win_failed", "trap_wins", "unintended_line", "adversary_incomplete"
+    "win_failed", "prefix_loses", "trap_wins", "unintended_line", "adversary_incomplete"
 ]
 
 
@@ -57,12 +59,29 @@ class NodeLimit(ValueError):
     """The decision search used its entire node budget."""
 
 
+@dataclass(frozen=True)
+class Resolved:
+    """A searched decision's minimax value and its witness from that decision."""
+
+    won: bool
+    suffix: tuple[PlayedAction, ...]
+    turn: int
+    winner: int | None
+
+
 @dataclass
-class ProofBudget:
-    """Count every searched native decision boundary across probes of one deal."""
+class Search:
+    """Node budget and transposition table shared by probes of one position's deal.
+
+    Each visit counts against the budget, including table hits. The table is
+    keyed by the native state digest, which covers every mutable match fact,
+    the pending decision and its action space; the position's deadline is
+    fixed for a search, so a stored value holds wherever the state recurs.
+    """
 
     limit: int = NODE_LIMIT
     nodes: int = 0
+    table: dict[str, Resolved] = field(default_factory=dict)
 
     def visit(self) -> None:
         if self.nodes >= self.limit:
@@ -75,45 +94,117 @@ def children(play: Play) -> Iterator[Play]:
         yield commit(play.fork(), index)
 
 
-def adversary(start: Play, position: Position, budget: ProofBudget) -> Outcome:
+def adversary(start: Play, position: Position, search: Search) -> Outcome:
     """Return a minimax result and one native variation witnessing it."""
     # Iterators keep only the active ancestry when payment and target prompts
     # have many offers, and avoid relying on the Python recursion limit.
-    parents: list[tuple[bool, Iterator[Play]]] = []
+    parents: list[tuple[bool, Iterator[Play], str, int]] = []
     play = start
     while True:
-        budget.visit()
-        if not finished(play, position):
+        search.visit()
+        key = play.env.state_digest()
+        if (known := search.table.get(key)) is not None:
+            outcome = Outcome(
+                known.won, (*play.line, *known.suffix), known.turn, known.winner
+            )
+        elif not finished(play, position):
             replies = children(play)
-            parents.append((play.obs.agent.player_index == HERO, replies))
+            hero = play.obs.agent.player_index == HERO
+            parents.append((hero, replies, key, len(play.line)))
             child = next(replies, None)
             if child is None:
                 raise PositionError("live position has no legal actions")
             play = child
             continue
-
-        outcome = Outcome(
-            solved(play, position),
-            play.line,
-            play.obs.turn.turn_number,
-            play.env.winner_index() if play.obs.game_over else None,
-        )
+        else:
+            outcome = Outcome(
+                solved(play, position),
+                play.line,
+                play.obs.turn.turn_number,
+                play.env.winner_index() if play.obs.game_over else None,
+            )
         while parents:
-            prefers_win, replies = parents[-1]
+            prefers_win, replies, key, depth = parents[-1]
             if outcome.won != prefers_win:
                 sibling = next(replies, None)
                 if sibling is not None:
                     play = sibling
                     break
+            # A preferred child or the last refuted sibling settles the node.
+            search.table[key] = Resolved(
+                outcome.won, outcome.line[depth:], outcome.turn, outcome.winner
+            )
             parents.pop()
         else:
             return outcome
 
 
-def refuting_action(play: Play, position: Position, budget: ProofBudget) -> int:
-    """Choose the first villain reply that prevents a timely win, if any."""
-    outcome = adversary(play, position, budget)
-    return 0 if outcome.won else outcome.line[len(play.line)].index
+# ---------------------------------------------------------------------------
+# Scoring villain
+
+
+Moves = tuple[int, ...]
+
+
+def path(line: Sequence[PlayedAction]) -> Moves:
+    return tuple(action.index for action in line)
+
+
+def passive_hero(obs: managym.Observation) -> int:
+    """Attack with every creature and pass; never cast, activate or play a land."""
+    actions = obs.action_space.actions
+    for wanted in (
+        lambda a: a.action_type == ActionType.DECLARE_ATTACKER and a.declared is True,
+        lambda a: a.action_type == ActionType.PRIORITY_PASS_PRIORITY,
+        lambda a: a.action_type == ActionType.DECLINE_CHOICE or a.declared is False,
+    ):
+        for index, action in enumerate(actions):
+            if wanted(action):
+                return index
+    return 0
+
+
+def passive_rollout(play: Play, position: Position, search: Search) -> Play:
+    """Play a passive hero against the native heuristic villain to the deadline."""
+    heuristic = managym.Heuristic()
+    while not finished(play, position):
+        search.visit()
+        choose = (
+            passive_hero
+            if play.obs.agent.player_index == HERO
+            else heuristic.select_action
+        )
+        play = commit(play, choose(play.obs))
+    return play
+
+
+def villain_reply(
+    play: Play, position: Position, search: Search, plans: list[Moves]
+) -> int:
+    """Choose the scoring villain's reply, appending to `plans` the lines it adopts.
+
+    `plans` starts with the authored win. On a plan the villain plays its next
+    move, so a hero on the reference line meets the authored threat without a
+    search. Off every plan, a hero without a forced win meets the proved
+    refutation, kept as a plan. A hero who still wins meets the first reply
+    under which a hero that only attacks and passes misses the deadline, so a
+    solve has to answer the threat; failing that, the native heuristic replies.
+    """
+    here = path(play.line)
+    depth = len(here)
+    for plan in plans:
+        if len(plan) > depth and plan[:depth] == here:
+            return plan[depth]
+    outcome = adversary(play, position, search)
+    if not outcome.won:
+        plans.append(path(outcome.line))
+        return outcome.line[depth].index
+    for index in range(len(play.obs.action_space.actions)):
+        rollout = passive_rollout(commit(play.fork(), index), position, search)
+        if not solved(rollout, position):
+            plans.append(path(rollout.line))
+            return index
+    return managym.Heuristic().select_action(play.obs)
 
 
 def tested_prefix(
@@ -129,7 +220,7 @@ def tested_prefix(
 def cook(
     root: Play,
     position: Position,
-    budget: ProofBudget,
+    search: Search,
     prefixes: Sequence[tuple[PlayedAction, ...]],
 ) -> Outcome | None:
     """Find a winning departure at a hero decision on an authored prefix.
@@ -150,7 +241,7 @@ def cook(
             for index in range(len(play.obs.action_space.actions)):
                 if index in branches:
                     continue
-                outcome = adversary(commit(play.fork(), index), position, budget)
+                outcome = adversary(commit(play.fork(), index), position, search)
                 if outcome.won:
                     return outcome
         for index, tails in reversed(branches.items()):
@@ -174,18 +265,20 @@ def prove(
         return Proof(seed, win.line, 0, (ProofFailure("win_failed", win.line),))
 
     prefixes = [tested_prefix(win.line, position.tactic_steps)]
+    allowed_plays: list[Play] = []
     for line in position.allow_prefixes:
-        allowed = play_line(root.fork(), position, line).line
+        allowed = play_line(root.fork(), position, line)
         if (
-            allowed[-1].seat != HERO
-            or sum(a.seat == HERO for a in allowed) > position.tactic_steps
+            allowed.line[-1].seat != HERO
+            or sum(a.seat == HERO for a in allowed.line) > position.tactic_steps
         ):
             raise PositionError(
                 "allowed prefixes must end with a hero choice within tactic_steps"
             )
-        prefixes.append(allowed)
+        prefixes.append(allowed.line)
+        allowed_plays.append(allowed)
 
-    budget = ProofBudget(node_limit)
+    search = Search(node_limit)
     failures: list[ProofFailure] = []
     refutations: dict[int, Outcome] = {}
     try:
@@ -195,26 +288,32 @@ def prove(
         for action in win.line:
             reference = commit(reference, action.index)
             if action.seat == HERO:
-                outcome = adversary(reference, position, budget)
+                outcome = adversary(reference, position, search)
                 if not outcome.won:
                     return Proof(
                         seed,
                         win.line,
-                        budget.nodes,
+                        search.nodes,
                         (ProofFailure("win_failed", outcome.line),),
                     )
+
+        # An allowed prefix is an alternative solution, so it must also win.
+        for allowed in allowed_plays:
+            outcome = adversary(allowed, position, search)
+            if not outcome.won:
+                failures.append(ProofFailure("prefix_loses", outcome.line))
 
         for i, trap in enumerate(position.traps):
             trapped = play_line(root.fork(), position, trap)
             if trapped.line[-1].seat != HERO:
                 raise PositionError("each trap must end with the tested hero choice")
-            outcome = adversary(trapped, position, budget)
+            outcome = adversary(trapped, position, search)
             if outcome.won:
                 failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
             else:
                 refutations[i] = outcome
-        if (outcome := cook(root, position, budget, prefixes)) is not None:
+        if (outcome := cook(root, position, search, prefixes)) is not None:
             failures.append(ProofFailure("unintended_line", outcome.line))
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
-    return Proof(seed, win.line, budget.nodes, tuple(failures), refutations)
+    return Proof(seed, win.line, search.nodes, tuple(failures), refutations)

@@ -7,26 +7,36 @@ decks once, then it sees only the ordinary acting viewer's policy input.
 from dataclasses import dataclass
 from typing import Literal, cast
 
+import numpy as np
+
+from manabot.belief.deck_belief import UniformDeckBelief
+from manabot.belief.state import ViewerHistory
 from manabot.env.observation import encode_policy_batch
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
 from manabot.sim.players import build_code_player
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
     Solver,
     build_position,
     commit,
+    deck_issues,
     finished,
     matchup,
+    play_line,
     solved,
+    suite_format,
 )
 from manabot.tactics.position import Position
-from manabot.tactics.proof import NODE_LIMIT, ProofBudget, refuting_action
+from manabot.tactics.proof import NODE_LIMIT, Search, path, villain_reply
 import managym
+from managym.decision import Observation
 
-Baseline = Literal["random", "heuristic"]
+Baseline = Literal["random", "heuristic", "flat_mc"]
+RANDOM_TRIALS = 32
 
 
 @dataclass(frozen=True)
@@ -36,12 +46,41 @@ class DealResult:
     line: tuple[PlayedAction, ...]
 
 
-def code_solver(kind: Baseline, seed: int) -> Solver:
+def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
+    """Closed-decklist flat Monte Carlo: 8 sampled villain decks × 32 rollouts."""
+    rng = np.random.default_rng(seed)
+
+    def act(env: managym.Env, _obs: managym.Observation) -> int:
+        if env.action_count() == 1:
+            return 0
+        viewer = Observation.from_json(env.semantic_observation_json(HERO))
+        result = closed_flat_mc_scores(
+            env,
+            belief,
+            ViewerHistory.from_observation(viewer),
+            decks=8,
+            rollouts=32,
+            seed=int(rng.integers(0, 2**63)),
+        )
+        return max(range(len(result.scores)), key=result.scores.__getitem__)
+
+    return act
+
+
+def baseline_solver(kind: Baseline, position: Position, seed: int) -> Solver:
+    if kind == "flat_mc":
+        tla = not deck_issues(position, tla=True)
+        return flat_mc_solver(seed, UniformDeckBelief(suite_format(tla=tla)))
     player = build_code_player({"kind": kind, "version": HEURISTIC_VERSION}, seed=seed)
     assert isinstance(player, (HeuristicPlayer, RandomMatchupPlayer))
 
     # Both scalar anchors read only the observation and ignore the Env wrapper.
     return cast(Solver, player.act)
+
+
+def baseline_seeds(kind: Baseline, deal_seed: int) -> tuple[int, ...]:
+    """Solver seeds for one position: random averages 32 trials, others play once."""
+    return tuple(range(RANDOM_TRIALS)) if kind == "random" else (deal_seed,)
 
 
 def score_deal(
@@ -53,14 +92,15 @@ def score_deal(
     node_limit: int = NODE_LIMIT,
 ) -> DealResult:
     play = build_position(position, seed, setup)
-    budget = ProofBudget(node_limit)
+    search = Search(node_limit)
+    plans = [path(play_line(play.fork(), position, position.win).line)]
     while not finished(play, position):
         if len(play.line) >= 2_000:
             raise PositionError(f"{position.key}: exceeded 2,000 decisions")
         index = (
             solver(play.env, play.obs)
             if play.obs.agent.player_index == HERO
-            else refuting_action(play, position, budget)
+            else villain_reply(play, position, search, plans)
         )
         play = commit(play, index)
     return DealResult(seed, solved(play, position), play.line)

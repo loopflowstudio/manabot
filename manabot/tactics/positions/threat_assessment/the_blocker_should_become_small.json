@@ -33,6 +33,5 @@
     [{"kind": "target", "side": "villain", "card": "Callous Inspector"}],
     [{"kind": "target", "side": "villain", "card": "Vindictive Warden"}]
   ],
-  "goal": {"kind": "win_by", "turn": 2},
-  "horizon_turns": 2
+  "win_by": 2
 }

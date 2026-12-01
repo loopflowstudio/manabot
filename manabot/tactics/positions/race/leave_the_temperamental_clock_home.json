@@ -48,6 +48,5 @@
       {"kind": "attack", "card": "Turtle-Duck"}
     ]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

@@ -1,25 +1,20 @@
-"""Measure solver difficulty on the same closed deals as the controls."""
+"""Measure solver difficulty on the admitted deal: random trials and the heuristic."""
 
 from typing import Literal, Self
 
-import numpy as np
 from pydantic import NonNegativeInt, PositiveInt, model_validator
 
-from manabot.belief.deck_belief import UniformDeckBelief
-from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import StrictModel
-from manabot.sim.search.deck_worlds import closed_flat_mc_scores
-from manabot.tactics.choices import HERO
-from manabot.tactics.play import Solver, deck_issues, suite_format
 from manabot.tactics.position import Position
-from manabot.tactics.score import code_solver, score_deal
+from manabot.tactics.score import (
+    baseline_seeds,
+    baseline_solver,
+    score_deal,
+)
 import managym
-from managym.decision import Observation
 
-Band = Literal["search_solvable", "beyond_flat_mc"]
-RANDOM_TRIALS = 32
+Band = Literal["heuristic_solvable", "beyond_heuristic"]
 RANDOM_CEILING = 0.20
-SEARCH_FLOOR = 0.80
 
 
 class SolveCount(StrictModel):
@@ -40,49 +35,27 @@ class SolveCount(StrictModel):
 class Ladder(StrictModel):
     random: SolveCount
     heuristic: SolveCount
-    flat_mc: SolveCount
 
     @property
     def band(self) -> Band:
-        return (
-            "search_solvable" if self.flat_mc.rate >= SEARCH_FLOOR else "beyond_flat_mc"
-        )
-
-
-def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
-    rng = np.random.default_rng(seed)
-
-    def act(env: managym.Env, _obs: managym.Observation) -> int:
-        if env.action_count() == 1:
-            return 0
-        viewer = Observation.from_json(env.semantic_observation_json(HERO))
-        result = closed_flat_mc_scores(
-            env,
-            belief,
-            ViewerHistory.from_observation(viewer),
-            decks=8,
-            rollouts=32,
-            seed=int(rng.integers(0, 2**63)),
-        )
-        return max(range(len(result.scores)), key=result.scores.__getitem__)
-
-    return act
+        return "heuristic_solvable" if self.heuristic.solved else "beyond_heuristic"
 
 
 def run_ladder(
     position: Position, setup: managym.GameSetup, seed: int, *, node_limit: int
 ) -> Ladder:
-    def play(solver: Solver) -> bool:
-        return score_deal(position, seed, setup, solver, node_limit=node_limit).solved
+    def count(kind: Literal["random", "heuristic"]) -> SolveCount:
+        solver_seeds = baseline_seeds(kind, seed)
+        solved = sum(
+            score_deal(
+                position,
+                seed,
+                setup,
+                baseline_solver(kind, position, solver_seed),
+                node_limit=node_limit,
+            ).solved
+            for solver_seed in solver_seeds
+        )
+        return SolveCount(solved=solved, trials=len(solver_seeds))
 
-    random_wins = sum(
-        play(code_solver("random", solver_seed)) for solver_seed in range(RANDOM_TRIALS)
-    )
-    heuristic_win = play(code_solver("heuristic", seed))
-    belief = UniformDeckBelief(suite_format(tla=not deck_issues(position, tla=True)))
-    flat_mc_win = play(flat_mc_solver(seed, belief))
-    return Ladder(
-        random=SolveCount(solved=random_wins, trials=RANDOM_TRIALS),
-        heuristic=SolveCount(solved=int(heuristic_win), trials=1),
-        flat_mc=SolveCount(solved=int(flat_mc_win), trials=1),
-    )
+    return Ladder(random=count("random"), heuristic=count("heuristic"))

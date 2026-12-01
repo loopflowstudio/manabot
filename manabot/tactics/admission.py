@@ -9,9 +9,10 @@ from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import SHA256_PATTERN, StrictModel, canonical_sha256
-from manabot.tactics.ladder import RANDOM_CEILING, RANDOM_TRIALS, Band, Ladder
+from manabot.tactics.ladder import RANDOM_CEILING, Band, Ladder
 from manabot.tactics.play import deck_issues
 from manabot.tactics.position import Position, Subset, read_position
+from manabot.tactics.score import RANDOM_TRIALS
 from manabot.tactics.validation import Validation, review
 import managym
 
@@ -20,6 +21,8 @@ INDEX_NAME = "admitted.json"
 
 
 class Admission(StrictModel):
+    """One position's accepted evidence: proof nodes on its deal and the ladder."""
+
     digest: Annotated[str, Field(pattern=SHA256_PATTERN)]
     band: Band
     seed: NonNegativeInt
@@ -33,7 +36,6 @@ class Admission(StrictModel):
             ladder.random.trials != RANDOM_TRIALS
             or ladder.random.rate > RANDOM_CEILING
             or ladder.heuristic.trials != 1
-            or ladder.flat_mc.trials != 1
             or ladder.band != self.band
         ):
             raise ValueError("admission requires complete accepted validation evidence")
@@ -41,7 +43,7 @@ class Admission(StrictModel):
 
 
 class AdmissionIndex(StrictModel):
-    version: Literal[2] = 2
+    version: Literal[3] = 3
     positions: dict[str, Admission] = Field(default_factory=dict)
     tla_launch: tuple[str, ...] = ()
 
@@ -138,11 +140,16 @@ def load_suite(root: Path, subset: Subset = "all") -> Suite:
             raise ValueError(f"{position.key} is missing from {INDEX_NAME}")
         if admission.digest != position_digest(position):
             raise ValueError(f"{position.key} has a stale admission digest")
-        if position.key in launch and deck_issues(position, tla=True):
+        tla = not deck_issues(position, tla=True)
+        if position.key in launch and not tla:
             raise ValueError(
                 f"TLA launch position {position.key} has an ineligible deck"
             )
-        if subset == "all" or position.key in launch:
+        if (
+            subset == "all"
+            or (subset == "tla" and tla)
+            or (subset == "tla-launch" and position.key in launch)
+        ):
             entries.append(SuitePosition(position, admission))
     if remaining:
         raise ValueError(

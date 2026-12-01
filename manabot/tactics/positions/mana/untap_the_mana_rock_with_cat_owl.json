@@ -40,6 +40,5 @@
   "traps": [
     [{"kind": "target", "card": "Water Tribe Rallier", "side": "hero"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

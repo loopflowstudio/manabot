@@ -38,6 +38,5 @@
   "traps": [
     [{"kind": "block", "card": "Buzzard-Wasp Colony", "attacker": "Fire Nation Raider"}]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }

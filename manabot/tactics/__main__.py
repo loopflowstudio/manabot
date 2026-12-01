@@ -108,12 +108,14 @@ def checkpoint_file(value: str) -> Path:
 
 
 def parse_solver(value: str) -> SolverSpec:
-    if value in ("random", "heuristic"):
+    if value in ("random", "heuristic", "flat_mc"):
         return value
     kind, _, path = value.partition(":")
     if kind == "checkpoint" and path:
         return checkpoint_file(path)
-    raise argparse.ArgumentTypeError("choose random, heuristic, or checkpoint:<path>")
+    raise argparse.ArgumentTypeError(
+        "choose random, heuristic, flat_mc, or checkpoint:<path>"
+    )
 
 
 def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
@@ -123,7 +125,8 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser(
-        "validate", help="Prove game wins by the deadline and review authored traps"
+        "validate",
+        help="Prove the win, allowed prefixes and trap losses, then run the ladder",
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)
@@ -137,7 +140,11 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     source.add_argument(
         "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
     )
-    source.add_argument("--solver", type=parse_solver)
+    source.add_argument(
+        "--solver",
+        type=parse_solver,
+        help="random (32 seeded trials), heuristic, flat_mc, or checkpoint:<path>",
+    )
     score_parser.add_argument("--out", type=Path, required=True)
     score_parser.add_argument("--workers", type=positive_int, default=4)
 
@@ -151,9 +158,12 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     for command in (score_parser, calibrate_parser):
         command.add_argument(
             "--subset",
-            choices=("all", "tla"),
+            choices=("all", "tla", "tla-launch"),
             default="all",
-            help="score all admitted positions or the frozen 40-position TLA launch roster (default: all)",
+            help=(
+                "all admitted positions, every position with TLA Limited decks, "
+                "or the frozen 40-position TLA launch roster (default: all)"
+            ),
         )
 
     args = parser.parse_args(argv)

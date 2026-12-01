@@ -49,6 +49,5 @@
     [{"kind": "pay", "card": "Glider Kids"}],
     [{"kind": "pay", "card": "Katara, Water Tribe's Hope"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

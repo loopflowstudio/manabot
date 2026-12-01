@@ -30,6 +30,5 @@
   "traps": [
     [{"kind": "cast", "card": "Seismic Sense"}, {"kind": "target", "side": "hero", "card": "Forest"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

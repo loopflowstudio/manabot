@@ -47,6 +47,5 @@
     [{"kind": "cast", "card": "Fleeting Flight"}],
     [{"kind": "cast", "card": "Swiftfoot Boots"}]
   ],
-  "goal": {"kind": "win_by", "turn": 3},
-  "horizon_turns": 3
+  "win_by": 3
 }
