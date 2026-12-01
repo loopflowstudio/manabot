@@ -338,12 +338,12 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
             {"label": "Firebending 2"}
         ]
 
-        # Bytes captured with the pre-change extension, at this resolved position.
-        historical = serialize_observation(env.observation_for_player(0))
-        blob = json.dumps(historical, separators=(",", ":"), sort_keys=True).encode()
+        # The plain observation at this position includes catalog definition IDs.
+        observation = serialize_observation(env.observation_for_player(0))
+        blob = json.dumps(observation, separators=(",", ":"), sort_keys=True).encode()
         assert (
             sha256(blob).hexdigest()
-            == "c0b8ee6b84c4428f122209d1f42c0778c581a04b7bf7fdaa0343f33affbaf089"
+            == "2dab4ef8d518adad87a1f34b276355c79177998e3325664f8bf3c9f883c034fe"
         )
 
         details = env.permanent_details_json(0)

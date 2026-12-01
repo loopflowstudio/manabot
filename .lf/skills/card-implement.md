@@ -10,13 +10,13 @@ simplification list in one pass. Stop after finishing that slice or fix pass
 and return `iterate` if more slices remain—don't roll into a second planned
 slice in the same session.
 
-**Design orthogonal, CR-faithful primitives on the first pass.** Compose small
-orthogonal pieces (selectors, conditions, triggers, effects, replacements) and
-reshape cramped existing types when needed instead of adding multi-axis
-special variants or derived flags where direct Comprehensive Rules state
-belongs. Keep offers complete under `skip_trivial`, preserve replay/forks and
-viewer privacy, append (never reorder) v11 observation columns, leave frozen
-v9/v10 inputs untouched, and retire removed enum/record tokens in
+**Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
+adding multi-axis variants, and model rules state directly. When a new card
+reuses an effect helper, check that its verb describes the action for every
+caller. If it only fits the original use, rename it across callers in this slice.
+Keep offers complete under `skip_trivial`, preserve replay/forks and viewer
+privacy, append (never reorder) v11 observation columns, leave frozen v9/v10
+inputs untouched, and retire removed enum/record tokens in
 `managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
 stays at zero drift.
 

@@ -2118,6 +2118,12 @@ either set, including earlier-key reprints from the bonus sheet. Use
 `managym.format.Limited.of_boosters(["tla"])` for the TLA Play Booster
 card list, including its TLE Source Material cards.
 
+`managym.format.Limited.of_boosters(["fdn"])` includes 276 cards with
+Foundations Play Booster printings and the 10 Foundations Special Guests (SPG
+collector numbers 74–83). Starter Collection and Beginner Box exclusives are
+outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
+printings, so SPG printings alone do not grant membership.
+
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input
 contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkpoint-is-bound-to));
