@@ -7,7 +7,8 @@ collision (Bumi). The concept review at `9af08999e`
 frame replaces the mean. Its recommendations were taken headlessly and are
 marked **[review]** for `ship-review`. Pass 5 adds the asking frame to the
 relation mean and introduces native program roles and miss metadata. Pass 6
-builds the slices.
+projects targeted inline clauses and stops the printed slice work at the
+prepared spell counterexample below.
 
 ## Docs
 
@@ -241,14 +242,14 @@ to flipping the fresh default in this PR at ship-review.
 3. **Parents and the asking frame**: `1bdc02428` (Torch and MLX).
 4. **Slices (stopped)**: the Bumi counterexample (`9af08999e`) led to the concept review and Decision 9.
 5. **Additive asking context, program roles and native join misses**: `f431efaf7`.
-6. **Next: printed slices with the hold-or-miss gate.** Build the catalog, binding,
+6. **Targeted inline trigger clauses** (`e64287179`): Earth Rumble projects the retained
+   program and its two clause starts during placement and on the stack.
+   **Printed slices stopped:** the spell key in Decision 9 cannot name a
+   prepared spell after copying. Resolve the counterexample below before
+   building the catalog, binding,
    preparation, Torch/MLX encoders and inference cache. Activation offers
    use the hold-or-miss answer from `action_focus`. Join misses join clauses to
    their own-program positions. Restore the docs' slice bullet.
-   Earth Rumble's targeted reflexive trigger reaches `enqueue_inline_trigger`
-   with `program = false`. Its frame reports a miss but currently has no
-   source-program rows. Supply the clauses from the retained inline effects
-   before joining them, and check the saved policy on that path.
    An older capture can record a source program without the miss marker or
    clause positions. Use that program as evidence of the miss and require an
    actual clause-start marker for the clause join.
@@ -283,6 +284,12 @@ ordinals changed. Torch and MLX agreed in float32 after a safetensors load,
 the format-1 archive and v8 captures still loaded, and the pinned pilot
 reproduced its recorded game.
 
+Pass 6's Earth Rumble regression failed at the missing clause positions on
+the previous extension. Supplying the reflexive effect-list tokens directly
+from the native card catalog made the archive and saved-policy round-trip
+pass on that extension. The live position reaches clauses 0 and 1 in turn,
+then keeps both targets on the stacked trigger.
+
 ## Pass 4 counterexample (keep as regression)
 
 Bumi, King of Three Trials with two Lessons: choose modes 0 and 1 or 0 and 2.
@@ -294,6 +301,37 @@ witness in `cargo test --manifest-path managym/Cargo.toml -p managym-cards
 Requirements are composed in `managym/src/flow/triggers.rs` and
 `managym/state/src/ability.rs`. The clause index is written in
 `managym/src/agent/continuation.rs`.
+
+## Pass 6 counterexample: Prepared spell copies
+
+`heartwood_mana_pays_its_prepared_spell_but_no_hand_spell` in
+`managym/cards/tests/cards/fra.rs` casts Soul Tether from Heartwood Crafter's
+prepared copy and has Codie copy it. Both stacked spells have Soul Tether's
+nonempty rules, Heartwood Crafter's catalog definition (517), front spell
+profile (0), and no mode. An ordinary cast of Heartwood Crafter emits the
+same coordinates and its front has no spell effects. The copy and the
+ordinary cast both report `from_prepared = false`, and neither frame states
+a miss or carries an owned program. To reproduce, use `priority_root` with
+Heartwood Crafter in hand and five Forests and Codie on the battlefield.
+Cast the Crafter, pass until the next cast offer, cast Soul Tether, then
+pass until both spells are stacked. Read the frames with
+`observation.continuation` and the cast flags from `stack_objects`.
+
+`managym/src/flow/zones.rs::prepare_inset` assigns the originating card's
+definition with the prepared inset's characteristics.
+`managym/state/src/card.rs::InsetSpell::casting_profile` omits prepared insets
+because they are cast directly from a copy, and
+`managym/src/agent/continuation.rs::stack_frame` projects the stack object's
+definition. Review needs an exact viewer-safe printed program coordinate for
+prepared spells and copies, derived from their retained spell face, or a
+native miss with its own program. A copied spell must keep the same printed
+program coordinate when only its cast flags change.
+
+The activation gate has a related authority distinction.
+`activation_catalog_program` can recover a grantor's or an inherited
+definition's effects, and compares effects only. A recipient's direct
+printed slice needs proof of the full ability at that index. Preserve
+canonical action JSON while choosing where that proof lives in saved input.
 
 ## Asking frame coverage
 

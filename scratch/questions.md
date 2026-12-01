@@ -50,5 +50,7 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 14. Q5: an "up to" trigger with no chosen modes reads as owning an empty text
     once the engine states the miss, not as the whole modal rule.
 15. Inline trigger frames report a miss independently of whether their
-    source program was already projected. Pass 6 handles targeted inline
-    triggers such as Earth Rumble that currently omit that program.
+    source program was already projected. Pass 6 gives targeted inline
+    occurrences the retained effect list in their viewer frames during
+    placement and on the stack. The trigger's rules state keeps its original
+    program marker.
