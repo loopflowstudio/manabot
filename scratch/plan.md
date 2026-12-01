@@ -174,12 +174,7 @@ Pass 1 done in `2a2665a37`: split 136 in-place set files across 15 crates, separ
 
 Pass 2 done in `5fcb4dac9`: extracted `managym-test-support`, preserved all 134 test modules across 16 roots, and added the catalog completeness guard. Twenty-two focused tests passed, both omission probes failed as intended, coverage output matched `639441834`, and the unpacked sdist resolved the lockfile and all 16 roots. A warm Ancestral Recall edit took 0.34 s to check and 1.33 s to build the passing directed test, with the engine, support, tokens and untouched sets fresh. Rustfmt reported the same 19 findings as before the split.
 
-### Pass 3: Paired benchmarks vs MTG-585 and narrowed authoring/gate guidance
-
-- Update `scripts/bench_card_rebuild.py` and `tests/infra/test_bench_card_rebuild.py` to support both `--test cards` (for base `639441834`) and split `--test <target>` (for candidate), dynamically track all workspace crates, verify sccache hits on `managym-engine`, `managym-test-support`, and untouched set crates, and measure both default and non-incremental profiles for the three edit shapes (one card; several set files across buckets then one multi-`--test` run; a `managym-state` rules-type edit), the single-file table (`lea`, `vow`, `sos`, `fra`, `fdn`, `tla`), and `cargo check -p managym-cards` beside `cargo check -p managym-cards-<crate>`.
-- Run paired cohorts comparing `639441834` and HEAD, commit `docs/benchmarks/card-rebuild-per-set.json`, and update `docs/benchmarks/card-rebuild.md` with before/after tables and full-suite disk/time impact.
-- Re-verify the authoring and gate guidance written in `write-docs` (`AGENTS.md`, `docs/development.md`, `managym/README.md`, `managym/cards/tests/cards/README.md`, `.lf/skills/{card-implement,card-batch,card-review,implement,compress}.md`, `.lf/qa/engine.md`) against the built workspace and measured profile choice (e.g., if `managym-cards` incremental setting changes in the Pass 3 benchmark).
-- Verify: `uv run python scripts/check_loopflow_workflows.py`, `uv run --extra dev pytest tests/infra/test_bench_card_rebuild.py tests/infra/test_ci_selection.py tests/infra/test_release.py tests/infra/test_tle_allocation.py -q`, and full acceptance checklist.
+Pass 3 done in `216e607bc` and `4cda4b854`. The driver matched all 202 multi-set tests across both layouts and verified every required cache hit. The committed receipt records 69 trials. Default medians were 38.54 → 8.20 s for a fresh Ancestral Recall test, 3.05 → 1.49 s for its repeat, 4.08 → 4.55 s for the three-root run, and 43.14 → 38.86 s for a state edit. The authoring check dropped from 0.90 to 0.19 s, and the set-only check took 0.12 s. The single cold workspace test build took 100.51 → 122.72 s with 2,182 → 2,189 MiB of debug artifacts. The repeat and multi-set timings support keeping incremental compilation scoped to `managym-cards` in the test profile.
 
 ## Done when
 
@@ -207,10 +202,33 @@ Updated in place before implementation (read these when implementing Passes 1–
 - `.lf/skills/card-implement.md`, `.lf/skills/card-batch.md`, `.lf/skills/card-review.md`, `.lf/skills/implement.md`, `.lf/skills/compress.md` — narrowed authoring check and per-root local test gate.
 - `.lf/qa/engine.md` — updated card-edit rebuild loop verification recipe (`cargo check -p managym-cards`, `--test <root>`, fresh `managym-test-support` and untouched crates).
 
-`docs/benchmarks/card-rebuild.md` stays untouched until Pass 3 measures the actual split timings.
+## Verification
 
-## Next
+- Pass 1's locked benchmark-example check and CPython 3.13 release wheel
+  build passed from the unpacked staged source distribution. The wheel kept
+  the native engine sources and lockfile and excluded authoring crates.
+  World rows and digest, learning tokens, tokens, emblems, and printing and
+  booster indexes for TLA, FDN, VOW, BRO, and FIN matched `639441834`
+  byte-for-byte (SHA-256
+  `3392b8576566325cb5d4b017c4663c0246dd395e0e82851c0a159da9d40c4ea8`).
+  Five authored-match parity tests passed.
+- Pass 3 passed all 125 focused Python infrastructure checks and Loopflow
+  validation. The coverage script produced byte-identical output. Rustfmt
+  reported the same 19 hunks on both revisions, with identical contents
+  after normalizing the paths and line numbers.
+- The split revision passed all 2,610 executed tests in the full workspace
+  nextest CI profile, with 3 skipped. Test execution took 90.87 s on the
+  shared Mac with two test threads.
+- The staged source distribution built in a fresh unpacked directory with
+  the lockfile. All 14 catalog tests passed, including the registration
+  and mount guard. Both locked benchmark examples checked successfully.
+- Strict workspace Clippy stopped on the same four diagnostics in
+  `managym-state` on both revisions. Scoped Clippy with warnings reported
+  seven diagnostics on each revision, with matching files and messages.
+  The Ubuntu Rust Tests job duration remains a CI check.
 
-Pass 3: update `scripts/bench_card_rebuild.py` and `tests/infra/test_bench_card_rebuild.py` for the old `cards` target and the split roots, then record the paired rebuild and cache measurements in `docs/benchmarks/card-rebuild-per-set.json` and `docs/benchmarks/card-rebuild.md`. The full workspace suite, Clippy, release build from the unpacked sdist and fresh-worktree cache checks remain acceptance gates.
+## Review
 
-Pass 1 evidence: the focused Ancestral Recall test, 113 release and CI-selection tests, 5 authored-match parity tests, and Loopflow workflow validation passed. A temporary edit to Ancestral Recall's text rechecked only `managym-cards-h-l` and `managym-cards` in 0.33 s. The locked benchmark-example check and CPython 3.13 release wheel build passed from the freshly unpacked staged sdist. The wheel kept the native engine sources and lockfile and excluded authoring crates. Native outputs for world rows and digest, learning tokens, tokens, emblems, and printing and booster indexes for TLA, FDN, VOW, BRO, and FIN were byte-identical to `639441834` (SHA-256 `3392b8576566325cb5d4b017c4663c0246dd395e0e82851c0a159da9d40c4ea8`). Workspace rustfmt reported the same pre-existing findings on both revisions. Full debug suites and repository-scale cache timings remain later gates.
+Read the card authoring guide and the paired measurement report, then
+follow `scratch/tour.yaml`. The VOW and FRA rebase notes are under
+[Open-Task coordination & rebase notes](#open-task-coordination--rebase-notes).

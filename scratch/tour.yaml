@@ -1,7 +1,9 @@
-at: 5fcb4dac953d25f63949bbf467af0854a9373fa2
+at: 4cda4b85483a4e055eca9204661623ecccb9c0c8
 first:
   - path: managym/cards/tests/cards/README.md
     why: Card authoring commands and the 16 test roots
+  - path: docs/benchmarks/card-rebuild.md
+    why: Paired authoring, test and workspace build results
   - path: managym/Cargo.toml
     why: Workspace members and test profile
   - path: managym/cards/src/lib.rs
@@ -26,6 +28,12 @@ first:
     why: Workspace-wide release version checks
   - path: tests/infra/test_release.py
     why: Nested manifest drift and staged source coverage
+  - path: scripts/bench_card_rebuild.py
+    why: Matched workloads, cache seeding and crate verification
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Test scope and cache attribution regressions
 hide:
+  - path: docs/benchmarks/card-rebuild-per-set.json
+    why: Generated receipt summarized in the benchmark report
   - path: managym/Cargo.lock
     why: Generated workspace package entries
