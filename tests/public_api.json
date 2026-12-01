@@ -2084,6 +2084,10 @@
             "kind": "method",
             "signature": "(self, seed, perspective=...)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "edit_game_state": {
             "kind": "method",
             "signature": "(self, edits)"
@@ -2215,6 +2219,9 @@
           "preview": {
             "kind": "method",
             "signature": "(self, choice, *, at=...)"
+          },
+          "profiler_enabled": {
+            "kind": "property"
           },
           "public_schedule_json": {
             "kind": "method",
@@ -4105,6 +4112,10 @@
             "kind": "method",
             "signature": "(self, active)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "enable_exposure_capture": {
             "kind": "method",
             "signature": "(self)"
@@ -4140,6 +4151,9 @@
           "observations_for_players": {
             "kind": "method",
             "signature": "(self, players)"
+          },
+          "profiler_enabled": {
+            "kind": "property"
           },
           "record_games": {
             "kind": "method",
