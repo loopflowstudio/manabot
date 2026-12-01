@@ -252,7 +252,10 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.eval.tla_control",
     "manabot.env.offers",
+    "manabot.recipes.tla_trophy_pools",
+    "manabot.recipes.tla_trophy_cohort",
     *(
         f"manabot.tactics.{path.stem}"
         for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
@@ -566,6 +569,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/baseline.py": {"train", "evaluate"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
+    "manabot/recipes/tla_trophy.py": {"train_settings"},
     "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},

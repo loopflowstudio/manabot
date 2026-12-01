@@ -16,6 +16,7 @@ comparison. The
 - [A worked example](#a-worked-example)
 - [Failures worth reading](#failures-worth-reading)
 - [Declaring a comparison](#declaring-a-comparison)
+- [The standing TLA recipe](#the-standing-tla-recipe)
 - [Writing a report](#writing-a-report)
 - [Reading a report](#reading-a-report)
 
@@ -250,6 +251,235 @@ A new recipe fixes its learning horizon before launch and leaves the stopping
 target to Etude. To size that horizon from an earlier run, read its updates
 and training seconds from its Etude clocks. Equal updates do not imply equal
 transitions, exposures or dollars.
+
+## The standing TLA recipe
+
+TLA trophy trials test one change at a time against one versioned incumbent
+([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting
+at `tla-v1`) without re-training a baseline. Versions, presets, frozen control
+checkpoints and anchors live in
+[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
+with the version history in the [promotion ledger](../manabot/recipes/tla_trophy.md).
+The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
+code and the shared pool and deck helpers in
+[`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).
+Updating the recipe and cohort preserves this evaluation environment identity.
+
+### Running a trial
+
+Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
+to `experiments/<name>.py`. Set `NAME`, `PRESET`, and a literal `VERSION`
+(such as `"tla-v1"`) so the trial keeps its control cohort after a promotion.
+The template sets `epochs=2` in its config and applies that change in
+`settings`. Replace those two pieces with the factor you want to test.
+
+Check the copied file offline. The template shows two candidate runs.
+
+```sh
+uv run etude check experiments/tla_trial_template.py
+```
+
+```text
+experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
+training  2 runs, up to 44 machine-hours, $6.00
+  tla_trial_template/epochs-2@40901  max_hours 22  max_usd 3.00
+  tla_trial_template/epochs-2@40902  max_hours 22  max_usd 3.00
+next: etude launch experiments/tla_trial_template.py --quote
+```
+
+Set the experiment's spending ceiling, quote and launch training, play the
+evaluations locally, and open the report. Training rents `colab-l4-s2`, which
+packs both `MEDIUM` seeds onto one 2-slot Colab L4 as the controls trained;
+any other machine class voids the equal-time objective. To play the
+evaluations on rented machines, run `etude launch` again on the same file.
+
+```sh
+uv run etude limit set <name> --max-usd 25
+uv run etude launch experiments/<name>.py --revision COMMIT \
+  --rent colab-l4-s2 --source r2://manabot/jobs --quote
+uv run etude launch experiments/<name>.py --revision COMMIT \
+  --rent colab-l4-s2 --source r2://manabot/jobs
+uv run etude eval experiments/<name>.py --source r2://manabot/jobs
+uv run etude report experiments/<name>.py --source r2://manabot/jobs --serve
+```
+
+`uv run etude smoke experiments/<name>.py` trains one update on this computer,
+plays the heuristic family against it and draws the report, spending nothing.
+Its checkpoints sit on no control grid, so it never loads a control pin. Until
+a candidate's endpoint deals are played, the report opens with one note per
+unplayed per-deal seating (about 320 for a fresh trial); the curves follow
+below them.
+
+`tla_trophy.training_job` fills the preset's seeds, caps, thread environment
+variables, corpus input, machine setup, and extras, and raises `ValueError` if
+`config.updates` or `config.checkpoint_every` disagree with the preset. Pass
+`seeds=(...)` only when running multi-seed release-candidate verification.
+
+### Presets
+
+| Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
+| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Single-factor screens (exploratory) |
+| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (caveated at equal time while 1 solo seed meets a packed control) |
+
+All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
+so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
+
+`SMALL` has no control cohort and supports no learning claim: calling
+`control_evaluations` or `control_report` with `SMALL` (or with an unknown
+recipe version) raises `ValueError` at declaration time. A `SMALL` bench omits
+`eval_jobs` and uses `tla_trophy.report()`.
+
+### Evaluations against the frozen cohort
+
+For a candidate job `name`, `control_evaluations(state, name=name, preset=preset,
+version=version)` schedules four tournament families (names prefixed
+`{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
+its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
+
+1. **Heuristic.** 32 held-out deals at each checkpoint on the preset's grid and
+   160 deals at its endpoint against the versioned v4 heuristic (`cef3a3206`).
+2. **Equal active time (the objective).** A candidate checkpoint pairs with
+   the nearest pin by `training_seconds` in each control run. The comparison
+   is eligible only if every pair is within 15% of the longer time. While the
+   candidate runs, eligible checkpoints every `2 * preset.checkpoint_every`
+   updates play deals 1–32. The frozen pins keep those pairings stable as more
+   checkpoints appear. Past the controls' mean final time, the schedule stops
+   once an earlier eligible checkpoint is at least as close to that time.
+   When a candidate seed ends, its eligible checkpoint nearest the overlap
+   time also plays, even off that stride. The overlap is the smaller of that
+   seed's final active time and the mean final active time of the controls.
+   This one checkpoint plays deals 1–160 against every
+   control, with deals 33–160 added in endpoint tournaments. Time ties use
+   the earlier checkpoint.
+3. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
+   every 200 for `LARGE`), every candidate checkpoint against every pinned
+   control seed (32 deals × 4 crossed deck/seat legs, or 160 deals at the
+   endpoint).
+4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
+   (deals 161–192). These deals keep the anchor tournament distinct when an
+   anchor also serves as a control pin. Anchors are frozen checkpoints only.
+   For `tla-v1`, the one anchor is the champion
+   `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
+
+Each candidate seed plays every deal for its scheduled comparisons. Control and
+anchor checkpoints are unplaced opponents. All four families seat candidates
+through a `CheckpointSlot()`. Equal time groups candidates by control pin in
+one tournament for deals 1–32 and, where an endpoint uses that pin, a second
+for deals 33–160. A tournament can hold candidates at different updates.
+Equal updates and equal time use `head_to_head` over fixed per-deal seating names
+(`{version}-{preset}-{name}-equal-time-deal-1` through `-deal-160`), so each
+candidate checkpoint's score is pooled across its paired controls. Etude's report
+draws that pooled score without an interval when a checkpoint meets more than
+one control, so read the promotion interval from the stored evaluation records
+(paired plays pooled across the controls) until Etude draws it. Each family
+carries one fixed tag (`{version}-{preset}-{name}-equal-time` and so on). The
+equal-time tournament name identifies the control pin. The checkpoint records
+and cohort pins give the updates and training times. Etude notes endpoint deals until a
+comparison holds them. The evaluator declares equal-time first so Etude records
+shared matches there. If an equal-update tournament has only shared matches,
+Etude omits that tournament from the archive and its equal-update panel can
+have gaps or be empty. For the written report, use the shared results from the
+equal-time records for any missing equal-update pairs.
+
+Each evaluation job gets its own cap with a startup allowance. Jobs that
+offer more than 32 deals per checkpoint or more than 128 deals across all
+their checkpoints get 1.0 h and USD 1.30. Other jobs get 0.5 h and USD 0.65.
+Etude adds the caps of grouped jobs for a full pass. Two-seed `MEDIUM` fixtures
+with full checkpoint grids
+declare 21 jobs both at control speed and at 1.5× control speed. Evaluation
+caps are USD 17.55 and USD 18.20 respectively, or USD 23.55 and USD 24.20 with
+the two training caps. Seeds sharing a pin share its job. Different paces can
+use more pins, and delivered matches reduce the work on subsequent passes.
+With three `MEDIUM` seeds sharing the control-speed pins, the full pass
+totals USD 26.55. The one-seed `LARGE` fixture at control speed declares 24
+evaluation jobs and totals USD 28.20 with training.
+
+`control_report(name, preset, version=version)` draws those curves and overlays
+the control runs' training panels (combat saturation, RSS, pace, loss) with
+`Report.include`. It overlays the controls' heuristic curves only when the
+cohort was scored against the current heuristic version: the `tla-v1` controls
+were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
+the candidate alone.
+
+Each trial file declares one preset, and `control_report` draws one preset.
+To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment
+file (for example `experiments/<name>_large.py`) with `PRESET = LARGE` and
+leave the finished `MEDIUM` file untouched. Budget roughly USD 1 for
+retraining the first 400 updates. Evaluation starts at the first checkpoint on the
+`LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
+
+Use `etude continue` to carry an interrupted run to its preset's endpoint.
+Checkpoints along that learner line remain eligible, and equal-time endpoint
+deals are added when the line ends. Each evaluation call takes checkpoints
+from one Etude job and policy role.
+
+### Objective and guards
+
+- **Objective.** Held-out head-to-head score against the frozen `tla-vN`
+  controls at **equal active L4 hours**, read at each seed's overlap endpoint
+  and pooled over seeds and deals. Include the equal-update score beside it in
+  the written report. Candidate and controls must train on
+  the same machine class (2-slot Colab L4). If the machine class differs,
+  mark the equal-time result void in the experiment's written report. Etude
+  still plots the scheduled comparisons.
+- **Guards.** Every guard must hold; a guard failure rejects a candidate
+  regardless of playing strength:
+  - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
+    the full run.
+  - Combat-probe saturation averaged over the final 50 updates no higher than
+    the cohort's ceiling, read separately for `combat/attack/saturated` and
+    `combat/block/saturated` (the worst control seed's mean of each over its
+    final 50 updates; `tla-v1`: attack 15.1%, block 11.1%).
+  - Memory fits two concurrent processes on one Colab L4: per-process
+    `coordinates/rss_bytes` at most 24 GiB, and peak VRAM at most 11 GiB (read
+    from an L4 bench until a per-update VRAM series is logged).
+  - `behavior_log_ratio_abs_max` within its declared tolerance once that metric
+    lands (listed as pending in the ledger until then).
+
+### Promotion, top-up, and pruning
+
+- **Screen, then verify.** The exploratory/finding distinction above applies
+  unchanged:
+  - A `MEDIUM` trial is **exploratory**. If its pooled equal-time interval
+    excludes 50% in its favour, it loses on no individual seed (seeds are the
+    unit of evidence), and every guard holds, the change joins `tla-v(N+1)-rc`.
+  - Promotion is a **finding** with its committed paragraph before scoring.
+    Train `tla-v(N+1)-rc`—the stack of every joined change—fresh at `MEDIUM` on
+    3 seeds (`training_job(..., seeds=...)`) and once at `LARGE`, in one
+    experiment file per preset. When the rc
+    clears the objective and every guard against `tla-vN`, those verification
+    runs become the `tla-v(N+1)` control cohort so a bump trains no separate
+    baseline; top up to 3–5 `MEDIUM` seeds in the same PR if fewer finished.
+- **Reading control pins.** To transcribe a completed verification or top-up
+  run's checkpoints (URIs, SHA-256 digests, byte sizes, and `training_seconds`)
+  into `manabot/recipes/tla_trophy_cohort.py`, run:
+
+  ```sh
+  doppler run -p manabot -c prd -- \
+    uv run --extra artifacts python -m manabot.recipes.tla_trophy_cohort \
+    r2://manabot/jobs EXPERIMENT RUN
+  ```
+
+  Record the heuristic tournaments that scored each run on its `ControlRun`.
+
+- **A promotion PR** is scoped to `manabot/recipes/tla_trophy.py` (new settings),
+  `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION`, new cohort,
+  superseded champion appended to `anchors` and set as `teacher`), and
+  [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
+  ledger row).
+- **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
+  heads so its settings equal the pinned controls'. A trial or promotion that
+  chooses a new architecture passes its model through
+  `validate_training_model` ([training](training.md)).
+- **Freeze the trial.** Fix the preset, guards, tolerance, deal set, and
+  `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
+  checkpoint after scoring. `SMALL` supports throughput and numerics checks.
+  Change the standing recipe and cohort only in a promotion PR.
+- **Pruning.** Every 3–5 versions, run a `MEDIUM` leave-one-out pass removing
+  each accumulated change in turn from the current recipe. Any change whose
+  removal does not lose is dropped in its own promotion PR.
 
 ## Writing a report
 
