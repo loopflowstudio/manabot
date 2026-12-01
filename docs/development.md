@@ -336,8 +336,9 @@ IDs and set/booster tables, `state_edit` checks native edit invariants,
 `test_text_observation.py` checks every native decision code and observed field
 for LLM text, and `test_input_scales.py` checks every published observation
 column's reading). The final `card-implement` slice runs these checks and
-records the results with its commit in `scratch/plan.md`; `card-review` reads
-that record and runs only what is missing or older than `HEAD`.
+records the results with the tested commit in `scratch/plan.md`.
+`card-review` runs any missing checks and reruns them if files outside
+`scratch/` changed between the tested commit and `HEAD`.
 
 ## CI
 

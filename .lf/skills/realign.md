@@ -5,9 +5,11 @@ extends: builtin
 
 **The next slice comes from the plan.** Keep the planned slice whole and
 batch its concept fixes, refactors, deletions and failing checks into one
-30–50 minute pass. At the final release check, iterate for
-broken or missing promised behavior. Defer optional polish and advance once
-the check passes.
+30–50 minute pass. Give every `Fix here` finding a pass. Of the findings
+with a review disposition, carry only `File Task` and `Drop` into
+`## Deferred findings`, preserving their reasons. Carry checked prior-art
+notes from the review into the plan. At the final release check, iterate
+for broken or missing promised behavior and advance once the check passes.
 
 **Keep the plan short.** Every later step reads all of `scratch/plan.md`.
 Collapse a finished slice to one line with its commit; its detail is in git.

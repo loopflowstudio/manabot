@@ -16,25 +16,37 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    have to rewrite it: small orthogonal pieces (selectors, conditions,
    triggers, effects, replacements) that compose—reshaping cramped existing
    types when needed—instead of specialized variants that fuse multiple axes
-   for one card. State direct Comprehensive Rules ownership and wire/observation
-   shapes up front rather than derived flags or card-specific fields.
+   for one card. Before choosing a representation for any new or reshaped
+   shared mechanism, check how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
+   — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
+   `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
+   [Forge](https://github.com/Card-Forge/forge) and
+   [XMage](https://github.com/magefree/mage) solve the same rules problem, and
+   record in `scratch/plan.md` what you adopt or deliberately diverge from
+   (skip parser, IR or storage rewrites). State direct Comprehensive Rules
+   ownership and wire/observation shapes up front rather than derived flags or
+   card-specific fields.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
    30–50 minutes of implementation each (one shared primitive with every card
-   in the batch it unlocks, or 10–30 cards that already compose). Avoid tiny
+   in the batch it unlocks, a unification of a split vocabulary or cramped owner
+   the batch adds to or edits, or 10–30 cards that already compose). Avoid tiny
    one-card slices (unless one card alone exercises a new primitive) and avoid
    oversized multi-primitive slices that saturate context. List the slices in
-   build order, riskiest primitive first.
+   build order, with the riskiest mechanism work first.
 4. Give each slice its focused `cargo test` filter, the constructed
    interactions that show its cards working together, and any native, Python,
    LLM-text or learning-token surfaces it changes. Offers stay complete;
    replay, forks and viewer privacy hold; frozen input versions don't change.
-   Name the large-board shapes that could make the new cards expensive (which
-   new cards, many copies or many distinct choices) so `card-perf` runs them as
+   Identify who owns any caches and which work grows with board size. Name the
+   large-board shapes that could make the new cards expensive (which new cards,
+   many copies or many distinct choices) so `card-perf` runs them as
    [stress states](../../docs/development.md#stress-states).
 5. List obsolete symbols each slice deletes (no invented deletion for a pure
    addition) and record the author's synergies and interaction checks in
    `scratch/plan.md`. Card authors don't choose experiment decks or launch
    training; known bugs stay scoped defects, not support gates.
+6. Plan the [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   for the final implementation slice.
 
 Run again on an existing plan, keep finished slices and change only what the
 code now contradicts. A cross-Task handoff names a committed revision and
