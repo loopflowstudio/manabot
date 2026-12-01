@@ -67,6 +67,36 @@ pinned-pilot recording are the compatibility baseline.
 - The original MTG-540 R2 receipts have not been replayed. The Voyage and Lost
   Days regressions use constructed positions.
 
+## Next pass: one payer-read test per frame
+
+The concept review at `6c0b30a51` (`scratch/concept-review.html`) found
+`e074bbe45` built option 1a but applies "the frame's program reads what
+paid" three different ways. Headless choices, reversible, marked for
+ship-review:
+
+- **f1, review option 1a.** A resolution frame keeps the payer snapshot when
+  the work it still owes reads `PaidCost`: its `queue`, its iteration and the
+  instruction held by the decision that suspended it (`ChooseObject`'s chosen
+  instruction, `SelectCards`, a payment's `if_paid`). `Decision` names the
+  instructions it holds in one place; the frame test
+  (`effect_execution.rs:1612`) and the obligation projection read that list.
+  Add one constructed native test: a `Chosen` instruction with a `Paid`
+  amount, paused on its choice, keeps the payer's snapshot and text. Passed
+  over: 1b (write the payer unconditionally on resolution frames; restores
+  unread snapshots on every frame of the chain) and 1c (ship and file a Task;
+  the rule then fails silently when such a card is authored). Stack and
+  announcement frames are unchanged; Lost Days must still fit 512 facts.
+- **f2, review option 2a.** `Decision::Payment`
+  (`effect_execution.rs:1846`) and `SpendCompletion::Resolution` (`:1690`)
+  test `if_paid` against the in-progress payment's receipt, but `Paid`
+  resolves from `frame.spent`. Trace whether a resolution payment's receipt
+  joins `frame.spent`. If it does, keep the test and cover one branch; if not,
+  pass `false` and delete both expressions.
+
+The pass reruns the focused Rust tests (payer receipts, Voyage, Lost Days,
+Ayli) and, if the encoder output changes, the 19 Python pinned-pilot,
+effect-execution input and heuristic tests on a rebuilt debug wheel.
+
 ## Deferred findings
 
 - Three spellings of one card in a frame: `pre-event object`, raw
@@ -77,7 +107,8 @@ pinned-pilot recording are the compatibility baseline.
 ## Delivery
 
 Refresh the title and description of PR #668 during delivery. Lead with
-catalog-copy compaction and describe each continuation frame as carrying its
-own last-known facts. Report that the constructed Lost Days position fits
-512 facts. The current body still describes the dropped cross-frame pointer and
+catalog-copy compaction and payer snapshots kept only for paid-cost readers,
+and describe each continuation frame as carrying its own last-known facts.
+Report that the constructed Lost Days position fits 512 facts and that the
+original MTG-540 receipts were not replayed. The current body still describes the dropped cross-frame pointer and
 `last known in frame` token. Engine Budget and the broad suites run in CI.

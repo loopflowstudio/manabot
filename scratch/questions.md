@@ -12,3 +12,5 @@
   encoder limits. MTG-584 owns fact capacity sizing.
 - Payer snapshots follow `ContextRead::PaidCost` (review option 1a, selected
   in the headless pass). A spell checks the program for its announced mode.
+- Review question 3 (is a planned card reading what paid inside a choice?)
+  is unanswered; the next pass builds 1a regardless with a constructed test.
