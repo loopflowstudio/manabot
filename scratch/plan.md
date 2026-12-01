@@ -41,9 +41,8 @@ No implementation work remains.
 - **Trial guards owned by one reader** (MTG-534 scope): a memory ceiling
   record on `Cohort` beside `CombatSaturationCeiling`, one function reading a
   run's update rows into each guard's reading and pass/"not measured", a table
-  in the trial report, and removal of the three prose copies of 24 GiB / 11 GiB
-  (`docs/experiments.md`, `manabot/recipes/tla_trophy.md`, the
-  `docs/training.md` snippet). Recommended: file as its own Task.
+  in the trial report, and removal of the duplicated 24 GiB / 11 GiB limits
+  in `docs/experiments.md` and `manabot/recipes/tla_trophy.md`. Recommended: file as its own Task.
 - **Etude missing-metric footer** lists `coordinates/vram_peak_bytes` on CPU
   and Torch MPS reports though the card is skipped. Small Etude change: skip
   keys no included run logged, plus one page test.

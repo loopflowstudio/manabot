@@ -183,18 +183,12 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     with recording(
         experiment="local", run="gpu", clocks=("updates",), directory=track
     ) as run:
-        run.log(
-            {
-                "coordinates/rss_bytes": 2**30,
-                "coordinates/vram_peak_bytes": 512_000_000,
-            },
-            updates=1,
-        )
+        run.log({"coordinates/vram_peak_bytes": 512_000_000}, updates=1)
 
     page = build(track, recipe)
     assert page.notes == ()
     perf = page.report.perf
-    rss = next(i for i, panel in enumerate(perf) if panel.title == "Process memory")
+    rss = [panel.title for panel in perf].index("Process memory")
     assert perf[rss + 1] == Series(
         title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"
     )

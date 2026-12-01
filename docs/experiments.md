@@ -435,9 +435,8 @@ from one Etude job and policy role.
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
     (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
-    at most 11 GiB. The Perf page plots **Process memory** and **Peak VRAM**.
-    Check the exact maximum of each metric in the run's update rows.
-    [Peak VRAM](training.md#peak-vram)
+    at most 11 GiB. Use the maximum of each metric in the run's update rows.
+    [Reading peak VRAM](training.md#peak-vram)
   - `behavior_log_ratio_abs_max` within its declared tolerance once that metric
     lands (listed as pending in the ledger until then).
 

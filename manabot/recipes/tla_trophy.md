@@ -21,14 +21,12 @@ ledger names the current `RECIPE_VERSION` and every control run ID in
   [`tla_trophy_cohort.py`](tla_trophy_cohort.py) from the worst medium control
   seed's `u351–400` means in the
   [learning utilization report](../../experiments/reports/tla_learning_utilization.md).
-- **Memory (2-slot Colab L4):** `coordinates/rss_bytes` ≤ 24 GiB per process
-  (15.8 GiB on the Colab L4 bench); allocator-reserved peak VRAM
-  (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
-  ≤ 11 GiB. `tla-v1` itself was **bench-checked** at 1.46 GiB in
-  [tla_trophies_colab.md](../../experiments/reports/tla_trophies_colab.md);
-  new runs plot `coordinates/vram_peak_bytes` on the Perf page's **Peak VRAM**
-  card. Check the exact maximum in the run's update rows.
-  [Peak VRAM](../../docs/training.md#peak-vram)
+- **Memory (2-slot Colab L4)** requires per-process RSS ≤ 24 GiB and
+  allocator-reserved peak VRAM ≤ 11 GiB. The `tla-v1` bench measured
+  15.8 GiB RSS and 1.46 GiB VRAM. For new runs, take the maxima of
+  `coordinates/rss_bytes` and `coordinates/vram_peak_bytes` over update rows.
+  [Colab bench](../../experiments/reports/tla_trophies_colab.md) ·
+  [Reading peak VRAM](../../docs/training.md#peak-vram)
 - **Behavior log-ratio:** `behavior_log_ratio_abs_max` **pending** (arrives
   with MTG-509).
 
