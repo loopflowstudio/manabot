@@ -4150,8 +4150,15 @@ impl Game {
             let first = self.state.card_of(object).expect("melded primary card");
             return self.meld_mana_value(first, second);
         }
-        let face = self.copiable_object(object);
-        let Some(cost) = face.mana_value_cost() else {
+        // A layer-1 copy shows the copied printing with no transforming
+        // faces, so its cost is the copied mana cost. Reading it in place
+        // avoids materializing the copiable object on this hot path.
+        let cost = match self.state.effects.copy_on(object) {
+            Some((values, _)) => values.definition.printed.mana_cost.as_ref(),
+            None => self.state[object].mana_value_cost(),
+        };
+        debug_assert_eq!(cost, self.copiable_object(object).mana_value_cost());
+        let Some(cost) = cost else {
             return 0;
         };
         if cost.x == 0 {
