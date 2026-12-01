@@ -67,10 +67,10 @@ with the shapes below. Headless run: recommended directions taken; marked
 
 - `self.requested: Level` — set by the constructor, raised to `"detailed"` by
   public `escalate()` and `diagnostics.request`; never lowered.
-- `self._escalation: Escalation | None` — the open automatic escalation:
-  `@dataclass Escalation(reason, operation, sequence, progressed=False)`;
-  `operation` is the name written in the escalate row, `sequence` the marker
-  count when raised.
+- `self._escalation: Escalation | None` — the open automatic escalation.
+  Its operation name and marker sequence identify when it began. The durable
+  row carries the reason. Each operation tracks its own progress so a later
+  phase cannot inherit progress from one that raised.
 - `level` becomes a read-only property: `"detailed"` if requested is detailed
   or an escalation is open, else `requested`. Existing readers unchanged.
 - The watchdog (`check()` stall, `_progress()` slow rate) calls a private
@@ -100,8 +100,8 @@ with the shapes below. Headless run: recommended directions taken; marked
   `enable_journal(path)` and `disable_journal()` are each one assignment.
 - Owner-thread fields: `_journal_owner: Literal["caller", "command", "watch"]
   | None` (replaces `_automatic_journal`, which means "a Command opened it"),
-  `_watch_profiler` (this capture enabled the profiler), `_watch_recording`
-  (vector capture set `record_games`).
+  `_watch_profiler` (the native handle whose profiler this capture enabled),
+  `_watch_recording` (vector capture set `record_games`).
 - `_sync_journal(native)` replaces `_activate_journal` (and its
   `RecordedVectorEnv` override) at every native boundary and in `close()`:
   read `_watch_path` once; open when wanted and no journal (enable profiler
@@ -133,41 +133,22 @@ no change was needed; the review showed otherwise).
 
 ## Passes
 
-Status (write-docs, 2026-12-01): user docs updated ahead of implementation;
-branch has no code changes yet. Changed doc paths for the implementation step to
-read and keep in sync:
+- Pass 1, native toggle, capture ownership and diagnostics recovery, built in `7600daf50`.
+- Pass 2, recovery, re-arm, pinned detail and crash tests plus operator docs, built in `7600daf50`.
 
-- `docs/engine-python.md` (`## Locate a stall`)
-- `docs/training.md` (`## Diagnosing stalled training` and `### Storage, overhead and retention`)
-- `manabot/README.md` (diagnostics overview paragraph)
+Re-arming can happen before the capture observes stand-down or after play
+continued without digest recording. The new journal starts a fresh boundary
+sequence and keeps any pre-gap digests aligned with their original actions.
+The buffered collection fixture requested frames only during recovery updates
+135 and 138. After each recovery the profiler was off. The second incident
+replaced the first cursor, and the replayable journal survived cursor
+retirement byte for byte.
 
-Next is Pass 1. Checked: `level` has no writers outside
-`managym/diagnostics.py` (lines 65, 187), so the read-only property is safe;
-only reader outside it is `manabot/env/failures.py:97`.
-
-### Pass 1 — native toggle, capture ownership, diagnostics record
-Rust toggle + Rust test for reset persistence; `.pyi` + public API record;
-rebuild extension. `recording.py` ownership/`_sync_journal`; `diagnostics.py`
-`requested`/`Escalation`/rows/closing rule; `failures.py` one-word change.
-Existing suites (acceptance list) pass. Teaches whether the closing rule holds
-against `test_phase_progress_excludes_time_between_phases`
-(`tests/env/test_diagnostics.py:126-142`, asserts detailed right after the slow
-operation returns — the rule keeps it detailed since that invocation started
-before the escalation).
-
-### Pass 2 — tests and docs
-`tests/env/test_diagnostics.py`: transient stall and slow-rate (standalone
-`progress()` and a collection/learning/probe cycle where the journaled rate
-stays slow) disarm after one clean window; re-arm replaces evidence (latest
-wins) with full row history; one-off `init` stall closed by a later
-progressing operation; raise and subprocess `os._exit` while escalated keep
-evidence and never disarm; requested detailed, `escalate()`,
-`diagnostics.request`, caller `journal_path`, `Env(enable_profiler=True)` stay
-on. `tests/training/test_training_game_journals.py`: the end-to-end check
-above, including `retire_cursors()` while watched and after re-arm. Docs:
-`docs/engine-python.md`, `docs/training.md` — automatic stand-down, latest
-escalation wins, requested detailed is sticky. Then the acceptance check plus
-`cargo fmt --check` and clippy.
+Verification: 128 targeted Python tests, the public API check, Ruff, and the
+Rust profiler reset test passed. The local workspace Rust format check reports
+existing differences. Comparing all four edited Rust files with `origin/main`
+showed identical formatter suggestions. Clippy stops at the existing
+`reversed_empty_ranges` lint in `managym/src/flow/play.rs:1803`.
 
 ## Decisions taken headless (see `scratch/questions.md`)
 

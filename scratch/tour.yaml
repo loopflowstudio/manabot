@@ -1,0 +1,21 @@
+at: 7600daf502b3314042b50e80f5a2dadc3ba39437
+first:
+  - path: docs/training.md
+    why: Operator controls, recovery history and retained evidence
+  - path: docs/engine-python.md
+    why: Recovery rule and native profiler controls
+  - path: managym/diagnostics.py
+    why: Requested detail, watchdog escalation and recovery
+  - path: managym/recording.py
+    why: Journal ownership and cleanup at native boundaries
+  - path: manabot/env/failures.py
+    why: Automatic evidence survives collector retirement
+  - path: managym/__init__.pyi
+    why: Published profiler controls
+  - path: tests/training/test_training_game_journals.py
+    why: Buffered recovery, frame requests and crash replay
+  - path: tests/env/test_diagnostics.py
+    why: Recovery timing, re-arming and persistent requests
+hide:
+  - path: tests/public_api.json
+    why: Generated snapshot of profiler additions in the stub
