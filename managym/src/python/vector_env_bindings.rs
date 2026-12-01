@@ -626,6 +626,15 @@ impl PyVectorEnv {
         self.inner.enable_profiler();
     }
 
+    fn disable_profiler(&mut self) {
+        self.inner.disable_profiler();
+    }
+
+    #[getter]
+    fn profiler_enabled(&self) -> bool {
+        self.inner.profiler_enabled()
+    }
+
     fn record_games(&mut self, active: Vec<bool>) -> PyResult<()> {
         self.inner.record_games(&active).map_err(map_agent_err)
     }
