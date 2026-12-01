@@ -187,6 +187,33 @@ def cook(
     return None
 
 
+def deviation(
+    root: Play,
+    line: tuple[PlayedAction, ...],
+    position: Position,
+    budget: NodeBudget,
+    observe: ObserveDecision,
+) -> Outcome | None:
+    """Find a villain departure from the reference line that stops the win.
+
+    The recorded suffix already wins when the villain stays on the reference;
+    after the first different reply the hero can adapt.
+    """
+    reference = root.fork()
+    for action in line:
+        if action.seat != HERO:
+            for index in range(len(reference.obs.action_space.actions)):
+                if index == action.index:
+                    continue
+                outcome = adversary(
+                    commit(reference.fork(), index), position, budget, observe=observe
+                )
+                if not outcome.won:
+                    return outcome
+        reference = commit(reference, action.index)
+    return None
+
+
 def library_counts(obs: managym.Observation) -> tuple[int, int]:
     library = managym.ZoneEnum.LIBRARY
     agent = obs.agent.zone_counts[library]
@@ -268,41 +295,24 @@ def prove(
     failures: list[ProofFailure] = []
     refutations: dict[int, Outcome] = {}
     try:
-        # The recorded suffix already wins when the villain stays on the
-        # reference. At the first different reply the hero can adapt.
-        reference = root.fork()
-        for action in win.line:
-            if action.seat != HERO:
-                for index in range(len(reference.obs.action_space.actions)):
-                    if index == action.index:
-                        continue
-                    outcome = adversary(
-                        commit(reference.fork(), index),
-                        position,
-                        budget,
-                        observe=observe,
+        if (
+            refuted := deviation(root, win.line, position, budget, observe)
+        ) is not None:
+            failures.append(ProofFailure("win_failed", refuted.line))
+        else:
+            for i, trap in enumerate(position.traps):
+                trapped = play_line(root.fork(), position, trap, observe=observe)
+                if trapped.line[-1].seat != HERO:
+                    raise PositionError(
+                        "each trap must end with the tested hero choice"
                     )
-                    if not outcome.won:
-                        return Proof(
-                            seed,
-                            win.line,
-                            budget.used - start,
-                            (ProofFailure("win_failed", outcome.line),),
-                            library_accessed=library_accessed,
-                        )
-            reference = commit(reference, action.index)
-
-        for i, trap in enumerate(position.traps):
-            trapped = play_line(root.fork(), position, trap, observe=observe)
-            if trapped.line[-1].seat != HERO:
-                raise PositionError("each trap must end with the tested hero choice")
-            outcome = adversary(trapped, position, budget, observe=observe)
-            if outcome.won:
-                failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
-            else:
-                refutations[i] = outcome
-        if (outcome := cook(root, position, budget, prefixes, observe)) is not None:
-            failures.append(ProofFailure("unintended_line", outcome.line))
+                outcome = adversary(trapped, position, budget, observe=observe)
+                if outcome.won:
+                    failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
+                else:
+                    refutations[i] = outcome
+            if (outcome := cook(root, position, budget, prefixes, observe)) is not None:
+                failures.append(ProofFailure("unintended_line", outcome.line))
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
     return Proof(

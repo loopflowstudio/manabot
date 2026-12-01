@@ -71,6 +71,20 @@ def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
     return act
 
 
+def solve_count(
+    position: Position,
+    setup: managym.GameSetup,
+    trials: Sequence[tuple[int, Solver]],
+    node_limit: int,
+) -> SolveCount:
+    """Count the (deal seed, solver) trials that reach the position's goal."""
+    solved = sum(
+        score_deal(position, seed, setup, solver, node_limit=node_limit).solved
+        for seed, solver in trials
+    )
+    return SolveCount(solved=solved, trials=len(trials))
+
+
 def score_random(
     position: Position,
     setup: managym.GameSetup,
@@ -78,17 +92,12 @@ def score_random(
     *,
     node_limit: int = NODE_LIMIT,
 ) -> SolveCount:
-    random_wins = sum(
-        score_deal(
-            position,
-            seeds[solver_seed % len(seeds)],
-            setup,
-            code_solver("random", solver_seed),
-            node_limit=node_limit,
-        ).solved
-        for solver_seed in range(RANDOM_TRIALS)
-    )
-    return SolveCount(solved=random_wins, trials=RANDOM_TRIALS)
+    """Spread the random trials across the proved deals."""
+    trials = [
+        (seeds[trial % len(seeds)], code_solver("random", trial))
+        for trial in range(RANDOM_TRIALS)
+    ]
+    return solve_count(position, setup, trials, node_limit)
 
 
 def score_heuristic(
@@ -98,13 +107,8 @@ def score_heuristic(
     *,
     node_limit: int = NODE_LIMIT,
 ) -> SolveCount:
-    wins = sum(
-        score_deal(
-            position, seed, setup, code_solver("heuristic", seed), node_limit=node_limit
-        ).solved
-        for seed in seeds
-    )
-    return SolveCount(solved=wins, trials=len(seeds))
+    trials = [(seed, code_solver("heuristic", seed)) for seed in seeds]
+    return solve_count(position, setup, trials, node_limit)
 
 
 def run_ladder(
@@ -115,15 +119,14 @@ def run_ladder(
     *,
     node_limit: int,
 ) -> Ladder:
-    def play(seed: int, solver: Solver) -> bool:
-        return score_deal(position, seed, setup, solver, node_limit=node_limit).solved
-
-    random = score_random(position, setup, seeds, node_limit=node_limit)
-    heuristic = score_heuristic(position, setup, seeds, node_limit=node_limit)
     belief = UniformDeckBelief(deck_format)
-    flat_mc_wins = sum(play(seed, flat_mc_solver(seed, belief)) for seed in seeds)
     return Ladder(
-        random=random,
-        heuristic=heuristic,
-        flat_mc=SolveCount(solved=flat_mc_wins, trials=len(seeds)),
+        random=score_random(position, setup, seeds, node_limit=node_limit),
+        heuristic=score_heuristic(position, setup, seeds, node_limit=node_limit),
+        flat_mc=solve_count(
+            position,
+            setup,
+            [(seed, flat_mc_solver(seed, belief)) for seed in seeds],
+            node_limit,
+        ),
     )

@@ -1,6 +1,7 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
 from collections import Counter
+from collections.abc import Sequence
 from contextlib import nullcontext
 from typing import Literal
 
@@ -119,6 +120,13 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
     return tuple(errors)
 
 
+def required_deals(proofs: Sequence[Proof], *, reconstructed: bool) -> int:
+    """A reconstruction whose first deal reads a library must hold on more deals."""
+    if reconstructed and proofs and proofs[0].library_accessed:
+        return DEAL_COUNT
+    return 1
+
+
 def prove_deals(
     position: Position,
     setup: managym.GameSetup,
@@ -133,13 +141,9 @@ def prove_deals(
     start_seed = 0 if first_proof is None else first_proof.seed + 1
     skipped: list[int] = []
     errors: list[Reason] = []
-    deals = (
-        DEAL_COUNT
-        if reconstructed and first_proof and first_proof.library_accessed
-        else 1
-    )
     for seed in range(start_seed, OPENING_SEED_LIMIT):
-        if proofs and len(proofs) == deals:
+        deals = required_deals(proofs, reconstructed=reconstructed)
+        if len(proofs) == deals:
             break
         limit = node_limit
         if budget is not None:
@@ -159,16 +163,14 @@ def prove_deals(
         except (ValueError, managym.AgentError) as error:
             errors.append(validation_error(error, seed))
             break
-        if reconstructed and not proofs and proof.library_accessed:
-            deals = DEAL_COUNT
         proofs.append(proof)
-        if len(proofs) == deals or any(
+        if any(
             failure.code in ("win_failed", "adversary_incomplete")
             for failure in proof.failures
         ):
             break
     else:
-        if len(proofs) < deals:
+        if len(proofs) < (deals := required_deals(proofs, reconstructed=reconstructed)):
             errors.append(
                 Reason(
                     code="build_error",
@@ -176,10 +178,9 @@ def prove_deals(
                     f"in the first {OPENING_SEED_LIMIT} seeds",
                 )
             )
-
     return Validation(
         proofs=tuple(proofs),
-        required_deals=deals,
+        required_deals=required_deals(proofs, reconstructed=reconstructed),
         skipped_openings=tuple(skipped),
         errors=tuple(errors),
     )

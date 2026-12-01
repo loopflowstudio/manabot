@@ -19,6 +19,14 @@ from manabot.tactics.position import read_position
 from manabot.tactics.validation import review, validate
 import managym
 
+FUNNEL = (
+    "games_read",
+    "turning_points",
+    "reconstructed",
+    "replay_consistent",
+    "verified",
+)
+
 
 def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> None:
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
@@ -90,27 +98,11 @@ def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> No
         output.rename(out)
 
     print("Funnel")
-    for item in (
-        "games_read",
-        "turning_points",
-        "reconstructed",
-        "replay_consistent",
-        "verified",
-    ):
+    for item in FUNNEL:
         print(f"  {item.replace('_', ' '):<20} {counters[item]:>6}")
     for label, count in sorted(reasons.items(), key=lambda row: (-row[1], row[0])):
         print(f"  {label} = {count}")
-    for label in sorted(
-        counters.keys()
-        - {
-            "archive_rows",
-            "games_read",
-            "turning_points",
-            "reconstructed",
-            "replay_consistent",
-            "verified",
-        }
-    ):
+    for label in sorted(counters.keys() - {"archive_rows", *FUNNEL}):
         print(f"  {label} = {counters[label]}")
     print(f"Wrote {out}/{{candidates.jsonl,positions/,gaps.json}}")
 

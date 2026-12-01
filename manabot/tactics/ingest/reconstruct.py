@@ -43,8 +43,13 @@ class PrintedCard(BaseModel):
 class Catalog:
     cards: Mapping[str, PrintedCard]
     tokens: Mapping[str, tuple[str, ...]]
-    token_definitions: Mapping[str, "managym.TokenDefinition"]
+    # Tokens whose printed name identifies one catalog key.
+    named_tokens: Mapping[str, PrintedCard]
     back_faces: frozenset[str]
+
+    def printed(self, name: str) -> PrintedCard | None:
+        """Return the card, or the token a name identifies without ambiguity."""
+        return self.cards.get(name) or self.named_tokens.get(name)
 
 
 def catalog() -> Catalog:
@@ -52,9 +57,8 @@ def catalog() -> Catalog:
         managym.card_definitions_json()
     )
     tokens: dict[str, list[str]] = defaultdict(list)
-    definitions = {row["key"]: row for row in managym.token_definitions()}
-    for key, row in definitions.items():
-        tokens[row["name"]].append(key)
+    for row in managym.token_definitions():
+        tokens[row["name"]].append(row["key"])
     back_faces = frozenset(
         row["registry_name"]
         for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
@@ -63,7 +67,11 @@ def catalog() -> Catalog:
     return Catalog(
         {card.name: card for card in cards if not card.is_token},
         {name: tuple(keys) for name, keys in tokens.items()},
-        definitions,
+        {
+            card.name: card
+            for card in cards
+            if card.is_token and len(tokens[card.name]) == 1
+        },
         back_faces,
     )
 
@@ -142,14 +150,10 @@ def ability_sources(
             *turn.recorded.lands,
         }
     ):
-        card = cards.cards.get(name)
-        keys = cards.tokens.get(name, ())
-        if card:
-            rules = card.text_box or ""
-        elif len(keys) == 1:
-            rules = cards.token_definitions[keys[0]]["text_box"] or ""
-        else:
+        printed = cards.printed(name)
+        if printed is None:
             continue
+        rules = printed.text_box or ""
         pattern = self_references(name)
         signatures[name] = (
             pattern,
@@ -167,14 +171,9 @@ def ability_sources(
             if ability.arena_id is not None
             else f"reported_ability:{ability.text}"
         )
+        gap = Gap(kind="missing_mechanic", detail=detail, blocking=True)
         if ability.text is None:
-            gaps.append(
-                Gap(
-                    kind="missing_mechanic",
-                    detail=detail,
-                    blocking=True,
-                )
-            )
+            gaps.append(gap)
             continue
         if ability_cost(ability.text) is None:
             continue
@@ -183,16 +182,10 @@ def ability_sources(
             signature = normalize(pattern.sub("CARDNAME", ability.text))
             if any(line.startswith(signature) for line in lines):
                 sources.add(name)
-        if not sources:
-            gaps.append(
-                Gap(
-                    kind="missing_mechanic",
-                    detail=detail,
-                    blocking=True,
-                )
-            )
-        else:
+        if sources:
             matches.append(frozenset(sources))
+        else:
+            gaps.append(gap)
     return tuple(matches), tuple(gaps)
 
 
@@ -213,15 +206,8 @@ def reconstruct(
     def battlefield(board: Board, *, villain: bool) -> tuple[PermanentSetup, ...]:
         lands = board.lands
         for name in sorted(set(board.creatures) - cards.back_faces):
-            card = cards.cards.get(name)
-            keys = cards.tokens.get(name, ())
-            if card is not None:
-                types = card.types.types
-            elif len(keys) == 1:
-                types = cards.token_definitions[keys[0]]["types"]
-            else:
-                continue
-            if "Creature" not in types:
+            printed = cards.printed(name)
+            if printed is not None and "Creature" not in printed.types.types:
                 gaps.append(
                     Gap(
                         kind="injection",
