@@ -9,7 +9,7 @@
 - **GPU parity is 1-ULP-of-|p|, tested with rtol 1e-6 / atol 1e-7** (Q3, 3a).
   Exact GPU equality (3b) would need the bias-correction scalars computed
   outside the kernel.
-- **`all_finite`/clip fusion deferred to a follow-up after #659** (Q2, 2a).
+- **`all_finite`/clip fusion deferred to its own Task** (Q2, 2a); #659 has since merged.
 - The compiled call uses flat maps keyed by MLX tree paths. The optimizer
   rebuilds the nested state for existing readers after merging updated moments.
 - **Flat `Adam.state` and separate `lags` argument** (post-build review Q1

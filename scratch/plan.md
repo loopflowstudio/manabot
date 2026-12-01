@@ -8,15 +8,16 @@ eight elementwise dispatches. Training results, resume, lagged leaves, rate
 changes and numerical refusals behave as before. No public API, checkpoint or
 saved-state format changes. No experiment is run.
 
-Status: Passes 1 (`51cf79eb1`) and 2 (flat state, separate lags) built;
-acceptance check green. Ready for review.
+Status: Passes 1 (`51cf79eb1`) and 2 (`40ded9e42`) built; acceptance check
+green (198 passed, no skips). Post-Pass-2 concept review found every concept
+inside the optimizer boundary aligned; no implementation work remains.
 
 ## Design (revised after scratch/concept-review.html)
 
 All edits are inside `manabot/backends/mlx/learner.py` (the `Adam` class and
 a module-level step function) plus docstrings. `Learner.step` is not touched:
-`self.optimizer.update(self.agent, clipped)` stays as is, where open PR #659
-(MTG-526) inserts `learning_rate` handling one line above.
+`self.optimizer.update(self.agent, clipped)` stays as is, beside the `learning_rate`
+handling merged by #659 (MTG-526).
 
 1. **Standalone `Adam`, not an `optim.Optimizer` subclass.** Callers use only
    `optimizer.state` (read and assigned by `load_adam`, read by `adam_state`,
@@ -115,24 +116,14 @@ uv run python scripts/public_api.py check
 All pass with MLX cases executed (not skipped). The default `uv run` env has
 no MLX; use `--extra mlx`.
 
-## Pass 1
+## Passes
 
-Implemented Design 1–5 and removed `apply_single` and `init_single` with
-the subclass. The compiled call uses MLX tree paths to match the gradient,
-parameter and moment leaves. The optimizer still exposes the nested state
-tree to checkpoint readers. All five new cases passed on Apple Silicon
-with MLX 0.32.4. A changing rate reused the dense trace, and loading lagged
-leaves into a fresh and a previously stepped learner added one shared trace.
-The full acceptance command passed 196 tests with no skips. The public API
-matched the saved snapshot.
-
-## Pass 2
-
-Flat `Adam.state` keyed by MLX tree path and read-only `lags` argument to
-`adam_step` (`AdamMoments` is `m`, `v`); `state.py` reads/assigns the flat dict
-directly. Acceptance: 198 passed, no skips; public API unchanged. (The first
-run failed 65 tests on a stale `_managym` extension missing main's
-`_policy_input`; rebuilt once, unrelated to this change.)
+- Pass 1 `51cf79eb1`: Design 1–5; `apply_single`/`init_single` removed with
+  the subclass. 196 passed, no skips.
+- Pass 2 `40ded9e42`: flat `Adam.state` keyed by MLX tree path; read-only
+  `lags` argument to `adam_step` (`AdamMoments` is `m`, `v`); `state.py`
+  reads/assigns the flat dict directly. 198 passed, no skips; public API
+  unchanged.
 
 ## Exclusions
 
@@ -147,9 +138,10 @@ run failed 65 tests on a stale `_managym` extension missing main's
 - **Fuse `all_finite` and unsampled clip scaling into the compiled step**
   (review §5). On w384l8, eager `all_finite` (~6.9 ms, 211 dispatches
   re-reading 161 MiB) costs more than compiled Adam (~4.5 ms); fusing it adds
-  ~0.2 ms. Takes: after PR #659 lands, a compiled path in `Learner.step` that
+  ~0.2 ms. Takes: a compiled path in `Learner.step` that
   fuses `all_finite` always and gradient scaling when `recorder.sampling()`
   is off (keeping `step_health`'s clipped-gradient measurement on sampled
-  steps), plus parity and a w384l8 timing check. Held out of MTG-555 to keep
-  `Learner.step` conflict-free with #659 (still unmerged on origin/main
-  `c20901af4` at review time); file as its own Task (review Q3, 3a).
+  steps), plus parity and a w384l8 timing check. Must keep `Learner.step`'s
+  all-parameter finiteness check (covers leaves absent from the gradient
+  tree). No longer blocked: #659 (MTG-526) merged at `c20901af4` and is in
+  this branch. Out of MTG-555's scope; file as its own Task.
