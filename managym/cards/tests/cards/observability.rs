@@ -1344,10 +1344,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
         TriggerCondition::YouCycleThis,
-        TriggerCondition::Blocks { subject: this() },
+        TriggerCondition::Blocks {
+            subject: this(),
+            per: Per::Object,
+        },
         TriggerCondition::BecomesBlocked {
             subject: this(),
             by: CardPredicate::default(),
+            per: Per::Batch,
         },
         TriggerCondition::WasCast {
             condition: enters(),
@@ -2492,7 +2496,6 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
-        KeywordAction::Cycle,
     ];
     actions.extend(KeywordAction::BENDING);
     let mut conditions = Vec::new();

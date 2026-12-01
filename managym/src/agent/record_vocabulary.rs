@@ -234,7 +234,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Variant, "DamageKind::Combat");
     add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
-    add(TokenKind::Variant, "KeywordAction::Cycle");
     add(TokenKind::Variant, "Restriction::BlocksEachCombat");
     add(TokenKind::Field, "not_colors");
     // A changeling's last known characteristics (CR 702.73a) derive every

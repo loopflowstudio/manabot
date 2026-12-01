@@ -220,10 +220,27 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached)
         ),
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
-        TriggerCondition::Blocks { subject } =>
-            format!("{} blocks a creature", subject_description(subject, attached)),
-        TriggerCondition::BecomesBlocked { subject, by } =>
-            format!("{} becomes blocked by {}", subject_description(subject, attached), predicate_description(by, "creature")),
+        TriggerCondition::Blocks { subject, per } => {
+            let subject = subject_description(subject, attached);
+            match per {
+                Per::Object => format!("{subject} blocks a creature"),
+                Per::Batch => format!("{subject} blocks"),
+            }
+        }
+        TriggerCondition::BecomesBlocked { subject, by, per } => {
+            let subject = subject_description(subject, attached);
+            match per {
+                Per::Object => format!(
+                    "{subject} becomes blocked by {}",
+                    predicate_description(by, "creature")
+                ),
+                Per::Batch if *by == CardPredicate::default() => format!("{subject} becomes blocked"),
+                Per::Batch => format!(
+                    "{subject} becomes blocked by one or more {}",
+                    predicate_description(by, "creatures")
+                ),
+            }
+        }
         TriggerCondition::Attacks {
             subject,
             per,
@@ -547,7 +564,6 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
         KeywordAction::Airbend => ("airbend", "airbends"),
-        KeywordAction::Cycle => ("cycle a card", "cycles a card"),
         KeywordAction::Discard => ("discard a card", "discards a card"),
     };
     agree(who, plain, third_person).into()

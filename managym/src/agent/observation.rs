@@ -1607,11 +1607,11 @@ impl Observation {
         }
 
         let other = PlayerId(1 - agent_player.0);
+        let perspectives = [agent_player, other];
+        let sees_top = perspectives.map(|owner| game.sees_library_top(agent_player, owner));
         let needs_dedup = !game.pending_public_entries().is_empty()
             || game.state.suspended_decision.is_some()
-            || game.looks_at_library_top(agent_player)
-            || game.reveals_library_top(other)
-            || (game.shares_information(agent_player, other) && game.looks_at_library_top(other));
+            || sees_top.into_iter().any(|visible| visible);
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
@@ -1648,11 +1648,16 @@ impl Observation {
             }
         }
 
-        for perspective in [agent_player, other] {
-            if game.reveals_library_top(perspective) {
-                if let Some(object_id) = game.state.zones.top(ZoneType::Library, perspective) {
-                    add_object(object_id, ZoneType::Library);
-                }
+        for (perspective, sees_top) in perspectives.into_iter().zip(sees_top) {
+            let top = if sees_top {
+                game.state.zones.top(ZoneType::Library, perspective)
+            } else {
+                None
+            };
+            // Public reveals precede hand cards. Private looks follow them.
+            let public_top = top.filter(|_| game.reveals_library_top(perspective));
+            if let Some(object_id) = public_top {
+                add_object(object_id, ZoneType::Library);
             }
             if !game.shares_information(agent_player, perspective) {
                 continue;
@@ -1665,18 +1670,7 @@ impl Observation {
             {
                 add_object(*object_id, ZoneType::Hand);
             }
-
-            if !needs_dedup {
-                continue;
-            }
-
-            // A library top the viewer or controlled player may inspect (CR 401.2).
-            if let Some(object_id) = game
-                .state
-                .zones
-                .top(ZoneType::Library, perspective)
-                .filter(|_| game.looks_at_library_top(perspective))
-            {
+            if let Some(object_id) = top.filter(|_| public_top.is_none()) {
                 add_object(object_id, ZoneType::Library);
             }
 
@@ -2548,7 +2542,7 @@ impl Observation {
             | GameEvent::Scried { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
-            | GameEvent::BlockAssigned { .. }
+            | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }

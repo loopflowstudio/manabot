@@ -1,7 +1,7 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
@@ -159,7 +159,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
-            EventKinds::of(EventKind::BlockAssigned)
+            EventKinds::of(EventKind::BlocksAssigned)
         }
         TriggerCondition::Performs { any_of, .. } => {
             any_of.iter().fold(EventKinds::NONE, |kinds, action| {
@@ -227,7 +227,6 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         | KeywordAction::Firebend
         | KeywordAction::Airbend => EventKind::Bent,
         KeywordAction::Discard => EventKind::CardMoved,
-        KeywordAction::Cycle => EventKind::CardCycled,
     }
 }
 
@@ -251,7 +250,6 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
             controller,
             ..
         } => Some((*controller, KeywordAction::Discard)),
-        GameEvent::CardCycled { player, .. } => Some((*player, KeywordAction::Cycle)),
         _ => None,
     }
 }
@@ -1424,30 +1422,53 @@ impl Game {
                 }
             }
             (
-                TriggerCondition::Blocks { subject },
-                GameEvent::BlockAssigned { blocker, attacker },
+                TriggerCondition::Blocks { subject, per },
+                GameEvent::BlocksAssigned { assignments },
             ) => {
-                if self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *blocker,
-                ) {
-                    emit(TriggerMember::Blocking(*attacker));
+                let mut seen = BTreeSet::new();
+                for (attacker, blockers) in assignments {
+                    for &blocker in blockers {
+                        if self.subject_matches_permanent(
+                            subject,
+                            source_object,
+                            source_controller,
+                            blocker,
+                        ) {
+                            match per {
+                                Per::Object => emit(TriggerMember::Blocking(*attacker)),
+                                Per::Batch if seen.insert(blocker) => {
+                                    emit(TriggerMember::Blocking(blocker))
+                                }
+                                Per::Batch => {}
+                            }
+                        }
+                    }
                 }
             }
             (
-                TriggerCondition::BecomesBlocked { subject, by },
-                GameEvent::BlockAssigned { blocker, attacker },
+                TriggerCondition::BecomesBlocked { subject, by, per },
+                GameEvent::BlocksAssigned { assignments },
             ) => {
-                if self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *attacker,
-                ) && self.permanent_matches_predicate(*blocker, by)
-                {
-                    emit(TriggerMember::Blocking(*blocker));
+                for (attacker, blockers) in assignments {
+                    if !self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *attacker,
+                    ) {
+                        continue;
+                    }
+                    for &blocker in blockers {
+                        if self.permanent_matches_predicate(blocker, by) {
+                            match per {
+                                Per::Object => emit(TriggerMember::Blocking(blocker)),
+                                Per::Batch => {
+                                    emit(TriggerMember::Blocking(*attacker));
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 }
             }
             (

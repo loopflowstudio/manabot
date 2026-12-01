@@ -113,7 +113,7 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     use managym::state::{
         ability::{
             Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
-            TriggerCondition, TriggerSubject, TurnStep,
+            Per, TriggerCondition, TriggerSubject, TurnStep,
         },
         effect::Modification,
         mana::Color,
@@ -137,6 +137,7 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
                     colors_any: vec![Color::White],
                     ..Default::default()
                 },
+                per: Per::Object,
             },
             intervening_if: None,
             effects: vec![Effect::CreateDelayedTrigger {
@@ -188,5 +189,62 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
             crate::support::inspect::zone_of(&branch, wall_card),
             Some(zone)
         );
+    }
+}
+
+#[test]
+fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
+    use crate::support::{
+        inspect::card_of,
+        play::{attack_with, pass_until},
+    };
+    use managym::state::{
+        ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject},
+        game_object::Target,
+        predicate::CardPredicate,
+        stack_object::StackObject,
+    };
+
+    let mut setup = five_color_setup(&["Bear Cub", "Gray Ogre", "Runeclaw Bear"]);
+    let attacker = setup.force_permanent_on_battlefield(0, "Bear Cub");
+    let attacker_card = card_of(&setup, attacker);
+    let first = setup.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = setup.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    clear_summoning_sickness(&mut setup, attacker);
+
+    for (per, expected) in [
+        (Per::Batch, vec![attacker]),
+        (Per::Object, vec![first, second]),
+    ] {
+        let mut s = setup.clone();
+        inject_ability(
+            &mut s,
+            attacker_card,
+            Ability::Triggered {
+                condition: TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by: CardPredicate::default(),
+                    per,
+                },
+                intervening_if: None,
+                effects: vec![Effect::gain_life(1)],
+            },
+        );
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        s.declare_block();
+        pass_until(&mut s, ActionSpaceKind::Priority);
+
+        let stack = &s.game().state.stack_objects;
+        assert_eq!(stack.len(), expected.len(), "{per:?}");
+        for permanent in expected {
+            assert!(stack.iter().any(|item| matches!(
+                item,
+                StackObject::TriggeredAbility(trigger)
+                    if trigger.context == Some(Target::Permanent(permanent))
+            )));
+        }
     }
 }

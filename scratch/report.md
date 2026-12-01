@@ -128,6 +128,21 @@ Workspace Clippy reports existing diagnostics, including the empty range in
 hunks were present at the branch base. The remaining Rust suites and the
 paired Engine Budget stay with CI.
 
+## Pass 5 as-built review
+
+The completed blocker declaration supplies one occurrence for plain
+`becomes blocked` and one per blocker for `becomes blocked by a creature`.
+The directed regression checks the occurrence count and its bound permanents.
+Wall of Tears and the recoloring example keep their per-object form and
+serialized trigger conditions.
+
+Observation, known-library facts and hidden-world sampling now share the
+same library-top visibility predicate. Ability absence exhaustively accounts
+for the layered, printed and retained battlefield fields. The ledger guard
+directs contributors to mark a row `tested` when they remove its test's ignore.
+Cycling still fires the card's own `YouCycleThis` ability. The unused generic
+cycle action is retired from live learning vocabulary.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
@@ -137,7 +152,7 @@ These are proposals for the Task conversation.
 | Proposed Task | Ledger mechanic | Example rows |
 | --- | --- | --- |
 | Lands and upkeep | `land-prohibitions` | 101.2 #1, 608.3e #1 |
-| | `ordered-optional-multiplayer-payment` | 101.2 #1, 608.3e #1 |
+| | `any-player-may-pay` | 101.2 #1, 608.3e #1 |
 | | `additional-upkeep-steps` | 500.10 #1 |
 | Mana production and payment | `dynamic-mana-abilities` | 106.5 #1, 106.6 #1, 106.7 #1 |
 | | `phyrexian-mana` | 107.4f #1 |

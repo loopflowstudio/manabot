@@ -470,6 +470,7 @@ The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
 - **`bug`** — names `test` in the same form. The guard requires that test to
   exist and carry `#[ignore = "MTG-<n>: …"]`; the test attribute is the single
   owner of the bug Task ID, with no separate bug field in the JSONL row.
+  Change the row to `tested` when removing the ignore.
 - **`needs`** — carries a nonempty `needs` list of mechanic or subsystem slugs
   (for example `["undying"]` or `["multi-kicker", "regeneration"]`) when the
   example's card or interaction requires a whole keyword mechanic or major

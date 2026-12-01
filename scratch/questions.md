@@ -49,3 +49,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     unanswered; recommended answers taken: Q1 a (add `per` to block triggers
     here), Q2 a (delete `KeywordAction::Cycle`), Q3 all four small fixes.
     See plan Pass 5. Reversible until the new trigger fields ship.
+14. **Block declaration event.** Pass both trigger forms the completed
+    declaration. Batch occurrences bind the creature named by the trigger
+    subject. Per-object occurrences bind its counterpart in the assignment,
+    and their conditions retain their serialized shape. The regression exercises the same
+    distinction as CR 700.1, whose ledger section stays deferred.

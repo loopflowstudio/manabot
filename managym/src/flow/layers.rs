@@ -3200,7 +3200,22 @@ impl DerivedStatus<'_> {
             Self::Live {
                 game, object, view, ..
             } => view.has_abilities(statics_present, &game.state[*object]),
-            Self::Departed(facts) => !facts.has_no_abilities,
+            Self::Departed(BattlefieldFacts {
+                types: _,
+                subtypes: _,
+                supertypes: _,
+                colors: _,
+                name: _,
+                mana_value: _,
+                has_no_abilities,
+                is_legendary: _,
+                token: _,
+                attacking: _,
+                in_combat: _,
+                tapped: _,
+                manifested: _,
+                face_down: _,
+            }) => !has_no_abilities,
         }
     }
 

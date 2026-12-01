@@ -138,7 +138,10 @@ fn referenced_test(
             Ok(())
         }
         (false, Some(_)) => Err(format!("tested row refers to ignored test {path}")),
-        (true, _) => Err(format!(
+        (true, None) => Err(format!(
+            "{path} is no longer ignored; change this row to `tested`"
+        )),
+        (true, Some(_)) => Err(format!(
             "{path} needs #[ignore = \"MTG-<number>: <reason>\"]"
         )),
     }

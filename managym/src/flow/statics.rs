@@ -192,15 +192,43 @@ impl Characteristics {
         statics_present: Option<bool>,
         printing: &PrintedCharacteristics,
     ) -> bool {
-        self.keywords != Keywords::default()
-            || !self.triggered_abilities.is_empty()
-            || statics_present.unwrap_or_else(|| !self.static_abilities.is_empty())
-            || (!self.abilities_lost && !printing.replacement_effects.is_empty())
-            || !self.mana_abilities.is_empty()
-            || !self.triggered_mana_abilities.is_empty()
-            || !self.activated_abilities.is_empty()
-            || self.ward.is_some()
-            || self.firebending > 0
+        let Self {
+            name_set: _,
+            creature_types_set: _,
+            is_legendary: _,
+            is_animated: _,
+            keywords,
+            keyword_grants: _,
+            firebending,
+            abilities_lost,
+            exempt_sbas: _,
+            power: _,
+            toughness: _,
+            details,
+        } = self;
+        let CharacteristicDetails {
+            mana_abilities,
+            triggered_mana_abilities,
+            colors: _,
+            static_abilities,
+            triggered_abilities,
+            name: _,
+            subtypes: _,
+            added_subtypes: _,
+            creature_types: _,
+            types: _,
+            ward,
+            activated_abilities,
+        } = details.as_ref();
+        *keywords != Keywords::default()
+            || !triggered_abilities.is_empty()
+            || statics_present.unwrap_or_else(|| !static_abilities.is_empty())
+            || (!abilities_lost && !printing.replacement_effects.is_empty())
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || ward.is_some()
+            || *firebending > 0
     }
 
     pub fn pt(&self) -> (i32, i32) {
@@ -703,6 +731,16 @@ impl Game {
     pub(crate) fn looks_at_library_top(&self, player: PlayerId) -> bool {
         self.visible_library_tops()[player.0]
     }
+
+    /// A reveal is public. Permission to look is shared with the owner's controller.
+    pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
+        self.with_layer_board(|board| {
+            let permission = &board.play_permissions[owner.0];
+            permission.reveal_top
+                || permission.look_at_top && self.shares_information(viewer, owner)
+        })
+    }
+
     /// Begin an immutable scan; see `BoardScan`. Release builds do nothing.
     pub(crate) fn board_scan(&self) -> BoardScan<'_> {
         #[cfg(debug_assertions)]
