@@ -158,12 +158,20 @@ def main() -> None:
             ]
             try:
                 games.append(
-                    measure(players, seed, seed * 10 + leg, capture_first=bool(leg % 2))
+                    {
+                        "deal": seed,
+                        "leg": leg,
+                        **measure(
+                            players, seed, seed * 10 + leg, capture_first=bool(leg % 2)
+                        ),
+                    }
                 )
             except ValueError as error:
                 raise ValueError(f"frontier deal {seed}, leg {leg}: {error}") from error
     distribution = {}
     for key in games[0]:
+        if key in {"deal", "leg"}:
+            continue
         values = [game[key] for game in games]
         percentiles = statistics.quantiles(values, n=100, method="inclusive")
         distribution[key] = [
@@ -191,6 +199,19 @@ def main() -> None:
             {
                 "games": len(games),
                 "capped": sum(not game["finished"] for game in games),
+                "frontier_counts": [
+                    {
+                        key: game[key]
+                        for key in (
+                            "deal",
+                            "leg",
+                            "groups",
+                            "stored_boards",
+                            "exported_boards",
+                        )
+                    }
+                    for game in games
+                ],
                 "median_p90_p99_max": distribution,
                 "curated": curated,
             },

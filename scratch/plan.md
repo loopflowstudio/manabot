@@ -57,6 +57,7 @@ pub struct PublicFactLog {
 - `d60073412`, `1819a4c9a`, `e5b4026ee`, `c5b97f5d8`, `f32a90d33` — native absolute-seat boards, opt-in journal on both pass paths, six group families, commit/payment roles, exhaustive event classification, private v11 packed export, special actions, resolution payments, positive controls; 26 focused native stream tests passed at `f32a90d33`.
 - `6b13eb8a7` — census (`scratch/public_step_census.py`) and Engine Budget digests below.
 - `cdc5c33c0` — concept review of the built stream (`scratch/concept-review.html`).
+- `bc1fb85e2` — commitment boards, shared pass groups, explicit choice columns, reveal groups, and group closure.
 
 ## Concept Review of the Built Stream (`cdc5c33c0`) — decisions taken headless
 
@@ -106,58 +107,55 @@ Kept as built: `Observation::public` reusing viewer builders with
 
 ## PR 1 Verification
 
-The initial [census](public_fact_census.py) replayed all 16 frozen `tla_frontier`
-deals with two seeded uniform legal-action runs in each deck seating and
-open decklists. All 64 games finished within the 2,000-step cap. Action
-traces and final native state digests matched with capture on and off, in
-all 64 games and in the seed-14 fixture. The release build packed every
-referenced board. Every exported step role had a nonzero join.
+The [census](public_fact_census.py) replayed the 16 frozen
+`tla_frontier` deals with two seeded uniform legal-action runs in each
+deck seating and open decklists. All 64 games finished within the
+2,000-step cap. Capture-on and capture-off runs matched action traces
+and final native digests on all 64 games and the curated seed-14 fixture.
+The release reader packed every referenced board. Every role had a live join.
 
-**The group-count budget failed.** The 64 frontier games produced 340
-median and 665.7 p99 groups, against targets of 250 and 512. Pass runs
-accounted for 205.5 median groups. The 600-step curated fixture separately
-reached 723 groups. Carry the measured sequence lengths into review before
-using the original context-size assumptions for the offline predictor.
+The initial census at `6b13eb8a7` measured 340 median and 665.7 p99 groups.
+The revised reader measured 231.5 and 472.56, meeting the 250 and 512
+targets. Deal 21591008, leg 0, reached 528 groups. Median stored boards fell
+from 367 to 219. The curated fixture fell from 723 to 502 groups and from
+958 to 500 boards. The script reports group and board counts for each
+frontier deal and leg in `frontier_counts`.
 
 | Export metric | Frontier median | p90 | p99 | Maximum | Curated seed 14 |
 |---|---:|---:|---:|---:|---:|
-| External steps | 186 | 317.9 | 423.9 | 434 | 600 |
-| Raw facts | 1,089.5 | 1,510.1 | 1,955.9 | 1,988 | 2,263 |
-| Distinct board IDs | 367 | 566.6 | 787.8 | 813 | 958 |
-| Total groups | 340 | 481 | 665.7 | 735 | 723 |
-| PlayLand | 17 | 25 | 28.5 | 31 | 24 |
-| CastOrActivate | 37 | 70.7 | 126.1 | 162 | 106 |
+| External steps | 186 | 317.9 | 423.92 | 434 | 600 |
+| Raw facts | 1,089.5 | 1,510.1 | 1,955.87 | 1,988 | 2,263 |
+| Stored and exported boards | 219 | 334 | 483.48 | 549 | 500 |
+| Total groups | 231.5 | 333.4 | 472.56 | 528 | 502 |
+| PlayLand | 17 | 25 | 28.48 | 31 | 24 |
+| Stack | 53 | 100.2 | 153.31 | 193 | 172 |
 | DeclareAttackers | 27 | 35 | 42 | 42 | 44 |
 | DeclareBlockers | 27 | 35 | 42 | 42 | 44 |
-| ResolveChoice | 22 | 36.7 | 47.9 | 51 | 97 |
-| PassRun | 205.5 | 282.7 | 391.2 | 424 | 408 |
-| Pass descriptors | 656 | 870.1 | 1,143.9 | 1,217 | 1,226 |
-| Step roles | 235 | 367.6 | 524.2 | 528 | 614 |
-| Widest role group | 8 | 10 | 12.7 | 14 | 6 |
-| Packed board bytes/game | 1,848,034 | 3,337,034 | 5,550,200 | 6,269,298 | 5,957,898 |
-| Packed board bytes/step | 9,721 | 11,167 | 13,073 | 14,445 | 9,930 |
-| Capture off, µs/step | 323.2 | 1,195.6 | 1,870.7 | 2,106.9 | 1,166.0 |
-| Capture on, µs/step | 1,208.5 | 1,934.5 | 3,011.8 | 3,460.1 | 1,350.7 |
-| Full export, µs per played step | 374.1 | 1,397.7 | 2,127.9 | 2,336.1 | 914.6 |
-| Capture plus export overhead, µs/step | 1,436.6 | 2,873.4 | 3,936.3 | 5,301.7 | 1,099.2 |
+| Choice | 7 | 11 | 14.37 | 15 | 36 |
+| PassRun | 96.5 | 138.6 | 197.1 | 216 | 182 |
+| Pass descriptors | 656 | 870.1 | 1,143.92 | 1,217 | 1,226 |
+| Group roles | 235 | 367.6 | 524.22 | 528 | 614 |
+| Widest role group | 8 | 10 | 12.74 | 14 | 6 |
+| Packed board bytes/game | 1,051,864 | 1,913,758 | 3,379,052 | 4,254,104 | 2,977,276 |
+| Packed board bytes/step | 5,496 | 6,221 | 7,945 | 9,802 | 4,962 |
+| Capture off, µs/step | 142.2 | 866.5 | 1,173.3 | 1,179.1 | 613.2 |
+| Capture on, µs/step | 859.8 | 1,588.0 | 2,231.2 | 2,293.4 | 645.5 |
+| Full export, µs per played step | 79.4 | 493.0 | 1,133.3 | 1,675.4 | 44.9 |
+| Capture plus export overhead, µs/step | 665.0 | 1,607.8 | 2,495.6 | 2,710.8 | 77.2 |
 
-Packed sizes include live board table values and offsets. Timings are local
-scalar Python calls on a shared M4 Max. Full export includes grouping,
-rebasing, packing and building the raw fact payload. The overhead row uses
-the paired elapsed-time difference plus export time, divided by the number
-of played steps. The curated run retained legacy decision memory in both arms.
+Packed sizes include live table values and offsets. Timings are local
+scalar Python calls on a shared M4 Max. Export includes grouping,
+rebasing, packing, and building the raw fact payload. The overhead row
+uses the paired elapsed-time difference plus export time, divided by the
+number of played steps. Both curated runs retained legacy decision memory.
 
-The stock 512-game `bench_steps` workload on `c5b97f5d8` finished 119,453
-steps in both release runs on an Apple M4 Max. Capture off took 3.324 s
-(35,939 steps/s). Capture on took 7.749 s (15,415 steps/s), about 37 µs more
-per step. Both digests matched `managym/perf/baseline.json` at
-`9897414478134187774`. The capture-on arm used a temporary fixture hook
-after reset. These are local timings, with the CI performance comparison
-left to Engine Budget.
-The three capture-off `bench_search` digests on `c5b97f5d8` also matched
-the baseline
-(seeds 1–3: `16432375288198849020`, `12945150739141146268`,
-`200128212830785895`).
+The stock release benchmarks on `bc1fb85e2` matched all four
+capture-off digests in `managym/perf/baseline.json`. `bench_steps`
+finished 512 games and 119,453 steps with digest `9897414478134187774`.
+The `bench_search` digests for seeds 1–3 were `16432375288198849020`,
+`12945150739141146268`, and `200128212830785895`. Engine Budget runs the
+paired throughput check in CI. The earlier capture-on native step
+measurement is recorded at `6b13eb8a7`.
 
 ### Native Action audit
 
@@ -187,9 +185,8 @@ the baseline
 ## Contract Checks
 
 - All 29 focused debug tests passed with the grouped reader and both early-cut guards removed.
-- All 26 focused public-stream tests passed in the debug profile (at `f32a90d33`; rerun after pass 2).
-- The rebuilt CPython 3.13 extension matched the public API snapshot.
-  The packed export, belief, public API and pinned pilot tests had 24
+- The packed export and deck predictor pass regression passed against the rebuilt CPython 3.13 wheel. The public API matched `tests/public_api.json`.
+- The preceding pass ran the packed export, belief, public API and pinned pilot checks with 24
   passes across the run and the API subprocess retry. Two MLX checks
   skipped because `mlx.core` was unavailable. The first API test subprocess
   received SIGTERM after the direct API check passed. Its isolated retry passed.
