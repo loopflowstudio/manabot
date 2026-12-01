@@ -121,10 +121,10 @@ digests below, covering 40 decisions per seed.
 | 2 | `12945150739141146268` | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
 | 3 | `200128212830785895` | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
 
-### CPU profiles and remaining performance slices
+### CPU profiles and performance results
 
 On `56a4e5cb0`, release `bench_states` with the `benchmark` feature reproduced
-the two payment workloads and their Waterskin control. The stacks below are
+the two payment workloads and their Waterskin control. The profiles used
 1 ms macOS `sample` observations under `bench_states::run`, excluding process
 startup and fixture construction. Counts are inclusive and overlap.
 
@@ -132,39 +132,17 @@ Slice 8 completed in `423cb8e0d`. At 4/8/16 Bloom Tenders the paired setup-subtr
 
 The uninstrumented release candidate retired 37,218,513,681 instructions for `bench_steps` and 641,621,758,438 for `bench_search` (−0.36% and −0.32% versus the pre-optimization engine measured above). The 512-game step digest and the three complete search score digests matched, with zero caps. All 36 selected debug checks passed across the focused runs. Two benchmark self-tests initially expected separate choices for interchangeable objects. In `e45e637c2` the Lathril fixture distinguishes its Elves with counters, and the convoke check verifies that its one offer and aliases cover every Guardian. Both self-tests passed on rerun.
 
-**Slice 7 — Paradise Druid activation affordability.** On the size 4/8/16
-Grim Tutor casts, 35 of 36 samples reached `PaymentModel::activation_payable`
-and the coupled search. A separate size 16/24 profile found the same path in
-56 of 57 samples, including forks that rebuilt payment sources and evaluated
-the layer board after taps. At 4/8/16 the priority cast rebuilt 24/80/288
-boards and the after-tap cast rebuilt 15/63/255. Both series were zero for
-Waterskins. The zero witness-call counter in the Druid rows counts entries
-into the arithmetic solver only.
+Slice 7 completed in `876e22a4d`. The size-4/8/16 profile placed 35 of 36 samples inside activation affordability and coupled search. A separate size-16/24 profile found the same path in 56 of 57 samples. The Druid rows recorded zero arithmetic witness calls because they searched on native game forks. For a plain mana cost where taps can change only hexproof and mana supply is independent, equivalent sources now share one native feasibility check. Every source still emits its own offer. The debug counterexample cast a spell costing `{2}{B}{B}` with and without a mana ability that required hexproof. In the dependent case the Druid had to wait until the other creature produced its two mana.
 
-- Hypothesis and deletion. Losing hexproof changes legal targets, but on
-  this board it cannot change which sources can pay Grim Tutor's fixed cost.
-  Use that distinction in the boolean feasibility check for each offered mana
-  activation to eliminate speculative native tap, mode and board-rebuild
-  sequences. Use the existing payment model only where its supply remains
-  exact across those taps. Keep the coupled check for unresolved dependencies,
-  including a payment predicate reading a changed keyword, a tap-sensitive
-  discount, a change to haste or a mana trigger. Keep actual layer invalidation,
-  action emission and selection of the first executable witness intact.
-- Focused check. Run `paradise-druid-taps --sizes 4,8,16 --layers step:cast`
-  (digest `db90bfa48c86f1b451c7e804c67f87c6d9dfccaae3ab4e8d3a56eb9734534572`).
-  At both checkpoints require fewer rebuilds and lower instructions against
-  the 511.82M size-16 setup-subtracted baseline for the two casts combined.
-  Check all 18 priority actions and 17 after-tap actions at size 16 in order.
-  Use the debug Paradise Druid targeting test, a keyword-dependent payment
-  counterexample and the existing coupled payment oracles to check the boundary.
+| Paradise Druids | Priority cast board rebuilds, before → after | After-tap cast board rebuilds, before → after | Retired instructions for both casts above setup, before → after |
+|---:|---:|---:|---:|
+| 4 | 24 → 6 | 15 → 5 | 24.11M → 9.73M |
+| 8 | 80 → 10 | 63 → 9 | 98.00M → 15.54M |
+| 16 | 288 → 18 | 255 → 17 | 507.56M → 39.21M (−92.3%) |
 
-For slice 7, use the same setup subtraction as the table above, rerun the
-debug layer/payment checks and benchmark example self-tests, and preserve the
-constructed and curated digests, observation capacities and native skipping.
-Recheck the uninstrumented release pair for a global cost. Keep a slice only
-if it reduces the measured work with those contracts intact. General costs
-of cloning game states and rebuilding payment sources in coupled search are
-follow-ups for `engine-performance`.
+The immediate base was `81e82966e` on the same M4 Max. The first size-4 candidate setup run exceeded its measured layers by 12.95M instructions. Repeating the pair on the warm executable produced the size-4 figure above. The cast digest was `db90bfa48c86f1b451c7e804c67f87c6d9dfccaae3ab4e8d3a56eb9734534572` in both arms. All six first-witness digests matched. At size 16 the full observations, including all 18 priority and 17 after-tap actions in order, matched. The Waterskin control matched on every work counter and digest. All 38 selected debug checks passed, including both benchmark self-tests, Druid targeting, the layer cache and coupled payment oracles.
+
+Against the preceding Bloom Tender build, the uninstrumented release `bench_steps` retired 37,275,377,902 instructions (+0.153%) and `bench_search` retired 642,576,486,830 (+0.149%). All 512 games matched in 119,453 steps with zero caps. All three search seeds matched on every action count, simulation count and complete score digest across 40 decisions each, with zero caps. The 92.3% reduction applies to the size-16 Druid casts. CI owns the full Engine Budget and debug suite. General costs of cloning games and rebuilding coupled payment sources remain with `engine-performance`.
 
 ---
 

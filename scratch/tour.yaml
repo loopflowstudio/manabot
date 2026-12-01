@@ -1,4 +1,4 @@
-at: e45e637c256ab4544ecbe268a8802fbbcd44d1a5
+at: 876e22a4d9bd3c71c7f209fdbff7f66d749aed90
 first:
   - path: docs/deck-building.md
     why: Foundations Play Booster membership in the format API
@@ -8,6 +8,8 @@ first:
     why: Shared rules types for mana output and conditional repetition
   - path: managym/src/flow/mana.rs
     why: Evaluates layered colors and checks sacrifice affordability
+  - path: managym/src/flow/mana/coupled.rs
+    why: Determines when equivalent taps can share an affordability check
   - path: managym/src/flow/statics.rs
     why: Caches controlled colors through forks and board changes
   - path: managym/src/flow/action.rs
@@ -25,6 +27,8 @@ first:
   - path: managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Plays both sacrifice branches through to the stack
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Shows when hexproof changes the legal payment order
   - path: managym/examples/bench_states.rs
     why: Constructs reproducible Special Guests payment and combat positions
   - path: managym/cards/tests/cards/scryfall.rs
