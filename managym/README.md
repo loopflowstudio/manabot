@@ -564,7 +564,7 @@ cast. Crew and saddle are the same
 (`ActivatedAbilityDefinition.station`) is a one-creature `Tap` component
 toward `Station` that never offers the source; an activated ability's
 resolving frame carries its receipt, and the station effect reads the tapped
-creature's power from it (`EffectValue::PowerTappedToPay`). While the ability
+creature's power from it (`ObjectSelector::Paid(How::Tapped).property(ObjectProperty::Power, Aggregate::Sum).non_negative()`). While the ability
 is on the stack, both viewers see the amount used by the counter instruction
 before replacements. It follows the tapped creature's power, down to zero,
 and uses its last known power if it leaves the battlefield. A Spacecraft's

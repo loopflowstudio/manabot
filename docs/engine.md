@@ -1307,6 +1307,89 @@ graveyard restores Monica Rambeau.
   description ("Whenever an opponent draws their second card each turn, ...")
   and the learning tokens come from one template per event, so a card that
   needs a new actor or count needs no new variant.
+- A numeric quantity is an `EffectValue` composed from reads, arithmetic and
+  aggregates — shared across resolving effects, number comparisons
+  (`Condition::Compare` / `Condition::at_least`), spell cost reductions
+  (`StaticAbility::CostsLess` / `StaticAbility::costs_less`) and continuous
+  effects (`StaticContinuous`). For example, The Great Henge
+  ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
+  Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
+  Elenda, Saint of Dusk
+  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) all build from
+  the same pieces:
+
+  ```rust
+  // The Great Henge: costs {X} less, where X is the greatest power among
+  // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
+  StaticAbility::costs_less(
+      ObjectSelector::each_you_control(CardPredicate::creature())
+          .property(ObjectProperty::Power, Aggregate::Max)
+          .non_negative(),
+  )
+
+  // Diligent Zookeeper: +1/+1 for each of the affected creature's creature
+  // types, to a maximum of 10 (+10/+10 for a Changeling)
+  let bonus = ObjectSelector::Affected
+      .property(
+          ObjectProperty::Subtypes(SubtypeCategory::Creature),
+          Aggregate::Distinct,
+      )
+      .at_most(10);
+
+  // Elenda, Saint of Dusk: holds at 30+ life when starting life is 20
+  Condition::at_least(
+      EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal)
+          .minus(EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)),
+      10,
+  )
+  ```
+
+  - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
+    objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
+    `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
+    you own that an opponent controls). `selector.property(property, aggregate)`
+    (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
+    `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
+    `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds
+    the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`
+    (`0` when empty; `MostCommon` counts Changeling toward every creature type
+    per CR 205.3m). Single-object reads (`This`, `Target`, `Triggering`,
+    `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path and
+    fall back to last known information once the object leaves.
+  - **Player and event reads.** `EffectValue::player(who, quantity)`
+    (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
+    `StartingLife`, `LifeGainedThisTurn`, `LifeLostThisTurn`,
+    `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
+    `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`) over the players
+    `who` selects (exact in two-player games for `You` and `EachOpponent`;
+    per-graveyard checks such as "if a graveyard has N cards" stay
+    `Condition::AnyGraveyardAtLeast`). Resolution-frame and turn-event reads
+    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    `LifeLostThisWay`, `CardsDrawnThisWay`, `ManaSpentToCast`,
+    `ColorsSpentToCast`, `CreaturesDiedThisTurn`,
+    `SpellsCastBeforeTriggering(predicate)`) remain flat variants.
+  - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
+    (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
+    `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,
+    `.at_least`, `.non_negative()` and `.at_most` (each taking
+    `impl Into<EffectValue>`, so integer literals work directly). Evaluation
+    uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
+    negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
+    the divisor is zero or negative. Negative intermediate values stay signed
+    through arithmetic and comparisons (CR 107.1b); clamp explicitly with
+    `.non_negative()` where the card or rule floors at zero.
+  - **Evaluation contexts.** One evaluator (`managym/src/flow/value.rs`) serves
+    resolution, continuous-effect layers and static/cost checks, while each
+    context answers only the reads meaningful there: resolution-only reads
+    (`X`, `Target`, `Paid`, `Triggering`, etc.) exist during resolution, and
+    `ObjectSelector::Affected` reads the modified object inside continuous
+    effects only. Querying an unavailable read in a layer or static context
+    fails a debug assertion rather than silently yielding zero. A delayed
+    trigger created after its source has already left freezes source-reading
+    values to last known information; while the source stays live, it keeps
+    reading at resolution. Ability descriptions and learning tokens derive
+    compositionally from one template per piece, so new combinations need no
+    new variant.
 - Learning tokens derive from the same definition
   ([`managym/src/cards/tokens.rs`](../managym/src/cards/tokens.rs)), so the
   policy can read what a card does and a new variant reaches the model without

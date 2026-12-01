@@ -144,6 +144,7 @@ hot paths.
    - Paired with `Scope::YouOwnOpponentsControl` (permanents controller owns
      that an opponent controls).
 5. `Player { who: PlayerSelector, quantity: PlayerQuantity }`
+   - Constructor: `EffectValue::player(who, quantity)`.
    - `PlayerQuantity`: `LifeTotal`, `StartingLife`, `LifeGainedThisTurn`,
      `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
      `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`.
@@ -297,6 +298,13 @@ predicate a type-changing effect alters orders the same after conversion.
   and add exhaustive witnesses for every `EffectValue`, `ArithmeticOp`,
   `ObjectProperty`, `Aggregate`, and `PlayerQuantity` variant (verifying both
   serialization and non-empty self-description).
+- **Docs written ahead of implementation** (read before Pass 1):
+  - `docs/engine.md` (`## Cards as programs` — `EffectValue` algebra, examples
+    for `StaticAbility::costs_less`, `StaticContinuous` with
+    `ObjectSelector::Affected`, and `Condition::at_least`, arithmetic/CR 107.1b
+    rules, and context boundaries).
+  - `managym/README.md` (updated Station's `EffectValue::PowerTappedToPay`
+    reference to the composed `Paid(How::Tapped)` expression).
 - **Verified unaffected**: Python bindings (`managym/__init__.pyi`), Academy UI,
   `manabot/` training code, `tests/fixtures/effect-execution-v8.json` (uses
   `Fixed(2)` only), and the pinned pilot game decks (`Gray Ogre`, `Mountain`,
@@ -471,3 +479,16 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
   needs a trace of the division path; out of scope here.
 - A player aggregate (`Player { who, quantity, aggregate }`) for "a graveyard
   has N" — only when a second card needs it.
+
+## Open questions from write-docs
+
+- **Hand size as `PlayerQuantity::CardsInHand` vs `ObjectSelector::Zone(ZoneType::Hand).count()`?**
+  The plan currently maps `CardsInHand` and `CardsInHandAtLeast` to
+  `ObjectSelector::Zone(ZoneType::Hand).count()` (teaching `LayerValueEnv` and
+  `is_resolution_only` to accept `Zone`) and notes `OpponentHasMoreCardsInHand`
+  needs a new opponent-owned hand selector. `ObjectSelector::Zone` is a
+  hidden-zone card selector for the resolving player's own cards, whereas hand
+  size is a public per-player count. Should Pass 1 add
+  `PlayerQuantity::CardsInHand` instead (answering `You`, `EachOpponent`, and
+  `Target` uniformly in every context without adding an opponent-hand
+  `ObjectSelector`), or keep `Zone(ZoneType::Hand)` + an opponent-hand selector?
