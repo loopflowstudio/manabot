@@ -117,7 +117,7 @@ def _profile_jax_stages(config: Config, backend: object) -> None:
     from manabot.training.rollout.collection import close_collector, collect
 
     recipe = settings(config).model_copy(
-        update={"streams": 16, "transitions": 16, "workers": 1}
+        update={"streams": 16, "transitions": 16, "workers": 1, "game_errors": None}
     )
     space = ObservationSpace(recipe.observation)
     agent = backend.runtime.create_policy(  # type: ignore[attr-defined]
