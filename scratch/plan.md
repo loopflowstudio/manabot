@@ -120,23 +120,8 @@ All new struct fields use `#[serde(skip_serializing_if = ...)]` on their default
 
 Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. Defer `scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until Slice 6.
 
-### Slice 1 — Blood Token & Multi-Permanent Sacrifice Costs (`token.blood`, `SacrificeCost::count`, graveyard sacrifice legality) — 2 cards
-- **Tokens added (`managym/cards/src/tokens.rs`):** `token.blood`, `token.vampire_1_1_wb_lifelink`, `token.insect_1_1_g`.
-- **Primitive:** `SacrificeCost::count` (`managym/state/src/card.rs`), multi-sacrifice reservation in `can_pay_announced_activation` (`managym/src/flow/mana.rs`), `sacrifice_activation_possible` in both `priority_activate_ability_actions` and `priority_card_ability_actions` (`managym/src/flow/action.rs`), multi-step `CostComponent::Sacrifice` in `payment.rs`.
-- **Cards (`managym/cards/src/vow.rs`):**
-  1. `Falkenrath Forebear` (`vow #111`, `451559d0-b62d-4757-8eb5-f6b0e240899c`)
-  2. `Restless Bloodseeker // Bloodsoaked Reveler` (`vow #128`, `71f67ac0-7901-4248-9cb7-2200fb8f893e`)
-- **Test file setup:** Create `managym/cards/tests/cards/vow.rs` and mount `#[path = "cards/vow.rs"] mod vow;` in `managym/cards/tests/cards.rs`.
-- **Focused test filter:**
-  `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::)'`
-  plus `cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --test rules_tests -E 'test(payment) | test(sacrifice)'`.
-- **Constructed interactions:**
-  - `token.blood` activation: `{1}, {T}, Discard a card, Sacrifice`: fails with empty hand or without `{1}`; succeeds with 1 card in hand, draws 1, emits `PermanentSacrificed`, does not suffer summoning sickness while noncreature (CR 302.6), DOES suffer summoning sickness if animated without haste.
-  - `Falkenrath Forebear` in graveyard: not offered with 0 or 1 Blood tokens or without `{B}`; with 2 Blood tokens and `{B}`, sacrifices two distinct Blood tokens (never the same token twice) and returns to battlefield; combat damage to player creates a Blood token; cannot block.
-  - `Restless Bloodseeker`: end-step intervening-if triggers only if controller gained life this turn (both faces); sorcery-only `Sacrifice two Blood tokens` transforms to `Bloodsoaked Reveler` (not offered at instant speed or with 1 Blood token); back face `{4}{B}` drains 2.
-  - Coupled payment check: if one of 2 Blood tokens was turned into a mana-producing permanent and its mana is needed to pay `{B}` for `Falkenrath Forebear`, activation is rejected; with 3 Blood tokens (or spare `{B}`), only legal sacrifice pairs are offered, and replay/fork determinism holds.
-- **Surfaces changed:** Native (`state/src/card.rs`, `flow/action.rs`, `flow/payment.rs`, `flow/mana.rs`, `cards/src/tokens.rs`, `cards/src/vow.rs`), LLM text (`agent/ability_description.rs` for `SacrificeCost::count`), learning tokens (`cards/tests/cards/observability.rs`). No v11/Python schema changes.
-- **Obsolete symbols deleted:** None (pure addition; `can_pay_announced_activation`'s `Option<PermanentId>` parameter is generalized in place to `&[PermanentId]`).
+### Slice 1 — DONE `81082dd31`: `token.blood`, `SacrificeCost::count`, sacrifice feasibility on graveyard/hand abilities; Falkenrath Forebear, Restless Bloodseeker (6 tests in `cards/tests/cards/vow.rs`, fixture rows appended).
+- Findings for later slices: (a) `observability::every_token_is_referenced_by_its_creator…` fails for a token no card creates, so add `token.vampire_1_1_wb_lifelink` with Edgar (Slice 4) and `token.insect_1_1_g` with Old Rutstein (Slice 6), not earlier. (b) A permanent that only *taps* for mana may tap and then be sacrificed (CR 601.2g–h); only a sacrifice-itself mana ability conflicts with a sacrifice cost, and the existing model already encodes that. (c) Identical Blood tokens collapse to one interchangeable `SelectCard` offer; tests pick the offered representative. (d) `cargo fmt --all` reformats unrelated files on this toolchain; revert hunks outside the slice.
 
 ### Slice 2 — Combat-Entry Moves/Copies, Granted State Triggers & Library-Top Reveal — 2 cards
 - **Primitives:**
