@@ -908,9 +908,8 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions. The initial TLA launch corpus has 40 positions
-across all ten categories below. The full suite targets at least ten positions
-in each category. Every admitted position has a two-sided proof.
+105 win-or-lose tactical positions, with at least ten positions in each
+category. Every admitted position has a two-sided proof.
 The right play forces a game win by the deadline against
 every legal villain reply. For each trap, the proof finds a strategy that
 prevents a timely hero win, through a villain win, a draw, or a game still
@@ -929,13 +928,17 @@ live at the deadline.
 | `mana` | Which lands to tap, exact colored mana, holding a color |
 | `stack` | Respond on the stack, order triggers, sacrifice in response |
 
-Two scopes are available through `--subset`:
+Three scopes are available through `--subset`:
 
 - **Full suite (`--subset all`, default):** all admitted positions across the
   broader `managym` card catalog.
-- **Launch subset (`--subset tla`):** admitted positions built strictly from
-  *Avatar: The Last Airbender* (TLA) cards, the scope of the retained launch
-  calibration.
+- **TLA positions (`--subset tla`):** every admitted position whose decks are
+  legal *Avatar: The Last Airbender* (TLA) set Limited decks (81 of 105), so
+  checkpoints trained on TLA can score it. It grows as TLA positions are
+  admitted.
+- **Launch roster (`--subset tla-launch`):** the frozen 40 TLA positions of the
+  win-or-lose calibration. Their keys are recorded in
+  `manabot/tactics/admitted.json` under `tla_launch`.
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
@@ -952,8 +955,8 @@ uv run python -m manabot.tactics score \
   --out .runs/tactics
 ```
 
-Select the TLA launch subset to evaluate the same positions used in the
-40-position launch calibration.
+Select `tla` for a checkpoint trained on TLA decks, or `tla-launch` to
+evaluate the same positions used in the 40-position launch calibration.
 
 ```sh
 uv run python -m manabot.tactics score \
@@ -984,17 +987,31 @@ Checkpoint SHA-256 `<sha256>`
 | **Overall** | **54/100** | **54.0%** |
 ```
 
-Pass `--solver random`, `--solver heuristic`, or `--solver checkpoint:<path>`
-in place of `--checkpoint` to score a built-in baseline with the same command.
+Pass `--solver random`, `--solver heuristic`, `--solver flat_mc`, or
+`--solver checkpoint:<path>` in place of `--checkpoint` to score a built-in
+baseline with the same command. `random` plays 32 seeded trials per position
+and reports solved trials over all trials; the other solvers play once.
+`flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
+per decision under `UniformDeckBelief`) and is far slower than the others.
 `--workers` defaults to `4` (CPU `ChildProcess` workers, each loading the
 checkpoint once and choosing greedily by argmax over legal actions).
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
-  against the proof's search-backed adversary. Whenever hero reaches a state
-  with no forced win by `goal.turn`, villain plays a proved refutation;
-  otherwise villain plays in fixed action order. A position counts as solved
-  only when hero actually wins the game by `goal.turn`, so a checkpoint is
-  credited only for lines that force the win and convert after the key move.
+  against a villain that never gives the game away:
+  1. While hero follows the authored `win` line, villain plays its authored
+     replies, the threats the proof already showed hero answers.
+  2. Off that line, when hero has no forced win by `win_by`, villain plays a
+     proved refutation and keeps following it.
+  3. When hero still has a forced win, villain plays the first reply under
+     which a hero that only attacks and passes fails to win by `win_by`, so
+     hero must answer the threat; if no reply does, it plays the native
+     heuristic's choice.
+
+  A position counts as solved only when hero actually wins the game by
+  `win_by`, so a checkpoint is credited only for lines that force the win and
+  convert after the key move. A hero that never casts or activates anything
+  loses `holding_up/keep_rings_for_the_manland` and
+  `holding_up/make_the_bolt_wait_for_the_pump` on turn 2.
 - **Setup and determinism.** Every position runs under
   `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
   deck admission checked once per position. Because each deck's cards beyond
@@ -1044,7 +1061,7 @@ node count, solver counts, and derived bands to `manabot/tactics/admitted.json`.
 The command exits non-zero if any position receives `modify` or `abandon`.
 
 A complete position JSON records the category, decks, setup, reference winning
-line, trap lines, and `win_by` goal (see
+line, trap lines, and `win_by` deadline (see
 [`burn_the_blocker.json`](../manabot/tactics/positions/lethal/burn_the_blocker.json)):
 
 ```json
@@ -1076,8 +1093,7 @@ line, trap lines, and `win_by` goal (see
   "traps": [
     [{"kind": "cast", "card": "Iroh's Demonstration"}, {"kind": "mode", "mode": 0}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }
 ```
 
@@ -1093,26 +1109,29 @@ line, trap lines, and `win_by` goal (see
   the battlefield, via activated abilities, or in the graveyard) — or if either
   deck's cards beyond the setup cards are not copies of a single basic land
   type (`nonuniform_library`). Decks must contain at least 40 cards from the
-  engine catalog; positions whose decks are also legal TLA set Limited decks
-  belong to the `--subset tla` launch subset. Choose card interactions with
+  engine catalog. The frozen launch roster requires legal TLA set Limited
+  decks. Choose card interactions with
   deterministic outcomes through the deadline. The proof branches on player
   decisions in the admitted deal.
 - **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
   with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
-  `scry`, `select`, or `discard`, with an optional zero-based `index` among
-  matching offers for duplicate permanents. Choices follow the native chooser,
+  `scry`, `select`, `discard`, `trigger`, or `target_ability`. For
+  `trigger`, `card` names the visible source of a pending trigger. For
+  `target_ability`, supply the ability controller's `side` and the visible
+  source's `card`. Use an optional zero-based `index` when several offers
+  match, such as multiple abilities from one source. Choices follow the native chooser,
   so a line can include both seats, such as the villain block between the
   hero's attack and combat trick. Traps and allowed prefixes end with a hero
   choice. Matching zero or multiple legal actions without a valid
   disambiguator is a validation error naming the choice and offered actions.
-- **`Goal`.** Only `{"kind": "win_by", "turn": N}` (with `turn <= horizon_turns`).
-  Non-terminal board predicates are not accepted; every puzzle is stated as
-  forcing a game win or losing to a refutation.
+- **`win_by`.** The last turn on which a hero game win counts; play and search
+  stop after it. Non-terminal board predicates are not accepted; every puzzle
+  is stated as forcing a game win or losing to a refutation.
 - **Two-sided admission checks.** `validate` takes the first eligible deal seed
   in order (skipping deals where opening-hand forced pass skipping crosses
-  hero's turn-1 main priority) and runs an AND-OR search to `goal.turn`
+  hero's turn-1 main priority) and runs an AND-OR search to `win_by`
   where hero nodes succeed if at least one legal action forces a win and
   villain nodes succeed only if every legal reply (blocks, activations,
   priority passes) still loses:
@@ -1120,37 +1139,42 @@ line, trap lines, and `win_by` goal (see
      every legal villain reply. `win` records a complete reference variation
      through the terminal win. The proof checks that each hero choice in the
      reference preserves the forced win.
-  2. **Trap proof:** after each trap in `traps`, the two-sided search must find
+  2. **Allowed prefixes:** each entry in `allow_prefixes` is an alternative
+     solution and must also force the win (`prefix_loses` otherwise).
+  3. **Trap proof:** after each trap in `traps`, the two-sided search must find
      a villain refutation strategy under which no hero continuation wins by
      the deadline (`trap_wins` otherwise). Validation shows a representative
      line for each refutation.
-  3. **Cook check:** at tested hero decisions on the reference and allowed
+  4. **Cook check:** at tested hero decisions on the reference and allowed
      prefixes, an unlisted choice that still forces a win is an
      `unintended_line`. `tactic_steps` counts hero choices. An unauthored
      villain reply leaves the continuation to the solver. All searches for a
-     position share a budget of 200,000 nodes by default. Exceeding it reports
-     `adversary_incomplete`.
-  4. **Ladder:** against the refuting villain, `random` over 32 solver seeds
-     must solve ≤ 0.20 (`too_easy` otherwise). Native-v4 `heuristic` and
-     closed-decklist flat MC (256 rollouts under `UniformDeckBelief`) are
-     recorded without gating; flat-MC solve rate ≥ 0.80 derives band
-     `search_solvable`, and below derives `beyond_flat_mc`.
+     position share a budget of 200,000 nodes by default and one transposition
+     table keyed by the native state digest. Exceeding the budget reports
+     `adversary_incomplete`. The 105 admitted proofs take 110,687 nodes in
+     total; the test suite re-proves every admission.
+  5. **Ladder:** against the scoring villain, `random` over 32 solver seeds
+     must solve ≤ 0.20 (`too_easy` otherwise). The native `heuristic` plays
+     once and is recorded without gating: a solve derives band
+     `heuristic_solvable`, a miss `beyond_heuristic`. Flat MC is not part of
+     admission.
 - **Verdicts and identity.** `review` returns `accept`, `modify` (`trap_wins`,
-  `too_easy`, `unintended_line`, `adversary_incomplete`), or `abandon`
+  `prefix_loses`, `too_easy`, `unintended_line`, `adversary_incomplete`), or `abandon`
   (`build_error`, `hidden_villain_card`, `nonuniform_library`,
   `illegal_choice`, `ambiguous_choice`, `win_failed`, `ladder_failed`, or any
   failure at `attempt >= max_attempts`). Trap and cook reasons include the deal
   seed and native action line. The suite's identity hashes every canonical
-  position file with `managym.world_identity()["card_digest"]`; because the
-  proof quantifies over all legal villain replies, native heuristic changes do
-  not invalidate admissions.
+  position file with `managym.world_identity()["card_digest"]`. The proof
+  quantifies over all legal villain replies, but the recorded ladder and the
+  scoring villain's fallback use the native heuristic, so a heuristic change
+  calls for re-running `validate --admit`.
 
 ### Calibrate against held-out tournaments
 
 ```sh
 uv run python -m manabot.tactics calibrate \
   --checkpoints checkpoints.json \
-  --subset tla \
+  --subset tla-launch \
   --out .runs/tactics-cal
 ```
 
@@ -1161,8 +1185,7 @@ JSON file's directory. Labels must be unique. Each model group needs unique
 updates, including update 0 and at least one later update.
 
 `calibrate` loads the admissions once (filtered by `--subset`, default `all`)
-and scores each checkpoint with the same CPU scorer and refuting villain as
-`score`. `--workers` defaults to four. It writes `results.json` with checkpoint
+and scores each checkpoint with the same CPU scorer and villain as `score`. `--workers` defaults to four. It writes `results.json` with checkpoint
 digests and action-level scores and `report.md` with the comparison. Spearman
 rank correlation uses average ranks for ties and is computed within each group.
 A group passes at ρ ≥ 0.8 when update 0 scores strictly below every later

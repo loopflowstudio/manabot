@@ -18,7 +18,8 @@ hero's second turn.
 
 ## Launch targets
 
-The TLA launch subset admits 40 positions across all ten categories.
+The TLA launch roster fixes the 40 positions used in calibration across all
+ten categories. Later admissions enter the full suite.
 All 102 TLA-only candidates use definition keys in the retained calibration
 checkpoints' writer catalogs. These three positions prove turn-two game
 losses for their authored traps.
@@ -34,13 +35,10 @@ pass validation. Try the whole tree with all legal blocks, declined attacks
 and passes. Rosewater's example of a creature with a seemingly irrelevant
 mana sink illustrates why each reply matters. [That’s the Spirit][rosewater-spirit]
 
-Check the named stack targets in `redirect_the_one_relevant_target` and the
-proposed Stifle and Trickbind positions when authoring. A stack ability has a
-source reference and the current tactics name resolver names stack spells.
-A forced target can skip the choice if it is the sole offer. Prefer other
-rows when a design needs an explicit ability selector. Master Warcraft and
-split second also need engine rules work; the card count treats that effort
-separately from defining cards.
+Use `target_ability` to name a stack ability by its controller and visible
+source. The native engine can skip targeting when a single offer is forced.
+Master Warcraft and split second require engine rules work in addition to
+their card definitions.
 
 | Category | TLA only | Existing outside TLA | Needs new cards |
 | --- | ---: | ---: | ---: |
@@ -94,6 +92,10 @@ separately from defining cards.
 | `land_life_against_reach` | 3 | **TLA** · Sunbaked Canyon; Treetop Village; Rabaroo Troop<br>**New** · Price of Progress | Spend basic mana and leave a life cushion before punishing multiple nonbasics. Taking a Canyon hit to cast the burn can give simultaneous lethal damage and a draw. | [Flores][flores] |
 | `protection_is_one_turn` | 3 | **TLA** · Treetop Village; Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon<br>**New** · Fog | Advance the clock while reserving Fog for villain's lethal attack, then close on turn three. Using Fog during hero's own attack leaves villain its lethal turn. | [Black, Positioning][black-positioning] |
 
+The Raven Eagle concept became [Drain Before Combat Damage](positions/race/drain_before_combat_damage.json).
+The decision starts in Geyser Leaper's waterbend payment. Two lands must stay
+untapped and the Scroll must remain available for the second draw.
+
 ## alpha_strike
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
@@ -104,7 +106,7 @@ separately from defining cards.
 | `only_vigilant_bodies_go_twice` | 3 | **TLA** · Earth Kingdom Soldier; Sokka, Lateral Strategist; White Lotus Reinforcements; Fire Nation Raider; Rough Rhino Cavalry | Declare enough vigilant attackers for a two-turn kill without tapping the sole ordinary blocker. Including that blocker puts one extra hit in now and loses to villain's turn-two attack. | [Black, Positioning][black-positioning] |
 | `lone_attack_beats_a_wide_attack` | 1 | **TLA** · Team Avatar; Flopsie, Bumi's Buddy; Hog-Monkey; Walltop Sentries; Earth Rumble Wrestlers | Let the right countered attacker go alone, where the team bonus and block cap push through the only legal defensive plan. Sending an extra creature suppresses the bonus and leaves a lethal return. | [Chapin, Shortcuts][chapin-shortcuts] |
 | `crew_with_the_small_body` | 1 | **TLA** · Tundra Tank; Wartime Protestors; Suki, Courageous Rescuer; Glider Kids; Earth Kingdom Soldier | Crew using a small body that would bounce off a blocker and send the Tank alongside the hasty brutes. Paying crew with the larger attacker leaves one point short against the best block. | [Lax][lax] |
-| `never_hold_back_a_soldier` | 1 | **TLA** · Cruel Administrator; How to Start a Riot; Earth Kingdom Protectors; Tiger-Dillo; Callous Inspector | Count the attacking Soldier from the trigger before applying the team pump. Keeping a ground Ally back gives villain a surviving attacker and costs the exact lethal margin. | [Lax][lax] |
+| [`never_hold_back_a_soldier`](positions/alpha_strike/never_hold_back_a_soldier.json) | 1 | **TLA** · Firebending Student; Fire Nation Raider; How to Start a Riot; Rough Rhino Cavalry; Glider Kids | The Student supplies the third mana for Riot and the Raider carries six damage through with menace. Holding the Student back gives the Kids a lethal return attack. | [Lax][lax] |
 | `fly_over_for_the_last_one` | 1 | **TLA** · Appa, Loyal Sky Bison; Cat-Owl; Fire Nation Raider; Walltop Sentries; Glider Kids | Use the attack trigger to lift the ground attacker whose damage still gets through after the opponent pairs reach and flying. Holding it back lets them cover both genuine flyers and untap for lethal. | [Lax][lax] |
 | `leave_no_creatures_to_crack_back` | 3 | **TLA** · Avatar's Wrath; First-Time Flyer; Aang, the Last Airbender; Earth Kingdom Soldier; Rough Rhino Cavalry | Cast Wrath preserving the one attacker that can win through turn three. Keeping the larger opposing body during the sweep lets it deliver lethal before the cheaper recasts matter. | [Black, Positioning][black-positioning] |
 | `widen_then_skip_the_crackback` | 3 | **TLA** · Empty City Ruse; Wartime Protestors; Treetop Freedom Fighters; Earth Rumble Wrestlers | Spend mana on haste only after preserving enough for Ruse, then attack all-in both hero turns. Using the whole budget on first-turn attackers leaves villain a profitable lethal combat. | [Black, Positioning][black-positioning] |
@@ -114,6 +116,12 @@ separately from defining cards.
 | `extra_combat_needs_untapped_bodies` | 1 | **TLA** · Earth Kingdom Soldier; Raucous Audience<br>**Existing** · Monastery Swiftspear; Serra Angel<br>**New** · Relentless Assault | Take a favorable first combat, untap the creatures that attacked, then use the second combat for lethal. Sending no attackers until after Assault trades away most of the extra combat's value. | [Possibility Storm][possibility-storm] |
 
 ## blocking
+
+The admitted [blocking positions](positions/blocking/) include two combat
+lanes with different legal blockers, menace, first strike damage, and a
+death trigger that creates the second attacker. The Warship position tests
+crew payment and timing, with game losses for both traps.
+[Warship position](positions/blocking/vehicle_can_block_now.json).
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
@@ -134,6 +142,10 @@ separately from defining cards.
 
 ## combat_tricks
 
+The admitted positions include [untapping two attackers for
+blocks](positions/combat_tricks/untap_for_a_second_block.json) and [gaining
+life in the first damage step](positions/combat_tricks/first_strike_saves_the_blocker.json).
+
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
 | `untap_for_a_second_block` | 3 | **TLA** · Fancy Footwork; Earth Kingdom Soldier; Fire Nation Raider; Glider Kids; Rabaroo Troop | Leave exactly the right two attackers tapped until villain commits, then untap them to cover both lanes. Using Footwork to increase turn-one damage leaves an otherwise lethal reply open. | [Black, Tricks][black-tricks] |
@@ -152,6 +164,14 @@ separately from defining cards.
 | `save_the_small_attacker_with_split_second` | 1 | **TLA** · Earth Kingdom Protectors; White Lotus Reinforcements; Lightning Bolt<br>**Existing** · Monastery Swiftspear<br>**New** · Sudden Death | Shrink the key blocker past zero without exposing the removal to Protectors' activation. Killing an irrelevant blocker opens a line for the indestructible Ally to soak lethal. | [Chapin, Shortcuts][chapin-shortcuts] |
 
 ## holding_up
+
+The admitted holding-up positions include Razor Rings against an animated
+Treetop Village, Fleeting Flight to preserve the winning blocker, and Swords
+to Plowshares in response to firebreathing. All three show the turn-two
+attack on the reference line.
+[Razor Rings](positions/holding_up/keep_rings_for_the_manland.json),
+[Fleeting Flight](positions/holding_up/reserve_the_flight_for_villain.json),
+[Swords to Plowshares](positions/holding_up/keep_swords_for_firebreathing.json).
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
@@ -210,6 +230,11 @@ separately from defining cards.
 
 ## mana
 
+[Save Unrestricted Red for Bolt](positions/mana/save_unrestricted_red_for_bolt.json)
+uses White Lotus Hideout's Lesson mana and keeps the Mountain for Lightning
+Bolt. [Waterbend with the Clue](positions/mana/waterbend_with_the_clue_not_the_attacker.json)
+uses an artifact and a summoning-sick creature to preserve both attackers.
+
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
 | `save_the_only_white_source` | 1 | **TLA** · Bender's Waterskin; Great Divide Guide; Enter the Avatar State; Rocky Rebuke; Glider Kids; Walltop Sentries | Reserve the flexible source for white while paying green and generic for the removal. Spending it on the generic payment strands the flying or first-strike trick that opens the remaining block. | [Chapin, Sequencing][chapin-sequencing] |
@@ -228,6 +253,10 @@ separately from defining cards.
 | `use_the_extra_mana_in_one_step` | 1 | **TLA** · Great Divide Guide; Lightning Bolt; Fire Nation Raider<br>**Existing** · Shivan Dragon<br>**New** · High Tide; Candelabra of Tawnos | Make Islands produce more, untap them, and spend the resulting generic blue without walking past the phase boundary. Untapping before Tide misses the amount required to clear the blocker and finish. | [Possibility Storm][possibility-storm] |
 
 ## stack
+
+[Pick the Lethal Trigger](positions/stack/pick_the_lethal_trigger.json)
+puts Warstorm Surge and Goblin Sharpshooter on the stack together. Stifle
+has two legal targets, and the Sharpshooter's single point is survivable.
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |

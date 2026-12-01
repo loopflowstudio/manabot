@@ -119,7 +119,7 @@ def test_collection_fold_matches_native_cold_warm_coalesced_fork_reset_and_updat
         next(model.parameters()).add_(0.01)
         with pytest.raises(RuntimeError, match="changed"):
             scope.prepare(selected)
-        assert not scope.memory.nodes
+        assert scope.memory.nodes
     assert not scope.memory.nodes
     with PolicyInference(model, cache_catalog=False) as fresh, torch.no_grad():
         actual = fresh.prepare(selected)

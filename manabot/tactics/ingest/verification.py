@@ -17,7 +17,7 @@ from manabot.tactics.ingest.turn_search import (
     completion,
     opening_cuts,
 )
-from manabot.tactics.ladder import RANDOM_CEILING, score_heuristic, score_random
+from manabot.tactics.ladder import RANDOM_CEILING, solve_count
 from manabot.tactics.play import (
     OpeningMainSkipped,
     Play,
@@ -28,9 +28,9 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import Line, Position
 from manabot.tactics.proof import (
-    NodeBudget,
     NodeLimit,
     Proof,
+    Search,
     prove,
 )
 from manabot.tactics.validation import OPENING_SEED_LIMIT, prove_deals
@@ -176,7 +176,7 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
             update={"reason": "replay_error", "message": str(error)}
         )
 
-    budget = NodeBudget(INGEST_PROOF_LIMIT)
+    budget = Search(INGEST_PROOF_LIMIT)
     ranked = sorted(
         completions.values(),
         key=lambda result: result.agreement(turn.recorded),
@@ -196,7 +196,7 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
 
 
 def confirm_deals(
-    position: Position, proof: Proof, setup: managym.GameSetup, budget: NodeBudget
+    position: Position, proof: Proof, setup: managym.GameSetup, budget: Search
 ) -> tuple[int, ...]:
     """Return the confirmed seed sequence, empty if any control could not be proved."""
     validation = prove_deals(
@@ -216,7 +216,7 @@ def verify_completion(
     result: Completion,
     seed: int,
     setup: managym.GameSetup,
-    budget: NodeBudget,
+    budget: Search,
 ) -> Verification:
     verdict = Verification(
         key=key,
@@ -264,8 +264,8 @@ def verify_completion(
             first_reason = first_reason or "library_controls_unconfirmed"
             continue
         try:
-            random = score_random(proved, setup, seeds)
-            heuristic = score_heuristic(proved, setup, seeds)
+            random = solve_count(proved, setup, seeds, "random")
+            heuristic = solve_count(proved, setup, seeds, "heuristic")
             diagnostics = Diagnostics(
                 random_wins=random.solved,
                 random_trials=random.trials,

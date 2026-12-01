@@ -12,8 +12,14 @@ from manabot.tactics.play import (
     play_line,
     solved,
 )
-from manabot.tactics.position import CardChoice, Goal, Target, read_position
-from manabot.tactics.proof import NodeBudget, adversary, prove, refuting_action
+from manabot.tactics.position import (
+    AbilityTarget,
+    CardChoice,
+    Target,
+    read_position,
+)
+from manabot.tactics.proof import Search, adversary, passive_hero, prove
+from manabot.tactics.score import score_deal
 import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -42,6 +48,30 @@ def test_injection_and_side_sensitive_choices() -> None:
         resolve_choice(targeting.obs, Target(side="hero", card="Water Tribe Rallier"))
 
 
+def test_stifle_selects_the_lethal_ability_by_source() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/stack/pick_the_lethal_trigger.json"
+    )
+    root = build_position(position, 0, matchup(position))
+    targeting = play_line(root, position, position.win[:1])
+    warstorm = AbilityTarget(side="villain", card="Warstorm Surge")
+    sharpshooter = AbilityTarget(side="villain", card="Goblin Sharpshooter")
+    assert resolve_choice(targeting.obs, warstorm) != resolve_choice(
+        targeting.obs, sharpshooter
+    )
+    with pytest.raises(PositionError, match="offered actions"):
+        resolve_choice(targeting.obs, Target(side="villain", card="Warstorm Surge"))
+    with pytest.raises(PositionError, match="offered actions"):
+        resolve_choice(targeting.obs, AbilityTarget(side="hero", card="Warstorm Surge"))
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.refutations[0].winner == VILLAIN
+    assert proof.refutations[0].turn == 2
+    target = proof.win[1]
+    assert target.action_type == "ChooseTarget"
+    assert target.subjects == ("villain/Warstorm Surge ability",)
+
+
 def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
     position = read_position(GREEDY_BLOCK)
     root = build_position(position, 0, matchup(position))
@@ -54,10 +84,11 @@ def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
     assert cooperative.line == play_line(root.fork(), position, position.win).line
     assert solved(cooperative, position)
 
-    first_block = refuting_action(attacks, position, NodeBudget())
-    held = commit(attacks.fork(), first_block)
+    refutation = adversary(attacks, position, Search())
+    assert not refutation.won
+    held = commit(attacks.fork(), refutation.line[len(attacks.line)].index)
     assert held.line[-1].subjects == ("villain/Turtle-Duck", "hero/Serpent of the Pass")
-    outcome = adversary(held, position, NodeBudget())
+    outcome = adversary(held, position, Search())
     assert not outcome.won
     assert any(
         action.subjects == ("villain/Walltop Sentries", "hero/First-Time Flyer")
@@ -74,9 +105,7 @@ def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
 def test_traps_and_cooks_use_the_deadline_and_node_budget() -> None:
     position = read_position(LETHAL)
     assert not prove(position, 0).failures
-    too_late = position.model_copy(update={"horizon_turns": 3})
-    assert not prove(too_late, 0).failures
-    extended = too_late.model_copy(update={"goal": Goal(kind="win_by", turn=3)})
+    extended = position.model_copy(update={"win_by": 3})
     proof = prove(extended, 0)
     assert [failure.code for failure in proof.failures] == [
         "trap_wins",
@@ -101,12 +130,12 @@ def test_mixed_reference_line_proves_combat_trick_after_blocks() -> None:
     proof = prove(position, 0)
     assert proof.failures == ()
     assert [action.seat for action in proof.win] == [0, 1, 0, 0]
-    assert proof.win[-1].action_type == int(managym.ActionEnum.CHOOSE_TARGET)
+    assert proof.win[-1].action_type == "ChooseTarget"
     root = build_position(position, 0, matchup(position))
     trap = play_line(
         root, position, (CardChoice(kind="cast", card="Cunning Maneuver"),)
     )
-    assert not adversary(trap, position, NodeBudget()).won
+    assert not adversary(trap, position, Search()).won
 
 
 def test_blocking_position_converts_after_surviving_and_traps_lose_the_game() -> None:
@@ -145,3 +174,114 @@ def test_launch_crackback_puzzles_prove_game_wins_and_losses(key: str) -> None:
         index: (result.turn, result.winner)
         for index, result in proof.refutations.items()
     } == {0: (2, VILLAIN)}
+
+
+@pytest.mark.parametrize(
+    ("key", "traps"),
+    (
+        ("blocking/vehicle_can_block_now", 2),
+        ("holding_up/keep_rings_for_the_manland", 1),
+    ),
+)
+def test_defensive_puzzles_prove_real_losses_and_win_the_crackback(
+    key: str, traps: int
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.win[-1].turn == 3
+    assert {
+        index: (outcome.turn, outcome.winner)
+        for index, outcome in proof.refutations.items()
+    } == {index: (2, VILLAIN) for index in range(traps)}
+
+
+def test_race_line_binds_simultaneous_triggers_from_the_same_source() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/race/leave_the_temperamental_clock_home.json"
+    )
+    boundary = next(
+        i for i, choice in enumerate(position.win) if choice.kind == "trigger"
+    )
+    before_trigger = play_line(
+        build_position(position, 0, matchup(position)),
+        position,
+        position.win[:boundary],
+    )
+    obs = before_trigger.obs
+    assert obs.action_space.action_space_type == managym.ActionSpaceEnum.ORDER_TRIGGERS
+    choice = CardChoice(kind="trigger", card="Azula, On the Hunt")
+    with pytest.raises(PositionError, match="resolved to"):
+        resolve_choice(obs, choice)
+    add_mana = resolve_choice(obs, choice.model_copy(update={"index": 0}))
+    lose_life = resolve_choice(obs, choice.model_copy(update={"index": 1}))
+    actions = obs.action_space.actions
+    assert "Add {R}{R}" in (actions[add_mana].description or "")
+    assert "Create 1 Clue token" in (actions[lose_life].description or "")
+
+
+@pytest.mark.parametrize(
+    ("key", "win_turn", "loss_turns"),
+    (
+        ("race/leave_the_temperamental_clock_home", 3, (1, 2)),
+        ("race/drain_before_combat_damage", 2, (2, 2)),
+        ("alpha_strike/fly_over_for_the_last_one", 1, (2,)),
+    ),
+)
+def test_race_and_alpha_strike_puzzles_prove_both_clocks(
+    key: str, win_turn: int, loss_turns: tuple[int, ...]
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.win[-1].turn == win_turn
+    assert {
+        index: (outcome.turn, outcome.winner)
+        for index, outcome in proof.refutations.items()
+    } == {index: (turn, VILLAIN) for index, turn in enumerate(loss_turns)}
+
+
+def test_allowed_prefixes_must_win() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/race/clear_the_reach_before_lifelink.json"
+    )
+    assert prove(position, 0).failures == ()
+    losing = position.model_copy(
+        update={
+            "allow_prefixes": (
+                (
+                    CardChoice(kind="attack", card="First-Time Flyer"),
+                    CardChoice(kind="attack", card="Turtle-Duck"),
+                ),
+            )
+        }
+    )
+    proof = prove(losing, 0)
+    assert [failure.code for failure in proof.failures] == ["prefix_loses"]
+    assert proof.failures[0].line[-1].turn == 2
+
+
+@pytest.mark.parametrize(
+    "key",
+    (
+        "holding_up/keep_rings_for_the_manland",
+        "holding_up/make_the_bolt_wait_for_the_pump",
+    ),
+)
+def test_scoring_villain_poses_the_threat_a_passive_hero_must_answer(
+    key: str,
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+
+    def passive(_env: managym.Env, obs: managym.Observation) -> int:
+        return passive_hero(obs)
+
+    result = score_deal(position, 0, matchup(position), passive)
+    assert not result.solved
+    assert result.line[-1].turn == 2
+    assert all(
+        action.action_type
+        in ("PriorityPassPriority", "DeclareAttacker", "DeclareBlocker")
+        for action in result.line
+        if action.seat == HERO
+    )

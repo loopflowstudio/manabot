@@ -44,15 +44,15 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
 
     def score(suite: Suite, checkpoint: Path, *, workers: int) -> SuiteResult:
         assert workers == 2
-        assert suite.subset == "tla"
+        assert suite.subset == "tla-launch"
         calls.append(checkpoint)
         wins = scored[checkpoint.parent.name][int(checkpoint.stem)]
         positions = tuple(
             PositionResult(
                 f"lethal/example_{i}",
                 "lethal",
-                "beyond_flat_mc",
-                DealResult(0, i < wins, ()),
+                "beyond_heuristic",
+                (DealResult(0, i < wins, ()),),
             )
             for i in range(8)
         )
@@ -63,7 +63,7 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
             positions,
             {},
             {},
-            Aggregate(8, wins, wins / 8),
+            Aggregate(8, 8, wins, wins / 8),
             suite.subset,
         )
 
@@ -80,7 +80,7 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
                 "--workers",
                 "2",
                 "--subset",
-                "tla",
+                "tla-launch",
             ],
             root=SUITE_ROOT,
         )
@@ -102,7 +102,7 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
     assert first["held_out_win_rate"] == 0.5
     assert first["solve_rate"] == 0
     assert first["score"]["checkpoint_sha256"] == "a" * 64
-    assert first["score"]["positions"][0]["deal"]["solved"] is False
+    assert first["score"]["positions"][0]["deals"][0]["solved"] is False
     assert "| a | 0.949 | yes | pass |" in (out / "report.md").read_text()
 
 

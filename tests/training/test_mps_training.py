@@ -38,7 +38,6 @@ from manabot.env.observation import (
     FACT_VALID_INDEX,
     ObservationSpace,
 )
-from manabot.env.shared_effects import SHARED_EFFECT_SHAPES
 from manabot.infra.config import RewardConfig
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import (
@@ -292,9 +291,10 @@ def test_empty_shared_effect_details_backward(
 ) -> None:
     """A live header/member need not have detail tokens (e.g. a numeric buff)."""
     torch.manual_seed(19)
+    shapes = ObservationSpace().shapes
     values = {
-        key: torch.zeros(1, *shape, device=device)
-        for key, shape in SHARED_EFFECT_SHAPES.items()
+        key: torch.zeros(1, *shapes[key], device=device)
+        for key in ("effects", "effect_details", "effect_members")
     }
     values["effects"][0, 0, 10] = 1  # Controller object.
     values["effects"][0, 0, 16:18] = 1  # One member, live header.

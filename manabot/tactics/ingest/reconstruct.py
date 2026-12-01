@@ -10,7 +10,6 @@ from pydantic import BaseModel, TypeAdapter
 from manabot.tactics.ingest.turn import Ability, Board, ExtractedTurn, Gap
 from manabot.tactics.position import (
     Decks,
-    Goal,
     Pass,
     PermanentSetup,
     Position,
@@ -327,6 +326,5 @@ def reconstruct(
         ),
         win=(Pass(),),
         traps=((Pass(),),),
-        goal=Goal(kind="win_by", turn=1),
-        horizon_turns=1,
+        win_by=1,
     ), tuple(gaps)

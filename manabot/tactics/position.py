@@ -20,11 +20,13 @@ Category = Literal[
     "mana",
     "stack",
 ]
-Subset = Literal["all", "tla"]
+Subset = Literal["all", "tla", "tla-launch"]
 
 
 class CardChoice(StrictModel):
-    kind: Literal["cast", "play_land", "activate", "attack", "select", "discard"]
+    kind: Literal[
+        "cast", "play_land", "activate", "attack", "select", "discard", "trigger"
+    ]
     card: str
     index: NonNegativeInt | None = None
 
@@ -41,6 +43,13 @@ class Target(StrictModel):
         if (self.card is None) == (self.player is None):
             raise ValueError("a target names either a card or a player")
         return self
+
+
+class AbilityTarget(StrictModel):
+    kind: Literal["target_ability"] = "target_ability"
+    side: Side
+    card: str
+    index: NonNegativeInt | None = None
 
 
 class Block(StrictModel):
@@ -76,15 +85,10 @@ class Scry(StrictModel):
 
 
 Choice = Annotated[
-    CardChoice | Target | Block | Decline | Pass | Mode | Pay | Scry,
+    CardChoice | Target | AbilityTarget | Block | Decline | Pass | Mode | Pay | Scry,
     Field(discriminator="kind"),
 ]
 Line = tuple[Choice, ...]
-
-
-class Goal(StrictModel):
-    kind: Literal["win_by"]
-    turn: PositiveInt
 
 
 class PermanentSetup(StrictModel):
@@ -129,21 +133,19 @@ class Position(StrictModel):
     allow_prefixes: tuple[Line, ...] = ()
     win: Annotated[Line, Field(min_length=1)]
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
-    goal: Goal
-    horizon_turns: PositiveInt
+    win_by: PositiveInt
+    """The last turn on which the hero's game win counts; play stops after it."""
 
     @property
     def key(self) -> str:
         return f"{self.category}/{self.name}"
 
     @model_validator(mode="after")
-    def check_lines_and_goal(self) -> Self:
+    def check_lines(self) -> Self:
         if self.tactic_steps > len(self.win):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
-        if self.goal.turn > self.horizon_turns:
-            raise ValueError("goal turn exceeds horizon_turns")
         return self
 
 

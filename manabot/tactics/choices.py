@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from manabot.tactics.position import (
+    AbilityTarget,
     Block,
     CardChoice,
     Choice,
@@ -26,6 +27,7 @@ CARD_ACTIONS = {
     "activate": ActionType.PRIORITY_ACTIVATE_ABILITY,
     "attack": ActionType.DECLARE_ATTACKER,
     "select": ActionType.SELECT_CARD,
+    "trigger": ActionType.CHOOSE_TRIGGER,
 }
 
 
@@ -41,17 +43,28 @@ class ChoiceError(PositionError):
 
 @dataclass(frozen=True)
 class Subject:
+    """What a focus id names: a player, or a card, permanent, spell or ability."""
+
     side: Side
     name: str | None = None
+    ability: bool = False
+
+    @property
+    def label(self) -> str:
+        if self.name is None:
+            return self.side
+        return f"{self.side}/{self.name}{' ability' if self.ability else ''}"
 
 
 @dataclass(frozen=True)
 class PlayedAction:
+    """One committed native choice, named for readers of scores and proofs."""
+
     seat: int
     turn: int
-    step: int
+    step: str
     index: int
-    action_type: int
+    action_type: str
     subjects: tuple[str, ...]
     description: str | None
     declared: bool | None
@@ -60,6 +73,11 @@ class PlayedAction:
 
 def side(seat: int) -> Side:
     return "hero" if seat == HERO else "villain"
+
+
+def native_name(value: object) -> str:
+    """The variant name of a native enum value (`ActionEnum.ChooseTarget`)."""
+    return str(value).rpartition(".")[2]
 
 
 def subjects(obs: managym.Observation) -> dict[int, Subject]:
@@ -79,6 +97,17 @@ def subjects(obs: managym.Observation) -> dict[int, Subject]:
         by_id[spell.stack_object_id] = subject
         if spell.object_id is not None:
             by_id[spell.object_id] = subject
+    # An ability on the stack is named for its visible source permanent.
+    for entry in obs.stack_objects:
+        source_id = entry.source_permanent_id
+        if (
+            entry.kind != managym.StackObjectKindEnum.SPELL
+            and source_id is not None
+            and (source := by_id.get(source_id)) is not None
+        ):
+            by_id[entry.stack_object_id] = Subject(
+                owners[entry.controller_id], source.name, ability=True
+            )
     return by_id
 
 
@@ -99,9 +128,10 @@ def matches(
             and card == choice.card
             and (choice.kind != "attack" or action.declared is True)
         )
-    if isinstance(choice, Target):
+    if isinstance(choice, (Target, AbilityTarget)):
+        ability = isinstance(choice, AbilityTarget)
         return kind == ActionType.CHOOSE_TARGET and first == Subject(
-            choice.side, choice.card
+            choice.side, choice.card, ability
         )
     if isinstance(choice, Block):
         return (
@@ -137,16 +167,16 @@ def action_evidence(
     by_id: dict[int, Subject],
 ) -> PlayedAction:
     labels = tuple(
-        f"{subject.side}/{subject.name}" if subject.name else subject.side
+        subject.label
         for identity in action.focus
         if (subject := by_id.get(identity)) is not None
     )
     return PlayedAction(
         obs.agent.player_index,
         obs.turn.turn_number,
-        int(obs.turn.step),
+        native_name(obs.turn.step),
         index,
-        int(action.action_type),
+        native_name(action.action_type),
         labels,
         action.description,
         action.declared,
@@ -171,7 +201,9 @@ def resolve_choice(obs: managym.Observation, choice: Choice) -> int:
         )
     ]
     index = (
-        choice.index if isinstance(choice, (CardChoice, Target, Block, Pay)) else None
+        choice.index
+        if isinstance(choice, (CardChoice, Target, AbilityTarget, Block, Pay))
+        else None
     )
     if index is not None and index < len(indexes):
         return indexes[index]

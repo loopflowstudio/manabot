@@ -83,8 +83,8 @@ class AdmittedRollout(AdmittedRows):
                 yield inputs
 
     def legal(self, obs: Prepared[torch.Tensor]) -> torch.Tensor:
-        """The 0/1 legal-action input [B,A] of rows this rollout returned."""
-        return obs.legal
+        """The legal-action mask [B,A], independent of the preparation slab."""
+        return obs.legal.clone()
 
     def evidence(self, obs: Prepared[torch.Tensor]) -> dict[str, torch.Tensor]:
         """The arrays a rejected step retains for rows this rollout returned."""

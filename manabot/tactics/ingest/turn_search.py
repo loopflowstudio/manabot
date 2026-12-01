@@ -33,7 +33,7 @@ from manabot.tactics.position import (
     Scry,
     Target,
 )
-from manabot.tactics.proof import NodeBudget
+from manabot.tactics.proof import Search
 import managym
 from managym import ActionEnum as ActionType
 
@@ -198,7 +198,7 @@ def completion(
     root: Play, position: Position, recorded: RecordedChoices, *, node_limit: int
 ) -> Iterator[Completion]:
     """Search action permutations, targets, and payments within the source envelope."""
-    budget = NodeBudget(node_limit)
+    budget = Search(node_limit)
     first_win: int | None = None
 
     def visit(

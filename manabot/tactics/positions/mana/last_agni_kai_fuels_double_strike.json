@@ -35,6 +35,5 @@
   "traps": [
     [{"kind": "target", "side": "villain", "card": "Serpent of the Pass"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

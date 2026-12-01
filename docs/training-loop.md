@@ -168,6 +168,7 @@ collection, `opponent_mode="learning"` (`collect_pair`), and `game_errors`
 without `recover_capacity=True`; with `learning_seats="both"` it also rejects
 `observation_space.config.policy_history_version == 1` (set by `SelfPlay` for
 `model.recent_events=True`).
+
 Collection never changes weights. A native game failure raises unless the
 collector is given a `GameErrorPolicy`
 ([game failures](training.md#game-failures)).
@@ -193,7 +194,7 @@ in the layout simulation uses
 | `policy_logs(logits, valid)` | `backend.rl` | Log likelihoods `[B,A]`, `-inf` off the legal mask; every policy term reads these. |
 | `action_logs(logs, actions)` | `backend.rl` | Each row's entry at its sampled action `[B]`. |
 | `reference_distribution(obs, kind)` | `manabot.policy.prepare` | The magnet a reverse KL pulls toward, in NumPy `[B,A]` float32. Native batches supply legal counts and packed action types for `"uniform"` over legal offers or `"action_type_uniform"`. `reference_logs(reference, valid)` (`backend.rl`) is its log, zero off the legal mask. |
-| `damped_policy_loss(rl, logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0, logit_z_loss=0.0, teacher_logs=None, teacher_policy_weight=0.0)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)), the policy-logit z-loss when `logit_z_loss` is nonzero ([z-loss](learning.md#bounding-the-policy-logit-scale-z-loss)), and decaying teacher forward KL when `teacher_policy_weight` is nonzero ([kickstarting](learning.md#kickstarting-with-a-decaying-teacher-loss)). |
+| `damped_policy_loss(rl, logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0, logit_z_loss=0.0, teacher_logs=None, teacher_policy_weight=0.0, logs=None, log_partition=None, check_numerics=True)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)), the policy-logit z-loss when `logit_z_loss` is nonzero ([z-loss](learning.md#bounding-the-policy-logit-scale-z-loss)), and decaying teacher forward KL when `teacher_policy_weight` is nonzero ([kickstarting](learning.md#kickstarting-with-a-decaying-teacher-loss)). |
 | `forward_kl(logs, target_logs, valid)` | `backend.rl` | KL(target ‖ π) per row `[B]`, summed over legal offers and zero on padding; the floor reads it against the magnet. |
 | `policy_logs_and_partition(logits, valid)` | `backend.rl` | Normalized legal policy logs `[B,A]` and `logsumexp` over each row's legal logits `[B]`, with one validation of the input logits and legal mask. |
 
@@ -256,6 +257,19 @@ remain available if Adam produces a nonfinite parameter. Both learners call
 `record_step()` after the updated parameters pass the finite check.
 Set the learning rate with `learner.set_learning_rate(rate)`
 (or on `optimizer.param_groups`) before stepping to schedule it.
+
+The damped objective checks supplied policy logs by default. The built-in
+learner admits sampled actions before the chunk loop and explicitly defers
+the remaining checks with `check_numerics=False`.
+
+On CUDA and MLX, the built-in PPO and damped-policy updates combine the policy
+and objective checks and scalar metrics from all execution chunks in one
+readback before Adam. A rejection repeats the strict checks on the first
+failing chunk's outputs and reconstructs its prepared observation for the incident.
+If the frozen teacher produces nonfinite legal logits, the incident records them.
+The rejection leaves the parameters, Adam moments, step counts and learning
+rate at their pre-step values. Gradient and post-step parameter checks still
+run at their respective optimizer boundaries.
 
 ### What a deck builder reuses
 

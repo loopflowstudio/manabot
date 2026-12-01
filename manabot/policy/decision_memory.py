@@ -164,7 +164,7 @@ class MemoryRows[A](MemoryFeatures[A]):
     record_slots: A
     nonempty_batches: A
     schedule: Packed[A]
-    lengths: tuple[int, ...] = field(metadata={"host_only": True})
+    lengths: A
     width: int
     fold: MemoryFold[A] | None = None
 
@@ -775,7 +775,7 @@ def _prepare_retained(
     from manabot.env.memory_store import record_tail
     from manabot.policy.prepare import pack
 
-    lengths = tuple(p.record_count for p in obs.prefixes)
+    lengths = np.array([p.record_count for p in obs.prefixes], np.int64)
     arrays: dict[str, list[np.ndarray]] = {f.name: [] for f in fields(MemoryFeatures)}
     batches: list[np.ndarray] = []
     slots: list[np.ndarray] = []
@@ -810,9 +810,9 @@ def _prepare_retained(
         record_batches=np.concatenate(batches) if batches else empty.record_batches,
         record_slots=np.concatenate(slots) if slots else empty.record_slots,
         lengths=lengths,
-        width=max(1, max(lengths, default=0)),
+        width=max(1, int(lengths.max(initial=0))),
         nonempty_batches=nonempty,
-        schedule=pack(np.array(lengths, np.int64)[nonempty]),
+        schedule=pack(lengths[nonempty]),
     )
 
 
@@ -961,7 +961,7 @@ def _prepare_fold(
                     schedule,
                 )
             )
-    lengths = tuple(p.record_count for p in obs.prefixes)
+    lengths = np.array([p.record_count for p in obs.prefixes], np.int64)
     return replace(
         empty,
         **{
@@ -1166,6 +1166,6 @@ def _prepare_memory_rows(
         slots.astype(np.int64),
         np.flatnonzero(lengths).astype(np.int64),
         pack(lengths[lengths > 0]),
-        tuple(map(int, lengths)),
+        lengths,
         max(1, int(lengths.max(initial=0))),
     )

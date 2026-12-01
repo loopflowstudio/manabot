@@ -6,7 +6,9 @@ norms and parameter displacement on the first step of iteration 1 and every
 25th iteration. Finiteness checks run on every step.
 """
 
-from collections.abc import Callable, Iterator, Mapping
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 import math
@@ -19,7 +21,13 @@ from manabot.infra.profiler import Profiler
 
 if TYPE_CHECKING:
     from manabot.training.rollout.actions import PackedActions
-    from manabot.training.updates.backend import UpdateBackend
+    from manabot.training.updates.backend import (
+        AdmittedRollout,
+        Arrays,
+        Device,
+        UpdateBackend,
+    )
+    from manabot.training.updates.objective import Array
 
 HEALTH_INTERVAL = 25
 
@@ -209,10 +217,8 @@ class OptimizerHealth:
     measurements sample the first step of iteration 1 and every 25th
     iteration. Recording never changes the loss, the step or any RNG.
 
-    `check` rejects a detached or nonfinite objective; it waits for the loss on
-    the device, so a caller timing its forward pass ends that timer there.
-    `backend` supplies the objective check and numerical refusal type. Its
-    learner measures gradients and parameter changes.
+    `backend` supplies the numerical refusal type. Its learner measures
+    gradients and parameter changes.
     With a profiler, `gradient_step` times backward and the optimizer step
     separately; each ends at a finite check that already waits for the device,
     so timing adds no synchronization.
@@ -227,17 +233,12 @@ class OptimizerHealth:
         backend: "UpdateBackend",
     ) -> None:
         self.health = health
-        self._check_objective: Callable[[Any], None] = backend.learner.check_objective
         self._refusal: type[Exception] = backend.rl.NumericalError
         self.measure = iteration == 1 or iteration % HEALTH_INTERVAL == 0
         self.profiler = profiler or Profiler(enabled=False)
 
     def track(self, section: str) -> AbstractContextManager[object]:
         return self.profiler.track(section)
-
-    def check(self, loss: Any) -> None:
-        with self.rejecting():
-            self._check_objective(loss)
 
     @contextmanager
     def rejecting(self) -> Iterator[None]:
@@ -261,6 +262,75 @@ class OptimizerHealth:
         self.health["optimizer_steps"] += 1
 
 
+class Require[A](Protocol):
+    def __call__(self, condition: A, invariant: str, **tensors: A) -> None: ...
+
+
+class CheckSet(Protocol):
+    def __call__(self, *, check: Require[Array]) -> None: ...
+
+
+def chunk_health(arrays: Arrays, checks: Sequence[CheckSet]) -> Array:
+    """Keep one device flag per chunk until the optimizer reads it."""
+    flags: list[Array] = []
+
+    def defer(condition: Array, invariant: str, **tensors: Array) -> None:
+        flags.append(condition.all())
+
+    for run in checks:
+        run(check=defer)
+    return arrays.all_flags(flags)
+
+
+def check_finite_objective(loss: Array, *, check: Require[Array]) -> None:
+    check(loss.abs() < float("inf"), "nonfinite_objective", loss=loss)
+
+
+class MinibatchReadback:
+    """One logical optimizer step's checks and diagnostic scalars.
+
+    Replays only the first failing chunk's checks, over its original outputs.
+    The evidence callable prepares its observation again only on failure.
+    """
+
+    def __init__(self, backend: "UpdateBackend") -> None:
+        self.backend = backend
+        self._chunks: list[
+            tuple[Array, Sequence[CheckSet], Callable[[], Mapping[str, Array]]]
+        ] = []
+        self._metrics: list[tuple[Array, str, float]] = []
+        self.totals: dict[str, float] = {}
+
+    def add(
+        self,
+        checks: Sequence[CheckSet],
+        evidence: Callable[[], Mapping[str, Array]],
+        metrics: dict[str, Array],
+        *,
+        row_metrics: dict[str, Array],
+        row_weight: float,
+    ) -> None:
+        flag = chunk_health(self.backend.arrays, checks)
+        self._chunks.append((flag, checks, evidence))
+        for group, weight in ((metrics, 1.0), (row_metrics, row_weight)):
+            for name, value in group.items():
+                self._metrics.append((self.backend.rl.constant(value), name, weight))
+
+    def finish(self) -> None:
+        scalars = [flag for flag, _, _ in self._chunks]
+        scalars.extend(value for value, _, _ in self._metrics)
+        values = iter(self.backend.arrays.read_scalars(scalars))
+        rl = self.backend.rl
+        for _, checks, evidence in self._chunks:
+            if not next(values):
+                with failure_tensors(evidence, rl.NumericalError):
+                    for run in checks:
+                        run(check=rl.require)
+                    raise RuntimeError("failed minibatch check passed on replay")
+        for value, (_, name, weight) in zip(values, self._metrics, strict=True):
+            self.totals[name] = self.totals.get(name, 0.0) + float(value) * weight
+
+
 @contextmanager
 def failure_tensors(
     tensors: Callable[[], Mapping[str, Any]],
@@ -269,31 +339,37 @@ def failure_tensors(
     """Attach `tensors()` to a `refusal` (the backend's `rl.NumericalError`)
     raised inside, then re-raise it.
 
-    The callable runs only on failure, so a healthy step builds no evidence.
+    The callable runs only on failure. Tensors from the failing check take
+    precedence over minibatch context.
     """
     try:
         yield
     except refusal as error:
-        error.tensors.update(tensors())  # type: ignore[attr-defined]
+        evidence = error.tensors  # type: ignore[attr-defined]
+        if "minibatch_indexes" not in evidence:
+            for name, tensor in tensors().items():
+                evidence.setdefault(name, tensor)
         raise
 
 
-def minibatch_tensors(
+def minibatch_evidence(
+    admitted: AdmittedRollout,
+    rows_host: NDArray[np.int64],
+    device: Device,
     *,
-    logits: Any,
-    value_logits: Any,
-    valid: Any,
-    actions: Any,
-    behavior_logs: Any,
-    reference: Any,
-    advantages: Any,
-    value_targets: Any,
-    actor_selected: Any,
-    indexes: Any,
-    obs: Mapping[str, Any],
-) -> dict[str, Any]:
-    """The evidence a rejected update step retains: its minibatch and outputs,
-    as the backend's arrays. `logits` and `value_logits` arrive as constants."""
+    logits: Array,
+    value_logits: Array,
+    valid: Array,
+    actions: Array,
+    behavior_logs: Array,
+    reference: Array,
+    advantages: Array,
+    value_targets: Array,
+    actor_selected: Array,
+    indexes: Array,
+) -> dict[str, Array]:
+    """Rebuild the failing chunk's prepared input for a bounded incident."""
+    obs, _ = admitted.rows(rows_host, device)
     return {
         "logits": logits,
         "value_logits": value_logits,
@@ -305,5 +381,8 @@ def minibatch_tensors(
         "value_targets": value_targets,
         "actor_selected": actor_selected,
         "minibatch_indexes": indexes,
-        **{f"minibatch_observation/{key}": value for key, value in obs.items()},
+        **{
+            f"minibatch_observation/{key}": value
+            for key, value in admitted.evidence(obs).items()
+        },
     }

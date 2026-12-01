@@ -1,0 +1,42 @@
+{
+  "name": "block_then_let_ruffians_die",
+  "category": "blocking",
+  "note": "Trade the Ruffians for the Raider to earthbend a Forest. The land and the untapped flyer deal four on the return attack.",
+  "decks": {
+    "hero": {"Earth Village Ruffians": 1, "Forest": 38, "Glider Kids": 1},
+    "villain": {"Fire Nation Raider": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Earth Village Ruffians"},
+        {"name": "Forest"},
+        {"name": "Glider Kids", "tapped": true}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Fire Nation Raider"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "block", "card": "Earth Village Ruffians", "attacker": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Forest"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Forest"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

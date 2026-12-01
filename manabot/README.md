@@ -311,7 +311,8 @@ installed wheel names the same boundary as this table:
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
-(for example `managym.Env`, `managym.Deck`, `managym.catalog_tokens()`).
+(for example `managym.Env`, `managym.Deck`, `managym.ObservationLimits`,
+`managym.catalog_tokens()`).
 
 `RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
 and the native `observation_selection`, including retained decision memory.
@@ -788,7 +789,8 @@ certification limits remain in the [Learn record](https://github.com/loopflowstu
 or a `.pt` saved by an earlier revision), or an
 Etude checkpoint-record `.json` path for each player. Checkpoint records resolve
 exact digest-bound local/S3 artifacts before normal world and architecture
-admission. Simulation results are recorded locally through Etude.
+admission. Simulation workers share each loaded policy's encoded card catalog.
+Simulation results are recorded locally through Etude.
 
 ## Architecture
 
@@ -897,8 +899,10 @@ check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
-For verified win-or-lose tactical diagnostics across ten skill categories
-(including the TLA launch subset used in calibration), see
+For 105 win-or-lose tactical positions across ten skill categories, each
+proved against every legal reply and scored against a villain that poses the
+authored threat, with `--subset tla` (all 81 TLA-legal positions) and
+`--subset tla-launch` (the frozen 40-position calibration roster), see the
 [tactics suite](../docs/evaluation.md#tactics-suite).
 
 For capacity configuration, component counts, versioned architecture receipts and
@@ -908,8 +912,11 @@ and [the calibration command](../docs/experiments.md#freeze-step-targets).
 ## Shared effect inputs
 
 The policy input encodes each resolved effect once, before per-holder fact
-expansion. `env/shared_effects.py` mirrors the native 128 × 18 header,
-4,096 × 3 detail and 2,048 × 2 membership buffers. Details carry structured
+expansion. The `effects` (18 columns), `effect_details` (3 columns) and
+`effect_members` (2 columns) tables take their row capacities from
+[`ObservationConfig`](../docs/observation-and-model.md#observation-limits-and-compatibility)
+(`max_effects`, `max_effect_details`, `max_effect_members`; defaults 128, 4,096
+and 2,048). Details carry structured
 granted, copy-exception and continuation programs, changed colors and
 keyword-counter timestamps. Local counters, subtypes, names, used abilities and
 copy exceptions use `facts` (default 512 rows). The model encodes each payload once and routes its contribution into
@@ -938,7 +945,11 @@ in full initially and thereafter when they change.
 
 ## Policy action capacity
 
-Observation overflow raises an error by default. The TLA pilot explicitly uses
+`ObservationConfig.max_actions` bounds the legal offers encoded for one
+decision. `evaluate_observation` widens that capacity when scoring every
+offer. [Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
+
+Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the
 first 64 legal actions in native order. Retained indices and Commands are
 unchanged; the engine and Academy still expose the complete legal set. Learned

@@ -28,6 +28,5 @@
   "traps": [
     [{"kind": "activate", "card": "Zuko, Exiled Prince"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

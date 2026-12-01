@@ -14,10 +14,10 @@ from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup, suite
 from manabot.tactics.position import Position
 from manabot.tactics.proof import (
     NODE_LIMIT,
-    NodeBudget,
     NodeLimit,
     Proof,
     ProofCode,
+    Search,
     prove,
 )
 import managym
@@ -134,7 +134,7 @@ def prove_deals(
     node_limit: int = NODE_LIMIT,
     reconstructed: bool,
     first_proof: Proof | None = None,
-    budget: NodeBudget | None = None,
+    budget: Search | None = None,
 ) -> Validation:
     """Confirm library-sensitive reconstructions, reusing an existing proof if given."""
     proofs = [] if first_proof is None else [first_proof]
@@ -152,7 +152,7 @@ def prove_deals(
                 errors.append(Reason(code="adversary_incomplete", seed=seed))
                 break
         allowance = (
-            nullcontext(NodeBudget(limit)) if budget is None else budget.reserve(limit)
+            nullcontext(Search(limit)) if budget is None else budget.reserve(limit)
         )
         try:
             with allowance as control:
@@ -202,13 +202,8 @@ def validate(
         return Validation(
             errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
         )
-    if mode == "authored":
-        if errors := construction_errors(position):
-            return Validation(errors=errors)
-        if deck_format is None:
-            tla = suite_format(tla=True)
-            if not deck_issues(position, tla):
-                rules = tla
+    if mode == "authored" and (errors := construction_errors(position)):
+        return Validation(errors=errors)
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:
@@ -219,9 +214,7 @@ def validate(
     if validation.errors or any(proof.failures for proof in validation.proofs):
         return validation
     try:
-        ladder = run_ladder(
-            position, setup, validation.seeds, rules, node_limit=node_limit
-        )
+        ladder = run_ladder(position, setup, validation.seeds, node_limit=node_limit)
     except NodeLimit:
         reason = Reason(code="adversary_incomplete")
         return validation.model_copy(update={"errors": (reason,)})

@@ -36,7 +36,6 @@ from manabot.tactics.position import (
     CardChoice,
     Decks,
     Decline,
-    Goal,
     Line,
     Mode,
     Pass,
@@ -48,7 +47,7 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import NodeBudget, NodeLimit, Proof, prove
+from manabot.tactics.proof import NodeLimit, Proof, Search, prove
 from manabot.tactics.validation import validate
 import managym
 
@@ -222,7 +221,7 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         result: Completion,
         seed: int,
         _setup: managym.GameSetup,
-        budget: NodeBudget,
+        budget: Search,
     ) -> Verification:
         assert budget.used == len(tried)
         budget.visit()
@@ -261,14 +260,14 @@ def test_refuted_completion_stops_before_later_cuts(monkeypatch: MonkeyPatch) ->
         seed: int,
         *,
         setup: managym.GameSetup,
-        budget: NodeBudget,
+        budget: Search,
     ) -> Proof:
         tried.append(candidate.prelude)
         return prove(candidate, seed, setup=setup, budget=budget)
 
     monkeypatch.setattr(ingest_verification, "prove", check)
     checked = ingest_verification.verify_completion(
-        position.key, (), root, position, result, 0, setup, NodeBudget(100)
+        position.key, (), root, position, result, 0, setup, Search(100)
     )
     assert (checked.status, checked.reason) == ("replay_consistent", "win_failed")
     assert tried == [()]
@@ -284,13 +283,16 @@ def test_ingestion_reports_solver_node_limit_as_incomplete(
     result = Completion(position.win, position.traps, win.line, 0)
 
     def time_out(
-        _position: Position, _setup: managym.GameSetup, _seeds: tuple[int, ...]
+        _position: Position,
+        _setup: managym.GameSetup,
+        _seeds: tuple[int, ...],
+        _kind: str,
     ) -> None:
         raise NodeLimit("difficulty screen exhausted its defense budget")
 
-    monkeypatch.setattr(ingest_verification, "score_random", time_out)
+    monkeypatch.setattr(ingest_verification, "solve_count", time_out)
     checked = ingest_verification.verify_completion(
-        position.key, (), root, position, result, 0, setup, NodeBudget(1_000)
+        position.key, (), root, position, result, 0, setup, Search(1_000)
     )
     assert (checked.status, checked.reason) == (
         "replay_consistent",
@@ -570,8 +572,7 @@ def test_proof_adapts_to_new_damage_prompt_and_verify_uses_suite(
         prelude=(ground,),
         win=(flyer, Decline(card="Ally")),
         traps=((Decline(card=flyer.card),),),
-        goal=Goal(kind="win_by", turn=1),
-        horizon_turns=1,
+        win_by=1,
     )
     setup = matchup(position)
     saw_modal = False

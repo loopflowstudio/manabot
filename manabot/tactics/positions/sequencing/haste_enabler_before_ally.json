@@ -32,6 +32,5 @@
   "traps": [
     [{"kind": "cast", "card": "Earth Kingdom Protectors"}]
   ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
+  "win_by": 1
 }

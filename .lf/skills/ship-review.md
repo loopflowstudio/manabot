@@ -10,9 +10,10 @@ regresses, inspect the CI artifact's per-seed/per-sim breakdown and the diff's
 hot paths before asking what to do—separate trajectory shifts from per-step
 overhead instead of punting investigation to `deliver`/`gate`.
 
-When measurements lead you to skip the Task's headline change, open the page
-and chat summary by naming what you skipped and the measurement that decided
-it. Recommend whether to ship what remains and explain what it gives the user.
+When skipping the headline optimization, open the page and chat with what to
+ship and why. Give the measured end-to-end effect by backend and model size.
+Where only a speedup bound is known, label it as a bound and say whether the
+direction of the change is still unknown.
 
 Keep settled defaults under trade-offs. For open choices, give the practical
 effect or cost. Name linked cards and their destinations, explain engine terms

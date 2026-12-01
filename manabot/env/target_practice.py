@@ -13,7 +13,7 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace
 from manabot.env.offers import cast_offers, pass_index
 from manabot.infra.config import RewardConfig
 import managym
@@ -103,6 +103,7 @@ class TargetPracticeVector:
         self, space: ObservationSpace, match: Match, count: int, seed: int
     ) -> None:
         self.space, self.match, self.count = space, match, count
+        self.layout = space.layout
         self.seeds = [seed + row for row in range(count)]
         self.envs: list[Env | None] = [None] * count
         self.buffers: dict[str, np.ndarray] = {}
@@ -118,8 +119,9 @@ class TargetPracticeVector:
     ) -> None:
         if action_overflow != self.space.config.action_overflow:
             raise ValueError("target practice action policy differs from its encoder")
-        if layout.shapes != self.space.shapes:
+        if not self.space.layout.accepts_layout(layout):
             raise ValueError("target practice layout differs from its encoder")
+        self.layout = layout
         self.buffers = buffers
 
     def observation_rows(self) -> list[tuple[managym.ObservationBatch, int]]:
@@ -132,7 +134,11 @@ class TargetPracticeVector:
 
     def _encode(self, slots: list[int], games: list[Env]) -> None:
         """Publish these projections together, retaining every unselected slot."""
-        batch = encode_policy_batch(self.space, [game.last_raw_obs for game in games])
+        batch = managym.encode_observation_batch(
+            [game.last_raw_obs for game in games],
+            self.layout,
+            self.space.config.action_overflow,
+        )
         for index, slot in enumerate(slots):
             self.rows[slot] = (batch, index)
 

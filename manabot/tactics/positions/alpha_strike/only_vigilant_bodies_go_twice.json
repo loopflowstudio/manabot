@@ -1,0 +1,43 @@
+{
+  "name": "only_vigilant_bodies_go_twice",
+  "category": "alpha_strike",
+  "note": "Send both vigilant bodies first and keep the Kids for the attack in the air. Adding them to the first swing misses lethal and leaves no air block.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "Glider Kids": 1, "Plains": 37, "White Lotus Reinforcements": 1},
+    "villain": {"Buzzard-Wasp Colony": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "White Lotus Reinforcements"},
+        {"name": "Glider Kids"}
+      ]
+    },
+    "villain": {
+      "life": 10,
+      "battlefield": [
+        {"name": "Buzzard-Wasp Colony", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "decline"},
+    {"kind": "attack", "card": "White Lotus Reinforcements"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "White Lotus Reinforcements"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "attack", "card": "Glider Kids"}]
+  ],
+  "win_by": 3
+}

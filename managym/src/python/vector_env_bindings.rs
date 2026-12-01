@@ -357,7 +357,13 @@ impl PyVectorEnv {
             .map(|(reward, done, cut)| (reward, (done, cut)))
             .unzip();
         let (terminated, truncated) = flags.into_iter().unzip();
-        let batch = observation_batch::freeze(py, layout, writes.rows, writes.slots.len());
+        let batch = observation_batch::freeze(
+            py,
+            layout,
+            writes.rows,
+            writes.slots.len(),
+            config.action_overflow,
+        );
         Ok((batch, rewards, terminated, truncated))
     }
 
@@ -421,8 +427,13 @@ impl PyVectorEnv {
                 Ok((reads, writer.finish()?))
             })
             .map_err(map_write_error)?;
-        let batch =
-            observation_batch::freeze(py, packed.layout.clone_ref(py), writes.rows, reads.len());
+        let batch = observation_batch::freeze(
+            py,
+            packed.layout.clone_ref(py),
+            writes.rows,
+            reads.len(),
+            config.action_overflow,
+        );
         Ok((reads, batch))
     }
 
@@ -920,6 +931,7 @@ impl PyVectorEnv {
                         packed.layout.clone_ref(py),
                         writes.rows,
                         writes.slots.len(),
+                        config.action_overflow,
                     ),
                 )?;
                 for (index, slot) in writes.slots.into_iter().enumerate() {
@@ -989,7 +1001,10 @@ impl PyRolloutPool {
             })
             .map_err(|err| encode_err.map_or_else(|| map_agent_err(err), map_encode_err))?;
         let count = active.len();
-        Ok((active, observation_batch::freeze(py, layout, rows, count)))
+        Ok((
+            active,
+            observation_batch::freeze(py, layout, rows, count, config.action_overflow),
+        ))
     }
 }
 
