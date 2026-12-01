@@ -173,7 +173,8 @@ linked capture audit for boundaries and supervision limits.
 A stalled run has already left its phase, every thread's stack and the games
 in progress under the private `out/game-journals/` directory: an operation
 marker and a watchdog are on by default, and the run raises itself to durable
-per-call journals when it stalls or slows. Ask for them from the start with
+per-call journals when it stalls or slows, then stands back down once the phase
+recovers cleanly. Ask for persistent detail from the start with
 `--config '{"diagnostics": "detailed"}'`, or in a running job with
 `touch <out>/diagnostics.request`. `record_games` (0, 1 or a fraction) keeps
 finished games under `out/games/` for Academy and statistics. Recording,

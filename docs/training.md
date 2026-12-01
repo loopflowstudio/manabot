@@ -1625,7 +1625,7 @@ A run that stops making progress has already left what locates it:
 
 ```sh
 cat ~/.etude/track/demo/out/game-journals/operation.json      # the phase that did not return
-cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it was noticed, and why
+cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it escalated or stood down, and why
 less ~/.etude/track/demo/out/game-journals/stacks.txt         # every thread's stack
 ```
 
@@ -1638,18 +1638,51 @@ No option is needed for these. Training runs
 | `detailed` | Also writes a durable journal of every producer's games, `game-journals/PRODUCER.jsonl`, before and after each native call; marks each batched inference step; and turns on the engine's profiler scopes. |
 | `off` | No marker, watchdog, journal or per-step read. |
 
-The run moves itself from `standard` to `detailed`, and records the reason in
-`escalations.jsonl`, when no operation returns for `stall_seconds` (default
-600) or collection falls below a quarter of its trailing decisions per second. On a
-stall the watchdog first writes each producer's games in progress to its
-`PRODUCER.snapshot.json` and dumps the stacks, then journals later calls to
-`PRODUCER.jsonl`. You can ask for the same at any time:
+The run moves itself from `standard` to `detailed`, and appends an `escalate`
+row (`"automatic": true`) to `escalations.jsonl`, when no operation returns for
+`stall_seconds` (default 600) or collection falls below a quarter of its
+trailing decisions per second. The watchdog writes each producer's games in
+progress to `PRODUCER.snapshot.json` and dumps `stacks.txt`, then journals
+later calls to `PRODUCER.jsonl`, marks `per_step` inference operations and
+enables engine profiler scopes.
+
+If the stall or slowdown was transient, the run stands back down to `standard`
+once a subsequent phase that started after the escalation returns cleanly within
+`stall_seconds` (the same phase name, such as the next `collection` update, or
+any phase that reports progress). On stand-down it appends a `disarm` row to
+`escalations.jsonl`, stops per-step `operation.json` writes, and on each
+producer's next native call stops the watch-opened journal and turns off the
+profiler scopes it enabled:
+
+```sh
+cat ~/.etude/track/demo/out/game-journals/escalations.jsonl
+```
+
+```json
+{"automatic": true, "event": "escalate", "operation": "collection", "reason": "collection rate 4.2 below 0.25 of trailing 24.0", "timestamp": 1764612000.0}
+{"automatic": true, "event": "disarm", "operation": "collection", "reason": "recovered after clean collection", "timestamp": 1764612035.0}
+```
+
+The last row tells you whether the run is currently detailed and whether it will
+stand down (`"automatic": true`) or stay detailed (`"automatic": false`); older
+rows without `event` are escalations. The `PRODUCER.snapshot.json` and
+`PRODUCER.jsonl` from the recovery window stay on disk for inspection (and are
+not removed if a stage replaces its collector). If the run hangs, raises or
+crashes while escalated, it never stands down. If another stall or slowdown
+happens later in the same run, the watchdog re-arms and replaces
+`PRODUCER.snapshot.json` and `PRODUCER.jsonl` with the latest incident's
+evidence (latest escalation wins), while `escalations.jsonl` keeps the full
+history.
+
+To pin `detailed` for the rest of a running job — never standing down
+automatically — create the request file:
 
 ```sh
 touch ~/.etude/track/demo/out/diagnostics.request     # the watchdog reads it within a second
 ```
 
-or declare a new run detailed from the start:
+There is no live stand-down file for a pinned run. You can also declare a new
+run detailed from the start:
 
 ```sh
 uv run etude train manabot/recipes/local.py --experiment journal-demo --config '{"diagnostics": "detailed"}'
@@ -1765,7 +1798,9 @@ and a temporary checkpoint during compaction. Directory entries are synced on
 creation/replacement. Phase-only changes do not serialize action prefixes, but
 fresh decision frames still need serialization and each boundary needs durable
 I/O. This is the cost of the `detailed` level; the `standard` level writes
-only the operation marker. CUDA rates are not yet measured; the comparison is
+only the operation marker, and a watchdog escalation pays the `detailed` cost
+only until the run recovers cleanly and stands back down. CUDA rates are not
+yet measured; the comparison is
 [recording cost](../experiments/recording_cost.md).
 
 A deterministic fixture with a 10,000-action prefix and five publications wrote
@@ -1777,8 +1812,11 @@ throughput.
 
 Retained file count is bounded by the run's maximum simultaneous producers;
 bytes depend on active prefixes and the compaction allowance. Successful games
-supersede earlier inputs; this is not a complete game archive. Final cursors
-remain after close, and immutable failure receipts stay separate. A torn final
+supersede earlier inputs while a journal is active; this is not a complete game
+archive. Final cursors remain after close, and on a `standard` run an automatic
+escalation's snapshot and journal stay on disk across stand-down and collector
+replacement until a later escalation replaces them. Immutable failure receipts
+stay separate. A torn final
 append reports an incomplete tail and projects only complete records; malformed
 complete records
 or sequence gaps fail inspection. An incomplete first checkpoint is rejected.

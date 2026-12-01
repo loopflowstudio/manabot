@@ -74,8 +74,10 @@ with the shapes below. Headless run: recommended directions taken; marked
 - `level` becomes a read-only property: `"detailed"` if requested is detailed
   or an escalation is open, else `requested`. Existing readers unchanged.
 - The watchdog (`check()` stall, `_progress()` slow rate) calls a private
-  `_escalate(reason, automatic=True)`; public `escalate()` raises `requested`
-  and closes no record (a pinned run never disarms).
+  `_escalate(reason, automatic=True)`; public `escalate()` (and
+  `diagnostics.request`) raises `requested` to `"detailed"` and clears any open
+  `self._escalation` without writing a disarm row, so a pinned run never disarms
+  or emits a spurious disarm row later.
 - **Closing rule [review]**: an open escalation closes when a non-`per_step`
   operation that *started after* it (`started sequence > escalation.sequence`)
   returns cleanly within `stall_seconds` and either has the escalation's
@@ -131,7 +133,14 @@ no change was needed; the review showed otherwise).
 
 ## Passes
 
-Status (realign, 2026-12-01): no code yet; branch is at base `9187912ab`.
+Status (write-docs, 2026-12-01): user docs updated ahead of implementation;
+branch has no code changes yet. Changed doc paths for the implementation step to
+read and keep in sync:
+
+- `docs/engine-python.md` (`## Locate a stall`)
+- `docs/training.md` (`## Diagnosing stalled training` and `### Storage, overhead and retention`)
+- `manabot/README.md` (diagnostics overview paragraph)
+
 Next is Pass 1. Checked: `level` has no writers outside
 `managym/diagnostics.py` (lines 65, 187), so the read-only property is safe;
 only reader outside it is `manabot/env/failures.py:97`.

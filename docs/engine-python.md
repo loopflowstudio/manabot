@@ -982,10 +982,12 @@ with Diagnostics(Path("run/diagnostics"), captures=[vector]) as diagnostics:
 
 If a phase stops returning, `run/diagnostics` already holds `operation.json`
 (the phase, pending or returned, when it began and its sequence number),
-`escalations.jsonl` (an appended history of when diagnostics escalated and why),
-`stacks.txt` (every Python thread's stack) and `PRODUCER.snapshot.json` for each
-capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
-`read_record`. Nothing has to be switched on first.
+`escalations.jsonl` (an appended history of when diagnostics escalated or stood
+down and why, with `event`, `automatic`, `operation`, `reason` and `timestamp`;
+older rows without `event` are escalations), `stacks.txt` (every Python
+thread's stack) and `PRODUCER.snapshot.json` for each capture's cached games.
+Later calls write `PRODUCER.jsonl`, readable with `read_record`. Nothing has to
+be switched on first.
 
 | Level | What runs |
 |---|---|
@@ -993,14 +995,46 @@ capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
 | `"detailed"` | Also the durable per-call [journal](#keep-a-durable-journal) of every capture and the engine's profiler scopes, reported in `info["profiler"]`. |
 | `"off"` | Nothing: no per-step read, no write, no thread. |
 
-The watchdog raises the level to `"detailed"` and records the reason when no
-operation returns within `stall_seconds`, or when the rate you report with
+The watchdog raises the effective `diagnostics.level` to `"detailed"` and
+appends an `"escalate"` row (`"automatic": true`) when no operation returns
+within `stall_seconds`, or when the rate you report with
 `operation.progress(decisions)` falls below `slow_fraction` of its trailing
-rate. You can raise it yourself with `diagnostics.escalate("reason")`, or start
-at `Diagnostics(..., level="detailed")`. Mark inference microsteps with
-`operation("inference", per_step=True)`; only detailed diagnostics writes those
-markers. Progress reported by an operation measures that phase alone, excluding
-time spent learning or exporting between collections.
+rate. Mark inference microsteps with `operation("inference", per_step=True)`;
+only detailed diagnostics writes those markers. Progress reported by an
+operation measures that phase alone, excluding time spent learning or exporting
+between collections.
+
+An automatic escalation stands back down to `"standard"` after a transient
+stall or slowdown. Once a non-`per_step` operation that started after the
+escalation returns cleanly within `stall_seconds` — with the escalated
+operation's name or after reporting `progress()` — diagnostics appends a
+`"disarm"` row to `escalations.jsonl` and returns `diagnostics.level` to
+`"standard"` (an escalation raised outside any operation stands down on the
+next healthy top-level `progress()`). On the next native boundary after
+stand-down, each capture stops its watchdog-opened journal, stops
+isolated-step decision-frame reads, and disables the engine profiler if
+diagnostics turned it on; `Env` and `VectorEnv` also expose `profiler_enabled`
+and `disable_profiler()` for direct control. While an automatic escalation is
+open, journaling overhead does not trigger another slow-rate escalation or fold
+into the trailing rate.
+
+The snapshot and journal from the recovery window stay on disk for inspection.
+If the run hangs, raises or crashes before a clean recovery window finishes, it
+never stands down. A one-off stalled phase that does not repeat and is followed
+by no operation reporting `progress()` also stays `"detailed"`. If a run that
+stood down hits another stall or slowdown later, the watchdog re-arms and
+replaces `PRODUCER.snapshot.json` and `PRODUCER.jsonl` (latest escalation
+wins); `escalations.jsonl` retains the full history of every escalation and
+stand-down.
+
+Explicitly requested detail is sticky for the rest of the run: starting with
+`Diagnostics(..., level="detailed")`, calling `diagnostics.escalate("reason")`,
+or creating `run/diagnostics.request` beside the diagnostics directory sets
+`diagnostics.requested` to `"detailed"`, records `"automatic": false`, and
+never stands down automatically — even if an automatic escalation was already
+open. Automatic stand-down never closes a caller-supplied `journal_path`, an
+automatic `ScalarCapture.command` journal, or a profiler enabled directly via
+`Env(enable_profiler=True)` or `enable_profiler()`.
 
 What a stall leaves depends on the call that hung. The buffered `VectorEnv`
 calls, the rollout pool and flat-MC scoring release Python's interpreter lock
