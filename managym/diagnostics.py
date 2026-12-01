@@ -45,8 +45,6 @@ class Operation:
 
     diagnostics: "Diagnostics"
     started: float
-    name: str
-    sequence: int = 0
     progressed: bool = False
 
     def progress(self, decisions: int) -> None:
@@ -85,15 +83,13 @@ class Diagnostics:
             self._register_capture(capture)
         self._lock = threading.RLock()
         self._stop = threading.Event()
-        # Open operations, innermost last.
-        self._operations: list[Operation] = []
+        # Open operation names, innermost last.
+        self._operations: list[str] = []
         self._sequence = 0
-        # A stall is measured from the last recorded transition, so a long
-        # collection whose per-step markers keep returning is not stalled.
-        self._marked_at = clock()
+        # Each pending marker can trigger one stall report.
+        self._pending_since: float | None = None
         self._rate: float | None = None
         self._progress_at = clock()
-        self._stalled_sequence: int | None = None
         self._stacks: BinaryIO | None = None
         self._signal_installed = False
         self._thread: threading.Thread | None = None
@@ -144,9 +140,9 @@ class Diagnostics:
             if self.level == "detailed":
                 capture.enable_journal(self.directory / f"{name}.jsonl")
 
-    def _mark(self, name: str, state: str) -> None:
+    def _mark(self, name: str, state: Literal["pending", "returned"]) -> None:
         self._sequence += 1
-        self._marked_at = self._clock()
+        self._pending_since = self._clock() if state == "pending" else None
         atomic_private_json(
             self.directory / "operation.json",
             {
@@ -160,14 +156,14 @@ class Diagnostics:
 
     @contextmanager
     def operation(self, name: str, *, per_step: bool = False) -> Iterator[Operation]:
-        operation = Operation(self, self._clock(), name)
+        operation = Operation(self, self._clock())
         if self.requested == "off" or (per_step and self.level == "standard"):
             yield operation
             return
         with self._lock:
             self._mark(name, "pending")
-            operation.sequence = self._sequence
-            self._operations.append(operation)
+            started_sequence = self._sequence
+            self._operations.append(name)
         try:
             yield operation
         except BaseException:
@@ -179,12 +175,12 @@ class Diagnostics:
                 self._operations.pop()
                 self._mark(name, "returned")
                 if self._operations:
-                    self._mark(self._operations[-1].name, "pending")
+                    self._mark(self._operations[-1], "pending")
                 escalation = self._escalation
                 if (
                     escalation is not None
                     and not per_step
-                    and operation.sequence > escalation.sequence
+                    and started_sequence > escalation.sequence
                     and self._clock() - operation.started < self.stall_seconds
                     and (name == escalation.operation or operation.progressed)
                 ):
@@ -231,7 +227,7 @@ class Diagnostics:
             self._escalate(reason, automatic=False)
 
     def _escalate(self, reason: str, *, automatic: bool) -> None:
-        operation = self._operations[-1].name if self._operations else None
+        operation = self._operations[-1] if self._operations else None
         if not automatic:
             self.requested = "detailed"
             self._escalation = None
@@ -289,14 +285,14 @@ class Diagnostics:
         with self._lock:
             if (
                 self._operations
-                and self._clock() - self._marked_at >= self.stall_seconds
+                and self._pending_since is not None
+                and self._clock() - self._pending_since >= self.stall_seconds
             ):
-                if self._stalled_sequence != self._sequence:
-                    self._stalled_sequence = self._sequence
-                    self._escalate(
-                        f"operation has not returned for {self.stall_seconds:g} seconds",
-                        automatic=True,
-                    )
+                self._pending_since = None
+                self._escalate(
+                    f"operation has not returned for {self.stall_seconds:g} seconds",
+                    automatic=True,
+                )
             request = self.directory.parent / "diagnostics.request"
             if request.exists():
                 request.unlink()

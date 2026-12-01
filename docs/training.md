@@ -1638,57 +1638,37 @@ No option is needed for these. Training runs
 | `detailed` | Also writes a durable journal of every producer's games, `game-journals/PRODUCER.jsonl`, before and after each native call; marks each batched inference step; and turns on the engine's profiler scopes. |
 | `off` | No marker, watchdog, journal or per-step read. |
 
-The run moves itself from `standard` to `detailed`, and appends an `escalate`
-row (`"automatic": true`) to `escalations.jsonl`, when no operation returns for
-`stall_seconds` (default 600) or collection falls below a quarter of its
-trailing decisions per second. The watchdog writes each producer's games in
-progress to `PRODUCER.snapshot.json` and dumps `stacks.txt`, then journals
-later calls to `PRODUCER.jsonl`, marks `per_step` inference operations and
-enables engine profiler scopes.
+A stall lasting `stall_seconds` (default 600), or collection below a quarter
+of its trailing decisions per second, triggers detailed diagnostics. For
+example, a slow collection saves the current games and stacks. The next
+collection runs with per-call journaling. If it returns cleanly within
+`stall_seconds`, training resumes at `standard`. A later non-step phase that
+reports progress can also establish recovery. The watchdog includes the slow
+sample in its trailing rate and skips the journaled window.
 
-The run stands back down to `standard` once a subsequent phase that started
-after the escalation returns cleanly within `stall_seconds` (the same phase
-name, such as the next `collection` update, or any phase that reports
-progress). On stand-down it appends a `stand_down` row to
-`escalations.jsonl`, stops per-step `operation.json` writes, and on each
-producer's next native call stops the watch-opened journal and turns off the
-profiler scopes it enabled:
-
-```sh
-cat ~/.etude/track/demo/out/game-journals/escalations.jsonl
-```
+Look for the pair of events in `escalations.jsonl`.
 
 ```json
 {"automatic": true, "event": "escalate", "operation": "collection", "reason": "collection rate 4.2 below 0.25 of trailing 24.0", "timestamp": 1764612000.0}
 {"automatic": true, "event": "stand_down", "operation": "collection", "reason": "stood down after clean collection", "timestamp": 1764612035.0}
 ```
 
-The trailing rate includes the sample that triggered a slowdown escalation and
-skips samples measured during its journaled window. This lets the watchdog
-adapt to a sustained lower collection rate.
+After recovery, per-step markers stop. Each producer stops its watchdog
+journal and profiler on its next native call. The snapshot and journal
+survive collector replacement and remain available if the run hangs or exits
+during recovery. A later escalation refreshes the snapshot and starts a
+fresh journal unless the previous one is still open. Older history rows
+without an `event` field record escalations.
 
-An `"automatic": false` row records a request to pin the run in detailed mode.
-For an unpinned run, `escalate` means the run is detailed and `stand_down`
-means it is back to standard. Older rows without `event` are escalations. The
-`PRODUCER.snapshot.json` and `PRODUCER.jsonl` from the recovery window stay on
-disk for inspection even after a stage replaces its collector. If the run
-hangs, raises or crashes while escalated, it never stands down. On a later
-stall or slowdown, the watchdog escalates again and replaces
-`PRODUCER.snapshot.json`. The next journaled call replaces `PRODUCER.jsonl`
-if the producer crossed a native boundary while stood down. If both transitions
-happen between calls, the journal continues in the same file.
-`escalations.jsonl` keeps the full history.
-
-To pin `detailed` for the rest of a running job, create the request file. The
-watchdog still records stalls and slowdowns with an automatic escalation row,
-fresh snapshots, and a stack dump:
+To keep detailed logging for the rest of a running job, create the request
+file. This records an escalation with `"automatic": false`. The watchdog
+continues capturing snapshots and stacks on stalls and slowdowns.
 
 ```sh
 touch ~/.etude/track/demo/out/diagnostics.request     # the watchdog reads it within a second
 ```
 
-There is no live stand-down file for a pinned run. You can also declare a new
-run detailed from the start:
+To start a run with detailed logging, set `diagnostics` in its config.
 
 ```sh
 uv run etude train manabot/recipes/local.py --experiment journal-demo --config '{"diagnostics": "detailed"}'
@@ -1803,11 +1783,8 @@ larger of the last checkpoint size and 64 KiB. Allow for one oversized record
 and a temporary checkpoint during compaction. Directory entries are synced on
 creation/replacement. Phase-only changes do not serialize action prefixes, but
 fresh decision frames still need serialization and each boundary needs durable
-I/O. This is the cost of the `detailed` level; the `standard` level writes
-only the operation marker, and a watchdog escalation pays the `detailed` cost
-only until a phase returns cleanly and the run stands back down. CUDA rates
-are still unmeasured. See
-[recording cost](../experiments/recording_cost.md).
+I/O. A standard run pays this per-call cost during watchdog escalation.
+CUDA rates are still unmeasured. See [recording cost](../experiments/recording_cost.md).
 
 A deterministic fixture with a 10,000-action prefix and five publications wrote
 32,743 bytes instead of the previous full-snapshot path's 153,601 bytes. Both
@@ -1818,14 +1795,10 @@ throughput.
 
 Retained file count is bounded by the run's maximum simultaneous producers;
 bytes depend on active prefixes and the compaction allowance. Successful games
-supersede earlier inputs while a journal is active; this is not a complete game
-archive. Final cursors remain after close, and on a `standard` run an automatic
-escalation's snapshot and journal stay on disk across stand-down and collector
-replacement until a later escalation replaces them. Immutable failure receipts
-stay separate. A torn final
-append reports an incomplete tail and projects only complete records; malformed
-complete records
-or sequence gaps fail inspection. An incomplete first checkpoint is rejected.
+supersede earlier inputs while a journal is active. Final cursors remain after
+close. Immutable failure receipts stay separate. A torn final append reports an
+incomplete tail and projects only complete records. Malformed complete records,
+sequence gaps and an incomplete first checkpoint fail inspection.
 A missing return acknowledgment remains pending with unknown outcome.
 
 The run registers the journal directory before training starts and registers

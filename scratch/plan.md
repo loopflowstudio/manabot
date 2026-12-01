@@ -100,10 +100,8 @@ with the shapes below. Headless run: recommended directions taken; marked
 
 - `_watch_path: Path | None` — the only field the watchdog thread writes;
   `enable_journal(path)` and `disable_journal()` are each one assignment.
-- Owner-thread fields: `_journal_owner: Literal["caller", "command", "watch"]
-  | None` (replaces `_automatic_journal`, which means "a Command opened it"),
-  `_watch_profiler` (the native handle whose profiler this capture enabled),
-  `_watch_recording` (vector capture set `record_games`).
+- Each journal carries its owner (`caller`, `command` or `watch`). The capture
+  tracks the native profiler it enabled and whether it set a vector recording mask.
 - `_sync_journal(native)` replaces `_activate_journal` (and its
   `RecordedVectorEnv` override) at every native boundary and in `close()`:
   read `_watch_path` once; open when wanted and no journal (enable profiler

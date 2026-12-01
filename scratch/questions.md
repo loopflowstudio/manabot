@@ -13,3 +13,5 @@
    stacks as on base** (concept review 2026-12-01). Alternative: journal only.
 5. Stand-down row event name: took **`stand_down`** over `disarm` before it
    reaches retained `escalations.jsonl` files.
+6. During compression, kept journal ownership on the journal itself. The
+   existing recording decision also governs when to clear the native mask.
