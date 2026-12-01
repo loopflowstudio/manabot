@@ -273,7 +273,7 @@ impl Game {
             chosen.push(change.original[chosen.len()]);
         }
         if may_keep {
-            self.publish_targets(object, chosen, true);
+            self.publish_targets(player, object, chosen, true);
         }
         None
     }
@@ -294,13 +294,19 @@ impl Game {
             .stack_index_of(object)
             .expect("retargeted stack object");
         chosen.extend_from_slice(&self.state.stack_objects[index].targets()[chosen.len()..]);
-        self.publish_targets(object, chosen, false);
+        self.publish_targets(player, object, chosen, false);
         None
     }
 
     /// Write the final targets of `object` and emit targeting events: for
     /// every target of a new copy, or for each changed target.
-    pub(crate) fn publish_targets(&mut self, object: Target, targets: Vec<Target>, copy: bool) {
+    pub(crate) fn publish_targets(
+        &mut self,
+        player: PlayerId,
+        object: Target,
+        targets: Vec<Target>,
+        copy: bool,
+    ) {
         let index = self
             .stack_index_of(object)
             .expect("retargeted stack object");
@@ -313,6 +319,7 @@ impl Game {
             .map(|(new, _)| *new)
             .collect();
         slots.copy_from_slice(&targets);
+        self.record_public_retarget(player, object, &targets);
         self.emit_permanents_targeted(&targeted, object, controller);
     }
 

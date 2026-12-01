@@ -122,8 +122,12 @@ to the correct turn.
 1. **Public checkpoints.** Capture each cast, activation and completed combat
    declaration when it commits, along with its public targets, combat edges
    and payment sources. Keep private hands, library order and face-down
-   identities out of checkpoints. Read live rows through the v11 observation
-   encoder. Reconstruct checkpoints by replaying the game record when needed.
+   identities out of checkpoints, including between a face-down exile move
+   and the grant that permits someone to inspect it. Read live rows through
+   the v11 observation encoder. An empty cursor slice still includes its
+   checkpoint. Payment roles bind actual taps and removed sources. The
+   receipt also names sources whose mana was already floating. Reconstruct
+   checkpoints by replaying the game record when needed.
 2. **Offline hand prediction.** Compare no history, the current delta and
    full-history compression on strong self-play. Measure overall prediction
    loss and the tactical slices where the estimate could change a play,

@@ -1650,11 +1650,13 @@ impl Game {
                         self.record_public_activation();
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        if self.state.permanent_of(object).is_some()
-                            && self.turn_over(object, super::zones::FormTransition::TurnFaceUp)
-                        {
-                            self.record_public_face_up(frame.controller, object);
-                        }
+                        let turned_up = self.state.permanent_of(object).is_some()
+                            && self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                        self.record_public_face_up(
+                            frame.controller,
+                            turned_up.then_some(object),
+                            &frame.spent,
+                        );
                         self.state.priority_mut().start_round(frame.controller);
                         return Ok(());
                     }
@@ -2855,6 +2857,9 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
+                if payment.public_payment.is_none() {
+                    payment.public_payment = self.public_payment();
+                }
                 self.pay_discard_cost(
                     player,
                     object,
@@ -2865,6 +2870,9 @@ impl Game {
                 if !self.can_pay_remaining_tail(payment) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
+                }
+                if payment.public_payment.is_none() {
+                    payment.public_payment = self.public_payment();
                 }
                 let tapped = match payment.owed.first_mut() {
                     Some(CostComponent::Mana { cost, help }) => self.resolution_help_tap(
@@ -2891,6 +2899,9 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay life cost".into()));
                         }
+                        if payment.public_payment.is_none() {
+                            payment.public_payment = self.public_payment();
+                        }
                         self.pay_life_cost(player, life, &mut payment.receipt);
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -2901,6 +2912,11 @@ impl Game {
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
                     _ => unreachable!("unexpected resolution payment component"),
                 };
+                if payment.public_payment.is_none()
+                    && !matches!(suspended.frame.completion, FrameCompletion::TurnFaceUp(_))
+                {
+                    payment.public_payment = self.public_payment();
+                }
                 if self.automatic_mana_payment(payment.player) && payment.can_decline() {
                     payment.committed = true;
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -2949,11 +2965,28 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
+            (
+                Decision::ManaChoice {
+                    player,
+                    production,
+                    resume,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) => {
                 let player = *player;
+                let priority_mana =
+                    self.public_steps.is_some() && resume.is_none() && self.paying().is_none();
+                let source = match production {
+                    ManaProduction::Output { source, .. } => *source,
+                    ManaProduction::Bonus { tapped, .. } => Some(*tapped),
+                };
                 let start = self.apply_mana_choice(suspended, *mode);
                 if self.state.suspended_decision.is_some() {
                     return self.advance_mana_upfront();
+                }
+                if priority_mana {
+                    self.record_public_mana_production(player, source);
                 }
                 self.state.priority_mut().on_non_pass_action(player);
                 if let Some(start) = start {

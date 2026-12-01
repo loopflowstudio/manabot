@@ -9,7 +9,10 @@
 use std::borrow::Borrow;
 
 use crate::{
-    agent::action::{Action, AgentError},
+    agent::{
+        action::{Action, AgentError},
+        public_steps::PublicPayment,
+    },
     flow::{
         cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
@@ -466,6 +469,8 @@ impl<A> Payment<A> {
 /// followed or untapped.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PaymentProgress {
+    #[serde(skip)]
+    pub(crate) public_payment: Option<PublicPayment>,
     /// Acceptance of an optional payment precedes choosing its sources in auto mode.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub committed: bool,
@@ -500,6 +505,7 @@ impl PaymentProgress {
         if_declined: Vec<Effect>,
     ) -> Self {
         Self {
+            public_payment: None,
             player,
             owed,
             receipt: PaymentReceipt::default(),
@@ -596,12 +602,15 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        self.record_public_choice(
-            payment.player,
-            crate::agent::public_steps::PublicChoice::CostPaid,
-            u32::from(payment.receipt.total()),
-            0,
-        );
+        if matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+            frame.spent = payment.receipt;
+        } else {
+            self.record_public_resolution_payment(
+                payment.player,
+                &payment.receipt,
+                payment.public_payment,
+            );
+        }
         frame.prepend_effects(payment.if_paid.into_iter());
         self.run_frame(frame);
     }

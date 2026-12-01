@@ -1486,6 +1486,7 @@ impl Game {
                 let mut payment =
                     PaymentProgress::new(*player, vec![CostComponent::mana(cost)], vec![], vec![]);
                 payment.committed = true;
+                self.start_public_payment();
                 *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                     frame,
                     decision: Decision::Payment(payment),

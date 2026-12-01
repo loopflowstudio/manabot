@@ -1774,7 +1774,7 @@ impl Game {
                         .expect("new stack copy")
                         .targets()
                         .len();
-                    self.publish_targets(copy, vec![target; count], true);
+                    self.publish_targets(frame.controller, copy, vec![target; count], true);
                 }
                 None
             }

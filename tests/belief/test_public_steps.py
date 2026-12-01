@@ -18,6 +18,11 @@ def test_public_steps_export_rebases_the_committed_land_and_pass() -> None:
     obs, _ = env.reset(setup)
     native._enable_public_steps(env)
     layout = managym.ObservationLayout()
+    initial = native._public_steps(env, layout, 0, since=0)
+    assert initial["boards"].batch_size == 1
+    assert initial["board_ids"] == [0]
+    assert initial["step_header"] == []
+    assert json.loads(initial["facts"]) == []
 
     def choose(action_type: managym.ActionEnum) -> managym.Observation:
         index = next(

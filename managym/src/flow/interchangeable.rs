@@ -1119,6 +1119,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_payment_progress(&mut self, progress: &PaymentProgress) {
         let PaymentProgress {
+            public_payment: _,
             committed: _,
             waterbend: _,
             player: _,

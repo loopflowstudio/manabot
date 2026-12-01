@@ -4589,7 +4589,7 @@ impl Game {
         }
         self.commit_produced_mana(player, start);
         if self.paying().is_none() {
-            self.record_public_mana_production(player, permanent);
+            self.record_public_mana_production(player, self.permanent_object(permanent));
         }
         match self.paying() {
             Some((_, _, CostComponent::Mana { .. })) => {
@@ -6197,7 +6197,10 @@ impl Game {
                     payment.receipt.record_mana(spent.mana().iter().cloned());
                     self.advance_resolution_payment(payment, suspended.frame);
                 }
-                SpendCompletion::Foretell(card) => self.complete_foretell(player, card),
+                SpendCompletion::Foretell(card) => {
+                    self.complete_foretell(player, card);
+                    self.record_public_foretell(player, &spent);
+                }
             }
             return Ok(());
         }
