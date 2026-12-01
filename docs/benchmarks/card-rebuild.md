@@ -1,9 +1,16 @@
 # Card rebuild benchmark
 
-After splitting the card crates and test roots, the median time to edit
-Ancestral Recall and run its directed test in a fresh worktree fell from
-38.54 s to 8.20 s with warm caches. A second edit in that worktree
-took 1.49 s, down from 3.05 s.
+Splitting card crates and test roots cut the median time for an Ancestral
+Recall edit and directed test from 38.54 s to 8.20 s in a fresh worktree with
+warm caches. A repeat edit fell from 3.05 s to 1.49 s. Other small-set edits
+also got faster, including VOW's single trial from 2.70 s to 0.86 s.
+
+The largest set stayed expensive. TLA took 19.64 s before the split and
+18.62 s after it in one trial per revision. A rules-type edit still rebuilt
+the entire catalog and moved from 43.14 s to 38.86 s at the median. The
+202-test gate across three roots slowed from 4.08 s to 4.55 s, with
+non-overlapping sample ranges. The cold workspace test build took about
+22 s longer, rising from 100.51 s to 122.72 s in one sample per revision.
 
 ## Per-set card crates and test roots
 
@@ -40,8 +47,7 @@ edit rebuilt the engine and the whole card catalog.
 The default test profile keeps incremental compilation on `managym-cards`
 and its test binaries. For the split revision, disabling incremental
 compilation moved the repeat median from 1.49 s to 2.22 s and the multi-set
-median from 4.55 s to 6.04 s. One-minute system load at the start and end
-of the timed commands ranged from 230.4 to 341.5.
+median from 4.55 s to 6.04 s.
 
 ### Authoring check and set size
 
@@ -76,6 +82,13 @@ and 122.72 s after the split. The debug target occupied 2,182 MiB on the
 baseline and 2,189 MiB after the split. These samples cover compilation and
 linking on the shared Mac. The directed timings above include running the
 tests.
+
+### Measurement limits
+
+One-minute system load at command boundaries ranged from 230.4 to 341.5 on
+the shared Mac's 16 logical CPUs. The per-set timings and cold workspace
+build use one sample per revision. The first PR CI run will measure the
+Ubuntu Rust Tests job duration.
 
 [Per-set measurement receipt](card-rebuild-per-set.json)
 

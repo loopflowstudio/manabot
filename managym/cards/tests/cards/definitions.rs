@@ -9,6 +9,7 @@
 //! condition or an `ActiveIf`.
 
 use std::{
+    collections::BTreeMap,
     ffi::OsStr,
     fs,
     path::{Path, PathBuf},
@@ -51,42 +52,64 @@ fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
     let set_crates: Vec<_> = directory_paths(&root.join("sets"))
         .into_iter()
         .filter(|path| path.is_dir())
-        .filter(|path| {
-            let name = path.file_name().unwrap().to_str().unwrap();
-            has_line(&catalog, &format!("managym_cards_{name}::cards,"))
-        })
-        .map(|path| fs::read_to_string(path.join("src/lib.rs")).unwrap())
+        .map(|path| (path.file_name().unwrap().to_str().unwrap().to_owned(), path))
+        .filter(|(name, _)| has_line(&catalog, &format!("managym_cards_{name}::cards,")))
+        .map(|(name, path)| (name, fs::read_to_string(path.join("src/lib.rs")).unwrap()))
         .collect();
 
     // Follow both calls: a mounted module can still be missing from its
     // crate's collection, and a crate can be missing from the catalog.
+    let mut set_owners = BTreeMap::new();
     for path in rust_files(&root.join("src")) {
         let set = path.file_stem().unwrap().to_str().unwrap();
         if matches!(set, "lib" | "printings" | "tokens" | "emblems") {
             continue;
         }
         let mount = format!(r#"#[path = "../../../src/{set}.rs"]"#);
-        assert!(
-            set_crates.iter().any(|source| has_line(source, &mount)
-                && (has_line(source, &format!("{set}::cards(),"))
-                    || has_line(source, &format!("{set}::cards()")))),
-            "src/{set}.rs is missing from the catalog"
-        );
+        let mut owners = set_crates
+            .iter()
+            .filter(|(_, source)| {
+                has_line(source, &mount)
+                    && (has_line(source, &format!("{set}::cards(),"))
+                        || has_line(source, &format!("{set}::cards()")))
+            })
+            .map(|(name, _)| name.as_str());
+        let owner = owners
+            .next()
+            .unwrap_or_else(|| panic!("src/{set}.rs is missing from the catalog"));
+        if let Some(other) = owners.next() {
+            panic!("src/{set}.rs is registered by both sets/{owner} and sets/{other}");
+        }
+        set_owners.insert(set.to_owned(), owner);
     }
 
     let test_roots: Vec<_> = rust_files(&root.join("tests"))
-        .map(|path| fs::read_to_string(path).unwrap())
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            (name, fs::read_to_string(path).unwrap())
+        })
         .collect();
     for path in rust_files(&root.join("tests/cards")) {
         let file = path.file_name().unwrap().to_str().unwrap();
+        let set = path.file_stem().unwrap().to_str().unwrap();
+        let expected_root = match set {
+            "definitions" | "scryfall" => "catalog",
+            "observability" => "observability",
+            _ => set_owners
+                .get(set)
+                .copied()
+                .unwrap_or_else(|| panic!("tests/cards/{file} has no matching set file")),
+        };
         let mount = format!(r#"#[path = "cards/{file}"]"#);
+        let mounted_roots: Vec<_> = test_roots
+            .iter()
+            .filter(|(_, source)| has_line(source, &mount))
+            .map(|(name, _)| name.as_str())
+            .collect();
         assert_eq!(
-            test_roots
-                .iter()
-                .filter(|source| has_line(source, &mount))
-                .count(),
-            1,
-            "tests/cards/{file} must be mounted by exactly one test root"
+            mounted_roots,
+            [expected_root],
+            "tests/cards/{file} must be mounted exactly once by tests/{expected_root}.rs"
         );
     }
 }

@@ -35,23 +35,19 @@ non-incremental so untouched crates remain cacheable across worktrees.
 
 ## Test roots
 
-A set with its own test root uses its own name; every other set uses the
-alphabetical bucket matching its first letter:
+The test root takes its name from the crate that compiles the set file.
+For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so `tests/h_l.rs`
+mounts `tests/cards/lea.rs` and Cargo runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle` | That set's test file (`<set>.rs`) |
-| `a_c` | Other sets starting with `a`–`c` |
-| `d_g` | Other sets starting with `d`–`g` |
-| `h_l` | Other sets starting with `h`–`l` (including `lea`) |
-| `m` | Other sets starting with `m` |
-| `n_r` | Other sets starting with `n`–`r` |
-| `s_z` | Other sets starting with `s`–`z` |
+| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
 | `catalog` | `definitions.rs`, `scryfall.rs` and the set/test registration guard |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 
-To run all tests for one set, pass its standalone root or filter inside its
-bucket:
+To run all tests for one set, pass its test root. For a shared root, also
+filter by set:
 
 ```sh
 CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla
@@ -72,12 +68,12 @@ Run directed filters in `rules_tests`, `conformance_tests` or `scenario_tests`
 only when the edit also touched `managym/state/` or `managym/src/`; leave the
 full debug workspace suite to CI.
 
-When adding a new set file (`managym/cards/src/<set>.rs`) or a new set test
-file (`managym/cards/tests/cards/<set>.rs`, such as the first `vow.rs` tests),
-mount the test file in its own root (`managym/cards/tests/<set>.rs`) or its
-first letter's bucket root, and register the set file per the opening comment
-in `managym/cards/src/lib.rs`. Running `--test catalog` fails and names any
-unregistered set file or unmounted card test file.
+Register a new set file as described in the opening comment in
+`managym/cards/src/lib.rs`. When you add `managym/cards/tests/cards/<set>.rs`,
+mount it in `managym/cards/tests/<name>.rs`, where `managym/cards/sets/<name>/`
+compiles `src/<set>.rs`. The first VOW tests will add `managym/cards/tests/vow.rs`.
+Run `--test catalog` to catch an unregistered set or a missing, duplicate or
+misplaced test mount.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).

@@ -101,6 +101,7 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
     }
 }
 
+/// Printed creature characteristics with a prepared inset spell.
 pub fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics {
     PrintedCharacteristics {
         types: CardTypes::new([CardType::Creature]),
