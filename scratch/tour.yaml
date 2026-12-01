@@ -1,19 +1,21 @@
-at: 9ee9bd0811ea57837c883b1885e7a43bdd44da5a
+at: b7e0f9fec637c9542ddeef4c9e19596e28fe145d
 first:
   - path: docs/training.md
     why: What a slow update leaves on disk
+  - path: scratch/qa.page.html
+    why: Local training recovery, kill, replay and resume
   - path: docs/engine-python.md
     why: Recovery criteria and explicit detail requests
-  - path: managym/diagnostics.py
-    why: Pending markers, rate samples and escalation lifetime
   - path: managym/__init__.pyi
     why: Profiler controls on scalar and vector environments
+  - path: managym/diagnostics.py
+    why: Pending markers, rate samples and escalation lifetime
   - path: managym/recording.py
     why: Journal ownership and cleanup between native calls
   - path: manabot/env/failures.py
     why: Collector retirement preserves watchdog evidence
   - path: managym/src/agent/vector_env.rs
-    why: Per-environment profiler toggles survive root replacement
+    why: Profiler state across environment resets and slot replacements
   - path: tests/env/test_diagnostics.py
     why: Recovery, repeated stalls and pinned detail
   - path: tests/env/test_game_record_writer.py
@@ -21,5 +23,7 @@ first:
   - path: tests/training/test_training_game_journals.py
     why: Frame requests during recovery and replay after interruption
 hide:
+  - path: scratch/qa.html
+    why: Compiled copy of the QA page source
   - path: tests/public_api.json
     why: Generated from the published profiler declarations

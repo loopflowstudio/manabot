@@ -51,5 +51,5 @@ escalate   learning   operation has not returned for 30 seconds</pre>
 <ul>
 <li><b>Works:</b> slow-rate and stall escalation, evidence written on escalation, one journaled window, <code>stand_down</code>, journaling stopping afterwards, evidence surviving a kill and replaying, the pinned run, and resume.</li>
 <li><b>Not reached:</b> a CUDA or RunPod run. The journaling cost on the original 256-stream L4 job went unmeasured, and the laptop load made phase timings unusable as overhead evidence. A pending native step was also out of reach: <code>SIGKILL</code> landed at a <code>ready</code> boundary, and <code>os._exit</code> mid-step is covered only by the test fixtures. I did not exercise <code>workers=2</code> sharded producers or Academy.</li>
-<li><b>Still worth knowing (not a bug):</b> if the journaled collection itself exceeds <code>stall_seconds</code>, the escalation never stands down. This matters only for small <code>stall_seconds</code> values or very slow journaling. The plan accepts it.</li>
+<li><b>Recovery threshold:</b> if the journaled collection itself exceeds <code>stall_seconds</code>, detail stays active until a later qualifying phase returns cleanly. A run can finish with detail still active if no such phase occurs.</li>
 </ul>

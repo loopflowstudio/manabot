@@ -15,3 +15,12 @@
    reaches retained `escalations.jsonl` files.
 6. During compression, kept journal ownership on the journal itself. The
    existing recording decision also governs when to clear the native mask.
+
+## Ship-review assumptions (headless)
+
+- Page 1a keeps the latest per-producer files. The event history is enough to
+  locate repeated escalations, and QA saw the frozen journal replay after
+  recovery. Numbered evidence would need its own retention rule.
+- Page 2a keeps explicit detail pinned. Automatic recovery covers the L4
+  incident that prompted the work. QA found no separate operator-pinned
+  incident requiring a release control, so there is no follow-up Task for it.
