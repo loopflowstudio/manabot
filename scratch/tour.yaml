@@ -1,0 +1,11 @@
+at: 7d4a9dc984a65a3e28877b8849d6b5b4a1d5461c
+first:
+  - path: .lf/wave/coverage/research/coverage-2026-12/roadmap.md
+    why: Coverage stages, shared dependencies and closure gates
+  - path: .lf/wave/coverage/research/coverage-2026-12/inventory.md
+    why: Snapshot sources, join boundaries and measurement method
+  - path: .lf/wave/coverage/GOAL.md
+    why: Durable scope and the VOW exception
+  - path: .lf/wave/coverage/research/coverage-2026-12/arena.tsv
+    why: Arena backlog by first tagged set
+hide: []
