@@ -1,14 +1,13 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–3 built native metadata, archive compatibility, frame-owned
-programs and asking-frame context. Pass 4 stopped on a printed clause key
-collision (Bumi). The concept review at `9af08999e`
-(`scratch/concept-review.html`) resolved it and found that the built asking
-frame replaces the mean. Its recommendations were taken headlessly and are
-marked **[review]** for `ship-review`. Pass 5 adds the asking frame to the
-relation mean and introduces native program roles and miss metadata. Pass 6
-projects targeted inline clauses and stops the printed slice work at the
-prepared spell counterexample below.
+Status: Passes 1–6 built native metadata, archive compatibility, frame-owned
+programs, parents, additive asking context, program roles, native join misses
+and targeted inline clauses. Printed slices stopped at the prepared spell
+collision. The concept review at `fb4df61dd` (`scratch/concept-review.html`)
+found the hold-or-miss rule covers abilities only: stacked spell frames never
+state a miss, inline frames mark a miss without always carrying their text,
+and activations compare effects found anywhere. Its recommendations were taken
+headlessly (marked **[review]**) and make up pass 7 before slices.
 
 ## Docs
 
@@ -210,6 +209,40 @@ to flipping the fresh default in this PR at ship-review.
    `_catalog_slices` registered with `setattr`. Passed over: carrying printed
    origin through `chosen_trigger_effects`/`PendingTrigger`, which reaches into
    the state crate and stored trigger records and does not cover inline programs.
+10. **One hold-or-miss rule for every frame kind** **[review, `fb4df61dd`]**:
+    the join holds iff the text the frame runs equals the catalog row its
+    coordinates name; otherwise `reads_own_program` and the frame carries that
+    text as its program. This replaces the exclusion list (granted, inline,
+    several modes, prepared, non-rules `ChooseMode`).
+    - *Stacked spells* (Q1a): compare the stack object's spell rules with the
+      definition's front spell. Prepared casts, Codie's copy, stacked
+      Adventure/Omen/back faces and copies with exceptions miss and carry the
+      spell's effects (role 1, clause positions from the token writer); the
+      decision does not depend on cast flags. Stacked key is `(def, front, mode)`;
+      announcements keep `(def, spell_profile, mode)`. Old captures without a
+      program read "holds, front", as the legacy path does. Passed over: a
+      fifth `spell_profile` code for prepared insets, writing the profile on
+      stacked frames (changes a released column's meaning), reading
+      `from_prepared` (false on the copy that runs the prepared text). The
+      announcement/stacked seam (slice while announced, own program once
+      stacked) is accepted.
+    - *Inline triggers* (Q2a): an inline frame always carries its retained
+      effects; delete the `targeted_inline` filter in
+      `ProgramProjection::trigger_program` (`managym/src/agent/continuation.rs`)
+      and the inline branch's read of `trigger.program` in
+      `pending_trigger_program` / `stacked_trigger_program`. Invariant:
+      `reads_own_program` implies `program` is the whole text; empty runs
+      nothing. Passed over: documenting "empty may mean elsewhere".
+    - *Activations* (Q3a): `activation_catalog_program` compares the whole
+      `ActivatedAbilityDefinition` at `(source definition, index)` of the
+      catalog row, cost included; grants and inherited abilities miss and use
+      the existing `ability.program` branch. Offers state the answer on
+      `action_space.focus` (omitted from canonical viewer JSON) projected as an
+      appended `actions.reads_own_program` column **[review; column name
+      irreversible]**. Passed over: offers reading the printed slice whenever
+      the index is in range.
+    - Fact-row cost (Q4): take it now; pass 8 measures it with a stacked Omen
+      and a prepared spell included.
 
 ## Constraints (source-checked)
 
@@ -242,19 +275,31 @@ to flipping the fresh default in this PR at ship-review.
 3. **Parents and the asking frame**: `1bdc02428` (Torch and MLX).
 4. **Slices (stopped)**: the Bumi counterexample (`9af08999e`) led to the concept review and Decision 9.
 5. **Additive asking context, program roles and native join misses**: `f431efaf7`.
-6. **Targeted inline trigger clauses** (`e64287179`): Earth Rumble projects the retained
-   program and its two clause starts during placement and on the stack.
-   **Printed slices stopped:** the spell key in Decision 9 cannot name a
-   prepared spell after copying. Resolve the counterexample below before
-   building the catalog, binding,
-   preparation, Torch/MLX encoders and inference cache. Activation offers
-   use the hold-or-miss answer from `action_focus`. Join misses join clauses to
-   their own-program positions. Restore the docs' slice bullet.
-   An older capture can record a source program without the miss marker or
-   clause positions. Use that program as evidence of the miss and require an
-   actual clause-start marker for the clause join.
-7. **Combined parity, public API and overhead measurement.** Measure context
-   norms for long programs and the appended physical bytes.
+6. **Targeted inline trigger clauses**: `e64287179`. Printed slices stopped on
+   the prepared spell collision (resolved by Decision 10).
+7. **One hold-or-miss rule, then printed slices** (next). Native: Decision 10's
+   stacked spell miss, always-carried inline effects and full-ability
+   activation comparison with `actions.reads_own_program`; update
+   `observability.rs`, `__init__.pyi`, `protocol/*.schema.json` if touched,
+   `tests/public_api.json`. Regressions: the Heartwood/Codie position below
+   (two misses with equal programs, the hand-cast Crafter holds), a stacked
+   Adventure or Omen misses, a reflexive untargeted inline trigger carries its
+   effects, a granted activation offer misses. Then build slices on that one
+   gate: catalog keys ability `(def, ability)`, spell `(def, profile)`, mode
+   and clause under each, binding, preparation, Torch/MLX encoders and
+   inference cache; misses read slice 0 and join clauses to own-program
+   positions (older captures: a source program without the marker counts as a
+   miss; clause joins need a real clause-start marker). Restore the docs'
+   slice bullet. Owed from pass 6, run first: `cargo test --manifest-path
+   managym/Cargo.toml -p managym-cards --test cards
+   earth_rumble_earthbends_then_your_creature_fights_theirs`, rebuild the dev
+   extension, `tests/model/test_explicit_joins.py::test_saved_policy_reads_archived_inline_trigger`
+   and `tests/model/test_pinned_pilot.py::test_recorded_game`. If the recorded
+   game contains an inline trigger, the inline change needs
+   `scripts/pinned_pilot.py record --reason`.
+8. **Combined parity, public API and overhead measurement.** Measure context
+   norms for long programs and the appended physical bytes, including a
+   stacked Omen and a prepared spell.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -308,36 +353,18 @@ Requirements are composed in `managym/src/flow/triggers.rs` and
 `managym/state/src/ability.rs`. The clause index is written in
 `managym/src/agent/continuation.rs`.
 
-## Pass 6 counterexample: Prepared spell copies
+## Pass 6 counterexample: Prepared spell copies (keep as regression)
 
-`heartwood_mana_pays_its_prepared_spell_but_no_hand_spell` in
-`managym/cards/tests/cards/fra.rs` casts Soul Tether from Heartwood Crafter's
-prepared copy and has Codie copy it. Both stacked spells have Soul Tether's
-nonempty rules, Heartwood Crafter's catalog definition (517), front spell
-profile (0), and no mode. An ordinary cast of Heartwood Crafter emits the
-same coordinates and its front has no spell effects. The copy and the
-ordinary cast both report `from_prepared = false`, and neither frame states
-a miss or carries an owned program. To reproduce, use `priority_root` with
-Heartwood Crafter in hand and five Forests and Codie on the battlefield.
-Cast the Crafter, pass until the next cast offer, cast Soul Tether, then
-pass until both spells are stacked. Read the frames with
-`observation.continuation` and the cast flags from `stack_objects`.
-
-`managym/src/flow/zones.rs::prepare_inset` assigns the originating card's
-definition with the prepared inset's characteristics.
-`managym/state/src/card.rs::InsetSpell::casting_profile` omits prepared insets
-because they are cast directly from a copy, and
-`managym/src/agent/continuation.rs::stack_frame` projects the stack object's
-definition. Review needs an exact viewer-safe printed program coordinate for
-prepared spells and copies, derived from their retained spell face, or a
-native miss with its own program. A copied spell must keep the same printed
-program coordinate when only its cast flags change.
-
-The activation gate has a related authority distinction.
-`activation_catalog_program` can recover a grantor's or an inherited
-definition's effects, and compares effects only. A recipient's direct
-printed slice needs proof of the full ability at that index. Preserve
-canonical action JSON while choosing where that proof lives in saved input.
+`heartwood_mana_pays_its_prepared_spell_but_no_hand_spell`
+(`managym/cards/tests/cards/fra.rs`): cast Soul Tether from Heartwood
+Crafter's prepared copy and have Codie copy it. Both stacked spells and an
+ordinary Heartwood Crafter cast emit `(def 517, profile 0, no mode)` with no
+miss; `from_prepared` is true for the cast and false for the copy. Setup:
+`priority_root` with Heartwood Crafter in hand, five Forests and Codie on the
+battlefield; cast the Crafter, pass to the next cast offer, cast Soul Tether,
+pass until both are stacked. Frames are built in
+`managym/src/agent/continuation.rs::stack_frame`; the ability rule to mirror
+is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Asking frame coverage
 
@@ -360,9 +387,13 @@ canonical action JSON while choosing where that proof lives in saved input.
 
 - **Kind-2 target and kind-8 remembered relation rows also carry `ordinal`.**
   Not checked whether any `frame.program` token refers to them by number.
-  Separate outcome: read `frame.program` token streams for target/remembered
-  indexes and either show none exist or join them the same way, as another
-  `program_role` code.
+  Separate outcome (review `fb4df61dd`: file a Task once pass 7's spell misses
+  put more source programs on frames): read the token streams and either show
+  none exist or join them as a sixth, append-only `program_role` code.
+- **Placement `asks` codes read the action-space kind** (review finding 5,
+  dropped): with no pending choice or suspension, `OrderTriggers` and
+  `ChooseTarget` are the only decisions a placement raises, so the kind is
+  the fact.
 - **Program weight in frame context.** A frame's context is the mean of its
   relation rows plus the sum of its program token outputs, so a 40-token
   program weighs forty rows. The output layer starts at zero and no harm has
@@ -371,8 +402,7 @@ canonical action JSON while choosing where that proof lives in saved input.
 ## Exclusions
 
 Mid-resolution `Decision::Modal` slicing (runtime-synthesized modes; already in
-`effect_execution` tokens); granted activated abilities beyond the printed count
-(slice 0); `learning_schema.json`/`TokenKind` changes; removing kind-10 rows;
+`effect_execution` tokens); `learning_schema.json`/`TokenKind` changes; removing kind-10 rows;
 training campaigns. Frozen fixtures
 (`tests/fixtures/pinned_pilot/v11/*`, `effect-execution-v8.json`) stay
 untouched. No security surface (viewer-safe references, printed catalog rules

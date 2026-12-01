@@ -24,6 +24,12 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
    captures and uses the same clause order as target selection. Unwrapped
    programs use the first targeting effect as their shared clause start.
 
+3e. **`actions.reads_own_program`** (appended column from `action_space.focus`)
+   states an activation offer's miss (concept review `fb4df61dd` Q3a).
+   Alternative: offers read the printed slice whenever the index is in range.
+3f. **Stacked spell frames miss rather than name a profile** (Q1a): writing
+   `spell_profile` on stacked frames would change a released column's meaning.
+
 ## Reversible, taken as recommended
 
 4. References resolve through kind-10 rows on the host. `facts.program_role`
@@ -54,3 +60,7 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     occurrences the retained effect list in their viewer frames during
     placement and on the stack. The trigger's rules state keeps its original
     program marker.
+16. Every inline trigger frame carries its retained effects (Q2a), so an empty
+    program with `reads_own_program` always means "does nothing".
+17. Q4: spell and inline programs add fact rows for every model now; pass 8
+    measures the cost rather than gating the change on it.
