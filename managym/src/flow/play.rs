@@ -982,8 +982,8 @@ impl Game {
                 .is_some_and(|(_, condition)| self.check_static_condition(condition, player))
     }
 
-    /// Some kicker costs replace a mandatory target with “any number”. With
-    /// no such target available, only the kicked announcement can be made.
+    /// Each mandatory clause needs its minimum number of distinct targets
+    /// (CR 601.2c). A kicker may replace that minimum with “any number”.
     pub(crate) fn cast_with_available_targets(
         &self,
         player: PlayerId,
@@ -993,7 +993,8 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         let requirements = spell.target_requirements();
         for (index, requirement) in requirements.iter().enumerate() {
-            if requirement.min == 0 || (cast.kicked && requirement.up_to_if_kicked.is_some()) {
+            let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
+            if minimum == 0 {
                 continue;
             }
             // A clause with its own relation is checked from the clause it
@@ -1002,10 +1003,15 @@ impl Game {
                 self.legal_spell_targets(player, object, spell, requirement)
                     .collect::<Vec<_>>()
             };
-            if !candidates(requirement).into_iter().any(|target| {
-                requirement.relation.is_some()
-                    || self.relations_admit(&requirements, index, target, &[], candidates)
-            }) {
+            if candidates(requirement)
+                .into_iter()
+                .filter(|&target| {
+                    requirement.relation.is_some()
+                        || self.relations_admit(&requirements, index, target, &[], candidates)
+                })
+                .nth(minimum - 1)
+                .is_none()
+            {
                 requirement.up_to_if_kicked?;
                 cast.kicked = true;
             }

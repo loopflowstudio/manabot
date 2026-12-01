@@ -401,3 +401,46 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         1
     );
 }
+
+#[test]
+fn cr_608_2d_cannot_choose_to_sacrifice_without_a_creature() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::state::ability::Condition;
+
+    for has_creature in [false, true] {
+        let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment"]);
+        let sacrifice = has_creature.then(|| {
+            let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, creature)
+        });
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        s.game_mut().state[spell].spell_effects = vec![
+            Effect::may_sacrifice(CardPredicate::creature(), false),
+            Effect::If {
+                condition: Condition::Moved,
+                then: vec![],
+                otherwise: vec![Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(4),
+                }],
+            },
+        ];
+        s.game_mut().skip_trivial = false;
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if let Some(card) = sacrifice {
+            let mut pay = s.clone();
+            select_card(&mut pay, card);
+            pay.assert_life(0, 20);
+            assert_eq!(zone_of(&pay, card), Some(ZoneType::Graveyard));
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
+        s.assert_life(0, 16);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}

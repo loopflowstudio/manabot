@@ -97,3 +97,68 @@ fn cr_601_sorcery_cannot_respond() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     s.assert_action_not_available(ActionType::PriorityCastSpell);
 }
+
+#[test]
+fn cr_601_2c_target_uniqueness_is_per_clause() {
+    use crate::support::{
+        inspect::{card_of, offered_targets, top_spell, zone_of},
+        play::{cast_card, castable, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        card::CardType,
+        game_object::Target,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre", "Bear Cub"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::TargetClause {
+        requirement: TargetRequirement {
+            min: 2,
+            max: 2,
+            ..TargetRequirement::one(TargetSpec::Creature)
+        },
+        effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
+    }];
+    assert!(!castable(&mut s, spell));
+    let other = s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(offered_targets(&s), [Target::Permanent(other)]);
+    assert!(s.choose_target(Target::Permanent(other)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::tapped(&s, other));
+
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let land_card = card_of(&s, land);
+    s.game_mut().state[land_card]
+        .types
+        .types
+        .insert(CardType::Artifact);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = [CardType::Artifact, CardType::Land]
+        .into_iter()
+        .enumerate()
+        .map(|(index, card_type)| Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::Permanent {
+                predicate: CardPredicate {
+                    card_type: Some(card_type),
+                    ..Default::default()
+                },
+            }),
+            effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
+        })
+        .collect();
+    cast_card(&mut s, spell);
+    for _ in 0..2 {
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).targets, [Target::Permanent(land); 2]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
+}

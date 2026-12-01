@@ -254,3 +254,38 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.force_permanent_on_battlefield(0, "Hill Giant");
     assert!(offers_ability(&mut s, ogre, 0));
 }
+
+#[test]
+fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
+    use crate::support::{
+        inspect::{card_of, tapped},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition, mana::ManaCost};
+
+    let mut s = five_color_unfunded_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let object = card_of(&s, artifact);
+    let object = &mut s.game_mut().state[object];
+    object.mana_abilities.clear();
+    object.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        tap_source: true,
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    s.set_player_mana_pool(0, "U");
+    assert!(!offers_ability(&mut s, artifact, 0));
+    s.set_player_mana_pool(0, "UU");
+    assert!(offers_ability(&mut s, artifact, 0));
+    activate(&mut s, artifact, 0);
+    assert!(tapped(&s, artifact));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.assert_life(0, 20);
+
+    s.set_player_mana_pool(0, "CC");
+    assert!(!offers_ability(&mut s, artifact, 0));
+    settle(&mut s);
+    s.assert_life(0, 21);
+}

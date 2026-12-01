@@ -159,6 +159,8 @@ mod lea;
 mod lrw;
 #[path = "cards/m10.rs"]
 mod m10;
+#[path = "cards/m11.rs"]
+mod m11;
 #[path = "cards/m12.rs"]
 mod m12;
 #[path = "cards/m13.rs"]

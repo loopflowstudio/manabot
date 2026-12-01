@@ -418,8 +418,9 @@ before using its historical Task attribution.
 
 Every worked `Example:` in the Comprehensive Rules effective 2026-11-06 (278
 entries) is tracked in `tests/fixtures/cr_examples.jsonl` in CR order, with a
-one-line summary in our own words and no vendored rules text. From the
-repository root, run the ledger guard in debug:
+one-line summary in our own words. [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+Run the ledger guard in debug from the repository root.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -457,10 +458,9 @@ The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
   competitive rules (multiplayer, tournament procedure, unmodelled casual
   formats such as stickers).
 - **`unreviewed`** — carries no extra fields and marks examples in CR sections
-  not yet reviewed. The guard holds the reviewed-section list (sections
-  100–123, 400, 500–510, 601–608, and 704) and fails if any `unreviewed` row
-  falls inside it, or if the entry count drifts from the pinned 2026-11-06
-  edition (278).
+  still under review or awaiting review. The guard holds the reviewed-section
+  list and fails if any `unreviewed` row falls inside it, or if the entry
+  count drifts from the pinned 2026-11-06 edition (278).
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries or `-p managym-cards --test cards`
