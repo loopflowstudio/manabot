@@ -1,18 +1,21 @@
-at: fa682841b9a024370877dfe874cb7d3c5c06eb33
+at: b978b2d8cf2003517e7a24baeeca1c91467a2a26
 first:
   - path: docs/observation-and-model.md
-    why: Snapshot addresses and copy exceptions in policy input
-  - path: managym/src/agent/effect_execution.rs
-    why: Frame order, snapshot ownership and copy encoding
+    why: Frame-local snapshots and compact copy encoding
   - path: managym/src/cards/content_pack.rs
     why: Which copiable forms the catalog can reconstruct
+  - path: managym/src/agent/effect_execution.rs
+    why: Shared projection and frame-local last-known facts
   - path: managym/src/agent/continuation.rs
     why: Viewer-visible frames that receive the projection
   - path: managym/src/decision_context.rs
-    why: Academy requests text when building frames
+    why: Decision context requests text when building frames
   - path: managym/src/decision_capture.rs
     why: Capture adds descriptions after computing observation identity
   - path: managym/cards/tests/cards/fdn.rs
-    why: Voyage and Surveil share a departed token copy
+    why: Voyage and Surveil each encode the copied token
   - path: managym/cards/tests/cards/tla.rs
-    why: Five Lost Days spells share one departed payer
+    why: Each Lost Days spell describes its departed payer
+hide:
+  - path: scratch/qa.html
+    why: Generated review page for the earlier snapshot-sharing design
