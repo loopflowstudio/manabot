@@ -1,0 +1,307 @@
+<h1>Concept review: MTG-558 public step stream (before Pass 1)</h1>
+
+<p><strong>Area taken:</strong> every record the engine keeps of "what happened in this game, as a
+player at the table could tell it": the rules event ledger, the per-step observation events,
+<code>policy_history</code>, Academy's <code>PresentationSink</code>, <code>DecisionLog</code>, Python's
+<code>PublicEventLog</code>, and the <code>PublicStepLog</code> the plan adds. The plan is reviewed as the
+seventh member of that family, not on its own. Nothing native is built yet; the branch holds the plan,
+the two counterexamples and the <code>PublicEventLog</code> fix.</p>
+
+<p><strong>Answer:</strong> the concepts do not line up yet. The plan records what a seat was
+<em>asked</em> (dispatched <code>Action</code>s, mapped 18 → 6). A player at the table knows what
+<em>happened</em>. The engine already has one owner for what happened, <code>Game::emit</code>, and both
+counterexamples in the plan are what you get from recording the other thing. Recording at the rules
+boundary removes both, removes the board fingerprint question, and makes the stream the thing the other
+six histories can read from.</p>
+
+<h2>One interaction, walked</h2>
+
+<p>Seat 1 casts Shared Roots with two Forests out. Seat 0 is the viewer and wants to know, at its next
+decision, everything public since its last one.</p>
+
+<ul>
+  <li><strong>Normal.</strong> Lands tap, the spell reaches the stack, both seats pass, it resolves, seat 1
+  searches, shuffles, both pass through to the next step. A person would tell this as: tapped two, cast
+  Shared Roots, both passed, it resolved, searched and found nothing, both passed. Six told things on
+  three boards.</li>
+  <li><strong>Failure.</strong> Under the plan the "searched" row comes from the <code>Decline</code>
+  action, which exists only when a Forest is in the library. The row's presence tells seat 0 what is in
+  seat 1's library. Same shape as the leak the Task was filed for.</li>
+  <li><strong>Recovery.</strong> Seat 0 reads at a decision while a pass run is still open, then reads
+  again after seat 1 extends it. An entry-index cursor either skips the new pass or repeats the old one.
+  A fork or rollback in between must give the same answer.</li>
+</ul>
+
+<h2>Domain concepts against code concepts</h2>
+
+<table>
+  <thead>
+    <tr><th>What a person knows</th><th>What the code has (today + plan)</th><th>Line up?</th><th>What is wrong</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Something public happened</td>
+      <td><code>GameEvent</code> via <code>Game::emit</code>; plan: <code>ConsolidatedPublicAction</code> from dispatched <code>Action</code>s</td>
+      <td><strong>No</strong></td>
+      <td>Two sources for one idea. The plan's source depends on private candidates, <code>skip_trivial</code> and auto-payment, then needs three invariance suites to prove that dependence was erased.</td>
+    </tr>
+    <tr>
+      <td>A player passed</td>
+      <td><code>PriorityState::on_pass</code>, called from two places; told by <code>presentation_passed</code> at one of them; captured by <code>decision_memory::capture</code> only when <code>actions.len() &gt; 1</code></td>
+      <td><strong>No</strong></td>
+      <td>An action with no single owner. Three recorders, three different answers to "did they pass".</td>
+    </tr>
+    <tr>
+      <td>Both players passed in a row</td>
+      <td>Plan: a stored, mutable <code>PassRun</code> entry</td>
+      <td><strong>No</strong></td>
+      <td>A reading stored as a record. It is why the cursor cannot partition the stream.</td>
+    </tr>
+    <tr>
+      <td>The board when it happened</td>
+      <td>Plan: <code>board_before: PublicObservation</code> on every step; Academy: <code>positions</code> cut after facts, passes never cut</td>
+      <td>Partly</td>
+      <td>One idea, two names and two rules. The plan stores a board per step and asks for a fingerprint to tell when boards are equal; the sink already knows a board changes only when a non-pass fact lands.</td>
+    </tr>
+    <tr>
+      <td>What I have not seen yet</td>
+      <td>Plan: <code>last_decision_cursor</code> and <code>last_exchange_cursor</code> on <code>Game</code>, as entry indices</td>
+      <td><strong>No</strong></td>
+      <td>Two cursors for one idea; the second is one experiment arm's window baked into the engine.</td>
+    </tr>
+    <tr>
+      <td>A cast, with what paid for it</td>
+      <td><code>SpellCast</code> + <code>PermanentTapped{for_mana}</code> events; plan: staged <code>CastOrActivate</code> entry</td>
+      <td>Yes, as a reading</td>
+      <td>Fine as a grouping at read time; no staged mutable entry or cancel path is needed if rollback restores the log length.</td>
+    </tr>
+    <tr>
+      <td>An attack or a block</td>
+      <td><code>CombatAttackersDeclared</code> / <code>BlockersDeclared</code>, emitted only when non-empty</td>
+      <td>Partly</td>
+      <td>"Attacked with nothing" and "blocked with nothing" have no fact. The plan is right to want them.</td>
+    </tr>
+    <tr>
+      <td>Kept, or took a mulligan</td>
+      <td>No event (<code>flow/opening.rs</code> emits none)</td>
+      <td><strong>No</strong></td>
+      <td>A public action with no record anywhere.</td>
+    </tr>
+    <tr>
+      <td>The history of the game</td>
+      <td>Six structures today, seven with the plan (table below)</td>
+      <td><strong>No</strong></td>
+      <td>One idea under seven names, with viewer safety decided separately in each.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>The seven histories</h3>
+
+<table>
+  <thead><tr><th>Record</th><th>Source</th><th>Passes</th><th>Board</th><th>Reader</th></tr></thead>
+  <tbody>
+    <tr><td><code>state.events</code></td><td><code>emit</code></td><td>none</td><td>none</td><td>triggers, replay</td></tr>
+    <tr><td><code>observation_events</code></td><td><code>emit</code> + <code>emit_observation_event</code></td><td>none</td><td>none</td><td>per-step observation</td></tr>
+    <tr><td><code>policy_history</code></td><td><code>emit</code>, own public-zone check, last 32</td><td>none</td><td>none</td><td>policy history buffer</td></tr>
+    <tr><td><code>PresentationSink</code></td><td><code>emit</code> + notes, per-viewer lines</td><td>dispatched only</td><td>positions cut after facts</td><td>Academy</td></tr>
+    <tr><td><code>DecisionLog</code></td><td>published decisions</td><td>when <code>len &gt; 1</code></td><td>counts per decision</td><td>decision memory</td></tr>
+    <tr><td><code>PublicEventLog</code> (Python)</td><td>published actions</td><td>none since <code>ee375a617</code></td><td>scalars</td><td>deck predictor</td></tr>
+    <tr><td><code>PublicStepLog</code> (plan)</td><td>dispatched + skipped actions</td><td>all</td><td>snapshot per step</td><td>hand predictor</td></tr>
+  </tbody>
+</table>
+
+<h2>The biggest mismatch: the stream records questions, the table sees answers</h2>
+
+<p>The search instruction already commits the public fact on both executions, before it looks at
+candidates:</p>
+
+<lf-file path="managym/src/flow/resolution.rs" lines="1646-1654"></lf-file>
+
+<p>A record made from that event is identical in the plan's two deals by construction. The pass has the
+same single boundary; it is called from the dispatched path and from the automatic one:</p>
+
+<lf-file path="managym/src/flow/tick.rs" lines="622-631"></lf-file>
+<lf-file path="managym/src/flow/action.rs" lines="1523-1531"></lf-file>
+
+<p>And every committed rules fact already goes through one function that feeds three of the seven
+histories:</p>
+
+<lf-file path="managym/src/flow/zones.rs" lines="588-609"></lf-file>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Plan as written (proposed, not built)</strong></p>
+    <pre><code>// one stored entry per consolidated group
+pub struct ConsolidatedStep {
+    pub board_before: PublicObservation,
+    pub action: ConsolidatedPublicAction, // 18 Actions -> 6
+}
+// PassRun is mutable until the board changes
+// cursors: [u32; 2] x 2, entry indices
+// hooks: tick.rs, flow/action.rs, flow/combat, flow/decision
+// safety: proven by hidden-hand, dispatch and
+//         manual-vs-auto invariance suites</code></pre>
+    <ul>
+      <li>Shared Roots: row exists only when a decision was dispatched.</li>
+      <li>Pass run: cursor cannot name a place inside an entry.</li>
+      <li>Needs a board equality fingerprint to split runs.</li>
+    </ul>
+  </slot>
+  <slot name="after">
+    <p><strong>Recommended (proposed)</strong></p>
+    <pre><code>// one immutable record per public fact, appended at
+// the rules boundary; ids are never reused
+pub struct PublicFact {
+    pub id: u32,          // the cursor unit
+    pub board: u32,       // board as it stood before this fact
+    pub kind: PublicFactKind, // exhaustive over GameEvent
+                              // + Passed, Activated, Kept,
+                              //   Mulliganed, NoAttack, NoBlock
+}
+// boards: cut only when a non-pass fact has landed
+// groups (pass run, cast, declaration): a reading
+//   over [since, len), never stored
+// hooks: Game::emit and the two on_pass callers</code></pre>
+    <ul>
+      <li>Shared Roots: one <code>Searched</code> fact in both deals.</li>
+      <li>Pass run: each pass has its own id; a slice from any id is exact.</li>
+      <li>Passes never change the board, so a run ends at the next non-pass fact. No fingerprint.</li>
+    </ul>
+  </slot>
+</lf-component>
+
+<p><strong>What survives.</strong> Both locked conditions hold, restated: (1) a group's board is the
+board of its first fact, so "cast with two up" still shows the two untapped lands; (2) nothing a player
+did publicly is dropped, checked the other way round: an exhaustive <code>match</code> over
+<code>GameEvent</code> with no wildcard classifies every event as told, told with identity withheld, or
+not public, and a test walks all 18 <code>Action</code> variants asserting each appends at least one fact
+or is listed as private with a named public outcome. Seat-neutral storage, opt-in recording, clone and
+rollback rules, the internal <code>setattr</code> surface and the census all stay.</p>
+
+<p><strong>What changes on purpose.</strong> The stored unit is the fact, not the group. The six
+consolidated kinds become the reader's grouping, which PR 2 can change without a native change. Private
+sub-steps (which card went to the bottom, how many clicks a payment took) are never seen by the
+recorder, so there is nothing to scrub.</p>
+
+<p><strong>Passed over.</strong> Keeping action-driven capture and adding a rules-boundary record only
+for searches. It fixes Shared Roots and leaves every other "resolved without asking" path (empty scry,
+zero candidates for a "may", a forced single target) to be found one at a time by tests.</p>
+
+<p><strong>Counterexamples to keep against the recommendation.</strong></p>
+<ul>
+  <li>A cast cancelled after tapping: tap facts are in the log. Rollback must truncate to the pre-cast
+  length; a test should cancel mid-payment and compare the log with one that never started.</li>
+  <li><code>CardDrawn</code>, <code>CardMoved</code> to hand or library, <code>CardRevealed</code>: public as
+  a count, private as an identity. <code>policy_history</code> and <code>presentation_lines</code> each
+  decide this today; the new classifier must be the one place, or it becomes a third.</li>
+  <li>Changes with no event (mana pool emptying, an until-end-of-turn effect ending) happen at a step
+  boundary, which <code>StepStarted</code> already marks. If the census finds a board change inside a pass
+  run with no fact between, that is a missing event, and the debug build can assert it.</li>
+  <li><code>emit_trigger_event</code> restates facts for triggers only and must stay out, as it does for
+  the other ledgers.</li>
+</ul>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Record public facts at the rules boundary, not dispatched actions" recommendation="Fix here">
+  <p>This work. Source the stream from <code>Game::emit</code> plus the pass boundary, with one exhaustive
+  public classifier over <code>GameEvent</code>. Resolves the plan's first counterexample without a
+  special case and replaces the three dispatch-invariance suites with one structural guard plus the
+  hidden-hand pair. Add the facts no event carries today: pass, ability activated (now only a
+  presentation note at <code>flow/decision.rs:1644</code>), keep and mulligan, empty attack, empty block,
+  chosen modes. Cannot be undone cheaply once PR 2 trains on the stream's vocabulary.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Store immutable facts with ids; make PassRun and the other groups a reading" recommendation="Fix here">
+  <p>This work. Resolves the second counterexample: a cursor is a fact id, a slice is
+  <code>[since, len)</code>, and a run that is still growing is simply more facts. Removes the staged
+  cast entry and its cancel path, the mutable last entry, and the fingerprint question in
+  <code>scratch/questions.md</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Boards are cut once per whole state and referenced, not snapshotted per step" recommendation="Fix here">
+  <p>This work. A fact names the board it happened on; a board is cut only when a non-pass fact has
+  landed since the last cut, the rule <code>PresentationSink</code> already uses. The census then counts
+  boards per game, which is the number that prices PR 2's encoder, and steps per board. Passed over: a
+  <code>PublicObservation</code> on every entry, which stores the same board for every pass run and
+  every sub-step of a cast.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="One read mark per viewer; the exchange window is derived" recommendation="Fix here">
+  <p>This work. <code>last_exchange_cursor</code> is the stateless <code>delta</code> arm's window. With
+  fact ids the reader walks back from the mark to the first opponent fact of the exchange; no second
+  cursor is stored, forked or rolled back. Keeping the one decision mark on <code>Game</code> is right:
+  forks, rollback and reconnect need it, and <code>DecisionLog</code>'s <code>last_position</code> is the
+  precedent.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="The pass rule is unapplied on two surfaces callers still reach" recommendation="Fix here">
+  <p>This work, by the Task's own rule that public history must not depend on private action count or
+  <code>skip_trivial</code>.</p>
+  <lf-file path="managym/src/flow/presentation.rs" lines="336-343"></lf-file>
+  <p><strong>Academy.</strong> <code>presentation_passed</code> runs only for a dispatched
+  <code>PassPriority</code>; the automatic pass in <code>tick_priority</code> tells nothing. With
+  <code>skip_trivial</code> on, which is everywhere, a person sees "passed" from the opponent only when
+  the opponent had something else legal. Found by reading the two call sites; not run. Moving the note
+  to both <code>on_pass</code> callers fixes it and changes Academy's track and fixtures, so runs of
+  passes need collapsing in the reading.</p>
+  <lf-file path="managym/src/agent/decision_memory.rs" lines="873-880"></lf-file>
+  <p><strong>Decision memory.</strong> The plan leaves this as is until <code>0.(Y+1).0</code>. The Task
+  title names it. Any run that turns decision memory on between now and then still reads the leak. See
+  question 3.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Name the end state for the other six histories" recommendation="File Task">
+  <p>Separate outcome. Once the public fact log exists, <code>policy_history</code> is its last-32
+  window, <code>PresentationSink</code> is per-viewer labels and causes over it,
+  <code>PublicEventLog</code> is a Python reader of it (Track 3.2 already says so), and
+  <code>DecisionLog</code> is deleted. Each is its own change with its own frozen-evidence check
+  (pinned pilot, Academy fixtures, saved event vocabulary). PR 1 should only avoid making that harder:
+  one classifier, in <code>managym/src/agent/</code>, that those readers can adopt. It would take one
+  Task per reader after PR 2 settles the vocabulary.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="The PublicEventLog fix removes the signal the Task asked to keep" recommendation="Drop">
+  <p>No change needed now. <code>ee375a617</code> is correct for a reader that sees only published
+  actions: it cannot see automatic passes, so it must see none.</p>
+  <lf-diff path="manabot/belief/deck_gameplay.py"></lf-diff>
+  <p>It does mean the deck predictor has no open-mana pass until it reads the native stream. That is
+  finding 6's Task, and the doc line added in the same commit says so.</p>
+</lf-component>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Source of the stream">
+  <p>1. The locked condition says no action is dropped. Recording rules facts keeps every public
+  outcome and never sees private sub-steps. Is that the condition you meant?</p>
+  <button data-value="a">1a. Yes: rules facts, exhaustive over GameEvent, with the 18-action coverage test (recommended)</button>
+  <button data-value="b">1b. No: keep action-driven capture and add rules-boundary records where it leaks</button>
+</div>
+
+<div data-choice="q2" data-label="2. Stored unit">
+  <p>2. Store facts and derive groups at read, or store consolidated groups with a cursor that can
+  address inside a run?</p>
+  <button data-value="a">2a. Facts stored, groups derived (recommended)</button>
+  <button data-value="b">2b. Groups stored, cursor is (entry, offset)</button>
+</div>
+
+<div data-choice="q3" data-label="3. DecisionLog leak before 0.(Y+1).0">
+  <p>3. What happens to the <code>decision_memory</code> pass leak in this PR?</p>
+  <button data-value="a">3a. Stop capturing opponent passes there, as the deck log now does, and declare the pinned-pilot break (recommended)</button>
+  <button data-value="b">3b. Leave the code; document that decision memory is leaky and off for new runs</button>
+  <button data-value="c">3c. Record every pass there too, from <code>on_pass</code></button>
+</div>
+
+<div data-choice="q4" data-label="4. Academy pass lines">
+  <p>4. Fix Academy's dispatch-dependent "passed" line in this PR?</p>
+  <button data-value="a">4a. Here: tell every pass, collapse runs in the track (recommended; it is the same rule)</button>
+  <button data-value="b">4b. Separate bug Task</button>
+  <button data-value="c">4c. Here, by telling no passes at all</button>
+</div>
+
+<div data-question="q5" data-label="5. Anything the reading-time groups must guarantee for PR 2">
+  <p>5. If groups are a reading, is there anything about the six kinds PR 2 needs fixed natively rather
+  than in the reader (for example, cast grouping done in Rust so Torch and MLX cannot disagree)?</p>
+  <textarea></textarea>
+</div>
