@@ -1,19 +1,19 @@
-at: 1994c7a9b7f7dc855a22339a820d0c1b55fdd5d1
+at: aa82877cca4d806769e1774650eef575132a6830
 first:
   - path: docs/workflows.md
-    why: Coverage goals and the path from plan to review.
+    why: Coverage goals and the route from planning to publication.
   - path: .lf/skills/concept-review.md
-    why: The disposition rule shared by all concept reviews.
+    why: Which findings the branch must fix.
   - path: .lf/skills/card-batch.md
-    why: Plans unifications, records prior art, and identifies stress shapes.
-  - path: .lf/skills/card-implement.md
-    why: Builds unifications and records the handoff checks.
-  - path: .lf/skills/card-review.md
-    why: Applies the rule and checks the handoff on skips.
-  - path: .lf/skills/realign.md
-    why: Carries review dispositions and citations into the plan.
+    why: How vocabulary gaps become planned slices.
   - path: docs/development.md
-    why: Handoff commands and when results become stale.
+    why: Handoff commands, record owners and when results expire.
+  - path: .lf/skills/card-implement.md
+    why: What each slice builds and records.
+  - path: .lf/skills/card-review.md
+    why: Evidence for findings and checks on skipped reviews.
+  - path: .lf/skills/realign.md
+    why: How findings become fixes or documented deferrals.
   - path: .lf/skills/compress.md
-    why: Refreshes stale results before coverage publication.
+    why: Final check before publication.
 hide: []

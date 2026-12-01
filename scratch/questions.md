@@ -22,3 +22,5 @@
 10. F4: a passing rerun at `card-review` is recorded by nobody; `compress` reruns
    and records it. The alternatives were `realign` carrying it from the page or
    `card-review` editing the plan.
+11. Link the handoff guide to the native rebuild command in `AGENTS.md`.
+    Both documents previously carried the same command.

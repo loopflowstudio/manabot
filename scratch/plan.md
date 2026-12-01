@@ -8,15 +8,11 @@ review uses measured new-card stress states and branch regressions.
 
 ## Completed passes
 
-- Docs at `f44ae5bbc` document the coverage rules and handoff commands.
-- Pass 1 at `810776320` updates the five skills and makes the handoff record reusable across notes-only commits.
-
-- Pass 2 at `1994c7a9b` gives the rule one home, preserves the review skip, and refreshes stale handoff checks before publishing.
-- Post-Pass-2 concept review F4: `docs/development.md` named `card-review` as a
-  writer of the handoff record, but the review step writes only its page.
-  Realign corrected the doc: `card-review` runs missing and stale checks and
-  reports failures; `card-implement` on a fix pass and the last code-editing
-  step before `pr-publish` record. No skill change was needed.
+- `f44ae5bbc` documented the coverage rules and handoff commands.
+- `810776320` applied the rules to the skills and kept results valid across notes-only commits.
+- `1994c7a9b` centralized dispositions, preserved review skips and refreshed stale checks before publishing.
+- `c61dbe724` distinguished review findings from the handoff results recorded by implementation and compress.
+- `aa82877cc` shortened the coverage guide and skills and linked the native rebuild procedure.
 
 ## Acceptance
 
@@ -30,19 +26,13 @@ realign and performance skills against MTG-542 (PR #673):
 | F15 `PaymentCost` migration | `File Task` naming MTG-543 | MTG-543 owns an overlapping migration of the same type. |
 | Engine-wide `StaticSourceIndex` | Routed by `card-perf` to Engine performance as a pre-existing hotspot | Card review traces costs and checks the planned stress shapes. The performance step uses measurements to route the work. |
 
-`uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py`
-passed for all eight graphs after Pass 2. The resolved `lf help card-review`
-keeps item 5 active on a skipped review and gates page rewrites on failure in
-that case. Its F8 path runs from item 4 through the inherited `Fix here` rule
-to a planned pass in `realign` when a compatible rename suffices. A declared
-break still needs a human decision. `lf help compress` shows the coverage
-handoff check even on a pass with no edits.
-
-In Pass 1, `lf list skill --json` matched the original inheritance.
-Three-way file merges in both orders against MTG-542 commits `79b64df55` and
-`9affcead8` preserved exactly one Phase, Forge and XMage pointer in each skill.
-This prose-only Task exercised the workflow checker and disposition examples.
-The documented native/Python guards and performance measurements run on card batches.
+After compress, all eight graphs passed
+`uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py`.
+Resolved skill help preserves cross-consumer checks on a skipped review and
+handoff checks on a coverage compress with no edits. Three-way merges in both
+orders against MTG-542 commits `79b64df55` and `9affcead8` reproduced the
+final skills with one Phase, Forge and XMage pointer each. The documented
+native/Python guards and performance measurements run on card batches.
 
 ## Decisions for ship review
 
