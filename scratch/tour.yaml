@@ -1,4 +1,4 @@
-at: c480d1c33e6dc1d7d1f1203b9e36a0431404339e
+at: 7b2a89eb44c9a026dac8e6801393611c851dd8ef
 first:
   - path: managym/cards/tests/cards/README.md
     why: Run one card test and see what rebuilds
@@ -28,6 +28,8 @@ first:
     why: Checks engine source retention in release wheels
   - path: tests/infra/test_release.py
     why: Covers source staging and version alignment
+  - path: .lf/qa/engine.md
+    why: How to measure a card edit honestly
   - path: docs/benchmarks/card-rebuild.json
     why: Recorded commands, timings and cache evidence
 hide:

@@ -167,3 +167,12 @@ selective suite routing (LOO-655); moving `managym/src/**/*.rs` on disk.
   target from a built sibling (post-checkout hook or lf worktree step, the
   LOO-922 precedent, plus registering `manabot` worktrees in the shared
   sccache config) removes it; needs its own paired measurement.
+
+## Ship review (2026-12-01)
+
+Answers are quoted in `questions.md`. Fixed here: `blake3` is a dev-dependency of
+the top crate for the bench examples. Machine setup, outside the repository:
+Loopflow's `build_cache.py` post-checkout hook is installed in
+`/Users/jack/src/manabot/.git/hooks`, and 87 manabot worktrees are registered
+in `~/.cache/loopflow/sccache.json`. The hook also seeds a new worktree's target;
+MTG-587 owns measuring that. The meld-kind finding became MTG-616.

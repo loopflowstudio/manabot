@@ -76,3 +76,11 @@ QA measured one-string edits from a clean incremental baseline: the
 `fdn.rs`) into modules would let incremental compilation reuse the rest of
 the set. That changes the one-set-file layout in `CLAUDE.md`, so it is a
 separate Task, not part of MTG-585.
+
+## Ship review replies (2026-12-01)
+
+On the meld-result finding (Q3 / f3): "File a task and run it on auto?"
+
+On sccache registration (Q2 / f2), replying to the note that real worktrees are not registered with the shared sccache: "When you land this lease handle this"
+
+Ship review answers (page): "(1) Bench examples lost blake3: Fix here (2) Register manabot worktrees with the shared sccache: Fix here (3) Meld results and fixtures inferred from an empty key plus a Scryfall id: File Task" then "otherwise lg2m ship it"
