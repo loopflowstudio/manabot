@@ -11,3 +11,6 @@
 5. A deal widens the encoder across its two seats. Deals share the vector when
    their resulting layouts and capture settings agree, keeping the encoder ABI
    in each retained game accurate through backfill.
+6. Evaluation budget (concept review Q1): encode every checkpoint at current
+   default row budgets? Recommended (a) separate Task, new tournaments only.
+   Changes frozen controls' scored positions, so not folded in here.

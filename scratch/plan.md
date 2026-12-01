@@ -78,6 +78,33 @@ tensors per `+512` fact slots.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
 
+## Pass 2 (next): finish the code review of HEAD
+
+Concept review of `e3a3199fb` (`scratch/concept-review.html`, 2026-12-01):
+both halves are built and true; three small in-scope fixes remain.
+
+1. **MLX warm start falls through to the shared constructor** (review Q2(a),
+   recommended). `manabot/backends/mlx/runtime.py:~160` assigns
+   `pretrained._static.space` and clears `admission_spec`, writing another
+   object's private state. Drop that branch for the non-branch case and build
+   the policy on the run's `space` with the checkpoint's dims/tables/readings,
+   copying weights, as Torch does. Passed over: a rebind method on the policy
+   (the next cached field would also need clearing). Keep the MLX mixed-budget
+   warm-start test in `tests/model/test_fdn_capacity.py` green.
+2. **`take_legs` compares what `open_vector` consumes.** `manabot/eval/vector.py:589`
+   uses `layout != layout or not reads(...)`; with equal layouts `reads` only
+   adds `action_overflow` and `decision_memory_include_own`. Compare the layout
+   and those two fields directly; `reads` stays the admission question.
+3. **Refusals name what differs.** `reads` callers (`self_play.py:549,575`,
+   `vector.py:171`) now refuse only on strides or the decision contract; name
+   the first differing stride/contract field in the `ValueError` (e.g. a helper
+   beside `reads` returning the first mismatch, `reads` = its absence). Add one
+   assertion on the message in an existing mixed-budget test.
+
+Delivers: same behavior, one warm-start path across backends, clear refusals.
+Run the acceptance check below plus `tests/training/test_self_play*.py` touching
+teacher/warm start if present.
+
 ## Acceptance check
 
 ```bash
@@ -110,6 +137,19 @@ memory validation remain for CI and future GPU work, respectively.
 - `game_errors` CLI `identities` key (MTG-583).
 
 ## Deferred findings
+
+- **Evaluation reads its row budget off the checkpoints** (review Q1; separate
+  Task, recommended (a): new tournaments only, retained ones finish under their
+  recorded budgets). Vector with two checkpoints widens to the larger budget,
+  checkpoint vs heuristic and scalar deals encode at the checkpoint's own (512
+  for frozen controls), so the same position plays in one path and truncates in
+  another. Fix: `evaluation_space(policy)` beside `reads`, raising each
+  positive row limit to at least the native default (zeros stay zero for
+  decision memory), used by `admit_active_match` and `ScalarSampler.choose`.
+  Not here: the brief says preserve existing checkpoints' behavior and this
+  changes which positions frozen controls are scored on. Bias at census rate
+  (19/439,498) is far below noise; truncations are counted in game integrity.
+  `docs/evaluation.md` states the widest-seat rule today.
 
 - **`actions` is a native `RowLimit` but part of the decision contract.**
   `accepts_layout` admits a 64-action policy on a 512-action layout, so Python
