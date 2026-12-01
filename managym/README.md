@@ -788,7 +788,7 @@ Neither input creates an executable decision binding.
 
 
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 512
+`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
