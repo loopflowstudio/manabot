@@ -130,11 +130,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
-- Inherited (Koh) or acquired triggers: uniform random play does not reach
-  them (20,000 `mtg282/pools-v2` human-build games on main never crashed,
-  and the TLA frontier corpus has no Koh). Use a directed hero instead:
-  `Swamp` 14, the inherited card's land 10, Koh 12, the card 12, against
-  `Mountain` 24 / `Gray Ogre` 16. At `ChooseTarget` prefer the hero's own
+- To exercise inherited triggers, give the hero 14 `Swamp`, 10 of the
+  inherited card's land, 12 Koh and 12 of the inherited card. Give the
+  opponent 24 `Mountain` and 16 `Gray Ogre`. In MTG-614, 20,000 uniform-random
+  `mtg282/pools-v2` games on main ran without a panic. The TLA frontier
+  corpus has no Koh. At `ChooseTarget` prefer the hero's own
   non-Koh permanent (`agent_permanents[].characteristics.name`; names via
   `registry_key` joins come back empty for battlefield-only copies), take
   `PriorityActivateAbility` once a turn and never in the random fallback
