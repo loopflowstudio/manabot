@@ -44,7 +44,8 @@ def test_directed_test_must_run_once() -> None:
         bench.test_count(result.replace(bench.CARD_TEST, "lea::another_card"))
 
 
-def test_engine_hit_requires_attribution_to_engine() -> None:
+@pytest.fixture
+def fresh_edit() -> bench.Sample:
     artifact: bench.Artifact = {
         "manifest": "managym/src/Cargo.toml",
         "target": bench.ENGINE,
@@ -52,7 +53,7 @@ def test_engine_hit_requires_attribution_to_engine() -> None:
         "features": [],
         "fresh": False,
     }
-    sample = bench.Sample(
+    return bench.Sample(
         cohort=1,
         arm="candidate",
         case="fresh_worktree_card_edit",
@@ -67,11 +68,45 @@ def test_engine_hit_requires_attribution_to_engine() -> None:
         cargo_artifacts=[artifact],
         cargo_units=[],
     )
-    with pytest.raises(RuntimeError, match="expected an engine cache hit"):
-        bench.verify_engine(sample)
-    bench.verify_engine(replace(sample, cache_results={bench.ENGINE: ["cache hit"]}))
 
-    repeat = replace(sample, case="repeat_card_edit", edit="edit 2", cache_results={})
+
+def test_engine_hit_requires_attribution_to_engine(fresh_edit: bench.Sample) -> None:
+    with pytest.raises(RuntimeError, match="expected engine cache results"):
+        bench.verify_engine(fresh_edit, fresh=False)
+    bench.verify_engine(
+        replace(fresh_edit, cache_results={bench.ENGINE: ["cache hit"]}), fresh=False
+    )
+
+    repeat = replace(
+        fresh_edit, case="repeat_card_edit", edit="edit 2", cache_results={}
+    )
     with pytest.raises(RuntimeError, match="expected engine freshness True"):
-        bench.verify_engine(repeat)
-    bench.verify_engine(replace(repeat, cargo_artifacts=[{**artifact, "fresh": True}]))
+        bench.verify_engine(repeat, fresh=True)
+    bench.verify_engine(
+        replace(repeat, cargo_artifacts=[{**repeat.cargo_artifacts[0], "fresh": True}]),
+        fresh=True,
+    )
+
+
+def test_selective_profile_enables_incremental_for_cards_and_tests(
+    fresh_edit: bench.Sample,
+) -> None:
+    cards: bench.Artifact = {
+        "manifest": "managym/cards/Cargo.toml",
+        "target": bench.CARDS,
+        "kinds": ["lib"],
+        "features": [],
+        "fresh": False,
+    }
+    sample = replace(
+        fresh_edit,
+        arm="cards_and_top",
+        cargo_artifacts=[*fresh_edit.cargo_artifacts, cards],
+        cache_results={bench.ENGINE: ["cache hit"]},
+    )
+    targets = [bench.CARDS, "managym", "cards"]
+    bench.verify_profile(sample, bench.DebugTarget(120, targets))
+    with pytest.raises(RuntimeError, match="incremental targets"):
+        bench.verify_profile(sample, bench.DebugTarget(120, targets[:-1]))
+    with pytest.raises(RuntimeError, match="incremental targets"):
+        bench.verify_profile(sample, bench.DebugTarget(120, [*targets, bench.ENGINE]))
