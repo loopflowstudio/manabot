@@ -235,3 +235,9 @@ Assumptions taken with nobody present; each is reversible.
   set scan. The broader catalog uses world Limited.
 - Kept the sweeper position and set villain's life to two. Either surviving
   attacker can now deal lethal while tapping out still loses to the sweeper.
+
+## Realign after the 0599f6377 concept review (2026-12-01, headless)
+
+- Took 1a: plain `validate` always runs the format-card check on positions
+  with hidden cards; `--admit` only records. Passed over 1b (skip note in the
+  output; the `decision` field would still read accept) and 1c (leave).

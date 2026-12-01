@@ -306,47 +306,36 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `0e2300063` (`scratch/concept-review.html`)
+## Concept review at `0599f6377` (`scratch/concept-review.html`)
 
-Pass 14 closed the last review's F2 (one losing-play rule, belief refutation
-with events) and F3 (Lost-hand column keyed on hidden cards); its F1 premise
-was wrong — the cohort trained closed (`experiments/tla_trophies.py:79`,
-`manabot/recipes/tla_trophy.py:51`), so scoring stays closed. Headless choices
-take the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
+Pass 15 closed the 0e2300063 review's F1–F3 (format-card admission check,
+sweeper repaired at villain life 2, `villain_hidden_cards` rename). Concepts
+line up except one:
 
-- **F1 — the proof ranges over a deck the hero is not shown (fix, pass 15,
-  choice 1a).** Under closed lists "wins whatever they hold" is over the
-  authored deck only. Review probe (`/tmp/cr535c/wider.py`, ~4 min on 5
-  processes): swapping one filler land for each of ~280 eligible TLA cards,
-  2,769/2,794 (position, card) pairs leave the proof unchanged; 11 break the
-  win with no trap better (`deny_the_rings_excess_damage` 2,
-  `keep_the_flyer_out_of_a_pumped_block` 9); 13 break the win **and** let a
-  trap beat the card, all on `leave_quench_for_the_sweeper` (e.g. Heartless
-  Act, Epic Downfall, Callous Inspector; Canyon Crawler at 200k). Add an
-  admission check for positions with hidden cards: for each format card not
-  in villain's deck, make it a possible hand; if the win no longer forces and
-  some trap beats it when known, reject `trap_favored_by_unlisted_card`
-  (`modify`, naming the card). One card at `villain_hand` size, not every
-  format hand — state that limit. Run it under `validate --admit` (~1 min per
-  position) and test it on one constructed position, not per-admission.
-  Passed over 1b (docs-only limit; next author repeats the sweeper) and 1c
-  (open lists on hidden-hand positions; input the cohort never trained on).
-- **F1 repair (2a).** Repair `leave_quench_for_the_sweeper` so the careful
-  line also beats cheap removal, or replace it with a new tenth
-  `playing_around` position (TLA-only). Passed over 2b (keep, flagged).
-- **F2 — "public information" names the wrong line (docs, pass 15).** 52/105
-  public positions have villain holding an unseen basic land at a tested hero
-  decision (23 at the root). Replace "public-information" / "every villain
-  threat must be public" in `docs/evaluation.md`, `manabot/README.md`, CLI help
-  and report header with the fact: villain's unseen cards are basic lands and
-  the solver is not told. Whether a non-land draw changes any of the 52 joins
-  the deferred recalibration.
-- **F3 — rename `villain_hand` → `villain_hidden_cards` (3a, pass 15).** A
-  count named like a hand beside `setup.villain.hand` (cards). File-format
-  name, fixed once PR #672 merges: rename, update ten position files, docs,
-  tests, re-admit ten digests. The 105 public digests omit the field.
+- **F1 — "accept" means two things (fix, pass 16, choice 1a).** Plain
+  `validate x.json` skips `unlisted_card_failure` and prints `accept`;
+  `validate --admit` runs it and prints `modify`
+  (`trap_favored_by_unlisted_card`) on the four-life sweeper. Fix: drop the
+  `admit` parameter from `validate()` (`manabot/tactics/validation.py:125,147`);
+  run the format-card check on every validation of a position with
+  `villain_hidden_cards`; `--admit` only records (`manabot/tactics/__main__.py:28–47`).
+  Tests that re-prove the ten checked-in hidden-hand positions call `prove`
+  so CI does not pay the probe ten times; keep the one constructed
+  format-card test and assert plain `validate` now rejects it. Update CLI help
+  and `docs/evaluation.md` (validate vs admit). No digest moves; the 115
+  admissions and `tla-launch` identity must survive. Passed over 1b (keep the
+  flag, print "format cards not checked": the `decision` field still reads
+  accept) and 1c (leave). A future broader-catalog hidden-hand position
+  (~2,500 cards, minutes) would justify an explicit `--skip-format-cards`
+  whose output says so; none exists.
+- **Checked, no change:** the format-card rule on single-world categories.
+  Review probe (`/tmp/cr535d/single.py`): 14 TLA positions with an unseen
+  villain card at the root, 4,226 pairs; 4,208 still won, 18 lose to burn
+  with no trap winning, **0 favor a trap**; 592 pairs unmeasured (prelude
+  draw), 1 over 50k nodes. Unmeasured remainder joins the deferred
+  recalibration.
 
-## Implementation passes 8–15
+## Implementation passes 8–16
 
 8. **Sound scoring and proof contract** — `5c793f900`, docs `9c7a78912`.
 9. **Worker layering** — `4d33f4249`; `calibrate` 40-row roster 310 s (was
@@ -394,6 +383,8 @@ take the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
     passes admission even though it wins against every hand when known.
     Scoring retained the frozen cohort's closed-decklist setting.
 15. **Unlisted format cards, sweeper repair, and hidden-card count** — `c113310ef`.
+16. **One meaning for accept** (next) — review F1 above. Teaches nothing new;
+    after it, no implementation work remains and the Task goes to ship-review.
 
 ## Pass 15 evidence
 
