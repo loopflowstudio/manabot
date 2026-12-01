@@ -109,4 +109,11 @@ When `card-perf` runs `cargo run --release --features benchmark --example bench_
 
 ## card-perf (2026-11-30)
 
-Not measured. Release builds of `bench_steps`/`bench_search` for base `b97334650` and this branch had not finished compiling (host load average 7–13) when the step had to return, so there are no retired-instruction numbers or digests. A `discard-watchers` `bench_states` recipe (Myojin + Tinybones, opponent discards N Titanbones + N Gray Ogres) was drafted but not built or run, so it was reverted rather than committed. Routed `clean` without evidence of a regression; CI's Engine Budget (bench_steps/bench_search vs `managym/perf/baseline.json`) is the regression check for this branch.
+Release `bench_steps`/`bench_search` (no `benchmark` feature), base `b97334650` vs this branch, same M-series host, `/usr/bin/time -l` retired instructions:
+
+| benchmark | base | branch | change |
+|---|---|---|---|
+| bench_steps | 37,022,882,338 | 35,938,843,172 | -2.9% |
+| bench_search | 634,036,834,351 | 627,970,708,838 | -1.0% |
+
+Digests differ (steps base 9897414478134187774 vs branch 14376018159429316568; search base 12945150739141146268 / 16432375288198849020 / 200128212830785895 vs branch 10922039126271956452 / 2451713630975542384 / 8584956419611041454). Expected: the branch moves the match-state hash to v37 and adds definitions that shift name-ordered ids, so Engine Budget will need `scripts/engine_budget.py record --reason`. `bench_states` was not run (host load ~17 on 16 cores); no new-card shape was measured. Routed `clean`.
