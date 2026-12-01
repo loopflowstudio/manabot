@@ -690,9 +690,13 @@ class _GameJournal:
             self.appended_bytes = 0
 
 
+def native_extension_sha256() -> str:
+    with Path(managym._managym.__file__).open("rb") as extension:
+        return hashlib.file_digest(extension, "sha256").hexdigest()
+
+
 @cache
-def runtime_identities() -> dict[str, object]:
-    """Bind source/native bytes once, when this process first constructs a capture."""
+def recording_source_sha256() -> str:
     root = Path(__file__).resolve().parent
     sources = hashlib.sha256()
     paths = [*root.glob("*.py"), *(root / "src").rglob("*.rs"), root / "Cargo.lock"]
@@ -703,14 +707,19 @@ def runtime_identities() -> dict[str, object]:
         sources.update(name)
         sources.update(len(data).to_bytes(8, "big"))
         sources.update(data)
-    extension = Path(managym._managym.__file__)
+    return sources.hexdigest()
+
+
+@cache
+def runtime_identities() -> dict[str, object]:
+    """Bind source/native bytes once, when this process first records a build."""
     return {
         "managym_version": managym.__version__,
         "card_digest": managym.world_identity()["card_digest"],
         "python": platform.python_version(),
         "numpy": np.__version__,
-        "engine_recording_source_sha256": sources.hexdigest(),
-        "engine_extension_sha256": hashlib.sha256(extension.read_bytes()).hexdigest(),
+        "engine_recording_source_sha256": recording_source_sha256(),
+        "engine_extension_sha256": native_extension_sha256(),
     }
 
 
