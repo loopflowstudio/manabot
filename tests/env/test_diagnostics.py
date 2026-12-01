@@ -57,7 +57,7 @@ def test_injected_slow_rate_escalates(tmp_path: Path) -> None:
             json.loads(line)
             for line in (tmp_path / "escalations.jsonl").read_text().splitlines()
         ]
-        assert [row["event"] for row in rows] == ["escalate", "disarm"]
+        assert [row["event"] for row in rows] == ["escalate", "stand_down"]
         assert all(row["automatic"] and row["operation"] is None for row in rows)
         assert rows[1]["reason"] == "stood down after clean progress"
 
@@ -82,12 +82,14 @@ def test_sustained_slow_rate_settles_back_to_standard(tmp_path: Path) -> None:
         for line in (tmp_path / "escalations.jsonl").read_text().splitlines()
     ]
     assert 4 <= len(rows) <= 12
-    assert [row["event"] for row in rows] == ["escalate", "disarm"] * (len(rows) // 2)
+    assert [row["event"] for row in rows] == ["escalate", "stand_down"] * (
+        len(rows) // 2
+    )
     assert rows[2]["reason"] == "collection rate 100 below 0.25 of trailing 820"
 
 
 @pytest.mark.parametrize("enable_profiler", [False, True])
-def test_rearm_before_next_native_call_keeps_scalar_journal(
+def test_escalating_again_before_a_native_call_keeps_scalar_journal(
     tmp_path: Path, enable_profiler: bool
 ) -> None:
     now = [0.0]
@@ -128,7 +130,7 @@ def test_rearm_before_next_native_call_keeps_scalar_journal(
     assert [
         json.loads(line)["event"]
         for line in (tmp_path / "escalations.jsonl").read_text().splitlines()
-    ] == ["escalate", "disarm"] * 2
+    ] == ["escalate", "stand_down"] * 2
 
 
 def test_stalled_initialization_waits_for_successful_progress(tmp_path: Path) -> None:
@@ -325,6 +327,47 @@ def test_detailed_attempt_journals_its_first_call(tmp_path: Path) -> None:
     assert record.boundary is not None and record.boundary.phase == "ready"
     assert record.games[0].committed == 1
     assert record.games[0].actions == [0]
+
+
+def test_detailed_attempt_retains_slow_collection_evidence(tmp_path: Path) -> None:
+    now = [0.0]
+    env = managym.Env(seed=7)
+    capture = ScalarCapture(seed=7)
+    capture.reset(
+        env,
+        [managym.PlayerConfig(name=str(i), decklist={"Mountain": 12}) for i in (0, 1)],
+    )
+    snapshot_path = tmp_path / "scalar.snapshot.json"
+    stacks_path = tmp_path / "stacks.txt"
+    with Diagnostics(
+        tmp_path, captures=[capture], level="detailed", clock=lambda: now[0]
+    ) as diagnostics:
+        assert read_record(snapshot_path).games[0].actions == []
+        initial_stack_size = stacks_path.stat().st_size
+        with diagnostics.operation("collection") as phase:
+            now[0] += 1
+            phase.progress(100)
+        with diagnostics.operation("collection") as phase:
+            capture.step(env, 0)
+            now[0] += 10
+            phase.progress(100)
+        assert read_record(snapshot_path).games[0].actions == [0]
+        assert stacks_path.stat().st_size > initial_stack_size
+
+        with diagnostics.operation("collection") as phase:
+            now[0] += 1
+            phase.progress(100)
+        assert diagnostics.level == diagnostics.requested == "detailed"
+
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "escalations.jsonl").read_text().splitlines()
+    ]
+    assert [(row["event"], row["automatic"], row["operation"]) for row in rows] == [
+        ("escalate", False, None),
+        ("escalate", True, "collection"),
+    ]
+    assert rows[1]["reason"] == "collection rate 10 below 0.25 of trailing 100"
 
 
 def test_phase_progress_excludes_time_between_phases(tmp_path: Path) -> None:

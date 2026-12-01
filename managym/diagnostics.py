@@ -188,7 +188,7 @@ class Diagnostics:
                     and self._clock() - operation.started < self.stall_seconds
                     and (name == escalation.operation or operation.progressed)
                 ):
-                    self._disarm(name)
+                    self._stand_down(name)
 
     def progress(self, decisions: int) -> None:
         """Report progress since the preceding report outside a phase context."""
@@ -200,11 +200,9 @@ class Diagnostics:
     def _progress(
         self, decisions: int, elapsed: float, operation: Operation | None = None
     ) -> None:
-        if self.requested != "standard" or elapsed <= 0 or decisions <= 0:
+        if self.requested == "off" or elapsed <= 0 or decisions <= 0:
             return
         with self._lock:
-            if self.requested != "standard":
-                return
             if self._escalation is not None:
                 # A journaled phase measures the cost of evidence collection too.
                 if operation is not None:
@@ -214,7 +212,7 @@ class Diagnostics:
                     and not self._operations
                     and elapsed < self.stall_seconds
                 ):
-                    self._disarm(None)
+                    self._stand_down(None)
                 return
             rate = decisions / elapsed
             if self._rate is not None and rate < self.slow_fraction * self._rate:
@@ -222,7 +220,7 @@ class Diagnostics:
                     f"collection rate {rate:.6g} below {self.slow_fraction:g} of trailing {self._rate:.6g}",
                     automatic=True,
                 )
-            # The phase that triggered escalation still ran at standard detail.
+            # Include the triggering sample so the trailing rate can adapt.
             self._rate = rate if self._rate is None else 0.8 * self._rate + 0.2 * rate
 
     def escalate(self, reason: str) -> None:
@@ -252,9 +250,9 @@ class Diagnostics:
         if self._stacks is not None:
             faulthandler.dump_traceback(file=self._stacks, all_threads=True)
 
-    def _disarm(self, operation: str | None) -> None:
+    def _stand_down(self, operation: str | None) -> None:
         self._record_event(
-            "disarm",
+            "stand_down",
             f"stood down after clean {operation or 'progress'}",
             operation,
             automatic=True,
@@ -266,7 +264,7 @@ class Diagnostics:
 
     def _record_event(
         self,
-        event: Literal["escalate", "disarm"],
+        event: Literal["escalate", "stand_down"],
         reason: str,
         operation: str | None,
         *,

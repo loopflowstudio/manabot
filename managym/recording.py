@@ -819,7 +819,7 @@ class _Capture:
     def _selected(self, game: GameInputs) -> bool:
         if not self._recording:
             return False
-        # Mid-game activation (including re-arming) cannot fill a digest gap.
+        # Mid-game activation cannot fill a digest gap.
         # Keep those actions as diagnostic inputs; resume from the next root.
         if len(game.digests) != len(game.actions):
             return False

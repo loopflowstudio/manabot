@@ -409,7 +409,7 @@ def test_slow_collection_journals_only_recovery_updates(
         ]
         assert [(event["event"], event["operation"]) for event in events] == [
             ("escalate", "collection"),
-            ("disarm", "collection"),
+            ("stand_down", "collection"),
         ] * 2
 
 

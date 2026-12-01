@@ -490,7 +490,7 @@ def test_late_journal_does_not_invent_a_digest_prefix(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("record_in_memory", [False, True])
-def test_vector_journal_disarm_restores_terminal_digest_selection(
+def test_vector_journal_stand_down_restores_terminal_digest_selection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_in_memory: bool
 ) -> None:
     masks: list[list[bool]] = []
