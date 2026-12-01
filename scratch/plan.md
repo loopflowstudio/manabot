@@ -287,12 +287,12 @@ credentials, network or telemetry; no `lf security-review`.
 - **Over-capacity search roots fall back to the native deal** (4a), counted
   with the other native roots. Alternative: raise `ObservationCapacity`.
 
-## Concept review 4 (`1dbd85c1c`, `scratch/concept-review.html`)
+## Concept review 5 (`e9c7e6911`, `scratch/concept-review.html`)
 
-Pass 7's training guard exposed a mode mismatch on MLX policy load and
-inference scope creation. Pass 8 applies decisions 1a and 2a from `3c8b95df3`.
-The catalog cache retains live array references because a local MLX probe
-reused a Python array ID after two weight replacements.
+Clean at `694192708`: no in-scope findings. Pass 8 resolved review 4. Only the
+two deferred outcomes below remain; ship-review confirms the persisted
+`opponent-hand-predictor/v1` layout (For review, first item). No implementation
+pass remains.
 
 ## Passes
 
