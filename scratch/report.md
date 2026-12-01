@@ -148,6 +148,21 @@ scenarios, Stronghold, Future Sight, and the observability witnesses. The
 private library-top casting regression also passed. The semantic-kernel
 recorder reproduced all 14 cases, 3,161 commands and 15 Phase rows byte for byte.
 
+The rebuilt CPython 3.13 wheel passed 18 checks covering the pinned pilot,
+record vocabulary and private library facts. The public API matched its
+snapshot. A direct smoke check confirmed that both public reveals and
+private looks agree across viewer rows, stored knowledge and sampled worlds.
+
+The authored-match authority matched its receipt. Parity reproduced 174
+commands and 1,050 viewer projections and refreshed the receipt's source
+hashes. The wheel and parity receipt use the source from `95a7841ba`, which
+precedes the equivalent one-line Clippy cleanup in `129d638a9`.
+
+Scoped Clippy reported no diagnostics on edited lines after the cleanup.
+The check suppressed the existing reversed-empty-range lint in
+`Game::activation_x_bounds`. Full Rust suites and the paired Engine Budget
+stay with CI.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
