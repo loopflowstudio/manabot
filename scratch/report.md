@@ -1,7 +1,7 @@
 # MTG-589 Comprehensive Rules examples report
 
 MTG-588's first runs, consumer checks and follow-on grouping are recorded in its
-report at `905ba33f9:scratch/report.md` (PR #684).
+report at `58021cfde:scratch/report.md` (PR #684).
 
 ## Ledger baseline from MTG-588
 

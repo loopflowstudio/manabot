@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 are complete. Pass 3 adds the remaining shared rules primitives. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 are complete. Pass 3 adds the remaining shared rules primitives. Its MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review is recorded at `58021cfde:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
 
 ## User-visible outcome
 
@@ -168,7 +168,7 @@ Keep the shuffle of a redirected move in the event batch when changing library r
 2. Werewolves: `previous_spells_cast` record, `SpellsCastLastTurn { by }`, `player_turn_state` column, `Transforms` event. Cards: `Huntmaster of the Fells` (`dka`, + `token.wolf`), `Delver of Secrets` (`isd`), `Village Ironsmith`, `Instigator Gang` (`isd`), `Afflicted Deserter` (`dka`).
 3. Entry/layer/attachment: `SourceQuality::ChosenColor` (`Voice of All`, `pls`), `Condition::AttachedMatches` (`Rune of Flight`, `khm` + `Colossus Hammer`, `m20`), entry type grant + `CounterKind::Manifestation` (`Arbiter of the Ideal`, `bng`), `EntryChoiceKind::Opponent` + `LayerCount::ChosenPlayerControls` (`Lost Order of Jarkeld`, `ice`).
 4. Search/naming/reveal/piles: artifact filter on naming (`Dispossess`, `akh`), opponent-separates piles (`Fact or Fiction`, `inv`), `OpponentsRevealHands` + reveal-or-mana cost (`Telepathy`, `usg` + `Silvergill Adept`, `lrw`), mandatory public-zone `SearchNamed` (`Splinter`, `uds` + `Howling Mine`, `lea`; `Lobotomy`, `tmp`), `TargetRelation::OwnedByEarlier` (`Loaming Shaman`, `dis`), `Redirect::OwnerLibrary { end }` (`Gravebane Zombie`, `mir`).
-5. Combat/crew/exhaust/station: `BecomesBlocked { per }` (`700.1 #1`), `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
+5. Combat/crew/exhaust/station: verify the inherited `BecomesBlocked { per }` against `700.1 #1`, then add `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
 - New modules `dmc.rs`, `j25.rs`, `uds.rs`. Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report

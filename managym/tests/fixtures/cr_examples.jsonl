@@ -1,4 +1,4 @@
-{"rule":"101.2","n":1,"status":"needs","needs":["land-prohibitions","ordered-optional-multiplayer-payment"],"summary":"A land-play prohibition overrides the allowance for another land drop."}
+{"rule":"101.2","n":1,"status":"needs","needs":["land-prohibitions","any-player-may-pay"],"summary":"A land-play prohibition overrides the allowance for another land drop."}
 {"rule":"101.4","n":1,"status":"tested","test":"rules::cr_101_golden_rules::cr_101_4_each_player_chooses_before_either_sacrifice","summary":"Each seat chooses a sacrifice in turn order before both creatures leave together."}
 {"rule":"106.5","n":1,"status":"needs","needs":["dynamic-mana-abilities"],"summary":"Meteor Crater produces nothing without a colored permanent to reference."}
 {"rule":"106.6","n":1,"status":"needs","needs":["dynamic-mana-abilities"],"summary":"Doubling Cube adds unrestricted mana even when the original mana is restricted."}
@@ -101,7 +101,7 @@
 {"rule":"608.2i","n":1,"status":"tested","test":"cards::mid::cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type","summary":"Bear Cub still counts toward Search Party Captain's discount after losing creature type."}
 {"rule":"608.2j","n":1,"status":"tested","test":"rules::cr_608_resolution::cr_608_2j_a_white_black_creature_is_black_and_not_nonblack","summary":"A white-black creature matches the black filter and fails the nonblack filter."}
 {"rule":"608.2k","n":1,"status":"tested","test":"cards::sth::cr_608_2k_wall_of_tears_returns_a_blocked_noncreature","summary":"Wall of Tears returns the blocked permanent even if it loses creature type."}
-{"rule":"608.3e","n":1,"status":"needs","needs":["land-prohibitions","ordered-optional-multiplayer-payment"],"summary":"Clone cannot enter as Dryad Arbor under Worms of the Earth and goes to the graveyard."}
+{"rule":"608.3e","n":1,"status":"needs","needs":["land-prohibitions","any-player-may-pay"],"summary":"Clone cannot enter as Dryad Arbor under Worms of the Earth and goes to the graveyard."}
 {"rule":"609.2","n":1,"status":"needs","needs":["spell-cost-increases"],"summary":"An animation affects battlefield lands while a casting surcharge applies to spells in the casting process."}
 {"rule":"609.3","n":1,"status":"tested","test":"rules::cr_609_effects::cr_609_3_discard_and_library_moves_do_as_much_as_possible","summary":"An instruction to discard or move cards does as much as the available cards permit."}
 {"rule":"609.4a","n":1,"status":"needs","needs":["opponent-graveyard-as-own"],"summary":"A graveyard casting permission and a flash permission can both apply to the same spell."}

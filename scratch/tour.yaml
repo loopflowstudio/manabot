@@ -13,7 +13,9 @@ first:
   - path: managym/src/flow/zones.rs
     why: Two graveyard card arrivals from one meld departure
   - path: managym/src/flow/triggers.rs
-    why: Each arrival binds the card that triggered it
+    why: Each graveyard arrival and block occurrence binds its own object
+  - path: managym/tests/rules/cr_509_blockers.rs
+    why: Plain and per-blocker triggers on a double block
   - path: managym/cards/src/emn.rs
     why: The two meld cards and their combined face
   - path: managym/cards/tests/cards/emn.rs

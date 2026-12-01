@@ -58,20 +58,19 @@ impl Game {
     ) -> BTreeMap<usize, CardDefId> {
         let knowledge = &self.state.players[owner.0].known_library;
         let mut facts = knowledge.public.clone();
-        if self.reveals_library_top(owner) {
-            if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
-                facts.insert(0, self.state[object].definition_id);
-            }
-        }
+        let visible_top = self
+            .sees_library_top(viewer, owner)
+            .then(|| self.library_definition_at(owner, 0))
+            .flatten();
         if self.shares_information(viewer, owner) {
             let mut private = knowledge.own.clone();
-            if self.looks_at_library_top(owner) {
-                if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
-                    private.insert(0, self.state[object].definition_id);
-                }
+            if let Some(definition) = visible_top {
+                private.insert(0, definition);
             }
             LibraryKnowledge::bound(&mut private);
             facts.extend(private);
+        } else if let Some(definition) = visible_top {
+            facts.insert(0, definition);
         }
         facts
     }

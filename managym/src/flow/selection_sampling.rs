@@ -439,9 +439,7 @@ impl Game {
         }
 
         let mut exposed = Vec::new();
-        if self.reveals_library_top(owner)
-            || self.shares_information(viewer, owner) && self.looks_at_library_top(owner)
-        {
+        if self.sees_library_top(viewer, owner) {
             exposed.extend(library.last().copied());
         }
         if let Some(suspended) = &self.state.suspended_decision {

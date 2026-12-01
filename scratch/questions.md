@@ -14,3 +14,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
    701.42c #1 use Teach by Example and Rite of Replication. The generic
    graveyard and death trigger witnesses in CR 713.8 use the shared scenario
    fixtures.
+10. The second MTG-588 sync keeps the three ledger statuses and uses the
+    parent’s `any-player-may-pay` for CR 101.2 #1 and CR 608.3e #1.
+    MTG-588's completed blocker declaration and inherited trigger choices
+    combine with MTG-589's meld graveyard binding. The parent's review choices
+    are at `58021cfde:scratch/questions.md`.
