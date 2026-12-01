@@ -321,15 +321,19 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
 - Card-edit rebuild loop (`managym-cards` vs. `managym-engine`): add `-v` to
-  the directed `cargo test ... -p managym-cards --test cards <filter>` and grep
-  `Fresh managym-engine`; `--timings` writes
-  `managym/target/cargo-timings/*.html`, whose `UNIT_DATA` JSON gives per-unit
-  seconds (delete the directory afterwards). Measure an edit only after an
-  unedited build in the same target: reverting the previous edit is itself an
-  edit, and repeating an earlier edit's exact text reuses its artifacts. Use
-  a fresh string per run. To see an edit reach play, build two debug wheels
-  (`maturin build` without `--release`, `-o .runs/qa/<name>`) before and after,
-  unzip each into its own directory and prepend it to `sys.path` under
-  `python -I`. An all-Island/Ancestral Recall deck with a policy that casts
-  only onto an empty stack and passes otherwise shows the draw count as the
-  drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per resolution.
+  `cargo check --manifest-path managym/Cargo.toml -p managym-cards` or the
+  directed `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test <root> <filter>`
+  (for example `--test h_l lea::ancestral_recall_draws_three -- --exact`; see
+  `managym/cards/tests/cards/README.md`) and grep `Fresh managym-engine`,
+  `Fresh managym-test-support` and untouched set/token crates; `--timings`
+  writes `managym/target/cargo-timings/*.html`, whose `UNIT_DATA` JSON gives
+  per-unit seconds (delete the directory afterwards). Measure an edit only
+  after an unedited build in the same target: reverting the previous edit is
+  itself an edit, and repeating an earlier edit's exact text reuses its
+  artifacts. Use a fresh string per run. To see an edit reach play, build two
+  debug wheels (`maturin build` without `--release`, `-o .runs/qa/<name>`)
+  before and after, unzip each into its own directory and prepend it to
+  `sys.path` under `python -I`. An all-Island/Ancestral Recall deck with a
+  policy that casts only onto an empty stack and passes otherwise shows the
+  draw count as the drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per
+  resolution.

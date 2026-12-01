@@ -27,8 +27,13 @@ Record every finding with narrowest reproductions and file/symbol targets on
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.
-5. **Workspace cross-consumer checks.** Compile and run affected debug Rust
-   tests (`conformance_tests`, `rules_tests`, `scenario_tests` and touched card
-   suites), plus `tests/model/test_pinned_pilot.py`, LLM-text observation
-   coverage, Academy fixture/schema parity and `tests/public_api.json` when
-   those surfaces changed. Skip full games and training checks.
+5. **Workspace cross-consumer checks.** Compile and run the `managym-cards`
+   test roots mounting the changed set test files in one
+   `CARGO_BUILD_JOBS=2 cargo test` build (one Cargo build at a time; see
+   `managym/cards/tests/cards/README.md`), and run directed filters in
+   `conformance_tests`, `rules_tests` or `scenario_tests` only when
+   `managym/state/` or `managym/src/` changed (leave the full debug workspace
+   suite to CI). Also check `tests/model/test_pinned_pilot.py`, LLM-text
+   observation coverage, Academy fixture/schema parity and
+   `tests/public_api.json` when those surfaces changed. Skip full games and
+   training checks.

@@ -74,7 +74,7 @@ load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
 **Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
-`managym/src/**`, `managym/state/**`, `managym/cards/**`):
+`managym/src/**`, `managym/state/**`, `managym/cards/**`, `managym/tests/**`):
 
 ```bash
 cd managym
@@ -83,16 +83,27 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
 
-For a card-only change, run the directed test from `managym/`:
+For a card-only change, type-check while authoring with the single check
+command, then run the test root(s) mounting the changed set test files in one
+Cargo invocation from `managym/` (one Cargo build at a time, with
+`CARGO_BUILD_JOBS=2`):
 
 ```bash
-cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-The test profile compiles the cards and top crates incrementally. The dev
-profile keeps ordinary builds cacheable across worktrees, including the engine
-library used when relinking the Python extension.
-[Card test workflow](../managym/cards/tests/cards/README.md) ·
+Pass every affected `--test <root>` flag in one `cargo test` build for
+multi-set changes; run directed filters in `rules_tests`, `conformance_tests`
+or `scenario_tests` only when the edit also touched `managym/state/` or
+`managym/src/`, and leave the full debug workspace suite to CI. The test
+profile enables incremental compilation only on `managym-cards` (the small
+aggregator and its split test binaries); every set crate, tokens, shared
+printed objects, `managym-test-support`, `managym-state`, `managym-engine` and
+the top `managym` crate stay non-incremental so untouched crates hit shared
+`sccache` across fresh worktrees, including the engine library used when
+relinking the Python extension.
+[Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Rebuild measurements](benchmarks/card-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
@@ -964,9 +975,10 @@ unless `--allow-break --reason "<why>"` is passed explicitly.
 
 ### Build and verify
 
-Before publishing a release PR, update both Python project versions, all four
-Rust crate versions (`managym`, `managym-engine`, `managym-state`,
-`managym-cards`) and the exact `managym` dependency together. Refresh
+Before publishing a release PR, update both Python project versions, the Rust
+workspace version (`[workspace.package]` in `managym/Cargo.toml`, plus any
+workspace member that sets `version` directly) and the exact `managym`
+dependency together. Refresh
 `uv.lock` with `uv lock` and `managym/Cargo.lock` with
 `cargo metadata --manifest-path managym/Cargo.toml --format-version 1`, then run
 the release metadata check and `tests/infra/test_release.py` command below.

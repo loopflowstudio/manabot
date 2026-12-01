@@ -24,13 +24,14 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    one-card slices (unless one card alone exercises a new primitive) and avoid
    oversized multi-primitive slices that saturate context. List the slices in
    build order, riskiest primitive first.
-4. Give each slice its focused `cargo test` filter, the constructed
-   interactions that show its cards working together, and any native, Python,
-   LLM-text or learning-token surfaces it changes. Offers stay complete;
-   replay, forks and viewer privacy hold; frozen input versions don't change.
-   Name the large-board shapes that could make the new cards expensive (which
-   new cards, many copies or many distinct choices) so `card-perf` runs them as
-   [stress states](../../docs/development.md#stress-states).
+4. Give each slice the `managym-cards` test root(s) and focused `cargo test`
+   filter(s) for its changed set files (see `managym/cards/tests/cards/README.md`),
+   the constructed interactions that show its cards working together, and any
+   native, Python, LLM-text or learning-token surfaces it changes. Offers stay
+   complete; replay, forks and viewer privacy hold; frozen input versions don't
+   change. Name the large-board shapes that could make the new cards expensive
+   (which new cards, many copies or many distinct choices) so `card-perf` runs
+   them as [stress states](../../docs/development.md#stress-states).
 5. List obsolete symbols each slice deletes (no invented deletion for a pure
    addition) and record the author's synergies and interaction checks in
    `scratch/plan.md`. Card authors don't choose experiment decks or launch
