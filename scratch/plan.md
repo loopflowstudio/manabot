@@ -308,23 +308,37 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `65f87f9d0` (`scratch/concept-review.html`, pre-build)
+## Concept review at `181e5aed3` (`scratch/concept-review.html`, built suite)
 
-Reviewed the `playing_around` design before code. All five in-scope findings
-are folded into the design above and pass 12; recommended options 1a/2a/3a
-taken headless.
-- F1 split-brain scoring (perfect-information villain vs. information-set
-  proof) → belief-synchronized scoring.
-- F2 raw `card.id` in the hero view key splits beliefs after a turn-2 land
-  play (live probe 59 vs. 56) → canonical key.
-- F3 hands injected before the prelude crash on villain instant stops (live
-  probe on `take_the_small_hit_to_keep_the_lord`) → prelude once, then fork.
-- F4 Pass-10 contract missing on beliefs → prove `allow_prefixes`, full
-  prefix-tree cook, `first_losing_step` on the witness tail.
-- F5 multiset duplicate check; per-world fields on `DealResult`/`Proof`/`Reason`
-  without changing trial weight.
-- F6 (journaled setup) and F7 (recalibration incl. TLA `playing_around`) stay
-  deferred below.
+Machinery sound; all ten hidden-hand positions survive the probes; scoring
+groups give byte-equal logits at every root. Two concepts misalign. Headless
+choices took the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
+
+- **F1 — decklist disclosure (fix, pass 14).** `play.py:69-79` plays
+  `decklists="closed"`; the retained cohort trained open (`MatchConfig`
+  default, `manabot/infra/config.py:236`). Probe: `--subset tla`, `w160l8`
+  u2000, closed 39/91 vs open 40/91, 7 of 91 positions flip. All ten authored
+  `villain_hands` equal the hands derivable from `decks.villain` minus the
+  board. **Choice 1a, for review:** score open; replace `villain_hands` with a
+  hidden-card count (`villain_hand: PositiveInt`) whose worlds are derived from
+  the villain decklist less its setup cards. Passed over 1b (keep authored
+  list + coverage check: two owners of one fact) and 1c (stay closed: known
+  train/test mismatch in every score). Irreversible once PR #672 merges (file
+  field name; disclosure of published scores).
+- **F2 — "that play loses" has three meanings (fix, pass 14).** Traps judged
+  per world with the hand face up (`proof.py:543-562`): constructed
+  `opposite_removal` after Cunning Maneuver wins both worlds alone but its
+  belief is refuted, so as a trap it is falsely `trap_wins`. Cook check ignores
+  `recent_events`; scoring reads them. **Choice 3a:** win/allowed prefixes hold
+  for the hero without events (as now); a trap or unlisted move must fail for
+  the belief hero *with* events (`refute`), never per world; "tempting" stays
+  "wins ≥1 world outright". Key `Search.beliefs` by view as well as digests.
+  Probe: re-proving all ten with events keeps every one accepted (nodes move
+  on five, e.g. 872→815). Passed over 3b (status quo).
+- **F3 — key "Lost hand" on hidden cards, not category (fix, pass 14).**
+  `render_report` shows the column when a row has hidden cards / lost hands.
+  Validator tying hidden cards to `playing_around` stays (2a).
+- **F4, F5** → Deferred findings.
 
 ## Next passes
 
@@ -368,6 +382,31 @@ taken headless.
     hexproof, protection on a blocker, and Ruinous Waterbending on turn two.
     No new card definitions were needed. The opposite-removal regression
     proves a win in each hand by itself and a refutation in the shared belief.
+
+14. **Open decklists, derived worlds, one losing-play rule** (review F1–F3).
+    - `matchup()` drops `decklists="closed"`; report header and
+      `docs/evaluation.md#tactics-suite` / `manabot/README.md` say open.
+    - `Position.villain_hands` → `villain_hand: int` (count, `playing_around`
+      only); `Position.worlds()` derives distinct hands from `decks.villain`
+      minus every villain setup card. Delete the equal-size / multiset /
+      non-empty validators, `hand_union` and the deck-lacks-copies check.
+      Rewrite the ten position files; re-admit them (digests move; none are in
+      `tla-launch`). The 105 public digests and the `tla-launch` identity
+      `ad3f2918…` must not move; public ladder rows may, re-recorded by
+      `validate`.
+    - `prove_worlds`: trap loss and cook via `refute` on the belief with
+      `events=True`; per-world search only for "wins ≥1 world"; memo keyed by
+      view. Directed test: `opposite_removal` Cunning Maneuver as a trap is
+      accepted (not `trap_wins`).
+    - `render_report` "Lost hand" keyed on hidden cards (F3).
+    - `closed_flat_mc_scores`: drop from `Baseline` or switch to the open
+      sampler (simpler: drop).
+    - Dated line in both frozen calibration reports: taken under closed
+      decklists, which the cohort never trained with.
+    - Check: whole-suite `validate` (115 accept), `score --subset tla` twice
+      byte-identical on `w160l8` u2000, focused `tests/tactics`.
+    Teaches: how much of the 44/115 moves under open lists, and whether any
+    playing_around position was relying on the author's narrower hand list.
 
 ## Pass 13 evidence
 
@@ -426,11 +465,17 @@ Then delete `scratch/` in the pre-land commit.
   `managym/src/flow/state_edit.rs`, exposing `CreateToken`, `ready`,
   `attached_to`, `controller` on `Position.setup`. Merges with the hand-moves
   item above as one engine Task.
-- **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7). New
-  report with a committed paragraph over 81 public-info + the TLA
-  `playing_around` positions, scored against the current villain; ask whether
+- **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7,
+  181e5aed3 F5). New report with a committed paragraph over 81 public-info +
+  the TLA `playing_around` positions, scored open against the current villain
+  (the frozen ρ values used a decklist block the cohort never trained
+  without); ask whether
   38-basic shells explain the flat `w64` curve (ρ 0.295). The frozen 40-row
   report stays. Separate experiment.
+- **Score checkpoints with decision memory or belief features** (review
+  F4). `score_checkpoint` refuses them, so the models most likely to play
+  around a card cannot be scored. Needs decision records fed along the scored
+  line, including across the pre-fork prelude. Separate Task.
 - **Belief-weighted EV playing-around puzzles (and revealed-hand puzzles).**
   Puzzles where playing around Card X genuinely *loses* in the blank-hand world
   (requiring a prior distribution over `H`, connecting to

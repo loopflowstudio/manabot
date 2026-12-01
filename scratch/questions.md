@@ -196,3 +196,15 @@ Assumptions taken with nobody present; each is reversible.
   held until the hero picks a Cunning Maneuver target. A counter protects
   First-Time Flyer from the destroy mode. Sokka's toughness protects him
   from Strike. Each world has a winning target, and the shared belief loses.
+
+## Realign after the 181e5aed3 concept review (2026-12-01, headless)
+
+- Took 1a: score with open decklists (as the cohort trained) and derive
+  hidden-hand worlds from a hidden-card count over the villain decklist,
+  replacing authored `villain_hands`. Passed over 1b (authored list plus a
+  coverage check) and 1c (stay closed). Irreversible once PR #672 merges:
+  position file field name and the disclosure published scores used.
+- Took 3a: traps and unlisted moves must lose to the belief hero who sees
+  events; wins hold for the hero without events.
+- Took 2a: hidden cards stay tied to `playing_around`; only the report
+  column keys on hidden cards.
