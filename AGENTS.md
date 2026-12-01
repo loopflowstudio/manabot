@@ -1001,8 +1001,19 @@ runs. Use an importable top-level synchronous `def play(match)` or
 `def play_batch(matches, emit)`. When seating explicit matches with
 `evaluating(Environment, matches=...)`, give each checkpoint an outside address
 or a fully specified policy reference. For an unseeded policy, pass `seed=None`
-explicitly along with its role. Each worker owns checkpoint loading and
-residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+explicitly along with its role. In a benchmark, a fixed checkpoint pair plays
+its seating once with the declared game count. A `CheckpointSlot` applies its
+seating to every supplied checkpoint and divides the game count across seed
+pairs at each point. With `seeds="every"` and one fixed opponent, set `games`
+from all of the job and role's lines in `ExperimentState.lines` to give each
+held checkpoint one game, even when selecting checkpoints from only some of
+those lines. Etude requires unique seating names within a benchmark.
+To pool fixed pairs in a report, reuse the per-deal names across benchmarks
+and select those names with `Matches(seating=...)`. When tournaments request
+the same pending matches, Etude assigns them to the first declaration and
+writes a tournament record only when there is work for it. Declare the primary
+comparison first. Each worker owns checkpoint loading and residency through
+`manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
