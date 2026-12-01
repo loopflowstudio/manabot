@@ -94,7 +94,7 @@ class CaptureScope:
     @property
     def detailed(self) -> bool:
         return (
-            self._diagnostics.level
+            self._diagnostics.requested
             if self._diagnostics is not None
             else self.settings.diagnostics
         ) == "detailed"
