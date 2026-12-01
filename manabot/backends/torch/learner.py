@@ -42,9 +42,18 @@ if TYPE_CHECKING:
 
 def check_objective(loss: Tensor) -> None:
     """Raise NumericalError for a loss that is detached or nonfinite."""
+    require_attached(loss)
+    require(torch.isfinite(loss), "nonfinite_objective", loss=loss)
+
+
+def require_attached(loss: Tensor) -> None:
     if not loss.requires_grad:
         raise NumericalError("detached_objective", {"loss": loss})
-    require(torch.isfinite(loss), "nonfinite_objective", loss=loss)
+
+
+def set_learning_rate(optimizer: torch.optim.Optimizer, rate: float) -> None:
+    for group in optimizer.param_groups:
+        group["lr"] = rate
 
 
 def gradient_step(
@@ -55,6 +64,8 @@ def gradient_step(
     *,
     recorder: "StepRecorder | None" = None,
     accumulated: bool = False,
+    validate: Callable[[], None] | None = None,
+    learning_rate: float | None = None,
 ) -> Tensor:
     """Zero, backward, clip the global norm to `max_grad_norm`, step; return the pre-clip norm.
 
@@ -66,7 +77,16 @@ def gradient_step(
     """
     recorder = recorder if recorder is not None else UNRECORDED_STEP
     with recorder.rejecting():
-        check_objective(loss)
+        if validate is None:
+            check_objective(loss)
+        else:
+            try:
+                with recorder.track("Minibatch readback"):
+                    validate()
+                require_attached(loss)
+            except NumericalError:
+                optimizer.zero_grad(set_to_none=True)
+                raise
         named = dict(model.named_parameters())
         parameters = named.values()
         if not accumulated:
@@ -99,6 +119,8 @@ def gradient_step(
             before = (
                 [p.detach().clone() for p in parameters] if sample is not None else []
             )
+            if learning_rate is not None:
+                set_learning_rate(optimizer, learning_rate)
             optimizer.step()
             # One flat read: per-tensor checks cost two launches per parameter tensor.
             if not torch.isfinite(
@@ -234,8 +256,7 @@ class Learner:
 
     def set_learning_rate(self, rate: float) -> None:
         """The rate every following optimizer step uses."""
-        for group in self.optimizer.param_groups:
-            group["lr"] = rate
+        set_learning_rate(self.optimizer, rate)
 
     def loss(self, objective: Callable[[], tuple[Tensor, ...]]) -> tuple[Tensor, ...]:
         """Run `objective`, whose first result is the loss `step` or
@@ -254,6 +275,8 @@ class Learner:
         *,
         recorder: "StepRecorder | None" = None,
         accumulated: bool = False,
+        validate: Callable[[], None] | None = None,
+        learning_rate: float | None = None,
     ) -> Tensor:
         """`gradient_step` on this learner's policy and optimizer: the
         pre-clip gradient norm."""
@@ -264,11 +287,13 @@ class Learner:
             max_grad_norm,
             recorder=recorder,
             accumulated=accumulated,
+            validate=validate,
+            learning_rate=learning_rate,
         )
 
     def accumulate(self, loss: Tensor, *, first: bool) -> None:
-        """Backward a correctly weighted contribution, freeing its graph now."""
-        check_objective(loss)
+        """Backpropagate one contribution. The logical step checks its finiteness."""
+        require_attached(loss)
         if first:
             self.optimizer.zero_grad(set_to_none=True)
         loss.backward()

@@ -18,3 +18,6 @@ mod snapshot_bindings;
 
 #[cfg(feature = "python")]
 mod observation_batch;
+
+#[cfg(feature = "python")]
+mod policy_input_bindings;
