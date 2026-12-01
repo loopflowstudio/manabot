@@ -73,3 +73,21 @@ The separate single-size Ozai run at 10 sources retired 74,057,399 instructions 
 All 78 focused payment tests passed with debug assertions, including a zero-state rejection for a permanent with two uses for its tap, admission when the pool covers the last unit, and an initially absent mana grant that becomes available during payment. The Kuruk land-drop and layer payment fixtures passed. Two other `bench_states` self-tests failed with identical values in the retained pre-implementation release test binary and the candidate debug binary. The Lathril fixture expected nine intermediate tap decisions and observed zero. The duplicate-convoke fixture expected four tap offers and observed one.
 
 The uninstrumented release controls reproduced all recorded digests, simulation counts, and zero cap hits. The 512 games ran 119,453 steps in 5.65 wall seconds with 37,246,004,266 retired instructions (+0.10% against the benchmark branch before implementation). Search took 100.50 wall seconds with 635,706,980,421 retired instructions (−0.19% on the same comparison). Host load varied between runs. The demonstrated reduction in work is on the unpayable Kuruk board.
+
+## Decision pass 1
+
+On the retained same-Mac uninstrumented release controls, the small instruction changes (+0.10% steps, −0.19% search against `fe59fa0f7`) and identical digests support a gain confined to the constructed workload. A two-second CPU sample of candidate `bench_steps` collected 1,521 main-thread stacks. Its leading leaves included allocation and battlefield ordering. No sampled frame named the new shortfall check. The run again finished with 119,453 steps, the reference digest and zero caps. All 78 debug payment tests, the Kuruk land-drop fixture and the payment fixture that checks the root survives a fork passed again.
+
+At 32, 48 and 64 sources on the payable Ozai board, land steps rebuilt 38, 54 and 70 boards. Across the actions and land-step layers the extra retired instructions above the same-size setup-only run were 27.5M, 46.7M and 74.0M respectively. Doubling the board from 32 to 64 cost 2.7× the instructions. This residual superlinear work is on the successful witness path. The 18–25-source target and the unpayable search are the scope of this fix.
+
+**Iterate for Gran-Gran.** The stall report names Gran-Gran on the acting seat. The committed fixture uses Spirits for all creatures beside Kuruk. In a temporary copy of the release harness, one Gran-Gran replaced one Spirit at the same position in the recipe (immediately after the lands, before the remaining Spirits). The candidate engine and both source counts stayed the same. With Gran-Gran alone the land step still rebuilt two boards. With opposing Ozai the substitution restored the pre-fix growth.
+
+| Sources before land | Cold action rebuilds | Land-step rebuilds | Land-step median, ms |
+| ---: | ---: | ---: | ---: |
+| 8 | 517 | 1,288 | 8.85 |
+| 9 | 1,029 | 2,568 | 30.01 |
+| 10 | 2,566 | 6,153 | 74.18 |
+
+The 10-source Ozai run retired 1,976,223,353 instructions across both layers. At 11 sources the land step rebuilt 12,297 boards. A one-second CPU sample captured 701 main-thread stacks, including 430 on one recursive `CoupledSearch::visit` branch. Both recipes still offered four actions at 20 and 25. For the two recipes together, the actions and land-step digest was `2abde873c2c5d56973906193249d40b75a98939d64d9a3f6ffa9aa196e96b7b5` at sizes 8,9,10 and `0012e0e2c4a3d940d25df291beed5ee554b4c7c359506d91f3e86015139fca48` at 20,25. The missing update-309 action array still prevents direct verification of the original stall.
+
+`gran_gran` in `managym/cards/src/tla.rs` gives the card `StaticAbility::SpellsCostLess`. This changes the price of noncreature spells and cannot supply mana for Kuruk's already priced activation. The wildcard arm in `fixed_waterbend_sources` rejects that rule even with an empty graveyard. On the next pass, cover this rule in `managym/src/flow/mana/coupled.rs` while preserving the exact fallback for rules that can change supply. Retain a representative Gran-Gran board in `managym/examples/bench_states.rs` and a zero-search shortfall assertion in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Match the digests, then verify sub-millisecond release land steps at 18→19 and 19→20 with the debug payment checks intact.
