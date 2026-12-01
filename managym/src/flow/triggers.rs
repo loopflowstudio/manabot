@@ -78,6 +78,7 @@ enum TriggerAbility<'a> {
 enum TriggerMember {
     Event,
     Attacker(PermanentId),
+    Blocking(PermanentId),
     AttackBatch(Vec<PermanentId>),
     CombatHit(CombatPlayerHit),
     CombatTotal(ObjectId, u32),
@@ -155,7 +156,11 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
+        TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
+            EventKinds::of(EventKind::BlockAssigned)
+        }
         TriggerCondition::Performs { any_of, .. } => {
             any_of.iter().fold(EventKinds::NONE, |kinds, action| {
                 kinds | EventKinds::of(keyword_action_event(*action))
@@ -222,6 +227,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         | KeywordAction::Firebend
         | KeywordAction::Airbend => EventKind::Bent,
         KeywordAction::Discard => EventKind::CardMoved,
+        KeywordAction::Cycle => EventKind::CardCycled,
     }
 }
 
@@ -245,6 +251,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
             controller,
             ..
         } => Some((*controller, KeywordAction::Discard)),
+        GameEvent::CardCycled { player, .. } => Some((*player, KeywordAction::Cycle)),
         _ => None,
     }
 }
@@ -257,6 +264,7 @@ fn turn_step(step: StepKind) -> Option<TurnStep> {
         StepKind::Main => Some(TurnStep::FirstMain),
         StepKind::BeginningOfCombat => Some(TurnStep::Combat),
         StepKind::End => Some(TurnStep::End),
+        StepKind::EndOfCombat => Some(TurnStep::EndOfCombat),
         _ => None,
     }
 }
@@ -1416,6 +1424,33 @@ impl Game {
                 }
             }
             (
+                TriggerCondition::Blocks { subject },
+                GameEvent::BlockAssigned { blocker, attacker },
+            ) => {
+                if self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *blocker,
+                ) {
+                    emit(TriggerMember::Blocking(*attacker));
+                }
+            }
+            (
+                TriggerCondition::BecomesBlocked { subject, by },
+                GameEvent::BlockAssigned { blocker, attacker },
+            ) => {
+                if self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *attacker,
+                ) && self.permanent_matches_predicate(*blocker, by)
+                {
+                    emit(TriggerMember::Blocking(*blocker));
+                }
+            }
+            (
                 TriggerCondition::DealsCombatDamage {
                     subject,
                     to: Some(to),
@@ -1501,7 +1536,9 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Attacker(id) => return Some(Target::Permanent(*id)),
+            TriggerMember::Attacker(id) | TriggerMember::Blocking(id) => {
+                return Some(Target::Permanent(*id));
+            }
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }
@@ -1576,7 +1613,8 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
-            GameEvent::LoyaltyAbilityActivated { player, .. } => Some(*player),
+            GameEvent::LoyaltyAbilityActivated { player, .. }
+            | GameEvent::CardCycled { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
             GameEvent::DamageDealt {
                 target: DamageTarget::Player(player),
@@ -2172,6 +2210,21 @@ impl Game {
     /// for), plus a moved card's last battlefield object.
     fn trigger_ability_sources(&self, event: &GameEvent) -> Vec<TriggerSourceSnapshot> {
         let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
+        if let GameEvent::CardCycled { object, player } = event {
+            if let Ok(card) = self.state.object(*object) {
+                if card.abilities.iter().any(|ability| {
+                    let Ability::Triggered { condition, .. } = ability;
+                    matches!(condition.leaf(), TriggerCondition::YouCycleThis)
+                }) {
+                    sources.push(TriggerSourceSnapshot {
+                        object: *object,
+                        controller: *player,
+                        definition: card.definition_id,
+                        lki: None,
+                    });
+                }
+            }
+        }
 
         if let GameEvent::CardMoved {
             from: Some(ZoneType::Battlefield),
@@ -2319,6 +2372,9 @@ impl Game {
                 },
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
+            }
+            (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
+                *object == source_object && *player == source_controller
             }
             // `check_state_triggers` and `cast_triggers` own these; a
             // battlefield source never fires them from an event.

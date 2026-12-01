@@ -8,7 +8,10 @@ const RULES_EDITION: &str = "2026-11-06";
 const EXAMPLE_COUNT: usize = 278;
 
 // Add a section here when every example in it has been reviewed.
-const REVIEWED: &[u16] = &[106, 107, 112, 120, 123, 400, 500, 510, 602, 605];
+const REVIEWED: &[u16] = &[
+    101, 106, 107, 110, 111, 112, 113, 115, 118, 120, 123, 400, 500, 508, 509, 510, 601, 602, 603,
+    605, 606, 607, 608, 704,
+];
 
 #[derive(Deserialize)]
 struct Example {

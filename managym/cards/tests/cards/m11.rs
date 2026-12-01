@@ -32,3 +32,54 @@ fn cr_113_6m_reassembling_skeleton_activates_only_from_graveyard() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, entered));
 }
+
+#[test]
+fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, has_action, top_spell, zone_of},
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Arc Trail", "Redirect", "Runeclaw Bear", "Llanowar Elves"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let arc = move_to_hand(&mut s, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert!(!s.choose_target(Target::Permanent(bear)));
+    assert!(s.choose_target(Target::Permanent(elves)));
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    let redirect = force_new_card_in_hand(&mut s, 0, "Redirect");
+    cast_card(&mut s, redirect);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    assert!(has_action(&s, |action| matches!(
+        action,
+        Action::Decline { .. }
+    )));
+    let mut unchanged = s.clone();
+    while has_action(&unchanged, |action| {
+        matches!(action, Action::Decline { .. })
+    }) {
+        crate::support::play::choose(&mut unchanged, |a| matches!(a, Action::Decline { .. }));
+    }
+    assert_eq!(
+        top_spell(&unchanged).targets,
+        [Target::Permanent(bear), Target::Permanent(elves)]
+    );
+    assert!(s.choose_target(Target::Permanent(elves)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(
+        top_spell(&s).targets,
+        [Target::Permanent(elves), Target::Permanent(bear)]
+    );
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, card_of(&unchanged, elves)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(s.game().state.permanents[bear].as_ref().unwrap().damage, 1);
+}

@@ -3532,7 +3532,7 @@ impl Game {
                             && (!ability.tap_source || can_tap)
                             && self.check_activation_terms(player, ability).is_ok()
                             && !source.activation_used(*index, ability)
-                            && source.can_pay_counters(ability)
+                            && source.can_pay_counters(ability, 0)
                     })
                     .filter_map(|(index, ability)| {
                         let (output, suffix) = ability.mana_parts()?;

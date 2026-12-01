@@ -1,4 +1,4 @@
-{"rule":"101.2","n":1,"status":"unreviewed","summary":"A land-play prohibition overrides the allowance for another land drop."}
+{"rule":"101.2","n":1,"status":"needs","needs":["land-prohibitions","ordered-optional-multiplayer-payment"],"summary":"A land-play prohibition overrides the allowance for another land drop."}
 {"rule":"101.4","n":1,"status":"tested","test":"rules::cr_101_golden_rules::cr_101_4_each_player_chooses_before_either_sacrifice","summary":"Each seat chooses a sacrifice in turn order before both creatures leave together."}
 {"rule":"106.5","n":1,"status":"needs","needs":["dynamic-mana-abilities"],"summary":"Meteor Crater produces nothing without a colored permanent to reference."}
 {"rule":"106.6","n":1,"status":"needs","needs":["dynamic-mana-abilities"],"summary":"Doubling Cube adds unrestricted mana even when the original mana is restricted."}
@@ -14,14 +14,14 @@
 {"rule":"111.4","n":2,"status":"tested","test":"cards::afr::cr_111_4_minsc_names_the_hamster_boo","summary":"Minsc's Hamster uses the explicit name Boo."}
 {"rule":"111.4","n":3,"status":"needs","needs":["retrace"],"summary":"Spitting Image preserves the copied creature's name."}
 {"rule":"111.11","n":1,"status":"tested","test":"cards::m3c::cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics","summary":"Disa's combat trigger creates a token with Tarmogoyf's Oracle characteristics."}
-{"rule":"111.12","n":1,"status":"unreviewed","summary":"Mimic Vat cannot make a copy before a card has been imprinted."}
+{"rule":"111.12","n":1,"status":"tested","test":"cards::som::cr_111_12_mimic_vat_needs_an_imprint_to_create_a_token","summary":"Mimic Vat cannot make a copy before a card has been imprinted."}
 {"rule":"112.4","n":1,"status":"needs","needs":["stack-continuous-effects"],"summary":"A creature's color change on the stack persists on entry for its specified duration."}
 {"rule":"113.2a","n":1,"status":"tested","test":"cards::isd::cr_113_2a_vampire_interloper_cannot_block","summary":"A printed ban on blocking counts as an ability."}
 {"rule":"113.6k","n":1,"status":"needs","needs":["haunt"],"summary":"Absolver Thrull's two trigger events are detected from different zones."}
 {"rule":"113.6m","n":1,"status":"tested","test":"cards::m11::cr_113_6m_reassembling_skeleton_activates_only_from_graveyard","summary":"Reassembling Skeleton can activate its return ability from the graveyard alone."}
-{"rule":"113.12","n":1,"status":"unreviewed","summary":"An Aura granting flying disqualifies a Bear from Muraganda Petroglyphs, while color and blocking effects do not."}
-{"rule":"115.1a","n":1,"status":"unreviewed","summary":"A cycling trigger's target belongs to the ability independently of the sorcery."}
-{"rule":"115.7e","n":1,"status":"unreviewed","summary":"Redirect can swap Arc Trail's two distinct targets."}
+{"rule":"113.12","n":1,"status":"tested","test":"cards::fut::cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects","summary":"An Aura granting flying disqualifies a Bear from Muraganda Petroglyphs, while color and blocking effects do not."}
+{"rule":"115.1a","n":1,"status":"tested","test":"rules::cr_602_activated_abilities::cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery","summary":"A cycling trigger's target belongs to the ability independently of the sorcery."}
+{"rule":"115.7e","n":1,"status":"tested","test":"cards::m11::cr_115_7e_redirect_can_swap_arc_trails_distinct_targets","summary":"Redirect can swap Arc Trail's two distinct targets."}
 {"rule":"118.11","n":1,"status":"needs","needs":["draw-replacement","non-mana-cumulative-upkeep"],"summary":"A skipped draw can still pay Psychic Vortex's draw-based upkeep."}
 {"rule":"118.12","n":1,"status":"tested","test":"cards::ody::cr_118_12_standstill_does_not_draw_after_exile","summary":"Exiling Standstill before its trigger resolves prevents the sacrifice and draw."}
 {"rule":"118.12","n":2,"status":"needs","needs":["morph"],"summary":"A replacement effect changing the entering creature's controller still satisfies Dermoplasm's optional cost."}
@@ -60,17 +60,17 @@
 {"rule":"500.10","n":1,"status":"needs","needs":["additional-upkeep-steps"],"summary":"Obeka adds upkeep-only beginning phases after combat."}
 {"rule":"508.1c","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"Two creatures that cannot attack alone can attack together."}
 {"rule":"508.1d","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"An attacks-if-able requirement determines the one legal attacker under a one-attacker limit."}
-{"rule":"508.2a","n":1,"status":"unreviewed","summary":"A blue attacker turning green after declaration misses the green attack trigger."}
+{"rule":"508.2a","n":1,"status":"tested","test":"rules::cr_508_attackers::cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger","summary":"A blue attacker turning green after declaration misses the green attack trigger."}
 {"rule":"509.1b","n":1,"status":"needs","needs":["shadow"],"summary":"A blocker needs shadow as well as flying to block an attacker with both."}
-{"rule":"509.1c","n":1,"status":"unreviewed","summary":"A compulsory blocker needs a second blocker when the attacker has menace."}
-{"rule":"509.3f","n":1,"status":"unreviewed","summary":"Recoloring a blocking creature after declaration cannot create a missed color-specific trigger."}
+{"rule":"509.1c","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_1c_required_blocker_and_second_creature_must_block_menace","summary":"A compulsory blocker needs a second blocker when the attacker has menace."}
+{"rule":"509.3f","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger","summary":"Recoloring a blocking creature after declaration cannot create a missed color-specific trigger."}
 {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
 {"rule":"601.2c","n":1,"status":"tested","test":"rules::cr_601_casting::cr_601_2c_target_uniqueness_is_per_clause","summary":"One target clause requires distinct objects, while separate clauses may name the same artifact land."}
 {"rule":"601.2h","n":1,"status":"tested","test":"rules::cr_601_casting::cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount","summary":"Altar's Reap keeps its discount when the Familiar is sacrificed to pay for it."}
-{"rule":"601.3a","n":1,"status":"unreviewed","summary":"Rolling Thunder can start casting under Void Winnower because an odd X gives an odd mana value."}
+{"rule":"601.3a","n":1,"status":"tested","test":"cards::bfz::cr_601_3a_void_winnower_allows_odd_x_rolling_thunder","summary":"Rolling Thunder can start casting under Void Winnower because an odd X gives an odd mana value."}
 {"rule":"601.3b","n":1,"status":"needs","needs":["bestow"],"summary":"The bestow choice can make a creature card eligible for an Aura timing permission."}
 {"rule":"601.3e","n":1,"status":"needs","needs":["morph"],"summary":"A morph cast can meet the Horde's creature condition despite the printed card type."}
-{"rule":"601.3e","n":2,"status":"unreviewed","summary":"Melek permits Chop Down from the library, while Garruk's Horde permits Giant Killer."}
+{"rule":"601.3e","n":2,"status":"tested","test":"cards::dgm::cr_601_3e_melek_and_garruks_horde_adventure_faces","summary":"Melek permits Chop Down from the library, while Garruk's Horde permits Giant Killer."}
 {"rule":"601.4","n":1,"status":"needs","needs":["kicked-mode-selection"],"summary":"Mode announcement can depend on a kicker payment chosen later in casting."}
 {"rule":"602.1a","n":1,"status":"tested","test":"rules::cr_602_activated_abilities::cr_602_1a_activation_pays_two_mana_and_taps_before_resolution","summary":"The life-gain activation requires both two mana and a tap."}
 {"rule":"603.2c","n":1,"status":"tested","test":"rules::cr_603_trigger_examples::cr_603_2c_each_land_destroyed_in_the_batch_triggers","summary":"Simultaneously destroyed lands produce an occurrence for each land."}
@@ -87,7 +87,7 @@
 {"rule":"603.12","n":1,"status":"needs","needs":["embalm"],"summary":"The reflexive damage trigger observes only the sacrifice made through the original ability."}
 {"rule":"605.2","n":1,"status":"tested","test":"rules::cr_605_mana_abilities::cr_605_2_zero_output_or_a_tapped_source_does_not_change_ability_kind","summary":"A creature-count mana ability stays a mana ability at zero output and when unavailable to tap."}
 {"rule":"605.4a","n":1,"status":"tested","test":"cards::chk::cr_605_4a_heartbeat_adds_mana_during_payment","summary":"A land's triggered mana bonus is available during the payment that produced it."}
-{"rule":"606.5","n":1,"status":"unreviewed","summary":"Carth raises a positive loyalty cost and makes a negative cost less negative."}
+{"rule":"606.5","n":1,"status":"tested","test":"cards::mh2::cr_606_5_carth_changes_positive_and_negative_loyalty_costs","summary":"Carth raises a positive loyalty cost and makes a negative cost less negative."}
 {"rule":"607.2i","n":1,"status":"needs","needs":["multi-kicker","regeneration"],"summary":"Stormscape Battlemage checks each of its kicker choices independently."}
 {"rule":"607.4","n":1,"status":"tested","test":"cards::tsp::cr_607_4_paradise_plume_links_life_and_mana_to_the_chosen_color","summary":"Paradise Plume uses the same chosen color for its life trigger and mana output."}
 {"rule":"607.5","n":1,"status":"needs","needs":["temporary-ability-copying","linked-exile-pools"],"summary":"Copied linked abilities retrieve only the cards exiled through their matching ability."}
@@ -98,10 +98,10 @@
 {"rule":"608.2d","n":1,"status":"tested","test":"rules::cr_608_resolution::cr_608_2d_cannot_choose_to_sacrifice_without_a_creature","summary":"A player with no creatures cannot elect to pay a creature sacrifice and loses life."}
 {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
 {"rule":"608.2f","n":2,"status":"needs","needs":["arbitrary-count-targeting","resolution-target-ordering"],"summary":"Soulfire Eruption lets the caster order sequential exile-and-damage instructions for its targets."}
-{"rule":"608.2i","n":1,"status":"unreviewed","summary":"Bear Cub still counts toward Search Party Captain's discount after losing creature type."}
-{"rule":"608.2j","n":1,"status":"unreviewed","summary":"A white-black creature matches the black filter and fails the nonblack filter."}
-{"rule":"608.2k","n":1,"status":"unreviewed","summary":"Wall of Tears returns the blocked permanent even if it loses creature type."}
-{"rule":"608.3e","n":1,"status":"unreviewed","summary":"Clone cannot enter as Dryad Arbor under Worms of the Earth and goes to the graveyard."}
+{"rule":"608.2i","n":1,"status":"tested","test":"cards::mid::cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type","summary":"Bear Cub still counts toward Search Party Captain's discount after losing creature type."}
+{"rule":"608.2j","n":1,"status":"tested","test":"rules::cr_608_resolution::cr_608_2j_a_white_black_creature_is_black_and_not_nonblack","summary":"A white-black creature matches the black filter and fails the nonblack filter."}
+{"rule":"608.2k","n":1,"status":"tested","test":"cards::sth::cr_608_2k_wall_of_tears_returns_a_blocked_noncreature","summary":"Wall of Tears returns the blocked permanent even if it loses creature type."}
+{"rule":"608.3e","n":1,"status":"needs","needs":["land-prohibitions","ordered-optional-multiplayer-payment"],"summary":"Clone cannot enter as Dryad Arbor under Worms of the Earth and goes to the graveyard."}
 {"rule":"609.2","n":1,"status":"unreviewed","summary":"An animation affects battlefield lands while a casting surcharge applies to spells in the casting process."}
 {"rule":"609.3","n":1,"status":"unreviewed","summary":"An instruction to discard or move cards does as much as the available cards permit."}
 {"rule":"609.4a","n":1,"status":"unreviewed","summary":"A graveyard casting permission and a flash permission can both apply to the same spell."}
@@ -185,7 +185,7 @@
 {"rule":"702.164b","n":1,"status":"unreviewed","summary":"Instances of toxic add together."}
 {"rule":"702.177b","n":1,"status":"unreviewed","summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
 {"rule":"702.184c","n":1,"status":"unreviewed","summary":"Tapestry Warden permits higher toughness to be used for station."}
-{"rule":"704.4","n":1,"status":"unreviewed","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
+{"rule":"704.4","n":1,"status":"bug","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
 {"rule":"704.7","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"Lich's Mirror replaces loss despite both an empty-library draw and nonpositive life."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
 {"rule":"707.2","n":1,"status":"unreviewed","summary":"Clone copies Chimeric Staff's artifact form without copying a temporary animation."}

@@ -12,7 +12,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Actor, Condition, EffectValue, PaymentCost},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
@@ -187,6 +187,22 @@ impl Characteristics {
             .max()
     }
 
+    pub(super) fn has_abilities(
+        &self,
+        statics_present: Option<bool>,
+        printing: &PrintedCharacteristics,
+    ) -> bool {
+        self.keywords != Keywords::default()
+            || !self.triggered_abilities.is_empty()
+            || statics_present.unwrap_or_else(|| !self.static_abilities.is_empty())
+            || (!self.abilities_lost && !printing.replacement_effects.is_empty())
+            || !self.mana_abilities.is_empty()
+            || !self.triggered_mana_abilities.is_empty()
+            || !self.activated_abilities.is_empty()
+            || self.ward.is_some()
+            || self.firebending > 0
+    }
+
     pub fn pt(&self) -> (i32, i32) {
         (self.power, self.toughness)
     }
@@ -277,6 +293,9 @@ impl Drop for BoardScan<'_> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct StaticPlayPermissions {
     pub look_at_top: bool,
+    pub reveal_top: bool,
+    pub cast_prohibitions: Vec<(Actor, CardPredicate)>,
+    pub loyalty_adjustment: i32,
     pub free_from_hand: bool,
     pub opponents_hand_only: bool,
     pub graveyard_flashback: bool,
@@ -444,6 +463,7 @@ impl DerivedCache {
 
     fn invalidate(&mut self, revisions: Revisions) {
         let state_changed = StateReads {
+            hand: self.revisions.hand != revisions.hand,
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
@@ -515,6 +535,16 @@ impl Game {
                         .graveyard_type_sources
                         .push((object_id, public_id)),
                     StaticAbility::LookAtLibraryTop => permissions.look_at_top = true,
+                    StaticAbility::RevealLibraryTop => {
+                        permissions.reveal_top = true;
+                        permissions.look_at_top = true;
+                    }
+                    StaticAbility::CantCast { who, spells } => {
+                        permissions.cast_prohibitions.push((*who, spells.clone()));
+                    }
+                    StaticAbility::LoyaltyAbilitiesCostAdditional(delta) => {
+                        permissions.loyalty_adjustment += delta;
+                    }
                     StaticAbility::CastFromHandWithoutManaCost => permissions.free_from_hand = true,
                     StaticAbility::OpponentsCastOnlyFromHand => {
                         permissions.opponents_hand_only = true
@@ -663,6 +693,10 @@ impl Game {
     /// Both seats share the same layered board and its invalidation rules.
     pub(crate) fn visible_library_tops(&self) -> [bool; 2] {
         self.with_layer_board(|board| board.play_permissions.each_ref().map(|p| p.look_at_top))
+    }
+
+    pub(crate) fn reveals_library_top(&self, owner: PlayerId) -> bool {
+        self.with_layer_board(|board| board.play_permissions[owner.0].reveal_top)
     }
 
     /// Whether `player` may look at the top card of their library (CR 401.2).
@@ -1423,6 +1457,7 @@ impl Game {
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
                 LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
@@ -1552,6 +1587,20 @@ impl Game {
             EffectValue::AttachedCreaturePower => self.attached_creature_power(source),
             value => self.controller_value(value, controller),
         }
+    }
+
+    pub(super) fn has_blocking_requirements(&self) -> bool {
+        self.with_layer_board(|board| {
+            board
+                .restrictions
+                .iter()
+                .any(|(_, _, rule)| rule.kind == Restriction::BlocksEachCombat)
+        })
+    }
+
+    pub(super) fn blocker_requirements(&self, target: PermanentId) -> usize {
+        self.restriction_sources(&self.layer_board(), target, Restriction::BlocksEachCombat)
+            .count()
     }
 
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {

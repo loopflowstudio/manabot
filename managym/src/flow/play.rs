@@ -755,12 +755,20 @@ impl Game {
         cast: CastChoices,
     ) -> Result<(), AgentError> {
         if self.cast_needs_x_announcement(object, cast) {
+            if self.cast_has_prohibitions(player)
+                && self.legal_x_values(player, object, cast).is_empty()
+            {
+                return Err(AgentError("no legal value of X".into()));
+            }
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
                 cast,
             });
             return Ok(());
+        }
+        if self.cast_prohibited(player, object, cast) {
+            return Err(AgentError("the spell can't be cast".into()));
         }
         self.begin_kicker_choice(player, object, cast)
     }
@@ -850,6 +858,51 @@ impl Game {
         }
     }
 
+    fn cast_prohibitions(
+        &self,
+        player: PlayerId,
+        mut matches: impl FnMut(&CardPredicate) -> bool,
+    ) -> bool {
+        self.with_layer_board(|board| {
+            board
+                .play_permissions
+                .iter()
+                .enumerate()
+                .any(|(seat, permissions)| {
+                    permissions
+                        .cast_prohibitions
+                        .iter()
+                        .any(|(who, predicate)| {
+                            who.includes(PlayerId(seat), player) && matches(predicate)
+                        })
+                })
+        })
+    }
+
+    pub(super) fn cast_prohibited(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> bool {
+        self.cast_prohibitions(player, |predicate| {
+            let card = &self.state[object];
+            let face = cast.spell(card);
+            let mana_value = if cast.profile.is_front() {
+                card.mana_value_with_x(cast.x)
+            } else {
+                face.mana_cost
+                    .as_ref()
+                    .map_or(0, |cost| cost.mana_value_at(cast.x))
+            };
+            predicate.matches_printing(face, card.kind(), mana_value, face.power.unwrap_or(0), &[])
+        })
+    }
+
+    pub(super) fn cast_has_prohibitions(&self, player: PlayerId) -> bool {
+        self.cast_prohibitions(player, |_| true)
+    }
+
     /// The values of X `player` may announce: zero through the largest
     /// payable value (payability is monotone in X).
     pub(crate) fn legal_x_values(
@@ -871,6 +924,9 @@ impl Game {
                     .count();
                 values.retain(|x| usize::from(*x) <= legal);
             }
+        }
+        if self.cast_has_prohibitions(player) {
+            values.retain(|&x| !self.cast_prohibited(player, object, CastChoices { x, ..cast }));
         }
         values
     }
@@ -1746,7 +1802,7 @@ impl Game {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_permanent_activation_terms(player, permanent_id, ability)?;
-        if !permanent.can_pay_counters(ability) {
+        if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
         if permanent.activation_used(ability_index, ability) {
@@ -1785,6 +1841,38 @@ impl Game {
         )
     }
 
+    pub(super) fn loyalty_cost_adjustment(&self, player: PlayerId, source: PermanentId) -> i32 {
+        self.with_layer_board(|board| {
+            let adjustment = board.play_permissions[player.0].loyalty_adjustment;
+            if adjustment != 0
+                && board.get(source).is_some_and(|view| {
+                    view.types
+                        .types
+                        .contains(&crate::state::card::CardType::Planeswalker)
+                })
+            {
+                adjustment
+            } else {
+                0
+            }
+        })
+    }
+
+    pub(super) fn can_pay_ability_counters(
+        &self,
+        player: PlayerId,
+        permanent: PermanentId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        let adjustment = if ability.loyalty.is_some() {
+            self.loyalty_cost_adjustment(player, permanent)
+        } else {
+            0
+        };
+        self.live_permanent(permanent)
+            .can_pay_counters(ability, adjustment)
+    }
+
     fn activation_x_bounds(
         &self,
         player: PlayerId,
@@ -1798,6 +1886,7 @@ impl Game {
                 .as_ref()
                 .expect("activation source")
                 .available_loyalty(ability)
+                + self.loyalty_cost_adjustment(player, permanent)
         } else {
             i32::from(u8::MAX)
         };
@@ -2387,7 +2476,7 @@ impl Game {
                 .as_ref()
                 .and_then(|p| p.attached_to),
             x,
-            loyalty_change: ability.loyalty.map(|cost| cost.counter_change(x)),
+            loyalty_change: None,
             granted_by: ability.granted_by,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),

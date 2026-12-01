@@ -474,6 +474,7 @@ impl Game {
             && view.is_creature()
             && !self.cant_attack_or_block(id, &view, permanent.controller)
             && !self.cant_block_unconditionally(id, &view)
+            && !self.has_restriction(id, Restriction::CantBlock)
     }
 
     pub(crate) fn blocker_can_block_attacker(

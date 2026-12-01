@@ -48,7 +48,7 @@ impl Game {
 
     pub(crate) fn blocks_are_coupled(&self, attacker: PermanentId) -> bool {
         let r = self.block_requirements(attacker);
-        r.first + r.each > 0 || r.menace || r.limited
+        r.first + r.each > 0 || r.menace || r.limited || self.has_blocking_requirements()
     }
 
     pub(crate) fn block_actions(
@@ -101,7 +101,8 @@ impl Game {
             .iter()
             .map(|&id| self.block_requirements(id))
             .collect();
-        if rules.iter().all(|r| !r.menace && r.first + r.each == 0) {
+        let required = self.has_blocking_requirements();
+        if !required && rules.iter().all(|r| !r.menace && r.first + r.each == 0) {
             if respect_declines && self.declined_interchangeable_blocker(blocker) {
                 return vec![None];
             }
@@ -172,7 +173,22 @@ impl Game {
             } else {
                 None
             };
-        let mut chosen = if rules.iter().all(|r| !r.menace) {
+        let mut chosen = if required {
+            let rewards: Vec<_> = active_remaining
+                .iter()
+                .map(|&id| self.blocker_requirements(id))
+                .collect();
+            score_block_choices(
+                &rules,
+                &edges,
+                decline_edges.as_deref(),
+                active_remaining.len(),
+                &counts,
+                &options,
+                &rewards,
+                self.blocker_requirements(blocker),
+            )
+        } else if rules.iter().all(|r| !r.menace) {
             let fast = non_menace_best_choices(
                 &rules,
                 &edges,
@@ -225,6 +241,29 @@ fn general_best_choices(
     counts: &[usize],
     options: &[Option<usize>],
 ) -> Vec<Option<usize>> {
+    score_block_choices(
+        rules,
+        edges,
+        decline_edges,
+        blockers,
+        counts,
+        options,
+        &[],
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn score_block_choices(
+    rules: &[BlockRequirements],
+    edges: &[Vec<usize>],
+    decline_edges: Option<&[Vec<usize>]>,
+    blockers: usize,
+    counts: &[usize],
+    options: &[Option<usize>],
+    rewards: &[usize],
+    reward: usize,
+) -> Vec<Option<usize>> {
     let mut counts = counts.to_vec();
     let mut best = None;
     let mut legal = Vec::new();
@@ -237,7 +276,15 @@ fn general_best_choices(
             }
             None => decline_edges.unwrap_or(edges),
         };
-        let bound = block_requirement_bound(rules, choice_edges, blockers, &counts, &mut blocked);
+        let bound = block_requirement_bound(
+            rules,
+            choice_edges,
+            blockers,
+            &counts,
+            &mut blocked,
+            rewards,
+        )
+        .map(|score| score + usize::from(choice.is_some()) * reward);
         if let Some(i) = choice {
             counts[i] -= 1;
         }
@@ -407,8 +454,10 @@ fn block_requirement_bound(
     blockers: usize,
     counts: &[usize],
     blocked: &mut [Option<bool>],
+    rewards: &[usize],
 ) -> Option<usize> {
     let mut slots = Vec::new();
+    let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
     let mut score = 0;
     for (i, r) in rules.iter().enumerate() {
         let n = counts[i];
@@ -438,7 +487,7 @@ fn block_requirement_bound(
                 2 * usize::from(n + slot == 0) * r.first
             };
             let reward = 2 * r.each + first;
-            if reward == 0 && slot >= required {
+            if !rewards_blockers && reward == 0 && slot >= required {
                 break;
             }
             slots.push((slot < required, reward, i));
@@ -457,6 +506,9 @@ fn block_requirement_bound(
             return None;
         }
     }
+    if rewards_blockers {
+        score += 2 * best_blocker_reward(edges, counts, &total, rewards);
+    }
     if let Some(i) = rules
         .iter()
         .enumerate()
@@ -464,11 +516,11 @@ fn block_requirement_bound(
     {
         debug_assert_eq!(counts[i], 0);
         blocked[i] = Some(true);
-        let mut best = block_requirement_bound(rules, edges, blockers, counts, blocked);
+        let mut best = block_requirement_bound(rules, edges, blockers, counts, blocked, rewards);
         if best != Some(score / 2) {
             blocked[i] = Some(false);
             best = best.max(block_requirement_bound(
-                rules, edges, blockers, counts, blocked,
+                rules, edges, blockers, counts, blocked, rewards,
             ));
         }
         blocked[i] = None;
@@ -476,6 +528,44 @@ fn block_requirement_bound(
     } else {
         Some(score / 2)
     }
+}
+
+/// Every matched attacker slot can stay matched while optimizing which
+/// blockers fill those slots. The matched slots form a full-rank basis
+/// because the first matching also considers slots with zero reward.
+fn best_blocker_reward(
+    edges: &[Vec<usize>],
+    counts: &[usize],
+    total: &[usize],
+    rewards: &[usize],
+) -> usize {
+    let mut choices = vec![Vec::new(); rewards.len()];
+    let mut slot = 0;
+    for (attacker, edges) in edges.iter().enumerate() {
+        for _ in counts[attacker]..total[attacker] {
+            for &blocker in edges {
+                choices[blocker].push(slot);
+            }
+            slot += 1;
+        }
+    }
+    let mut required: Vec<_> = rewards
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, reward)| reward > 0)
+        .collect();
+    required.sort_unstable_by_key(|&(_, reward)| std::cmp::Reverse(reward));
+    let mut assigned = vec![None; slot];
+    let mut seen = vec![false; slot];
+    let mut score = 0;
+    for (blocker, reward) in required {
+        seen.fill(false);
+        if augment(blocker, &choices, &mut assigned, &mut seen) {
+            score += reward;
+        }
+    }
+    score
 }
 
 fn augment(
@@ -517,6 +607,7 @@ mod tests {
             edges: &[Vec<usize>],
             counts: &mut [usize],
             left: usize,
+            rewards: &[usize],
         ) -> Option<usize> {
             if left == 0 {
                 return rules.iter().zip(counts.iter()).try_fold(0, |sum, (r, &n)| {
@@ -524,11 +615,14 @@ mod tests {
                         .then_some(sum + usize::from(n > 0) * r.first + n * r.each)
                 });
             }
-            let mut best = enumerate(rules, edges, counts, left - 1);
+            let mut best = enumerate(rules, edges, counts, left - 1, rewards);
             for i in 0..rules.len() {
                 if edges[i].contains(&(left - 1)) {
                     counts[i] += 1;
-                    best = best.max(enumerate(rules, edges, counts, left - 1));
+                    best = best.max(
+                        enumerate(rules, edges, counts, left - 1, rewards)
+                            .map(|score| score + rewards[left - 1]),
+                    );
                     counts[i] -= 1;
                 }
             }
@@ -548,12 +642,21 @@ mod tests {
                     })
                     .collect();
                 for mut counts in [[0, 0], [1, 0], [0, 1], [1, 1]] {
-                    let expected = enumerate(&rules, &edges, &mut counts, 3);
-                    assert_eq!(
-                        block_requirement_bound(&rules, &edges, 3, &counts, &mut [None; 2]),
-                        expected,
-                        "edges={mask}, rules={flags}, counts={counts:?}"
-                    );
+                    for rewards in [[0, 0, 0], [1, 0, 0], [2, 1, 3]] {
+                        let expected = enumerate(&rules, &edges, &mut counts, 3, &rewards);
+                        assert_eq!(
+                            block_requirement_bound(
+                                &rules,
+                                &edges,
+                                3,
+                                &counts,
+                                &mut [None; 2],
+                                &rewards,
+                            ),
+                            expected,
+                            "edges={mask}, rules={flags}, counts={counts:?}, rewards={rewards:?}"
+                        );
+                    }
                 }
             }
         }

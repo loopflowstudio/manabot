@@ -471,6 +471,14 @@ impl Game {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    for (attacker, blockers) in &assignments {
+                        for blocker in blockers {
+                            self.emit_trigger_event(GameEvent::BlockAssigned {
+                                blocker: *blocker,
+                                attacker: *attacker,
+                            });
+                        }
+                    }
                     let assignments = assignments
                         .into_iter()
                         .filter_map(|(attacker, blockers)| {

@@ -124,3 +124,80 @@ fn foundations_5e_sure_strike() {
         0,
     );
 }
+
+#[test]
+fn cr_601_3a_void_winnower_allows_odd_x_rolling_thunder() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, choose_mode, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    let thunder = move_to_hand(&mut s, "Rolling Thunder");
+    let bear = move_to_hand(&mut s, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, thunder));
+    s.set_player_mana_pool(0, "4RRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, thunder));
+    assert!(!can_cast(&s, bear));
+    cast_card(&mut s, thunder);
+    let values: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(values, [1, 3, 5]);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // A single target takes all three damage.
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }))
+    {
+        choose_mode(&mut s, 3);
+    }
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 3);
+    crate::support::play::settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+
+    let mut s = crate::support::game::five_color_setup(&[
+        "Void Winnower",
+        "Runeclaw Bear",
+        "Llanowar Elves",
+    ]);
+    let winnower = s.force_permanent_on_battlefield(0, "Void Winnower");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, winnower);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    assert!(!crate::support::inspect::has_action(
+        &s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, .. } if *blocker == bear)
+    ));
+    assert!(crate::support::inspect::has_action(
+        &s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. } if *blocker == elves && *attacker == winnower)
+    ));
+}

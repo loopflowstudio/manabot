@@ -444,3 +444,54 @@ fn cr_608_2d_cannot_choose_to_sacrifice_without_a_creature() {
         assert!(s.game().state.stack_objects.is_empty());
     }
 }
+
+#[test]
+fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, Scope},
+        effect::Modification,
+        mana::Color,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let card = card_of(&s, bear);
+    until_end_of_turn(
+        &mut s,
+        bear,
+        Modification::SetColors([Color::White, Color::Black].into()),
+    );
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    for (predicate, expected_zone) in [
+        (
+            CardPredicate {
+                colors_any: vec![Color::Black],
+                ..CardPredicate::creature()
+            },
+            ZoneType::Graveyard,
+        ),
+        (
+            CardPredicate {
+                not_colors: [Color::Black].into(),
+                ..CardPredicate::creature()
+            },
+            ZoneType::Battlefield,
+        ),
+    ] {
+        let mut branch = s.clone();
+        branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+            Scope::Battlefield,
+            predicate,
+        ))];
+        cast_card(&mut branch, spell);
+        spend_colorless(&mut branch);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, card), Some(expected_zone));
+    }
+}

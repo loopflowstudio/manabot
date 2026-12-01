@@ -26,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         angelic_destiny(),
         jade_mage(),
         sorin_s_thirst(),
+        garruks_horde(),
     ]
 }
 
@@ -278,6 +279,26 @@ fn sorin_s_thirst() -> CardDefinition {
             ],
             text_box: "Sorin's Thirst deals 2 damage to target creature and you gain 2 life."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn garruks_horde() -> CardDefinition {
+    CardDefinition {
+        key: "m12.garruks_horde",
+        scryfall_id: "563c6959-9131-40a6-97ec-12baf6fb7ca0",
+        printed: PrintedCharacteristics {
+            name: "Garruk's Horde".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Beast".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Trample]),
+    statics: vec![StaticAbility::RevealLibraryTop, StaticAbility::CastFromLibraryTop(CardPredicate::creature())],
+            text_box: "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)".into(),
             ..Default::default()
         },
         ..Default::default()

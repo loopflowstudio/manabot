@@ -1610,6 +1610,7 @@ impl Observation {
         let needs_dedup = !game.pending_public_entries().is_empty()
             || game.state.suspended_decision.is_some()
             || game.looks_at_library_top(agent_player)
+            || game.reveals_library_top(other)
             || (game.shares_information(agent_player, other) && game.looks_at_library_top(other));
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
@@ -1648,6 +1649,11 @@ impl Observation {
         }
 
         for perspective in [agent_player, other] {
+            if game.reveals_library_top(perspective) {
+                if let Some(object_id) = game.state.zones.top(ZoneType::Library, perspective) {
+                    add_object(object_id, ZoneType::Library);
+                }
+            }
             if !game.shares_information(agent_player, perspective) {
                 continue;
             }
@@ -2542,6 +2548,8 @@ impl Observation {
             | GameEvent::Scried { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
+            | GameEvent::BlockAssigned { .. }
+            | GameEvent::CardCycled { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }

@@ -289,3 +289,62 @@ fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     settle(&mut s);
     s.assert_life(0, 21);
 }
+
+#[test]
+fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{top_spell, zone_of},
+        play::{activate_card, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            card::{ActivatedAbilityDefinition, ActivationZone},
+            effect::Modification,
+            game_object::Target,
+            mana::ManaCost,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Bear Cub"]);
+    let sorcery = move_to_hand(&mut s, "Day of Judgment");
+    let definition = &mut s.game_mut().state[sorcery];
+    definition.spell_effects = vec![Effect::DrawCards { count: 2.into() }];
+    definition
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            discard_source: true,
+            cycling: true,
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![Effect::DrawCards { count: 1.into() }],
+            ..Default::default()
+        });
+    definition.abilities.push(Ability::Triggered {
+        condition: TriggerCondition::YouCycleThis,
+        intervening_if: None,
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::Creature),
+            Modification::pump(-1, -1),
+        )],
+    });
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let mut cast = s.clone();
+    cast_card(&mut cast, sorcery);
+    spend_colorless(&mut cast);
+    assert!(top_spell(&cast).targets.is_empty());
+
+    activate_card(&mut s, sorcery, 0);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, sorcery), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(bear).pt(), (1, 1));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}

@@ -5,11 +5,11 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
-        SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, ManaAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
-    mana::{Color, ManaCost},
+    mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
 };
 
@@ -20,6 +20,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         scout_s_warning(),
         akroma_s_memorial(),
         tarmogoyf(),
+        muraganda_petroglyphs(),
+        dryad_arbor(),
     ]
 }
 
@@ -157,6 +159,48 @@ pub(super) fn tarmogoyf_printed() -> PrintedCharacteristics {
             toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
         }])],
         text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
+        ..Default::default()
+    }
+}
+
+fn muraganda_petroglyphs() -> CardDefinition {
+    CardDefinition {
+        key: "fut.muraganda_petroglyphs",
+        scryfall_id: "4091524c-569c-4668-b18a-7f869b1169f3",
+        printed: PrintedCharacteristics {
+            name: "Muraganda Petroglyphs".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::All(CardPredicate {
+                    no_abilities: true,
+                    ..CardPredicate::creature()
+                }),
+                None,
+                vec![Modification::pump(2, 2)],
+            )],
+            text_box: "Creatures with no abilities get +2/+2.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dryad_arbor() -> CardDefinition {
+    CardDefinition {
+        key: "fut.dryad_arbor",
+        scryfall_id: "8cee476d-42e1-4997-87af-73e18f542167",
+        printed: PrintedCharacteristics {
+            name: "Dryad Arbor".into(),
+            types: CardTypes::new([CardType::Land, CardType::Creature]),
+            subtypes: vec!["Forest".into(), "Dryad".into()],
+            color_override: Some([Color::Green].into()),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("G") }],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")".into(),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

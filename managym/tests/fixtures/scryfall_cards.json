@@ -768,6 +768,18 @@
     "toughness": "4",
     "type_line": "Creature — Demon"
   },
+  "Arc Trail": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Arc Trail",
+    "oracle_text": "Arc Trail deals 2 damage to any target and 1 damage to any other target.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "Arcane Amphisbaena": {
     "colors": [
       "G"
@@ -2232,6 +2244,19 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Creature — Elf Warlock"
+  },
+  "Carth the Lion": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{G}",
+    "name": "Carth the Lion",
+    "oracle_text": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Warrior"
   },
   "Cat Collector": {
     "colors": [
@@ -3723,6 +3748,18 @@
     "power": "1",
     "toughness": "3",
     "type_line": "Creature — Elf Druid"
+  },
+  "Dryad Arbor": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Dryad Arbor",
+    "oracle_text": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Land Creature — Forest Dryad"
   },
   "Dryad Militant": {
     "colors": [
@@ -5565,6 +5602,20 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Human Berserker"
   },
+  "Garruk's Horde": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Garruk's Horde",
+    "oracle_text": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Beast"
+  },
   "Garruk's Uprising": {
     "colors": [
       "G"
@@ -5746,6 +5797,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Giant Killer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Giant Killer",
+    "oracle_text": "{1}{W}, {T}: Tap target creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Peasant"
   },
   "Giant Koi": {
     "colors": [
@@ -8510,6 +8573,18 @@
     "toughness": "2",
     "type_line": "Creature — Vampire Cleric"
   },
+  "Maro": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Maro",
+    "oracle_text": "Maro's power and toughness are each equal to the number of cards in your hand.",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Elemental"
+  },
   "Massacre Girl, Most Wanted": {
     "colors": [
       "B"
@@ -8607,6 +8682,19 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Melek, Izzet Paragon": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{R}",
+    "name": "Melek, Izzet Paragon",
+    "oracle_text": "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Weird Wizard"
   },
   "Mentor of the Meek": {
     "colors": [
@@ -8753,6 +8841,18 @@
     "power": "1",
     "toughness": "1",
     "type_line": "Creature — Human"
+  },
+  "Mimic Vat": {
+    "colors": [],
+    "keywords": [
+      "Imprint"
+    ],
+    "mana_cost": "{3}",
+    "name": "Mimic Vat",
+    "oracle_text": "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   },
   "Mind Meanderer": {
     "colors": [
@@ -9062,6 +9162,18 @@
     "power": "6",
     "toughness": "6",
     "type_line": "Legendary Creature — Elemental Avatar"
+  },
+  "Muraganda Petroglyphs": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Muraganda Petroglyphs",
+    "oracle_text": "Creatures with no abilities get +2/+2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
   },
   "My Precious": {
     "colors": [],
@@ -10464,6 +10576,18 @@
     "toughness": "3",
     "type_line": "Creature — Goblin Warrior"
   },
+  "Redirect": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}{U}",
+    "name": "Redirect",
+    "oracle_text": "You may choose new targets for target spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Redirect Lightning": {
     "colors": [
       "R"
@@ -10759,6 +10883,18 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Rolling Thunder": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}{R}",
+    "name": "Rolling Thunder",
+    "oracle_text": "Rolling Thunder deals X damage divided as you choose among any number of targets.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "Rough Rhino Cavalry": {
     "colors": [
       "R"
@@ -10890,6 +11026,18 @@
     "power": "0",
     "toughness": "6",
     "type_line": "Artifact Creature — Wall"
+  },
+  "Runeclaw Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Runeclaw Bear",
+    "oracle_text": "",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Bear"
   },
   "Runescale Stormbrood": {
     "colors": [
@@ -11183,6 +11331,18 @@
     "power": "3",
     "toughness": "2",
     "type_line": "Artifact Creature — Phyrexian Construct"
+  },
+  "Search Party Captain": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Search Party Captain",
+    "oracle_text": "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
   },
   "Searing Blood": {
     "colors": [
@@ -14340,6 +14500,16 @@
     "toughness": "2",
     "type_line": "Creature — Aetherborn Warlock"
   },
+  "Void Winnower": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{9}",
+    "name": "Void Winnower",
+    "oracle_text": "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values.",
+    "power": "11",
+    "toughness": "9",
+    "type_line": "Creature — Eldrazi"
+  },
   "Volcanic Torrent": {
     "colors": [
       "R"
@@ -14407,6 +14577,20 @@
     "oracle_text": "Defender (This creature can't attack.)",
     "power": "0",
     "toughness": "8",
+    "type_line": "Creature — Wall"
+  },
+  "Wall of Tears": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Wall of Tears",
+    "oracle_text": "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.",
+    "power": "0",
+    "toughness": "4",
     "type_line": "Creature — Wall"
   },
   "Walltop Sentries": {

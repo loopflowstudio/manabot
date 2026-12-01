@@ -304,14 +304,19 @@ impl Permanent {
         self.counter_count(CounterKind::Loyalty) - reserved
     }
 
-    pub fn can_pay_counters(&self, ability: &ActivatedAbilityDefinition) -> bool {
+    pub fn can_pay_counters(
+        &self,
+        ability: &ActivatedAbilityDefinition,
+        loyalty_adjustment: i32,
+    ) -> bool {
         if let Some((kind, count)) = ability.remove_counters {
             if self.counter_count(kind) < i32::from(count) {
                 return false;
             }
         }
         ability.loyalty.is_none_or(|loyalty| {
-            let removed = -loyalty.counter_change(i32::from(ability.x_min)).min(0);
+            let removed =
+                -(loyalty.counter_change(i32::from(ability.x_min)) + loyalty_adjustment).min(0);
             self.available_loyalty(ability) >= removed
         })
     }
