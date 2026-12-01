@@ -15807,5 +15807,307 @@
     "power": "3",
     "toughness": "5",
     "type_line": "Creature — Serpent"
+  },
+  "Aerid Konstrari": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{R}{G}{G}",
+    "name": "Aerid Konstrari",
+    "oracle_text": "Flying\nWhen Aerid Konstrari enters or dies, create a Heartwood token. (It's a red and green artifact with \"{T}: Add {R} or {G}.\")\n{6}: Create a Heartwood token. Then Aerid Konstrari gets +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Bestial Incursion": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Bestial Incursion",
+    "oracle_text": "Create a 4/4 green Beast creature token with trample.\nFlashback {5}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Blessed Ghoul": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{W/B}",
+    "name": "Blessed Ghoul",
+    "oracle_text": "Lifelink\n{2}{W/B}: Return this card from your graveyard to your hand.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Cleric"
+  },
+  "Charge the Sanctum": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R/W}",
+    "name": "Charge the Sanctum",
+    "oracle_text": "Choose one —\n• Creatures you control get +2/+0 until end of turn.\n• Target creature gets +2/+0 and gains first strike until end of turn. Put a +1/+1 counter on it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Craterclaw Colossus": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}{R}{R}",
+    "name": "Craterclaw Colossus",
+    "oracle_text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Beast Construct"
+  },
+  "Eardrum Rattler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Eardrum Rattler",
+    "oracle_text": "{1}, {T}: Another target creature you control with power 2 or less can't be blocked this turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Bard"
+  },
+  "Ferocity of the Hunt": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Enchant",
+      "Flash"
+    ],
+    "mana_cost": "{1}{B/G}",
+    "name": "Ferocity of the Hunt",
+    "oracle_text": "Flash\nEnchant creature\nEnchanted creature gets +1/+0 and has deathtouch.\nWhen enchanted creature dies, return that card to the battlefield tapped under its owner's control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Flourishing Grapple": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Flourishing Grapple",
+    "oracle_text": "Target creature or planeswalker an opponent controls that's red or white loses all abilities until end of turn. Target creature you control deals damage equal to its power to that permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Frostbite Pyromental": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Haste",
+      "Trample"
+    ],
+    "mana_cost": "{U}{R}{R}",
+    "name": "Frostbite Pyromental",
+    "oracle_text": "Trample, haste\nWhenever this creature deals combat damage to a player, draw two cards.\nAt the beginning of the end step, sacrifice this creature.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Elemental"
+  },
+  "Heartstring Puller": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Heartstring Puller",
+    "oracle_text": "Trample\nWhen this creature enters, create a 2/2 colorless Wizard Soldier creature token named Cadet.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Elf Sorcerer"
+  },
+  "Konstrari Charm": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{G}",
+    "name": "Konstrari Charm",
+    "oracle_text": "Choose one —\n• Konstrari Charm deals 6 damage to target creature with flying.\n• Put two +1/+1 counters on target creature. It gains trample until end of turn.\n• Add {C}{C}{C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Restore with Empathy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Restore with Empathy",
+    "oracle_text": "Return target permanent card from your graveyard to your hand. You gain 4 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Simulacrum Shaper": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Simulacrum Shaper",
+    "oracle_text": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, draw a card.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Elf Druid"
+  },
+  "Skilled Battlecarver": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Skilled Battlecarver",
+    "oracle_text": "During your turn, this creature has first strike.\n{1}{R}: This creature gets +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Warrior"
+  },
+  "Stingerquill Charm": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Stingerquill Charm",
+    "oracle_text": "Choose one —\n• Stingerquill Charm deals 3 damage to any target.\n• Target creature gains first strike and deathtouch until end of turn.\n• Create a 2/2 colorless Wizard Soldier creature token named Cadet. It gains haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Stinging Vitriol": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Stinging Vitriol",
+    "oracle_text": "Stinging Vitriol deals 2 damage to target opponent. That player reveals their hand. You choose a nonland card from it. They discard that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sureshot Sower": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Sureshot Sower",
+    "oracle_text": "Reach\n{3}{G}, Discard this card: Destroy target creature with flying.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Human Archer"
+  },
+  "Tethermage's Advantage": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Tethermage's Advantage",
+    "oracle_text": "Target creature gets +2/+2 and gains reach until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Theorix Charm": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{U}{B}",
+    "name": "Theorix Charm",
+    "oracle_text": "Choose one —\n• Counter target noncreature spell unless its controller pays {2}.\n• Target creature gets -2/-2 until end of turn.\n• Mill three cards, then draw a card. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Twisted Fates": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}{B}",
+    "name": "Twisted Fates",
+    "oracle_text": "Destroy target nonland permanent. Put a +1/+1 counter on each creature target player controls.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Vinelasher Adept": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Vinelasher Adept",
+    "oracle_text": "Reach\nWhen this creature enters, put three +1/+1 counters on target creature.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Rhino Soldier"
+  },
+  "Wrecking Gecko": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Wrecking Gecko",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{6}{G}{G}: This creature gets +4/+4 and gains trample until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Lizard Construct"
   }
 }
