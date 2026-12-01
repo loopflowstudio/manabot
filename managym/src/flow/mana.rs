@@ -3918,7 +3918,6 @@ impl Game {
                     .iter()
                     .enumerate()
                     .fold(0_u64, |mask, (pos, a)| {
-                        assert!(pos < 64, "source has >= 64 activated mana abilities");
                         if a.automatic {
                             mask | (1_u64 << pos)
                         } else {
@@ -3932,7 +3931,6 @@ impl Game {
                     if !include_simple_taps && ability.automatic {
                         continue;
                     }
-                    assert!(pos < 64, "source has >= 64 activated mana abilities");
                     debug_assert_eq!(
                         cached & (1_u64 << pos) != 0,
                         check_ability(source_index, pos),
@@ -3943,7 +3941,6 @@ impl Game {
             } else {
                 let mut mask = 0_u64;
                 for (pos, ability) in source.abilities.iter().enumerate() {
-                    assert!(pos < 64, "source has >= 64 activated mana abilities");
                     if (include_simple_taps || !ability.automatic)
                         && check_ability(source_index, pos)
                     {
@@ -4757,19 +4754,19 @@ impl Game {
             .map(Some)
             .chain(cost.or_mana.iter().map(|_| None))
             .filter(move |choice| {
-                let Some((model, _)) = &model else {
-                    return false;
-                };
-                if let Some(permanent) = choice {
-                    let mut model = model.clone();
-                    // It can still tap before leaving as the payment completes.
-                    model.reserve(SourceReservation::owed(*permanent, false, true));
-                    self.announced_cost_payable(player, payment, &model, selected_tap)
-                } else {
-                    let mut payment = payment.clone();
-                    payment.owe_mana(cost.or_mana.as_ref().expect("mana alternative"));
-                    self.announced_cost_payable(player, &payment, model, selected_tap)
-                }
+                model.as_ref().is_some_and(|(model, _)| match choice {
+                    Some(permanent) => {
+                        let mut model = model.clone();
+                        // It can still tap before leaving as the payment completes.
+                        model.reserve(SourceReservation::owed(*permanent, false, true));
+                        self.announced_cost_payable(player, payment, &model, selected_tap)
+                    }
+                    None => {
+                        let mut payment = payment.clone();
+                        payment.owe_mana(cost.or_mana.as_ref().expect("mana alternative"));
+                        self.announced_cost_payable(player, &payment, model, selected_tap)
+                    }
+                })
             })
     }
 
