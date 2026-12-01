@@ -30,3 +30,12 @@ archive. [Maturin's target pruning](https://github.com/PyO3/maturin/blob/v1.14.1
 The old test-directory exclusion also dropped two `managym/src/` files. Wheel
 exclusions now target the integration test directories, and release validation
 checks that every engine Rust source in the source distribution is in each wheel.
+
+## Paired benchmark setup
+
+The two arms have separate caches. Both seed the unedited directed test and
+ordinary build before timing. The ordinary build uses a different feature
+set from the test, so each measured worktree also runs an untimed build
+before its third edit. That times rebuilding a card in an existing dev
+target. Each cohort uses its own three text changes, shared by the two arms,
+so the previous cohort's edited artifacts do not make a later edit a hit.
