@@ -1537,57 +1537,24 @@ failed/incomplete games in their original scheduled slots, never replacing them
 with successful games. Training replacement biases learning toward games that
 fit the declared limits.
 
-Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger: setup, seed,
-stream, seat, full action prefix including the rejected action, native
-pre-command frame and error. Every non-completed line (`engine_error`,
-`resource_limit`, `truncated`, `action_limit`, `deadline`, `abandoned`) also
-carries a top-level `identities` object recording the native engine build
-loaded when the ledger opened, separate from the caller's `context`. Completed
-lines omit `identities`. Resource-limit receipts also retain the observation
-configuration so replay crosses the same encoding boundary. Never publish the
-ledger as a replay.
+Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
+A failure receipt retains the setup, seed, stream, seat, action prefix through
+the rejected action, native pre-command frame and error. Resource-limit
+receipts also retain the observation configuration. When the ledger opens, it
+binds the engine build and writes it in the top-level `identities` object on
+each subsequent non-completed line.
 
-Replay a non-completed receipt by its one-based line (selecting a `completed`
-line exits 2 with `select a failed attempt`):
+Replay a receipt by its one-based line number. Selecting a completed game
+exits with code 2.
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/game-attempts/0000.jsonl --attempt 1 --seconds 30
 ```
 
-On the build that wrote the ledger, this prints a single-line JSON report
-(formatted here; `frame` and digests abbreviated):
-
-```json
-{
-  "original_outcome": "resource_limit",
-  "matches_binding": true,
-  "at_retained_failure": true,
-  "matches_error": true,
-  "status": "failed",
-  "action_index": 312,
-  "frame": "...",
-  "error_class": "ObservationCapacity",
-  "error": "...",
-  "seconds": 0.42,
-  "native_sha256": "...",
-  "matches_runtime": true
-}
-```
-
-The command checks both the native extension bytes and the engine recording
-source against the running build and fails closed (exit 2) when either differs
-or when an older ledger line has missing, `null` or empty `identities`
-(`recorded runtime identities are missing; explicit --allow-changed-runtime
-required`). Pass `--allow-changed-runtime` to replay anyway without modifying
-the ledger:
-
-```sh
-uv run python -m manabot.training.state.game_errors RUN_DIR/out/game-attempts/0000.jsonl --attempt 1 --allow-changed-runtime --seconds 30
-```
-
-Under `--allow-changed-runtime`, `matches_runtime` is `false` when native bytes
-or engine source differ and `null` when the receipt recorded no identities. A
-malformed (non-object) `identities` field always exits 2, even with the flag.
+If the native extension or engine recording source differs, or an older line
+has absent, `null` or empty identities, replay exits with code 2. Add
+`--allow-changed-runtime` to replay those inputs. A malformed identities
+value (such as a JSON array) exits with code 2 even with the flag.
 
 After a fix, resume the run or start a new one
 ([recovery](#recovery)). A resumed run keeps its ledgers, so resuming does not
@@ -1611,18 +1578,17 @@ uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --
 uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
 ```
 
-Replay (`managym.replay`) runs in a bounded subprocess. Records and ledger
-entries require matching source and native bytes unless `--allow-changed-runtime`
-is given (missing or empty `identities` fail closed the same way); a world
-mismatch is always refused. It reports:
+Failure replay runs in a bounded subprocess. Game records require matching
+engine source and native bytes unless `--allow-changed-runtime` is given.
+Historical arena traces check the native bytes.
 
 | Field | Meaning |
 | --- | --- |
 | `matches_binding` | The retained pre-command frame (and for arena, prefix, offer, Command and state) agrees; `null` if unavailable or not reached. |
 | `at_retained_failure` | Replay reached execution at the retained boundary. |
 | `matches_error` | Observed exception class and message agree, comparing `AgentError` / `NativePanic` with PyO3's `PyAgentError` / `PanicException` and ignoring `; native_failure=` suffixes (`matches_retained_error`). |
-| `matches_runtime` | `manabot.training.state.game_errors` only (ledger and `GameRecord` inputs): `true` when the running native bytes and engine recording source match the receipt's `identities`, `false` when either differs under `--allow-changed-runtime`, and `null` when the receipt recorded no identities. |
-| `native_sha256` | `manabot.training.state.game_errors` only: SHA-256 digest of the running native extension. |
+| `matches_runtime` | For `game_errors` ledger and game-record inputs, `true` if native bytes and recording source agree, `false` if either differs, or `null` if the receipt has no identities. |
+| `native_sha256` | For the same inputs, the SHA-256 digest of the running native extension. |
 | `original_outcome` | The retained outcome; interrupted journals stay `execution_outcome_unknown`. |
 
 Only agreement on binding, boundary and error reproduces a known failure.

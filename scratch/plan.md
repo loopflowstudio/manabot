@@ -135,3 +135,12 @@ choices are questions 1-3 in `scratch/questions.md` for ship-review.
   replayed by one CLI with two output shapes (finding 5): a redesign of training
   failure evidence; dropped here beyond naming `matches_runtime` the same in
   both shapes.
+
+## Compress verification
+
+Fourteen focused tests passed, including a bounded CLI replay of a real
+self-play failure, mixed-parent resume, and CLI admission for absent, changed
+and malformed identities. The public API snapshot matched. The source and
+native digest functions now live with recording, so source-aware replay can
+compare both while reading the extension once. Arena's native-only check
+still skips the engine source tree.

@@ -11,7 +11,6 @@ import argparse
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
-import hashlib
 from itertools import chain
 import json
 from pathlib import Path
@@ -31,6 +30,8 @@ from managym.recording import (
     NativeBoundary,
     _games_from_snapshot,
     _read_snapshots,
+    native_extension_sha256,
+    recording_source_sha256,
     runtime_identities,
     semantic_frame_sha256,
 )
@@ -462,7 +463,7 @@ def check_replay_runtime(
     require_source: bool = False,
 ) -> RuntimeCheck:
     """Compare native bytes and, on request, the engine recording source."""
-    native = hashlib.sha256(Path(managym._managym.__file__).read_bytes()).hexdigest()
+    native = native_extension_sha256()
     if not identities:
         return RuntimeCheck(
             native,
@@ -478,7 +479,7 @@ def check_replay_runtime(
     if (
         require_source
         and identities.get("engine_recording_source_sha256")
-        != runtime_identities()["engine_recording_source_sha256"]
+        != recording_source_sha256()
     ):
         return RuntimeCheck(
             native,
@@ -500,8 +501,10 @@ def require_replay_runtime(
     Historical arena traces only require matching native bytes. Return the
     current native digest for diagnostic output.
     """
+    if allow_changed_runtime:
+        return native_extension_sha256()
     check = check_replay_runtime(identities, require_source=require_source)
-    if check.reason is not None and not allow_changed_runtime:
+    if check.reason is not None:
         raise ValueError(check.reason)
     return check.native_sha256
 

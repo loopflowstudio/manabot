@@ -244,7 +244,7 @@ def open_ledger(
                 state = settle(
                     state, GameAttempt.model_validate(entry["attempt"]), policy
                 )
-    ledger = GameErrorLedger(path, policy, dict(runtime_identities()))
+    ledger = GameErrorLedger(path, policy, runtime_identities().copy())
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600, exist_ok=False)
     return ledger, state
@@ -404,40 +404,35 @@ def main() -> None:
     if line is None:
         parser.error("attempt is beyond the end of the ledger")
     entry = json.loads(line)
-    evidence = (
-        read_record(args.ledger)
-        if entry.get("schema")
-        in {"managym-game-v1", "native-failure-v1", "training-game-checkpoint-v1"}
-        else None
-    )
-    if evidence is None:
-        attempt = GameAttempt.model_validate(entry["attempt"])
-        if attempt.outcome == "completed":
+    if entry.get("schema") in {
+        "managym-game-v1",
+        "native-failure-v1",
+        "training-game-checkpoint-v1",
+    }:
+        receipt = read_record(args.ledger)
+        identities = receipt.identities
+    else:
+        receipt = GameAttempt.model_validate(entry["attempt"])
+        if receipt.outcome == "completed":
             parser.error("select a failed attempt")
-    identities = (
-        evidence.identities if evidence is not None else entry.get("identities")
-    )
-    if identities is not None and not isinstance(identities, Mapping):
-        parser.error("recorded runtime identities must be an object")
+        identities = entry.get("identities")
+        if identities is not None and not isinstance(identities, dict):
+            parser.error("recorded runtime identities must be an object")
     check = check_replay_runtime(identities, require_source=True)
     if check.reason is not None and not args.allow_changed_runtime:
         parser.error(check.reason)
-    runtime = {"native_sha256": check.native_sha256, "matches_runtime": check.matches}
-    if evidence is not None:
-        print(
-            json.dumps(
-                {
-                    "status": "replayed",
-                    "results": replay_failure_inputs(evidence),
-                    "original_outcome": evidence.execution_outcome,
-                    **runtime,
-                }
-            )
-        )
-        return
-    start = time.perf_counter()
-    result = replay_attempt(attempt)
-    print(json.dumps({**result, "seconds": time.perf_counter() - start, **runtime}))
+    if isinstance(receipt, GameAttempt):
+        start = time.perf_counter()
+        result = replay_attempt(receipt)
+        result["seconds"] = time.perf_counter() - start
+    else:
+        result = {
+            "status": "replayed",
+            "results": replay_failure_inputs(receipt),
+            "original_outcome": receipt.execution_outcome,
+        }
+    result.update(native_sha256=check.native_sha256, matches_runtime=check.matches)
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

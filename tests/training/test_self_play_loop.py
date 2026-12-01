@@ -3,8 +3,6 @@
 import hashlib
 import json
 from pathlib import Path
-import subprocess
-import sys
 from typing import Literal
 from unittest.mock import Mock, call
 
@@ -34,11 +32,12 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state.backend import SelfPlayBackend
-from manabot.training.state.game_errors import GameErrorPolicy, open_ledger
+from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
 from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
+from tests.training.game_error_fixtures import replay_receipt
 
 SEED = 197
 
@@ -136,91 +135,24 @@ def test_self_play_ledger_replay_checks_the_recorded_runtime(
         self_play(settings, run, updates=1)
 
     path = out / "game-attempts/0000.jsonl"
-    original = path.read_bytes()
-    entries = list(map(json.loads, original.splitlines()))
-    completed = failed = 0
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
     identities = runtime_identities()
+    outcome_lines: dict[str, int] = {}
     for line, entry in enumerate(entries, start=1):
         outcome = entry["attempt"]["outcome"]
+        outcome_lines[outcome] = line
         assert entry["context"] == {"out": str(out), "seed": SEED, "update": 0}
         if outcome == "completed":
             assert "identities" not in entry
-            completed = line
         else:
-            assert outcome == "resource_limit"
             assert entry["identities"] == identities
-            failed = line
-    assert completed and failed
+    assert outcome_lines.keys() == {"completed", "resource_limit"}
 
-    def replay(path: Path, line: int, *flags: str) -> subprocess.CompletedProcess[str]:
-        before = path.read_bytes()
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "manabot.training.state.game_errors",
-                str(path),
-                "--attempt",
-                str(line),
-                *flags,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=40,
-            check=False,
-        )
-        assert path.read_bytes() == before
-        return result
-
-    result = replay(path, completed)
-    assert result.returncode == 2 and "select a failed attempt" in result.stderr
-    result = replay(path, failed)
-    assert result.returncode == 0, result.stderr
-    same = json.loads(result.stdout)
-    assert same["status"] == "failed"
-    assert same["matches_binding"] is True
-    assert same["at_retained_failure"] is True
-    assert same["matches_error"] is True
-    assert same["native_sha256"] == identities["engine_extension_sha256"]
-    assert same["matches_runtime"] is True
-
-    retained = entries[failed - 1]
-    del retained["identities"]
-    legacy = tmp_path / "legacy.jsonl"
-    for copy, key, reason in (
-        (legacy, None, "recorded runtime identities are missing"),
-        (tmp_path / "native.jsonl", "engine_extension_sha256", "native bytes differ"),
-        (
-            tmp_path / "source.jsonl",
-            "engine_recording_source_sha256",
-            "engine source differs",
-        ),
-    ):
-        entry = (
-            retained
-            if key is None
-            else {**retained, "identities": {**identities, key: "0" * 64}}
-        )
-        copy.write_text(json.dumps(entry) + "\n")
-        refused = replay(copy, 1)
-        assert refused.returncode == 2
-        assert reason in refused.stderr and "--allow-changed-runtime" in refused.stderr
-        allowed = replay(copy, 1, "--allow-changed-runtime")
-        assert allowed.returncode == 0, allowed.stderr
-        diagnostic = json.loads(allowed.stdout)
-        assert diagnostic["matches_runtime"] is (None if key is None else False)
-        assert diagnostic["matches_error"] is True
-
-    malformed = tmp_path / "malformed.jsonl"
-    malformed.write_text(json.dumps({**retained, "identities": []}) + "\n")
-    refused = replay(malformed, 1, "--allow-changed-runtime")
-    assert refused.returncode == 2 and "must be an object" in refused.stderr
-    _, state = open_ledger(
-        tmp_path / "resumed.jsonl", policy, parents=[str(legacy), str(path)]
-    )
-    assert state.attempted == len(entries) + 1
-    assert state.completed > 0 and state.crashed > 1
-    assert path.read_bytes() == original
+    replay = replay_receipt(path, outcome_lines["resource_limit"])
+    assert replay["status"] == "failed"
+    assert replay["matches_binding"] is True
+    assert replay["at_retained_failure"] is True
+    assert replay["matches_error"] is True
 
 
 @pytest.mark.parametrize(

@@ -3,8 +3,6 @@
 from contextlib import closing
 import json
 from pathlib import Path
-import subprocess
-import sys
 from typing import Any
 
 import numpy as np
@@ -30,7 +28,8 @@ from manabot.training.rollout.collection import (
 from manabot.training.rollout.selection_data import SelectionGameSpec
 import managym
 from managym.decision import Command
-from managym.recording import ScalarCapture, read_record, runtime_identities
+from managym.recording import ScalarCapture, read_record
+from tests.training.game_error_fixtures import replay_receipt
 
 
 def _model() -> ActorCritic:
@@ -42,33 +41,6 @@ def _model() -> ActorCritic:
 
 def _env() -> Env:
     return Env(Match(), ObservationSpace(), Reward(RewardConfig()), seed=24)
-
-
-def _bounded(path: Path) -> dict[str, Any]:
-    before = path.read_bytes()
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "manabot.training.state.game_errors",
-            str(path),
-            "--attempt",
-            "1",
-            "--seconds",
-            "15",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert path.read_bytes() == before
-    assert path.stat().st_mode & 0o777 == 0o600
-    replay = json.loads(result.stdout)
-    assert replay["matches_runtime"] is True
-    assert replay["native_sha256"] == runtime_identities()["engine_extension_sha256"]
-    return replay
 
 
 def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
@@ -87,13 +59,13 @@ def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
     assert evidence.error == str(failure.value)
     assert evidence.identities["input_shapes"]
     assert evidence.identities["content_manifest"]
-    result = _bounded(scope.paths[0])["results"][0]
+    result = replay_receipt(scope.paths[0])["results"][0]
     assert result["at_retained_failure"] and result["matches_error"]
 
     with capture_scope(scope), pytest.raises(BaseException):
         env._capture.reset(env._engine, [])
     assert read_record(scope.paths[-1]).operation == "reset"
-    assert _bounded(scope.paths[-1])["results"][0]["matches_error"]
+    assert replay_receipt(scope.paths[-1])["results"][0]["matches_error"]
 
 
 @pytest.mark.parametrize("mode", ["scalar", "vector", "search"])
@@ -134,7 +106,7 @@ def test_bounded_replay_separates_binding_and_error_agreement(
     diagnostic = tmp_path / "diagnostic.jsonl"
     diagnostic.touch(mode=0o600)
     diagnostic.write_text(evidence.model_dump_json(by_alias=True) + "\n")
-    result = _bounded(diagnostic)["results"][0]
+    result = replay_receipt(diagnostic)["results"][0]
     assert result["status"] == (
         "binding_mismatch" if variant == "wrong_frame" else "failed"
     )
@@ -183,7 +155,7 @@ def test_ordinary_vector_replays_current_game_after_refill(
     assert evidence.seed_stride == 2
     assert all(game.frame for game in evidence.games)
     assert evidence.identities["input_buffers"]
-    replay = _bounded(scope.paths[0])
+    replay = replay_receipt(scope.paths[0])
     assert replay["original_outcome"] == "failed"
     result = replay["results"]
     assert result[0]["matches_error"] and result[0]["at_retained_failure"]
@@ -215,7 +187,7 @@ def test_strict_collector_preserves_masked_prefixes(
     evidence = read_record(scope.paths[0])
     assert len(evidence.games) == 1
     assert evidence.games[0].actions == [0, -1]
-    assert _bounded(scope.paths[0])["results"][0]["matches_error"]
+    assert replay_receipt(scope.paths[0])["results"][0]["matches_error"]
     assert collector.game_errors is None
     assert collector.game_error_state.attempted == 0
 
@@ -251,13 +223,13 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
     assert evidence.boundary.phase == "executing"
     assert evidence.boundary.pending_actions == evidence.games[0].actions
     assert evidence.games[0].committed == 0
-    assert _bounded(scope.paths[0])["results"][0]["matches_error"]
+    assert replay_receipt(scope.paths[0])["results"][0]["matches_error"]
     interrupted = tmp_path / "interrupted.jsonl"
     interrupted.touch(mode=0o600)
     evidence.error_class = evidence.error = evidence.traceback = None
     evidence.execution_outcome = "execution_outcome_unknown"
     interrupted.write_text(evidence.model_dump_json(by_alias=True) + "\n")
-    replay = _bounded(interrupted)
+    replay = replay_receipt(interrupted)
     assert replay["original_outcome"] == "execution_outcome_unknown"
     result = replay["results"][0]
     assert result["status"] == "failed"
@@ -289,7 +261,7 @@ def test_search_slot_failures_replay(tmp_path: Path) -> None:
     assert read_record(scope.paths[0]).mode == "search"
     for path in scope.paths:
         assert read_record(path).context["game_index"] == 11
-        result = _bounded(path)["results"][0]
+        result = replay_receipt(path)["results"][0]
         assert result["matches_error"] and result["at_retained_failure"]
 
 
@@ -349,7 +321,7 @@ def test_value_search_failure_keeps_sampled_pool_actions(
             scorer.score_actions(env)
     evidence = read_record(scope.paths[0])
     assert evidence.search and evidence.search.operations
-    assert _bounded(scope.paths[0])["results"][0]["matches_error"]
+    assert replay_receipt(scope.paths[0])["results"][0]["matches_error"]
 
 
 def test_rollout_evaluation_propagates_without_completed_denominator(
@@ -366,7 +338,7 @@ def test_rollout_evaluation_propagates_without_completed_denominator(
         rollout.run_vector_games(
             InvalidController(), InvalidController(), num_games=2, num_streams=2
         )
-    assert _bounded(scope.paths[0])["results"][0]["matches_error"]
+    assert replay_receipt(scope.paths[0])["results"][0]["matches_error"]
 
 
 def test_threaded_failure_names_global_stream(tmp_path: Path) -> None:
@@ -389,7 +361,7 @@ def test_threaded_failure_names_global_stream(tmp_path: Path) -> None:
     evidence = read_record(scope.paths[0])
     assert evidence.games[0].stream == 1
     assert evidence.games[0].seed == 1
-    assert _bounded(scope.paths[0])["results"][0]["stream"] == 1
+    assert replay_receipt(scope.paths[0])["results"][0]["stream"] == 1
 
 
 @pytest.mark.parametrize("standalone", [False, True])
@@ -467,7 +439,7 @@ def test_strict_uniform_capture_replays_actual_sampled_root(tmp_path: Path) -> N
     assert len(evidence.games) == 1
     assert evidence.games[0].seed == 17502
     assert evidence.games[0].actions == [0, -1]
-    result = _bounded(scope.paths[0])["results"][0]
+    result = replay_receipt(scope.paths[0])["results"][0]
     assert result["matches_error"]
 
 
