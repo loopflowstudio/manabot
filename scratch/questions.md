@@ -54,6 +54,11 @@ incremental test profile; Q4 keep `managym/extension.rs`. Alternatives in plan
 
 ## Seam concept review after Pass 4 (2026-12-01), taken headless
 
-Q1a rename `melded_faces` → `meld_results` (citation to be checked: review
-says CR 712.4c, engine also cites 713.8); Q2a setups read `world_pool()`;
-Q3a pack-recorded definition kinds become their own Task.
+- Q1a renames `melded_faces` to `meld_results`. Q1b would keep the field name
+  and correct the citation. CR 713.5c defines the combined face's
+  characteristics, and CR 713.2g names Ragnarok. CR 713.8 governs a melded
+  permanent leaving the battlefield.
+  [Comprehensive Rules, 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+- Q2a makes setups read `world_pool()`. Q2b would keep the catalog's
+  separate eligibility filter for authored setups.
+- Q3a leaves pack-recorded definition kinds for a separate Task.

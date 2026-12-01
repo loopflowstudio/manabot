@@ -45,7 +45,7 @@ managym-cards        managym-engine (package at managym/src/, lib.rs unchanged)
 
 1. **`CardSets` in `managym-state`, one provider in `managym-cards`** [review
    Q1a, Q5a]. `#[derive(Clone, Copy)] pub struct CardSets { cards, tokens,
-   emblems, melded_faces, cards_printed_in, cards_in_booster }` (fn pointers)
+   emblems, meld_results, cards_printed_in, cards_in_booster }` (fn pointers)
    beside the definition types. `managym/cards/src/lib.rs` defines
    `#[no_mangle] pub fn managym_card_sets() -> CardSets`. The engine declares
    `extern "Rust" { fn managym_card_sets() -> CardSets; }` once (in
@@ -83,9 +83,9 @@ managym-cards        managym-engine (package at managym/src/, lib.rs unchanged)
    definitions" ("reaches the sets only through `managym_cards::catalog()` and
    `token_catalog()`", also line ~687) name `managym_card_sets` / `CardSets`.
 
-`cards/content_pack.rs` reads `CardSets`. Authored setups, ability
-descriptions, world pools, Python deck bindings, and emblem tests read the
-content pack.
+`cards/content_pack.rs` reads `CardSets`. The world pool, ability
+descriptions, Python deck bindings, and emblem tests read the content pack.
+Authored setups resolve card keys against the world pool's eligible rows.
 
 ## Passes
 
@@ -104,31 +104,13 @@ the directed Ancestral Recall edit left `managym-engine` Fresh; the wheel kept
 all 155 engine Rust files and `Cargo.lock` byte for byte. Kept as built: Q3a
 incremental test profile (passed over 3b opt-in env var), Q4 `managym/extension.rs`.
 
-Pass 5 (next; from the concept review of `13d6b7105`,
-`scratch/concept-review.page.html`, headless recommendations taken, for
-`ship-review` to surface):
-
-1. **`CardSets.melded_faces` → `meld_results`** [Q1a; passed over 1b: keep the
-   name, fix only the citation — the engine already says "meld result" in
-   eleven places]. Rename the field (`managym/state/src/card.rs:1797`), the
-   provider fn (`managym/cards/src/lib.rs:171,177`), the loop in
-   `ContentPack::default` (`content_pack.rs:258`), its module comments and the
-   AGENTS.md sentence. Fix the citation on the field and on `fin::ragnarok`
-   (`fin.rs:192`). The review says CR 712.4c; the engine and `docs/engine.md`
-   also cite CR 713.8 for meld ordering, so check the rule number against the
-   current CR text and use the one that matches the other meld citations.
-   Ids and content digest must not move.
-2. **Authored setups resolve keys from `world_pool()` eligible rows** [Q2a;
-   passed over 2b: keep `authored_cards_by_key`, a second copy of the
-   eligibility rule]. Replace `setups.rs:109` with a by-key map over
-   `world_pool()` rows where `eligibility == Eligibility::Eligible` and `key`
-   is set; `build` reads `row.registry_name`. Keep the error text and the Pass 4
-   fixture-rejection test (`setups.rs:188`), which should pass unchanged.
-3. Checks: the setups and content pack unit tests, the cards token test, the
-   directed card test, and a rebuilt extension's catalog digest/ids unchanged.
-
-After Pass 5 the remaining obligation is the ubuntu link (needs a PR; see
-Deferred findings). With Pass 5 green, advance.
+Pass 5 (`80d9423b0`) named `CardSets.meld_results` and used the world pool's
+eligible rows for authored setup lookup. All 13 focused Rust tests passed,
+covering setups, the content pack, catalog tokens, Ancestral Recall and
+Ragnarok. The rebuilt macOS CPython 3.13 extension matched the prior digest,
+all 1,219 world pool rows (Ragnarok ID 1218), and all 38 decks and sideboards
+across the nine authored setups. The [review choices](questions.md) record the
+alternatives and verified rules citations.
 
 ## Docs written upfront (`write-docs`)
 
