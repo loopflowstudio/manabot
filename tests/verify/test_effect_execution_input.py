@@ -14,7 +14,7 @@ import torch
 
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ModelConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.managym.decision_capture import DecisionInput
 from manabot.semantic.text_observation import render_decision
 from manabot.verify.text_observation import priority_root
@@ -95,7 +95,9 @@ def test_real_fetch_search_encodes_its_pending_selection_frame() -> None:
 def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
     torch.set_num_threads(1)
     torch.manual_seed(241)
-    space = ObservationSpace()
+    space = ObservationSpace(
+        ObservationConfig(max_permanents_per_player=40, max_relations=64)
+    )
     model = ActorCritic(space, ModelConfig(hidden_dim=16))
     # Facts deliberately start with zero output weights. A fixed nonzero
     # readout tests representability without fitting weights or running training.

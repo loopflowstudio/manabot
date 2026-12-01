@@ -149,14 +149,16 @@ def native_rows(
     )
     if admit:
         if rows.memory is not None:
-            check_memory_contract(rows.memory, spec)
+            check_memory_contract(rows.memory, rows.capacities, spec)
         beliefs(belief, spec.model, rows.batch.batch_size)
     return rows
 
 
-def check_memory_contract(memory: RetainedMemory, spec: Spec) -> None:
+def check_memory_contract(
+    memory: RetainedMemory, capacities: dict[str, int], spec: Spec
+) -> None:
     if not all(
-        key in spec.space.shapes and spec.space.shapes[key][0] == capacity
+        capacities.get(key) == capacity
         for key, capacity in zip(MEMORY_FIELDS, memory.capacities, strict=True)
     ):
         raise ValueError("decision-memory capacity mismatch")

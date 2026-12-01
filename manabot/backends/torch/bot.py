@@ -3,7 +3,7 @@
 import torch
 
 from manabot.backends.torch.policy import PolicyInference
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace
 import managym
 
 __all__ = [
@@ -21,9 +21,19 @@ def evaluate_observation(
     run only the observation forward instead of re-encoding the catalog.
     """
     count = len(observation.action_space.actions)
-    if count > space.config.max_actions:
-        space = ObservationSpace(space.config.model_copy(update={"max_actions": count}))
-    obs_input = encode_policy_batch(space, [observation])
+    layout = space.layout
+    limits = layout.limits
+    if count > limits.actions:
+        capacities = limits.as_dict()
+        capacities["actions"] = count
+        layout = managym.ObservationLayout(
+            limits=managym.ObservationLimits(**capacities),
+            focus_objects=layout.focus_objects,
+            policy_history=layout.policy_history,
+        )
+    obs_input = managym.encode_observation_batch(
+        [observation], layout, space.config.action_overflow
+    )
     with torch.no_grad():
         logits, value = scope.agent(scope.prepare(obs_input))
         probabilities = tuple(torch.softmax(logits, dim=-1)[0, :count].tolist())

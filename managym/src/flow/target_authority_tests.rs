@@ -750,6 +750,11 @@ fn trigger_order_two_passes_precede_controller_and_defer_new_arrivals() {
 
 #[test]
 fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
+    use crate::agent::{
+        observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
+        observation_rows::InputRows,
+    };
+
     let (mut game, source, ..) = fixture();
     assert!(game.flush_triggers().is_none());
     game.state
@@ -764,21 +769,17 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
     game.set_unfolded_action_space(Some(space));
     let observation = crate::agent::observation::Observation::new(&game, std::iter::empty());
     assert_eq!(observation.action_space.actions.len(), 65);
-    assert!(
-        crate::agent::observation_rows::InputRows::read(&observation, &Default::default()).is_err()
-    );
-    let larger = crate::agent::observation_encoder::ObservationEncoderConfig {
-        max_actions: 65,
-        ..Default::default()
-    };
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("actions"), 65);
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.relations = 64;
     assert!(matches!(
-        crate::agent::observation_rows::InputRows::read(&observation, &larger),
-        Err(
-            crate::agent::observation_encoder::ObservationEncodeError::Capacity {
-                field: "continuation relations",
-                ..
-            }
-        )
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "continuation relations",
+            capacity: 64,
+            ..
+        })
     ));
     assert!(
         crate::agent::observation::Observation::for_player(&game, PlayerId(1))
@@ -1568,10 +1569,8 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
         .is_err());
 
     // Encoder raises a typed Capacity error when X offers exceed max_actions.
-    let tight = ObservationEncoderConfig {
-        max_actions: 4,
-        ..ObservationEncoderConfig::default()
-    };
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.actions = 4;
     assert_eq!(
         InputRows::read(&x_obs, &tight).unwrap_err(),
         ObservationEncodeError::Capacity {

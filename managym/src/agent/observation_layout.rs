@@ -12,9 +12,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    continuation::MAX_DECISION_CODE,
-    observation_encoder::FactKind,
-    shared_effects::{DETAIL_ROWS, EFFECT_ROWS, MEMBER_ROWS},
+    continuation::MAX_DECISION_CODE, observation_encoder::FactKind,
+    observation_limits::ObservationLimits,
 };
 
 /// What a column's stored value is: the closed set every consumer chooses its
@@ -943,26 +942,37 @@ pub fn decision_memory_layout() -> BTreeMap<String, ArrayLayout> {
     ])
 }
 
+/// Inputs that determine the logical shape and packed schema of a batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ObservationLayoutConfig {
+    pub limits: ObservationLimits,
+    pub focus_objects: usize,
+    pub policy_history: bool,
+}
+
+impl Default for ObservationLayoutConfig {
+    fn default() -> Self {
+        Self {
+            limits: ObservationLimits::default(),
+            focus_objects: 2,
+            policy_history: false,
+        }
+    }
+}
+
 /// Resolve each variable extent once, at the capacities the encoder will use.
 pub fn configured_arrays(
-    config: &super::observation_encoder::ObservationEncoderConfig,
+    config: &ObservationLayoutConfig,
 ) -> Result<BTreeMap<String, ArrayLayout>, String> {
-    let memory = [
-        config.max_decision_records,
-        config.max_decision_references,
-        config.max_decision_reference_details,
-        config.max_decision_members,
-    ];
-    if memory.contains(&0) && memory.iter().any(|&n| n != 0) {
-        return Err(String::from(
-            "decision memory requires all companion capacities",
-        ));
+    config.limits.validate()?;
+    if config.focus_objects == 0 {
+        return Err("focus capacity must be positive".into());
     }
-    if config.policy_history && config.max_events > crate::agent::policy_history::HISTORY_LIMIT {
-        return Err(String::from("public history v1 requires 1..32 rows"));
+    if config.policy_history && config.limits.events > crate::agent::policy_history::HISTORY_LIMIT {
+        return Err("public history v1 requires 1..32 rows".into());
     }
     let mut arrays = observation_layout(config.policy_history);
-    if config.max_decision_records > 0 {
+    if config.limits.decision_records > 0 {
         arrays.extend(decision_memory_layout());
     }
     for array in arrays.values_mut() {
@@ -970,23 +980,15 @@ pub fn configured_arrays(
             if extent.is_some() {
                 continue;
             }
-            let n = match *axis {
-                "card" | "definition" => config.max_cards_per_player,
-                "permanent" => config.max_permanents_per_player,
-                "stack" => config.max_stack_objects,
-                "action" => config.max_actions,
-                "focus" => config.max_focus_objects,
-                "event" => config.max_events,
-                "fact" => config.max_facts,
-                "opponent_record" => config.max_decision_records,
-                "opponent_reference" => config.max_decision_references,
-                "opponent_reference_detail" => config.max_decision_reference_details,
-                "opponent_member" => config.max_decision_members,
-                _ => unreachable!("unknown configurable axis {axis}"),
+            let n = if *axis == "focus" {
+                config.focus_objects
+            } else {
+                config
+                    .limits
+                    .axis(axis)
+                    .unwrap_or_else(|| unreachable!("unknown configurable axis {axis}"))
+                    .0
             };
-            if n == 0 {
-                return Err(format!("{axis} capacity must be positive"));
-            }
             *extent = Some(n);
         }
     }
@@ -1070,11 +1072,7 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
     layout.insert("action_focus".into(), ArrayLayout::elements(&["action", "focus"], &[None, None], "int32", ValueLayout {
         kind: ValueKind::Reference, encoding: "Zero-based padded object-table index; -1 absent. Order: agent player, opponent player, agent cards, opponent cards, agent permanents, opponent permanents, then (input v11) stack", range: "integers >= -1",
     }));
-    let mut relations = ArrayLayout::features(
-        &["relation"],
-        &[Some(super::continuation::RELATION_ROWS)],
-        relation::COLUMNS,
-    );
+    let mut relations = ArrayLayout::features(&["relation"], &[None], relation::COLUMNS);
     relations.row_kinds = BTreeMap::from([
         (1, "Frame header; frame_kind describes the unfinished work; division is remaining division budget during DivideAmount; other rows repeat this header"),
         (2, "Target: clause, ordinal, reference_definition/reference/reference_player, legal_at_resolution_start and division (assigned share)"),
@@ -1121,9 +1119,9 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
     layout.insert("facts".into(), facts);
     layout.insert(
         "effects".into(),
-        ArrayLayout::features(&["effect"], &[Some(EFFECT_ROWS)], effect::COLUMNS),
+        ArrayLayout::features(&["effect"], &[None], effect::COLUMNS),
     );
-    let mut details = ArrayLayout::features(&["detail"], &[Some(DETAIL_ROWS)], detail::COLUMNS);
+    let mut details = ArrayLayout::features(&["detail"], &[None], detail::COLUMNS);
     details.row_kinds = BTreeMap::from([
         (1, "Keyword token in value_high/value_low"),
         (2, "Subtype token in value_high/value_low"),
@@ -1138,7 +1136,7 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
     layout.insert("effect_details".into(), details);
     layout.insert(
         "effect_members".into(),
-        ArrayLayout::features(&["membership"], &[Some(MEMBER_ROWS)], member::COLUMNS),
+        ArrayLayout::features(&["membership"], &[None], member::COLUMNS),
     );
     layout.insert(
         "name_candidates".into(),
