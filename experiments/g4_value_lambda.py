@@ -93,7 +93,8 @@ UPDATES = 400
 SCHEDULE_STEPS = 2_000
 FADE_UPDATES = 200
 POLICY_WEIGHT = 0.2
-CHECKPOINT_EVERY = 200
+CHECKPOINT_EVERY = 50
+MINIBATCH_ROWS = 256
 
 HELD_OUT = "g4-vl-held-out-v4-bf16-32"
 HALF_TRAINING = "g4-vl-half-training-bf16-32"
@@ -118,6 +119,7 @@ class Config(trophies.Config):
     schedule_steps: int = SCHEDULE_STEPS
     tau_scale: float = 0.1
     workers: int = Field(default=6, ge=1)
+    minibatch_rows: int | None = Field(default=MINIBATCH_ROWS, ge=1)
     teacher_policy_weight: float = Field(default=POLICY_WEIGHT, ge=0.0)
     fade_updates: int = Field(default=FADE_UPDATES, ge=1)
 
@@ -163,6 +165,7 @@ def settings(config: Config) -> "SelfPlay":
                     "value_lambda": config.value_lambda,
                     "filter_scope": config.filter_scope,
                     "tau_scale": config.tau_scale,
+                    "minibatch_rows": config.minibatch_rows,
                     "kickstart": kickstart,
                     "iteration_schedule": IterationSchedule(
                         steps=config.schedule_steps,
@@ -253,6 +256,7 @@ def training_jobs(
     workers: int = 6,
     streams: int = 256,
     rows: int = 512,
+    minibatch_rows: int | None = MINIBATCH_ROWS,
     checkpoint_every: int = CHECKPOINT_EVERY,
 ) -> list[TrainingJob]:
     selected_arms = _select_arms(arms)
@@ -275,6 +279,7 @@ def training_jobs(
                 workers=workers,
                 streams=streams,
                 rows=rows,
+                minibatch_rows=minibatch_rows,
                 checkpoint_every=checkpoint_every,
             ),
             smoke=Config(
@@ -288,6 +293,7 @@ def training_jobs(
                 workers=1,
                 streams=2,
                 rows=64,
+                minibatch_rows=32,
                 checkpoint_every=1,
             ),
             environment=env,
