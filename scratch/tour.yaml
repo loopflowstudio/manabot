@@ -1,13 +1,13 @@
-at: 8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b
+at: a99d69258e2c2ee191b17ad57aae21abd5352b9b
 first:
   - path: managym/README.md
     why: Mode choices, targets and intervening conditions
   - path: managym/state/src/ability.rs
-    why: Shared rules view and chosen mode expansion
+    why: Shared trigger rule, chosen modes and inline program projection
   - path: managym/src/flow/trigger.rs
     why: Captured condition and pending snapshot serialization
   - path: managym/src/flow/triggers.rs
-    why: Capturing acquired rules and choosing modes before targets
+    why: Acquired rules, mode choices and pending program projection
   - path: managym/src/flow/resolution.rs
     why: Stack projection and resolution use the same rule
   - path: managym/src/agent/ability_description.rs
@@ -15,5 +15,5 @@ first:
   - path: managym/cards/tests/cards/tla.rs
     why: Koh plays the inherited rules end to end
   - path: managym/tests/rules/cr_603_triggers.rs
-    why: Granted and delayed trigger regressions and catalog invariant
+    why: Granted program tokens during placement and on the stack
 hide: []

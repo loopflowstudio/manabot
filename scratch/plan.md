@@ -4,24 +4,7 @@
 
 1. Pass 1 was committed as `8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b`. Printed and inline triggers share placement, stack rules and intervening-condition checks. All 66 focused debug tests passed across two runs.
 2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
-3. **Next: restore the intervening "if" in the viewer's projected program.**
-   The concept review of `8ee2f2d90` (`scratch/concept-review.page.html`,
-   f1) found that moving the condition beside the program dropped it from
-   `stacked_trigger_program` / `pending_trigger_program`. On `main` a
-   `Modification::GrantTriggered` with an "if" (Face Yourself) projected
-   `[Effect::If { condition, then }]`; now it projects the effects alone.
-   Add `TriggerRule::shown(chosen)` in `managym/state/src/ability.rs`
-   (wrap `chosen(..)` in a description-only `Effect::If` when
-   `intervening_if` is set) and use it in both projection functions **for
-   inline carriers only**, so printed-trigger observations stay byte-equal
-   to `main` and the pinned pilot does not move. Marked for review:
-   the alternative wraps every projected trigger (more truthful for a
-   printed modal trigger that chose two modes) but moves printed
-   observations; passed over to keep this crash fix observation-neutral.
-   Assert the frame's program carries the condition in
-   `granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution`.
-   Delivers: granted conditional triggers show the same program tokens as
-   on `main`. Run the CR 603 and Koh tests in debug.
+3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs during placement and on the stack, addressing finding f1 in `scratch/concept-review.page.html`. The regression test checks both frames' exact program tokens. All 19 focused debug tests passed.
 
 ## Crash evidence
 
@@ -49,6 +32,8 @@ a mode first, see its legal targets, and see the chosen mode on the stack.
 Acquired triggers carry their intervening “if” condition alongside their
 effects. This keeps their mode and target clauses visible during placement and
 lets resolution recheck the condition before counting the trigger as resolved.
+Granted triggers include the condition in the program shown during target
+selection and on the stack.
 
 The TLA worker stopped at update 228 without recording the failed game. The
 engine audit traced the panic to the inherited trigger placement path.
@@ -67,7 +52,9 @@ engine audit traced the panic to the inherited trigger placement path.
 - All six Koh tests passed in the release profile (nextest run
   `cd2125f2-a846-4a91-a973-9bd5c61c7e58`). The run used
   `CARGO_BUILD_JOBS=2 cargo nextest run --release --manifest-path managym/Cargo.toml -p managym-cards --test cards --test-threads 2 -E 'test(tla::koh_the_face_stealer)'`.
-  The full suites belong to CI.
+- All 13 CR 603 tests and six Koh tests passed in debug after the projection
+  fix (nextest run `3eaca965-256c-4a0a-80a5-46b09590fab8`). The full suites,
+  engine budget and pinned pilot are deferred to CI.
 
 ## Deferred findings
 
