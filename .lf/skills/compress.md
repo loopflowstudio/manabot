@@ -17,3 +17,6 @@ state tests when their code changes. CI runs the full suite.
 
 Rebuild the Python extension only when a Python check covers the cut and
 the Rust tests cannot.
+
+In the `coverage` graph, even a pass without edits must run and record any
+missing or stale [handoff checks](../../docs/development.md#card-batch-handoff-checks).
