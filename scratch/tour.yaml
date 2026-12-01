@@ -1,4 +1,4 @@
-at: 8107763206147db733aa277617ca21b9af06abab
+at: 1994c7a9b7f7dc855a22339a820d0c1b55fdd5d1
 first:
   - path: docs/workflows.md
     why: Coverage goals and the path from plan to review.
@@ -9,9 +9,11 @@ first:
   - path: .lf/skills/card-implement.md
     why: Builds unifications and records the handoff checks.
   - path: .lf/skills/card-review.md
-    why: Applies the rule and verifies the handoff.
+    why: Applies the rule and checks the handoff on skips.
   - path: .lf/skills/realign.md
     why: Carries review dispositions and citations into the plan.
   - path: docs/development.md
-    why: Commands and how review reuses the implementation results.
+    why: Handoff commands and when results become stale.
+  - path: .lf/skills/compress.md
+    why: Refreshes stale results before coverage publication.
 hide: []

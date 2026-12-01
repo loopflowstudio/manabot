@@ -16,5 +16,6 @@
    so the handoff can recover missing or stale results on a card-only slice.
 8. F1: rule text lives only in `concept-review.md`; the doc links it. The
    alternative kept both copies.
-9. F3: `compress` reruns stale handoff checks on coverage branches. The
-   alternatives were a new graph step or CI as backstop.
+9. F3: `compress` reruns stale handoff checks in the `coverage` graph, including
+   after earlier edits when compress itself makes none. The alternatives were a
+   new graph step or CI as backstop.
