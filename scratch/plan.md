@@ -1,17 +1,16 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: docs committed in `fce25e217` (describe the superseded five-column
-design; revise in pass 1). Pass 1 (`9ce5ac2a0`) stopped before changing the
-engine on three counterexamples. The fresh concept review
-(`scratch/concept-review.html`, after pass 1) reshaped the engine change;
-its recommendations are taken below and marked **[review]** for `ship-review`.
+Status: Pass 1 built the two native projection columns and archive compatibility.
+The earlier attempt (`9ce5ac2a0`) stopped on three counterexamples before changing
+the engine. The follow-up concept review (`scratch/concept-review.html`) reshaped
+the design. Its recommendations are marked **[review]** for `ship-review`.
 
-## Docs (written before implementation; pass 1 revises them to `asks` + `is_reference`)
+## Docs
 
-- `docs/observation-and-model.md` (`Explicit joins and ability slices`, v11 layout widths, `actions.mode_selects`, host-only readings, `relations.asking`, `facts` reference joins and `ContinuationFrame.effect_execution_reference_positions`)
+- `docs/observation-and-model.md` (`Explicit joins and ability slices`, `relations.asks`, `facts.is_reference` and `ContinuationFrame.effect_execution_reference_positions`)
 - `manabot/README.md` (`ModelConfig(world="world", explicit_joins=True)`)
 - `manabot/backends/mlx.md` (`explicit_joins` backend coverage)
-- `managym/README.md` (fact-kind 14 reference join columns and `ContinuationFrame.effect_execution_reference_positions`)
+- `managym/README.md` (packed archive widths and native continuation metadata)
 
 ## Outcome
 
@@ -41,11 +40,10 @@ decision.**
    relations gather the exact slice instead of an integer selector into a
    whole-card vector.
 
-Under the flag the program-fact `id` number and kind-10 relation `ordinal`
-read 0 (they would select nothing). Off, nothing moves: default
-`ModelConfig()`, stored v11 checkpoints (pinned pilot),
-`content/semantic/current/learning_schema.json` and the `0.3.x` public API
-contract are unchanged; the field is omitted when false.
+In the join path the program-fact `id` number and kind-10 relation `ordinal`
+read zero. Fresh model configurations select this path. Stored v11 checkpoints
+with an omitted or false field use their original architecture and weights.
+The shared `learning_schema.json` keeps its token vocabulary.
 
 ## Done when
 
@@ -83,17 +81,35 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
   tests/test_package_boundaries.py -q
 ```
 
+## Lifecycle (direction, 2026-12-01)
+
+Jack Heart: "this is the kind of thing where i still want to be able to load old policies for some time but eventually i likely want to delete the old format".
+Keep the pre-join architecture as one isolated compatibility graph targeting
+0.4.0. Fresh models default to `explicit_joins=True`. A saved config that
+omits the field selects the legacy architecture. After removal, loading a
+legacy checkpoint raises a typed unsupported error naming the last 0.3.x
+release that loads it, following `UnsupportedPolicyInput`. Raise any obstacle
+to flipping the fresh default in this PR at ship-review.
+
 ## Decisions
 
-1. **One field `explicit_joins: bool`** (default off, `exclude_if` false)
+1. **One field `explicit_joins: bool`** (default true for fresh models)
    **[review; irreversible once published]**. Passed over: three flags
    (`fact_reference_join`, `continuation_parent_propagation`,
    `semantic_slices`) for per-feature ablation — the parts now depend on each
    other (programs and parents both build `frame_context`; mode slices read the
    asking frame), three published names cost three deprecations, and they
    multiply parity configurations by eight. Ablation stays possible in tests by
-   constructing sub-encoders directly. `explicit_joins=True` requires
-   `world is not None` (slices need a catalog) — `ValueError` at construction.
+   constructing sub-encoders directly. Write the field when true and resolve
+   omission at saved-config entry points. Preserve the legacy architecture
+   identity and separate the legacy program route under one 0.4.0 tag.
+   `architecture_identity` currently revalidates `model_dump()`. Preserve
+   an explicit legacy choice through that revalidation and omit it from
+   the historical hash payload.
+   Slices require a catalog. Today `ModelConfig().world` is `None` and those
+   models use learned definition embeddings. Resolve fresh catalog admission
+   before flipping the plain constructor and exercise both old saved worldless
+   models and fresh default construction.
 2. **Programs add to their frame only, not also the player** **[review]**.
    Passed over: both.
 3. **Asking is one frame-level category `ContinuationFrame.asks`**
@@ -112,9 +128,10 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
    fact column is appended: `facts.is_reference`. The host maps a flagged
    program token (frame f, slot s) to the kind-10 row (f, ordinal = s) and
    reads that row's `reference` if present, else `reference_definition`, else
-   nothing (covers departed objects, pending token definitions, copy faces,
-   player-only references). A flagged token with no matching row in a batch
-   that did not overflow is an admission `ValueError` **[review]**. Passed
+   nothing (covers departed objects, pending token definitions and copy faces).
+   A player-only kind-10 reference uses the joined player row. A flagged token
+   with no matching row in a batch that did not overflow is an admission
+   `ValueError` **[review]**. Passed
    over: engine-written `facts.reference`/`reference_definition` (second owner
    of the reference, two more words on every fact row for every model).
    No `TokenKind` (`learning_schema_sha256` pinned on stored checkpoints).
@@ -141,10 +158,9 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
    asks": it reads the all-frames mean, documented in
    `docs/observation-and-model.md` **[review]**. Passed over: refusing by
    capture revision (needs a revision witness on every capture path). One
-   test per form. New structural columns (`facts.is_reference`,
-   `relations.asks`) are host-only readings with zero numeric width, so
-   default fresh models' widths and Rust `projection.rs`'s 5 fact numeric
-   fields don't move.
+   test per form. The new structural columns (`facts.is_reference`,
+   `relations.asks`) have zero numeric width. The legacy path keeps its
+   numeric projection widths, including five fact numeric fields.
 8. **Parent propagation**: `parent_projection = Linear(2W,W) → Tanh →
    Linear(W,W)` residual, applied per topological depth level with
    out-of-place `index_add` / `.at[].add`; zero device ops when no nesting.
@@ -171,10 +187,9 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
   and serialize a bare slot; the replacement-order fixture in
   `managym/src/flow/proposed_event.rs` produces them).
 - `managym/src/python/observation_batch/archive.rs` rebuilds the layout from
-  saved capacities and compares a digest of the current column table: any
-  appended column makes existing archives unreadable today. Used by learner
-  parity captures and belief-training inputs (whether any outlives its
-  revision is unverified).
+  saved capacities and widths before comparing the schema digest. Archive
+  consumers can use `layout.supplies_column`. Gather requires identical packed
+  layouts because it copies row bytes directly.
 - `managym/src/agent/observation_json.rs` writes the action space into bytes
   bound by viewer identities and search witnesses; `scripts/pinned_pilot.py`
   hashes `toJSON()` actions. Frame fields with omitted defaults (`x`,
@@ -183,37 +198,43 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
   asserts appended `facts` columns are zero; serde default keeps it passing.
 - `observability.rs` destructures `ContinuationFrame` exhaustively; also
   update `managym/__init__.pyi`, `tests/public_api.json` (plain `record`).
-- `observation_layout.rs` test: replace `columns.last() == "valid"` with
-  `columns[fact::VALID]`, widths 12 → 13.
 - Fresh models read `relation::PARENT` as `GATHER`, never read by
   `projection/objects.rs`. `action.continuation_index` is set only for
   `ChooseTrigger`. Kind-11 damage relations have their own frame, `PARENT = 0`.
 
 ## Passes
 
-1. **Recordings state their columns + engine facts** (next). (a) Before any
-   column change, emit an archive fixture from today's writer and commit it;
-   add per-table column counts to the archive header with the frozen
-   first-writer table; decode at saved widths; layout "supplies column"
-   query. (b) `ReferenceSlot`, `effect_execution_reference_positions`,
-   `ContinuationFrame.asks`, `facts.is_reference`, `relations.asks`,
-   host-only placed readings, extents. List every decision kind with no
-   asking frame (opening hands, delegated, combat damage assignment, where a
-   triggered ability's mode is chosen…) and record it here. Revise
-   `docs/observation-and-model.md` and `managym/README.md` to the two-column
-   design. Done when: the old-archive fixture decodes, pinned pilot / v8
-   capture / public API record / `observability.rs` pass untouched in
-   meaning. Teaches whether appends leave stored data readable.
-2. **Frame owns program and references.** `ModelConfig.explicit_joins`; host
+1. **Archive widths and native join metadata** built in `914b9d949`, with the pre-change archive in `12a731733`.
+2. **Frame owns program and references** (next). `ModelConfig.explicit_joins`
+   with the compatibility lifetime above and explicit saved-config admission. Host
    slabs `facts/programs/{frames, ref_rows}` via kind-10 resolution,
    id/ordinal zeroing under the flag; Torch `FactEncoder`/`ContinuationEncoder`
    and MLX mirrors; capacity-truncation and old-form refusal tests.
+   Keep the old archive and v8 model parity tests on the legacy path when
+   fresh construction switches to joins.
 3. **Parents and the asking frame.** Host depth levels + validation,
    `decision_frames` from `relations.asks`; propagation.
 4. **Slices.** Native catalog, binding/rebinding, host lookups from the
    asking frame's `asks`, encoders, `PolicyInference` slice cache.
-5. **Combined parity, public API, overhead measurement** (count the saved
-   fact-row words with the flag off).
+5. **Combined parity, public API, overhead measurement** (the appended physical
+   fields are one byte per live fact row and four per live relation row).
+
+## Asking frame coverage
+
+- Priority, declare attackers, declare blockers and the three opening stages
+  (keep/mulligan, bottom cards and optional battlefield entries) have no
+  asking frame. Game-over and nonacting observations carry no asking frame.
+- The delegated-decision frame records who chooses. An underlying announcement
+  or obligation keeps ownership of its question. Delegated priority and combat
+  declarations still have no asking frame.
+- A suspended decision marks the innermost obligation with 1, including
+  combat damage assignment, replacement order and mid-resolution modal
+  choices. Retained callers are inactive.
+- Announcements carry 1, with 2 reserved for `PendingChoice::SpellMode`.
+  Trigger ordering marks the placement cursor with 1. Trigger targeting
+  marks the trigger being placed with 1. Its printed mode choice marks that
+  same frame with 3. Waiting triggers and their cursor are inactive during
+  that choice.
 
 ## Deferred findings
 
@@ -227,7 +248,7 @@ uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py \
 Mid-resolution `Decision::Modal` slicing (runtime-synthesized modes; already in
 `effect_execution` tokens); granted activated abilities beyond the printed count
 (slice 0); `learning_schema.json`/`TokenKind` changes; removing kind-10 rows;
-changing defaults or training campaigns. Frozen fixtures
+training campaigns. Frozen fixtures
 (`tests/fixtures/pinned_pilot/v11/*`, `effect-execution-v8.json`) stay
 untouched. No security surface (viewer-safe references, printed catalog rules
 only).
