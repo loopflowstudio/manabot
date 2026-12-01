@@ -54,3 +54,12 @@
   cleanup. Public effect memberships require current stack or battlefield
   joins. Last-known information can explain a departure but cannot supply a
   live join on the commit board.
+
+# Built-stream concept review (`cdc5c33c0`), answered headless with recommendations
+
+- Q1 pass joins the commitment group carrying its board (vs raising the budget to 340/666); reads the "both passers share one PassRun entry" lock as still met.
+- Q2 cut boards only at commitments and passes, in this PR; test removing the two guards.
+- Q3 separate choice + second amount columns; `ResolveChoice` → `Choice`; `TriggerPlaced` to the stack family.
+- Q4 public reveal is a `Choice` group.
+- Q5 rename to `PublicFactLog` / `group_*`.
+- Q6 assumed: latent consumes closed groups, open tail is the delta; export a `closed` flag. PR 3 confirms.

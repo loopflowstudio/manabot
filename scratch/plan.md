@@ -15,7 +15,7 @@ This plan merges the `concept-review` (`26658da3d`) fact-log architecture with t
    - **Commit-time board for actions:** each non-pass group attaches the **commit-time `PublicObservation`** (after the action/costs commit, before resolution — e.g. CR 601.2i `SpellCast` with spell on stack, targets on stack, paying lands tapped, remaining open mana visibly untapped; declarations complete with attack/block edges; land on battlefield). For `PassRun`, before and after are identical.
    - **Object-role bindings (`step_roles[R, 3]`, `R ≤ 32`):** one-based public object row joins `(object_row_ref, role, ordinal)` with roles `Subject`, `Target`, `Paid`, `Attacker`, `Blocker`, `Blocked`, `CostRemoved` (where `CostRemoved` carries a definition ref when a cost object left the board, e.g. sacrificed Treasure). With `Paid` tags on the commit board, *"tapped Blue instead of Red"* is directly legible and pre-payment mana (`untapped_after ∪ Paid`) is losslessly recoverable. Manual payment and `automatic_payment_action` producing the same public spend MUST emit identical `Paid` tags.
    - **Step header (`step_header`):** `kind(6)`, `actor_seat`, `passers_bitmask`, `first_step`, `last_step`, `turn`, `amount` (X, scry looked/bottomed, surveil gy, mulligan count), `flags`.
-   - **`PassRun` grouping rule:** both passers share one `PassRun` entry (via `passers_bitmask` + ordered `(step, actor)` descriptors), splitting **only** on explicit public board/stack/combat changes or turn boundary (turn boundary closes a run so `lands_played == 0` missed land drops are guaranteed legible). Never use private/internal `Revisions` counters as split keys.
+   - **`PassRun` grouping rule:** both passers share one `PassRun` entry (via `passers_bitmask` + ordered `(step, actor)` descriptors), splitting **only** on explicit public board/stack/combat changes or turn boundary (turn boundary closes a run so `lands_played == 0` missed land drops are guaranteed legible). Pass 2: a pass on the board a commitment group already carries joins that group (review finding 1). Never use private/internal `Revisions` counters as split keys.
 5. **Keep legacy `DecisionLog` / `MemoryStore` / `policy_history` untouched on `0.Y.x`.** Keeps `tests/public_api.json` and `managym/__init__.pyi` 100% patch-clean; all new hooks stay internal via `setattr` on `managym._managym`. Legacy deletion happens together at `0.(Y+1).0`.
 
 ## Native Design (PR 1)
@@ -54,25 +54,67 @@ pub struct PublicStepLog {
 
 ## Done in This Checkout
 
-- `ee375a617` — `PublicEventLog` no longer records passes; regression in `tests/belief/test_deck_hypothesis.py`; Track 2 note in `docs/belief-and-memory.md`. Public API check matched.
-- `d60073412` — Native absolute-seat boards and the opt-in journal capture both priority-pass paths, spell commits and Shared Roots. Five focused stream tests and three existing observation regressions passed.
+- `ee375a617` — `PublicEventLog` stops recording passes (belief regression test, Track 2 doc note).
+- `d60073412`, `1819a4c9a`, `e5b4026ee`, `c5b97f5d8`, `f32a90d33` — native absolute-seat boards, opt-in journal on both pass paths, six group families, commit/payment roles, exhaustive event classification, private v11 packed export, special actions, resolution payments, positive controls; 26 focused native stream tests passed at `f32a90d33`.
+- `6b13eb8a7` — census (`scratch/public_step_census.py`) and Engine Budget digests below.
+- `cdc5c33c0` — concept review of the built stream (`scratch/concept-review.html`).
 
-- `1819a4c9a` — Six group families, commit roles, payment tap/float attribution, exhaustive event classification, and private v11 packed export. Ten native stream tests and seven encoder regressions passed.
-- `e5b4026ee` — Empty suffix checkpoints, trigger placement and retarget commits, special-action and resolution payments, and concealment before an exile grant. All 18 stream tests and 12 adjacent native rules tests passed.
-- Matching CPython 3.13 extension tested the packed export, belief, public
-  API and pinned pilot. Across the run and the API snapshot retry, 24
-  passed and two MLX tests skipped because `mlx.core` was unavailable. The
-  API subprocess passed with the checkout on `PYTHONPATH`; this local
-  environment has no installed `manabot` package.
-- `c5b97f5d8` — Bound sacrificed priority mana sources to their pre-production
-  rows. Added positive controls for trigger order, retargeting, off-board
-  activation, manifest reveal, land entry replacements, public modal choices
-  and naming. Hidden activation sources omit the printing, row and ability
-  index.
-- `f32a90d33` — Reproduced the first frontier export failure in a native
-  departure fixture. Public checkpoints omit continuous effects without a
-  live target or required source, including at the move event before rules
-  cleanup. All 26 focused native stream tests passed on this revision.
+## Concept Review of the Built Stream (`cdc5c33c0`) — decisions taken headless
+
+The review found the record right and the reading wrong: boards are cut at
+every fact (367/game, only 216.5 read by a group), and a pass on the board of
+the commitment it answers becomes its own `PassRun` (109.5 of 205.5 per
+game). Each question below took the review's recommended answer; all are
+reversible while the export is private. **Marked for ship-review.**
+
+1. **Pass joins the group already carrying its board (1a).** Drop the
+   `prior.kind == PassRun` condition in `groups_since`; non-pass groups fill
+   `passers` and pass descriptors. Measured on the census: 340 → 230.5
+   median, 665.7 → 471.6 p99 groups (max 527 vs 512 budget, one game in 64).
+   This reads Jack Heart's lock "both passers share one PassRun entry"
+   as still holding: passers still share one entry, which is now the
+   commitment's group. Alternative passed over: raise the budget to 340/666,
+   which prices every later PR for repeated boards.
+2. **Cut boards only at commitments (before and at commit) and passes (2a).**
+   Consequence facts keep order and content but own no board; a commitment
+   captures its before board at its start (payments already do via
+   `start_public_payment`; land plays and declarations must too). Then try
+   removing the two guards it made necessary — the dangling-effect filter in
+   `shared_effects.rs` (`f32a90d33`) and `conceals_exiled` read from
+   `Observation::public` (`observation.rs:1218`). If a guard is still needed
+   at a decision-boundary cut, the defect is in the viewer observation too
+   and is fixed at that shared authority. The `f32a90d33` departure fixture
+   asserts the fact and the next cut instead of a board at the move.
+3. **Choice gets its own header column (3a).** Add a `choice` column and a
+   second amount column (bottomed / milled) instead of packing them into
+   `flags`; family `ResolveChoice` → `Choice`; `TriggerPlaced` moves to the
+   stack family (cast/activate/trigger placement), where its roles match.
+4. **Public reveal becomes a `Choice` (`Revealed`) group (4a)** with the
+   definition in the existing definition column, so "revealed a Lesson and
+   took it" reaches the packed reading. Other consequences show on the next
+   board.
+5. **Rename before PR 2 reads keys (5a).** `PublicSteps` → `PublicFactLog`,
+   module `public_steps.rs` → `public_facts.rs`, `step_header/roles/positions`
+   → `group_header/roles/positions`, `PublicStepSlice` → `PublicGroupSlice`,
+   hooks `_enable_public_facts` / `_public_groups`; census and tests follow.
+6. **Export which groups are closed (assumed rule).** Grouping depends on
+   where a slice ends; for `latent_plus_delta` the latent consumes only
+   groups a later fact has closed and the open tail is the delta. Export a
+   per-group `closed` flag. Open for PR 3 to confirm.
+
+Kept as built: `Observation::public` reusing viewer builders with
+`viewer: None` (review: drop).
+
+## Next Pass (pass 2) — reading matches positions
+
+Deliver findings 1–6 in one pass over `public_steps.rs` (renamed), the
+export in `python/observation_batch.rs`, `tests/belief/test_public_steps.py`
+and the native stream tests; then rerun the census. Done when: the 26+
+native stream tests pass in debug, the two guards are removed or justified at
+the viewer authority, capture-off `bench_steps`/`bench_search` digests still
+match baseline, and the census reports groups/boards per game. It will teach
+whether 230/472 holds once boards are cut only at commitments, and what
+capture-on cost per step drops to.
 
 ## PR 1 Verification
 
@@ -156,7 +198,7 @@ the baseline
 
 ## Contract Checks
 
-- All 26 focused public-stream tests passed in the debug profile.
+- All 26 focused public-stream tests passed in the debug profile (at `f32a90d33`; rerun after pass 2).
 - The rebuilt CPython 3.13 extension matched the public API snapshot.
   The packed export, belief, public API and pinned pilot tests had 24
   passes across the run and the API subprocess retry. Two MLX checks
@@ -164,6 +206,10 @@ the baseline
   received SIGTERM after the direct API check passed. Its isolated retry passed.
 
 ## Deferred Findings
+
+- **Typed Python reader** for the packed groups (named columns, one dataclass per slice; today a dict of positional tuples) — PR 2's first slice. It also meets: enabling capture after reset silently starts mid-game with no marker; no vector path (PR 3's).
+- **PR message wording:** the title's "fix decision_memory viewer-safety leak" is documented and bypassed, not fixed, per the patch-clean lock.
+- **`land_play` duplicates `PresentationSink.land_play`**; one tag on the move could serve both. Not required here.
 
 - **Academy pass line is dispatch-dependent** (`presentation_passed` fires only on dispatched `PassPriority`) — separate bug Task.
 - **Decision-memory pass leak** stays untouched on `0.Y.x` per patch-clean lock; deleted at `0.(Y+1).0`.
