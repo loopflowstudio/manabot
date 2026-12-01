@@ -25,6 +25,8 @@ _FILES = frozenset(
         "belief_fit",
         "deck_hypothesis",
         "deck_hypothesis_fit",
+        "hand_prediction",
+        "hand_prediction_fit",
         "checkpoint",
         "collection",
         "learner",
