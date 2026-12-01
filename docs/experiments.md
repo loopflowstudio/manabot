@@ -397,11 +397,11 @@ totals USD 26.55. The one-seed `LARGE` fixture at control speed declares 24
 evaluation jobs and totals USD 28.20 with training.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
-the control runs' training panels (combat saturation, RSS, pace, loss) with
-`Report.include`. It overlays the controls' heuristic curves only when the
-cohort was scored against the current heuristic version: the `tla-v1` controls
-were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
-the candidate alone.
+the control runs' training panels (combat saturation, RSS, peak VRAM when
+logged, pace, loss) with `Report.include`. It overlays the controls' heuristic
+curves only when the cohort was scored against the current heuristic version:
+the `tla-v1` controls were scored against `native-v3`, so a `tla-v1` trial's
+heuristic panel shows the candidate alone.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment
@@ -433,8 +433,10 @@ from one Etude job and policy role.
     `combat/block/saturated` (the worst control seed's mean of each over its
     final 50 updates; `tla-v1`: attack 15.1%, block 11.1%).
   - Memory fits two concurrent processes on one Colab L4: per-process
-    `coordinates/rss_bytes` at most 24 GiB, and peak VRAM at most 11 GiB (read
-    from an L4 bench until a per-update VRAM series is logged).
+    `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
+    (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
+    at most 11 GiB. Use the maximum of each metric in the run's update rows.
+    [Reading peak VRAM](training.md#peak-vram)
   - `behavior_log_ratio_abs_max` within its declared tolerance once that metric
     lands (listed as pending in the ledger until then).
 

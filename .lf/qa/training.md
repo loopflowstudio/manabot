@@ -459,6 +459,16 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   checkpoints by encoding about 60 random-play `managym.Env` observations of
   `Match(selected_match())` with `encode_policy_batch` and evaluating on
   `resolve("torch")` and `resolve("mlx", precision="float32")`.
+- Peak VRAM (`coordinates/vram_peak_bytes`): run `local.py` on MLX
+  (`--config '{"backend":"mlx","device":"mps"}' --until updates=2`, ~14 s), on
+  CPU and on Torch `{"device":"mps"}` under separate `--experiment` names (one
+  `ETUDE_HOME` refuses a changed backend with `run_identity_conflict`). MLX
+  logged ~349–358 MB per update; CPU and Torch MPS omit the key. Then
+  `--resume --until updates=3` the MLX run and run the guard snippet from
+  `docs/training.md#peak-vram`. Render each experiment with `etude report`;
+  in the 1400-wide screenshot the Process memory/Peak VRAM row starts near
+  y=1800. CPU pages list the key in the "not logged by these runs" footer.
+  CUDA needs a rented GPU.
 - Report screenshots without `academy/ui/node_modules`: Playwright's cached
   `~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome
   for Testing.app/.../Google Chrome for Testing --headless=new

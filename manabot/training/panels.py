@@ -44,6 +44,7 @@ PERF: tuple[MetricPanel, ...] = (
         unit="stream slots",
     ),
     Series(title="Process memory", keys=("coordinates/rss_bytes",), unit="bytes"),
+    Series(title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"),
     Series(title="Host load", keys=("coordinates/host_load_1m",), unit="1-min load"),
 )
 
