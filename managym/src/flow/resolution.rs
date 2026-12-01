@@ -1646,9 +1646,12 @@ impl Game {
                 let max = self.effect_value(max, frame).max(0) as usize;
                 let min = (*min).min(max).min(candidates.len());
                 if *from == ObjectSelector::Zone(ZoneType::Library) {
-                    frame.complete_with_event(GameEvent::LibrarySearched {
-                        player: frame.controller,
-                    });
+                    frame.complete_with_event(
+                        GameEvent::LibrarySearched {
+                            player: frame.controller,
+                        },
+                        self.public_board(),
+                    );
                 }
                 if max == 0 || candidates.is_empty() {
                     frame.select_scope(Vec::new(), pool, None, if_declined.clone());
@@ -2786,16 +2789,19 @@ impl Game {
             }
             Effect::Scry { count } => {
                 if *count > 0 {
-                    frame.complete_with_event(GameEvent::Scried {
-                        player: frame.controller,
-                    });
+                    frame.complete_with_event(
+                        GameEvent::Scried {
+                            player: frame.controller,
+                        },
+                        None,
+                    );
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
                     if *count > 0 {
                         self.record_public_choice(
                             frame.controller,
-                            crate::agent::public_steps::PublicChoice::Scried,
+                            crate::agent::public_facts::PublicChoice::Scried,
                             0,
                             0,
                         );
@@ -2846,9 +2852,12 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 if *count > 0 {
-                    frame.complete_with_event(GameEvent::Surveilled {
-                        player: frame.controller,
-                    });
+                    frame.complete_with_event(
+                        GameEvent::Surveilled {
+                            player: frame.controller,
+                        },
+                        self.public_board(),
+                    );
                 }
                 let looked = self.library_top_objects(frame.controller, *count);
                 self.remember_library_objects(frame.controller, &looked);

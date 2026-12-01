@@ -448,18 +448,20 @@ fn encode_observation_batch(
 
 /// Enable capture on an already reset scalar game, starting from its current board.
 #[pyfunction]
-fn _enable_public_steps(env: &PyEnv) -> PyResult<()> {
+fn _enable_public_facts(env: &PyEnv) -> PyResult<()> {
     env.inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
-        .enable_public_steps()
+        .enable_public_facts()
         .map_err(map_agent_err)
 }
 
-/// Read a cursor suffix. Raw facts retain the engine's absolute seat order.
+/// Read a cursor suffix. Groups carry viewer-relative actors and the raw
+/// facts retain absolute seats. To extend an open group, read again from its
+/// first fact. A slice starting inside that group describes only the suffix.
 #[pyfunction]
 #[pyo3(signature = (env, layout, viewer, since=None))]
-fn _public_steps<'py>(
+fn _public_groups<'py>(
     py: Python<'py>,
     env: &PyEnv,
     layout: Py<ObservationLayout>,
@@ -473,23 +475,23 @@ fn _public_steps<'py>(
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    let steps = env.public_steps().map_err(map_agent_err)?;
-    let since = since.unwrap_or(steps.last_decision_cursor[viewer]);
-    let next = steps.cursor();
+    let log = env.public_facts().map_err(map_agent_err)?;
+    let since = since.unwrap_or(log.last_decision_cursor[viewer]);
+    let next = log.cursor();
     if since > next {
         return Err(PyValueError::new_err(
-            "public step cursor is past the end of the stream",
+            "public fact cursor is past the end of the stream",
         ));
     }
     let config = config(&layout.borrow(py), "error")?;
-    let slice = steps
+    let slice = log
         .slice(
             since,
             crate::state::game_object::PlayerId(viewer),
             config.layout.limits,
         )
         .map_err(map_encode_err)?;
-    let facts = serde_json::to_vec(&steps.facts_since(since).collect::<Vec<_>>())
+    let facts = serde_json::to_vec(&log.facts_since(since).collect::<Vec<_>>())
         .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
     drop(env);
 
@@ -499,10 +501,10 @@ fn _public_steps<'py>(
     result.set_item("facts", PyBytes::new_bound(py, &facts))?;
     result.set_item("board_ids", slice.board_ids)?;
     result.set_item("lands_played", slice.lands_played)?;
-    result.set_item("step_header", slice.step_header)?;
-    result.set_item("step_positions", slice.step_positions)?;
+    result.set_item("group_header", slice.group_header)?;
+    result.set_item("group_positions", slice.group_positions)?;
     result.set_item("role_offsets", slice.role_offsets)?;
-    result.set_item("step_roles", slice.step_roles)?;
+    result.set_item("group_roles", slice.group_roles)?;
     result.set_item("role_definitions", slice.role_definitions)?;
     result.set_item("pass_offsets", slice.pass_offsets)?;
     result.set_item("passes", slice.passes)?;
@@ -519,10 +521,10 @@ fn _public_steps<'py>(
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationBatch>()?;
     m.setattr(
-        "_enable_public_steps",
-        wrap_pyfunction!(_enable_public_steps, m)?,
+        "_enable_public_facts",
+        wrap_pyfunction!(_enable_public_facts, m)?,
     )?;
-    m.setattr("_public_steps", wrap_pyfunction!(_public_steps, m)?)?;
+    m.setattr("_public_groups", wrap_pyfunction!(_public_groups, m)?)?;
     m.add_function(wrap_pyfunction!(_restore_observation_batch, m)?)?;
     m.add_function(wrap_pyfunction!(encode_observation_batch, m)?)
 }

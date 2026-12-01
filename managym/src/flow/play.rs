@@ -697,9 +697,9 @@ impl Game {
 
         // CR 305.2 — Track one normal land play per turn.
         let controller = (self.state[object].owner != player).then_some(player);
+        self.start_public_land_play(player, object);
         self.spend_play_route(player, cast.route);
         self.state.turn.lands_played += 1;
-        self.start_public_land_play(player, object);
         if let Some(sink) = self.presentation.as_deref_mut() {
             sink.land_play = Some(object);
         }

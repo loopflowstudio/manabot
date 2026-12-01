@@ -1722,23 +1722,23 @@ impl Env {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn enable_public_steps(&mut self) -> Result<(), AgentError> {
+    pub(crate) fn enable_public_facts(&mut self) -> Result<(), AgentError> {
         let game = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env must be reset".into()))?;
-        game.enable_public_steps();
+        game.enable_public_facts();
         Ok(())
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn public_steps(
+    pub(crate) fn public_facts(
         &self,
-    ) -> Result<&crate::agent::public_steps::PublicSteps, AgentError> {
+    ) -> Result<&crate::agent::public_facts::PublicFactLog, AgentError> {
         self.game
             .as_ref()
-            .and_then(|game| game.public_steps.as_deref())
-            .ok_or_else(|| AgentError("public steps are not enabled for this game".into()))
+            .and_then(|game| game.public_facts.as_deref())
+            .ok_or_else(|| AgentError("public facts are not enabled for this game".into()))
     }
 
     // ------------------------------------------------------------------

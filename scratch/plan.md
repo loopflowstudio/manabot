@@ -9,13 +9,13 @@ This plan merges the `concept-review` (`26658da3d`) fact-log architecture with t
 1. **Record immutable public rules facts, not dispatched `Action`s.** Source the log from `Game::emit` (`managym/src/flow/zones.rs:588`) plus both `on_pass` callers (`flow/action.rs:1529`, `flow/tick.rs:629`) and rules-site hooks (`Activated`, `CostPaid` / tapped payment sources, `Kept`, `Mulliganed`, `NoAttack`, `NoBlock`, `ModesChosen`). Shared Roots emits one `Searched` fact whether 0 or N actions dispatched. Audit all **20** Rust `Action` variants in `managym/src/agent/action.rs` (not 18) to prove zero public outcomes are dropped and zero private substeps leave a trace.
 2. **Cursor = `fact.id` (`u32`).** Facts are strictly immutable and append-only; a viewer slice is `[last_decision_cursor[v], len)`. Drops mutable `PassRun` cursor bugs and staged-cast cancel state (`rollback_snapshot()` restores log length cleanly). One `last_decision_cursor: [u32; 2]` on `Game` (no `last_exchange_cursor` on `Game`; any exchange window is derived in the reader).
 3. **True allowlisted `Observation::public(game)` in absolute seats (NEVER stripped `Observation::for_player`).** `for_player` carries `known_hand`, library-top knowledge, viewer face-down identities, `hidden_card_alias`, closed deck/sideboard counts, and prompt continuations. `Observation::public(game)` builds an explicit allowlist of strictly common-knowledge state in absolute seats (both hands empty with sizes kept, libraries hidden with sizes kept, face-down permanents showing public face to everyone including controller, zero `ActionSpace`/focus/prompts/continuation, zero `recent_events`/`policy_history`/`decision_memory`, zero closed `decklists` rows). Rebase to viewer perspective only at export/admission time. Store packed live rows only (never full ~482-slot padded frontier slots).
-4. **Commit-time snapshots + `step_roles` + `step_header` in the Rust grouping reader.**
-   - Store cut `PublicObservation` boards in `Arc`-chunked `boards` (cutting a new board when public state changes, never per pass on an unchanged board).
-   - The Rust grouping reader derives the 6 consolidated group families (`PlayLand`, `CastOrActivate`, `DeclareAttackers`, `DeclareBlockers`, `ResolveChoice`, `PassRun`) over `[since, len)` so Torch and MLX read one identical grouping.
+4. **Commit-time snapshots + `group_roles` + `group_header` in the Rust grouping reader.**
+   - Store `PublicBoard` checkpoints in `Arc`-chunked `boards`. Capture before and at commitments and on priority passes. Reuse the latest board when material public state matches.
+   - The Rust grouping reader derives the 6 consolidated group families (`PlayLand`, `Stack`, `DeclareAttackers`, `DeclareBlockers`, `Choice`, `PassRun`) over `[since, len)` so Torch and MLX read one identical grouping.
    - **Commit-time board for actions:** each non-pass group attaches the **commit-time `PublicObservation`** (after the action/costs commit, before resolution — e.g. CR 601.2i `SpellCast` with spell on stack, targets on stack, paying lands tapped, remaining open mana visibly untapped; declarations complete with attack/block edges; land on battlefield). For `PassRun`, before and after are identical.
-   - **Object-role bindings (`step_roles[R, 3]`, `R ≤ 32`):** one-based public object row joins `(object_row_ref, role, ordinal)` with roles `Subject`, `Target`, `Paid`, `Attacker`, `Blocker`, `Blocked`, `CostRemoved` (where `CostRemoved` carries a definition ref when a cost object left the board, e.g. sacrificed Treasure). With `Paid` tags on the commit board, *"tapped Blue instead of Red"* is directly legible and pre-payment mana (`untapped_after ∪ Paid`) is losslessly recoverable. Manual payment and `automatic_payment_action` producing the same public spend MUST emit identical `Paid` tags.
-   - **Step header (`step_header`):** `kind(6)`, `actor_seat`, `passers_bitmask`, `first_step`, `last_step`, `turn`, `amount` (X, scry looked/bottomed, surveil gy, mulligan count), `flags`.
-   - **`PassRun` grouping rule:** both passers share one `PassRun` entry (via `passers_bitmask` + ordered `(step, actor)` descriptors), splitting **only** on explicit public board/stack/combat changes or turn boundary (turn boundary closes a run so `lands_played == 0` missed land drops are guaranteed legible). Pass 2: a pass on the board a commitment group already carries joins that group (review finding 1). Never use private/internal `Revisions` counters as split keys.
+   - **Object-role bindings (`group_roles[R, 3]`, `R ≤ 32`):** one-based public object row joins `(object_row_ref, role, ordinal)` with roles `Subject`, `Target`, `Paid`, `Attacker`, `Blocker`, `Blocked`, `CostRemoved` (where `CostRemoved` carries a definition ref when a cost object left the board, e.g. sacrificed Treasure). With `Paid` tags on the commit board, *"tapped Blue instead of Red"* is directly legible and pre-payment mana (`untapped_after ∪ Paid`) is losslessly recoverable. Manual payment and `automatic_payment_action` producing the same public spend MUST emit identical `Paid` tags.
+   - **Group header (`group_header`):** `kind(6)`, `actor_seat`, `passers_bitmask`, `first_step`, `last_step`, `turn`, `choice`, `amount`, `amount2`, `definition`, `closed`.
+   - **`PassRun` grouping rule:** passes join the preceding open group on the same board, including a commitment group. The bitmask and ordered `(step, actor)` descriptors preserve both passers. A different board starts a pass run. A turn boundary closes the tail so `lands_played == 0` remains legible.
 5. **Keep legacy `DecisionLog` / `MemoryStore` / `policy_history` untouched on `0.Y.x`.** Keeps `tests/public_api.json` and `managym/__init__.pyi` 100% patch-clean; all new hooks stay internal via `setattr` on `managym._managym`. Legacy deletion happens together at `0.(Y+1).0`.
 
 ## Native Design (PR 1)
@@ -23,31 +23,30 @@ This plan merges the `concept-review` (`26658da3d`) fact-log architecture with t
 ```rust
 pub struct PublicFact {
     pub id: u32,              // monotonic cursor unit, never reused
-    pub board_before: u32,    // index into boards before this fact
-    pub board_after: u32,     // index into boards at commit (reuses board_before for passes)
+    pub boards: Option<PublicFactBoards>, // before and commit IDs for grouped facts
     pub kind: PublicFactKind, // exhaustive over GameEvent + Passed, Activated,
                               // CostPaid, Kept, Mulliganed, NoAttack, NoBlock, ModesChosen
 }
 
-pub struct PublicStepLog {
-    facts: Arc-chunked Vec<PublicFact>,
-    boards: Arc-chunked Vec<PublicObservation>,
+pub struct PublicFactLog {
+    facts: Journal<PublicFact>,
+    boards: Journal<Arc<PublicBoard>>,
 }
 ```
 
-- One exhaustive classifier (`managym/src/agent/public_steps.rs`) over `GameEvent`, no wildcard: each event is emitted publicly, emitted with hidden identity withheld (`CardDrawn`, hidden-zone moves as counts), or classified non-public (`emit_trigger_event` stays out).
+- One exhaustive classifier (`managym/src/agent/public_facts.rs`) over `GameEvent`, no wildcard: each event is emitted publicly, emitted with hidden identity withheld (`CardDrawn`, hidden-zone moves as counts), or classified non-public (`emit_trigger_event` stays out).
 - Facts not carried by `GameEvent` emit at their rules sites: `Passed` (both `on_pass` callers), `Activated` (`flow/decision.rs:1644`), `CostPaid` (tapped payment sources / consumed costs, identical across manual and auto-tapper), `Kept`/`Mulliganed` (`flow/opening.rs`), `NoAttack`, `NoBlock`, `ModesChosen`.
-- Opt-in (`public_steps_enabled: bool`, default `false`), zero overhead when off (`bench_steps` and Engine Budget digests must not move).
-- `rollback_snapshot()` restores `facts` / `boards` lengths and `last_decision_cursor` (a cast cancelled mid-payment must equal one never started). Default `Game::clone()` disables recording; provide an explicit internal `fork_with_public_steps()` (or flag) that shares existing `Arc` chunks copy-on-write without mutating parent history.
+- Opt-in (`Option<Box<PublicFactLog>>`, default `None`), zero overhead when off (`bench_steps` and Engine Budget digests must not move).
+- `rollback_snapshot()` restores `facts` / `boards` lengths and `last_decision_cursor` (a cast cancelled mid-payment must equal one never started). Default `Game::clone()` disables recording. Internal `fork_with_public_facts()` shares existing `Arc` chunks copy-on-write.
 - Pass-run boundaries compare material public positions. `clear_mana_pools`
   can change a position at a step boundary without emitting an event. An
   assertion that requires an intervening fact for every material change would
   also require a rules-site fact for mana expiry.
-- Internal Python export via `setattr` on `managym._managym` only: export a `[since, len)` slice as viewer-rebased packed `ObservationBatch` boards + `step_header` + ragged `step_roles` + raw facts. Never archive packed snapshots as frozen evidence (regenerate from seed-and-action replays).
+- Internal Python export via `setattr` on `managym._managym` only: export a `[since, len)` slice as viewer-rebased packed `ObservationBatch` boards + `group_header` + ragged `group_roles` + raw facts. Never archive packed snapshots as frozen evidence (regenerate from seed-and-action replays).
 
 ## Full 4-PR Roadmap (Context Only — PR 1 Builds Native Stream + Census + Leak Fix)
 
-- **PR 1 (`MTG-558`, this checkout):** Native `PublicStepLog` + `Observation::public(game)` + commit-time grouping reader with `step_roles` & `step_header` + adversarial invariance & positive-control tests + TLA census + sibling `PublicEventLog` leak fix (`ee375a617`, done) + `docs/belief-and-memory.md` Track 2 update.
+- **PR 1 (`MTG-558`, this checkout):** Native `PublicFactLog` + `Observation::public(game)` + commit-time grouping reader with `group_roles` & `group_header` + adversarial invariance & positive-control tests + TLA census + sibling `PublicEventLog` leak fix (`ee375a617`, done) + `docs/belief-and-memory.md` Track 2 update.
 - **PR 2 (follow-up Task):** Offline Torch `OpponentHandPredictor` (`none` vs. `delta` vs. `full → K` on **strong `w160l8` self-play journals** + heuristic control), comparing 4 action-conditioned queries over raw public object embeddings vs. Factored `w64l2` `ObjectEncoder` (with role-tag scatter-add + action token → 4 learned queries). **Kill gate:** judged on decisive tactical slices (open-mana responses, suspicious combat, missed land drops, explaining-away) + global NLL.
 - **PR 3 (follow-up Task):** `latent_plus_delta` (`SlotGRU` → `K=4` slots `Z`, seat-neutral per game, every-step both-seat BPTT) recovering `full − none` at $O(1)$ per step, plus frozen belief deployment at search roots (`Z_root` cache) and MLX parity.
 - **PR 4 (follow-up Task):** Detached frozen `Z` into `ActorCritic` (A/B **append with zero-init + `-4` attention bias** vs. **head-only cross-attention**, 100% row-shuffled PPO, fixed full-loop wall timing including `hand_prediction_fit`, ≤ 1.3–1.5× s/update target), then EMA co-training. Legacy `DecisionLog` / `MemoryStore` / `policy_history` deleted together at `0.(Y+1).0`.
@@ -105,20 +104,9 @@ reversible while the export is private. **Marked for ship-review.**
 Kept as built: `Observation::public` reusing viewer builders with
 `viewer: None` (review: drop).
 
-## Next Pass (pass 2) — reading matches positions
-
-Deliver findings 1–6 in one pass over `public_steps.rs` (renamed), the
-export in `python/observation_batch.rs`, `tests/belief/test_public_steps.py`
-and the native stream tests; then rerun the census. Done when: the 26+
-native stream tests pass in debug, the two guards are removed or justified at
-the viewer authority, capture-off `bench_steps`/`bench_search` digests still
-match baseline, and the census reports groups/boards per game. It will teach
-whether 230/472 holds once boards are cut only at commitments, and what
-capture-on cost per step drops to.
-
 ## PR 1 Verification
 
-The [census](public_step_census.py) replayed all 16 frozen `tla_frontier`
+The initial [census](public_fact_census.py) replayed all 16 frozen `tla_frontier`
 deals with two seeded uniform legal-action runs in each deck seating and
 open decklists. All 64 games finished within the 2,000-step cap. Action
 traces and final native state digests matched with capture on and off, in
@@ -175,7 +163,7 @@ the baseline
 
 | Native action | Public outcome or private substep |
 |---|---|
-| `ChooseTrigger` | `AbilityTriggered` yields a `TriggerPlaced` group with stack subject and targets. |
+| `ChooseTrigger` | `AbilityTriggered` yields a stack group tagged `TriggerPlaced`, with subject and targets. |
 | `PlayLand` | The tagged land's arrival binds the one land play after entry replacements. Uncharted Haven's chosen color and tapped state are present on its commit board. |
 | `CastSpell` | `SpellCast` binds the stack spell, targets and cost after payment. |
 | `ActivateAbility` | Stack activation carries the source and targets. Priority mana choice records completed production, including the selected pool. A sacrificed priority source uses a `CostRemoved` join to the before board. |
@@ -198,6 +186,7 @@ the baseline
 
 ## Contract Checks
 
+- All 29 focused debug tests passed with the grouped reader and both early-cut guards removed.
 - All 26 focused public-stream tests passed in the debug profile (at `f32a90d33`; rerun after pass 2).
 - The rebuilt CPython 3.13 extension matched the public API snapshot.
   The packed export, belief, public API and pinned pilot tests had 24

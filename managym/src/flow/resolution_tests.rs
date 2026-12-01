@@ -4935,6 +4935,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                             GameEvent::Surveilled { player }
                         },
                         frame: Box::new(EffectFrame::new(player, vec![])),
+                        public_before: None,
                     }
                 }
                 "counter_cause" => {
@@ -4981,6 +4982,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     frame.completion = FrameCompletion::Event {
                         event: GameEvent::Scried { player },
                         frame: Box::new(EffectFrame::new(player, vec![])),
+                        public_before: None,
                     };
                 }
                 _ => unreachable!(),

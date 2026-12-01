@@ -311,6 +311,7 @@ impl Game {
             .stack_index_of(object)
             .expect("retargeted stack object");
         let controller = self.state.stack_objects[index].controller();
+        let before = self.public_board();
         let slots = self.state.stack_objects[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
@@ -319,7 +320,7 @@ impl Game {
             .map(|(new, _)| *new)
             .collect();
         slots.copy_from_slice(&targets);
-        self.record_public_retarget(player, object, &targets);
+        self.record_public_retarget(player, object, &targets, before);
         self.emit_permanents_targeted(&targeted, object, controller);
     }
 

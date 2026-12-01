@@ -114,23 +114,27 @@ latency (1 / 8 / 32 decks), materialization rate, and Torch↔MLX parity.
 
 A viewer can miss several priority rounds between its decisions. The native
 public fact log records both kinds of priority pass, including those the
-engine handles automatically. The internal reader groups consecutive passes
-on the same public position and keeps their step and seat order. A turn
-boundary starts a new run, so the public land-play total stays attributable
-to the correct turn.
+engine handles automatically. The internal reader attaches passes to the
+preceding commitment when they share its board. Other consecutive passes
+on one board form a pass run. Both forms keep the passers in step and seat
+order. A later group or turn boundary closes the preceding group. The open
+tail can take more passes. Turn boundaries keep land-play totals
+attributable to the correct turn.
 
-1. **Public checkpoints.** Capture each cast, activation and completed combat
-   declaration when it commits, along with its public targets, combat edges
-   and payment sources. Keep private hands, library order and face-down
-   identities out of checkpoints, including between a face-down exile move
-   and the grant that permits someone to inspect it. Read live rows through
-   the v11 observation encoder. An empty cursor slice still includes its
-   checkpoint. Payment roles bind actual taps. Removed sources, including a
-   mana source sacrificed at priority, join the board from before payment.
+1. **Public checkpoints.** Capture the boards before and at each commitment,
+   including stack placement and completed combat declarations. Priority
+   passes share a board with their group. Consequences such as damage and
+   zone moves keep their place in the raw log. Keep private hands, library
+   order and face-down identities out of checkpoints. Read live rows
+   through the v11 observation encoder. A cursor slice with no groups
+   includes the latest committed board. Payment roles bind actual taps.
+   Removed sources, including a mana source sacrificed at priority, join
+   the board from before payment.
    The receipt also names sources whose mana was already floating. Public
-   mode choices and declared card names have their own facts even when they
-   leave the board unchanged. Reconstruct checkpoints by replaying the game
-   record when needed.
+   mode choices, declared card names and revealed printings have their own
+   groups even when they leave the board unchanged. Scry and surveil carry
+   separate looked and moved counts. Reconstruct checkpoints by replaying
+   the game record when needed.
 2. **Offline hand prediction.** Compare no history, the current delta and
    full-history compression on strong self-play. Measure overall prediction
    loss and the tactical slices where the estimate could change a play,

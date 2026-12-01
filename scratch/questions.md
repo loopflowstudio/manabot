@@ -63,3 +63,10 @@
 - Q4 public reveal is a `Choice` group.
 - Q5 rename to `PublicFactLog` / `group_*`.
 - Q6 assumed: latent consumes closed groups, open tail is the delta; export a `closed` flag. PR 3 confirms.
+
+- A later group or turn-start fact closes the tail. A reader that wants to
+  extend the tail starts again at its first fact. A later cursor reads only
+  the passes and commitments since that cursor.
+- Stack placement uses one family for casts, activations and triggers. The
+  group header stores a revealed printing as a one-based definition key,
+  since a revealed card can still have no object row.

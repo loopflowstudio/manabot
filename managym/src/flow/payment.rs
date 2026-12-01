@@ -11,7 +11,7 @@ use std::borrow::Borrow;
 use crate::{
     agent::{
         action::{Action, AgentError},
-        public_steps::PublicPayment,
+        public_facts::PublicPayment,
     },
     flow::{
         cast_permission::PlayRoute,

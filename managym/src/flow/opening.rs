@@ -181,9 +181,9 @@ impl Game {
                 opening.kept[seat] = *mode == 0;
                 opening.mulligans[seat] += *mode as u8;
                 let choice = if opening.kept[seat] {
-                    crate::agent::public_steps::PublicChoice::Kept
+                    crate::agent::public_facts::PublicChoice::Kept
                 } else {
-                    crate::agent::public_steps::PublicChoice::Mulliganed
+                    crate::agent::public_facts::PublicChoice::Mulliganed
                 };
                 self.record_public_choice(player, choice, u32::from(opening.mulligans[seat]), 0);
             }

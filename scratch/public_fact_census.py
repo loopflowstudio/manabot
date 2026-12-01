@@ -1,6 +1,6 @@
-"""Measure public-step exports on the frontier deals and the long curated game.
+"""Measure public fact exports on the frontier deals and the long curated game.
 
-From the repository root, run PYTHONPATH=. uv run --no-sync python scratch/public_step_census.py
+From the repository root, run PYTHONPATH=. uv run --no-sync python scratch/public_fact_census.py
 with the checkout's rebuilt native extension. Games use seeded legal-action
 sampling. Paired capture-off runs verify the action trace and terminal digest.
 """
@@ -19,10 +19,10 @@ import managym._managym as native
 
 GROUPS = (
     "play_land",
-    "cast_or_activate",
+    "stack",
     "declare_attackers",
     "declare_blockers",
-    "resolve_choice",
+    "choice",
     "pass_run",
 )
 
@@ -65,7 +65,7 @@ def play(
     env = managym.Env(seed=seed, decision_memory=legacy_memory)
     obs, _ = env.reset(managym.GameSetup(players, decklists="open"))
     if capture:
-        native._enable_public_steps(env)
+        native._enable_public_facts(env)
     keep_opening_hands(env, obs)
     rng = random.Random(action_seed)
     actions = []
@@ -98,7 +98,7 @@ def measure(
     env, actions, elapsed = runs[True]
     assert plain_actions == actions and plain.state_digest() == env.state_digest()
     started = perf_counter()
-    result = native._public_steps(
+    result = native._public_groups(
         env,
         managym.ObservationLayout(
             limits=managym.ObservationLimits(
@@ -114,18 +114,19 @@ def measure(
         len(offsets) + len(values)
         for _, offsets, values in result["boards"].tables().values()
     )
-    groups = Counter(header[0] for header in result["step_header"])
+    groups = Counter(header[0] for header in result["group_header"])
     offsets = result["role_offsets"]
     return {
         "steps": len(actions),
         "finished": int(env.is_game_over()),
         "facts": result["cursor"],
-        "boards": len(result["board_ids"]),
+        "stored_boards": result["board_ids"][-1] + 1,
+        "exported_boards": len(result["board_ids"]),
         "groups": sum(groups.values()),
         **{name: groups[kind] for kind, name in enumerate(GROUPS, 1)},
         "passes": len(result["passes"]),
-        "roles": len(result["step_roles"]),
-        "unjoined_roles": sum(row[0] == 0 for row in result["step_roles"]),
+        "roles": len(result["group_roles"]),
+        "unjoined_roles": sum(row[0] == 0 for row in result["group_roles"]),
         "max_roles_per_group": max(
             end - start for start, end in zip(offsets, offsets[1:])
         ),

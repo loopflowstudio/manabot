@@ -15,7 +15,10 @@ use crate::cards::names::NameOption;
 use crate::state::binding::{ObjectBinding, ZoneSelection};
 
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+    agent::{
+        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+        public_facts::PublicBoard,
+    },
     flow::{
         event::GameEvent,
         game::Game,
@@ -127,6 +130,8 @@ pub enum FrameCompletion {
     Event {
         event: GameEvent,
         frame: Box<EffectFrame>,
+        #[serde(skip)]
+        public_before: Option<Arc<PublicBoard>>,
     },
     /// Cost effects finish before the saved caller decision becomes available.
     /// Its frame, output and parent payment remain owned here across choices.
@@ -334,12 +339,17 @@ impl EffectFrame {
 
     /// Give the current instruction an isolated scope and retain its suffix.
     /// Completing the scope emits its fact exactly once through `run_frame`.
-    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
+    pub(crate) fn complete_with_event(
+        &mut self,
+        event: GameEvent,
+        public_before: Option<Arc<PublicBoard>>,
+    ) {
         let child = self.child_scope(Vec::new());
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Event {
             event,
             frame: Box::new(parent),
+            public_before,
         };
     }
 
@@ -1540,8 +1550,9 @@ impl Game {
                     FrameCompletion::Event {
                         event,
                         frame: parent,
+                        public_before,
                     } => {
-                        self.emit(event);
+                        self.emit_with_public_before(event, public_before);
                         // Capture eligible sources at completion, before a
                         // caller's next instruction can remove them. Matching
                         // enqueues occurrences; it does not grant priority.
@@ -3251,7 +3262,7 @@ impl Game {
                     self.remember_library_objects(*player, bottom);
                     self.record_public_choice(
                         *player,
-                        crate::agent::public_steps::PublicChoice::Scried,
+                        crate::agent::public_facts::PublicChoice::Scried,
                         looked.len() as u32,
                         bottom.len() as u32,
                     );
@@ -3759,7 +3770,7 @@ impl Game {
                     AfterNaming::Exile { count } => {
                         self.record_public_choice(
                             *player,
-                            crate::agent::public_steps::PublicChoice::CardNamed,
+                            crate::agent::public_facts::PublicChoice::CardNamed,
                             row as u32 + 1,
                             0,
                         );
@@ -3796,7 +3807,7 @@ impl Game {
                 if *public_menu {
                     self.record_public_choice(
                         *player,
-                        crate::agent::public_steps::PublicChoice::ModeChosen,
+                        crate::agent::public_facts::PublicChoice::ModeChosen,
                         *mode as u32,
                         0,
                     );

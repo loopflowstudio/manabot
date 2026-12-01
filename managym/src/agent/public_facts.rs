@@ -1,5 +1,6 @@
 //! Opt-in common-knowledge history. Rules commit facts in native seat order.
-//! Pass runs are derived from a slice, so appending a pass never alters a cursor.
+//! Boards are cut at commitments and passes. Groups are derived from a slice,
+//! so appending a pass never alters a fact or its cursor.
 
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -82,7 +83,7 @@ impl<T: Clone> Journal<T> {
 /// One public board with only its live rows. Lands played is a turn total
 /// outside the existing policy layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PublicBoard {
+pub struct PublicBoard {
     pub(crate) observation: Observation,
     pub(crate) lands_played: u32,
     winner: Option<usize>,
@@ -192,6 +193,7 @@ pub(crate) enum PublicChoice {
     TargetsChosen,
     ModeChosen,
     CardNamed,
+    Revealed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -222,7 +224,11 @@ pub(crate) enum PublicFactKind {
         actor: PlayerId,
         choice: PublicChoice,
         amount: u32,
-        flags: u32,
+        amount2: u32,
+    },
+    Revealed {
+        actor: PlayerId,
+        definition: CardDefId,
     },
     /// A committed rules consequence. Sensitive event fields never enter the journal.
     Changed {
@@ -233,11 +239,17 @@ pub(crate) enum PublicFactKind {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PublicFactBoards {
+    pub(crate) before: u32,
+    pub(crate) after: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct PublicFact {
     pub(crate) id: u32,
-    pub(crate) board_before: u32,
-    pub(crate) board_after: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) boards: Option<PublicFactBoards>,
     pub(crate) step: StepKind,
     pub(crate) kind: PublicFactKind,
     pub(crate) roles: Vec<RoleBinding>,
@@ -250,10 +262,10 @@ pub(crate) struct PublicFact {
 #[repr(i32)]
 pub(crate) enum PublicGroupKind {
     PlayLand = 1,
-    CastOrActivate,
+    Stack,
     DeclareAttackers,
     DeclareBlockers,
-    ResolveChoice,
+    Choice,
     PassRun,
 }
 
@@ -264,17 +276,18 @@ pub(crate) struct PublicGroup<'a> {
     pub(crate) last_fact: u32,
     pub(crate) passes: Vec<PublicPass>,
     pub(crate) passers: u8,
+    pub(crate) closed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PublicPayment {
     journal: Arc<()>,
-    before: u32,
+    before: Arc<PublicBoard>,
     first_tap: u32,
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct PublicSteps {
+pub(crate) struct PublicFactLog {
     identity: Arc<()>,
     facts: Journal<PublicFact>,
     boards: Journal<Arc<PublicBoard>>,
@@ -282,12 +295,12 @@ pub(crate) struct PublicSteps {
     payment: Option<PublicPayment>,
     priority_mana: Option<(ObjectId, PublicPayment)>,
     taps: Journal<ObjectId>,
-    concealed_exile: BTreeSet<ObjectId>,
-    land_play: Option<(PlayerId, ObjectId)>,
+    land_play: Option<(PlayerId, ObjectId, Arc<PublicBoard>)>,
+    declaration_before: Option<Arc<PublicBoard>>,
     surveil: [Vec<(u32, u32)>; 2],
 }
 
-impl PublicSteps {
+impl PublicFactLog {
     pub(crate) fn cursor(&self) -> u32 {
         self.facts.len
     }
@@ -300,39 +313,35 @@ impl PublicSteps {
         self.boards.since(since).map(Arc::as_ref)
     }
 
-    pub(super) fn conceals_exiled(&self, object: ObjectId) -> bool {
-        self.concealed_exile.contains(&object)
-    }
-
-    fn cut_board(&mut self, board: PublicBoard) -> u32 {
-        let previous = self.boards.len - 1;
-        let same = self
+    fn cut_board(&mut self, board: Arc<PublicBoard>) -> u32 {
+        if self
             .boards
             .last()
-            .is_some_and(|last| last.same_pass_position(&board));
-        if same {
-            previous
+            .is_some_and(|last| last.same_pass_position(&board))
+        {
+            self.boards.len - 1
         } else {
-            self.boards.push(Arc::new(board))
+            self.boards.push(board)
         }
     }
 
-    fn append(
+    fn commit(
         &mut self,
         kind: PublicFactKind,
         board: PublicBoard,
-        before: Option<u32>,
+        before: Option<Arc<PublicBoard>>,
         roles: Vec<RoleBinding>,
         mana_sources: Vec<PublicId>,
     ) {
-        let previous = self.boards.len - 1;
-        let pass = matches!(kind, PublicFactKind::Passed(_));
         let step = board.observation.turn.step;
-        let after = self.cut_board(board);
+        let before = before.map(|board| self.cut_board(board));
+        let after = self.cut_board(Arc::new(board));
         self.facts.push(PublicFact {
             id: self.cursor(),
-            board_before: before.unwrap_or(if pass { after } else { previous }),
-            board_after: after,
+            boards: Some(PublicFactBoards {
+                before: before.unwrap_or(after),
+                after,
+            }),
             step,
             kind,
             roles,
@@ -348,34 +357,51 @@ impl PublicSteps {
             let kind = match fact.kind {
                 PublicFactKind::Passed(pass) => {
                     passers = 1 << pass.actor.0;
-                    if let Some(prior) = groups.last_mut() {
-                        if prior.kind == PublicGroupKind::PassRun
-                            && prior.fact.board_after == fact.board_after
-                        {
-                            prior.passers |= passers;
-                            prior.passes.push(pass);
-                            prior.last_fact = fact.id;
-                            continue;
-                        }
+                    if let Some(prior) = groups.last_mut().filter(|prior| {
+                        !prior.closed
+                            && prior.fact.boards.unwrap().after == fact.boards.unwrap().after
+                    }) {
+                        prior.passers |= passers;
+                        prior.passes.push(pass);
+                        prior.last_fact = fact.id;
+                        continue;
                     }
                     passes.push(pass);
                     PublicGroupKind::PassRun
                 }
                 PublicFactKind::LandPlayed { .. } => PublicGroupKind::PlayLand,
-                PublicFactKind::SpellCast { .. } | PublicFactKind::Activated { .. } => {
-                    PublicGroupKind::CastOrActivate
-                }
+                PublicFactKind::SpellCast { .. }
+                | PublicFactKind::Activated { .. }
+                | PublicFactKind::Choice {
+                    choice: PublicChoice::TriggerPlaced,
+                    ..
+                } => PublicGroupKind::Stack,
                 PublicFactKind::AttackersDeclared { .. } => PublicGroupKind::DeclareAttackers,
                 PublicFactKind::BlockersDeclared { .. } => PublicGroupKind::DeclareBlockers,
-                PublicFactKind::Choice { .. } => PublicGroupKind::ResolveChoice,
+                PublicFactKind::Choice { .. } | PublicFactKind::Revealed { .. } => {
+                    PublicGroupKind::Choice
+                }
+                PublicFactKind::Changed {
+                    event: EventKind::TurnStarted,
+                    ..
+                } => {
+                    if let Some(prior) = groups.last_mut() {
+                        prior.closed = true;
+                    }
+                    continue;
+                }
                 PublicFactKind::Changed { .. } => continue,
             };
+            if let Some(prior) = groups.last_mut() {
+                prior.closed = true;
+            }
             groups.push(PublicGroup {
                 kind,
                 fact,
                 last_fact: fact.id,
                 passes,
                 passers,
+                closed: false,
             });
         }
         groups
@@ -383,26 +409,36 @@ impl PublicSteps {
 }
 
 impl Game {
-    pub(crate) fn enable_public_steps(&mut self) {
-        if self.public_steps.is_none() {
-            let mut steps = PublicSteps::default();
-            steps.boards.push(Arc::new(PublicBoard::capture(self)));
-            self.public_steps = Some(Box::new(steps));
+    pub(crate) fn enable_public_facts(&mut self) {
+        if self.public_facts.is_none() {
+            let mut log = PublicFactLog::default();
+            log.cut_board(Arc::new(PublicBoard::capture(self)));
+            self.public_facts = Some(Box::new(log));
         }
     }
 
-    pub(crate) fn fork_with_public_steps(&self) -> Self {
+    pub(crate) fn fork_with_public_facts(&self) -> Self {
         let mut fork = self.clone();
-        fork.public_steps = self.public_steps.clone();
+        fork.public_facts = self.public_facts.clone();
         fork
     }
 
-    fn record_public_fact(&mut self, kind: PublicFactKind, roles: Vec<RoleBinding>) {
+    pub(crate) fn public_board(&self) -> Option<Arc<PublicBoard>> {
+        self.public_facts.as_ref()?;
+        Some(Arc::new(PublicBoard::capture(self)))
+    }
+
+    fn record_public_commit(
+        &mut self,
+        kind: PublicFactKind,
+        before: Option<Arc<PublicBoard>>,
+        roles: Vec<RoleBinding>,
+    ) {
         let board = PublicBoard::capture(self);
-        self.public_steps.as_mut().expect("capture enabled").append(
+        self.public_facts.as_mut().expect("capture enabled").commit(
             kind,
             board,
-            None,
+            before,
             roles,
             Vec::new(),
         );
@@ -411,7 +447,7 @@ impl Game {
     pub(crate) fn record_public_pass(&mut self, actor: PlayerId) {
         let board = PublicBoard::capture(self);
         let step = board.observation.turn.step;
-        self.public_steps.as_mut().expect("capture enabled").append(
+        self.public_facts.as_mut().expect("capture enabled").commit(
             PublicFactKind::Passed(PublicPass { actor, step }),
             board,
             None,
@@ -421,25 +457,30 @@ impl Game {
     }
 
     pub(crate) fn start_public_land_play(&mut self, actor: PlayerId, object: ObjectId) {
-        if let Some(steps) = &mut self.public_steps {
-            steps.land_play = Some((actor, object));
+        if let Some(before) = self.public_board() {
+            self.public_facts.as_mut().unwrap().land_play = Some((actor, object, before));
+        }
+    }
+
+    pub(crate) fn start_public_declaration(&mut self) {
+        if let Some(before) = self.public_board() {
+            self.public_facts.as_mut().unwrap().declaration_before = Some(before);
         }
     }
 
     pub(crate) fn start_public_payment(&mut self) {
         if let Some(payment) = self.public_payment() {
-            self.public_steps.as_mut().unwrap().payment = Some(payment);
+            self.public_facts.as_mut().unwrap().payment = Some(payment);
         }
     }
 
     pub(crate) fn public_payment(&mut self) -> Option<PublicPayment> {
-        self.public_steps.as_ref()?;
-        let board = PublicBoard::capture(self);
-        let steps = self.public_steps.as_mut().unwrap();
+        let before = self.public_board()?;
+        let log = self.public_facts.as_ref().unwrap();
         Some(PublicPayment {
-            journal: Arc::clone(&steps.identity),
-            before: steps.cut_board(board),
-            first_tap: steps.taps.len,
+            journal: Arc::clone(&log.identity),
+            before,
+            first_tap: log.taps.len,
         })
     }
 
@@ -448,29 +489,30 @@ impl Game {
         actor: PlayerId,
         choice: PublicChoice,
         amount: u32,
-        flags: u32,
+        amount2: u32,
     ) {
-        if self.public_steps.is_some() {
-            self.record_public_fact(
+        if self.public_facts.is_some() {
+            self.record_public_commit(
                 PublicFactKind::Choice {
                     actor,
                     choice,
                     amount,
-                    flags,
+                    amount2,
                 },
+                None,
                 Vec::new(),
             );
         }
     }
 
     pub(crate) fn stage_public_surveil(&mut self, actor: PlayerId, looked: u32, milled: u32) {
-        if let Some(steps) = &mut self.public_steps {
-            steps.surveil[actor.0].push((looked, milled));
+        if let Some(log) = &mut self.public_facts {
+            log.surveil[actor.0].push((looked, milled));
         }
     }
 
     pub(crate) fn start_public_priority_mana(&mut self, permanent: PermanentId) {
-        if self.public_steps.is_none()
+        if self.public_facts.is_none()
             || self.pending_choice.is_some()
             || self.state.suspended_decision.is_some()
         {
@@ -479,15 +521,15 @@ impl Game {
         if let (Some(source), Some(payment)) =
             (self.permanent_object(permanent), self.public_payment())
         {
-            self.public_steps.as_mut().unwrap().priority_mana = Some((source, payment));
+            self.public_facts.as_mut().unwrap().priority_mana = Some((source, payment));
         }
     }
 
     pub(crate) fn record_public_mana_production(&mut self, actor: PlayerId) {
         let Some((source, payment)) = self
-            .public_steps
+            .public_facts
             .as_mut()
-            .and_then(|steps| steps.priority_mana.take())
+            .and_then(|log| log.priority_mana.take())
         else {
             return;
         };
@@ -496,7 +538,7 @@ impl Game {
                 actor,
                 choice: PublicChoice::ManaProduced,
                 amount: 0,
-                flags: 0,
+                amount2: 0,
             },
             Vec::new(),
             &PaymentReceipt::default(),
@@ -541,23 +583,25 @@ impl Game {
         actor: PlayerId,
         object: Target,
         targets: &[Target],
+        before: Option<Arc<PublicBoard>>,
     ) {
-        if self.public_steps.is_some() {
+        if self.public_facts.is_some() {
             let roles = self.public_target_roles(self.public_target_id(object), targets);
-            self.record_public_fact(
+            self.record_public_commit(
                 PublicFactKind::Choice {
                     actor,
                     choice: PublicChoice::TargetsChosen,
                     amount: 0,
-                    flags: 0,
+                    amount2: 0,
                 },
+                before,
                 roles,
             );
         }
     }
 
     pub(crate) fn record_public_attackers(&mut self, actor: PlayerId, first: usize) {
-        if self.public_steps.is_none() {
+        if self.public_facts.is_none() {
             return;
         }
         let mut roles = Vec::new();
@@ -577,7 +621,13 @@ impl Game {
                 roles.push(RoleBinding::new(defender, PublicRole::Target, ordinal));
             }
         }
-        self.record_public_fact(PublicFactKind::AttackersDeclared { actor }, roles);
+        let before = self
+            .public_facts
+            .as_mut()
+            .unwrap()
+            .declaration_before
+            .take();
+        self.record_public_commit(PublicFactKind::AttackersDeclared { actor }, before, roles);
     }
 
     pub(crate) fn record_public_blockers(
@@ -588,7 +638,7 @@ impl Game {
             Vec<crate::flow::event::ObjectEventRef>,
         )],
     ) {
-        if self.public_steps.is_none() {
+        if self.public_facts.is_none() {
             return;
         }
         let roles = assignments
@@ -604,11 +654,17 @@ impl Game {
                 ]
             })
             .collect();
-        self.record_public_fact(PublicFactKind::BlockersDeclared { actor }, roles);
+        let before = self
+            .public_facts
+            .as_mut()
+            .unwrap()
+            .declaration_before
+            .take();
+        self.record_public_commit(PublicFactKind::BlockersDeclared { actor }, before, roles);
     }
 
     pub(crate) fn record_public_activation(&mut self) {
-        if self.public_steps.is_none() {
+        if self.public_facts.is_none() {
             return;
         }
         let Some(crate::state::stack_object::StackObject::ActivatedAbility(ability)) =
@@ -633,8 +689,8 @@ impl Game {
         roles: Vec<RoleBinding>,
         receipt: &PaymentReceipt,
     ) {
-        if let Some(steps) = &mut self.public_steps {
-            let payment = steps.payment.take();
+        if let Some(log) = &mut self.public_facts {
+            let payment = log.payment.take();
             self.record_public_payment(kind, roles, receipt, payment, None);
         }
     }
@@ -645,7 +701,7 @@ impl Game {
                 actor,
                 choice: PublicChoice::Foretold,
                 amount: u32::from(receipt.total()),
-                flags: 0,
+                amount2: 0,
             },
             Vec::new(),
             receipt,
@@ -658,7 +714,7 @@ impl Game {
         receipt: &PaymentReceipt,
         payment: Option<PublicPayment>,
     ) {
-        if self.public_steps.is_none() {
+        if self.public_facts.is_none() {
             return;
         }
         self.record_public_payment(
@@ -666,7 +722,7 @@ impl Game {
                 actor,
                 choice: PublicChoice::CostPaid,
                 amount: u32::from(receipt.total()),
-                flags: 0,
+                amount2: 0,
             },
             Vec::new(),
             receipt,
@@ -681,7 +737,7 @@ impl Game {
         turned_up: Option<ObjectId>,
         receipt: &PaymentReceipt,
     ) {
-        if self.public_steps.is_some() {
+        if self.public_facts.is_some() {
             let subject = turned_up.map(|object| self.observed_object_id(object));
             let roles = self.public_target_roles(subject, &[]);
             self.record_public_announced_payment(
@@ -693,7 +749,7 @@ impl Game {
                         PublicChoice::CostPaid
                     },
                     amount: u32::from(receipt.total()),
-                    flags: 0,
+                    amount2: 0,
                 },
                 roles,
                 receipt,
@@ -710,15 +766,10 @@ impl Game {
         production_source: Option<ObjectId>,
     ) {
         let board = PublicBoard::capture(self);
-        let steps = self.public_steps.as_ref().expect("capture enabled");
+        let log = self.public_facts.as_ref().expect("capture enabled");
         // An ordinary search clone can enable a new log mid-payment.
-        let payment = payment.filter(|payment| Arc::ptr_eq(&payment.journal, &steps.identity));
-        let prior = payment.as_ref().map(|payment| {
-            steps
-                .boards_since(payment.before)
-                .next()
-                .expect("pre-payment board")
-        });
+        let payment = payment.filter(|payment| Arc::ptr_eq(&payment.journal, &log.identity));
+        let prior = payment.as_ref().map(|payment| payment.before.as_ref());
         let visible = |object| {
             self.object_event_ref(object)
                 .map(|reference| reference.entity)
@@ -739,7 +790,7 @@ impl Game {
         }
         for object in payment
             .iter()
-            .flat_map(|payment| steps.taps.since(payment.first_tap).copied())
+            .flat_map(|payment| log.taps.since(payment.first_tap).copied())
         {
             if let Some(id) = visible(object) {
                 if board.definition(id).is_some() {
@@ -788,7 +839,7 @@ impl Game {
             .collect();
         mana_sources.sort_unstable();
         mana_sources.dedup();
-        self.public_steps.as_mut().expect("capture enabled").append(
+        self.public_facts.as_mut().expect("capture enabled").commit(
             kind,
             board,
             payment.map(|payment| payment.before),
@@ -799,7 +850,11 @@ impl Game {
 
     /// Exhaustive projection of the rules ledger. Presentation and trigger-only
     /// events have their own consumers. Hidden-zone moves expose no identity.
-    pub(crate) fn record_public_event(&mut self, event: &GameEvent) {
+    pub(crate) fn record_public_event(
+        &mut self,
+        event: &GameEvent,
+        before: Option<Arc<PublicBoard>>,
+    ) {
         let mut roles = Vec::new();
         let (actor, amount, definition) = match event {
             GameEvent::SpellCast {
@@ -826,16 +881,25 @@ impl Game {
                 );
                 return;
             }
-            GameEvent::LibrarySearched { player } => {
-                self.record_public_choice(*player, PublicChoice::Searched, 0, 0);
-                return;
-            }
-            GameEvent::Surveilled { player } => {
-                let (looked, milled) = self.public_steps.as_mut().expect("capture enabled").surveil
-                    [player.0]
-                    .pop()
-                    .unwrap_or_default();
-                self.record_public_choice(*player, PublicChoice::Surveilled, looked, milled);
+            GameEvent::LibrarySearched { player } | GameEvent::Surveilled { player } => {
+                let (choice, amount, amount2) = if matches!(event, GameEvent::Surveilled { .. }) {
+                    let (looked, milled) = self.public_facts.as_mut().unwrap().surveil[player.0]
+                        .pop()
+                        .unwrap_or_default();
+                    (PublicChoice::Surveilled, looked, milled)
+                } else {
+                    (PublicChoice::Searched, 0, 0)
+                };
+                self.record_public_commit(
+                    PublicFactKind::Choice {
+                        actor: *player,
+                        choice,
+                        amount,
+                        amount2,
+                    },
+                    before,
+                    Vec::new(),
+                );
                 return;
             }
             GameEvent::CardMoved {
@@ -847,19 +911,13 @@ impl Game {
                 face_down,
                 ..
             } => {
-                let steps = self.public_steps.as_mut().expect("capture enabled");
-                // Exile effects may install the concealment grant in a later
-                // instruction, after other events have already cut boards.
-                if let Some(departed) = departed.filter(|_| *from == Some(ZoneType::Exile)) {
-                    steps.concealed_exile.remove(&departed);
-                }
-                if *face_down && *to == ZoneType::Exile {
-                    steps.concealed_exile.insert(*object_id);
-                }
-                if let Some((actor, _)) =
-                    steps.land_play.filter(|(_, card)| Some(*card) == *departed)
+                let log = self.public_facts.as_mut().expect("capture enabled");
+                if log
+                    .land_play
+                    .as_ref()
+                    .is_some_and(|(_, card, _)| Some(*card) == *departed)
                 {
-                    steps.land_play = None;
+                    let (actor, _, before) = log.land_play.take().unwrap();
                     if !*face_down && Observation::public_card_zone(self, *object_id).is_some() {
                         roles.push(RoleBinding::new(
                             self.observed_object_id(*object_id),
@@ -867,10 +925,14 @@ impl Game {
                             0,
                         ));
                     }
-                    self.record_public_fact(PublicFactKind::LandPlayed { actor }, roles);
+                    self.record_public_commit(
+                        PublicFactKind::LandPlayed { actor },
+                        Some(before),
+                        roles,
+                    );
                     return;
                 }
-                if steps.payment.is_some()
+                if log.payment.is_some()
                     || *to == ZoneType::Stack
                     || (matches!(from, None | Some(ZoneType::Hand | ZoneType::Library))
                         && matches!(to, ZoneType::Hand | ZoneType::Library))
@@ -897,7 +959,7 @@ impl Game {
                 let Some(object) = self.permanent_object(*permanent) else {
                     return;
                 };
-                let steps = self.public_steps.as_mut().expect("capture enabled");
+                let log = self.public_facts.as_mut().expect("capture enabled");
                 // Attack taps are part of the complete declaration.
                 if !for_mana
                     && self.state.permanents[*permanent]
@@ -911,8 +973,8 @@ impl Game {
                 {
                     return;
                 }
-                steps.taps.push(object);
-                if steps.payment.is_some() {
+                log.taps.push(object);
+                if log.payment.is_some() {
                     return;
                 }
                 if let Some(subject) = self.permanent_event_ref(*permanent) {
@@ -920,7 +982,17 @@ impl Game {
                 }
                 (None, 0, None)
             }
-            GameEvent::CardRevealed { owner, definition } => (Some(*owner), 0, Some(*definition)),
+            GameEvent::CardRevealed { owner, definition } => {
+                self.record_public_commit(
+                    PublicFactKind::Revealed {
+                        actor: *owner,
+                        definition: *definition,
+                    },
+                    before,
+                    Vec::new(),
+                );
+                return;
+            }
             GameEvent::CardDrawn {
                 player,
                 nth_this_turn,
@@ -951,13 +1023,14 @@ impl Game {
                     .expect("trigger just placed")
                     .targets();
                 let roles = self.public_target_roles(Some(*ability), targets);
-                self.record_public_fact(
+                self.record_public_commit(
                     PublicFactKind::Choice {
                         actor: *controller,
                         choice: PublicChoice::TriggerPlaced,
                         amount: 0,
-                        flags: 0,
+                        amount2: 0,
                     },
+                    before,
                     roles,
                 );
                 return;
@@ -1015,66 +1088,78 @@ impl Game {
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::StepStarted { .. } => return,
         };
-        self.record_public_fact(
-            PublicFactKind::Changed {
+        let step = Observation::turn_data(self, PlayerId(0)).step;
+        let log = self.public_facts.as_mut().expect("capture enabled");
+        log.facts.push(PublicFact {
+            id: log.cursor(),
+            boards: None,
+            step,
+            kind: PublicFactKind::Changed {
                 event: event.kind(),
                 actor,
                 amount,
                 definition,
             },
             roles,
-        );
+            mana_sources: Vec::new(),
+        });
     }
 }
 
 /// Ephemeral projection, indexed by slice-local board and group rows. Its
 /// object references use the same one-based coordinates as observation joins.
+/// Header columns: kind, actor, passers, first step, last step, turn, choice,
+/// amount, second amount, one-based revealed definition, closed.
+type PublicGroupHeader = (i32, usize, u8, i32, i32, u32, u32, i64, u32, u32, bool);
+
 #[derive(Debug)]
-pub(crate) struct PublicStepSlice {
+pub(crate) struct PublicGroupSlice {
     pub(crate) board_ids: Vec<u32>,
     pub(crate) boards: Vec<Observation>,
     pub(crate) lands_played: Vec<u32>,
-    /// Kind, actor, passers, first step, last step, turn, amount, flags.
-    pub(crate) step_header: Vec<(i32, usize, u8, i32, i32, u32, i64, u32)>,
+    pub(crate) group_header: Vec<PublicGroupHeader>,
     /// First fact, last fact (inclusive), before board, commit board.
-    pub(crate) step_positions: Vec<(u32, u32, usize, usize)>,
+    pub(crate) group_positions: Vec<(u32, u32, usize, usize)>,
     pub(crate) role_offsets: Vec<usize>,
     /// Object coordinate, role, ordinal. CostRemoved joins the before board.
-    pub(crate) step_roles: Vec<(i32, i32, u32)>,
+    pub(crate) group_roles: Vec<(i32, i32, u32)>,
     /// One-based catalog key for CostRemoved, zero where no definition is known.
     pub(crate) role_definitions: Vec<u32>,
     pub(crate) pass_offsets: Vec<usize>,
     pub(crate) passes: Vec<(i32, usize)>,
 }
 
-impl PublicSteps {
+impl PublicFactLog {
     pub(crate) fn slice(
         &self,
         since: u32,
         viewer: PlayerId,
         limits: super::observation_limits::ObservationLimits,
-    ) -> Result<PublicStepSlice, super::observation_encoder::ObservationEncodeError> {
+    ) -> Result<PublicGroupSlice, super::observation_encoder::ObservationEncodeError> {
         use std::collections::BTreeMap;
 
         use super::observation_encoder::{object_coordinates, ObservationEncodeError};
 
-        let facts: Vec<_> = self.facts_since(since).collect();
-        let mut needed: BTreeSet<_> = facts
+        let groups = self.groups_since(since);
+        let mut needed: BTreeSet<_> = groups
             .iter()
-            .flat_map(|fact| [fact.board_before, fact.board_after])
+            .flat_map(|group| {
+                let boards = group.fact.boards.expect("group has a checkpoint");
+                [boards.before, boards.after]
+            })
             .collect();
         if needed.is_empty() {
             needed.insert(self.boards.len - 1);
         }
         let mut indices = BTreeMap::new();
-        let mut slice = PublicStepSlice {
+        let mut slice = PublicGroupSlice {
             board_ids: Vec::new(),
             boards: Vec::new(),
             lands_played: Vec::new(),
-            step_header: Vec::new(),
-            step_positions: Vec::new(),
+            group_header: Vec::new(),
+            group_positions: Vec::new(),
             role_offsets: vec![0],
-            step_roles: Vec::new(),
+            group_roles: Vec::new(),
             role_definitions: Vec::new(),
             pass_offsets: vec![0],
             passes: Vec::new(),
@@ -1094,24 +1179,34 @@ impl PublicSteps {
 
         let relative = |actor: PlayerId| actor.0 ^ viewer.0;
         let mut joins = BTreeMap::new();
-        for group in self.groups_since(since) {
+        for group in groups {
             let fact = group.fact;
-            let before = indices[&fact.board_before];
-            let after = indices[&fact.board_after];
+            let position = fact.boards.expect("group has a checkpoint");
+            let before = indices[&position.before];
+            let after = indices[&position.after];
             let board = &slice.boards[after];
-            let (actor, amount, flags) = match fact.kind {
-                PublicFactKind::Passed(pass) => (pass.actor, 0, 0),
+            let (actor, choice, amount, amount2, definition) = match fact.kind {
+                PublicFactKind::Passed(pass) => (pass.actor, 0, 0, 0, 0),
                 PublicFactKind::LandPlayed { actor }
                 | PublicFactKind::AttackersDeclared { actor }
-                | PublicFactKind::BlockersDeclared { actor } => (actor, 0, 0),
-                PublicFactKind::SpellCast { actor, x, .. }
-                | PublicFactKind::Activated { actor, x, .. } => (actor, i64::from(x), 0),
+                | PublicFactKind::BlockersDeclared { actor } => (actor, 0, 0, 0, 0),
+                PublicFactKind::SpellCast { actor, x, mana, .. }
+                | PublicFactKind::Activated { actor, x, mana, .. } => {
+                    (actor, 0, i64::from(x), mana, 0)
+                }
                 PublicFactKind::Choice {
                     actor,
                     choice,
                     amount,
-                    flags,
-                } => (actor, i64::from(amount), (choice as u32) | (flags << 8)),
+                    amount2,
+                } => (actor, choice as u32, i64::from(amount), amount2, 0),
+                PublicFactKind::Revealed { actor, definition } => (
+                    actor,
+                    PublicChoice::Revealed as u32,
+                    0,
+                    0,
+                    definition.catalog_id().map_or(0, |id| id.0 + 1),
+                ),
                 PublicFactKind::Changed { .. } => unreachable!("consequence has no group"),
             };
             let passers = if viewer == PlayerId(0) {
@@ -1119,24 +1214,26 @@ impl PublicSteps {
             } else {
                 (group.passers & 1) << 1 | (group.passers & 2) >> 1
             };
-            let first_step = group.passes.first().map_or(fact.step, |pass| pass.step);
             let last_step = group.passes.last().map_or(fact.step, |pass| pass.step);
-            slice.step_header.push((
+            slice.group_header.push((
                 group.kind as i32,
                 relative(actor),
                 passers,
-                first_step as i32,
+                fact.step as i32,
                 last_step as i32,
                 board.turn.turn_number,
+                choice,
                 amount,
-                flags,
+                amount2,
+                definition,
+                group.closed,
             ));
             slice
-                .step_positions
+                .group_positions
                 .push((fact.id, group.last_fact, before, after));
             if fact.roles.len() > 32 {
                 return Err(ObservationEncodeError::Capacity {
-                    field: "step_roles",
+                    field: "group_roles",
                     capacity: 32,
                     actual: fact.roles.len(),
                 });
@@ -1157,13 +1254,13 @@ impl PublicSteps {
                     .get(&(role.object.0 as i32))
                     .map_or(0, |index| index + 1);
                 slice
-                    .step_roles
+                    .group_roles
                     .push((object, role.role as i32, role.ordinal));
                 slice
                     .role_definitions
                     .push(role.definition.map_or(0, |definition| definition.0 + 1));
             }
-            slice.role_offsets.push(slice.step_roles.len());
+            slice.role_offsets.push(slice.group_roles.len());
             slice.passes.extend(
                 group
                     .passes
@@ -1238,20 +1335,20 @@ mod tests {
         choose(game, |action| matches!(action, Action::PassPriority { .. }));
     }
 
-    fn stream(game: &Game) -> (&PublicSteps, Vec<PublicGroup<'_>>) {
-        let log = game.public_steps.as_deref().unwrap();
+    fn stream(game: &Game) -> (&PublicFactLog, Vec<PublicGroup<'_>>) {
+        let log = game.public_facts.as_deref().unwrap();
         (log, log.groups_since(0))
     }
 
     #[test]
-    fn public_steps_trigger_groups_follow_committed_order() {
+    fn public_facts_trigger_groups_follow_committed_order() {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         for _ in 0..2 {
             game.scenario_force_battlefield(player, "Impact Tremors", true)
                 .unwrap();
         }
-        game.enable_public_steps();
+        game.enable_public_facts();
         game.create_token("token.goblin_1_1_r", player).unwrap();
         game.tick().unwrap();
         let [first, second] = game.action_space().unwrap().actions.as_slice() else {
@@ -1292,12 +1389,18 @@ mod tests {
                 ) {
                     return None;
                 }
+                assert_eq!(group.kind, PublicGroupKind::Stack);
+                let before = log
+                    .boards_since(fact.boards.unwrap().before)
+                    .next()
+                    .unwrap();
                 let stack = &log
-                    .boards_since(fact.board_after)
+                    .boards_since(fact.boards.unwrap().after)
                     .next()
                     .unwrap()
                     .observation
                     .stack_objects;
+                assert_eq!(before.observation.stack_objects.len() + 1, stack.len());
                 let subject = fact.roles[0].object.0 as i32;
                 assert_eq!(stack[0].stack_object_id, subject);
                 stack[0].source_permanent_id
@@ -1307,7 +1410,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_retarget_commits_only_the_final_target() {
+    fn public_facts_retarget_commits_only_the_final_target() {
         use crate::flow::decision::EffectFrame;
         use crate::state::stack_object::StackObject;
 
@@ -1323,7 +1426,7 @@ mod tests {
         };
         let object = Target::StackSpell(spell.object);
         let spell_id = spell.id;
-        game.enable_public_steps();
+        game.enable_public_facts();
         let decision = game
             .next_retarget(player, object, Vec::new(), false)
             .unwrap();
@@ -1353,7 +1456,10 @@ mod tests {
                 RoleBinding::new(target_id, PublicRole::Target, 0),
             ]
         );
-        let board = log.boards_since(group.fact.board_after).next().unwrap();
+        let board = log
+            .boards_since(group.fact.boards.unwrap().after)
+            .next()
+            .unwrap();
         assert_eq!(
             board.observation.stack_objects.last().unwrap().targets[0].player_id,
             Some(target_id.0 as i32)
@@ -1361,7 +1467,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_off_board_activation_uses_only_a_visible_source() {
+    fn public_facts_off_board_activation_uses_only_a_visible_source() {
         let mut root = ready_game(false, DecklistMode::Closed);
         let player = root.active_player();
         root.scenario_force_card_in_hand(player, "Giant Koi")
@@ -1375,7 +1481,7 @@ mod tests {
             let mut game = root.clone();
             game.state[object].activated_abilities[0].discard_source = discard_source;
             game.scenario_refresh_priority().unwrap();
-            game.enable_public_steps();
+            game.enable_public_facts();
             choose(
                 &mut game,
                 |action| matches!(action, Action::ActivateCardAbility { object: chosen, .. } if *chosen == object),
@@ -1384,9 +1490,9 @@ mod tests {
             let [group] = groups.as_slice() else {
                 panic!("expected one activation")
             };
-            assert_eq!(group.kind, PublicGroupKind::CastOrActivate);
+            assert_eq!(group.kind, PublicGroupKind::Stack);
             let stack = &log
-                .boards_since(group.fact.board_after)
+                .boards_since(group.fact.boards.unwrap().after)
                 .next()
                 .unwrap()
                 .observation
@@ -1401,7 +1507,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_turn_face_up_binds_the_revealed_permanent() {
+    fn public_facts_turn_face_up_binds_the_revealed_permanent() {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         game.scenario_force_card_in_hand(player, "Gray Ogre")
@@ -1413,7 +1519,7 @@ mod tests {
             .mana_pool_mut(player)
             .add(&crate::state::mana::Mana::parse("2R"), None);
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
         choose(
             &mut game,
             |action| matches!(action, Action::TurnFaceUp { object, .. } if *object == manifest),
@@ -1441,28 +1547,34 @@ mod tests {
         ));
         let role = group.fact.roles[0];
         assert_eq!(role.role, PublicRole::Subject);
-        let before = log.boards_since(group.fact.board_before).next().unwrap();
-        let after = log.boards_since(group.fact.board_after).next().unwrap();
+        let before = log
+            .boards_since(group.fact.boards.unwrap().before)
+            .next()
+            .unwrap();
+        let after = log
+            .boards_since(group.fact.boards.unwrap().after)
+            .next()
+            .unwrap();
         assert_eq!(before.definition(role.object), Some(None));
         assert_eq!(after.definition(role.object), Some(Some(printing)));
         let slice = log.slice(0, player, Default::default()).unwrap();
-        assert!(slice.step_roles[0].0 > 0);
+        assert!(slice.group_roles[0].0 > 0);
     }
 
     #[test]
-    fn public_steps_land_entry_choice_commits_on_the_final_board() {
+    fn public_facts_land_entry_choice_commits_on_the_final_board() {
         let mut root = ready_game(false, DecklistMode::Closed);
         let player = root.active_player();
         root.scenario_force_card_in_hand(player, "Uncharted Haven")
             .unwrap();
         root.scenario_refresh_priority().unwrap();
-        root.enable_public_steps();
+        root.enable_public_facts();
         choose(&mut root, |action| {
             matches!(action, Action::PlayLand { .. })
         });
         assert!(stream(&root).1.is_empty());
         let boards = [0, 1].map(|index| {
-            let mut game = root.fork_with_public_steps();
+            let mut game = root.fork_with_public_facts();
             choose(
                 &mut game,
                 |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
@@ -1472,7 +1584,15 @@ mod tests {
                 panic!("expected one land play")
             };
             assert_eq!(group.kind, PublicGroupKind::PlayLand);
-            let board = log.boards_since(group.fact.board_after).next().unwrap();
+            let before = log
+                .boards_since(group.fact.boards.unwrap().before)
+                .next()
+                .unwrap();
+            let board = log
+                .boards_since(group.fact.boards.unwrap().after)
+                .next()
+                .unwrap();
+            assert_eq!(before.lands_played, 0);
             assert_eq!(board.lands_played, 1);
             let subject = group.fact.roles[0].object.0 as i32;
             let row = board
@@ -1483,14 +1603,20 @@ mod tests {
                 .find(|row| row.id == subject || row.object_id == Some(subject))
                 .unwrap();
             assert!(row.tapped);
-            assert!(log.slice(0, player, Default::default()).unwrap().step_roles[0].0 > 0);
+            assert!(
+                log.slice(0, player, Default::default())
+                    .unwrap()
+                    .group_roles[0]
+                    .0
+                    > 0
+            );
             board.clone()
         });
         assert_ne!(boards[0], boards[1]);
     }
 
     #[test]
-    fn public_steps_departure_expires_effects_before_the_board_cut() {
+    fn public_facts_departure_expires_effects_before_the_board_cut() {
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let mut game = ready_game(false, DecklistMode::Closed);
@@ -1529,10 +1655,12 @@ mod tests {
             modification,
             EffectDuration::EndOfTurn,
         );
-        game.enable_public_steps();
+        game.enable_public_facts();
         game.move_object(source, ZoneType::Graveyard);
 
-        let (log, _) = stream(&game);
+        let (log, groups) = stream(&game);
+        assert!(groups.is_empty());
+        assert_eq!(log.boards.len, 1);
         let departure = log
             .facts_since(0)
             .find(|fact| {
@@ -1545,22 +1673,57 @@ mod tests {
                 )
             })
             .unwrap();
-        let before = log.boards_since(departure.board_before).next().unwrap();
-        let after = log.boards_since(departure.board_after).next().unwrap();
-        assert_eq!(before.observation.shared_effects.as_ref().unwrap().len(), 3);
+        assert!(departure.boards.is_none());
+        assert_eq!(
+            log.boards_since(0)
+                .next()
+                .unwrap()
+                .observation
+                .shared_effects
+                .as_ref()
+                .unwrap()
+                .len(),
+            3
+        );
+        game.tick().unwrap();
+        pass(&mut game);
+        let (log, groups) = stream(&game);
+        let next = groups.last().unwrap().fact.boards.unwrap().after;
+        let after = log.boards_since(next).next().unwrap();
         let remaining = after.observation.shared_effects.as_ref().unwrap();
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].members[0].order, 0);
-        packed_steps(log, player);
+        packed_groups(log, player);
     }
 
     #[test]
-    fn public_steps_fixed_modes_commit_even_without_a_board_change() {
+    fn public_facts_reveals_export_only_the_printing() {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        let object = game.library_top_objects(player, 1)[0];
+        let definition = game.state[object].definition_id;
+        game.enable_public_facts();
+        game.reveal_object_to_hand(object, player, Default::default());
+        let (log, groups) = stream(&game);
+        assert_eq!(groups[0].kind, PublicGroupKind::Choice);
+        assert!(groups[0].fact.roles.is_empty());
+        let slice = log.slice(0, player, Default::default()).unwrap();
+        let header = slice.group_header[0];
+        assert_eq!(header.6, PublicChoice::Revealed as u32);
+        assert_eq!(header.9, definition.0 + 1);
+        assert!(slice
+            .boards
+            .iter()
+            .all(|board| board.agent_cards.is_empty()));
+    }
+
+    #[test]
+    fn public_facts_fixed_modes_commit_even_without_a_board_change() {
         use crate::{flow::decision::EffectFrame, state::ability::Effect};
 
         let mut root = ready_game(false, DecklistMode::Closed);
         let player = root.active_player();
-        root.enable_public_steps();
+        root.enable_public_facts();
         root.run_frame(EffectFrame::new(
             player,
             vec![Effect::Modal {
@@ -1569,7 +1732,7 @@ mod tests {
         ));
         root.tick().unwrap();
         for mode in [0, 1] {
-            let mut game = root.fork_with_public_steps();
+            let mut game = root.fork_with_public_facts();
             choose(
                 &mut game,
                 |action| matches!(action, Action::ChooseMode { mode: choice, .. } if *choice == mode),
@@ -1581,12 +1744,15 @@ mod tests {
             assert!(matches!(group.fact.kind, PublicFactKind::Choice {
                 choice: PublicChoice::ModeChosen, amount, ..
             } if amount == mode as u32));
-            assert_eq!(group.fact.board_before, group.fact.board_after);
+            assert_eq!(
+                group.fact.boards.unwrap().before,
+                group.fact.boards.unwrap().after
+            );
         }
     }
 
     #[test]
-    fn public_steps_card_name_uses_the_public_row_and_ignores_navigation() {
+    fn public_facts_card_name_uses_the_public_row_and_ignores_navigation() {
         use crate::{
             flow::decision::{EffectFrame, ResolutionTarget},
             state::ability::Effect,
@@ -1595,7 +1761,7 @@ mod tests {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         let target = game.non_active_player();
-        game.enable_public_steps();
+        game.enable_public_facts();
         let mut frame = EffectFrame::new(
             player,
             vec![Effect::NameAndExileFromTargetPlayer { count: 1 }],
@@ -1627,7 +1793,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_passes_ignore_hidden_legality_and_dispatch() {
+    fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
         let mut samples = Vec::new();
         for skip_trivial in [false, true] {
             for hand in ["Gray Ogre", "Lightning Bolt"] {
@@ -1649,14 +1815,14 @@ mod tests {
                 game.scenario_force_card_in_hand(active, "Lightning Bolt")
                     .unwrap();
                 game.scenario_refresh_priority().unwrap();
-                game.enable_public_steps();
+                game.enable_public_facts();
                 pass(&mut game);
                 if game.action_space().unwrap().player == Some(opponent) {
                     pass(&mut game);
                 }
                 // The active player gets priority at beginning of combat and
                 // R has emptied. Compare exactly the first exchange and its board.
-                let log = game.public_steps.unwrap();
+                let log = game.public_facts.unwrap();
                 let facts: Vec<_> = log.facts_since(0).take(2).cloned().collect();
                 assert_eq!(
                     facts.iter().map(|fact| fact.kind).collect::<Vec<_>>(),
@@ -1665,7 +1831,10 @@ mod tests {
                         step: StepKind::Main
                     })),
                 );
-                assert_eq!(facts[0].board_after, facts[1].board_after);
+                assert_eq!(
+                    facts[0].boards.unwrap().after,
+                    facts[1].boards.unwrap().after
+                );
                 samples.push((facts, log.boards_since(0).next().unwrap().clone()));
             }
         }
@@ -1673,7 +1842,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_projection_survives_resampling() {
+    fn public_facts_projection_survives_resampling() {
         let mut root = ready_game(false, DecklistMode::Open);
         let viewer = root.active_player();
         let opponent = root.non_active_player();
@@ -1698,14 +1867,14 @@ mod tests {
                 Observation::for_player(&sampled, opponent).agent_cards != private.agent_cards;
             assert_eq!(Observation::public(&sampled), Observation::public(&root));
             let actor = sampled.action_space().unwrap().player.unwrap();
-            sampled.enable_public_steps();
+            sampled.enable_public_facts();
             sampled.record_public_pass(actor);
             let mut same_actor = root.clone();
-            same_actor.enable_public_steps();
+            same_actor.enable_public_facts();
             same_actor.record_public_pass(actor);
             assert_eq!(
-                packed_steps(sampled.public_steps.as_ref().unwrap(), viewer),
-                packed_steps(same_actor.public_steps.as_ref().unwrap(), viewer)
+                packed_groups(sampled.public_facts.as_ref().unwrap(), viewer),
+                packed_groups(same_actor.public_facts.as_ref().unwrap(), viewer)
             );
         }
         assert!(
@@ -1722,14 +1891,14 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_pass_groups_cross_steps_and_preserve_cursors() {
+    fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
         let mut game = ready_game(false, DecklistMode::Closed);
-        game.enable_public_steps();
+        game.enable_public_facts();
         let active = game.active_player();
         let other = game.non_active_player();
 
         pass(&mut game);
-        let cut = game.public_steps.as_ref().unwrap().cursor();
+        let cut = game.public_facts.as_ref().unwrap().cursor();
         assert_eq!(cut, 1);
         pass(&mut game);
         pass(&mut game);
@@ -1739,7 +1908,7 @@ mod tests {
         };
         assert_eq!(group.kind, PublicGroupKind::PassRun);
         assert_eq!(group.fact.id, 0);
-        assert_eq!(group.fact.board_after, 0);
+        assert_eq!(group.fact.boards.unwrap().after, 0);
         assert_eq!(group.passers, 3);
         assert_eq!(
             group.passes,
@@ -1768,27 +1937,27 @@ mod tests {
             matches!(&log.groups_since(cut)[..], [group] if group.kind == PublicGroupKind::PassRun
                      && group.fact.id == 1 && group.passes.len() == 2)
         );
-        assert!(game.clone().public_steps.is_none());
-        let mut fork = game.fork_with_public_steps();
+        assert!(game.clone().public_facts.is_none());
+        let mut fork = game.fork_with_public_facts();
         pass(&mut fork);
-        assert!(fork.public_steps.as_ref().unwrap().cursor() > 3);
+        assert!(fork.public_facts.as_ref().unwrap().cursor() > 3);
         assert_eq!(log.cursor(), 3);
         let mut snapshot = game.rollback_snapshot();
         pass(&mut game);
         std::mem::swap(&mut snapshot, &mut game);
-        assert_eq!(game.public_steps.unwrap().cursor(), 3);
+        assert_eq!(game.public_facts.unwrap().cursor(), 3);
     }
 
     #[test]
-    fn public_steps_empty_slice_has_a_board_and_passes_split_on_public_changes() {
+    fn public_facts_empty_slice_has_a_board_and_passes_split_on_public_changes() {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
-        game.enable_public_steps();
-        let log = game.public_steps.as_ref().unwrap();
+        game.enable_public_facts();
+        let log = game.public_facts.as_ref().unwrap();
         let slice = log.slice(0, player, Default::default()).unwrap();
         assert_eq!(slice.board_ids, [0]);
         assert_eq!(slice.boards.len(), 1);
-        assert!(slice.step_header.is_empty());
+        assert!(slice.group_header.is_empty());
 
         game.record_public_pass(player);
         game.change_life(player, -1);
@@ -1799,40 +1968,66 @@ mod tests {
         let (log, groups) = stream(&game);
         assert_eq!(groups.len(), 3);
         assert!(groups.iter().all(|group| group.passes.len() == 1));
+        assert_eq!(
+            groups.iter().map(|group| group.closed).collect::<Vec<_>>(),
+            [true, true, false]
+        );
         let slice = log.slice(0, player, Default::default()).unwrap();
         assert_eq!(
             slice
-                .step_header
+                .group_header
                 .iter()
                 .map(|header| header.5)
                 .collect::<Vec<_>>(),
             [turn, turn, turn + 1],
         );
         let end = log.slice(log.cursor(), player, Default::default()).unwrap();
-        assert_eq!(end.board_ids, [groups.last().unwrap().fact.board_after]);
-        assert!(end.step_header.is_empty());
+        assert_eq!(
+            end.board_ids,
+            [groups.last().unwrap().fact.boards.unwrap().after]
+        );
+        assert!(end.group_header.is_empty());
     }
 
     #[test]
-    fn public_steps_keeps_all_roles_when_the_packed_limit_is_exceeded() {
+    fn public_facts_a_turn_fact_closes_the_open_tail_without_a_new_board() {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        game.enable_public_facts();
+        game.record_public_pass(player);
+        assert!(!stream(&game).1[0].closed);
+        game.emit_observation_event(GameEvent::TurnStarted {
+            player: game.non_active_player(),
+            turn_number: game.state.turn.turn_number + 1,
+        });
+        let (log, groups) = stream(&game);
+        assert!(groups[0].closed);
+        assert_eq!(groups[0].last_fact, 0);
+        assert_eq!(log.cursor(), 2);
+        assert_eq!(log.boards.len, 1);
+    }
+
+    #[test]
+    fn public_facts_keeps_all_roles_when_the_packed_limit_is_exceeded() {
         use crate::agent::observation_encoder::ObservationEncodeError;
 
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         let subject = game.state.players[player.0].id;
-        game.enable_public_steps();
-        game.record_public_fact(
+        game.enable_public_facts();
+        game.record_public_commit(
             PublicFactKind::AttackersDeclared { actor: player },
+            None,
             (0..33)
                 .map(|ordinal| RoleBinding::new(subject, PublicRole::Target, ordinal))
                 .collect(),
         );
-        let log = game.public_steps.unwrap();
+        let log = game.public_facts.unwrap();
         assert_eq!(log.groups_since(0)[0].fact.roles.len(), 33);
         assert!(matches!(
             log.slice(0, player, Default::default()),
             Err(ObservationEncodeError::Capacity {
-                field: "step_roles",
+                field: "group_roles",
                 capacity: 32,
                 actual: 33,
             })
@@ -1840,19 +2035,19 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_cast_board_has_spell_and_target_before_resolution() {
+    fn public_facts_cast_board_has_spell_and_target_before_resolution() {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         let opponent = game.non_active_player();
         game.scenario_force_card_in_hand(player, "Lightning Bolt")
             .unwrap();
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
         choose(&mut game, |action| {
             matches!(action, Action::CastSpell { .. })
         });
         assert_eq!(
-            game.public_steps.as_ref().unwrap().cursor(),
+            game.public_facts.as_ref().unwrap().cursor(),
             0,
             "announcement is private"
         );
@@ -1873,7 +2068,7 @@ mod tests {
         let [group] = groups.as_slice() else {
             panic!("expected one committed cast, got {groups:?}");
         };
-        assert_eq!(group.kind, PublicGroupKind::CastOrActivate);
+        assert_eq!(group.kind, PublicGroupKind::Stack);
         assert_eq!(group.fact.id, 0);
         assert_eq!(
             group
@@ -1885,7 +2080,7 @@ mod tests {
             [PublicRole::Subject, PublicRole::Target, PublicRole::Paid]
         );
         let board = &log
-            .boards_since(group.fact.board_after)
+            .boards_since(group.fact.boards.unwrap().after)
             .next()
             .unwrap()
             .observation;
@@ -1907,7 +2102,7 @@ mod tests {
         assert_eq!(game.state.players[opponent.0].life, 20);
     }
 
-    fn shared_roots(findable: bool) -> (Vec<PublicFact>, PackedSteps) {
+    fn shared_roots(findable: bool) -> (Vec<PublicFact>, PackedGroups) {
         let mut game = ready_game(true, DecklistMode::Closed);
         let player = game.active_player();
         let opponent = game.non_active_player();
@@ -1942,7 +2137,7 @@ mod tests {
         game.scenario_force_card_in_hand(opponent, "Lightning Bolt")
             .unwrap();
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
         let roots = game
             .state
             .zones
@@ -1964,7 +2159,7 @@ mod tests {
         if findable {
             choose(&mut game, |action| matches!(action, Action::Decline { .. }));
         }
-        let log = game.public_steps.as_ref().unwrap();
+        let log = game.public_facts.as_ref().unwrap();
         assert_eq!(
             log.facts_since(0)
                 .filter(|f| matches!(
@@ -1979,22 +2174,22 @@ mod tests {
         );
         (
             log.facts_since(0).cloned().collect(),
-            packed_steps(log, player),
+            packed_groups(log, player),
         )
     }
 
     #[test]
-    fn public_steps_search_with_no_offer_and_decline_emit_the_same_stream() {
+    fn public_facts_search_with_no_offer_and_decline_emit_the_same_stream() {
         assert_eq!(shared_roots(false), shared_roots(true));
     }
     #[derive(Debug, PartialEq, Eq)]
-    struct PackedSteps {
+    struct PackedGroups {
         roles: Vec<(i32, i32, u32)>,
         offsets: Vec<usize>,
         tables: Vec<(String, Vec<i32>, Vec<u8>)>,
     }
 
-    fn packed_steps(log: &PublicSteps, viewer: PlayerId) -> PackedSteps {
+    fn packed_groups(log: &PublicFactLog, viewer: PlayerId) -> PackedGroups {
         use crate::agent::{
             observation_encoder::{ActionOverflow, ObservationEncoderConfig},
             observation_layout::configured_arrays,
@@ -2010,8 +2205,8 @@ mod tests {
         for board in &slice.boards {
             rows.append(board, &config).unwrap();
         }
-        PackedSteps {
-            roles: slice.step_roles,
+        PackedGroups {
+            roles: slice.group_roles,
             offsets: slice.role_offsets,
             tables: rows
                 .tables
@@ -2030,7 +2225,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_payment_and_target_roles_match_public_spend() {
+    fn public_facts_payment_and_target_roles_match_public_spend() {
         use crate::state::player::{ManaFloats, ManaPayment};
 
         let mut root = ready_game(false, DecklistMode::Closed);
@@ -2052,12 +2247,12 @@ mod tests {
         root.scenario_force_card_in_hand(player, "Lightning Bolt")
             .unwrap();
         root.scenario_refresh_priority().unwrap();
-        root.enable_public_steps();
+        root.enable_public_facts();
 
-        let mut automatic = root.fork_with_public_steps();
+        let mut automatic = root.fork_with_public_facts();
         automatic.mana_payment[player.0] = ManaPayment::Auto;
         announce_bolt(&mut automatic, opponent);
-        let automatic_log = automatic.public_steps.as_ref().unwrap();
+        let automatic_log = automatic.public_facts.as_ref().unwrap();
         let automatic_cast = automatic_log
             .facts_since(0)
             .find(|fact| matches!(fact.kind, PublicFactKind::SpellCast { .. }))
@@ -2076,18 +2271,18 @@ mod tests {
         };
         let source = offered_tap(&automatic, paid);
 
-        let mut manual = root.fork_with_public_steps();
+        let mut manual = root.fork_with_public_facts();
         announce_bolt(&mut manual, opponent);
-        assert_eq!(manual.public_steps.as_ref().unwrap().cursor(), 0);
+        assert_eq!(manual.public_facts.as_ref().unwrap().cursor(), 0);
         let rolled_back = manual.rollback_snapshot();
         choose(
             &mut manual,
             |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
         );
-        let manual_log = manual.public_steps.as_ref().unwrap();
+        let manual_log = manual.public_facts.as_ref().unwrap();
         assert_eq!(
-            packed_steps(manual_log, opponent),
-            packed_steps(automatic_log, opponent)
+            packed_groups(manual_log, opponent),
+            packed_groups(automatic_log, opponent)
         );
 
         let mut different = rolled_back;
@@ -2095,26 +2290,26 @@ mod tests {
             &mut different,
             |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent != source),
         );
-        let different_log = different.public_steps.as_ref().unwrap();
+        let different_log = different.public_facts.as_ref().unwrap();
         assert_ne!(
-            packed_steps(manual_log, opponent).roles,
-            packed_steps(different_log, opponent).roles
+            packed_groups(manual_log, opponent).roles,
+            packed_groups(different_log, opponent).roles
         );
 
-        let mut different_target = root.fork_with_public_steps();
+        let mut different_target = root.fork_with_public_facts();
         announce_bolt(&mut different_target, player);
         choose(
             &mut different_target,
             |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
         );
         assert_ne!(
-            packed_steps(manual_log, opponent).roles,
-            packed_steps(different_target.public_steps.as_ref().unwrap(), opponent).roles
+            packed_groups(manual_log, opponent).roles,
+            packed_groups(different_target.public_facts.as_ref().unwrap(), opponent).roles
         );
 
         // This time the source was tapped before announcement. Its mana still
         // pays, but treating it as an available pre-payment land would be wrong.
-        let mut floated = root.fork_with_public_steps();
+        let mut floated = root.fork_with_public_facts();
         choose(
             &mut floated,
             |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
@@ -2125,7 +2320,7 @@ mod tests {
                 matches!(action, Action::PayCost { .. })
             });
         }
-        let log = floated.public_steps.as_ref().unwrap();
+        let log = floated.public_facts.as_ref().unwrap();
         let cast = log
             .facts_since(0)
             .find(|fact| matches!(fact.kind, PublicFactKind::SpellCast { .. }))
@@ -2135,7 +2330,7 @@ mod tests {
     }
 
     #[test]
-    fn public_steps_rollback_after_a_payment_tap_restores_board_and_journal() {
+    fn public_facts_rollback_after_a_payment_tap_restores_board_and_journal() {
         use crate::state::player::ManaFloats;
 
         let mut game = ready_game(false, DecklistMode::Closed);
@@ -2147,8 +2342,8 @@ mod tests {
             .unwrap();
         game.mana_floats[player.0] = ManaFloats::All;
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
-        let untouched = game.fork_with_public_steps();
+        game.enable_public_facts();
+        let untouched = game.fork_with_public_facts();
         let snapshot = game.rollback_snapshot();
         choose(&mut game, |action| {
             matches!(action, Action::CastSpell { .. })
@@ -2168,8 +2363,9 @@ mod tests {
             |action| matches!(action, Action::TapForMana { permanent: source, .. } if *source == permanent),
         );
         assert!(game.state.permanents[permanent].as_ref().unwrap().tapped);
-        assert_eq!(game.public_steps.as_ref().unwrap().taps.len, 1);
-        assert_eq!(game.public_steps.as_ref().unwrap().cursor(), 0);
+        assert_eq!(game.public_facts.as_ref().unwrap().taps.len, 1);
+        assert_eq!(game.public_facts.as_ref().unwrap().cursor(), 0);
+        assert_eq!(game.public_facts.as_ref().unwrap().boards.len, 1);
 
         let mut restored = snapshot;
         let mut untouched = untouched;
@@ -2178,16 +2374,16 @@ mod tests {
             pass(branch);
         }
         let [restored, untouched] =
-            [restored, untouched].map(|branch| branch.public_steps.unwrap());
+            [restored, untouched].map(|branch| branch.public_facts.unwrap());
         assert!(restored.facts_since(0).eq(untouched.facts_since(0)));
         assert_eq!(
-            packed_steps(&restored, player),
-            packed_steps(&untouched, player)
+            packed_groups(&restored, player),
+            packed_groups(&untouched, player)
         );
     }
 
     #[test]
-    fn public_steps_sacrificed_source_joins_the_pre_payment_board() {
+    fn public_facts_sacrificed_source_joins_the_pre_payment_board() {
         use crate::state::mana::Mana;
 
         let mut game = ready_game(false, DecklistMode::Closed);
@@ -2203,7 +2399,7 @@ mod tests {
         game.scenario_force_card_in_hand(player, "Lightning Bolt")
             .unwrap();
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
         announce_bolt(&mut game, target);
         choose(
             &mut game,
@@ -2231,7 +2427,7 @@ mod tests {
         let (log, groups) = stream(&game);
         let index = groups
             .iter()
-            .position(|group| group.kind == PublicGroupKind::CastOrActivate)
+            .position(|group| group.kind == PublicGroupKind::Stack)
             .unwrap();
         let cast = groups[index].fact;
         let role = cast
@@ -2243,12 +2439,12 @@ mod tests {
         assert_eq!(cast.roles[role].definition, Some(treasure_key));
         let slice = log.slice(0, target, Default::default()).unwrap();
         let row = slice.role_offsets[index] + role;
-        assert!(slice.step_roles[row].0 > 0);
+        assert!(slice.group_roles[row].0 > 0);
         assert_eq!(slice.role_definitions[row], treasure_key.0 + 1);
     }
 
     #[test]
-    fn public_steps_foretell_hides_the_card_and_keeps_the_payment() {
+    fn public_facts_foretell_hides_the_card_and_keeps_the_payment() {
         use crate::state::{card::StaticAbility, mana::ManaCost};
 
         let mut game = ready_game(false, DecklistMode::Closed);
@@ -2270,10 +2466,10 @@ mod tests {
                 .push(StaticAbility::Foretell(ManaCost::parse("{1}")));
         }
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
 
         let samples = ["Gray Ogre", "Hill Giant"].map(|name| {
-            let mut branch = game.fork_with_public_steps();
+            let mut branch = game.fork_with_public_facts();
             let object = branch.state.zones.zone_objects(ZoneType::Hand, player).iter().copied()
                 .find(|object| branch.state[*object].name == name).unwrap();
             choose(&mut branch, |action| matches!(action, Action::Foretell { object: selected, .. } if *selected == object));
@@ -2285,13 +2481,13 @@ mod tests {
             assert_eq!(group.fact.roles.len(), 2);
             assert!(group.fact.roles.iter().all(|role| role.role == PublicRole::Paid));
             assert_eq!(branch.state.zones.size(ZoneType::Exile, player), 1);
-            (log.facts_since(0).cloned().collect::<Vec<_>>(), packed_steps(log, player))
+            (log.facts_since(0).cloned().collect::<Vec<_>>(), packed_groups(log, player))
         });
         assert_eq!(samples[0], samples[1]);
     }
 
     #[test]
-    fn public_steps_resolution_payment_records_waterbend_taps() {
+    fn public_facts_resolution_payment_records_waterbend_taps() {
         use crate::{
             flow::decision::EffectFrame,
             state::ability::{Effect, PaymentCost},
@@ -2303,7 +2499,7 @@ mod tests {
             .scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
         let creature_id = game.permanent_event_ref(creature).unwrap().entity;
-        game.enable_public_steps();
+        game.enable_public_facts();
         game.run_frame(EffectFrame::new(
             player,
             vec![Effect::OptionalPayment {
@@ -2333,17 +2529,17 @@ mod tests {
             })
             .unwrap();
         let paid = groups[index].fact;
-        assert_eq!(paid.board_before, 0);
+        assert_eq!(paid.boards.unwrap().before, 0);
         assert_eq!(
             paid.roles,
             [RoleBinding::new(creature_id, PublicRole::Paid, 0)]
         );
         let slice = log.slice(0, player, Default::default()).unwrap();
-        assert!(slice.step_roles[slice.role_offsets[index]].0 > 0);
+        assert!(slice.group_roles[slice.role_offsets[index]].0 > 0);
     }
 
     #[test]
-    fn public_steps_priority_mana_modes_commit_the_chosen_pool() {
+    fn public_facts_priority_mana_modes_commit_the_chosen_pool() {
         use crate::state::{mana::Mana, player::ManaFloats};
 
         let mut game = ready_game(false, DecklistMode::Closed);
@@ -2354,7 +2550,7 @@ mod tests {
         let id = game.permanent_event_ref(treasure).unwrap().entity;
         game.mana_floats[player.0] = ManaFloats::All;
         game.scenario_refresh_priority().unwrap();
-        game.enable_public_steps();
+        game.enable_public_facts();
         choose(
             &mut game,
             |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == treasure),
@@ -2375,7 +2571,7 @@ mod tests {
             }
         ));
         let definition = log
-            .boards_since(group.fact.board_before)
+            .boards_since(group.fact.boards.unwrap().before)
             .next()
             .unwrap()
             .definition(id)
@@ -2390,15 +2586,15 @@ mod tests {
         );
         assert_eq!(group.fact.mana_sources, [id]);
         let slice = log.slice(0, player, Default::default()).unwrap();
-        assert!(slice.step_roles[0].0 > 0);
+        assert!(slice.group_roles[0].0 > 0);
         assert_eq!(slice.role_definitions, [definition.0 + 1]);
         assert_eq!(game.state.players[player.0].mana_pool, Mana::parse("U"));
-        assert!(group.fact.board_after > 0);
+        assert!(group.fact.boards.unwrap().after > 0);
         assert_eq!(log.groups_since(0).len(), 1);
     }
 
     #[test]
-    fn public_steps_blocker_bindings_change_with_assignments() {
+    fn public_facts_blocker_bindings_change_with_assignments() {
         let mut root = ready_game(false, DecklistMode::Closed);
         let attacker = root.active_player();
         let defender = root.non_active_player();
@@ -2415,7 +2611,7 @@ mod tests {
             .scenario_force_battlefield(defender, "Hill Giant", true)
             .unwrap();
         root.scenario_refresh_priority().unwrap();
-        root.enable_public_steps();
+        root.enable_public_facts();
         for _ in 0..4 {
             pass(&mut root);
         }
@@ -2434,7 +2630,7 @@ mod tests {
             pass(&mut root);
         }
 
-        let mut swapped = root.fork_with_public_steps();
+        let mut swapped = root.fork_with_public_facts();
         for (game, pairs) in [
             (&mut root, [(c, a), (d, b)]),
             (&mut swapped, [(c, b), (d, a)]),
@@ -2447,22 +2643,36 @@ mod tests {
             }
         }
         let swaps = [&root, &swapped].map(|game| {
-            let log = game.public_steps.as_ref().unwrap();
+            let log = game.public_facts.as_ref().unwrap();
             let group = log
                 .groups_since(0)
                 .into_iter()
                 .find(|group| group.kind == PublicGroupKind::DeclareBlockers)
                 .unwrap();
+            let position = group.fact.boards.unwrap();
+            let before = log.boards_since(position.before).next().unwrap();
+            let after = log.boards_since(position.after).next().unwrap();
+            let count_blocking = |board: &PublicBoard| {
+                board
+                    .observation
+                    .agent_permanents
+                    .iter()
+                    .chain(&board.observation.opponent_permanents)
+                    .filter(|row| row.blocking.is_some())
+                    .count()
+            };
+            assert_eq!(count_blocking(before), 0);
+            assert_eq!(count_blocking(after), 2);
             assert_eq!(group.fact.roles.len(), 4);
             assert_eq!(group.fact.roles[0].role, PublicRole::Blocker);
             assert_eq!(group.fact.roles[1].role, PublicRole::Blocked);
-            packed_steps(log, defender).roles
+            packed_groups(log, defender).roles
         });
         assert_ne!(swaps[0], swaps[1]);
     }
 
     #[test]
-    fn public_steps_private_scry_order_is_invariant() {
+    fn public_facts_private_scry_order_is_invariant() {
         use crate::{
             flow::decision::{EffectFrame, FrameCompletion},
             state::ability::Effect,
@@ -2471,9 +2681,9 @@ mod tests {
         let mut root = ready_game(false, DecklistMode::Closed);
         let player = root.active_player();
         let viewer = root.non_active_player();
-        root.enable_public_steps();
+        root.enable_public_facts();
         let pair = [false, true].map(|reverse| {
-            let mut game = root.fork_with_public_steps();
+            let mut game = root.fork_with_public_facts();
             let mut frame = EffectFrame::new(player, vec![Effect::Scry { count: 2 }]);
             frame.completion = FrameCompletion::Continue;
             game.run_frame(frame);
@@ -2484,7 +2694,7 @@ mod tests {
                 let action = space.actions[selected].clone();
                 game.execute_action(&action).unwrap();
             }
-            let log = game.public_steps.as_ref().unwrap();
+            let log = game.public_facts.as_ref().unwrap();
             let facts: Vec<_> = log.facts_since(0).cloned().collect();
             assert!(matches!(
                 facts.as_slice(),
@@ -2492,18 +2702,37 @@ mod tests {
                     kind: PublicFactKind::Choice {
                         choice: PublicChoice::Scried,
                         amount: 2,
-                        flags: 0,
+                        amount2: 0,
                         ..
                     },
                     ..
                 }]
             ));
-            (facts, packed_steps(log, viewer))
+            (facts, packed_groups(log, viewer))
         });
         assert_eq!(pair[0], pair[1]);
+
+        let mut branch = root.fork_with_public_facts();
+        branch.run_frame(EffectFrame::new(player, vec![Effect::Scry { count: 2 }]));
+        for to_bottom in [true, false] {
+            branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
+            choose(
+                &mut branch,
+                |action| matches!(action, Action::ScryCard { to_bottom: bottom, .. } if *bottom == to_bottom),
+            );
+        }
+        let (log, _) = stream(&branch);
+        let header = log
+            .slice(0, viewer, Default::default())
+            .unwrap()
+            .group_header[0];
+        assert_eq!(
+            (header.6, header.7, header.8),
+            (PublicChoice::Scried as u32, 2, 1)
+        );
     }
     #[test]
-    fn public_steps_mulligan_bottoming_keeps_only_the_public_count() {
+    fn public_facts_mulligan_bottoming_keeps_only_the_public_count() {
         let deck = [("Mountain".into(), 20), ("Gray Ogre".into(), 20)].into();
         let mut game = Game::new(
             vec![
@@ -2514,7 +2743,7 @@ mod tests {
             false,
         );
         game.state.disclosure = crate::state::player::DecklistDisclosure::Closed;
-        game.enable_public_steps();
+        game.enable_public_facts();
         choose(&mut game, |action| {
             matches!(action, Action::ChooseMode { mode: 1, .. })
         });
@@ -2522,13 +2751,13 @@ mod tests {
             matches!(action, Action::ChooseMode { mode: 0, .. })
         });
         let pair = ["Mountain", "Gray Ogre"].map(|name| {
-            let mut branch = game.fork_with_public_steps();
+            let mut branch = game.fork_with_public_facts();
             let space = branch.action_space().unwrap();
             let index = space.actions.iter().position(|action| matches!(
                 action, Action::SelectCard { object, .. } if branch.state[*object].name == name
             )).unwrap();
             branch.step(index).unwrap();
-            let log = branch.public_steps.as_ref().unwrap();
+            let log = branch.public_facts.as_ref().unwrap();
             let facts = log.facts_since(0).cloned().collect::<Vec<_>>();
             assert!(matches!(
                 facts.as_slice(),
@@ -2550,21 +2779,21 @@ mod tests {
                     },
                 ]
             ));
-            (facts, packed_steps(log, PlayerId(1)))
+            (facts, packed_groups(log, PlayerId(1)))
         });
         assert_eq!(pair[0], pair[1]);
     }
 
     #[test]
-    fn public_steps_face_down_permanent_keeps_only_the_public_face() {
+    fn public_facts_face_down_permanent_keeps_only_the_public_face() {
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         for name in ["Gray Ogre", "Hill Giant"] {
             game.scenario_force_card_in_hand(player, name).unwrap();
         }
-        game.enable_public_steps();
+        game.enable_public_facts();
         let pair = ["Gray Ogre", "Hill Giant"].map(|name| {
-            let mut branch = game.fork_with_public_steps();
+            let mut branch = game.fork_with_public_facts();
             let hand = branch.state.zones.zone_objects(ZoneType::Hand, player);
             let object = hand
                 .iter()
@@ -2573,27 +2802,27 @@ mod tests {
                 .unwrap();
             let permanent = branch.manifest(object, player);
             assert_eq!(branch.state[permanent].retained_base().1.name, name);
-            let log = branch.public_steps.as_ref().unwrap();
+            let log = branch.public_facts.as_ref().unwrap();
             (
                 log.facts_since(0).cloned().collect::<Vec<_>>(),
-                packed_steps(log, player),
+                packed_groups(log, player),
             )
         });
         assert_eq!(pair[0], pair[1]);
     }
 
     #[test]
-    fn public_steps_hides_face_down_exile_before_its_grant_exists() {
-        use crate::flow::proposed_event::ZoneEntry;
+    fn public_facts_does_not_cut_during_a_face_down_exile_move() {
+        use crate::flow::{cast_permission::PlayGrant, proposed_event::ZoneEntry};
 
         let mut game = ready_game(false, DecklistMode::Closed);
         let player = game.active_player();
         for name in ["Gray Ogre", "Hill Giant"] {
             game.scenario_force_card_in_hand(player, name).unwrap();
         }
-        game.enable_public_steps();
+        game.enable_public_facts();
         let samples = ["Gray Ogre", "Hill Giant"].map(|name| {
-            let mut branch = game.fork_with_public_steps();
+            let mut branch = game.fork_with_public_facts();
             let object = branch
                 .state
                 .zones
@@ -2612,15 +2841,21 @@ mod tests {
             );
             assert!(!branch.is_face_down_in_exile(exiled));
             branch.change_life(player, -1);
-            let log = branch.public_steps.as_ref().unwrap();
-            assert_eq!(log.facts_since(0).count(), 2);
+            assert_eq!(stream(&branch).0.boards.len, 1);
+            branch.state.cast_permissions.grant(PlayGrant {
+                face_down: true,
+                ..PlayGrant::new(exiled, player)
+            });
+            branch.record_public_pass(player);
+            let log = branch.public_facts.as_ref().unwrap();
+            assert_eq!(log.facts_since(0).count(), 3);
             assert!(log
                 .boards_since(0)
                 .all(|board| board.observation.agent_cards.is_empty()
                     && board.observation.opponent_cards.is_empty()));
             (
                 log.facts_since(0).cloned().collect::<Vec<_>>(),
-                packed_steps(log, player),
+                packed_groups(log, player),
             )
         });
         assert_eq!(samples[0], samples[1]);

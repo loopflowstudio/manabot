@@ -1158,7 +1158,7 @@ pub struct Game {
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
     pub(crate) presentation: Option<Box<crate::flow::presentation::PresentationSink>>,
-    pub(crate) public_steps: Option<Box<crate::agent::public_steps::PublicSteps>>,
+    pub(crate) public_facts: Option<Box<crate::agent::public_facts::PublicFactLog>>,
     pub state: TrackedState,
     /// Characteristics, static sources and trigger sources derived from
     /// `state` at its current revisions; cloned with it (its `Arc`s are
@@ -1248,7 +1248,7 @@ impl Clone for Game {
             committed_choices: None,
             statistics: None,
             presentation: None,
-            public_steps: None,
+            public_facts: None,
             capture_drawing: None,
             capture_originals: Default::default(),
         }

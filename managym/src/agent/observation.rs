@@ -1156,7 +1156,7 @@ impl Observation {
         let [first, second] = [PlayerId(0), PlayerId(1)];
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
-            shared_effects: Some(super::shared_effects::project_public(game)),
+            shared_effects: Some(super::shared_effects::project(game)),
             continuation: Vec::new(),
             game_over: game.is_game_over(),
             won: game.winner_index() == Some(first.0),
@@ -1218,15 +1218,7 @@ impl Observation {
     pub(super) fn public_card_zone(game: &Game, object: ObjectId) -> Option<ZoneType> {
         let zone = game.state.zones.zone_of(object)?;
         match zone {
-            ZoneType::Exile
-                if !game.is_face_down_in_exile(object)
-                    && !game
-                        .public_steps
-                        .as_ref()
-                        .is_some_and(|steps| steps.conceals_exiled(object)) =>
-            {
-                Some(zone)
-            }
+            ZoneType::Exile if !game.is_face_down_in_exile(object) => Some(zone),
             ZoneType::Battlefield | ZoneType::Stack | ZoneType::Graveyard | ZoneType::Command => {
                 Some(zone)
             }
@@ -1234,7 +1226,7 @@ impl Observation {
         }
     }
 
-    fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
+    pub(super) fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
         let step = if game.state.turn.current_step_kind() == StepKind::CombatDamage
             && game
                 .state

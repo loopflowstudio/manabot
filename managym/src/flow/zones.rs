@@ -585,7 +585,15 @@ impl Game {
             .count()
     }
 
-    pub(crate) fn emit(&mut self, mut event: GameEvent) {
+    pub(crate) fn emit(&mut self, event: GameEvent) {
+        self.emit_with_public_before(event, None);
+    }
+
+    pub(crate) fn emit_with_public_before(
+        &mut self,
+        mut event: GameEvent,
+        before: Option<std::sync::Arc<crate::agent::public_facts::PublicBoard>>,
+    ) {
         crate::agent::policy_history::record(self, &event);
         // A pending gain keeps its ordinal even if more gains commit before
         // trigger matching. Life loss counts the applied amount (CR 119.3).
@@ -603,8 +611,8 @@ impl Game {
         if let GameEvent::LoyaltyAbilityActivated { player, .. } = &event {
             self.state.turn.history[player.0].loyalty_abilities_activated += 1;
         }
-        if self.public_steps.is_some() {
-            self.record_public_event(&event);
+        if self.public_facts.is_some() {
+            self.record_public_event(&event, before);
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
@@ -624,8 +632,8 @@ impl Game {
     /// Presentation projection consumes these facts; policy encoders filter
     /// their event types.
     pub(crate) fn emit_observation_event(&mut self, event: GameEvent) {
-        if self.public_steps.is_some() {
-            self.record_public_event(&event);
+        if self.public_facts.is_some() {
+            self.record_public_event(&event, None);
         }
         self.presentation_event(&event);
         self.state.observation_events_mut().push(event);

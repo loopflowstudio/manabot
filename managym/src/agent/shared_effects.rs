@@ -84,17 +84,8 @@ pub struct SharedEffectData {
 /// Both viewers may see every resolved effect on a public permanent/player.
 /// Source-dependent expiry is derived from the native ObjectId, never a name.
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
-    project_effects(game, false)
-}
-
-pub(super) fn project_public(game: &Game) -> Vec<SharedEffectData> {
-    project_effects(game, true)
-}
-
-fn project_effects(game: &Game, public: bool) -> Vec<SharedEffectData> {
     let mut shared: Vec<SharedEffectData> = Vec::new();
-    let mut order = 0;
-    for record in game.state.effects.iter() {
+    for (order, record) in game.state.effects.iter().enumerate() {
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
@@ -104,20 +95,9 @@ fn project_effects(game: &Game, public: bool) -> Vec<SharedEffectData> {
         let source = record
             .source_object
             .map(|object| EffectObject::object(game, object));
-        // A zone move can cut a checkpoint before housekeeping erases
-        // effects on the departed incarnation or tied to its presence.
-        if public
-            && (target.object_id.is_none()
-                || source
-                    .as_ref()
-                    .is_some_and(|source| source.object_id.is_none()))
-        {
-            continue;
-        }
         let effect = ContinuousEffectData::new(record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let membership = EffectMembership { target, order };
-        order += 1;
         if let Some(payload) = shared.iter_mut().find(|payload| {
             payload.effect == effect
                 && payload.controller_id == controller_id

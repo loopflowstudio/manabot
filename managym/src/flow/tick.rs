@@ -53,12 +53,12 @@ impl Game {
         let action = &space.actions[index];
         let pending_memory = crate::agent::decision_memory::capture(self, space, action);
         let exposure = self.exposure_choice(space, index);
-        let public_cursor = self.public_steps.as_ref().map(|steps| steps.cursor());
+        let public_cursor = self.public_facts.as_ref().map(|log| log.cursor());
         self.execute_action(action)?;
-        if let (Some(cursor), Some(steps), Some(viewer)) =
-            (public_cursor, &mut self.public_steps, space.player)
+        if let (Some(cursor), Some(log), Some(viewer)) =
+            (public_cursor, &mut self.public_facts, space.player)
         {
-            steps.last_decision_cursor[viewer.0] = cursor;
+            log.last_decision_cursor[viewer.0] = cursor;
         }
         crate::agent::decision_memory::commit(self, pending_memory);
         if let Some(choice) = exposure {
@@ -267,7 +267,7 @@ impl Game {
     }
 
     pub(super) fn pass_priority(&mut self, player: PlayerId) {
-        if self.public_steps.is_some() {
+        if self.public_facts.is_some() {
             self.record_public_pass(player);
         }
         let next = self.next_player(player);
@@ -299,6 +299,7 @@ impl Game {
             }
             StepKind::DeclareAttackers => {
                 // CR 508.1 — Active player declares attackers.
+                self.start_public_declaration();
                 let active = self.active_player();
                 let eligible = self.eligible_attackers(active);
                 let combat = self.state.combat.get_or_insert_default();
@@ -308,6 +309,7 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 // CR 509.1 — Defending player declares blockers.
+                self.start_public_declaration();
                 let defender = self.non_active_player();
                 let eligible = self.eligible_blockers(defender);
                 let combat = self.state.combat.get_or_insert_default();
