@@ -45,7 +45,7 @@ managym-cards        managym-engine (package at managym/src/, lib.rs unchanged)
 
 1. **`CardSets` in `managym-state`, one provider in `managym-cards`** [review
    Q1a, Q5a]. `#[derive(Clone, Copy)] pub struct CardSets { cards, tokens,
-   emblems, ragnarok, cards_printed_in, cards_in_booster }` (fn pointers)
+   emblems, melded_faces, cards_printed_in, cards_in_booster }` (fn pointers)
    beside the definition types. `managym/cards/src/lib.rs` defines
    `#[no_mangle] pub fn managym_card_sets() -> CardSets`. The engine declares
    `extern "Rust" { fn managym_card_sets() -> CardSets; }` once (in
@@ -83,10 +83,9 @@ managym-cards        managym-engine (package at managym/src/, lib.rs unchanged)
    definitions" ("reaches the sets only through `managym_cards::catalog()` and
    `token_catalog()`", also line ~687) name `managym_card_sets` / `CardSets`.
 
-Six engine call sites move to `CardSets`: `cards/content_pack.rs`
-(`catalog`, `token_catalog`, `emblem_catalog`, `ragnarok`), `cards/setups.rs`,
-`agent/ability_description.rs` (via `default_content_pack()`), `world.rs`,
-`python/deck_bindings.rs`, `flow/resolution_tests.rs`.
+`cards/content_pack.rs` reads `CardSets`. Authored setups, ability
+descriptions, world pools, Python deck bindings, and emblem tests read the
+content pack.
 
 ## Passes
 
@@ -94,9 +93,10 @@ Pass 1 (`6e7e7e897`, `ff859b159`) inverted the graph. A real Ancestral Recall te
 
 Pass 2 (`ec9a568f9`, `9a0902f18`) ran three alternating cohorts of `bde0e6578` vs. `ff859b159`. The engine was a cache hit in all three fresh split targets and stayed Cargo-fresh after all six repeat test and warmed dev build edits.
 
-Pass 3 (`acb932d4f` benchmark driver) compared three incremental scopes in 12 timed runs. The final manifest's directed test passed on macOS and Cargo reused the engine library. The report records the default, startup and disk costs, and raw receipts.
+Pass 3 (`acb932d4f`, `213b6fc44`) compared three incremental scopes in 12 timed runs and enabled incremental test builds for `managym-cards` and `managym`. The report records the repeat-edit gains, first-test costs and raw receipts.
 
-Pass 4 (next, from the built-seam concept review `scratch/concept-review.page.html`, 2026-12-01; headless took every recommendation, `ship-review` surfaces each):
+Pass 4 (`a2998f6ec`, from the concept review `scratch/concept-review.page.html`,
+2026-12-01). The headless run took each recommendation for `ship-review` to consider.
 
 1. **Content pack is the engine's only reader of `CardSets`** [Q1a; passed
    over 1b: crate-visible `card_sets()` keeps five paths around the registry
@@ -111,8 +111,9 @@ Pass 4 (next, from the built-seam concept review `scratch/concept-review.page.ht
 2. **`CardSets.ragnarok` → `melded_faces: fn() -> Vec<ObjectDefinition>`**
    (doc: faces two melded cards share, CR 713) [Q2a; passed over 2b: a card
    name as a rules-type field]. Loop in `ContentPack::default` registering each
-   last; `fin::ragnarok` stays the authoring fn. Definition ids/digests must not
-   move (`cards/tokens.rs:877` test covers it).
+   last and keep `fin::ragnarok` as the authoring fn. Preserve definition IDs and
+   the content digest. The token test in `cards/tokens.rs` checks that Ragnarok
+   is still a definition reference.
 3. One comment beside `autobins = false` in `managym/src/Cargo.toml`: the
    conformance binary under `src/bin/` belongs to the top package because it
    plays games and needs cards linked (file path stays — wheel source bytes).
@@ -124,11 +125,17 @@ Kept as built: Q3a incremental test profile for `managym-cards`/`managym`
 (passed over 3b opt-in env var: −27 s per repeat edit outweighs +20 s/+330 MiB
 once per card-untouched worktree); Q4 root name `managym/extension.rs`.
 
-Pass 4 checks: debug `cargo test -p managym-engine --lib` filters for
-content pack/tokens/resolution emblem test, the directed Ancestral Recall card
-test, `cargo check --features python`, and the engine still `Fresh` after a
-card edit. The pass teaches whether the pack API can hold printings without a
-second by-key path.
+Pass 4 checks passed on macOS for the content pack, tokens, authored setups,
+world pool and four-emblem board (14 engine tests) and
+`cargo check --features python`. The directed Ancestral Recall test passed
+before and after a text edit. Cargo reported `Fresh managym-engine` and
+`Compiling managym-cards` for the edit.
+
+The rebuilt macOS CPython 3.13 extension matched the previous catalog digest
+and all 1,219 definition IDs, keys and names, including Ragnarok at ID 1218.
+Seven Python tests passed for set and booster formats and their errors. The
+wheel contained byte-identical copies of all 155 engine Rust files and
+`Cargo.lock`.
 
 ## Docs written upfront (`write-docs`)
 

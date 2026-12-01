@@ -1,4 +1,4 @@
-at: 213b6fc4415829b93b09ea031a07943d62bdaa10
+at: a2998f6ec2f6828aecaff87b600630b5648dd30e
 first:
   - path: docs/benchmarks/card-rebuild.md
     why: Measured rebuild times and the test profile decision
@@ -9,11 +9,15 @@ first:
   - path: managym/src/Cargo.toml
     why: Engine dependencies and the test-only card dependency
   - path: managym/state/src/card.rs
-    why: The shared CardSets type
+    why: The shared CardSets type and melded faces
   - path: managym/cards/src/lib.rs
     why: Supplies catalog and printing functions at link time
   - path: managym/src/cards/content_pack.rs
-    why: Binds the provider and assembles the engine's catalog
+    why: Registers the catalog and exposes set and booster lookups
+  - path: managym/src/cards/setups.rs
+    why: Resolves authored deck keys and tests fixture rejection
+  - path: managym/src/python/deck_bindings.rs
+    why: Uses the pack for Constructed and Limited card lists
   - path: managym/extension.rs
     why: Links both crates and re-exports the engine
   - path: scripts/bench_card_rebuild.py
