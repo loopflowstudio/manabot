@@ -126,23 +126,8 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 ### Slice 2 — DONE `e0efa522f`: `Effect::Move { attacking }` + `EventBinding::Moved { attacking }` and `CreateTokenCopy { tapped_and_attacking }` through `enter_attacking_choice`; granted state triggers in `check_state_triggers` (occurrence identity = index + grant key + program); `Effect::Reveal` publishes any revealed library card by owner and binds `CardsThisWay`; Olivia, Crimson Bride and Runo Stromkirk // Krothuss.
 - Findings for later slices: (a) "If a [card] is revealed this way" is `Reveal { Selected }` then `If { CardsThisWayMatch(..) }` inside `SelectCards`; no new condition needed. (b) New execution text `bind moved attacking` registered in `EXECUTION_TEXT` (runtime token; check pinned pilot in CI). (c) Move/CreateTokenCopy literals across sets gained `attacking: false` / `tapped_and_attacking: false`.
 
-### Slice 3 — Transform Triggers, Exact Attack Size, Permanent Damage-Recipient Filter & Dynamic Target MV — 3 cards
-- **Primitives:**
-  - `GameEvent::PermanentTransformed` + `TriggerCondition::Transforms { subject }` + `AttackSize::Exact(u8)` (`managym/state/src/ability.rs`, `managym/src/flow/event.rs`, `zones.rs`, `triggers.rs`, `functioning_abilities.rs`).
-  - `DamageRecipientFilter::Permanent(Box<TriggerSubject>)` with damaged-permanent `trigger_context` (`managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`).
-  - `TargetRequirement::max_mana_value: Option<Box<EffectValue>>` in `target_fits_clause` (`managym/state/src/ability.rs`, `managym/src/flow/resolution.rs`).
-- **Cards (`managym/cards/src/vow.rs`):**
-  5. `Alluring Suitor // Deadly Dancer` (`vow #141`, `397ffd01-c090-4233-9f5a-5f765886d498`)
-  6. `Vampire Slayer` (`vow #43`, `a8f6f03b-5a4e-4532-9c9e-24c75df2769f`)
-  7. `Dominating Vampire` (`vow #154`, `4b11d234-c6e4-45b2-a3c2-dcacc77cc084`)
-- **Focused test filter:**
-  `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::alluring_suitor) | test(vow::vampire_slayer) | test(vow::dominating_vampire)'`.
-- **Constructed interactions:**
-  - `Alluring Suitor // Deadly Dancer`: attacking with 1 or 3 creatures does NOT transform; attacking with exactly 2 creatures (even if Suitor itself isn't one of them!) transforms it into `Deadly Dancer`; transforming fires `Transforms` and adds `{R}{R}` with `ManaExpiry::EndOfTurn` that survives from declare-attackers into postcombat main phase (while ordinary floating `{R}` empties at step end!) and empties at cleanup; `{R}{R}` pumps Deadly Dancer and another target creature `+1/+0` (fizzles if the other target becomes illegal).
-  - `Vampire Slayer`: dealing nonlethal combat or noncombat damage (e.g., fight/bite) to a Vampire triggers and destroys that Vampire; blocked by two 4/4 Vampires and assigning 1 damage to each destroys both; dealing damage to a non-Vampire or having damage prevented to 0 does not trigger; indestructible Vampire survives.
-  - `Dominating Vampire`: ETB can target a creature with MV ≤ Vampire count (including itself, so ≥ 1); steals, untaps, grants haste until end of turn; if Vampires are removed in response so Vampire count drops below target's MV before resolution, target becomes illegal and trigger fizzles (CR 608.2b).
-- **Surfaces changed:** Native (`state/src/ability.rs`, `flow/event.rs`, `flow/zones.rs`, `flow/triggers.rs`, `flow/functioning_abilities.rs`, `flow/resolution.rs`, `cards/src/vow.rs`), LLM text (`agent/ability_description.rs`), learning tokens (`cards/tests/cards/observability.rs`). No v11/Python schema changes.
-- **Obsolete symbols deleted:** None (pure additions).
+### Slice 3 — DONE `83b3beb27`: `GameEvent::PermanentTransformed` + `TriggerCondition::Transforms`, `AttackSize::Exact`, `DamageRecipientFilter::Permanent` (live or LKI; binds the damaged permanent as `Triggering`), `TargetRequirement::max_mana_value` in `target_fits_clause`; Alluring Suitor // Deadly Dancer, Vampire Slayer, Dominating Vampire (7 tests).
+- Findings for later slices: (a) `Game::transform_permanent` called directly from a test followed by `scenario_refresh_priority` does not process events; transform through a real action (attack, activation) when a test needs the transform trigger. (b) `five_color_setup` floats 4 of each color, so assert mana deltas or reset the pool. (c) `DamageRecipientFilter` lost `Copy` (it now boxes a `TriggerSubject`).
 
 ### Slice 4 — Attached Condition, Linked-Exile Predicate, Distinct Keywords & Kind-Scoped Counter Removal — 4 cards
 - **Primitives:**
