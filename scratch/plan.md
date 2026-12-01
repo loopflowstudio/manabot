@@ -130,12 +130,13 @@ NOTE: Into the Night's discard is `Move(Selected, Graveyard)` from hand, which t
 ### Slice 5 — Turn-history discards + 13 composing cards — built (`6a835fedf`, `except` rework `fc78687f3`)
 `PlayerTurnHistory::cards_discarded` (counted in `commit_zone_move` for every discard, Into the Night's included) → `turn_state[16] cards_discarded`, `EffectValue::CardsDiscardedThisTurn`, LLM text, Python, protocol schemas, Academy types. "Another Wolf or Werewolf" composes as `Condition::compare(each_other_you_control(..).count(), Ge, 1)` (Each's `except: This`, per steer 8e1ae467), so no `ControlsAtLeast` field. `Game::card_capture` boxed to stay under the 5248-byte `Game` ceiling. 13 cards with directed tests in `cards/tests/cards/vow.rs`. Catalog freeze moved to Slice 6 (after the remaining engine changes).
 
-### Slice 6 — Transform cause, DayNightChanged, steer tests, catalog freeze (steers 8e1ae467, 1e52f36b)
-- `TransformCause { Instruction, DayNight }` (plus entering back face up where useful) on every transform; one `can_transform(permanent, cause)` holds CR 702.145b/e and serves offers/targeting and resolution; `sync_day_night` goes through it; delete `transforms_only_with_day_night`'s separate early return. Future "can't transform" statics live there.
-- The one day/night writer emits `GameEvent::DayNightChanged { from: Option<DayNight>, to }`; a trigger for "whenever day becomes night or night becomes day" fires only when `from` is `Some`. Surface the event in Academy history and LLM text with observability tests. (Supersedes the Slice 1 "no DayNightChanged" choice in questions.md.)
-- `IsDealtDamage` keeps `{ subject, kind }` (the `per` steer was withdrawn).
-- Tests: a copied spell does not count for the untap check; prevented damage does not trigger IsDealtDamage; Wolf Strike with its first target illegal; entering transformed is not a transform (CR 712.14a); a token copy of a daybound card made at night enters front face up then transforms.
-- Catalog freeze: rebuild the extension once; `tests/model/test_pinned_pilot.py`, vocabulary/record-coverage/named-layout/public-API checks (token_renames if needed); `uv run --extra dev python scripts/refresh_academy_fixtures.py`; `scratch/tour.yaml`.
+### Slice 6 — Transform cause, DayNightChanged, steer tests: built (abecb1131, 40888f434)
+`TransformCause` + `Game::can_transform`; `GameEvent::DayNightChanged { from, to }` with `TriggerCondition::DayNightChanges`; Academy `day_night` tell; the five steer tests in vow.rs/engine_events.rs.
+
+### Slice 7 — Catalog freeze (remaining)
+- `uv sync --locked --python 3.13 --extra dev --extra artifacts` (this checkout has no .venv yet; the build was interrupted at step end under load ~250).
+- `tests/model/test_pinned_pilot.py`, `tests/model/test_record_vocabulary.py`, `tests/model/test_record_coverage.py`, `tests/env/test_named_observation_layout.py`, `tests/test_public_api_contract.py`, `tests/semantic/test_text_observation.py` (token_renames if needed).
+- `uv run --extra dev python scripts/refresh_academy_fixtures.py`; write `scratch/tour.yaml` at the final HEAD.
 
 ---
 
