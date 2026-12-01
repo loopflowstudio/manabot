@@ -492,9 +492,10 @@ decision-memory capture (`decision_memory` presence and
 `decision_memory_include_own`). Checkpoints that differ only in row limits
 (for example, a `max_facts=2048` candidate against a `max_facts=512` control)
 share one vector encoded at the widest row limits of the seated policies.
-Deals with the same resulting layout and capture settings can share a vector
-even when their seat-specific mana settings differ. Stride or decision-contract
-mismatches raise `ValueError("players have different vector observation layouts")`.
+Deals with the same resulting layout, action-overflow policy and capture
+settings can share a vector even when their seat-specific mana settings differ.
+Stride or decision-contract mismatches between seated policies raise a
+`ValueError` naming the first field that differs.
 Finished deals verify on background replay threads
 (`concurrent.futures`, waited with `FIRST_COMPLETED`, while `managym.Env`
 releases the GIL during `reset`, `step`, and `state_digest`) while the main

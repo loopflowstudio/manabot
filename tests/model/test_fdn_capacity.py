@@ -156,18 +156,23 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
         "cpu"
     )
+    assert learner is not published
+    assert published.observation_space.config.max_facts == 512
     assert learner.observation_space.config.max_facts == 2048
+    assert learner.readings == published.readings
 
     batch = encode_policy_batch(space, [replay_position(attempt)])
     np.testing.assert_allclose(score(teacher, batch), score(learner, batch), atol=1e-6)
 
-    for change in ({"max_stack_objects": 128}, {"max_actions": 32}):
-        other = ObservationSpace(space.config.model_copy(update=change))
+    for field, value in (("max_stack_objects", 128), ("max_actions", 32)):
+        other = ObservationSpace(space.config.model_copy(update={field: value}))
         with pytest.raises(
-            ValueError, match="teacher policy has another observation config"
+            ValueError,
+            match=rf"teacher policy has another observation config \({field}\)$",
         ):
             teacher_policy(settings, other, backend)
         with pytest.raises(
-            ValueError, match="pretrained policy has another observation config"
+            ValueError,
+            match=rf"pretrained policy has another observation config \({field}\)$",
         ):
             pretrained_policy(settings, other, backend)

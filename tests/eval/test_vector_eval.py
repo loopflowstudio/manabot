@@ -1304,10 +1304,16 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
     }
     assert isinstance(outcomes[first.key], Result)
     assert isinstance(outcomes[compatible.key], Result)
-    for match in incompatible:
+    for match, field in zip(
+        incompatible,
+        ("action_overflow", "max_actions", "max_stack_objects"),
+        strict=True,
+    ):
         error = outcomes[match.key]
         assert isinstance(error, ValueError)
-        assert str(error) == "players have different vector observation layouts"
+        assert (
+            str(error) == f"players have different vector observation layouts ({field})"
+        )
     assert len(opened) == 1 and opened[0].config == manual.config
     games = read_trace(
         tmp_path / "arena" / compatible.key / "games" / "candidate__opponent.jsonl"

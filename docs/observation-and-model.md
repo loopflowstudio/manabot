@@ -781,13 +781,14 @@ positive `max_decision_*` capacities) may differ:
   `SelfPlay.teacher` admit a checkpoint whose row limits differ from the run's
   (for example, a `max_facts=512` teacher kickstarting a `max_facts=2048`
   student). Object-stride, action-capacity, overflow, focus, history,
-  decision-memory or mana-setting mismatches are refused.
+  decision-memory or mana-setting mismatches raise a `ValueError` naming the
+  first field that differs.
 - **Shared vector evaluation:** Two checkpoints seated in one vector evaluation
   may differ in row limits (and in seat-specific `mana_payment` and
   `mana_floats`). The vector encodes at the widest row limits of the seated
   policies, so a `max_facts=2048` candidate plays directly against a
   `max_facts=512` control in one vector. Mismatched object strides or decision
-  contracts still raise `ValueError("players have different vector observation layouts")`.
+  contracts raise a `ValueError` naming the first field that differs.
 - **Arena registration:** Arena registration still binds the exact resolved
   observation shapes used for evaluation. Create a new registration for a
   changed evaluation layout and retain the recorded ABI on existing evidence.

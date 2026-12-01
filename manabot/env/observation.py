@@ -250,22 +250,32 @@ class ObservationSpace(gym.spaces.Space):
         )
 
 
-def reads(
+def policy_input_mismatch(
     policy: ObservationSpace, rows: ObservationSpace, *, seat_mana: bool = True
-) -> bool:
-    """Whether a policy can read another space's layout and decision contract."""
+) -> str | None:
+    """Name the first layout or decision field that prevents policy admission."""
     reader, producer = policy.config, rows.config
-    return (
-        policy.layout.accepts_layout(rows.layout)
-        and reader.max_actions == producer.max_actions
-        and reader.action_overflow == producer.action_overflow
-        and reader.decision_memory_include_own == producer.decision_memory_include_own
-        and (
-            not seat_mana
-            or (reader.mana_payment, reader.mana_floats)
-            == (producer.mana_payment, producer.mana_floats)
-        )
-    )
+    if not policy.layout.accepts_layout(rows.layout):
+        for field in (
+            "max_cards_per_player",
+            "max_permanents_per_player",
+            "max_stack_objects",
+            "max_focus_objects",
+            "policy_history_version",
+        ):
+            if getattr(reader, field) != getattr(producer, field):
+                return field
+        if (reader.max_decision_records > 0) != (producer.max_decision_records > 0):
+            return "max_decision_records (decision-memory presence)"
+        return "native observation layout"
+
+    fields = ("max_actions", "action_overflow", "decision_memory_include_own")
+    if seat_mana:
+        fields += ("mana_payment", "mana_floats")
+    for field in fields:
+        if getattr(reader, field) != getattr(producer, field):
+            return field
+    return None
 
 
 def step_buffers(n: int) -> dict[str, np.ndarray]:

@@ -32,7 +32,11 @@ import numpy as np
 
 from manabot.env.failures import PolicyActionCutoffs
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace, reads, step_buffers
+from manabot.env.observation import (
+    ObservationSpace,
+    policy_input_mismatch,
+    step_buffers,
+)
 from manabot.eval.agents import (
     CheckpointInputs,
     CodeSeat,
@@ -168,8 +172,10 @@ def admit_active_match[M: Match](
     space = inputs["candidate"].space
     opponent = inputs.get("opponent")
     if opponent is not None:
-        if not reads(opponent.space, space, seat_mana=False):
-            raise ValueError("players have different vector observation layouts")
+        if mismatch := policy_input_mismatch(opponent.space, space, seat_mana=False):
+            raise ValueError(
+                f"players have different vector observation layouts ({mismatch})"
+            )
         if opponent.space.layout != space.layout:
             # The shared encoder needs room for both seats. Fixed strides and
             # action capacity already agree, so only row budgets can grow.
@@ -586,8 +592,12 @@ def play_pairings[M: Match](
             if space is None:
                 space = match.space
             # Keep each deal's recorded encoder layout when sharing a vector.
-            if match.space.layout != space.layout or not reads(
-                match.space, space, seat_mana=False
+            config = match.space.config
+            if (
+                match.space.layout != space.layout
+                or config.action_overflow != space.config.action_overflow
+                or config.decision_memory_include_own
+                != space.config.decision_memory_include_own
             ):
                 return False
             while queue and len(selected) < limit:

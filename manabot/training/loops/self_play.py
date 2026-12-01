@@ -41,7 +41,7 @@ from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, reads
+from manabot.env.observation import ObservationSpace, policy_input_mismatch
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -546,8 +546,10 @@ def pretrained_policy(
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
-    if not reads(published_space, space):
-        raise ValueError("pretrained policy has another observation config")
+    if mismatch := policy_input_mismatch(published_space, space):
+        raise ValueError(
+            f"pretrained policy has another observation config ({mismatch})"
+        )
     if settings.deck_source is not None:
         validate_agent_decks(published, settings.deck_source.players())
     else:
@@ -572,8 +574,8 @@ def teacher_policy(
             bucketed_shapes=settings.bucketed_shapes,
             live_tokens=settings.live_tokens,
         )
-    if not reads(teacher_space, space):
-        raise ValueError("teacher policy has another observation config")
+    if mismatch := policy_input_mismatch(teacher_space, space):
+        raise ValueError(f"teacher policy has another observation config ({mismatch})")
     if settings.deck_source is not None:
         validate_agent_decks(teacher, settings.deck_source.players())
     else:

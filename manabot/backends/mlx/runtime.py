@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 
 import mlx.core as mx
@@ -136,6 +136,7 @@ class Runtime:
                 f"self-play precision {precision} differs from MLX policy precision {self.precision}"
             )
         effective = requested or self.precision
+        same_model = False
         if pretrained is None:
             layout = Layout(fresh_readings(space))
             catalog = fresh_policy_tables(space, config)
@@ -148,42 +149,47 @@ class Runtime:
             )
             tables = catalog.preparation_tables(layout)
         else:
-            branch = pretrained_memory_branch(pretrained.config, config, space.config)
+            same_model = not pretrained_memory_branch(
+                pretrained.config, config, space.config
+            )
             weights = list(tree_flatten(pretrained.parameters()))
             if not all_finite(value for _, value in weights):
                 raise ValueError("pretrained policy contains nonfinite tensors")
-            if not branch:
-                if effective is not None:
-                    pretrained.set_precision(effective)
-                pretrained.live_tokens = live_tokens
-                pretrained.bucketed_shapes = bucketed_shapes
-                # Keep the writer's learned arrays and readings, and bind new
-                # observations and checkpoints to the run's row budgets.
-                pretrained._static.space = space
-                pretrained._static.admission_spec = None
-                return pretrained
+            if same_model:
+                effective = effective or pretrained.precision
             # The published table binds the writer's reading widths and vocabulary.
             dims, tables = pretrained.dims, pretrained._static.tables
         policy_type = ObjectEncoder if object_encoder else MLXActorCritic
-        policy = policy_type(
-            dims,
-            tables,
-            config,
-            space,
-            precision=effective,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
-        )
+        # A full weight replacement needs no draws from the run's RNG.
+        with preserve_rng() if same_model else nullcontext():
+            policy = policy_type(
+                dims,
+                tables,
+                config,
+                space,
+                precision=effective,
+                bucketed_shapes=bucketed_shapes,
+                live_tokens=live_tokens,
+            )
         if pretrained is not None:
-            common = {
-                name: array.shape
-                for name, array in tree_flatten(policy.parameters())
-                if not memory_parameter(name)
-            }
-            if common != {name: array.shape for name, array in weights}:
-                raise ValueError(
-                    "pretrained copy would leave non-memory parameters unused or uninitialized"
-                )
-            policy.load_weights(weights, strict=False)
+            if same_model:
+                policy.value_semantic = pretrained.value_semantic
+                policy.belief_binding = pretrained.belief_binding
+                if hasattr(pretrained, "world_binding"):
+                    policy.world_binding = pretrained.world_binding
+            else:
+                common = {
+                    name: array.shape
+                    for name, array in tree_flatten(policy.parameters())
+                    if not memory_parameter(name)
+                }
+                if common != {name: array.shape for name, array in weights}:
+                    raise ValueError(
+                        "pretrained copy would leave non-memory parameters unused or uninitialized"
+                    )
+            policy.load_weights(
+                [(name, mx.array(value)) for name, value in weights],
+                strict=same_model,
+            )
         mx.eval(policy.parameters())
         return policy
