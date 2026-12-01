@@ -47,7 +47,7 @@ impl Game {
 
     /// [`Game::apply_continuous`], naming the exact source object a
     /// `WhileYouControlSource` duration follows.
-    pub(crate) fn record_continuous(
+    pub fn record_continuous(
         &mut self,
         source: Option<ObjectId>,
         source_object: Option<ObjectId>,

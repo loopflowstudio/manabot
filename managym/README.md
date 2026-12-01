@@ -681,6 +681,8 @@ contributes at most two, even though it can also tap to waterbend. The planner
 rejects a shortfall only when both seats' rules establish that supply cannot
 grow during payment. Gran-Gran can tap to waterbend, and her discount applies
 when pricing a spell, so she contributes one tap toward Kuruk's activation.
+Ty Lee can keep an opposing creature tapped during its controller's untap
+step. Her resolved restriction leaves the same sources available during payment.
 If floating mana could grant a new mana ability, the planner searches the
 payment in order.
 

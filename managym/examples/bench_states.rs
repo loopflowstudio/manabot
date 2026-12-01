@@ -18,6 +18,7 @@ use managym::{
     allocator, benchmark_layers, benchmark_payments,
     flow::{event::GameEvent, turn::StepKind},
     state::{
+        effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
@@ -34,7 +35,7 @@ const STATES: &[(&str, &str)] = &[
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
     ("counted-tap", "Forest, Supportive Parents, Compassionate Healer; counted tap scans stop once a single use is funded. Residual rollout replanning spans changing tapped resources and saved callers; sharing answers across steps needs a separate cache/invalidation design"),
     ("waterbend-x", "Forest, Katara, Bender's Waterskin, Herbalist; one payment per X"),
-    ("kuruk-waterbend", "Avatar Kuruk, Islands and Swamps, then Gran-Gran and Spirits in the remaining creature slots; N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
+    ("kuruk-waterbend", "Avatar Kuruk, Islands and Swamps, then Gran-Gran, Ty Lee and Spirits as space permits. Ty Lee keeps an opposing Gray Ogre tapped. N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
     ("kuruk-waterbend-ozai", "Same sources as kuruk-waterbend, with opposing Ozai, the Phoenix King, whose abilities depend on unspent mana. Defaults 4,6,8"),
     ("duplicate-creatures", "Gray Ogre on both sides; attack, block and damage checkpoints"),
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
@@ -331,15 +332,22 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seat.add("The Legend of Kuruk", 1);
             seat.cycle(&["Island", "Swamp"], size / 2);
             let other_creatures = size.div_ceil(2) - 1;
-            if other_creatures > 0 {
-                seat.add("Gran-Gran", 1);
-                seat.cycle(&["token.spirit"], other_creatures - 1);
+            let named = ["Gran-Gran", "Ty Lee, Chi Blocker"];
+            for name in named.iter().take(other_creatures) {
+                seat.add(name, 1);
             }
+            seat.cycle(
+                &["token.spirit"],
+                other_creatures.saturating_sub(named.len()),
+            );
             // A castable instant keeps priority with this seat after the land drop.
             seat.hand.extend(["Swamp".into(), "Unsummon".into()]);
-            if name == "kuruk-waterbend-ozai" {
-                seats[1].add("Ozai, the Phoenix King", 1);
-            }
+            let opponent = if name == "kuruk-waterbend-ozai" {
+                "Ozai, the Phoenix King"
+            } else {
+                "Gray Ogre"
+            };
+            seats[1].add(opponent, 1);
         }
         "storm-copies" => {
             for seat in &mut seats {
@@ -895,12 +903,30 @@ fn build(recipe: &Recipe) -> Env {
             .expect("opening hand offers keep");
         env.step(keep as i64).unwrap();
     }
+    let mut ty_lee = None;
     for (i, seat) in recipe.seats.iter().enumerate() {
         env.scenario_clear_hand(i).unwrap();
         for name in &seat.battlefield {
             let id = env.scenario_force_battlefield(i, name, true).unwrap();
-            if name == "The Legend of Kuruk" && recipe.state.starts_with("kuruk-waterbend") {
-                env.fixture_game_mut().transform_permanent(PermanentId(id));
+            if recipe.state.starts_with("kuruk-waterbend") {
+                let game = env.fixture_game_mut();
+                let id = PermanentId(id);
+                if name == "The Legend of Kuruk" {
+                    game.transform_permanent(id);
+                } else if name == "Ty Lee, Chi Blocker" {
+                    ty_lee = game.permanent_object(id);
+                } else if let (1, Some(source)) = (i, ty_lee) {
+                    // Start after Ty Lee's optional entry trigger has resolved.
+                    game.state.permanents[id].as_mut().unwrap().tapped = true;
+                    game.record_continuous(
+                        Some(source),
+                        Some(source),
+                        PlayerId(0),
+                        [game.affected_permanent(id).unwrap()],
+                        Modification::DoesntUntap,
+                        EffectDuration::WhileYouControlSource,
+                    );
+                }
             }
         }
         for name in &seat.hand {
@@ -2270,6 +2296,11 @@ mod tests {
             let mut before = build(&recipe(name, size));
             let mut after = follow(&before, &[("land", 0)]);
             for (env, sources) in [(&mut before, size), (&mut after, size + 1)] {
+                let game = env.fixture_game_mut();
+                let target = game.state.zones.battlefield_objects(PlayerId(1))[0];
+                let target = game.state.permanent_of(target).unwrap();
+                assert!(game.state.permanents[target].as_ref().unwrap().tapped);
+                assert!(game.doesnt_untap(target));
                 assert_eq!(env.current_agent_index(), Some(0));
                 assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
                 let exhaust = actions(env).into_iter().any(|action| {

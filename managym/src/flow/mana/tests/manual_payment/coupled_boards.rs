@@ -816,13 +816,22 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         ],
     );
     game.keep_opening_hands();
-    put(&mut game, "Forest");
-    put(&mut game, "Gran-Gran");
+    let forest = put(&mut game, "Forest");
+    let gran = put(&mut game, "Gran-Gran");
     let ozai = put(&mut game, "Ozai, the Phoenix King");
     let object = game.permanent_object(ozai).unwrap();
     game.state[object].mana_abilities.push(ManaAbility {
         mana: Mana::parse("GG"),
     });
+    let affected = game.affected_permanent(gran).unwrap();
+    game.record_continuous(
+        Some(object),
+        Some(object),
+        PAYER,
+        [affected],
+        Modification::DoesntUntap,
+        EffectDuration::WhileYouControlSource,
+    );
     let cost = ManaCost::parse("5");
     let permissions = CostPermissionContext::from_help(Help {
         waterbend: 5,
@@ -833,6 +842,20 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     assert_eq!(game.payment_cache.borrow().coupled_states, states);
     assert!(game.payable_with_help(PAYER, &Mana::parse("G"), &cost, permissions));
     assert!(game.payment_cache.borrow().coupled_states > states);
+
+    // The untap restriction may coexist with a record that opens new supply.
+    game.apply_continuous(
+        None,
+        PAYER,
+        [game.affected_permanent(forest).unwrap()],
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            tap_source: true,
+            effects: vec![Effect::add_mana(Mana::parse("GG"))],
+            ..Default::default()
+        })),
+        EffectDuration::Indefinite,
+    );
+    assert!(game.payable_with_help(PAYER, &Mana::default(), &cost, permissions));
 }
 
 #[test]

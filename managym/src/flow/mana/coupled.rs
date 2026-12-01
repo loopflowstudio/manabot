@@ -3,6 +3,7 @@
 use super::*;
 use crate::flow::payment::TapPayment;
 use crate::state::card::{Keyword, Keywords, StaticAbility};
+use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
 
@@ -252,7 +253,11 @@ impl<'a> CoupledPayment<'a> {
     /// production, control and the set of eligible taps unchanged during payment.
     fn fixed_waterbend_sources(&self) -> bool {
         let game = self.game;
-        game.state.effects.is_empty()
+        // DoesntUntap applies during the untap step; payment never advances the turn.
+        game.state
+            .effects
+            .iter()
+            .all(|effect| matches!(effect.modification, Modification::DoesntUntap))
             && game.functioning_command_objects(None).next().is_none()
             && game.state.permanents.iter().flatten().all(|permanent| {
                 let object = &game.state[permanent.object];
