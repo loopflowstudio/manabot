@@ -73,6 +73,19 @@ class NumericalError(ValueError):
         }
 
 
+@jax.jit
+def _all_true_jit(cond: jax.Array) -> jax.Array:
+    return jnp.all(cond)
+
+
+def _all_bucketed(cond: jax.Array) -> jax.Array:
+    if cond.ndim == 0:
+        return cond.astype(jnp.bool_)
+    b = cond.shape[0]
+    b_pad = _rl_bucket(b)
+    return _all_true_jit(_pad_b(cond.astype(jnp.bool_), b_pad, fill=True))
+
+
 def require(condition: jax.Array, invariant: str, **tensors: jax.Array) -> None:
     """Raise `NumericalError(invariant)` unless every element of `condition` holds."""
     cond = _primal(condition)
@@ -85,9 +98,9 @@ def require(condition: jax.Array, invariant: str, **tensors: jax.Array) -> None:
                 invariant, {**captured, "failed": jnp.logical_not(cond)}
             )
 
-        pending.append((jnp.all(cond), _raise))
+        pending.append((_all_bucketed(cond), _raise))
         return
-    if not bool(jnp.all(cond)):
+    if not bool(_all_bucketed(cond)):
         raise NumericalError(
             invariant, {**tensors, "failed": jnp.logical_not(cond)}
         )
@@ -124,6 +137,24 @@ def legal_mask(mask: jax.Array) -> jax.Array:
     return mask.astype(jnp.bool_)
 
 
+def _rl_bucket(b: int) -> int:
+    if b <= 64:
+        return 64
+    if b <= 256:
+        return 256
+    if b <= 512:
+        return 512
+    return 1 << (b - 1).bit_length()
+
+
+def _pad_b(arr: jax.Array, target_b: int, fill: float | int | bool = 0) -> jax.Array:
+    b = arr.shape[0]
+    if b >= target_b:
+        return arr
+    pad_widths = [(0, target_b - b)] + [(0, 0)] * (arr.ndim - 1)
+    return jnp.pad(arr, pad_widths, constant_values=fill)
+
+
 @jax.jit
 def _policy_logs_math_jit(logits: jax.Array, valid: jax.Array) -> jax.Array:
     logits = logits.astype(jnp.float32)
@@ -139,6 +170,22 @@ def _policy_logs_math_jit(logits: jax.Array, valid: jax.Array) -> jax.Array:
     return jnp.where(valid, legal_logs, -jnp.inf)
 
 
+@jax.jit
+def _policy_logs_flags_jit(
+    logits: jax.Array, valid: jax.Array, logs: jax.Array, b_real: jax.Array
+) -> jax.Array:
+    live = jnp.arange(logits.shape[0], dtype=jnp.int32) < b_real
+    live_2d = live[:, None]
+    illegal = jnp.logical_not(valid)
+    return jnp.stack(
+        [
+            jnp.all(jnp.where(live, jnp.any(valid, axis=-1), True)),
+            jnp.all(jnp.where(live_2d, jnp.isfinite(logits) | illegal, True)),
+            jnp.all(jnp.where(live_2d, jnp.isfinite(logs) | illegal, True)),
+        ]
+    )
+
+
 def policy_logs(logits: jax.Array, valid: jax.Array) -> jax.Array:
     """Normalize in float32 for both behavior and learning, including half forwards.
 
@@ -148,22 +195,58 @@ def policy_logs(logits: jax.Array, valid: jax.Array) -> jax.Array:
     logits = logits.astype(jnp.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    require(jnp.any(valid, axis=-1), "empty_legal_support", logits=logits, valid=valid)
-    illegal = jnp.logical_not(valid)
-    require(
-        jnp.isfinite(logits) | illegal,
-        "nonfinite_legal_logits",
-        logits=logits,
-        valid=valid,
-    )
-    logs = _policy_logs_math_jit(logits, valid)
-    require(
-        jnp.isfinite(logs) | illegal,
-        "nonfinite_legal_logs",
-        logs=logs,
-        logits=logits,
-        valid=valid,
-    )
+    if logits.ndim == 2:
+        b = logits.shape[0]
+        b_pad = _rl_bucket(b)
+        pad_logits = _pad_b(logits, b_pad, fill=0.0)
+        pad_valid = _pad_b(valid, b_pad, fill=False)
+        eff_valid = pad_valid.at[b:, 0].set(True) if b_pad > b else pad_valid
+        logs_pad = _policy_logs_math_jit(pad_logits, eff_valid)
+        logs = logs_pad[:b]
+        flags = _policy_logs_flags_jit(
+            _primal(pad_logits),
+            _primal(pad_valid),
+            _primal(logs_pad),
+            jnp.asarray(b, dtype=jnp.int32),
+        )
+    else:
+        logs = _policy_logs_math_jit(logits, valid)
+        l_p = _primal(logits).reshape(-1, logits.shape[-1])
+        v_p = _primal(valid).reshape(-1, valid.shape[-1])
+        o_p = _primal(logs).reshape(-1, logs.shape[-1])
+        b = l_p.shape[0]
+        b_pad = _rl_bucket(b)
+        flags = _policy_logs_flags_jit(
+            _pad_b(l_p, b_pad, fill=0.0),
+            _pad_b(v_p, b_pad, fill=False),
+            _pad_b(o_p, b_pad, fill=0.0),
+            jnp.asarray(b, dtype=jnp.int32),
+        )
+
+    def _raise_granular() -> None:
+        l_p, v_p, o_p = _primal(logits), _primal(valid), _primal(logs)
+        illegal = jnp.logical_not(v_p)
+        require(jnp.any(v_p, axis=-1), "empty_legal_support", logits=l_p, valid=v_p)
+        require(
+            jnp.isfinite(l_p) | illegal,
+            "nonfinite_legal_logits",
+            logits=l_p,
+            valid=v_p,
+        )
+        require(
+            jnp.isfinite(o_p) | illegal,
+            "nonfinite_legal_logs",
+            logs=o_p,
+            logits=l_p,
+            valid=v_p,
+        )
+
+    pending = _DEFERRED_CHECKS.get()
+    if pending is not None:
+        pending.append((jnp.all(flags), _raise_granular))
+        return logs
+    if not bool(np.asarray(flags).all()):
+        _raise_granular()
     return logs
 
 
@@ -181,17 +264,23 @@ def reference_logs(reference: jax.Array, valid: jax.Array) -> jax.Array:
 
 @jax.jit
 def _check_probabilities_jit(
-    probabilities: jax.Array, valid: jax.Array
+    probabilities: jax.Array, valid: jax.Array, b_real: jax.Array
 ) -> jax.Array:
+    live = jnp.arange(probabilities.shape[0], dtype=jnp.int32) < b_real
+    live_2d = live[:, None]
     illegal = jnp.logical_not(valid)
     return jnp.stack(
         [
-            jnp.all(jnp.any(valid, axis=-1)),
-            jnp.all(jnp.isfinite(probabilities)),
-            jnp.all(probabilities >= 0),
-            jnp.all((probabilities > 0) | illegal),
-            jnp.all((probabilities == 0) | valid),
-            jnp.all(jnp.abs(jnp.sum(probabilities, axis=-1) - 1.0) <= 2e-5),
+            jnp.all(jnp.where(live, jnp.any(valid, axis=-1), True)),
+            jnp.all(jnp.where(live_2d, jnp.isfinite(probabilities), True)),
+            jnp.all(jnp.where(live_2d, probabilities >= 0, True)),
+            jnp.all(jnp.where(live_2d, (probabilities > 0) | illegal, True)),
+            jnp.all(jnp.where(live_2d, (probabilities == 0) | valid, True)),
+            jnp.all(
+                jnp.where(
+                    live, jnp.abs(jnp.sum(probabilities, axis=-1) - 1.0) <= 2e-5, True
+                )
+            ),
         ]
     )
 
@@ -224,7 +313,15 @@ def check_probabilities(
         )
 
     pending = _DEFERRED_CHECKS.get()
-    flags = _check_probabilities_jit(p_primal, v_primal)
+    p_2d = p_primal.reshape(-1, p_primal.shape[-1])
+    v_2d = v_primal.reshape(-1, v_primal.shape[-1])
+    b = p_2d.shape[0]
+    b_pad = _rl_bucket(b)
+    flags = _check_probabilities_jit(
+        _pad_b(p_2d, b_pad, fill=0.0),
+        _pad_b(v_2d, b_pad, fill=False),
+        jnp.asarray(b, dtype=jnp.int32),
+    )
     if pending is not None:
         mask_ok = flags if positive else flags.at[3].set(True)
         pending.append((jnp.all(mask_ok), _raise_granular))
@@ -236,14 +333,28 @@ def check_probabilities(
 
 
 @jax.jit
-def _check_logs_jit(logs: jax.Array, valid: jax.Array) -> jax.Array:
-    safe = jnp.where(valid, logs, -jnp.inf)
+def _check_logs_jit(
+    logs: jax.Array, valid: jax.Array, b_real: jax.Array
+) -> jax.Array:
+    live = jnp.arange(logs.shape[0], dtype=jnp.int32) < b_real
+    live_2d = live[:, None]
+    eff_valid = jnp.where(
+        live_2d, valid, jnp.arange(valid.shape[-1])[None, :] == 0
+    )
+    eff_logs = jnp.where(live_2d, logs, jnp.where(eff_valid, 0.0, -jnp.inf))
+    safe = jnp.where(eff_valid, eff_logs, -jnp.inf)
     return jnp.stack(
         [
-            jnp.all(jnp.any(valid, axis=-1)),
-            jnp.all(jnp.isfinite(logs) | jnp.logical_not(valid)),
-            jnp.all(jnp.isneginf(logs) | valid),
-            jnp.all(jnp.abs(jax.scipy.special.logsumexp(safe, axis=-1)) <= 1e-5),
+            jnp.all(jnp.where(live, jnp.any(valid, axis=-1), True)),
+            jnp.all(
+                jnp.where(live_2d, jnp.isfinite(logs) | jnp.logical_not(valid), True)
+            ),
+            jnp.all(jnp.where(live_2d, jnp.isneginf(logs) | valid, True)),
+            jnp.all(
+                jnp.where(
+                    live, jnp.abs(jax.scipy.special.logsumexp(safe, axis=-1)) <= 1e-5, True
+                )
+            ),
         ]
     )
 
@@ -282,7 +393,15 @@ def check_logs(logs: jax.Array, valid: jax.Array) -> None:
         )
 
     pending = _DEFERRED_CHECKS.get()
-    flags = _check_logs_jit(l_primal, v_primal)
+    l_2d = l_primal.reshape(-1, l_primal.shape[-1])
+    v_2d = v_primal.reshape(-1, v_primal.shape[-1])
+    b = l_2d.shape[0]
+    b_pad = _rl_bucket(b)
+    flags = _check_logs_jit(
+        _pad_b(l_2d, b_pad, fill=-jnp.inf),
+        _pad_b(v_2d, b_pad, fill=False),
+        jnp.asarray(b, dtype=jnp.int32),
+    )
     if pending is not None:
         pending.append((jnp.all(flags), _raise_granular))
         return
@@ -364,7 +483,7 @@ def categorical_lambda_returns(
 
 @jax.jit
 def _clipped_surrogate_jit(
-    log_ratio: jax.Array, advantages: jax.Array, clip: float
+    log_ratio: jax.Array, advantages: jax.Array, clip: jax.Array
 ) -> jax.Array:
     ratio = jnp.exp(log_ratio)
     advantages = jax.lax.stop_gradient(advantages)
@@ -377,16 +496,34 @@ def clipped_surrogate(
     log_ratio: jax.Array, advantages: jax.Array, clip: float
 ) -> jax.Array:
     """Negative clipped surrogate [B] (Schulman et al. 2017, eq. 7) from log ratios."""
-    return _clipped_surrogate_jit(log_ratio, advantages, clip)
+    b = log_ratio.shape[0]
+    b_pad = _rl_bucket(b)
+    return _clipped_surrogate_jit(
+        _pad_b(log_ratio, b_pad, fill=0.0),
+        _pad_b(advantages, b_pad, fill=0.0),
+        jnp.asarray(clip, dtype=jnp.float32),
+    )[:b]
 
 
 @jax.jit
-def legal_kl(left: jax.Array, right: jax.Array, valid: jax.Array) -> jax.Array:
-    """KL(left || right) per row with double-where gradient safety."""
+def _legal_kl_jit(left: jax.Array, right: jax.Array, valid: jax.Array) -> jax.Array:
     safe_left = jnp.where(valid, left, 0.0)
     safe_right = jnp.where(valid, right, 0.0)
     probs = jnp.where(valid, jnp.exp(safe_left), 0.0)
     return jnp.sum(probs * (safe_left - safe_right), axis=-1)
+
+
+def legal_kl(left: jax.Array, right: jax.Array, valid: jax.Array) -> jax.Array:
+    """KL(left || right) per row with double-where gradient safety."""
+    if left.ndim == 2:
+        b = left.shape[0]
+        b_pad = _rl_bucket(b)
+        return _legal_kl_jit(
+            _pad_b(left, b_pad, fill=0.0),
+            _pad_b(right, b_pad, fill=0.0),
+            _pad_b(valid, b_pad, fill=False),
+        )[:b]
+    return _legal_kl_jit(left, right, valid)
 
 
 def reverse_kl(logs: jax.Array, target_logs: jax.Array, valid: jax.Array) -> jax.Array:
@@ -422,26 +559,56 @@ def categorical_value_loss(value_logits: jax.Array, targets: jax.Array) -> jax.A
         raise ValueError("categorical values require [B,3] logits")
     if targets.shape != value_logits.shape:
         raise ValueError("categorical targets require [B,3]")
-    return _categorical_value_loss_jit(value_logits, targets)
+    b = value_logits.shape[0]
+    b_pad = _rl_bucket(b)
+    return _categorical_value_loss_jit(
+        _pad_b(value_logits, b_pad, fill=0.0),
+        _pad_b(targets, b_pad, fill=0.0),
+    )[:b]
 
 
 @jax.jit
-def entropy(logs: jax.Array, valid: jax.Array) -> jax.Array:
-    """Policy entropy [B] of normalized log-probabilities `[B,A]` over `valid` entries."""
+def _entropy_jit(logs: jax.Array, valid: jax.Array) -> jax.Array:
     safe_logs = jnp.where(valid, logs, 0.0)
     probs = jnp.where(valid, jnp.exp(safe_logs), 0.0)
     return -jnp.sum(probs * safe_logs, axis=-1)
 
 
+def entropy(logs: jax.Array, valid: jax.Array) -> jax.Array:
+    """Policy entropy [B] of normalized log-probabilities `[B,A]` over `valid` entries."""
+    if logs.ndim == 2:
+        b = logs.shape[0]
+        b_pad = _rl_bucket(b)
+        return _entropy_jit(
+            _pad_b(logs, b_pad, fill=0.0),
+            _pad_b(valid, b_pad, fill=False),
+        )[:b]
+    return _entropy_jit(logs, valid)
+
+
 @jax.jit
-def _clip_fraction_jit(log_ratio: jax.Array, clip: float) -> jax.Array:
-    outside = jnp.abs(jnp.exp(jax.lax.stop_gradient(log_ratio)) - 1.0) > clip
-    return jnp.mean(outside.astype(jnp.float32))
+def _clip_fraction_jit(
+    log_ratio: jax.Array, clip: jax.Array, b_real: jax.Array
+) -> jax.Array:
+    live = jnp.arange(log_ratio.shape[0], dtype=jnp.int32) < b_real
+    outside = (jnp.abs(jnp.exp(jax.lax.stop_gradient(log_ratio)) - 1.0) > clip) & live
+    return jnp.sum(outside.astype(jnp.float32)) / jnp.maximum(
+        b_real.astype(jnp.float32), 1.0
+    )
 
 
 def clip_fraction(log_ratio: jax.Array, clip: float) -> float:
     """Fraction of rows whose likelihood ratio lies outside `1 ± clip`."""
-    return float(_clip_fraction_jit(log_ratio, clip))
+    flat = log_ratio.reshape(-1)
+    b = flat.shape[0]
+    b_pad = _rl_bucket(b)
+    return float(
+        _clip_fraction_jit(
+            _pad_b(flat, b_pad, fill=0.0),
+            jnp.asarray(clip, dtype=jnp.float32),
+            jnp.asarray(b, dtype=jnp.int32),
+        )
+    )
 
 
 # -- Selection -----------------------------------------------------------------
@@ -493,16 +660,47 @@ def selection_mask(
 
 
 @jax.jit
-def weighted_sum(values: jax.Array, weights: jax.Array) -> jax.Array:
-    """Sum per-row losses with constant logical-minibatch coefficients."""
+def _weighted_sum_jit(values: jax.Array, weights: jax.Array) -> jax.Array:
     return jnp.sum(values.astype(jnp.float32) * weights.astype(jnp.float32))
 
 
+def weighted_sum(values: jax.Array, weights: jax.Array) -> jax.Array:
+    """Sum per-row losses with constant logical-minibatch coefficients."""
+    b = values.shape[0]
+    b_pad = _rl_bucket(b)
+    return _weighted_sum_jit(
+        _pad_b(values, b_pad, fill=0.0), _pad_b(weights, b_pad, fill=0.0)
+    )
+
+
 @jax.jit
-def selected_mean(values: jax.Array, selected: jax.Array) -> jax.Array:
-    """Mean of `values` [B] over the rows of bool `selected` [B]."""
+def _selected_mean_jit(values: jax.Array, selected: jax.Array) -> jax.Array:
     count = jnp.sum(selected.astype(jnp.float32))
     return jnp.sum(jnp.where(selected, values, 0.0)) / jnp.maximum(count, 1.0)
+
+
+def selected_mean(values: jax.Array, selected: jax.Array) -> jax.Array:
+    """Mean of `values` [B] over the rows of bool `selected` [B]."""
+    b = values.shape[0]
+    b_pad = _rl_bucket(b)
+    return _selected_mean_jit(
+        _pad_b(values, b_pad, fill=0.0), _pad_b(selected, b_pad, fill=False)
+    )
+
+
+def rl_compile_counts() -> dict[str, int]:
+    return {
+        "rl_logs": int(_policy_logs_math_jit._cache_size()),
+        "rl_cprob": int(_check_probabilities_jit._cache_size()),
+        "rl_clogs": int(_check_logs_jit._cache_size()),
+        "rl_surr": int(_clipped_surrogate_jit._cache_size()),
+        "rl_kl": int(_legal_kl_jit._cache_size()),
+        "rl_val": int(_categorical_value_loss_jit._cache_size()),
+        "rl_ent": int(_entropy_jit._cache_size()),
+        "rl_cf": int(_clip_fraction_jit._cache_size()),
+        "rl_wsum": int(_weighted_sum_jit._cache_size()),
+        "rl_smean": int(_selected_mean_jit._cache_size()),
+    }
 
 
 @jax.jit

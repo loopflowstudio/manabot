@@ -235,9 +235,7 @@ def gru_scan(
         next_state = jnp.where(valid_t[:, None], candidate, state)
         return next_state, (next_state if return_all else None)
 
-    final_h, all_states = jax.lax.scan(
-        body, init_h, (gather_grid, valid_grid), unroll=4 if t_dim >= 4 else 1
-    )
+    final_h, all_states = jax.lax.scan(body, init_h, (gather_grid, valid_grid))
     if not return_all:
         return jnp.zeros((0, 0, hidden), dtype=dtype), final_h
     assert all_states is not None
@@ -283,12 +281,7 @@ def banded_gru_scan(
         if band_s < active.shape[0]:
             finished.append(active[band_s:])
             active = active[:band_s]
-        active, _ = jax.lax.scan(
-            body,
-            active,
-            (g_band, v_band),
-            unroll=4 if g_band.shape[0] >= 4 else 1,
-        )
+        active, _ = jax.lax.scan(body, active, (g_band, v_band))
     if not finished:
         return active
     return jnp.concatenate([active, *reversed(finished)], axis=0)

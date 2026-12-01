@@ -67,6 +67,7 @@ class Config(trophies.Config):
     heads: int = 5
     schedule_steps: int = SCHEDULE_STEPS
     tau_scale: float = 0.1
+    transitions: int = 64
     workers: Literal[1, 2, 4] = Field(default=1, exclude_if=lambda value: value == 1)
 
 
@@ -86,6 +87,7 @@ def settings(config: Config) -> "SelfPlay":
     )
     return base.model_copy(
         update={
+            "transitions": 1 if config.device == "cpu" else config.transitions,
             "workers": config.workers,
             "precision": effective_precision,
             "model": agent,
@@ -119,9 +121,15 @@ def train(config: Config) -> None:
     with track(clocks=CLOCKS, config=config) as run:
         self_play(settings(config), run, updates=config.updates, backend=backend)
     if config.backend == "jax":
+        from manabot.backends.jax.collection import collection_compile_counts
         from manabot.backends.jax.policy import compile_counts
+        from manabot.backends.jax.rl import rl_compile_counts
 
-        print(f"[jax-diag] compile_counts={compile_counts()}", flush=True)
+        print(
+            f"[jax-diag] policy={compile_counts()} "
+            f"col={collection_compile_counts()} rl={rl_compile_counts()}",
+            flush=True,
+        )
 
 
 def training_jobs(
@@ -134,6 +142,7 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
+    transitions: int = 64,
     rows: int = 512,
     checkpoint_every: int = 50,
     arms: str = "jax-bf16-5x32,torch-bf16-5x32",
@@ -151,7 +160,6 @@ def training_jobs(
         ]
         if arm.backend == "jax":
             env.append(Variable(name="XLA_PYTHON_CLIENT_MEM_FRACTION", value="0.85"))
-            env.append(Variable(name="JAX_COMPILATION_CACHE_DIR", value="/tmp/jax_cache"))
         extras = ("artifacts", "jax") if arm.backend == "jax" else ("artifacts",)
         setup_flags = (
             " --extra artifacts --extra jax"
@@ -171,6 +179,7 @@ def training_jobs(
                     threads=threads,
                     workers=workers,
                     streams=streams,
+                    transitions=transitions,
                     rows=rows,
                     checkpoint_every=checkpoint_every,
                 ),
