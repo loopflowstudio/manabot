@@ -27,13 +27,13 @@ PYTHONPATH=pkg uv run --no-project --python 3.13 --with numpy python -c \
 ```
 
 Accept it only when the card digest equals the one `inventory.md` records,
-then run the export the inventory gives. The result need not be
-byte-identical to the original capture (key order and unused extra sets
-differ); the pool and the listed sets must be equal.
+then run the export the inventory gives. Compare the pool and the listed
+sets with the original capture. Key order and unused extra sets can differ.
 
-Then run the verifier on that directory and on the captured inputs; both
-must exit 0. Confirm it can fail: edit one count in the roadmap table and
-one Arena TSV row, see a nonzero exit naming them, and `git checkout` them.
+Run the verifier on that directory and on the captured inputs. Both runs
+must exit 0. In a disposable copy of the checkout, change a roadmap table
+count and run the verifier again. Restore the count and repeat with one
+Arena TSV row. Each run should exit nonzero and identify the discrepancy.
 
 ## Read it
 

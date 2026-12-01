@@ -30,8 +30,9 @@ including emblems where printed. Keep transformed planeswalkers in the
 forms batch and track any cross-batch dependency via the ledger.
 
 Gaelaria adds Lutri's starting-deck name check and reuses Yorion and Lurrus.
-Confirm Lutri's check against the actual drafted and submitted pool, which
-can contain repeated copies. Brain Freeze and Tendrils of Agony have storm
+Test that repeated nonland names in the submitted starting deck disqualify
+Lutri as a companion. Repeated copies left in the draft pool are allowed.
+Brain Freeze and Tendrils of Agony have storm
 printed, and Storm, Force of Nature grants it to the next qualifying cast.
 Reuse Thousand-Year Storm's stack-copy and retarget path. Count all earlier
 spells cast in the turn by either player, including countered spells. A
