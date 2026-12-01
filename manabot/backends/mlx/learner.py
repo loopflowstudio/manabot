@@ -1,7 +1,7 @@
 """The MLX learner: optimizer state and the guarded update step.
 
-`Learner` bundles an `MLXActorCritic` with its Adam optimizer (eps 1e-5, bias
-correction, the rate set per iteration) and a profiler; the updates in
+`Learner` bundles an `MLXActorCritic` with its compiled Adam optimizer (eps 1e-5,
+bias correction, the rate set per iteration) and a profiler. The updates in
 `manabot.training.updates` step it through `loss` and `step`, as they step the
 torch backend's. It carries no loss of its own: an update hands `loss` its
 minibatch objective as a closure over the policy forward, which MLX
