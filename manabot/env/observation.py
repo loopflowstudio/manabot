@@ -250,6 +250,58 @@ class ObservationSpace(gym.spaces.Space):
         )
 
 
+def policy_input_mismatch(
+    policy: ObservationSpace, rows: ObservationSpace, *, seat_mana: bool = True
+) -> str | None:
+    """Name the first layout or decision field that prevents policy admission."""
+    reader, producer = policy.config, rows.config
+    if not policy.layout.accepts_layout(rows.layout):
+        for field in (
+            "max_cards_per_player",
+            "max_permanents_per_player",
+            "max_stack_objects",
+            "max_focus_objects",
+            "policy_history_version",
+        ):
+            if getattr(reader, field) != getattr(producer, field):
+                return field
+        if (reader.max_decision_records > 0) != (producer.max_decision_records > 0):
+            return "max_decision_records (decision-memory presence)"
+        return "native observation layout"
+
+    fields = ("max_actions", "action_overflow", "decision_memory_include_own")
+    if seat_mana:
+        fields += ("mana_payment", "mana_floats")
+    for field in fields:
+        if getattr(reader, field) != getattr(producer, field):
+            return field
+    return None
+
+
+def shared_space(
+    first: ObservationSpace, *others: ObservationSpace, seat_mana: bool
+) -> ObservationSpace:
+    """One encoder every seat's policy admits: `first` widened to each seat's row budgets.
+
+    Object strides and the decision contract must already agree
+    (`policy_input_mismatch`); only row budgets differ, and a policy reads rows
+    encoded at a larger budget. `seat_mana=False` when each seat's mana settings
+    travel in its `MatchConfig` rather than the shared encoder.
+    """
+    limits = first.layout.limits.as_dict()
+    for other in others:
+        if mismatch := policy_input_mismatch(other, first, seat_mana=seat_mana):
+            raise ValueError(f"players have different observation layouts ({mismatch})")
+        for name, count in other.layout.limits.as_dict().items():
+            limits[name] = max(limits[name], count)
+    wider = {
+        f"max_{name}": count
+        for name, count in limits.items()
+        if count > getattr(first.layout.limits, name)
+    }
+    return ObservationSpace(first.config.model_copy(update=wider)) if wider else first
+
+
 def step_buffers(n: int) -> dict[str, np.ndarray]:
     """Per-stream outcomes the native vector writes beside its observation rows."""
     return {

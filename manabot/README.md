@@ -1004,7 +1004,7 @@ expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 and 2,048). Details carry structured
 granted, copy-exception and continuation programs, changed colors and
 keyword-counter timestamps. Local counters, subtypes, names, used abilities and
-copy exceptions use `facts` (default 512 rows). The model encodes each payload once and routes its contribution into
+copy exceptions use `facts` (default 2048 rows). The model encodes each payload once and routes its contribution into
 named objects before attention; action focus remains addressable. Sum reduction
 preserves edge multiplicity and shared gradients; it is learned compression,
 not a proof of injective embeddings or improved play.
