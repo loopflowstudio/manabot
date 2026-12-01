@@ -92,26 +92,18 @@ Six engine call sites move to `CardSets`: `cards/content_pack.rs`
 
 Pass 1 (`6e7e7e897`, `ff859b159`) inverted the graph. A real Ancestral Recall text edit passed its directed test with the engine library fresh.
 
-### Pass 2 — paired-cohort base vs candidate (`scripts/bench_card_rebuild.py`, next)
-Compare synced base `bde0e6578` with candidate `ff859b159`. Both contain the
-same card and test workload. Before/after timings have yet to be measured.
-Fully typed script, private `SCCACHE_DIR` / `SCCACHE_SERVER_UDS` (under
-`/tmp`) / `SCCACHE_CONF` listing cohort worktrees in `basedirs` (pattern:
-`~/src/loopflow/scripts/benchmarks/crate-rebuild/`); never touches
-`~/.cache/loopflow/sccache.json`. Pinned sccache binary from
-`~/.cargo/config.toml`. 3 alternating cohorts (base→cand, cand→base,
-base→cand), each arm's cache seeded once outside timing. Per cohort, a fresh
-worktree: `fresh_worktree_card_edit` (edit 1 to `ancestral_recall` text_box in
-`lea.rs`, directed test with `--timings --message-format=json`),
-`repeat_card_edit` (edit 2), `card_edit_build` (`cargo build --timings`).
-Assert on candidate: engine is an sccache hit in the fresh sample and `fresh`
-in repeats. Record wall s, load avg before/after, sccache deltas, `--timings`
-unit data, fresh flags, toolchain, SHAs. Fails closed on missing sccache,
-nonzero exit, zero tests run, missing/ambiguous edit anchor; cleans up server,
-socket, worktrees in `finally`. One build at a time, `CARGO_BUILD_JOBS=2`, no
-induced load.
+Pass 2 (`ec9a568f9`) ran three alternating cohorts of `bde0e6578` vs. `ff859b159` with `scripts/bench_card_rebuild.py`. The candidate engine hit sccache in all three fresh targets and stayed Cargo-fresh after all six repeat test and warmed dev build edits. The paired receipt is in `docs/benchmarks/card-rebuild.json`.
 
-### Pass 3 — incremental arms, decide, receipts and docs
+### Pass 3 — incremental arms, decide, receipts and docs (next)
+
+Use the paired candidate with incremental off as context for the new timings.
+The repeat test's median was 30.22 s, including about 18.4 s for
+`managym-cards` and 11.1 s for `tests/cards.rs`. Capture load again for all
+three arms. The paired run's one-minute load ranged from 45.53 to 216.21 on
+the 16-logical-CPU Mac. The existing JSON's `paired` object retains workspace
+Cargo units, named cache outcomes and whole-command counters. Add the
+incremental measurements alongside it.
+
 Three arms on the candidate [review Q4a]: (a) off; (b) whole `[profile.test]
 incremental = true`; (c) `[profile.test] incremental = false` with
 `[profile.test.package.managym-cards]` and `[profile.test.package.managym]`
