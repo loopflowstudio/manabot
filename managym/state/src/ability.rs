@@ -149,7 +149,7 @@ impl<'a> TriggerRule<'a> {
         }
     }
 
-    /// Show the intervening condition with the inline program in observation frames.
+    /// Show the intervening condition with the program in observation frames.
     /// Until modes are chosen, show the whole rule.
     pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
         let effects = chosen_modes.map_or_else(|| self.effects.into(), |modes| self.chosen(modes));

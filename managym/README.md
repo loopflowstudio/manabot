@@ -298,8 +298,9 @@ presence checks separately prevent following departed objects (CR 400.7).
 A trigger's controller chooses its modes before their targets as it goes on
 the stack, including for inherited and delayed abilities. The stack shows
 the chosen modes. An intervening "if" must hold both when the ability
-triggers and when it resolves (CR 603.4). A granted trigger's projected
-program includes that condition during placement and on the stack.
+triggers and when it resolves (CR 603.4). When a trigger needs an explicit
+program in the observation, it includes that condition during placement,
+on the stack, and in a suspended resolution.
 Mode and target choices, changes of target, and resolution all check
 source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
