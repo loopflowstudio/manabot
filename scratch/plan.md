@@ -140,6 +140,13 @@ no change was needed; the review showed otherwise).
 - Pass 3, sustained-slowdown adaptation **[review]** and same-path journal continuity, built in `3a4c7b5a1`.
 - Pass 4, pinned-run slowdown evidence and the `stand_down` event **[review]**, built in `88e842700`.
 
+Realign after pass 4: `scratch/concept-review.html` reviewed `d8ca51ef6` and
+raised two findings: pinned runs lost slow-rate rows, and the history row was
+named `disarm`. `88e842700` settles both. `_progress` gates only on `off`. A
+pinned `_escalate` records evidence but opens no `Escalation`, so it never
+stands down. No `disarm` string remains. No review has covered `88e842700`
+yet; `ship-review` reads it. No implementation work remains.
+
 With an injected 10× slowdown, the first review saw 40 events across 40 updates
 with the trailing rate frozen at 1000. The pass 3 fixture recorded five
 escalation and stand-down pairs, then stayed standard for the remaining 30
