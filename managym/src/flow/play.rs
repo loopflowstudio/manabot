@@ -627,6 +627,17 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
+        self.unpriced_spell_cost_with(object, cast, &self.spell_extra_costs(object, cast))
+    }
+
+    /// [`Game::unpriced_spell_cost`] with `extra`, the selected branch of
+    /// [`Game::spell_cost_branches`], already computed by the caller.
+    fn unpriced_spell_cost_with(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        extra: &[CostComponent],
+    ) -> Option<ManaCost> {
         let card_ref = cast.spell(&self.state[object]);
         let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
         cost.purpose = SpendingContext::Cast {
@@ -636,7 +647,7 @@ impl Game {
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
         }
-        for component in self.spell_extra_costs(object, cast) {
+        for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
                 cost = cost.plus(&extra.with_x(cast.x));
             }
@@ -967,23 +978,43 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        if cast.additional_cost.is_none() {
-            let branches = self.spell_cost_branches(object, cast);
-            if branches.len() > 1 {
-                return (0..branches.len()).find_map(|index| {
-                    self.payable_spell_cost(
-                        player,
-                        object,
-                        CastChoices {
-                            additional_cost: Some(index),
-                            ..cast
-                        },
-                        targets,
-                    )
-                });
-            }
+        // The alternatives are compiled once per query; each branch is
+        // tried in printed order and passed through affordability and
+        // pricing without being recomputed.
+        let mut branches = self.spell_cost_branches(object, cast);
+        if cast.additional_cost.is_none() && branches.len() > 1 {
+            return branches.iter().enumerate().find_map(|(index, extra)| {
+                self.payable_spell_branch(
+                    player,
+                    object,
+                    CastChoices {
+                        additional_cost: Some(index),
+                        ..cast
+                    },
+                    targets,
+                    extra,
+                )
+            });
         }
-        let extra = self.spell_extra_costs(object, cast);
+        let selected = cast.additional_cost.unwrap_or(0);
+        let extra = if selected < branches.len() {
+            branches.swap_remove(selected)
+        } else {
+            Vec::new()
+        };
+        self.payable_spell_branch(player, object, cast, targets, &extra)
+    }
+
+    /// [`Game::payable_spell_cost`] for `cast` with its selected additional
+    /// cost branch `extra`.
+    fn payable_spell_branch(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+        extra: &[CostComponent],
+    ) -> Option<ManaCost> {
         if !extra.is_empty() {
             let frame = self.cost_frame(player, Some(object));
             let receipt = PaymentReceipt::default();
@@ -1018,7 +1049,7 @@ impl Game {
         {
             return None;
         }
-        let cost = self.unpriced_spell_cost(object, cast)?;
+        let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
             self.can_pay_priced_spell(player, object, cast, &priced, life)
