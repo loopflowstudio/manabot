@@ -5064,9 +5064,7 @@ fn banner_of_kinship() -> CardDefinition {
                 ReplacementEffect::EntersWithCounters {
                     on: EntryScope::This,
                     kind: CounterKind::Fellowship,
-                    count: EffectValue::BattlefieldMatching {
-                        predicate: chosen.clone(),
-                    },
+                    count: ObjectSelector::each_you_control(chosen.clone()).count(),
                     condition: None,
                 },
             ],

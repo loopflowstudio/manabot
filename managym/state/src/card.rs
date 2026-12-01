@@ -1618,6 +1618,13 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
+        Self::CostsLess {
+            amount: amount.into(),
+            condition: None,
+        }
+    }
+
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
     }

@@ -1608,10 +1608,7 @@ impl Game {
         source: PermanentId,
         controller: PlayerId,
     ) -> i32 {
-        match value {
-            EffectValue::AttachedCreaturePower => self.attached_creature_power(source),
-            value => self.controller_value(value, controller),
-        }
+        self.bound_value(value, controller, self.permanent_object(source), None)
     }
 
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
@@ -1801,24 +1798,11 @@ impl Game {
                 player.life <= player.starting_life / 2
             }
             Condition::Compare { left, op, right } => {
-                let context;
-                let frame = match frame {
-                    Some(frame) => frame,
-                    None => {
-                        context = EffectFrame {
-                            source_identity: crate::state::game_object::AbilitySource::optional(
-                                source, source,
-                            ),
-                            context: triggering,
-                            ..EffectFrame::new(controller, Vec::new())
-                        };
-                        &context
-                    }
+                let read = |value| match frame {
+                    Some(frame) => self.effect_value(value, frame),
+                    None => self.bound_value(value, controller, source, triggering),
                 };
-                op.test(
-                    self.effect_value(left, frame),
-                    self.effect_value(right, frame),
-                )
+                op.test(read(left), read(right))
             }
             Condition::Always => true,
             Condition::DuringCombat => {

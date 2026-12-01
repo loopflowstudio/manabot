@@ -1,6 +1,6 @@
 //! Core Set 2021.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -114,9 +114,8 @@ fn sanguine_indulgence() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![StaticAbility::CostsLess {
                 amount: EffectValue::Fixed(3),
-                condition: Some(Condition::compare(
-                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
-                    CompareOp::Ge,
+                condition: Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeGainedThisTurn),
                     3,
                 )),
             }],

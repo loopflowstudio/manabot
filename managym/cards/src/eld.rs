@@ -1,8 +1,8 @@
 //! Throne of Eldraine.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector, Per,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -203,7 +203,11 @@ fn the_great_henge() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{7}{G}{G}")),
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::CostsLessByGreatestPower(creature())],
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(creature())
+                    .property(ObjectProperty::Power, Aggregate::Max)
+                    .non_negative(),
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],

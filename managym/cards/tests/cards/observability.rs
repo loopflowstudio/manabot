@@ -1856,9 +1856,9 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::CostsLessByGreatestPower(_) => witnessed(
             "StaticAbility::CostsLessByGreatestPower",
             Seen::Actions("the cast becomes affordable at the reduced cost"),
-            "The Great Henge",
-            "eld",
-            "the_great_henge_costs_less_by_greatest_power_and_rewards_nontoken_creatures",
+            "Ghalta the Unstoppable",
+            "fra",
+            "ghalta_the_unstoppable_reduces_cost_by_greatest_signed_power_and_grants_trample",
         ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",

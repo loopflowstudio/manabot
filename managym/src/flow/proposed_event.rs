@@ -17,6 +17,7 @@ use crate::state::{
     },
 };
 use crate::{
+    agent::ability_description::describe_value,
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
@@ -603,6 +604,10 @@ impl ReplacementCandidate {
                     EffectValue::X => "X".into(),
                     EffectValue::GreatestPowerYouControl { .. } => "greatest power".into(),
                     EffectValue::BattlefieldMatching { .. } => "number already controlled".into(),
+                    EffectValue::Arithmetic { .. }
+                    | EffectValue::Objects { .. }
+                    | EffectValue::Player { .. }
+                    | EffectValue::Property { .. } => describe_value(count),
                     _ => "computed".into(),
                 };
                 format!("Enter with {count} {} counters", kind.name())

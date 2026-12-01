@@ -38,6 +38,7 @@ pub mod tick;
 pub mod trigger;
 pub mod triggers;
 pub mod turn;
+mod value;
 pub mod zones;
 
 #[cfg(test)]

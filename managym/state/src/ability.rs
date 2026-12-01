@@ -659,6 +659,10 @@ impl Condition {
         Self::Not(Box::new(condition))
     }
 
+    pub fn at_least(value: impl Into<EffectValue>, minimum: impl Into<EffectValue>) -> Self {
+        Self::compare(value, CompareOp::Ge, minimum)
+    }
+
     pub fn compare(
         left: impl Into<EffectValue>,
         op: CompareOp,
@@ -997,6 +1001,9 @@ pub enum ObjectProperty {
     /// How many counters of this kind are on it ("the number of soul
     /// counters on this artifact").
     Counters(CounterKind),
+    ManaSpent,
+    CardTypes,
+    Keywords,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1004,11 +1011,23 @@ pub enum Aggregate {
     Sum,
     Max,
     Distinct,
+    Min,
+    MostCommon,
 }
 
 // Colors and basic land types fit in one word. Subtype sets use the
 // subtype table's index space, including categories with more than 32 names.
-const PROPERTY_SET_WORDS: usize = crate::subtype::SUBTYPES.len().div_ceil(u32::BITS as usize);
+const fn property_set_words() -> usize {
+    let count = crate::subtype::SUBTYPES.len();
+    let count = if Keyword::ALL.len() > count {
+        Keyword::ALL.len()
+    } else {
+        count
+    };
+    count.div_ceil(u32::BITS as usize)
+}
+
+const PROPERTY_SET_WORDS: usize = property_set_words();
 
 /// The characteristic of one object, before counting across objects.
 pub enum PropertyValue {
@@ -1032,6 +1051,25 @@ impl PropertyValue {
             })
             .fold(0u32, |bits, (index, _)| bits | (1 << index));
         Self::from_bits(bits)
+    }
+
+    pub fn card_types(types: &super::card::CardTypes) -> Self {
+        Self::from_bits(
+            types
+                .types
+                .iter()
+                .fold(0, |bits, &kind| bits | (1 << kind as u8)),
+        )
+    }
+
+    pub fn keywords(keywords: Keywords) -> Self {
+        let mut words = [0; PROPERTY_SET_WORDS];
+        let width = u32::BITS as usize;
+        for keyword in keywords.iter() {
+            let index = keyword as usize;
+            words[index / width] |= 1 << (index % width);
+        }
+        Self::Set(words)
     }
 
     pub fn subtypes(
@@ -1075,30 +1113,102 @@ impl PropertyValue {
 
 impl Aggregate {
     pub fn properties(self, values: impl Iterator<Item = PropertyValue>) -> i32 {
+        self.read(|add| {
+            values.for_each(add);
+            Some(())
+        })
+        .expect("iterator always supplies its properties")
+    }
+
+    /// Collect properties from a selector that may be unavailable in this context.
+    pub fn read(
+        self,
+        visit: impl FnOnce(&mut dyn FnMut(PropertyValue)) -> Option<()>,
+    ) -> Option<i32> {
         match self {
-            Self::Sum => values.map(PropertyValue::count).sum(),
-            Self::Max => values.map(PropertyValue::count).max().unwrap_or(0),
+            Self::Sum => {
+                let mut sum = 0;
+                visit(&mut |value| sum += value.count())?;
+                Some(sum)
+            }
+            Self::Max | Self::Min => {
+                let mut result: Option<i32> = None;
+                visit(&mut |value| {
+                    let count = value.count();
+                    result = Some(match (self, result) {
+                        (Self::Max, Some(old)) => old.max(count),
+                        (Self::Min, Some(old)) => old.min(count),
+                        _ => count,
+                    });
+                })?;
+                Some(result.unwrap_or(0))
+            }
+            Self::MostCommon => {
+                let mut counts = [[0; u32::BITS as usize]; PROPERTY_SET_WORDS];
+                let mut numbers = std::collections::BTreeMap::<i32, i32>::new();
+                let mut most = 0;
+                visit(&mut |value| match value {
+                    PropertyValue::Number(number) => {
+                        let count = numbers.entry(number).or_default();
+                        *count += 1;
+                        most = most.max(*count);
+                    }
+                    PropertyValue::Set(words) => {
+                        for (mut bits, counts) in words.into_iter().zip(&mut counts) {
+                            while bits != 0 {
+                                let count = &mut counts[bits.trailing_zeros() as usize];
+                                *count += 1;
+                                most = most.max(*count);
+                                bits &= bits - 1;
+                            }
+                        }
+                    }
+                })?;
+                Some(most)
+            }
             Self::Distinct => {
                 let mut numbers = std::collections::BTreeSet::new();
                 let mut union = [0; PROPERTY_SET_WORDS];
-                for value in values {
-                    match value {
-                        PropertyValue::Number(number) => {
-                            numbers.insert(number);
-                        }
-                        PropertyValue::Set(words) => union
-                            .iter_mut()
-                            .zip(words)
-                            .for_each(|(result, word)| *result |= word),
+                visit(&mut |value| match value {
+                    PropertyValue::Number(number) => {
+                        numbers.insert(number);
                     }
-                }
-                numbers.len() as i32 + PropertyValue::Set(union).count()
+                    PropertyValue::Set(words) => union
+                        .iter_mut()
+                        .zip(words)
+                        .for_each(|(result, word)| *result |= word),
+                })?;
+                Some(numbers.len() as i32 + PropertyValue::Set(union).count())
             }
         }
     }
 }
 
-/// A resolution-time quantity relative to the effect controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArithmeticOp {
+    Add,
+    Sub,
+    Mul,
+    DivDown,
+    DivUp,
+    Min,
+    Max,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum PlayerQuantity {
+    LifeTotal,
+    StartingLife,
+    LifeGainedThisTurn,
+    LifeLostThisTurn,
+    LoyaltyActivationsThisTurn,
+    CardsDrawnThisTurn,
+    PermanentsSacrificedThisTurn,
+    SpellsCastThisTurn,
+    CardsInHand,
+}
+
+/// A number read from the game in whichever context evaluates it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
     /// The amount assigned to this target as the spell was cast.
@@ -1231,6 +1341,16 @@ pub enum EffectValue {
     /// Each active target's announced divided share (CR 601.2d, 602.2b),
     /// paired with `TargetRequirement.division` in the enclosing `TargetClause`.
     TargetDivision,
+    Arithmetic {
+        op: ArithmeticOp,
+        left: Box<EffectValue>,
+        right: Box<EffectValue>,
+    },
+    /// Sum the quantity over the selected players.
+    Player {
+        who: PlayerSelector,
+        quantity: PlayerQuantity,
+    },
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -1485,6 +1605,8 @@ pub enum ObjectSelector {
         owner: Actor,
         predicate: CardPredicate,
     },
+    /// The object a continuous effect is modifying.
+    Affected,
 }
 
 /// Whose battlefield permanents an [`ObjectSelector::Each`] ranges over.
@@ -1501,6 +1623,8 @@ pub enum Scope {
     TargetPlayerControls,
     /// Permanents controlled by a player the exact source hit in combat this turn.
     DamagedBySourceInCombat,
+    /// Permanents you own that an opponent controls.
+    YouOwnOpponentsControl,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -1596,6 +1720,7 @@ impl ObjectSelector {
                 ..
             } => Some(&TARGET_PLAYER),
             Self::This
+            | Self::Affected
             | Self::ExactSource
             | Self::ClauseTarget(_)
             | Self::Triggering
@@ -2594,6 +2719,40 @@ pub enum TargetRelation {
 }
 
 impl ObjectSelector {
+    fn is_resolution_only(&self) -> bool {
+        let board_exclusion = |except: &Option<Except>| {
+            matches!(except, None | Some(Except::This | Except::Matching { .. }))
+        };
+        match self {
+            Self::This
+            | Self::ExactSource
+            | Self::Attached
+            | Self::Affected
+            | Self::Triggering
+            | Self::Zone(_) => false,
+            Self::Matching { of, .. } => of.is_resolution_only(),
+            Self::ZoneMatching { except, .. } => !matches!(except, None | Some(Except::This)),
+            Self::Each {
+                of:
+                    Scope::YouControl
+                    | Scope::OpponentsControl
+                    | Scope::Battlefield
+                    | Scope::YouOwnOpponentsControl,
+                except,
+                exact_mana_value,
+                max_mana_value,
+                ..
+            } => {
+                !board_exclusion(except)
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.is_resolution_only())
+            }
+            _ => true,
+        }
+    }
+
     fn reads_source(&self) -> bool {
         let excepts_source = |except: &Option<Except>| {
             matches!(except, Some(Except::This))
@@ -3626,6 +3785,54 @@ impl Effect {
 }
 
 impl EffectValue {
+    pub fn player(who: PlayerSelector, quantity: PlayerQuantity) -> Self {
+        Self::Player { who, quantity }
+    }
+
+    fn arithmetic(self, op: ArithmeticOp, right: impl Into<Self>) -> Self {
+        Self::Arithmetic {
+            op,
+            left: Box::new(self),
+            right: Box::new(right.into()),
+        }
+    }
+
+    pub fn plus(self, right: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Add, right)
+    }
+
+    pub fn minus(self, right: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Sub, right)
+    }
+
+    pub fn times(self, right: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Mul, right)
+    }
+
+    pub fn div_down(self, divisor: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::DivDown, divisor)
+    }
+
+    pub fn div_up(self, divisor: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::DivUp, divisor)
+    }
+
+    pub fn at_least(self, minimum: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Max, minimum)
+    }
+
+    pub fn at_most(self, maximum: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Min, maximum)
+    }
+
+    pub fn negated(self) -> Self {
+        Self::Fixed(0).minus(self)
+    }
+
+    pub fn non_negative(self) -> Self {
+        self.at_least(0)
+    }
+
     pub fn scale(value: i32, factor: i32, divisor: Option<std::num::NonZeroU16>) -> i32 {
         let divisor = divisor.map_or(1, |n| i64::from(n.get()));
         let scaled = (i64::from(factor) * i64::from(value)).div_euclid(divisor);
@@ -3647,6 +3854,7 @@ impl EffectValue {
             Self::TriggeringPower
             | Self::TriggeringManaValue
             | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
+            Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Scaled { value: inner, .. } => inner.reads(read),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
@@ -3659,6 +3867,7 @@ impl EffectValue {
     pub fn reads_source(&self) -> bool {
         match self {
             Self::SourcePower => true,
+            Self::Arithmetic { left, right, .. } => left.reads_source() || right.reads_source(),
             Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.reads_source(),
             _ => false,
@@ -3666,37 +3875,27 @@ impl EffectValue {
     }
     pub fn is_resolution_only(&self) -> bool {
         match self {
+            Self::Arithmetic { left, right, .. } => {
+                left.is_resolution_only() || right.is_resolution_only()
+            }
             Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
-            Self::LifeTotal(who)
+            Self::Player { who, .. }
+            | Self::LifeTotal(who)
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
             | Self::LoyaltyActivationsThisTurn(who)
-            | Self::LifeAboveStarting(who) => {
-                !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
-            }
-            Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Triggering => false,
-                ObjectSelector::Each {
-                    of: Scope::YouControl | Scope::OpponentsControl | Scope::Battlefield,
-                    except,
-                    exact_mana_value,
-                    max_mana_value,
-                    ..
-                } => {
-                    matches!(except, Some(Except::Target | Except::Remembered))
-                        || [exact_mana_value, max_mana_value]
-                            .into_iter()
-                            .flatten()
-                            .any(|v| v.is_resolution_only())
-                }
-                _ => true,
-            },
+            | Self::LifeAboveStarting(who) => !matches!(
+                who,
+                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
+            ),
+            Self::Property { of, .. } | Self::Objects { of, .. } => of.is_resolution_only(),
             Self::SpellManaSpent(_)
             | Self::SpellManaValue(_)
             | Self::X
             | Self::NegativeX
             | Self::TriggerDamage
             | Self::TargetShare
+            | Self::TargetDivision
             | Self::TriggeringAmount
             | Self::ExcessDamage
             | Self::LifeLostThisWay

@@ -1357,13 +1357,14 @@ graveyard restores Monica Rambeau.
     the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`
     (`0` when empty; `MostCommon` counts Changeling toward every creature type
     per CR 205.3m). Single-object reads (`This`, `Target`, `Triggering`,
-    `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path and
-    fall back to last known information once the object leaves.
+    `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path.
+    Exact source, target, triggering object and payment properties can read
+    last known information after departure.
   - **Player and event reads.** `EffectValue::player(who, quantity)`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `LifeGainedThisTurn`, `LifeLostThisTurn`,
     `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
-    `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`) over the players
+    `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`) over the players
     `who` selects (exact in two-player games for `You` and `EachOpponent`;
     per-graveyard checks such as "if a graveyard has N cards" stay
     `Condition::AnyGraveyardAtLeast`). Resolution-frame and turn-event reads
@@ -1388,9 +1389,9 @@ graveyard restores Monica Rambeau.
     `ObjectSelector::Affected` reads the modified object inside continuous
     effects only. Querying an unavailable read in a layer or static context
     fails a debug assertion rather than silently yielding zero. A delayed
-    trigger created after its source has already left freezes source-reading
-    values to last known information; while the source stays live, it keeps
-    reading at resolution. Ability descriptions and learning tokens derive
+    trigger created after its source has already left freezes the departing
+    source's properties to last known information. Other terms in the expression
+    still read at resolution, as do the source's properties when it stays live. Ability descriptions and learning tokens derive
     compositionally from one template per piece, so new combinations need no
     new variant.
 - Learning tokens derive from the same definition

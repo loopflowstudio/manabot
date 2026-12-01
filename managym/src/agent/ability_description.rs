@@ -5,11 +5,11 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, ArithmeticOp, AttackSize, Condition, DamageKind, DamageRecipientFilter,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1054,6 +1054,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::ExactSource => "this object".into(),
         ObjectSelector::This => "this".into(),
+        ObjectSelector::Affected => "the affected object".into(),
         ObjectSelector::Target(target) => target_description(target),
         ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
         ObjectSelector::TargetAndSameName(target) => format!(
@@ -1123,6 +1124,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
             match of {
                 Scope::YouControl => " you control",
                 Scope::OpponentsControl => " your opponents control",
+                Scope::YouOwnOpponentsControl => " you own that your opponents control",
                 Scope::Battlefield => "",
                 Scope::DamagedBySourceInCombat =>
                     " controlled by a player dealt combat damage by this source this turn",
@@ -1241,9 +1243,45 @@ fn move_description(
     }
 }
 
+pub(crate) fn describe_value(value: &EffectValue) -> String {
+    value_description(TriggerText::symbolic("permanent"), value)
+}
+
 fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
     match value {
         EffectValue::Fixed(value) => value.to_string(),
+        EffectValue::Arithmetic { op, left, right } => {
+            let l = value_description(triggering, left);
+            let r = value_description(triggering, right);
+            match op {
+                ArithmeticOp::Add => format!("{l} plus {r}"),
+                ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
+                ArithmeticOp::Sub => format!("{l} minus {r}"),
+                ArithmeticOp::Mul => format!("{l} times {r}"),
+                ArithmeticOp::DivDown => format!("{l} divided by {r}, rounded down"),
+                ArithmeticOp::DivUp => format!("{l} divided by {r}, rounded up"),
+                ArithmeticOp::Min => format!("{l}, to a maximum of {r}"),
+                ArithmeticOp::Max => format!("{l}, to a minimum of {r}"),
+            }
+        }
+        EffectValue::Player { who, quantity } => {
+            let reading = match quantity {
+                PlayerQuantity::LifeTotal => "life total of",
+                PlayerQuantity::StartingLife => "starting life total of",
+                PlayerQuantity::LifeGainedThisTurn => "life gained this turn by",
+                PlayerQuantity::LifeLostThisTurn => "life lost this turn by",
+                PlayerQuantity::LoyaltyActivationsThisTurn => {
+                    "loyalty abilities activated this turn by"
+                }
+                PlayerQuantity::CardsDrawnThisTurn => "cards drawn this turn by",
+                PlayerQuantity::PermanentsSacrificedThisTurn => {
+                    "permanents sacrificed this turn by"
+                }
+                PlayerQuantity::SpellsCastThisTurn => "spells cast this turn by",
+                PlayerQuantity::CardsInHand => "cards in hand of",
+            };
+            format!("{reading} {}", player_description(who))
+        }
         EffectValue::NegativeX => {
             format!("minus {}", value_description(triggering, &EffectValue::X))
         }
@@ -1261,6 +1299,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Power => "power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
+                ObjectProperty::ManaSpent => "mana spent to cast".into(),
+                ObjectProperty::CardTypes => "card types".into(),
+                ObjectProperty::Keywords => "keywords".into(),
                 ObjectProperty::Colors => "number of colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
                 ObjectProperty::Subtypes(category) => format!("{category:?} types"),
@@ -1268,25 +1309,40 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     format!("number of {} counters", counter_description(*kind))
                 }
             };
-            if *aggregate == Aggregate::Distinct {
-                let property = match property {
-                    ObjectProperty::Colors => "colors".into(),
-                    _ => format!("different {noun} values"),
-                };
-                return format!(
-                    "the number of {property} among {}",
-                    selector_description(triggering, of)
-                );
+            let objects = selector_description(triggering, of);
+            match aggregate {
+                Aggregate::Distinct => {
+                    let property = match property {
+                        ObjectProperty::Colors => "colors".into(),
+                        ObjectProperty::BasicLandTypes
+                        | ObjectProperty::CardTypes
+                        | ObjectProperty::Keywords
+                        | ObjectProperty::Subtypes(_) => {
+                            format!("different {noun}")
+                        }
+                        _ => format!("different {noun} values"),
+                    };
+                    format!("the number of {property} among {objects}")
+                }
+                Aggregate::MostCommon => {
+                    format!("the largest number of {objects} sharing the same {noun}")
+                }
+                Aggregate::Max => format!("the greatest {noun} of {objects}"),
+                Aggregate::Min => format!("the least {noun} among {objects}"),
+                Aggregate::Sum
+                    if matches!(
+                        of.as_ref(),
+                        ObjectSelector::This
+                            | ObjectSelector::Affected
+                            | ObjectSelector::Target(_)
+                            | ObjectSelector::Triggering
+                            | ObjectSelector::Attached
+                    ) =>
+                {
+                    format!("the {noun} of {objects}")
+                }
+                Aggregate::Sum => format!("the total {noun} of {objects}"),
             }
-            let how = match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Target(_) | ObjectSelector::Triggering => "",
-                _ if *aggregate == Aggregate::Sum => "total ",
-                _ => "greatest ",
-            };
-            format!(
-                "the {how}{noun} of {}",
-                selector_description(triggering, of)
-            )
         }
         EffectValue::Objects {
             of,
