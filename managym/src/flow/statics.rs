@@ -1203,10 +1203,17 @@ impl Game {
             return false;
         };
         let object = &self.state[object_id];
+        // Few predicates compare mana value; a copy or melded card makes it
+        // costly to read, so it is computed only when compared.
+        let mana_value = if predicate.reads_mana_value() {
+            self.object_mana_value(object_id)
+        } else {
+            0
+        };
         predicate.matches_printing_with_choice(
             object,
             object.kind(),
-            self.object_mana_value(object_id),
+            mana_value,
             if predicate.reads_power() { power() } else { 0 },
             &[],
             chosen,

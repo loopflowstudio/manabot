@@ -223,6 +223,13 @@ impl CardPredicate {
             || self.any_of.iter().any(CardPredicate::reads_power)
     }
 
+    /// Whether matching compares mana value, here or in an alternative.
+    pub fn reads_mana_value(&self) -> bool {
+        self.min_mana_value.is_some()
+            || self.max_mana_value.is_some()
+            || self.any_of.iter().any(CardPredicate::reads_mana_value)
+    }
+
     /// Whether an object named `name` satisfies `named` (CR 201.2).
     pub fn accepts_name(&self, name: &str) -> bool {
         self.named
