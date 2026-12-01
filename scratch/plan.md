@@ -218,18 +218,18 @@ scores used the index-0 villain, which the dated line also records.
 
 ## Next passes
 
-8. **Sound scoring and proof contract** — built in `5c793f900` + docs `9c7a78912`.
-   Re-admitted 105 (110,687 proof nodes, was 224k; 54 heuristic_solvable / 51
-   beyond). `answer_the_next_trigger` hit 7/32 random under the new villain;
-   added a stunned Turtle-Duck decoy and a second trap (5/32). Identical
-   permanents collapse into one target offer, so a duplicate decoy does nothing.
-   `w160l8` u2000: 42/105 (41 before; none lost, `vigilant_flyer_pays_for_a_clock`
-   gained), byte-identical twice, full 10.3 s, `tla-launch` 5.4 s, random 7.4 s.
-   Passive hero solves 8/105, all "don't act early" puzzles or index-0
-   target/mode prompts. No `tla_launch` writer was added (roster is frozen).
-9. **Worker layering** (R6) if pass 8 leaves time; otherwise it is the pass.
-   Re-time `calibrate` on the 40-row roster without re-reporting.
+8. **Sound scoring and proof contract** — `5c793f900` + docs `9c7a78912`.
+   105 re-admitted (110,687 proof nodes); `w160l8` u2000 42/105; passive hero
+   8/105.
+9. **Worker layering** (R6) — `4d33f4249`. `score_worker` in
+   `manabot/tactics/run.py`, one pool with next-job dispatch shared across
+   checkpoints (`score_suites`), `--backend {torch,mlx}`. `calibrate` on the
+   40-row roster: 310 s wall (was 475 s) at load average ~36 on 16 cores, so
+   the number is noisy; same run gave ρ 0.667 / 0.295, equal to the frozen
+   report (not re-reported). MLX and Torch solve the same 4/40 for
+   `w64` u0 (MLX needs `uv run --extra mlx`).
 
+All planned passes are built.
 Then delete `scratch/` in the pre-land commit.
 
 ## Deferred findings
