@@ -11,7 +11,7 @@ from pytest import CaptureFixture, MonkeyPatch, raises
 from manabot.infra.identity import file_sha256
 from manabot.tactics import proof as tactics_proof
 from manabot.tactics.admission import SUITE_ROOT
-from manabot.tactics.choices import HERO, PlayedAction
+from manabot.tactics.choices import HERO, PlayedAction, native_name
 from manabot.tactics.ingest import (
     __main__ as ingest_cli,
     turn_search,
@@ -183,18 +183,26 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         villain_deck={},
         recorded=Recorded(eot_life=0),
     )
-    main = int(managym.StepEnum.PRECOMBAT_MAIN_STEP)
-    combat = int(managym.StepEnum.COMBAT_BEGIN)
+    main = native_name(managym.StepEnum.PRECOMBAT_MAIN_STEP)
+    combat = native_name(managym.StepEnum.COMBAT_BEGIN)
     action_types = {
         "mode": managym.ActionEnum.CHOOSE_MODE,
         "pass": managym.ActionEnum.PRIORITY_PASS_PRIORITY,
         "pay": managym.ActionEnum.TAP_FOR_COST,
     }
 
-    def completed(line: Line, steps: tuple[int, ...], life: int) -> Completion:
+    def completed(line: Line, steps: tuple[str, ...], life: int) -> Completion:
         trace = tuple(
             PlayedAction(
-                HERO, 1, step, 0, int(action_types[choice.kind]), (), None, None, None
+                HERO,
+                1,
+                step,
+                0,
+                native_name(action_types[choice.kind]),
+                (),
+                None,
+                None,
+                None,
             )
             for choice, step in zip(line, steps, strict=True)
         )

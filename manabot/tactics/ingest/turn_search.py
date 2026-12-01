@@ -11,6 +11,7 @@ from manabot.tactics.choices import (
     PlayedAction,
     Subject,
     matches,
+    native_name,
     subjects,
 )
 from manabot.tactics.ingest.turn import Recorded
@@ -89,7 +90,7 @@ class Completion:
             action.subjects[0].removeprefix("villain/")
             for action in self.trace
             if action.seat == VILLAIN
-            and action.action_type == ActionType.DECLARE_BLOCKER
+            and action.action_type == native_name(ActionType.DECLARE_BLOCKER)
             and action.declared
             and action.subjects
         )
@@ -336,9 +337,9 @@ def opening_cuts(root: Play, trace: tuple[PlayedAction, ...]) -> dict[int, Line]
     prelude: Line = ()
     cuts: dict[int, Line] = {}
     for index, action in enumerate(trace):
-        if action.step >= int(managym.StepEnum.COMBAT_DECLARE_BLOCKERS):
-            break
         obs = play.obs
+        if int(obs.turn.step) >= int(managym.StepEnum.COMBAT_DECLARE_BLOCKERS):
+            break
         choice = choice_for_offer(obs, action.index, subjects(obs))
         if choice is None:
             break
