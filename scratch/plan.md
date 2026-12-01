@@ -8,6 +8,38 @@ same rollout and diverged in training. The candidate fails the behavior gate
 and was removed from the learner in `e6d137308`. Prepared sharing and
 multi-epoch caching were inactive in this experiment and remain unqualified.
 
+## Performance review and next pass
+
+Keep the dense teacher forward. On the same L4, the two sealed u2 receipts
+give 5.22 / 4.81 s in native stepping and 1.18 / 1.23 s in observation
+encoding (baseline / candidate). Collection inference and action selection
+took 26.56 / 27.36 s at 77.9 / 82.5 rows per call. Each arm completed 259
+games. The different decision counts and saved-state digests below prevent
+crediting the 248.24 / 151.96 s update times as an equivalent-work speedup.
+The fixed-rollout probe reproduces different targets before a student update.
+The adapter ran no evaluation and produced no `performance.json`.
+Reconsidering the changed targets as a learning method would require
+matched multi-seed training and held-out paired-deal evaluation at equal
+updates and equal time, followed by a human adoption decision.
+
+**Iterate on frozen targets across epochs.** At u2–u6 the existing
+`w384l8-ks-e2@40902` rows show 65.72–89.49 s/update in teacher forward
+(median 75.45 s, within a median 151.47 s learner). The loop visits the
+same execution chunks in the same order each epoch. Use
+`manabot/training/updates/damped_policy.py` to isolate reuse of detached
+first-epoch targets within one update. Preserve dense batch composition,
+precision, independent teacher admission and all first-epoch checks.
+Keep the one-epoch path free of cache storage. Prepared sharing needs a
+separate pair with matching saved input contracts.
+
+Compare caching on and off in the same two-epoch workload on one CUDA host.
+Use the adapter and receipt reader listed below. Check exact teacher target
+digests on identical chunks, one teacher pass for two learner epochs,
+unchanged optimizer steps, sampled actions, game outcomes and saved state.
+Record peak memory and interleaved post-warmup learner and update times.
+Keep model-size claims at w384l8. Full-size MLX parity and throughput
+remain deferred. The prior MLX candidate has only a warmup.
+
 On 2026-12-01, both listed Colab L4s were occupied by
 `l4_depth_stabilizers`. Etude rented a dedicated RunPod L4
 (`exp73-layout-gpu-72c8b1ac55b9`) for the comparison with
