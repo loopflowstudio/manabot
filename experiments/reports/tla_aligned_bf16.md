@@ -237,6 +237,29 @@ gradients**, and peak memory `3.62–3.75 GB` RSS / `2.22–2.31 GB` CUDA alloca
 
 ---
 
+## What changes next
+
+- **Promote `tla-v1` → `tla-v2` in `manabot/recipes/tla_trophy.py`:** adopt
+  8-aligned `bf16` (`5x32`, `hidden_dim=160`, `attention_layers=8`,
+  `num_attention_heads=5`, `attention_feedforward_dim=1280`, validated by
+  `validate_training_model`), `precision=recommended_training_precision(...)`,
+  packed active `minibatch_rows=256`, `epochs=2`, default fused Adam on CUDA and
+  MPS (`manabot/backends/torch/learner.py`), and standing `behavior_log_ratio_*`
+  telemetry (`damped_policy.py`, `ppo.py`). Keep historical `w160l8` `float32`
+  experiment files and `COHORTS["tla-v1"]` untouched.
+- **Pin `tla-v2` medium controls and cross-architecture kickstart helper:**
+  record `tla_aligned_bf16/screen-ep2@40901` and `@40902` in
+  `manabot/recipes/tla_trophy_cohort.py` (retaining `tla-v1`'s `u2000` champion
+  as the anchor/teacher and `LARGE` baseline until the first 2,000-update
+  `tla-v2` run lands) and provide `kickstart()` / `teacher_input()` helpers for
+  cross-architecture distillation from `cohort().teacher`.
+- **Follow-up levers:** combine `torch.compile` (`3.0×` inference speedup in the
+  bench) with `minibatch_rows=256` + Rust host observation preparation (`#659`)
+  in a dedicated trial, and top up `tla-v2` with a 3rd `MEDIUM` seed and a
+  2,000-update `LARGE` run.
+
+---
+
 ## Caveats
 
 - **Exploratory two-seed screen:** Two paired seeds (`40901`, `40902`) cannot
