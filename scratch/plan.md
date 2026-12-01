@@ -144,6 +144,55 @@ The immediate base was `81e82966e` on the same M4 Max. The first size-4 candidat
 
 Against the preceding Bloom Tender build, the uninstrumented release `bench_steps` retired 37,275,377,902 instructions (+0.153%) and `bench_search` retired 642,576,486,830 (+0.149%). All 512 games matched in 119,453 steps with zero caps. All three search seeds matched on every action count, simulation count and complete score digest across 40 decisions each, with zero caps. The 92.3% reduction applies to the size-16 Druid casts. CI owns the full Engine Budget and debug suite. General costs of cloning games and rebuilding coupled payment sources remain with `engine-performance`.
 
+### Performance review after slice 7
+
+Compared directly with branch base `ac2b7d6bb`, the final measured engine
+(`876e22a4d`, identical engine sources at `c15620f94`) used 0.32% more
+instructions in `bench_steps` and 1.52% more in `bench_search`. Both are
+within the card review's approximately 2% regression threshold. The saved
+release outputs match on the game and search identities listed above. The
+38-test debug run exercised the case where tapping away hexproof removes a
+mana source. The two size-16 Druid observations matched their immediate base
+byte-for-byte after canonical JSON serialization.
+
+The preceding pass removed repeated searches for equivalent Druids. The
+remaining search for one representative still grows with the board. To check
+whether the 8-to-16 increase persisted, this review extended the same
+setup-subtracted release measurement to size 32 on the M4 Max. Each fixture
+emitted both expected rows at every size. Rerunning the original
+4/8/16 sizes reproduced both constructed digests and every candidate work
+counter.
+
+| Millions of retired instructions above setup | 4 | 8 | 16 | 32 | 16 to 32 |
+|---|---:|---:|---:|---:|---:|
+| Paradise Druid, both casts | 9.93 | 16.83 | 39.18 | 119.83 | 3.06× |
+| Waterskin control, both casts | 23.55 | 25.81 | 29.56 | 41.16 | 1.39× |
+| Bloom Tender, actions and cast | 4.70 | 10.09 | 25.81 | 79.29 | 3.07× |
+
+Fresh 1 ms CPU samples covered sizes 16/24/32/40. For Druid, 44 of 47
+samples within the measured cast's `Env::step` were inside
+`PaymentModel::activation_payable` exploring successive native taps and
+mana choices for the same fixed Grim Tutor cost. Priority/after-tap board
+rebuilds rose from 18/17 at size 16 to 34/33 at 32. For Bloom Tender, 72
+of 73 cast-step samples were also in activation affordability. The stacks
+included trigger-index construction and payment-source reconstruction. The
+earlier color-cache gain holds, but payment still scales superlinearly.
+
+**Iterate on the Druid affordability check.** In
+`managym/src/flow/mana.rs` and `managym/src/flow/mana/coupled.rs`, test
+answering the boolean question with the existing arithmetic payment model
+when the board proves that tapping changes only hexproof and every source's
+output and eligibility stay fixed. Compare against the native answer in
+debug, keep dependent boards on the native search, and preserve the native
+path that chooses an executable witness. Recheck both Druid checkpoints and
+the Waterskin control through size 32, including the ordered offers, full
+observations, first witnesses and the keyword-dependent test in
+`managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Recheck
+Bloom Tender with its Treasure and five-color requirement separately. Its
+dynamic output and sacrifice require their own evidence before sharing any
+feasibility result. Broad trigger-index and game-clone changes remain with
+`engine-performance`.
+
 ---
 
 ## 4. Author Synergies & Cross-Card Interaction Checklist
