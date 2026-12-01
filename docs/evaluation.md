@@ -993,27 +993,30 @@ and reports solved trials over all trials; the other solvers play once.
 `flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
 per decision under `UniformDeckBelief`) and is far slower than the others.
 `--workers` defaults to `4` CPU `ChildProcess` workers. Each takes the next
-unscored position when it finishes one, loads a checkpoint once, and chooses
-greedily by argmax over legal actions. `--backend {torch,mlx}` (default
+unscored position when it finishes one, loads a checkpoint and enters one
+inference scope on it once, and chooses greedily by argmax over legal actions. `--backend {torch,mlx}` (default
 `torch`) chooses the float32 CPU backend that opens checkpoints; the report
 header names it after `CPU`.
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
-  against a villain that never gives the game away:
-  1. While hero follows the authored `win` line, villain plays its authored
-     replies, the threats the proof already showed hero answers.
-  2. Off that line, when hero has no forced win by `win_by`, villain plays a
-     proved refutation and keeps following it.
-  3. When hero still has a forced win, villain plays the first reply under
+  against a villain that never gives the game away. Each villain reply is
+  chosen from the current state alone:
+  1. When hero has no forced win by `win_by`, villain plays a proved
+     refutation.
+  2. When hero still has a forced win, villain plays the first reply under
      which a hero that only attacks and passes fails to win by `win_by`, so
      hero must answer the threat; if no reply does, it plays the native
      heuristic's choice.
 
+  The authored `win` line never chooses a villain move: admission does not
+  require its villain replies to threaten, and some decline an attack or a
+  block.
   A position counts as solved only when hero actually wins the game by
   `win_by`, so a checkpoint is credited only for lines that force the win and
   convert after the key move. A hero that never casts or activates anything
   loses `holding_up/keep_rings_for_the_manland` and
-  `holding_up/make_the_bolt_wait_for_the_pump` on turn 2.
+  `holding_up/make_the_bolt_wait_for_the_pump` on turn 2, and loses
+  `combat_tricks/leave_two_for_the_double_hit` to a block.
 - **Setup and determinism.** Every position runs under
   `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
   deck admission checked once per position. Because each deck's cards beyond
@@ -1022,7 +1025,7 @@ header names it after `CPU`.
   byte-identical `results.json` and `report.md`, including the chosen action
   line per position.
 - **Failures and exclusions.** Card/deck admission failures, capacity failures,
-  or a score-time villain search exceeding the admission node budget mark that
+  non-finite legal logits, or a score-time villain search exceeding the admission node budget mark that
   position `failed` rather than a tactical miss, exclude it from category and
   band means, list it in the report header, and exit non-zero. Belief and
   decision-memory checkpoints are reported as unsupported because injected
@@ -1142,7 +1145,9 @@ line, trap lines, and `win_by` deadline (see
      through the terminal win. The proof checks that each hero choice in the
      reference preserves the forced win.
   2. **Allowed prefixes:** each entry in `allow_prefixes` is an alternative
-     solution and must also force the win (`prefix_loses` otherwise).
+     solution and must keep the forced win after each of its hero choices,
+     like the reference (`prefix_loses` otherwise), so a cooperative villain
+     reply in the prefix cannot rescue a losing hero move.
   3. **Trap proof:** after each trap in `traps`, the two-sided search must find
      a villain refutation strategy under which no hero continuation wins by
      the deadline (`trap_wins` otherwise). Validation shows a representative
@@ -1153,7 +1158,7 @@ line, trap lines, and `win_by` deadline (see
      villain reply leaves the continuation to the solver. All searches for a
      position share a budget of 200,000 nodes by default and one transposition
      table keyed by the native state digest. Exceeding the budget reports
-     `adversary_incomplete`. The 105 admitted proofs take 110,687 nodes in
+     `adversary_incomplete`. The 105 admitted proofs take 110,689 nodes in
      total; the test suite re-proves every admission.
   5. **Ladder:** against the scoring villain, `random` over 32 solver seeds
      must solve ≤ 0.20 (`too_easy` otherwise). The native `heuristic` plays

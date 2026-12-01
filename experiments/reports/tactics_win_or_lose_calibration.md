@@ -65,3 +65,13 @@ which could tap its own attacker. Later revisions play the authored threat, so
 these scores are not comparable to theirs. On the retained `w160l8`
 update-2000 checkpoint, the full 105-position suite went from 41 to 42 solved,
 with no solve lost.
+
+2026-11-30: The 42nd solve above was false. That villain replayed the authored
+`win` line's villain moves, which admission never requires to threaten; on
+`race/vigilant_flyer_pays_for_a_clock` it spared Momo instead of attacking with
+the Cat-Owl. The scoring villain now chooses from the current state alone
+(proved refutation, else a reply a passive hero cannot beat, else the
+heuristic). Re-admission moved four random counts and no heuristic count. Two
+consecutive four-worker scores of all 105 positions on the same checkpoint
+solved 41, matched byte for byte, and took 2.50 and 2.95 seconds wall time with
+one inference scope per checkpoint.
