@@ -4,7 +4,13 @@
 
 1. Pass 1 was committed as `8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b`. Printed and inline triggers share placement, stack rules and intervening-condition checks. All 66 focused debug tests passed across two runs.
 2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
-3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs during placement and on the stack, addressing finding f1 in `scratch/concept-review.page.html`. The regression test checks both frames' exact program tokens. All 19 focused debug tests passed.
+3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs (placement and stack). 19 focused debug tests passed.
+4. **Next — pass 4: show the “if” on every projected trigger.** The concept review at `e0436d90c` (`scratch/concept-review.page.html`, f1) found pass 3 covers only inline carriers, which no authored card uses with an “if”. The real case is Face Yourself (`managym/cards/src/fra.rs`): its `CopyException::GrantTriggered` end-step trigger fires as a printed ability, misses the catalog join and projects `rule.chosen(..)` without “if you control no planeswalker”. Same as `main`, but the README sentence pass 3 added is false for it.
+   - In `stacked_trigger_program` (`managym/src/flow/resolution.rs:122`) and `pending_trigger_program` (`managym/src/flow/triggers.rs:335`): the carrier decides whether to project (inline → `trigger.program`, printed → `catalog_join_misses`), and both branches project `rule.shown(..)`. Reduce `pending_trigger_effects` to its placement-assert caller.
+   - Add a Face Yourself test in `managym/cards/tests/cards/fra.rs` asserting the condition appears in the program while placed, on the stack and in the resolving frame.
+   - Run `tests/model/test_pinned_pilot.py`. If it moves, declare it with `scripts/pinned_pilot.py record --reason` (printed “if” triggers with a catalog miss now show their condition).
+   - Re-run the Koh, CR 603 and fra card tests in debug.
+   - Review choice (headless, review's recommendation taken): project the condition everywhere. Passed over: keep printed projections equal to `main` and correct the README sentence; that leaves the policy told a token copy is sacrificed unconditionally.
 
 ## Crash evidence
 
@@ -32,8 +38,9 @@ a mode first, see its legal targets, and see the chosen mode on the stack.
 Acquired triggers carry their intervening “if” condition alongside their
 effects. This keeps their mode and target clauses visible during placement and
 lets resolution recheck the condition before counting the trigger as resolved.
-Granted triggers include the condition in the program shown during target
-selection and on the stack.
+Every projected trigger program, inline or printed (Face Yourself's granted
+end-step sacrifice), includes its condition during target selection and on
+the stack.
 
 The TLA worker stopped at update 228 without recording the failed game. The
 engine audit traced the panic to the inherited trigger placement path.
@@ -59,7 +66,11 @@ engine audit traced the panic to the inherited trigger placement path.
 ## Deferred findings
 
 - Preserve the acquired ability's slot and event metadata in a separate Task.
-  Inline occurrences still use ability slot 0. Appa's entry and attack
+  `Operation::Inherit` already records the slot on
+  `EffectiveTrigger.ability_index`; firing replaces it with 0
+  (`TriggerAbility::Granted(grant) => (0, ..)`). Readers of the 0: catalog
+  join, resolution-count key, `trigger_damage`, the event label. Moves
+  inherited-trigger observations (pinned pilot). Appa's entry and attack
   abilities have identical mode programs, so its chosen instructions join
   correctly today. Other acquired abilities can join the wrong catalog slot
   or share a resolution-count key. Inline descriptions still use "delayed

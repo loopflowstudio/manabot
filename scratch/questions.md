@@ -15,3 +15,6 @@
 - Review f1 (headless, safe call taken): wrap the intervening condition into the
   projected program for inline carriers only, keeping printed observations equal to
   `main`. Alternative: wrap every projected trigger. Reversible.
+- Review f1 at e0436d90c reverses the pass-3 call: project the "if" on printed catalog-miss
+  triggers too (Face Yourself), declaring a pinned-pilot break if needed. Taken for pass 4.
+  Alternative: keep printed equal to `main`, fix the README sentence.
