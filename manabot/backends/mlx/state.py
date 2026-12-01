@@ -247,13 +247,10 @@ def capture_incident(
                 "log_probabilities": packed.log_probabilities,
             }.items():
                 retain(f"packed_actions/{name}", value, value)
-        source = batch.observation_selection
-        selected_obs = source.select(rows)
-        for name in source.fields:
-            size = (
-                np.prod(source.space.shapes[name])
-                * np.dtype(source.space.dtypes[name]).itemsize
-            )
+        selected_obs = batch.observation_selection.select(rows)
+        obs_shapes, obs_dtypes = selected_obs.layout.shapes, selected_obs.layout.dtypes
+        for name in selected_obs.fields:
+            size = np.prod(obs_shapes[name]) * np.dtype(obs_dtypes[name]).itemsize
             if len(rows) * size > remaining:
                 shapes[f"observation/{name}"] = {"omitted": "evidence byte budget"}
                 continue

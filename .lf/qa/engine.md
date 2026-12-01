@@ -325,3 +325,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   another `uv run` while it does. Waiting on a background run, use its PID
   (`kill -0`), never `pgrep -f '<its command>'`, which matches the waiting
   shell itself.
+- Observation limits (`managym.ObservationLimits`, `ObservationLayout(limits=)`,
+  `ObservationConfig.max_*`): crowd a real game rather than a fixture. Play
+  30 random steps of the authored `ur-lessons-vs-gw-allies` decks
+  (`Env(seed=0)`, `random.Random(3)`), then
+  `env.edit_game_state([GameStateEdit.create_token("token.goblin_1_1_r", seat)] * 100)`
+  gives 105 permanents in 0.3 s. Read a buffer's row count by encoding under
+  `ObservationLimits(<limit>=1)` and parsing `ObservationCapacity`'s
+  `… N > 1`. Continuing that game with 70 opposing goblins and a policy
+  preferring attack/block offers reached 66 relation rows at turn 34
+  (about 8 minutes at load ~90; most turns peak at 15–60, LookAndSelect and
+  Priority). Score the board with `evaluate_observation` on a fresh
+  `local.py` checkpoint and on the pinned pilot, which must refuse it as
+  `agent_permanents 105 > 40`.

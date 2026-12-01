@@ -31,6 +31,7 @@ from managym.academy.launch import (
     serve,
 )
 from managym.academy.opponent import (
+    build_policy_registry,
     default_opponent_id,
     opponent_catalog,
     policy_settings_fit,
@@ -63,14 +64,17 @@ app.add_typer(academy_app, name="academy")
 
 @dataclass(frozen=True)
 class _Shared:
-    """Shared options as given; `None` means not given at this position."""
+    """Options shared by the Academy command and its subcommands."""
 
     host: str | None = None
     port: int | None = None
     traces_dir: Path | None = None
-    no_open: bool | None = None
+    no_open: bool = False
     policies: list[Path] | None = None
-    discover: bool | None = None
+    no_discover: bool = False
+
+    def policy_specs(self) -> dict[str, PolicySpec]:
+        return {path.stem: PolicySpec.read(path) for path in self.policies or []}
 
     def over(self, earlier: "_Shared") -> "_Shared":
         return _Shared(
@@ -79,9 +83,9 @@ class _Shared:
             traces_dir=self.traces_dir
             if self.traces_dir is not None
             else earlier.traces_dir,
-            no_open=self.no_open if self.no_open is not None else earlier.no_open,
+            no_open=self.no_open or earlier.no_open,
             policies=[*(earlier.policies or []), *(self.policies or [])],
-            discover=self.discover if self.discover is not None else earlier.discover,
+            no_discover=self.no_discover or earlier.no_discover,
         )
 
 
@@ -97,9 +101,9 @@ _POLICIES = typer.Option(
     "--policy",
     help="Saved policy specification JSON (repeatable; alias is its file stem)",
 )
-_NO_OPEN = typer.Option(None, "--no-open", help="Do not open a browser window")
+_NO_OPEN = typer.Option(False, "--no-open", help="Do not open a browser window")
 _NO_DISCOVER = typer.Option(
-    None,
+    False,
     "--no-discover",
     help="Skip ambient policy provider discovery (use only explicit policies)",
 )
@@ -115,9 +119,9 @@ def _academy(
     host: str | None = _HOST,
     port: int | None = _PORT,
     traces_dir: Path | None = _TRACES_DIR,
-    no_open: bool | None = _NO_OPEN,
+    no_open: bool = _NO_OPEN,
     policies: list[Path] | None = _POLICIES,
-    no_discover: bool | None = _NO_DISCOVER,
+    no_discover: bool = _NO_DISCOVER,
 ) -> None:
     shared = _Shared(
         host,
@@ -125,7 +129,7 @@ def _academy(
         traces_dir,
         no_open,
         policies,
-        False if no_discover else None,
+        no_discover,
     )
     if ctx.invoked_subcommand is None:
         _run(shared, lambda running: running.url)
@@ -185,9 +189,9 @@ def _play_cmd(
     host: str | None = _HOST,
     port: int | None = _PORT,
     traces_dir: Path | None = _TRACES_DIR,
-    no_open: bool | None = _NO_OPEN,
+    no_open: bool = _NO_OPEN,
     policies: list[Path] | None = _POLICIES,
-    no_discover: bool | None = _NO_DISCOVER,
+    no_discover: bool = _NO_DISCOVER,
 ) -> None:
     def prepare(running: Academy) -> str:
         try:
@@ -249,7 +253,7 @@ def _play_cmd(
             traces_dir,
             no_open,
             policies,
-            False if no_discover else None,
+            no_discover,
         ).over(_earlier(ctx)),
         prepare,
     )
@@ -282,9 +286,9 @@ def _watch_cmd(
     host: str | None = _HOST,
     port: int | None = _PORT,
     traces_dir: Path | None = _TRACES_DIR,
-    no_open: bool | None = _NO_OPEN,
+    no_open: bool = _NO_OPEN,
     policies: list[Path] | None = _POLICIES,
-    no_discover: bool | None = _NO_DISCOVER,
+    no_discover: bool = _NO_DISCOVER,
 ) -> None:
     seats: list[str] = []
     if bot1 is not None or bot2 is not None:
@@ -361,7 +365,7 @@ def _watch_cmd(
             traces_dir,
             no_open,
             policies,
-            False if no_discover else None,
+            no_discover,
         ).over(_earlier(ctx)),
         prepare,
     )
@@ -379,7 +383,7 @@ def _replay_cmd(
     host: str | None = _HOST,
     port: int | None = _PORT,
     traces_dir: Path | None = _TRACES_DIR,
-    no_open: bool | None = _NO_OPEN,
+    no_open: bool = _NO_OPEN,
     policies: list[Path] | None = _POLICIES,
 ) -> None:
     def prepare(running: Academy) -> str:
@@ -392,10 +396,23 @@ def _replay_cmd(
 
 
 def _opponents_cmd(
+    ctx: typer.Context,
     as_json: bool = typer.Option(False, "--json", help="Print catalog as JSON"),
+    policies: list[Path] | None = _POLICIES,
+    no_discover: bool = _NO_DISCOVER,
 ) -> None:
     """List every available and refused opponent without starting a server."""
-    catalog = opponent_catalog()
+    shared = _Shared(policies=policies, no_discover=no_discover).over(_earlier(ctx))
+    registry = None
+    if shared.policies or shared.no_discover:
+        try:
+            registry = build_policy_registry(
+                policies=shared.policy_specs(), discover=not shared.no_discover
+            )
+        except (OSError, ImportError, ValueError) as exc:
+            _report(AcademyLaunchError("policy.unavailable", str(exc)))
+            raise typer.Exit(2) from exc
+    catalog = opponent_catalog(registry)
     if as_json:
         typer.echo(json.dumps(catalog, indent=2, sort_keys=True))
         raise typer.Exit(0)
@@ -434,11 +451,9 @@ def _run(shared: _Shared, prepare: _Prepare) -> None:
             host=shared.host or "127.0.0.1",
             port=8000 if shared.port is None else shared.port,
             traces_dir=shared.traces_dir,
-            policies={
-                path.stem: PolicySpec.read(path) for path in shared.policies or []
-            },
+            policies=shared.policy_specs(),
             deck_pools=pools or None,
-            discover=True if shared.discover is None else shared.discover,
+            discover=not shared.no_discover,
         ) as running:
             target = prepare(running)
             ready = {

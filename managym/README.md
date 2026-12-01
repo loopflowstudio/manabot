@@ -270,9 +270,9 @@ before admission: complete equal payloads share one header and typed detail
 slice, with one explicit membership per original record. Controller, exact
 source appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
-The native encoder writes bounded arrays of 128 × 18, 4096 × 3 and 2048 × 2
-for every caller; every capacity fails explicitly with
-`managym.ObservationCapacity`. Local facts exclude
+The native encoder writes bounded arrays sized by `ObservationLimits`
+(128 × 18, 4096 × 3 and 2048 × 2 by default); every capacity fails explicitly
+with `managym.ObservationCapacity`. Local facts exclude
 active effects.
 Projection never mutates or semantically coalesces the engine’s records.
 
@@ -772,7 +772,10 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
-The policy input has configurable fact capacity (512 by default). It keeps
+All fourteen policy-input row capacities are configured through
+`managym.ObservationLimits` (256 permanents per player, 256 relations, 512
+facts, 512 actions and 128 shared effects by default; see
+[observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
 resolution-start eligibility in native current stack/continuation relations, and
 widens player and card rows for cast permissions, the hand-only lock, restricted
@@ -791,10 +794,11 @@ returns the batch from the step together with per-stream rewards, terminated
 flags and truncated flags. Each stream emits its observation and step events
 as it advances. A strict stepping error can leave streams advanced.
 
-Set `VectorEnv(..., threads=4)` to run four native workers. The default is one
-thread, and the maximum is the number of streams. All workers finish before
-the call returns. The same seed gives the same game and roster draw in each
-slot regardless of thread count.
+Set `VectorEnv(..., threads=4)` to use the calling thread and up to three
+workers for each parallel call. Workers handle contiguous active slot ranges
+and finish before the call returns. The default is one thread, and the maximum
+is the number of streams. The same seed gives the same game and roster draw
+in each slot regardless of thread count.
 
 For repeated collection, call `VectorEnv.set_observation_layout(state, layout,
 action_overflow)` with separate writable arrays for `rewards` (float64),
@@ -810,9 +814,9 @@ roots and observations available.
 current decisions. Pass one seat or `None` per stream. The result contains the
 selected slot identities and a batch in that order. Any batch's
 `gather(coordinates)` copies just the selected live spans from compatible
-batches, preserving the requested order and repeated rows.
-`blank_decision_memory()` returns a copy with empty decision-memory spans for
-memory-reliance ablations.
+batches without holding Python's GIL, preserving the requested order and
+repeated rows. `blank_decision_memory()` returns a copy with empty decision-memory
+spans for memory-reliance ablations.
 
 Each `ObservationBatch` owns its snapshot across later steps and certifies its
 v11 layout, CSR row offsets, capacities and native joins. Its `tables()` maps

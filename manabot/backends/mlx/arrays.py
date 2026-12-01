@@ -76,6 +76,14 @@ def to_numpy(array: mx.array) -> np.ndarray:
     return np.array(array)
 
 
+def all_flags(flags: list[mx.array]) -> mx.array:
+    return mx.stack(flags).all()
+
+
+def read_scalars(scalars: list[mx.array]) -> np.ndarray:
+    return to_numpy(mx.stack(scalars))
+
+
 def float32(array: mx.array) -> mx.array:
     """A forward output in float32, whatever precision the forward ran in."""
     return array.astype(FLOAT)

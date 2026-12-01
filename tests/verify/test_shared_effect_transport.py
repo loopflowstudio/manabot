@@ -9,7 +9,6 @@ from manabot.env.observation import (
     ObservationSpace,
     step_buffers,
 )
-from manabot.env.shared_effects import SHARED_EFFECT_SHAPES
 from manabot.infra.config import ObservationConfig
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.representation import (
@@ -187,7 +186,9 @@ def test_historical_projection_cannot_invent_shared_provenance() -> None:
 
 @pytest.mark.parametrize("field", ("effects", "effect_details", "effect_members"))
 def test_shared_transport_rejects_each_capacity_without_truncation(field: str) -> None:
-    limit = SHARED_EFFECT_SHAPES[field][0]
+    limit = 4
+    space = ObservationSpace(ObservationConfig(**{f"max_{field}": limit}))
+    assert space.shapes[field][0] == limit
     env = source_effect_root()
     payload = json.loads(env.observation_for_player(0).toJSON())
     record = payload["shared_effects"][0]
@@ -202,7 +203,7 @@ def test_shared_transport_rejects_each_capacity_without_truncation(field: str) -
         managym.ObservationCapacity,
         match=f"observation capacity exceeded: {field} {limit + 1} > {limit}",
     ):
-        observation_arrays(ObservationSpace(), obs)
+        observation_arrays(space, obs)
 
 
 def test_shared_payload_preserves_absence_zero_duration_and_every_detail() -> None:

@@ -3,6 +3,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 
 from etude.checkpoints import CheckpointRecord
@@ -144,6 +145,36 @@ def test_simulation_encodes_with_the_models_policy_input() -> None:
     assert sim._shared_observation_config(RandomPlayer("r"), RandomPlayer("r")) is None
     with pytest.raises(ValueError, match="different observation ABIs"):
         sim._shared_observation_config(player, model(128))
+
+
+@pytest.mark.parametrize("fail_game", [False, True])
+def test_simulation_reuses_the_catalog_across_workers_and_seats(
+    monkeypatch: pytest.MonkeyPatch, fail_game: bool
+) -> None:
+    agent = ActorCritic(
+        ObservationSpace(),
+        ModelConfig(hidden_dim=8, num_attention_heads=2, world="world"),
+    ).eval()
+    hero = ModelPlayer("hero", agent)
+    villain = ModelPlayer("villain", agent)
+    config = SimulationConfig(num_games=4, num_threads=2, max_steps=4)
+    cards = agent.semantic_cards
+    assert cards is not None
+
+    def reject_step(*args: object) -> None:
+        raise RuntimeError("environment failed")
+
+    with patch.object(cards, "definitions", wraps=cards.definitions) as encode:
+        if fail_game:
+            monkeypatch.setattr(sim.Env, "step", reject_step)
+            with pytest.raises(RuntimeError, match="environment failed"):
+                sim.simulate_models(hero, villain, config)
+        else:
+            games = sim.simulate_models(hero, villain, config)
+            assert len(games) == 4
+            assert all(game.steps == 4 for game in games)
+        encode.assert_called_once()
+    assert agent._program_cache is None
 
 
 @pytest.mark.parametrize("failure", ["policy", "environment"])

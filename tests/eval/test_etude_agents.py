@@ -22,6 +22,7 @@ from manabot.eval.agents import (
     ScalarSampler,
     code_seat,
     etude_registration,
+    prepare_batch,
     registration,
     scalar_players,
 )
@@ -29,10 +30,9 @@ import manabot.eval.game as game
 from manabot.eval.match import play_cell
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import admit
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
-from manabot.policy.prepare import Prepared, prepare
+from manabot.policy.prepare import Prepared
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
@@ -110,24 +110,11 @@ def test_loader_batches_prepared_rows_without_sampling(
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
-        batch = admit(
-            managym.encode_observation_batch([obs], space.layout),
-            spec,
-            bucketed=False,
-        )
-        row = prepare(batch, spec.tables, binding=spec.binding)
+        row = prepare_batch(encode_policy_batch(space, [obs]), spec)
         single = forward(row)
         assert single.shape == row.legal.shape and single.dtype == np.float32
         assert np.isneginf(single[~row.legal]).all()
-        batched = prepare(
-            admit(
-                managym.encode_observation_batch([obs, obs], space.layout),
-                spec,
-                bucketed=False,
-            ),
-            spec.tables,
-            binding=spec.binding,
-        )
+        batched = prepare_batch(encode_policy_batch(space, [obs, obs]), spec)
         combined = forward(batched)
         assert combined.shape == batched.legal.shape and combined.dtype == np.float32
         for index in range(2):
@@ -243,13 +230,7 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
         batch = encode_policy_batch(
             space, [env.observation_for_player(env.current_agent_index())]
         )
-        rows.append(
-            prepare(
-                admit(batch, spec, bucketed=False),
-                spec.tables,
-                binding=spec.binding,
-            )
-        )
+        rows.append(prepare_batch(batch, spec))
     expected = [forward(row) for row in rows]
     actual = np.split(forward(concatenate(rows)), len(rows))
     for single, joined in zip(expected, actual, strict=True):
@@ -528,19 +509,17 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
 
     for obs in raw_obs:
         batch = encode_policy_batch(space, [obs])
-        rows.append(
-            prepare(
-                admit(batch, spec, bucketed=False),
-                spec.tables,
-                binding=spec.binding,
-                memory_summaries=spec.model.decision_memory_summaries,
-            )
-        )
+        rows.append(prepare_batch(batch, spec))
     lengths = [row.memory.lengths[0] for row in rows if row.memory is not None]
     assert lengths[0] == 0 and lengths[1] > 0 and lengths[2] > lengths[1]
 
     expected = [forward(row) for row in rows]
-    joined = forward(concatenate(rows))
+    two_rows = concatenate(rows[:2])
+    assert two_rows.memory is not None
+    np.testing.assert_array_equal(
+        two_rows.memory.lengths, np.array(lengths[:2], np.int64), strict=True
+    )
+    joined = forward(concatenate([two_rows, rows[2]]))
     for single, batched in zip(expected, np.split(joined, len(rows)), strict=True):
         assert batched.shape == single.shape and batched.dtype == np.float32
         np.testing.assert_allclose(batched, single, atol=1e-5, rtol=1e-5)
@@ -616,16 +595,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         obs, _ = env.reset(seed=74)
         for step_idx in range(10):
             if step_idx in (0, 8):
-                rows.append(
-                    prepare(
-                        admit(encode_policy_batch(space, [obs]), spec, bucketed=False),
-                        spec.tables,
-                        binding=spec.binding,
-                        memory_summaries=spec.model.decision_memory_summaries
-                        if memory != "none"
-                        else 0,
-                    )
-                )
+                rows.append(prepare_batch(encode_policy_batch(space, [obs]), spec))
             obs, _, terminated, truncated, _ = env.step(0)
             if terminated or truncated:
                 break

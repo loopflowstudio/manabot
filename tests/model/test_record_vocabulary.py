@@ -26,20 +26,20 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ModelConfig
 from manabot.model.architecture import architecture_identity
-from manabot.policy import admission
 from manabot.policy.binding import packed
 from manabot.policy.prepare import RecordNamespace
-from manabot.policy.readings import PROGRAM_KINDS
+from manabot.policy.spans import batch_layout
 from manabot.verify.representation import kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import (
+    admit_record_rows,
     device_input,
     effect_rows,
     fact_rows,
     program_input,
-    record_vocabulary,
+    record_spec,
 )
 
 WIDTH = 8
@@ -195,46 +195,29 @@ def test_catalog_fact_inference_preserves_sparse_rows(
         assert not torch.allclose(actual[:, 0], objects[:, 0])
 
 
-def _native_fact(name: str, source: int = 0) -> np.ndarray:
-    """The `_granted_keyword` fact as one native integer row: whole signed words."""
-    row = np.zeros((1, FACT_DIM), np.int32)
-    row[0, FACT_OBJECT_INDEX] = 1
-    row[0, FACT_KIND_INDEX] = FACT_EFFECT
-    for index, value in (
-        (FACT_ID_INDEX, _value("Modification::AddKeywords")),
-        (FACT_DETAIL_INDEX, _value(name)),
-    ):
-        row[0, index] = np.array([value & 0xFFFFFFFF], np.uint32).view(np.int32)[0]
-    row[0, FACT_SOURCE_INDEX] = source
-    row[0, FACT_VALID_INDEX] = 1
-    return row
-
-
-def _admit_fact(row: np.ndarray, cards: SemanticCardEncoder) -> None:
-    vocabulary = record_vocabulary(cards)
-    assert vocabulary is not None
-    kinds = row[:, FACT_KIND_INDEX]
-    admission.fact_vocabulary(row, kinds, np.isin(kinds, PROGRAM_KINDS), vocabulary)
-
-
 def test_unknown_ids_fail_admission_instead_of_hashing(
     cards: SemanticCardEncoder,
 ) -> None:
-    _admit_fact(_native_fact("flying"), cards)
+    space = ObservationSpace()
+    spec = record_spec(space, cards)
+    facts = np.zeros(1, dtype=batch_layout(space.layout).records["facts"].dtype)
+    facts["object"] = facts["valid"] = 1
+    facts["kind"] = FACT_EFFECT
+    facts["id"] = _value("Modification::AddKeywords")
+    facts["detail"] = _value("flying")
+    admit_record_rows(spec, facts=facts)
+
+    facts["detail"] = _value("not a keyword")
     with pytest.raises(ValueError, match="outside the record vocabulary"):
-        _admit_fact(_native_fact("not a keyword"), cards)
-    facts = _native_fact("flying")
-    facts[0, FACT_ID_INDEX] = np.array(
-        [_value("Modification::NoSuchModification") & 0xFFFFFFFF], np.uint32
-    ).view(np.int32)[0]
+        admit_record_rows(spec, facts=facts)
+    facts["detail"] = _value("flying")
+    facts["id"] = _value("Modification::NoSuchModification")
     with pytest.raises(ValueError, match="outside the record vocabulary"):
-        _admit_fact(facts, cards)
+        admit_record_rows(spec, facts=facts)
+    facts["id"] = _value("Modification::AddKeywords")
+    facts["source_definition"] = len(cards.definition_rows)
     with pytest.raises(ValueError, match="unadmitted"):
-        _admit_fact(_native_fact("flying", source=len(cards.definition_rows)), cards)
-    with pytest.raises(ValueError, match="outside the vocabulary"):
-        vocabulary = record_vocabulary(cards)
-        assert vocabulary is not None
-        vocabulary.require_tokens(np.array([3]), np.array([_value("Effect::None")]))
+        admit_record_rows(spec, facts=facts)
 
 
 def test_catalog_effect_batch_preserves_independent_outputs_and_gradients(
@@ -301,26 +284,21 @@ def test_catalog_effect_batch_preserves_independent_outputs_and_gradients(
             assert joint is individual
         else:
             torch.testing.assert_close(joint, individual, rtol=1e-4, atol=1e-5)
-    # Admission refuses an unknown modification whatever else the batch holds.
-    vocabulary = record_vocabulary(cards)
-    assert vocabulary is not None
-    known = int(cards.definition_rows.nonzero()[0])
-    none = np.zeros(0, np.int64)
-    admission.effect_vocabulary(
-        np.array([_value("Modification::AddKeywords")]),
-        np.array([known]),
-        none,
-        none,
-        vocabulary,
-    )
+
+
+def test_effect_admission_rejects_unknown_modification(
+    cards: SemanticCardEncoder,
+) -> None:
+    space = ObservationSpace()
+    spec = record_spec(space, cards)
+    effects = np.zeros(1, dtype=batch_layout(space.layout).records["effects"].dtype)
+    effects["valid"] = 1
+    effects["source_definition"] = int(cards.definition_rows.nonzero()[0])
+    effects["modification"] = _value("Modification::AddKeywords")
+    admit_record_rows(spec, effects=effects)
+    effects["modification"] = _value("Modification::NoSuchModification")
     with pytest.raises(ValueError, match="outside the record vocabulary"):
-        admission.effect_vocabulary(
-            np.array([_value("Modification::NoSuchModification")]),
-            np.array([known]),
-            none,
-            none,
-            vocabulary,
-        )
+        admit_record_rows(spec, effects=effects)
 
 
 def test_real_program_ids_map_and_checkpoints_keep_their_vocabulary(

@@ -4,7 +4,7 @@
 
 use super::observation_layout::relation;
 use super::{
-    observation_encoder::ObservationEncodeError,
+    observation_encoder::{check_capacity, ObservationEncodeError},
     observation_rows::{Cell, RowWriter, Table},
 };
 
@@ -29,10 +29,9 @@ use crate::{
     },
 };
 
-/// Up to 64 relation rows, columns named by `observation_layout::relation`.
+/// Relation row width, with columns named by `observation_layout::relation`.
 /// Overflow is an admission error, never truncation. Zero is padding/absence
 /// for selectors. Granted keywords follow `KeywordData` field order.
-pub const RELATION_ROWS: usize = 64;
 pub const RELATION_DIM: usize = relation::WIDTH;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
@@ -1261,23 +1260,21 @@ pub(super) fn write_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
+    capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<usize, ObservationEncodeError> {
+    check_capacity("continuation relations", relation_count(frames), capacity)?;
     let mut slot = 0;
     relation_rows(frames, viewer, objects, |row| {
         out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
         slot += 1;
         Ok(())
-    })
+    })?;
+    Ok(slot)
 }
 
-fn relation_rows(
-    frames: &[ContinuationFrame],
-    viewer: usize,
-    objects: &std::collections::HashMap<i32, i32>,
-    mut emit: impl FnMut(&[i64; RELATION_DIM]) -> Result<(), ObservationEncodeError>,
-) -> Result<usize, ObservationEncodeError> {
-    let count: usize = frames
+fn relation_count(frames: &[ContinuationFrame]) -> usize {
+    frames
         .iter()
         .map(|f| {
             1 + f.effect_execution_references.len()
@@ -1290,14 +1287,15 @@ fn relation_rows(
                 + f.hybrid.len()
                 + 2 * f.mana_outputs.len()
         })
-        .sum();
-    if count > RELATION_ROWS {
-        return Err(ObservationEncodeError::Capacity {
-            field: "continuation relations",
-            capacity: RELATION_ROWS,
-            actual: count,
-        });
-    }
+        .sum()
+}
+
+fn relation_rows(
+    frames: &[ContinuationFrame],
+    viewer: usize,
+    objects: &std::collections::HashMap<i32, i32>,
+    mut emit: impl FnMut(&[i64; RELATION_DIM]) -> Result<(), ObservationEncodeError>,
+) -> Result<(), ObservationEncodeError> {
     let link = |reference: VisibleReference| {
         reference
             .object
@@ -1415,7 +1413,7 @@ fn relation_rows(
             }
         }
     }
-    Ok(count)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1770,10 +1768,10 @@ mod tests {
 
     #[test]
     fn relation_capacity_rejects_instead_of_truncating() {
-        let frames = vec![ContinuationFrame::default(); RELATION_ROWS + 1];
+        let frames = vec![ContinuationFrame::default(); 66];
         let mut out = super::super::observation_rows::InputRows::default();
         assert!(matches!(
-            write_rows(&frames, 0, &HashMap::new(), &mut out),
+            write_rows(&frames, 0, &HashMap::new(), 64, &mut out),
             Err(super::super::observation_encoder::ObservationEncodeError::Capacity { .. })
         ));
     }
@@ -1808,10 +1806,10 @@ mod tests {
             ..ContinuationFrame::default()
         }];
         let mut left = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), &mut left).unwrap();
+        write_rows(&frames, 0, &HashMap::new(), 64, &mut left).unwrap();
         frames[0].targets.reverse();
         let mut right = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), &mut right).unwrap();
+        write_rows(&frames, 0, &HashMap::new(), 64, &mut right).unwrap();
         assert_ne!(left.rows("relations"), right.rows("relations"));
         assert_eq!(
             &left.row("relations", 0)[12..19],
@@ -1820,7 +1818,7 @@ mod tests {
         assert_eq!(left.row("relations", 0)[19], 1.);
         assert_eq!(&left.row("relations", 3)[26..28], &[1., 3.]);
         let mut empty = super::super::observation_rows::InputRows::default();
-        write_rows(&[], 0, &HashMap::new(), &mut empty).unwrap();
+        write_rows(&[], 0, &HashMap::new(), 64, &mut empty).unwrap();
         assert_eq!(empty.count("relations"), 0);
     }
 }

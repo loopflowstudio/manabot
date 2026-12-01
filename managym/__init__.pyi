@@ -67,24 +67,85 @@ class ObservationArrayLayout(TypedDict):
     program_token_kinds: NotRequired[dict[int, int]]
     element: NotRequired[ObservationValueLayout]
 
+class ObservationLimits:
+    def __init__(
+        self,
+        *,
+        cards_per_player: int = 60,
+        permanents_per_player: int = 256,
+        stack_objects: int = 32,
+        actions: int = 512,
+        events: int = 32,
+        facts: int = 512,
+        relations: int = 256,
+        effects: int = 128,
+        effect_details: int = 4096,
+        effect_members: int = 2048,
+        decision_records: int = 0,
+        decision_references: int = 0,
+        decision_reference_details: int = 0,
+        decision_members: int = 0,
+    ) -> None: ...
+    @property
+    def cards_per_player(self) -> int: ...
+    @property
+    def permanents_per_player(self) -> int: ...
+    @property
+    def stack_objects(self) -> int: ...
+    @property
+    def actions(self) -> int: ...
+    @property
+    def events(self) -> int: ...
+    @property
+    def facts(self) -> int: ...
+    @property
+    def relations(self) -> int: ...
+    @property
+    def effects(self) -> int: ...
+    @property
+    def effect_details(self) -> int: ...
+    @property
+    def effect_members(self) -> int: ...
+    @property
+    def decision_records(self) -> int: ...
+    @property
+    def decision_references(self) -> int: ...
+    @property
+    def decision_reference_details(self) -> int: ...
+    @property
+    def decision_members(self) -> int: ...
+    def as_dict(self) -> dict[str, int]: ...
+
 class ObservationLayout:
     def __init__(
         self,
         *,
         policy_input_version: int = 11,
         policy_history: bool = False,
-        max_cards_per_player: int = 60,
-        max_permanents_per_player: int = 40,
-        max_stack_objects: int = 32,
-        max_actions: int = 512,
-        max_focus_objects: int = 2,
-        max_events: int = 32,
-        max_facts: int = 512,
-        max_decision_records: int = 0,
-        max_decision_references: int = 0,
-        max_decision_reference_details: int = 0,
-        max_decision_members: int = 0,
+        focus_objects: int | None = None,
+        limits: ObservationLimits | None = None,
+        max_cards_per_player: int | None = None,
+        max_permanents_per_player: int | None = None,
+        max_stack_objects: int | None = None,
+        max_actions: int | None = None,
+        max_focus_objects: int | None = None,
+        max_events: int | None = None,
+        max_facts: int | None = None,
+        max_decision_records: int | None = None,
+        max_decision_references: int | None = None,
+        max_decision_reference_details: int | None = None,
+        max_decision_members: int | None = None,
     ) -> None: ...
+    @property
+    def limits(self) -> ObservationLimits: ...
+    @property
+    def focus_objects(self) -> int: ...
+    @property
+    def policy_history(self) -> bool: ...
+    def accepts_shape(
+        self, key: str, shape: Sequence[int], *, column_prefix: bool = False
+    ) -> bool: ...
+    def accepts_layout(self, other: ObservationLayout) -> bool: ...
     @property
     def arrays(self) -> dict[str, ObservationArrayLayout]: ...
     @property

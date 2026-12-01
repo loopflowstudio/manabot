@@ -182,7 +182,6 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
         if any(m.fold is not None for m in present):
             raise ValueError("batched inference cannot join folded decision memory")
         shifted_memory: list[MemoryRows[np.ndarray]] = []
-        memory_lengths: list[int] = []
         batch_offset = record_offset = reference_offset = 0
         for row, m in zip(rows, present, strict=True):
             if len(m.lengths) != row.batch:
@@ -196,22 +195,20 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
                     record_batches=m.record_batches + batch_offset,
                 )
             )
-            memory_lengths.extend(m.lengths)
             batch_offset += row.batch
             record_offset += len(m.numbers)
             reference_offset += len(m.reference_numbers)
-        lengths_tuple = tuple(memory_lengths)
-        lengths_array = np.array(lengths_tuple, np.int64)
-        nonempty = np.flatnonzero(lengths_array).astype(np.int64)
+        lengths = np.concatenate([m.lengths for m in present])
+        nonempty = np.flatnonzero(lengths).astype(np.int64)
         memory = cast(
             MemoryRows[np.ndarray],
             rebuild(
                 MemoryRows,
                 shifted_memory,
                 nonempty_batches=nonempty,
-                schedule=pack(lengths_array[nonempty]),
-                lengths=lengths_tuple,
-                width=max(1, max(lengths_tuple, default=0)),
+                schedule=pack(lengths[nonempty]),
+                lengths=lengths,
+                width=max(1, int(lengths.max(initial=0))),
                 fold=None,
             ),
         )
