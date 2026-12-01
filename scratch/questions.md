@@ -54,3 +54,6 @@ No `token_renames.rs` entry: `ThisDiscarded` and `discard_filter` never
 reached `main` or a released checkpoint. The activation still owes the
 existing `CostComponent::Discard` when its predicate is any card and
 `DiscardMatching` otherwise, so payment records keep their vocabulary.
+
+Slice 10 (F6): the batch member is a generic `TriggerMember::Cards(Vec<ObjectId>)`
+rather than a discard-specific variant, so a later moved-card batch event reuses it.
