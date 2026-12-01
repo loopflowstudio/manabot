@@ -878,13 +878,10 @@ compress → pr-publish → ship-review [interactive] → reflect → cmd: land 
 <h2>Not run</h2>
 <p>I didn't execute the handoff suite. This worktree has no venv or built extension, and the machine's load average was about 224. That means a cold debug build of the engine and cards tests, plus a native extension build. The change doesn't touch Rust or Python code, and every filter was checked against its target. The plan says these checks ran on card batches during earlier passes.</p>
 
-<h2>Fixed</h2>
-<p>Nothing in the change. I added a step to <code>.lf/qa/workflows.md</code> for checking cited external paths and guard-command filters.</p>
-
-<h2>Still wrong</h2>
-<p>The wording is inconsistent, but it causes no failures. Inherited concept-review text names <code>scratch/concept-review.page.html</code> as the source, while the "Skip" paragraph and <code>docs/workflows.md</code> name the compiled <code>scratch/concept-review.html</code>. Both refer to the same page.</p>
+<h2>Fixes before publication</h2>
+<p>The workflow guide now names <code>scratch/concept-review.page.html</code> as the review source, and the skip rule leaves the existing page untouched. The three shared skill files merge with MTG-542 at <code>13062926c</code> in either order, preserving its prior-art and regression-test guidance. <code>.lf/qa/workflows.md</code> records how to check cited paths and guard-command filters.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-623"},"directory":"/Users/jack/src/manabot.mtg-623-make-engine-clarity","base":"63944183496c684a359ab3a616d1c4b2d8e8cc9b","head":"8cbf6838c","path":"scratch/qa.html","build_id":"445103de9f839c9e","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-623"},"directory":"/Users/jack/src/manabot.mtg-623-make-engine-clarity","base":"63944183496c684a359ab3a616d1c4b2d8e8cc9b","head":"58faa48d3","path":"scratch/qa.html","build_id":"2a004d5e51d6d962","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

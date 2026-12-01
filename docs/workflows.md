@@ -139,7 +139,7 @@ engine's rules vocabulary.
    the [card-batch handoff checks](development.md#card-batch-handoff-checks).
 2. **Review and realign.** `card-review` checks rules and wire contracts,
    traces composition and board-size costs, and verifies prior art and planned
-   stress shapes. It records findings in `scratch/concept-review.html` under
+   stress shapes. It records findings in `scratch/concept-review.page.html` under
    the [concept-review disposition rule](../.lf/skills/concept-review.md).
    `realign` schedules fixes in the plan and decides whether to build another
    slice or advance.

@@ -24,3 +24,6 @@
    `card-review` editing the plan.
 11. Link the handoff guide to the native rebuild command in `AGENTS.md`.
     Both documents previously carried the same command.
+12. Keep MTG-542's later prior-art and regression-test guidance verbatim
+    (`13062926c`). Place this Task's slice and review instructions where the
+    three shared skill files merge cleanly in either order.

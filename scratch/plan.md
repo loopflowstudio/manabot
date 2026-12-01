@@ -31,8 +31,15 @@ After compress, all eight graphs passed
 Resolved skill help preserves cross-consumer checks on a skipped review and
 handoff checks on a coverage compress with no edits. Three-way merges in both
 orders against MTG-542 commits `79b64df55` and `9affcead8` reproduced the
-final skills with one Phase, Forge and XMage pointer each. The documented
-native/Python guards and performance measurements run on card batches.
+skills from that pass with one Phase, Forge and XMage pointer each. The
+publication pass incorporated MTG-542's later prior-art and directed-test
+guidance (`13062926c`) and checked that all three shared skills merge in both
+orders with identical output. It also clarified that review findings are
+written to `scratch/concept-review.page.html`.
+
+QA checked the native and Python handoff selectors against their test files.
+The handoff suite and performance measurements run on card batches. This
+skill-and-docs branch does not change the engine.
 
 ## Decisions for ship review
 

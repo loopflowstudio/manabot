@@ -4,8 +4,8 @@ produces: a slice-ordered implementation plan in `scratch/plan.md`
 action_style: procedural
 ---
 Plan the batch in `scratch/plan.md`. Faithful card behavior, engine clarity,
-simplicity, elegance and performance are all goals. Identify the gaps these
-cards expose in the rules vocabulary and the slices that will close them.
+simplicity, elegance and performance are all goals. Plan a unification slice
+when the batch extends a split rules vocabulary or edits a cramped owner.
 
 1. Read the cohort, its interaction examples and the set ledger. Check each
    card against the native rules types (`managym/state/`) and catalog
@@ -23,24 +23,35 @@ cards expose in the rules vocabulary and the slices that will close them.
    — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
    `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
    [Forge](https://github.com/Card-Forge/forge) and
-   [XMage](https://github.com/magefree/mage) solve the same rules problem, and
-   record in `scratch/plan.md` what you adopt or deliberately diverge from
-   (skip parser, IR or storage rewrites). State direct Comprehensive Rules
-   ownership and wire/observation shapes up front rather than derived flags or
-   card-specific fields.
+   [XMage](https://github.com/magefree/mage) solve the same rules problem.
+   Identify rules edge cases, interactions and scaling traps that card text
+   can miss. Examine module boundaries for a clearer division of ownership
+   and primitives that compose. Design for Manabot's single-authority
+   rules, RL and self-play throughput, fast exact search forks, compact inline
+   `Game` and `ManaCost` layouts, low decision branching under `skip_trivial`,
+   and learnable append-only v11 observations. Adopt a pattern only after
+   you can explain why it fits those priorities. Record that reasoning and
+   the cases that shaped the design in `scratch/plan.md` (skip parser, IR or
+   storage rewrites). State direct Comprehensive Rules ownership and
+   wire/observation shapes up front.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
-   30–50 minutes, riskiest mechanism first. Build one shared primitive with
-   every card it unlocks in the batch, unify a split vocabulary the batch
-   extends or a cramped owner it edits, or build 10–30 cards that already compose.
-4. Give each slice its focused `cargo test` filter, the constructed
-   interactions that show its cards working together, and any native, Python,
-   LLM-text or learning-token surfaces it changes. Offers stay complete;
-   replay, forks and viewer privacy hold; frozen input versions don't change.
-   Identify who owns any caches and which work grows with board size. Name the
-   large-board shapes that could make the new cards expensive (which new cards,
-   many copies or many distinct choices) so `card-perf` runs them as
-   [stress states](../../docs/development.md#stress-states). Include the
-   [handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   30–50 minutes of implementation each (one shared primitive with every card
+   in the batch it unlocks, or 10–30 cards that already compose). Avoid tiny
+   one-card slices (unless one card alone exercises a new primitive) and avoid
+   oversized multi-primitive slices that saturate context. List the slices in
+   build order, riskiest primitive first.
+4. Read the same engines' regression and edge-case tests. Turn relevant cases
+   into planned directed Rust tests using managym's fixtures and record the
+   source scenario and expected rules outcome. Give each slice its focused
+   `cargo test` filter, the interactions that show its cards working together,
+   and any native, Python, LLM-text or learning-token surfaces it changes.
+   Preserve complete offers, replay and fork identity, viewer privacy and
+   frozen input versions.
+   Name the large-board shapes that could make the new cards expensive (which
+   new cards, many copies or many distinct choices) so `card-perf` runs them as
+   [stress states](../../docs/development.md#stress-states).
+   Identify cache ownership and the work that grows with board size. Include
+   the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
    in the final slice.
 5. List obsolete symbols each slice deletes (no invented deletion for a pure
    addition) and record the author's synergies and interaction checks in

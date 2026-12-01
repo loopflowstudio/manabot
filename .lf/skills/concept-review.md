@@ -43,5 +43,5 @@ Apply this rule regardless of PR size or immediate player-visible gain.
 grew a list, flag set or variant family by hand, or added or changed a rules
 type, an observation or token kind, a Command or a decision shape. Otherwise,
 in a headless run that only authored cards or moved callers onto reviewed types,
-records and APIs, report "nothing to change" in one line and leave
-`scratch/concept-review.html` alone.
+records and APIs, report "nothing to change" in one line and leave the existing
+review page untouched.
