@@ -249,6 +249,7 @@ impl GameSnapshot {
             payment_sources: Default::default(),
             statistics: None,
             presentation: None,
+            public_steps: None,
             card_capture: None,
             committed_choices: None,
             capture_originals: Default::default(),

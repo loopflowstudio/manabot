@@ -84,18 +84,43 @@ pub struct SharedEffectData {
 /// Both viewers may see every resolved effect on a public permanent/player.
 /// Source-dependent expiry is derived from the native ObjectId, never a name.
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
+    project_effects(game, false)
+}
+
+pub(super) fn project_public(game: &Game) -> Vec<SharedEffectData> {
+    project_effects(game, true)
+}
+
+fn project_effects(game: &Game, public: bool) -> Vec<SharedEffectData> {
+    let visible = |object| {
+        super::observation::Observation::public_card_zone(game, object).is_some()
+            || game.object_lki(object).is_some()
+    };
     let mut shared: Vec<SharedEffectData> = Vec::new();
-    for (order, record) in game.state.effects.iter().enumerate() {
-        let effect = ContinuousEffectData::new(record);
-        let controller_id = game.state.players[record.controller.0].id.0 as i32;
-        let source = record
-            .source_object
-            .map(|object| EffectObject::object(game, object));
+    let records = game.state.effects.iter().filter(|record| {
+        !public
+            || match record.affected {
+                Affected::Object(object) => visible(object),
+                Affected::Player(_) | Affected::NextSpell(_) => true,
+            }
+    });
+    for (order, record) in records.enumerate() {
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
             }
             Affected::Object(object) => EffectObject::object(game, object),
+        };
+        let mut effect = ContinuousEffectData::new(record);
+        let controller_id = game.state.players[record.controller.0].id.0 as i32;
+        let source = match record.source_object {
+            Some(object) if !public || visible(object) => Some(EffectObject::object(game, object)),
+            Some(_) => {
+                effect.source_registry_key = None;
+                effect.source_name = None;
+                None
+            }
+            None => None,
         };
         let membership = EffectMembership { target, order };
         if let Some(payload) = shared.iter_mut().find(|payload| {

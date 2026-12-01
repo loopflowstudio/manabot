@@ -53,7 +53,13 @@ impl Game {
         let action = &space.actions[index];
         let pending_memory = crate::agent::decision_memory::capture(self, space, action);
         let exposure = self.exposure_choice(space, index);
+        let public_cursor = self.public_steps.as_ref().map(|steps| steps.cursor());
         self.execute_action(action)?;
+        if let (Some(cursor), Some(steps), Some(viewer)) =
+            (public_cursor, &mut self.public_steps, space.player)
+        {
+            steps.last_decision_cursor[viewer.0] = cursor;
+        }
         crate::agent::decision_memory::commit(self, pending_memory);
         if let Some(choice) = exposure {
             self.commit_capture_choice(choice);
@@ -258,6 +264,14 @@ impl Game {
     pub(crate) fn restart_priority_round(&mut self) {
         let active = self.active_player();
         self.state.priority_mut().start_round(active);
+    }
+
+    pub(super) fn pass_priority(&mut self, player: PlayerId) {
+        if self.public_steps.is_some() {
+            self.record_public_pass(player);
+        }
+        let next = self.next_player(player);
+        self.state.priority_mut().on_pass(next);
     }
 
     fn on_step_start(&mut self, step: StepKind) {
@@ -625,8 +639,7 @@ impl Game {
             let space = self.priority_action_space(player);
             if self.skip_trivial && space.actions.len() == 1 {
                 self.skipped_priority_passes += 1;
-                let next = self.next_player(player);
-                self.state.priority_mut().on_pass(next);
+                self.pass_priority(player);
                 continue;
             }
 
