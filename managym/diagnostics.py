@@ -222,7 +222,7 @@ class Diagnostics:
                     f"collection rate {rate:.6g} below {self.slow_fraction:g} of trailing {self._rate:.6g}",
                     automatic=True,
                 )
-                return
+            # The phase that triggered escalation still ran at standard detail.
             self._rate = rate if self._rate is None else 0.8 * self._rate + 0.2 * rate
 
     def escalate(self, reason: str) -> None:
@@ -255,7 +255,7 @@ class Diagnostics:
     def _disarm(self, operation: str | None) -> None:
         self._record_event(
             "disarm",
-            f"recovered after clean {operation or 'progress'}",
+            f"stood down after clean {operation or 'progress'}",
             operation,
             automatic=True,
         )

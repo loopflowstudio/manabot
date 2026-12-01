@@ -59,10 +59,35 @@ def test_injected_slow_rate_escalates(tmp_path: Path) -> None:
         ]
         assert [row["event"] for row in rows] == ["escalate", "disarm"]
         assert all(row["automatic"] and row["operation"] is None for row in rows)
+        assert rows[1]["reason"] == "stood down after clean progress"
+
+
+def test_sustained_slow_rate_settles_back_to_standard(tmp_path: Path) -> None:
+    now = [0.0]
+    with Diagnostics(tmp_path, clock=lambda: now[0]) as diagnostics:
+        with diagnostics.operation("collection") as phase:
+            now[0] += 1
+            phase.progress(1000)
+
+        for update in range(40):
+            duration = 20 if diagnostics.level == "detailed" else 10
+            with diagnostics.operation("collection") as phase:
+                now[0] += duration
+                phase.progress(1000)
+            if update >= 20:
+                assert diagnostics.level == "standard"
+
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "escalations.jsonl").read_text().splitlines()
+    ]
+    assert 4 <= len(rows) <= 12
+    assert [row["event"] for row in rows] == ["escalate", "disarm"] * (len(rows) // 2)
+    assert rows[2]["reason"] == "collection rate 100 below 0.25 of trailing 820"
 
 
 @pytest.mark.parametrize("enable_profiler", [False, True])
-def test_recovery_rearms_scalar_journal_before_next_native_call(
+def test_rearm_before_next_native_call_keeps_scalar_journal(
     tmp_path: Path, enable_profiler: bool
 ) -> None:
     now = [0.0]
@@ -92,8 +117,9 @@ def test_recovery_rearms_scalar_journal_before_next_native_call(
             assert diagnostics.level == "standard"
             saved = read_record(path)
             assert saved.boundary is not None
-            assert saved.boundary.sequence == 1
+            assert saved.boundary.sequence == incident + 1
             assert saved.games[0].actions == [0] * (incident + 1)
+            assert len(list(walk(saved))) == incident + 1
         retained = path.read_bytes()
         capture.close()
         assert path.read_bytes() == retained

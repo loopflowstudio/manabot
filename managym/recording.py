@@ -779,10 +779,7 @@ class _Capture:
 
     def enable_journal(self, path: Path) -> None:
         """Request a journal at the next owner-thread native boundary."""
-        if self._watch_path != path:
-            # A fresh path object identifies each arm, even when a stand-down
-            # and a re-arm both happen between calls and reuse the same filename.
-            self._watch_path = Path(path)
+        self._watch_path = path
 
     def disable_journal(self) -> None:
         """Withdraw the watchdog's request without touching an in-flight call."""
@@ -792,7 +789,7 @@ class _Capture:
         path = self._watch_path
         if self._journal_owner == "watch":
             assert self._game_journal is not None
-            if self._game_journal.writer.path is not path:
+            if self._game_journal.writer.path != path:
                 self._game_journal = None
                 self._journal_owner = None
                 self._boundary = None

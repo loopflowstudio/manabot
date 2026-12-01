@@ -1004,28 +1004,29 @@ only detailed diagnostics writes those markers. Progress reported by an
 operation measures that phase alone, excluding time spent learning or exporting
 between collections.
 
-An automatic escalation stands back down to `"standard"` after a transient
-stall or slowdown. Once a non-`per_step` operation that started after the
-escalation returns cleanly within `stall_seconds` — with the escalated
-operation's name or after reporting `progress()` — diagnostics appends a
-`"disarm"` row to `escalations.jsonl` and returns `diagnostics.level` to
-`"standard"` (an escalation raised outside any operation stands down on the
-next healthy top-level `progress()`). On the next native boundary after
-stand-down, each capture stops its watchdog-opened journal, stops
-isolated-step decision-frame reads, and disables the engine profiler if
-diagnostics turned it on; `Env` and `VectorEnv` also expose `profiler_enabled`
-and `disable_profiler()` for direct control. While an automatic escalation is
-open, journaling overhead does not trigger another slow-rate escalation or fold
-into the trailing rate.
+After an automatic escalation, a later non-`per_step` operation can trigger
+stand-down by returning cleanly within `stall_seconds`. It must start after
+the escalation and either have the same name as the escalated operation or
+report `progress()`. Diagnostics appends a `"disarm"` row to `escalations.jsonl`
+and returns `diagnostics.level` to `"standard"`. An escalation raised outside
+any operation stands down on the next healthy top-level `progress()`. On the
+next native boundary after stand-down, each capture stops its watchdog-opened
+journal and isolated-step decision-frame reads. It also disables the engine
+profiler if diagnostics turned it on. `Env` and `VectorEnv` expose
+`profiler_enabled` and `disable_profiler()` for direct control. The trailing
+rate includes the sample that triggered a slow-rate escalation, allowing it
+to adapt to sustained changes. Progress reported while an automatic
+escalation is open is excluded from the trailing rate and slow-rate checks.
 
 The snapshot and journal from the recovery window stay on disk for inspection.
 If the run hangs, raises or crashes before a clean recovery window finishes, it
 never stands down. A one-off stalled phase that does not repeat and is followed
 by no operation reporting `progress()` also stays `"detailed"`. If a run that
 stood down hits another stall or slowdown later, the watchdog re-arms and
-replaces `PRODUCER.snapshot.json` and `PRODUCER.jsonl` (latest escalation
-wins); `escalations.jsonl` retains the full history of every escalation and
-stand-down.
+replaces `PRODUCER.snapshot.json`. The next journaled call replaces
+`PRODUCER.jsonl` if the capture crossed a native boundary while stood down. A
+stand-down and re-arm between native calls keep the journal open.
+`escalations.jsonl` retains the full history of every escalation and stand-down.
 
 Explicitly requested detail is sticky for the rest of the run: starting with
 `Diagnostics(..., level="detailed")`, calling `diagnostics.escalate("reason")`,

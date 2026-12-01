@@ -1646,10 +1646,10 @@ progress to `PRODUCER.snapshot.json` and dumps `stacks.txt`, then journals
 later calls to `PRODUCER.jsonl`, marks `per_step` inference operations and
 enables engine profiler scopes.
 
-If the stall or slowdown was transient, the run stands back down to `standard`
-once a subsequent phase that started after the escalation returns cleanly within
-`stall_seconds` (the same phase name, such as the next `collection` update, or
-any phase that reports progress). On stand-down it appends a `disarm` row to
+The run stands back down to `standard` once a subsequent phase that started
+after the escalation returns cleanly within `stall_seconds` (the same phase
+name, such as the next `collection` update, or any phase that reports
+progress). On stand-down it appends a `disarm` row to
 `escalations.jsonl`, stops per-step `operation.json` writes, and on each
 producer's next native call stops the watch-opened journal and turns off the
 profiler scopes it enabled:
@@ -1660,8 +1660,12 @@ cat ~/.etude/track/demo/out/game-journals/escalations.jsonl
 
 ```json
 {"automatic": true, "event": "escalate", "operation": "collection", "reason": "collection rate 4.2 below 0.25 of trailing 24.0", "timestamp": 1764612000.0}
-{"automatic": true, "event": "disarm", "operation": "collection", "reason": "recovered after clean collection", "timestamp": 1764612035.0}
+{"automatic": true, "event": "disarm", "operation": "collection", "reason": "stood down after clean collection", "timestamp": 1764612035.0}
 ```
+
+The trailing rate includes the sample that triggered a slowdown escalation and
+skips samples measured during its journaled window. This lets the watchdog
+adapt to a sustained lower collection rate.
 
 An `"automatic": false` row records a request to pin the run in detailed mode.
 For an unpinned run, `escalate` means the run is detailed and `disarm` means it
@@ -1669,10 +1673,10 @@ is back to standard. Older rows without `event` are escalations. The
 `PRODUCER.snapshot.json` and `PRODUCER.jsonl` from the recovery window stay on
 disk for inspection even after a stage replaces its collector. If the run
 hangs, raises or crashes while escalated, it never stands down. A later stall or
-slowdown re-arms the watchdog and replaces
-`PRODUCER.snapshot.json` and `PRODUCER.jsonl` with the latest incident's
-evidence (latest escalation wins), while `escalations.jsonl` keeps the full
-history.
+slowdown re-arms the watchdog and replaces `PRODUCER.snapshot.json`. The next
+journaled call replaces `PRODUCER.jsonl` if the producer crossed a native boundary
+while stood down. If both transitions happen between calls, the journal
+continues in the same file. `escalations.jsonl` keeps the full history.
 
 To pin `detailed` for the rest of a running job — never standing down
 automatically — create the request file:
@@ -1799,8 +1803,8 @@ creation/replacement. Phase-only changes do not serialize action prefixes, but
 fresh decision frames still need serialization and each boundary needs durable
 I/O. This is the cost of the `detailed` level; the `standard` level writes
 only the operation marker, and a watchdog escalation pays the `detailed` cost
-only until the run recovers cleanly and stands back down. CUDA rates are not
-yet measured; the comparison is
+only until a phase returns cleanly and the run stands back down. CUDA rates
+are still unmeasured. See
 [recording cost](../experiments/recording_cost.md).
 
 A deterministic fixture with a 10,000-action prefix and five publications wrote
