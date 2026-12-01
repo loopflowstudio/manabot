@@ -1,0 +1,49 @@
+# MTG-614 — Bind inline trigger modes before resolution
+
+## Passes
+
+1. Pass 1 was committed as `8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b`. Printed and inline triggers share placement, stack rules and intervening-condition checks. All 66 focused debug tests passed across two runs.
+2. Pass 2 runs the Koh regressions in the release profile and prepares the PR account from the audit and verification below. Leave publishing to the Graph.
+
+## Crash evidence
+
+TLA self-play `l4_depth_stabilizers/w384l8-qk@40902` panicked at update 228 on
+`main@aa18b26` with `unreachable!("trigger modes are chosen at placement")`,
+exit 137. The worker panic left no game-error ledger entry for replay. The
+cause was found by audit.
+
+Koh, the Face Stealer is the card that reaches the bug in the TLA pools. It
+can inherit Appa's attack trigger, Momo's leave trigger or Zuko's first-main
+trigger. The old placement path skipped inline mode choices, so the
+unbound `Effect::TriggerModes` reached the resolver. Wrapping an acquired
+intervening condition in `Effect::If` also hid mode and target clauses. Koh
+can reach that path with Wardens of the Cycle or Fire Nation Engineer.
+
+## Verification
+
+- Nextest covered Koh, CR 603, match-state hashes and target authority.
+  The Koh card tests exercise both Appa modes, Momo after departure, Zuko's
+  chosen modes across turns and Wardens' intervening condition. The CR 603
+  tests cover a granted targeted trigger and a delayed modal trigger.
+- The formatting check passed on changed Rust files. Workspace formatting
+  reported existing differences in untouched files. Strict all-targets,
+  all-features Clippy stopped on existing lints. The same check with
+  `--cap-lints warn` compiled successfully and reported no diagnostics in
+  changed lines.
+- Run the release regression with
+  `CARGO_BUILD_JOBS=2 cargo nextest run --release --manifest-path managym/Cargo.toml -p managym-cards --test cards --test-threads 2 -E 'test(tla::koh_the_face_stealer)'`.
+  The full suites belong to CI.
+
+## Deferred findings
+
+- Preserve the acquired ability's slot and event metadata in a separate Task.
+  Inline occurrences still use ability slot 0. Appa's entry and attack
+  abilities have identical mode programs, so its chosen instructions join
+  correctly today. Other acquired abilities can join the wrong catalog slot
+  or share a resolution-count key. Inline descriptions still use "delayed
+  ability" for their event label.
+- A distinct modal program in the triggered ability type would eliminate the
+  resolver invariant and its placement assertion. It requires card and token
+  vocabulary changes.
+- Whether the engine should return a typed game error instead of panicking
+  on a violated resolution invariant remains open.

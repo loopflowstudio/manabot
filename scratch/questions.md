@@ -1,0 +1,14 @@
+# Questions (MTG-614)
+
+- Concept review f1 (headless, recommended taken): single `TriggerRule` view instead of the
+  earlier plan's `trigger_mode_rule` + `pending_raw_effects` + per-reader `if inline`. Reversible.
+- f5: wrong catalog join for inherited triggers past ability 0 is left for its own Task; Koh is
+  the only `Inherit` card and it is in the TLA pools.
+- Should a broken engine invariant in one game end a training run (release build has no
+  placement assert)? Not decided.
+- Box the captured intervening condition so an uncommon predicate adds only
+  one pointer to each ordinary trigger record. Serialization uses the same
+  condition shape.
+- Keep the Wardens scenario with Koh's TLA tests to reuse its inheritance
+  setup. The rules test uses a granted targeted ability whose condition can
+  fail through an ordinary battlefield change.
