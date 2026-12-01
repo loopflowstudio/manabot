@@ -12,7 +12,11 @@ from managym.recording import (
     ScalarCapture,
     read_record,
 )
-from managym.replay import replay_failure_inputs, require_replay_runtime
+from managym.replay import (
+    check_replay_runtime,
+    replay_failure_inputs,
+    require_replay_runtime,
+)
 
 
 @pytest.mark.parametrize("contents", [None, "", "not JSON\n"])
@@ -76,6 +80,24 @@ capture.step(ExitNative(game), 0)
     assert replay["statistics"]["seed"] == 24
     assert replay["status"] == "advanced"
     assert replay["original_outcome"] == "execution_outcome_unknown"
+
+
+@pytest.mark.parametrize("identities", [None, {}])
+def test_missing_replay_runtime_requires_opt_in(
+    identities: dict[str, object] | None,
+) -> None:
+    check = check_replay_runtime(identities, require_source=True)
+    assert check.matches is None
+    with pytest.raises(ValueError, match="recorded runtime identities are missing"):
+        require_replay_runtime(
+            identities, allow_changed_runtime=False, require_source=True
+        )
+    assert (
+        require_replay_runtime(
+            identities, allow_changed_runtime=True, require_source=True
+        )
+        == check.native_sha256
+    )
 
 
 def test_legacy_source_is_not_reinterpreted(tmp_path: Path) -> None:
