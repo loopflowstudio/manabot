@@ -3,9 +3,33 @@
 Directed behavior tests for individual cards, in the `managym-cards` crate
 beside the sets. This folder mirrors `managym/cards/src/`: `tla.rs` holds
 tests about cards filed in `src/tla.rs`, `lea.rs` those in `src/lea.rs`, and
-so on. The test binary is `tests/cards.rs`; run it from `managym/` with
-`cargo test -p managym-cards --test cards` (or `... --test cards tla::` for
-one set).
+so on.
+
+After editing a card in `managym/cards/src/<set>.rs`, run its directed test
+from the repository root (or drop `--manifest-path managym/Cargo.toml` inside
+`managym/`):
+
+```sh
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+```text
+   Compiling managym-cards v0.3.1 (.../managym/cards)
+   Compiling managym v0.3.1 (.../managym)
+     Running tests/cards.rs (...)
+
+running 1 test
+test lea::ancestral_recall_draws_three ... ok
+```
+
+In the same target directory Cargo reuses the engine library. In a fresh
+worktree registered with a warm `sccache`, the engine library is a cache hit.
+The test profile builds the cards crate, its test binary and the top crate
+incrementally. A full suite also rebuilds the engine's unit tests because
+they link real cards. [Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
+
+To run all tests for one set, use `cargo test -p managym-cards --test cards tla::`
+from `managym/`, or `cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).
