@@ -18,7 +18,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use super::bindings::PyPlayerConfig;
 use crate::{
     cards::{
-        content_pack::card_sets,
+        content_pack::default_content_pack,
         deck_admission::{check_decks as native_check_decks, DeckIssue, DEVELOPMENT_RULESET},
         decklist::{
             admit_decklists as native_admit_decklists, parse_decklist, read_decklist, DeckEntry,
@@ -624,14 +624,19 @@ impl Limited {
     /// Set-level Limited over the supported cards in these booster pools.
     #[staticmethod]
     fn of_boosters(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let card_sets = card_sets();
-        let cards = format_card_names(&set_codes(sets)?, true, card_sets.cards_in_booster, |set| {
-            if (card_sets.cards_printed_in)(set).is_some() {
-                format!("no booster index for {set:?}. Use Limited(cards) with a card list")
-            } else {
-                format!("unknown booster set {set:?}")
-            }
-        })
+        let pack = default_content_pack();
+        let cards = format_card_names(
+            &set_codes(sets)?,
+            true,
+            |set| pack.cards_in_booster(set),
+            |set| {
+                if pack.cards_printed_in(set).is_some() {
+                    format!("no booster index for {set:?}. Use Limited(cards) with a card list")
+                } else {
+                    format!("unknown booster set {set:?}")
+                }
+            },
+        )
         .map_err(value_error)?;
         Self::new(&cards).map_err(value_error)
     }
@@ -778,10 +783,13 @@ impl Constructed {
         #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
-        let cards_printed_in = card_sets().cards_printed_in;
-        let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, |set| {
-            format!("unknown set {set:?}")
-        })
+        let pack = default_content_pack();
+        let cards = format_card_names(
+            &set_codes(sets)?,
+            include_basics,
+            |set| pack.cards_printed_in(set),
+            |set| format!("unknown set {set:?}"),
+        )
         .map_err(value_error)?;
         Self::py_new(
             cards,

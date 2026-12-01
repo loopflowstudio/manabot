@@ -3,6 +3,7 @@ name = "managym-engine"
 version = "0.3.1"
 edition = "2021"
 license = "MIT"
+# The conformance binary in src/bin plays games and links cards via the top package.
 autobins = false
 
 [lib]

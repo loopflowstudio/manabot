@@ -669,12 +669,11 @@ types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
 (`managym/state/`) and are re-exported as `managym::state`. `managym-state`
 also defines `CardSets`, and `managym-cards` exports the single link-time
-provider `managym_card_sets() -> CardSets`. The engine (`managym-engine`,
-`managym/src/`) reaches the card, token, emblem and printing catalogs only
-through that `extern "Rust"` symbol and has no compile-time library dependency
-on `managym-cards`; the thin top crate (`managym`, `managym/extension.rs`)
-links both. Keywords are `Keyword`
-variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
+provider `managym_card_sets() -> CardSets`. The engine's `ContentPack` reads
+that symbol, registers cards, tokens, emblems and melded faces, and provides
+set and booster printing lookups. The thin top crate (`managym`,
+`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
 compiler, IR or card JSON. What cards and tokens share (name, cost, types,
@@ -694,9 +693,8 @@ replays each recorded offer and checks its label before writing the new digests.
 
 Tokens are not cards (CR 108.2, 111.1). Each is a `TokenDefinition` (`key`,
 an optional `scryfall_id` and `printed`) in `managym/cards/src/tokens.rs`,
-listed in its `tokens()` and reached by the engine through `CardSets::tokens`
-(provided by `managym_cards::managym_card_sets`),
-keyed `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
+listed in its `tokens()` and registered by `ContentPack` under keys of the
+form `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
 never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one

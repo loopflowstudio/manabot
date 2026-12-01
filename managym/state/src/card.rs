@@ -1793,7 +1793,8 @@ pub struct CardSets {
     pub cards: fn() -> &'static [CardDefinition],
     pub tokens: fn() -> &'static [TokenDefinition],
     pub emblems: fn() -> &'static [EmblemDefinition],
-    pub ragnarok: fn() -> ObjectDefinition,
+    /// The shared faces of meld pairs (CR 713).
+    pub melded_faces: fn() -> Vec<ObjectDefinition>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
     pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
 }

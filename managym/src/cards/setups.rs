@@ -15,8 +15,11 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{content_pack::card_sets, ContentError};
-use crate::state::{card::CardDefinition, player::PlayerConfig};
+use super::{
+    content_pack::{default_content_pack, ContentPack},
+    ContentError,
+};
+use crate::state::{card::ObjectDefinition, game_object::ObjectKind, player::PlayerConfig};
 
 const SETUPS: &str = include_str!("../../../content/semantic/current/setups.json");
 
@@ -85,10 +88,7 @@ pub fn authored_setups() -> Result<&'static [AuthoredSetup], ContentError> {
         .get_or_init(|| {
             let sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS)
                 .map_err(|error| ContentError(format!("setups.json: {error}")))?;
-            let by_key = (card_sets().cards)()
-                .iter()
-                .map(|definition| (definition.key, definition))
-                .collect();
+            let by_key = authored_cards_by_key(default_content_pack());
             sources
                 .into_iter()
                 .map(|(preset, source)| build(preset, source, &by_key))
@@ -106,10 +106,18 @@ pub fn authored_setup(name: &str) -> Result<&'static AuthoredSetup, ContentError
         .ok_or_else(|| ContentError(format!("unknown authored setup {name:?}")))
 }
 
+fn authored_cards_by_key(pack: &ContentPack) -> BTreeMap<&'static str, &ObjectDefinition> {
+    // Only authored front faces carry card keys. Tokens and emblems have keys of their own.
+    pack.definitions()
+        .filter(|definition| definition.kind == ObjectKind::Card && !definition.key.is_empty())
+        .map(|definition| (definition.key, definition))
+        .collect()
+}
+
 fn build(
     preset: String,
     source: SetupSource,
-    by_key: &BTreeMap<&str, &CardDefinition>,
+    by_key: &BTreeMap<&str, &ObjectDefinition>,
 ) -> Result<AuthoredSetup, ContentError> {
     let context = |message: String| ContentError(format!("setup {preset}: {message}"));
 
@@ -160,6 +168,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn setups_reject_rules_fixtures() {
+        let pack = default_content_pack();
+        let fixture = pack
+            .definition(pack.definition_id("Crossroads of Destiny").unwrap())
+            .unwrap();
+        let source = SetupSource {
+            pack_key: "fixture".into(),
+            decks: vec![DeckSource {
+                key: "deck".into(),
+                card_count: 1,
+                cards: vec![EntrySource {
+                    definition: fixture.key.into(),
+                    count: 1,
+                }],
+                sideboard: vec![],
+            }],
+        };
+        let error = build("fixture".into(), source, &authored_cards_by_key(pack)).unwrap_err();
+        assert_eq!(
+            error.0,
+            format!("setup fixture: unknown card {:?}", fixture.key)
+        );
+    }
+
+    #[test]
     fn setups_resolve_by_preset_or_evidence_key() {
         let setups = authored_setups().unwrap();
         let names = setups
@@ -183,7 +216,7 @@ mod tests {
         let setup = authored_setup("complexity").unwrap();
         assert_eq!(setup.pack_key, "mtg122-complexity-v1");
         assert_eq!(setup.decks.len(), 6);
-        let catalog = crate::cards::content_pack::default_content_pack();
+        let catalog = default_content_pack();
         for name in ["Savannah Lions", "Glory Seeker", "Hill Giant"] {
             let id = catalog.definition_id(name).unwrap();
             let definition = catalog.definition(id).unwrap();

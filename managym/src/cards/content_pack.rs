@@ -3,14 +3,15 @@
 //! A [`ContentPack`] maps card names and token and emblem keys to stable [`CardDefId`]s
 //! and their [`ObjectDefinition`] rows. A process holds one ([`default_content_pack`]):
 //! every card, token and emblem definition in `managym-cards` plus the rules fixtures, in
-//! name order, with each double-faced card's back face registered right after its
-//! front. Cards resolve by name; tokens and emblems resolve by their definition keys. Every
+//! name order, with each double-faced card's back face right after its front and melded faces
+//! at the end. It also provides the linked set and booster printing indexes.
+//! Cards resolve by name; tokens and emblems resolve by their definition keys. Every
 //! match, authored setup and search fork runs on it. Its digest and manifest
 //! name the world's cards for derived consumers (the world identity, learning
 //! catalogs, checkpoints).
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, OnceLock},
 };
 
@@ -52,6 +53,7 @@ pub struct ContentPackManifest {
 #[derive(Clone)]
 pub struct ContentPack {
     pub schema_version: u32,
+    sets: CardSets,
     cards_by_name: BTreeMap<String, CardDefId>,
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
@@ -67,7 +69,7 @@ extern "Rust" {
     fn managym_card_sets() -> CardSets;
 }
 
-pub(crate) fn card_sets() -> CardSets {
+fn card_sets() -> CardSets {
     // SAFETY: managym-cards supplies this symbol with the same Rust ABI and
     // CardSets type from managym-state. The final binary links that provider.
     unsafe { managym_card_sets() }
@@ -124,6 +126,16 @@ pub(crate) fn spell_face(
 }
 
 impl ContentPack {
+    /// The keys of cards printed in `set`, including reprints.
+    pub fn cards_printed_in(&self, set: &str) -> Option<&'static BTreeSet<&'static str>> {
+        (self.sets.cards_printed_in)(set)
+    }
+
+    /// The keys of cards that appear in boosters for `set`, including bonus sheets.
+    pub fn cards_in_booster(&self, set: &str) -> Option<&'static BTreeSet<&'static str>> {
+        (self.sets.cards_in_booster)(set)
+    }
+
     /// Sorted real names, including registered back faces.
     /// Built once with the catalog; decisions and search forks share the allocation.
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
@@ -198,7 +210,8 @@ impl ContentPack {
 
 /// A freshly allocated catalog: every current card and token from
 /// `managym-cards` and the rules fixtures, in name order (tokens sharing a
-/// name follow key order). Matches share [`default_content_pack`]; a
+/// name follow key order), with melded faces registered last.
+/// Matches share [`default_content_pack`]; a
 /// separate allocation exists to show that match state identity ignores it.
 impl Default for ContentPack {
     fn default() -> Self {
@@ -219,6 +232,7 @@ impl Default for ContentPack {
         rows.sort_by(|left, right| (left.name(), left.key()).cmp(&(right.name(), right.key())));
         let mut out = Self {
             schema_version: CONTENT_PACK_SCHEMA_VERSION,
+            sets,
             cards_by_name: BTreeMap::new(),
             tokens_by_key: BTreeMap::new(),
             emblems_by_key: BTreeMap::new(),
@@ -241,7 +255,9 @@ impl Default for ContentPack {
                 }),
             }
         }
-        out.register((sets.ragnarok)());
+        for face in (sets.melded_faces)() {
+            out.register(face);
+        }
         out
     }
 }

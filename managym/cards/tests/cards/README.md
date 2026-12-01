@@ -26,7 +26,7 @@ test lea::ancestral_recall_draws_three ... ok
 fresh in the same worktree and hits `sccache` in a warm, registered worktree.
 The engine's only workspace library dependency is `managym-state`. It resolves
 the card sets through `managym_card_sets()` at link time. A card edit still
-compiles `managym-cards`, the thin `managym` facade crate
+compiles `managym-cards`, the thin `managym` top crate
 (`managym/extension.rs`), and the `tests/cards.rs`
 test binary (use `... --test cards tla::` to filter to one set, or
 `cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`). Running

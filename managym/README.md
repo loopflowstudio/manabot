@@ -216,9 +216,10 @@ are in the [README](../README.md#contracts-the-code-enforces).
    **`src/state/`** adds players, decks and the canonical match-state hash
 4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
    and their tests; exports the single link-time `managym_card_sets() -> CardSets`
-   provider, which `managym-engine` (`src/Cargo.toml`) calls via `extern "Rust"`
-   without a compile-time library dependency on `managym-cards`;
-   **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
+   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
+   provider to register definitions and serve set and booster printing lookups.
+   **`src/cards/`** also holds rules fixtures, authored setups, pool support and
+   learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
