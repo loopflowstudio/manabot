@@ -162,3 +162,32 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
     settle(&mut s);
     assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
+    use crate::support::{
+        inspect::{can_cast, card_of, top_spell, zone_of},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Altar's Reap", "Thunderscape Familiar", "Gray Ogre"]);
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, reap));
+
+    let familiar = s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    let sacrifice = card_of(&s, familiar);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, reap));
+    cast_card(&mut s, reap);
+    select_card(&mut s, sacrifice);
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card_of(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, reap), Some(ZoneType::Stack));
+    assert_eq!(top_spell(&s).spent.amounts(), Mana::parse("B").mana);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}

@@ -86,6 +86,7 @@ mod m15;
 mod m19;
 mod m20;
 mod m21;
+mod m3c;
 mod mbs;
 mod mh1;
 mod mh2;
@@ -261,6 +262,7 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     lea::cards,
     m10::cards,
     m12::cards,
+    m3c::cards,
     m13::cards,
     lrw::cards,
     m11::cards,

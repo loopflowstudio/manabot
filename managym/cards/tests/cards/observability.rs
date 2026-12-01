@@ -1382,6 +1382,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
+            except_from: Some(ZoneType::Battlefield),
         },
         TriggerCondition::CardsLeaveYourGraveyard,
         TriggerCondition::SourceDealsDamage,

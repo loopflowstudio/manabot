@@ -1008,9 +1008,11 @@ impl Game {
         let power = view.power.clamp(0, u8::MAX.into()) as u8;
         for ability in &mut Arc::make_mut(&mut view).details_mut().activated_abilities {
             if ability.has_dynamic_mana_output() {
+                let mut frame = EffectFrame::new(permanent.controller, Vec::new());
+                frame.bind_source(Some(permanent.object), Some(permanent.object));
                 if let Some(output) = self.current_mana_output(
                     &ability.effects[0],
-                    permanent.controller,
+                    &frame,
                     permanent.chosen.as_deref(),
                 ) {
                     ability.effects[0] = output;

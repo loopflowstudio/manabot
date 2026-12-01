@@ -362,14 +362,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 alternatives(&actions)
             )
         }
-        TriggerCondition::PutIntoGraveyard { whose, predicate } => format!(
-            "Whenever a {} is put into {} from anywhere",
+        TriggerCondition::PutIntoGraveyard {
+            whose,
+            predicate,
+            except_from,
+        } => format!(
+            "Whenever a {} is put into {} from anywhere{}",
             predicate_description(predicate, "card"),
             match whose {
                 Actor::You => "your graveyard",
                 Actor::Opponent => "an opponent's graveyard",
                 Actor::AnyPlayer => "a graveyard",
-            }
+            },
+            except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
         TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
@@ -2181,6 +2186,7 @@ mod tests {
                 TriggerCondition::PutIntoGraveyard {
                     whose: Actor::Opponent,
                     predicate: CardPredicate::default(),
+                    except_from: None,
                 },
                 "Whenever a card is put into an opponent's graveyard from anywhere",
             ),

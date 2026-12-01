@@ -538,6 +538,18 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Altar's Reap": {
+    "name": "Altar's Reap",
+    "mana_cost": "{1}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
+    "colors": [
+      "B"
+    ]
+  },
   "Ambush Wolf": {
     "colors": [
       "G"
@@ -2351,6 +2363,21 @@
     "toughness": "2",
     "type_line": "Creature — Octopus Wizard"
   },
+  "Chameleon Colossus": {
+    "name": "Chameleon Colossus",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Creature — Shapeshifter",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Protection",
+      "Changeling"
+    ],
+    "oracle_text": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power.",
+    "colors": [
+      "G"
+    ]
+  },
   "Chandra, Flameshaper": {
     "colors": [
       "R"
@@ -3338,6 +3365,20 @@
     "toughness": "4",
     "type_line": "Creature — Dragon"
   },
+  "Disa the Restless": {
+    "name": "Disa the Restless",
+    "mana_cost": "{2}{B}{R}{G}",
+    "type_line": "Legendary Creature — Human Scout",
+    "power": "5",
+    "toughness": "6",
+    "keywords": [],
+    "oracle_text": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+    "colors": [
+      "B",
+      "G",
+      "R"
+    ]
+  },
   "Disenchant": {
     "colors": [
       "W"
@@ -3707,6 +3748,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Dwarven Reinforcements": {
+    "name": "Dwarven Reinforcements",
+    "mana_cost": "{3}{R}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Foretell"
+    ],
+    "oracle_text": "Create two 2/1 red Dwarf Berserker creature tokens.\nForetell {1}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+    "colors": [
+      "R"
+    ]
   },
   "Dwynen's Elite": {
     "colors": [
@@ -4727,6 +4782,21 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Creature — Cat Beast"
+  },
+  "Felidar Sovereign": {
+    "name": "Felidar Sovereign",
+    "mana_cost": "{4}{W}{W}",
+    "type_line": "Creature — Cat Beast",
+    "power": "4",
+    "toughness": "6",
+    "keywords": [
+      "Lifelink",
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.",
+    "colors": [
+      "W"
+    ]
   },
   "Felling Blow": {
     "colors": [
@@ -7250,6 +7320,18 @@
     "toughness": null,
     "type_line": "Legendary Planeswalker — Jace"
   },
+  "Jade Mage": {
+    "name": "Jade Mage",
+    "mana_cost": "{1}{G}",
+    "type_line": "Creature — Human Shaman",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [],
+    "oracle_text": "{2}{G}: Create a 1/1 green Saproling creature token.",
+    "colors": [
+      "G"
+    ]
+  },
   "Jadzi, Steward of Fate": {
     "colors": [
       "U"
@@ -8717,6 +8799,20 @@
     "toughness": "2",
     "type_line": "Creature — Elemental"
   },
+  "Minsc, Beloved Ranger": {
+    "name": "Minsc, Beloved Ranger",
+    "mana_cost": "{R}{G}{W}",
+    "type_line": "Legendary Creature — Human Ranger",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.",
+    "colors": [
+      "G",
+      "R",
+      "W"
+    ]
+  },
   "Mirrorwing Dragon": {
     "colors": [
       "R"
@@ -9446,6 +9542,16 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Elf Druid"
+  },
+  "Paradise Plume": {
+    "name": "Paradise Plume",
+    "mana_cost": "{4}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color.",
+    "colors": []
   },
   "Paradox Shaper": {
     "colors": [
@@ -11660,6 +11766,18 @@
     "toughness": null,
     "type_line": "Artifact"
   },
+  "Sorin's Thirst": {
+    "name": "Sorin's Thirst",
+    "mana_cost": "{B}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Sorin's Thirst deals 2 damage to target creature and you gain 2 life.",
+    "colors": [
+      "B"
+    ]
+  },
   "Soul-Guide Lantern": {
     "colors": [],
     "keywords": [],
@@ -12401,6 +12519,18 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Legendary Creature — Gorgon Wizard"
+  },
+  "Tarmogoyf": {
+    "name": "Tarmogoyf",
+    "mana_cost": "{1}{G}",
+    "type_line": "Creature — Lhurgoyf",
+    "power": "*",
+    "toughness": "1+*",
+    "keywords": [],
+    "oracle_text": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+    "colors": [
+      "G"
+    ]
   },
   "Tarnished Citadel": {
     "colors": [],
@@ -13156,6 +13286,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Thunderscape Familiar": {
+    "name": "Thunderscape Familiar",
+    "mana_cost": "{1}{R}",
+    "type_line": "Creature — Kavu",
+    "power": "1",
+    "toughness": "1",
+    "keywords": [
+      "First strike"
+    ],
+    "oracle_text": "First strike\nBlack spells and green spells you cast cost {1} less to cast.",
+    "colors": [
+      "R"
+    ]
   },
   "Tiger-Dillo": {
     "colors": [
@@ -14120,6 +14264,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Viridian Joiner": {
+    "name": "Viridian Joiner",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Elf Druid",
+    "power": "1",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "{T}: Add an amount of {G} equal to this creature's power.",
+    "colors": [
+      "G"
+    ]
   },
   "Virulent Silencer": {
     "colors": [],

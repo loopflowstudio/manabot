@@ -3049,7 +3049,7 @@ impl Game {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,
-                        frame.controller,
+                        frame,
                         self.source_permanent_id(frame)
                             .and_then(|s| self.live_permanent(s).chosen.as_deref()),
                     )

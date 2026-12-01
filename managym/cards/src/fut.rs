@@ -5,7 +5,7 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
         SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
@@ -19,6 +19,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rites_of_flourishing(),
         scout_s_warning(),
         akroma_s_memorial(),
+        tarmogoyf(),
     ]
 }
 
@@ -131,6 +132,31 @@ fn thornweald_archer() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn tarmogoyf() -> CardDefinition {
+    CardDefinition {
+        key: "fut.tarmogoyf",
+        scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+        printed: tarmogoyf_printed(),
+        ..Default::default()
+    }
+}
+
+/// Disa's named token uses the card's Oracle characteristics (CR 111.11).
+pub(super) fn tarmogoyf_printed() -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: "Tarmogoyf".into(),
+        mana_cost: Some(ManaCost::parse("{1}{G}")),
+        types: CardTypes::new([CardType::Creature]),
+        subtypes: vec!["Lhurgoyf".into()],
+        statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
+            toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+        }])],
+        text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()
     }
 }

@@ -321,11 +321,14 @@ pub enum TriggerCondition {
         any_of: Vec<KeywordAction>,
     },
     /// "Whenever a [predicate] card is put into [whose] graveyard from
-    /// anywhere" (Bloodchief Ascension): once per card, never a token
+    /// anywhere" (Bloodchief Ascension) or except from a specific zone
+    /// (Disa the Restless): once per card, never a token
     /// (tokens are not cards); the graveyard's owner is "that player".
     PutIntoGraveyard {
         whose: Actor,
         predicate: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_from: Option<ZoneType>,
     },
     /// One or more physical cards leave the controller’s graveyard in one event.
     CardsLeaveYourGraveyard,

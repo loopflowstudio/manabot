@@ -175,6 +175,8 @@ mod m19;
 mod m20;
 #[path = "cards/m21.rs"]
 mod m21;
+#[path = "cards/m3c.rs"]
+mod m3c;
 #[path = "cards/mbs.rs"]
 mod mbs;
 #[path = "cards/mh1.rs"]

@@ -2628,15 +2628,21 @@ impl Game {
                 })
             }
             (
-                TriggerCondition::PutIntoGraveyard { whose, predicate },
+                TriggerCondition::PutIntoGraveyard {
+                    whose,
+                    predicate,
+                    except_from,
+                },
                 GameEvent::CardMoved {
                     object_id: object,
+                    from,
                     to: ZoneType::Graveyard,
                     ..
                 },
             ) => {
                 let moved = &self.state[*object];
-                moved.is_card()
+                except_from.is_none_or(|zone| *from != Some(zone))
+                    && moved.is_card()
                     && whose.includes(source_controller, moved.owner)
                     && self.object_matches_predicate(*object, predicate)
             }
