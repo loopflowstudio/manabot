@@ -28,30 +28,45 @@ competency diagnosis, not a substitute for paired tournaments.
 > least 10 puzzles each. ok to require up to ~100 cards to be built to make it
 > work, though clearly we want some set we can launch with"
 
+> "this is a good start but we definitely are goin to want a class of puzzles
+> that involves playing around waht the opponent might have"
+
+> "not as a follow upt aks, but just upate the plan and then launch a pursue
+> graph when its done"
+
 ## Done when
 
-1. ≥100 admitted positions, ≥10 in each of the 10 categories below, every goal
-   `win_by(turn)`, every admission backed by a two-sided proof (below).
+1. ≥115 admitted positions: ≥10 in each of the 10 public-information categories
+   (105 already admitted) **plus ≥10 in the new `playing_around` category**,
+   every goal `win_by(turn)`, every admission backed by a two-sided proof
+   (single-world for public info; multi-world dominance `∀ h ∈ H` for
+   `playing_around`).
 2. The **launch subset** — positions built only from TLA cards, scoreable by
    the retained `tla_trophies_colab` checkpoints — holds ≥40 positions covering
-   ≥8 categories, and is admitted and frozen before the full suite.
+   ≥8 categories (already frozen at 40 across 10 categories) plus TLA-only
+   `playing_around` positions so retained TLA checkpoints can be scored on
+   playing-around behavior directly.
 3. `score` is byte-identical twice in a row; launch subset ≤120 s and full suite
    ≤300 s wall on the laptop CPU with 4 workers (`w160l8` update 2000).
-4. A new calibration report scores the frozen launch subset on the 16 retained
+4. A calibration report scores the frozen launch subset on the 16 retained
    checkpoints under a committed paragraph written before scoring, pass or fail.
-   The old `experiments/reports/tactics_calibration.md` stays as frozen evidence.
+   The old `experiments/reports/tactics_calibration.md` and the frozen 40-row
+   `experiments/reports/tactics_win_or_lose_calibration.md` stay as frozen
+   evidence.
 5. `docs/evaluation.md#tactics-suite`, `manabot/README.md` and the CLI help
-   describe categories, the win-only goal and the two-sided proof.
-6. Up to ~100 new card definitions, each in its first printing's set file with a
-   directed test, only where the catalog needs them.
+   describe all 11 categories, the win-only goal, two-sided proof, and
+   multi-world `playing_around` dominance.
+6. Up to ~100 new card definitions total (10 built so far), each in its first
+   printing's set file with a directed test, only where the catalog needs them.
 
-## What exists (HEAD `b6a5565b1`)
+## What exists (HEAD `1e5938c36`, PR #672)
 
-105 admitted positions, 10 categories ≥10 each, two-sided proof, 10 new
-cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295, `w160l8`
-0.667; scored before the pass-10 villain, rescoring deferred). Passes 8–10
-made proof and scoring sound; Done-when 1–3, 5, 6 hold, 4 holds as frozen
-evidence.
+105 admitted public-information positions, 10 categories ≥10 each, two-sided
+proof, 10 new cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295,
+`w160l8` 0.667; reproduced in QA at `eecd7a5ed` in 13 s). Passes 8–11 made
+proof and scoring sound (41/105 on `w160l8` u2000 in 2.5–3.0 s on 4 CPU
+workers; all 105 re-prove in 40 s / 110,689 nodes). Remaining scope added here:
+the `playing_around` multi-world puzzle class.
 
 ## Design changes
 
@@ -77,14 +92,30 @@ truth.
 
 A forced win must be decidable from what the hero sees:
 
-- **Villain hand is empty**; every villain threat is public (board, activated
-  abilities, graveyard). Holding-up puzzles make the threat a visible attacker
-  or ability, so a wrong tap-out loses to it.
+- **Public-info positions (default):** villain hand is empty; every villain
+  threat is public (board, activated abilities, graveyard). A single non-empty
+  villain hand remains rejected (`hidden_villain_card`).
+- **Multi-world `playing_around` positions (`∀ h ∈ H`):** a position may
+  declare `villain_hands` with ≥2 distinct plausible villain hands of **equal
+  card count** legal for villain's decklist (e.g., `[["Plains"], ["Firebending
+  Lesson"]]` or `[["Island"], ["It'll Quench Ya!"]]`), so hero's closed-decklist
+  root observation is identical across every world `h ∈ H` with zero engine or
+  policy-input changes.
+  - **Win (strict dominance):** one common hero opening move/prefix (which
+    cannot branch on hidden `h` before villain reveals/acts) forces
+    `win_by(turn)` against every legal villain reply in **every** world
+    `h ∈ H`.
+  - **Trap (genuine playing-around):** each trap must win in at least one world
+    (e.g., blank land — proving the trap works when villain doesn't have it)
+    and lose to a villain refutation in at least one other world `h* ∈ H`
+    (when villain holds the threat).
+  - **Cook check:** no root move outside `allow_prefixes` forces a win across
+    all `h ∈ H`.
+  - **Scoring:** hero plays greedily from the root in every world `h ∈ H`
+    against that world's plan-free refuting adversary; solved iff hero wins in
+    all `h ∈ H`.
 - **Each library is one basic land type** beyond the setup cards, so draws are
-  deterministic and one deal seed replaces the 8-seed draw machinery
-  (deleted).
-- Violations are `abandon` reasons (`hidden_villain_card`, `nonuniform_library`).
-  Puzzles that need a known villain hand are deferred (below).
+  deterministic and one deal seed is used (`nonuniform_library` rejects others).
 
 ### Position record shrinks
 
@@ -124,6 +155,7 @@ mines puzzle ideas.
 | `sequencing` | land, spell, trigger and attack order (prowess, landfall, ETB) | SCG sequencing articles |
 | `mana` | which lands to tap, exact colored mana, holding a color | Possibility Storm |
 | `stack` | respond on the stack, order triggers, sacrifice in response | Possibility Storm, *MTG: The Puzzling* (verify) |
+| `playing_around` | multi-world strict dominance (`∀ h ∈ H`): win whether opponent holds a blank or instant removal / trick / counter / sweep | Chapin (*Next Level Magic* on playing around), SCG strategy articles |
 
 The 36 existing positions are re-proved and re-filed into these slugs; the 10
 board-predicate positions are rewritten as win-or-lose or deleted.
@@ -193,6 +225,22 @@ a deferred engine Task below. Implementation is complete; next is ship-review.
     extension rebuild: `calibrate --subset tla-launch` with the pass-10
     villain reproduced all 16 frozen rows (ρ 0.667 / 0.295) in 13 s;
     whole-suite `validate` 105 accepts, 110,689 nodes, 40 s.
+12. **Multi-world `playing_around` proof and scoring.** Extend `Position`
+    with optional `villain_hands` (backward-compatible default: single empty
+    hand), enforce equal hand size + identical root observation across `H`,
+    implement multi-world dominance proof (`∀ h ∈ H` win, trap wins in ≥1
+    world and loses in ≥1 world, no alternate prefix wins all `H`), extend
+    ladder/scoring to run every world `h ∈ H` (solved iff all worlds win), and
+    cover every new review/abandon reason code with unit tests.
+13. **Author and admit `playing_around` category (≥10 positions).** Source and
+    admit ≥10 provably-correct `playing_around` positions (including TLA-only
+    positions so retained TLA checkpoints score them cleanly — e.g., holding
+    pump/hexproof until villain commits, baiting counters, not overcommitting
+    into sweepers, post-combat creatures, attack/target ordering around
+    removal/bounce). Add new card definitions only if needed (staying within
+    the ~100 total card budget). Re-verify whole-suite `validate`, byte-identical
+    `score` on `w160l8` u2000 (recording `playing_around` solve rate), and
+    update `docs/evaluation.md#tactics-suite` and `manabot/README.md`.
 
 Then delete `scratch/` in the pre-land commit.
 
@@ -209,9 +257,11 @@ Then delete `scratch/` in the pre-land commit.
 - **Recalibration on 81 TLA positions** (review f7). New report with a
   committed paragraph, scored against the pass-8 villain; ask whether
   38-basic shells explain the flat `w64` curve (ρ 0.295). Separate experiment.
-- **Known villain hand.** Puzzles about playing around a specific card need a
-  reveal surface (hero observation of a revealed hand card). Engine + policy
-  input change; separate Task.
+- **Belief-weighted EV playing-around puzzles (and revealed-hand puzzles).**
+  Puzzles where playing around Card X genuinely *loses* in the blank-hand world
+  (requiring a prior distribution over `H`, connecting to
+  `OpponentDeckHypothesizer`), or where a specific villain card was explicitly
+  revealed in hand (engine + policy-input reveal surface). Separate Task.
 
 ## Unchanged from the shipped design
 

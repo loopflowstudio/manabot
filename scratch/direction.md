@@ -28,3 +28,26 @@ The change is sent back to `plan` with the following direction:
 
 5. **Build on existing branch work:**
    - `manabot/tactics/` (position schema, choice resolution, exhaustive adversary proof, ladder, admission, CPU scoring, calibration) already exists and works on HEAD (`60ea709ef`). Reuse and evolve it rather than rebuilding from scratch.
+
+---
+
+# Direction update: playing around hidden opponent cards (2026-11-30)
+
+After `code` (`cf7e6009-c0cd-45d1-ba8d-babf0bd98f4e`) completed the 105-position public-information win-or-lose suite and opened PR #672, additional scope was added directly to MTG-535 (not as a follow-up Task), to be executed via `pursue`:
+
+> "this is a good start but we definitely are goin to want a class of puzzles that involves playing around waht the opponent might have"
+
+> "not as a follow upt aks, but just upate the plan and then launch a pursue graph when its done"
+
+## Requirements for the `playing_around` class
+
+1. **Preserve the 105-position public-information suite and win-or-lose rigor:** Keep all 10 existing categories and their two-sided `win_by(turn)` proof intact.
+2. **Add a provably-correct `playing_around` category (≥10 admitted positions) via multi-world dominance (`∀ h ∈ H`):**
+   - A position may declare a set `H` of ≥2 plausible villain hands (`villain_hands`) of **equal card count** legal for villain's decklist (e.g., blank land vs. instant removal / combat trick / counterspell / sweeper), so hero sees the exact same closed-decklist root observation across all `h ∈ H` with zero engine or observation-format changes.
+   - **Win:** A single hero opening move/prefix (which cannot branch on hidden `h` before villain acts) forces `win_by(turn)` against every legal villain reply in **every** world `h ∈ H`.
+   - **Trap:** Each tempting trap wins in at least one world (e.g., blank hand) and loses to a villain refutation in at least one other world `h* ∈ H`, proving the puzzle genuinely tests playing around what villain might hold.
+   - **Cook check:** No root move outside `allow_prefixes` forces a win across all `h ∈ H`.
+   - **Scoring:** Checkpoint plays greedily in every world `h ∈ H` against that world's plan-free refuting adversary; the position is solved iff hero wins in all worlds `h ∈ H`.
+3. **Include TLA-only `playing_around` positions** so retained world-bound TLA checkpoints (`w64` / `w160l8`) can be scored on them immediately alongside any broader-catalog positions (staying within the ~100 total new-card budget; 10 cards built so far).
+4. **Keep belief-weighted EV trade-off puzzles deferred** (where playing around Card X genuinely loses in the blank-hand world and requires a prior over `H`).
+
