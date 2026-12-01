@@ -57,7 +57,10 @@ the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in
 `__all__`. `managym`'s top-level surface is
 `managym/__init__.pyi`. `Prepared`, `Collector`, `Prefix`, and `MemoryArchive`
 are opaque handles (class identity promised, internal fields free to evolve);
-everything else in `manabot` is internal. `tests/public_api.json` snapshots the
+everything else in `manabot` is internal. Keep exploratory capabilities off
+the published surface (internal modules and classes, not new methods or
+parameters on published ones) until their design settles, so iterating on them
+needs no minor release. `tests/public_api.json` snapshots the
 published surface and `tests/test_public_api_contract.py` plus
 `tests/infra/test_external_consumer.py` enforce it. During a `0.Y.x` cycle,
 `main` stays patch-compatible so `0.Y.(Z+1)` can be cut from `main` at any time:
