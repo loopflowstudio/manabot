@@ -162,3 +162,48 @@ def test_defensive_puzzles_prove_real_losses_and_win_the_crackback(
         index: (outcome.turn, outcome.winner)
         for index, outcome in proof.refutations.items()
     } == {index: (2, VILLAIN) for index in range(traps)}
+
+
+def test_race_line_binds_simultaneous_triggers_from_the_same_source() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/race/leave_the_temperamental_clock_home.json"
+    )
+    boundary = next(
+        i for i, choice in enumerate(position.win) if choice.kind == "trigger"
+    )
+    before_trigger = play_line(
+        build_position(position, 0, matchup(position)),
+        position,
+        position.win[:boundary],
+    )
+    obs = before_trigger.obs
+    assert obs.action_space.action_space_type == managym.ActionSpaceEnum.ORDER_TRIGGERS
+    choice = CardChoice(kind="trigger", card="Azula, On the Hunt")
+    with pytest.raises(PositionError, match="resolved to"):
+        resolve_choice(obs, choice)
+    add_mana = resolve_choice(obs, choice.model_copy(update={"index": 0}))
+    lose_life = resolve_choice(obs, choice.model_copy(update={"index": 1}))
+    actions = obs.action_space.actions
+    assert "Add {R}{R}" in (actions[add_mana].description or "")
+    assert "Create 1 Clue token" in (actions[lose_life].description or "")
+
+
+@pytest.mark.parametrize(
+    ("key", "win_turn", "loss_turns"),
+    (
+        ("race/leave_the_temperamental_clock_home", 3, (1, 2)),
+        ("race/drain_before_combat_damage", 2, (2, 2)),
+        ("alpha_strike/fly_over_for_the_last_one", 1, (2,)),
+    ),
+)
+def test_race_and_alpha_strike_puzzles_prove_both_clocks(
+    key: str, win_turn: int, loss_turns: tuple[int, ...]
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.win[-1].turn == win_turn
+    assert {
+        index: (outcome.turn, outcome.winner)
+        for index, outcome in proof.refutations.items()
+    } == {index: (turn, VILLAIN) for index, turn in enumerate(loss_turns)}

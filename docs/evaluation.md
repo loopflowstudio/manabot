@@ -907,8 +907,8 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions. The suite currently has 60 positions across
-all ten categories, including 11 blocking and 10 holding-up positions. The
+win-or-lose tactical positions. The suite currently has 74 positions across
+all ten categories, including ten race and ten alpha strike positions. The
 full suite targets at least ten positions in each category. Every admitted
 position has a two-sided proof.
 The right play forces a game win by the deadline against
@@ -1101,8 +1101,9 @@ line, trap lines, and `win_by` goal (see
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
   with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
-  `scry`, `select`, or `discard`, with an optional zero-based `index` among
-  matching offers for duplicate permanents. Choices follow the native chooser,
+  `scry`, `select`, `discard`, or `trigger` (`card` is the trigger's visible
+  source). Use an optional zero-based `index` when several offers match, such
+  as multiple triggers from one source. Choices follow the native chooser,
   so a line can include both seats, such as the villain block between the
   hero's attack and combat trick. Traps and allowed prefixes end with a hero
   choice. Matching zero or multiple legal actions without a valid

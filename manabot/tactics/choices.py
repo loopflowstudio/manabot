@@ -26,6 +26,7 @@ CARD_ACTIONS = {
     "activate": ActionType.PRIORITY_ACTIVATE_ABILITY,
     "attack": ActionType.DECLARE_ATTACKER,
     "select": ActionType.SELECT_CARD,
+    "trigger": ActionType.CHOOSE_TRIGGER,
 }
 
 

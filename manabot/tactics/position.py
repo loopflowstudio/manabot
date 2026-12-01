@@ -24,7 +24,9 @@ Subset = Literal["all", "tla"]
 
 
 class CardChoice(StrictModel):
-    kind: Literal["cast", "play_land", "activate", "attack", "select", "discard"]
+    kind: Literal[
+        "cast", "play_land", "activate", "attack", "select", "discard", "trigger"
+    ]
     card: str
     index: NonNegativeInt | None = None
 
