@@ -1159,10 +1159,10 @@ rather than by position.
 
 ### Card definition IDs
 
-A `CardDefId` is the definition's position in the installed catalog, sorted by
-definition key. Adding a card renumbers every definition after it, so IDs are
-stable only within one installed build. Do not key a saved embedding table or
-dataset by raw IDs.
+A `CardDefId` is the definition's position in the installed catalog. The catalog
+registers rows in name order, with back faces immediately after their front
+faces and meld results at the end. Adding a row can renumber other definitions.
+Do not key a saved embedding table or dataset by raw IDs.
 
 Inspect the catalog through `managym.content_pool("world")["definitions"]`
 (each row is a `PoolDefinition`, also returned by `managym.set_cards`):

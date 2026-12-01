@@ -11,7 +11,7 @@ use crate::{
         action::{ActionSpaceKind, AgentError},
         policy_history,
     },
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, ContentPack, DefinitionKind},
     flow::{
         combat::DeclarationKind, game::Game, proposed_event::ZoneEntry,
         trigger::DelayedTriggerEvent,
@@ -128,16 +128,23 @@ pub(crate) fn validate_edit_card(
     name: &str,
     attached_to: Option<i32>,
 ) -> Result<CardDefId, AgentError> {
-    let pack = default_content_pack();
+    validate_edit_card_in(default_content_pack(), name, attached_to)
+}
+
+pub(crate) fn validate_edit_card_in(
+    pack: &ContentPack,
+    name: &str,
+    attached_to: Option<i32>,
+) -> Result<CardDefId, AgentError> {
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
-    let card = pack.definition(definition).expect("registered card");
-    if pack.front_face(definition).is_some() || card.is_meld_result() {
+    if pack.definition_kind(definition) != Some(DefinitionKind::Card) {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
+    let card = pack.definition(definition).expect("registered card");
     if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"

@@ -39,10 +39,10 @@ the open TLA work.
 
 A world has one card list. The catalog registers every set-file card (with each
 double-faced card's back face right after its front), every token and emblem
-definition, the rules fixtures in `managym/src/cards/fixtures.rs` (such as
-Crossroads of Destiny) and every meld result (registered at the end), in name
-order; every match runs on it. Its identity is its `content_digest`, which is
-the world identity's card digest. Authored setups are decklists over it
+definition, and the rules fixtures in `managym/src/cards/fixtures.rs` (such as
+Crossroads of Destiny) in name order. Meld results are registered at the end.
+Every match uses the catalog. Its `content_digest` is the world identity's card
+digest. Authored setups are decklists over it
 ([`cards/setups.rs`](../../managym/src/cards/setups.rs)), named by preset or
 by the `pack_key` frozen evidence records; they are not packs.
 Each catalog row pairs an `ObjectDefinition` with its recorded `DefinitionKind`
@@ -68,9 +68,8 @@ definition row. `key`, `scryfall_id`, `name` and `text_box` are never tokens.
 
 `BoundSemanticPack` binds that catalog to a live manifest: the digests must match
 and each manifest ID joins the catalog row of the same definition key, so rows
-never depend on `CardDefId` allocation. A back face or rules fixture has no key
-and joins by its printed name. Names alone do not identify a definition: two
-tokens may print one name, and a token may print a card's.
+never depend on `CardDefId` allocation. A row without a key joins by its
+registry name. Two tokens can share a name with each other or with a card.
 
 ```python
 raw = managym.catalog_tokens()

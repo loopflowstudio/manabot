@@ -24,8 +24,8 @@ use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, ObjectDefinition,
-        PrintedCharacteristics, SpellProfile, TokenDefinition,
+        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
+        ObjectDefinition, PrintedCharacteristics, SpellProfile, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -37,7 +37,7 @@ pub const CONTENT_PACK_SCHEMA_VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ContentPackDefinitionManifest {
     pub card_def_id: CardDefId,
-    /// The card's or token's key; `None` for a back face or rules fixture.
+    /// The definition's key when assigned.
     /// With the name it identifies the row: two tokens may share a name.
     pub key: Option<String>,
     pub registry_name: String,
@@ -50,6 +50,24 @@ pub struct ContentPackManifest {
     pub definitions: Vec<ContentPackDefinitionManifest>,
 }
 
+/// What part of the game a catalog row defines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefinitionKind {
+    Card,
+    BackFace,
+    MeldResult,
+    Token,
+    Emblem,
+}
+
+#[derive(Clone)]
+struct CatalogRow {
+    definition: ObjectDefinition,
+    kind: DefinitionKind,
+    /// A made-up card for rules tests, in no set file.
+    fixture: bool,
+}
+
 #[derive(Clone)]
 pub struct ContentPack {
     pub schema_version: u32,
@@ -57,7 +75,7 @@ pub struct ContentPack {
     cards_by_name: BTreeMap<String, CardDefId>,
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
-    definitions: Vec<ObjectDefinition>,
+    rows: Vec<CatalogRow>,
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
@@ -136,20 +154,23 @@ impl ContentPack {
         (self.sets.cards_in_booster)(set)
     }
 
-    /// Sorted real names, including registered back faces.
+    /// Sorted printed names, including registered back faces and meld results.
     /// Built once with the catalog; decisions and search forks share the allocation.
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
-            for (id, card) in self.definition_entries() {
-                if card.kind != ObjectKind::Card
-                    || (card.scryfall_id.is_none()
-                        && card.key.is_empty()
-                        && self.front_face(id).is_none())
-                {
+            for (index, row) in self.rows.iter().enumerate() {
+                let nameable = match row.kind {
+                    // Retain fixture back faces to preserve recorded name-choice indices.
+                    DefinitionKind::BackFace => true,
+                    DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
+                    DefinitionKind::Token | DefinitionKind::Emblem => false,
+                };
+                if !nameable {
                     continue;
                 }
-                names.insert(card.name.clone(), Some(id));
+                let card = &row.definition;
+                names.insert(card.name.clone(), Some(CardDefId(index as u32)));
                 if let Some(inset) = &card.inset {
                     names
                         .entry(inset.characteristics().name.clone())
@@ -224,10 +245,10 @@ impl Default for ContentPack {
         let sets = card_sets();
         let mut rows = (sets.cards)()
             .iter()
-            .chain(&fixtures)
-            .map(Row::Card)
-            .chain((sets.tokens)().iter().map(Row::Token))
-            .chain((sets.emblems)().iter().map(Row::Emblem))
+            .map(Authored::Card)
+            .chain(fixtures.iter().map(Authored::Fixture))
+            .chain((sets.tokens)().iter().map(Authored::Token))
+            .chain((sets.emblems)().iter().map(Authored::Emblem))
             .collect::<Vec<_>>();
         rows.sort_by(|left, right| (left.name(), left.key()).cmp(&(right.name(), right.key())));
         let mut out = Self {
@@ -239,40 +260,35 @@ impl Default for ContentPack {
             names: OnceLock::new(),
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
-            definitions: Vec::with_capacity(rows.len()),
+            rows: Vec::with_capacity(rows.len()),
         };
         for row in rows {
             match row {
-                Row::Card(card) => out.register_card(card.clone()),
-                Row::Token(token) => out.register_token(token),
-                Row::Emblem(emblem) => out.register(ObjectDefinition {
-                    key: emblem.key,
-                    label: Some(emblem.label),
-                    scryfall_id: None,
-                    printed: Arc::new(emblem.printed.clone()),
-                    kind: ObjectKind::Emblem,
-                    back_face: None,
-                }),
+                Authored::Card(card) => out.register_card(card.clone()),
+                Authored::Fixture(card) => out.register_fixture(card.clone()),
+                Authored::Token(token) => out.register_token(token),
+                Authored::Emblem(emblem) => out.register_emblem(emblem),
             }
         }
         for result in (sets.meld_results)() {
-            out.register(result);
+            out.register_meld_result(result);
         }
         out
     }
 }
 
 /// A definition the default catalog registers, before it is a row.
-enum Row<'a> {
+enum Authored<'a> {
     Card(&'a CardDefinition),
+    Fixture(&'a CardDefinition),
     Token(&'a TokenDefinition),
     Emblem(&'a EmblemDefinition),
 }
 
-impl Row<'_> {
+impl Authored<'_> {
     fn name(&self) -> &str {
         match self {
-            Self::Card(card) => &card.name,
+            Self::Card(card) | Self::Fixture(card) => &card.name,
             Self::Token(token) => &token.name,
             Self::Emblem(emblem) => emblem.label,
         }
@@ -280,7 +296,7 @@ impl Row<'_> {
 
     fn key(&self) -> &'static str {
         match self {
-            Self::Card(card) => card.key,
+            Self::Card(card) | Self::Fixture(card) => card.key,
             Self::Token(token) => token.key,
             Self::Emblem(emblem) => emblem.key,
         }
@@ -297,21 +313,60 @@ impl ContentPack {
     /// keyword and the catalog adds the trigger. Besides the catalog's own
     /// construction, only content-sensitivity tests extend a copy.
     pub fn register_card(&mut self, card: CardDefinition) {
-        self.register(ObjectDefinition::card(&card));
+        self.register_card_faces(card, false);
+    }
+
+    pub(crate) fn register_fixture(&mut self, card: CardDefinition) {
+        self.register_card_faces(card, true);
+    }
+
+    fn register_card_faces(&mut self, card: CardDefinition, fixture: bool) {
+        self.register(ObjectDefinition::card(&card), DefinitionKind::Card, fixture);
         // A double-faced card's back face is its own row, right after its
         // front, so a transformed permanent observes and tokenizes as it.
         if let Some(back_face) = card.back_face {
-            self.register(ObjectDefinition::face(*back_face));
+            self.register(
+                ObjectDefinition::face(*back_face),
+                DefinitionKind::BackFace,
+                fixture,
+            );
         }
+    }
+
+    pub(crate) fn register_meld_result(&mut self, result: MeldResultDefinition) {
+        self.register(
+            ObjectDefinition {
+                key: result.key,
+                scryfall_id: Some(result.scryfall_id),
+                ..ObjectDefinition::face(result.printed)
+            },
+            DefinitionKind::MeldResult,
+            false,
+        );
     }
 
     /// Append `token`'s object definition as the next row, found by its key.
     pub fn register_token(&mut self, token: &TokenDefinition) {
-        self.register(ObjectDefinition::token(token));
+        self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
     }
 
-    /// Register a card face by name, or a token row (`is_token`) by key.
-    fn register(&mut self, mut definition: ObjectDefinition) {
+    fn register_emblem(&mut self, emblem: &EmblemDefinition) {
+        self.register(
+            ObjectDefinition {
+                key: emblem.key,
+                label: Some(emblem.label),
+                scryfall_id: None,
+                printed: Arc::new(emblem.printed.clone()),
+                kind: ObjectKind::Emblem,
+                back_face: None,
+            },
+            DefinitionKind::Emblem,
+            false,
+        );
+    }
+
+    /// Index card faces by name and tokens and emblems by key.
+    fn register(&mut self, mut definition: ObjectDefinition, kind: DefinitionKind, fixture: bool) {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
@@ -321,17 +376,20 @@ impl ContentPack {
                 .push(Ability::ward(ward_cost));
         }
         let definition_id = CardDefId(
-            self.definitions
+            self.rows
                 .len()
                 .try_into()
                 .expect("content pack exceeds CardDefId capacity"),
         );
-        if definition.kind != ObjectKind::Card {
-            let keys = if definition.kind == ObjectKind::Emblem {
-                &mut self.emblems_by_key
-            } else {
-                &mut self.tokens_by_key
-            };
+        let (object_kind, keys) = match kind {
+            DefinitionKind::Token => (ObjectKind::Token, Some(&mut self.tokens_by_key)),
+            DefinitionKind::Emblem => (ObjectKind::Emblem, Some(&mut self.emblems_by_key)),
+            DefinitionKind::Card | DefinitionKind::BackFace | DefinitionKind::MeldResult => {
+                (ObjectKind::Card, None)
+            }
+        };
+        definition.kind = object_kind;
+        if let Some(keys) = keys {
             assert!(
                 keys.insert(definition.key, definition_id).is_none(),
                 "duplicate object definition {}",
@@ -346,13 +404,17 @@ impl ContentPack {
                 definition.name
             );
         }
-        self.definitions.push(definition);
+        self.rows.push(CatalogRow {
+            definition,
+            kind,
+            fixture,
+        });
     }
 
     pub(crate) fn back_face_row(&self, front: CardDefId) -> Option<(CardDefId, &ObjectDefinition)> {
         self.definition(front)?.back_face.as_ref()?;
         let back = CardDefId(front.0 + 1);
-        Some((back, &self.definitions[back.0 as usize]))
+        Some((back, &self.rows[back.0 as usize].definition))
     }
 
     /// Both modes of a double-faced card use their registered face rows.
@@ -390,37 +452,28 @@ impl ContentPack {
         }
     }
 
-    /// The front face whose back face is `back`; `None` for any other row.
-    pub fn front_face(&self, back: CardDefId) -> Option<CardDefId> {
-        let front = CardDefId(back.0.checked_sub(1)?);
-        self.definition(front)?.back_face.as_ref()?;
-        Some(front)
-    }
-
-    /// Iterate every registered card definition (conformance tests audit
-    /// these against the Scryfall fixture).
+    /// Iterate every registered definition in catalog order.
     pub fn definitions(&self) -> impl Iterator<Item = &ObjectDefinition> {
-        self.definitions.iter()
+        self.rows.iter().map(|row| &row.definition)
     }
 
     /// Stable `(CardDefId, definition)` pairs for replay, measurement, and
     /// content fingerprinting without inspecting the pack's storage layout.
     pub fn definition_entries(&self) -> impl Iterator<Item = (CardDefId, &ObjectDefinition)> {
-        self.definitions
-            .iter()
+        self.definitions()
             .enumerate()
             .map(|(index, definition)| (CardDefId(index as u32), definition))
     }
 
     pub fn len(&self) -> usize {
-        self.definitions.len()
+        self.rows.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.definitions.is_empty()
+        self.rows.is_empty()
     }
 
-    /// The row of the card (or back face, or rules fixture) named `name`.
+    /// The row of the card face, meld result or rules fixture named `name`.
     /// Tokens are not found by name; see [`Self::token_id`].
     pub fn definition_id(&self, name: &str) -> Option<CardDefId> {
         self.cards_by_name.get(name).copied()
@@ -432,7 +485,17 @@ impl ContentPack {
     }
 
     pub fn definition(&self, id: CardDefId) -> Option<&ObjectDefinition> {
-        self.definitions.get(id.0 as usize)
+        self.rows.get(id.0 as usize).map(|row| &row.definition)
+    }
+
+    /// The registered kind, or `None` for an id outside the catalog.
+    pub fn definition_kind(&self, id: CardDefId) -> Option<DefinitionKind> {
+        self.rows.get(id.0 as usize).map(|row| row.kind)
+    }
+
+    /// Whether this row belongs to a rules fixture, including its back face.
+    pub fn is_fixture(&self, id: CardDefId) -> bool {
+        self.rows.get(id.0 as usize).is_some_and(|row| row.fixture)
     }
 
     /// Immutable public characteristics reused by every capture of this content
@@ -443,8 +506,10 @@ impl ContentPack {
     pub fn public_definition(&self, id: CardDefId) -> Option<&serde_json::Value> {
         self.public_definitions
             .get_or_init(|| {
-                self.definitions()
-                    .map(|card| {
+                self.rows
+                    .iter()
+                    .map(|row| {
+                        let card = &row.definition;
                         let mut public = serde_json::json!({
                             "name": card.registry_name(), "text_box": card.text_box,
                             "mana_cost": card.mana_cost, "types": card.types,
@@ -453,7 +518,7 @@ impl ContentPack {
                             "power": card.power,
                             "toughness": card.toughness, "kicker": card.optional_cost(),
                             "ward": card.ward().and_then(PaymentCost::mana),
-                            "is_token": card.kind == ObjectKind::Token,
+                            "is_token": row.kind == DefinitionKind::Token,
                         });
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
@@ -606,7 +671,7 @@ impl ContentPack {
         owner: PlayerId,
         object_id: PublicId,
     ) -> Option<Object> {
-        let row = self.definitions.get(definition_id.0 as usize)?;
+        let row = self.definition(definition_id)?;
         Some(Object::from_definition(
             object_id,
             owner,

@@ -19,21 +19,19 @@
 // Sanctioned shell deviations (documented in
 // experiments/reports/milestone-1-two-deck-slice.md) are allowlisted explicitly below.
 //
-// Rows that are NOT real Magic cards are either tokens (`TokenDefinition`s,
-// registered with token status) or listed in NOT_REAL_CARDS and
-// marked `// not a real card` at their registration site; everything else
-// without a fixture entry fails this test.
+// Printed card faces and meld results must have a Scryfall snapshot entry.
+// The catalog flags rules fixtures and records token and emblem kinds.
 
 use std::collections::{BTreeSet, HashMap};
 
-use managym::cards::content_pack::default_content_pack;
+use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::card::{
     AdditionalCost, CardType, Keyword, PrintedCharacteristics, StaticAbility,
 };
 use managym::state::mana::{Color, ManaCost};
 
 /// Registered rules fixtures that are not real Magic cards
-/// (`managym/src/cards/fixtures.rs`). Tokens are excluded via `is_token`.
+/// (`managym/src/cards/fixtures.rs`), including both faces of each.
 const NOT_REAL_CARDS: &[&str] = &[
     "Crossroads of Destiny",
     "Kelp Hollow",
@@ -201,12 +199,15 @@ fn every_registered_real_card_matches_scryfall() {
     let mut failures: Vec<String> = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
 
-    for def in registry.definitions() {
+    for (id, def) in registry.definition_entries() {
         let name = def.name.as_str();
-        if def.kind != managym::state::game_object::ObjectKind::Card {
+        if matches!(
+            registry.definition_kind(id),
+            Some(DefinitionKind::Token | DefinitionKind::Emblem)
+        ) {
             continue;
         }
-        if NOT_REAL_CARDS.contains(&name) {
+        if registry.is_fixture(id) {
             assert!(
                 !fixture.contains_key(name),
                 "{name} is marked not-a-real-card but has a fixture entry"
@@ -217,9 +218,8 @@ fn every_registered_real_card_matches_scryfall() {
         let Some(fx) = fixture.get(name) else {
             failures.push(format!(
                 "{name}: no Scryfall fixture entry. New card registrations must be \
-                 snapshotted: run `uv run scripts/refresh_card_fixture.py`. If the card \
-                 is invented, mark it `// not a real card` and add it to NOT_REAL_CARDS \
-                 in conformance_tests.rs; tokens are TokenDefinitions in `cards/src/tokens.rs`."
+                 snapshotted: run `uv run scripts/refresh_card_fixture.py`. Register invented \
+                 cards as rules fixtures in `src/cards/fixtures.rs`."
             ));
             continue;
         };
@@ -372,13 +372,12 @@ fn every_registered_real_card_matches_scryfall() {
 
 /// NOT_REAL_CARDS must track actual registrations, so the list can't rot.
 #[test]
-fn not_real_cards_are_registered() {
+fn not_real_cards_match_registered_fixtures() {
     let registry = default_content_pack();
-    let names: BTreeSet<String> = registry.definitions().map(|d| d.name.clone()).collect();
-    for name in NOT_REAL_CARDS {
-        assert!(
-            names.contains(*name),
-            "{name} is in NOT_REAL_CARDS but not registered"
-        );
-    }
+    let fixtures: BTreeSet<_> = registry
+        .definition_entries()
+        .filter(|(id, _)| registry.is_fixture(*id))
+        .map(|(_, definition)| definition.name.as_str())
+        .collect();
+    assert_eq!(fixtures, NOT_REAL_CARDS.iter().copied().collect());
 }

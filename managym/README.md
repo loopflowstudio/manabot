@@ -296,9 +296,11 @@ active effects.
 Projection never mutates or semantically coalesces the engine’s records.
 
 Catalog naming uses `Decision::NameCard` over a shared immutable `NameVocabulary`.
-The catalog builds sorted real names once, including back faces and excluding
-tokens and rules fixtures. Decisions/forks share that allocation; canonical state
-records its digest. A decision holds a `NameScope`; a scope over
+The catalog builds sorted names once, including printed card faces and meld
+results. It also retains the fixture back faces Kelp Warden and Tidal Haven to
+preserve recorded name-choice indices. Decisions and forks share that
+allocation, and canonical state records its digest. A decision holds a
+`NameScope`. A scope over
 `NAME_BRANCHING` (64) names offers a deterministic balanced partition into
 contiguous groups, and choosing one only narrows the scope. Selecting a name
 constructs one `ExileNamed` effect, then enters the existing private search

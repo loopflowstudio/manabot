@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Refresh the Scryfall conformance fixture for all registered real cards.
+"""Refresh the Scryfall conformance fixture for printed faces and meld results.
 
 Usage: uv run scripts/refresh_card_fixture.py
 
-Reads every card name from the native world pool (`managym.content_pool`),
-resolves each real card against Scryfall's Oracle-Cards bulk data (one
-download, no per-card API calls — https://scryfall.com/docs/api/bulk-data), and
-rewrites managym/tests/fixtures/scryfall_cards.json. Token definitions are
-excluded; the cargo conformance test (managym/tests/conformance_tests.rs)
-enforces that every other definition has a fixture entry. Rebuild the
-extension after card changes so the pool is current.
+Reads printed names from the native world pool (`managym.content_pool`),
+resolves them against Scryfall's Oracle Cards bulk data (one download using
+https://scryfall.com/docs/api/bulk-data), and
+rewrites managym/tests/fixtures/scryfall_cards.json. The cargo conformance test
+(managym/tests/conformance_tests.rs) checks the snapshot for printed card faces
+and meld results. Rebuild the extension after card changes so the pool is current.
 """
 
 from __future__ import annotations
@@ -45,26 +44,16 @@ FIELDS = [
 ]
 
 
-def registered_names(oracle: dict[str, dict]) -> list[str]:
-    """Registered printings and their registered back faces, by printed name."""
-    rows = content_pool(WORLD_POOL)["definitions"]
-    names = {
-        row["registry_name"]
-        for row in rows
-        if row["key"] and not row["key"].startswith(("token.", "emblem."))
-    }
-    registered = {row["registry_name"] for row in rows}
-    # Back faces have no key of their own. Join them through the printing
-    # so keyless rules fixtures are never mistaken for real cards.
-    backs = {
-        face["name"]
-        for name in names
-        if (card := oracle.get(name))
-        and card.get("layout") in ("modal_dfc", "transform")
-        for face in card["card_faces"][1:]
-        if face["name"] in registered
-    }
-    return sorted(names | backs)
+def registered_names() -> list[str]:
+    """Registered card faces and meld results, by printed name."""
+    return sorted(
+        {
+            row["registry_name"]
+            for row in content_pool(WORLD_POOL)["definitions"]
+            if not row["fixture"]
+            and row["kind"] in ("card", "back_face", "meld_result")
+        }
+    )
 
 
 def http_get(url: str) -> bytes:
@@ -136,9 +125,9 @@ def oracle_cards() -> dict[str, dict]:
 
 
 def main() -> int:
+    names = registered_names()
     by_name = oracle_cards()
-    names = registered_names(by_name)
-    print(f"{len(names)} registered real-card candidates")
+    print(f"{len(names)} registered printed names")
 
     cards: dict[str, dict] = {}
     missing: list[str] = []
@@ -158,9 +147,7 @@ def main() -> int:
     )
     print(f"wrote {FIXTURE} ({len(cards)} cards)")
     if missing:
-        print(
-            "\nNOT on Scryfall (define tokens under `token.*`; keep invented fixtures out of the pool):"
-        )
+        print("\nNOT on Scryfall (register invented cards as rules fixtures):")
         for name in missing:
             print(f"  - {name}")
         return 1

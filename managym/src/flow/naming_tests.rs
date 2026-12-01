@@ -9,7 +9,7 @@ use crate::{
         observation_rows::InputRows,
     },
     cards::{
-        content_pack::default_content_pack,
+        content_pack::{default_content_pack, DefinitionKind},
         names::{NameOption, NameScope, NAME_BRANCHING},
     },
     decision::Command,
@@ -296,15 +296,14 @@ fn naming_groups_partition_completely_at_every_depth() {
 }
 
 #[test]
-fn installed_naming_vocabulary_preserves_the_exact_real_catalog() {
+fn installed_naming_vocabulary_includes_fixture_back_faces() {
     let pack = default_content_pack();
-    let old: std::collections::BTreeSet<_> = pack
+    let expected: std::collections::BTreeSet<_> = pack
         .definition_entries()
-        .filter(|(id, definition)| {
-            definition.kind == crate::state::game_object::ObjectKind::Card
-                && (definition.scryfall_id.is_some()
-                    || !definition.key.is_empty()
-                    || pack.front_face(*id).is_some())
+        .filter(|(id, _)| match pack.definition_kind(*id).unwrap() {
+            DefinitionKind::BackFace => true,
+            DefinitionKind::Card | DefinitionKind::MeldResult => !pack.is_fixture(*id),
+            DefinitionKind::Token | DefinitionKind::Emblem => false,
         })
         // An inset can supply a name without its own registered definition.
         .flat_map(|(_, definition)| {
@@ -318,9 +317,13 @@ fn installed_naming_vocabulary_preserves_the_exact_real_catalog() {
         .collect();
     let names = pack.name_candidates();
     assert_eq!(
-        old.into_iter().collect::<Vec<_>>(),
+        expected.into_iter().collect::<Vec<_>>(),
         names.iter().map(|c| c.name.as_str()).collect::<Vec<_>>()
     );
+    assert!(names.contains("Kelp Warden"));
+    assert!(names.contains("Tidal Haven"));
+    assert!(names.contains("Ragnarok, Divine Deliverance"));
+    assert!(!names.contains("Kelp Hollow"));
     assert!(Arc::ptr_eq(&names, &pack.name_candidates()));
 }
 
