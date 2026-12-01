@@ -1,0 +1,53 @@
+# MTG-565 · Waterbend {20} at priority
+
+## Evidence
+
+Base `9187912ab`, Apple M4 Max, arm64 macOS, release. Both constructed states use transformed Avatar Kuruk, Spirit tokens, Islands and Swamps. A Swamp in hand adds exactly one source. Unsummon keeps the acting seat at priority after the land drop. Both use manual payment, floats off and the harness's open decklists. The only difference between the states is opposing Ozai, the Phoenix King.
+
+The training report timed action 122 at 25.23 s on `c61dad81c9fa`. The R2 key `manabot/jobs/fdn_vs_fdn_tla/fdn-tla@40902/out/game-journals/vector-0.snapshot.json` now has update 545 and stream 231 has seed 200893. The update-309 attempt in `out/game-attempts/0000.jsonl` matches stream 231, seed 135101, 149 valid samples and the reported decks. Its action array is empty. Ozai is in the opponent's main deck. The sampled position is a constructed reproduction of the scaling, and the battlefield at action 122 remains unverified.
+
+On the plain board at 17, 18, 19, 20, 24 and 25 sources, the median land step took 13.4–20.5 µs. Every land step rebuilt two boards. The native action count rises from three to four at 20 sources. The combined `--sizes 17,18,19,20,24,25 --layers actions,step:land` digest is `7b205a7d61a06442eff2f4879acbb7f3af5e3329bfd00eef22de8eaecba56d8c`.
+
+On the Ozai board the extra activation also appears at 20. A release CPU sample of the 8–10-source Ozai workload captured 336 samples on the cold priority-actions call path. All 336 passed through `activation_x_payable → PaymentModel::payable → CoupledPayment::plan`; 330 were under the recursive `CoupledSearch::visit`. The instrumented pure solver reported zero search calls. Its counter misses this native recursion.
+
+| Sources before playing the Swamp | Ozai cold actions, ms | Ozai land step, ms | Board rebuilds, actions / land step | Whole two-layer run, retired instructions |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 6.037 | 8.107 | 517 / 1,288 | 445,268,061 |
+| 9 | 24.358 | 16.918 | 1,029 / 2,568 | 926,438,091 |
+| 10 | 57.144 | 364.888 | 2,566 / 6,153 | 2,024,312,172 |
+| 20 | 0.582 | 0.677 | 22 / 26 | — |
+| 25 | 0.547 | 0.606 | 26 / 30 | — |
+
+Times are harness medians of three under variable host load. Retired instructions came from separate, single-size runs with both layers. The unpaid samples already establish the growth. The 20- and 25-source runs exercise the successful witness.
+
+## Release budget controls
+
+Both runs used the default CI workloads, built with `cargo build --locked --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search` and timed directly with `/usr/bin/time -l`. The engine source is identical in these two arms. The base readings were retained from this Task's first run on the same Mac. The host rebooted between runs. Elapsed time varied in opposite directions under load, while retired instructions differed by less than 0.15% in each workload.
+
+| Workload | Base wall seconds | Benchmark branch wall seconds | Base instructions | Benchmark branch instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Steps, 512 games | 6.59 | 10.17 | 37,156,734,217 | 37,208,950,092 |
+| Search, seeds 1–3 | 295.65 | 264.18 | 637,593,928,345 | 636,935,990,742 |
+
+Both arms took 119,453 steps with digest `9897414478134187774` and zero capped games. All three search seeds matched on both digests, with zero cap hits.
+
+| Search seed | Simulations | Behavior digest | Full-score BLAKE3 |
+| ---: | ---: | --- | --- |
+| 1 | 6,208 | `16432375288198849020` | `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45` |
+| 2 | 7,424 | `12945150739141146268` | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
+| 3 | 6,976 | `200128212830785895` | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
+
+## One implementation slice
+
+**Reject impossible fixed-source Waterbend payments before branching on taps.** On the sampled failure, the layer board reads unspent mana because Ozai's flying and indestructible depend on his controller's pool. The combined arithmetic profile treats taps as ordered. The coupled search then tries native payment transitions over distinct tapped subsets. On this board each source contributes at most one unit, even across those transitions.
+
+At the coupled planner's entry, prove a ceiling for the simple generic Waterbend obligation only where tap eligibility, fixed output and available supply cannot increase during payment. Reuse the direct payment model's per-permanent contribution and include spendable pooled mana. A permanent that can both produce mana and waterbend contributes the larger of the two. Make the proof cover the measured keyword-only condition and both seats. Account for dependencies that could change supply, including conditional mana grants that are inactive at entry, extra mana triggers, changing controllers/types and untaps. Fall through to the existing exact planner when the proof is unavailable. A certified shortfall removes every recursive visit below the root. Preserve first witnesses, offer ordering, observation capacities, native skipping and cache/debug invariants.
+
+**Focused checks.** First repeat the small Ozai cells below and match their full digests. Add a deterministic debug regression for the number of coupled states or board builds at rejection. Then run both recipes at 18, 19, 20 and 25 sources on the change. The target is a sub-millisecond median land step, including 18→19 rejection and 19→20 admission, with no exponential growth in work. Confirm every legal offer and the first witness on payable boards. Keep the same-seat conditional mana grant and genuine tap-dependent mana tests, including `mana_upfront_fee_can_remove_the_activated_ability` and `coupled_help_tap_enables_the_mana_for_a_colored_pip`. Run the debug payment and benchmark fixture tests with existing cache assertions enabled, then repeat the uninstrumented release budgets.
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- kuruk-waterbend-ozai --sizes 8,9,10 --layers actions,step:land
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- kuruk-waterbend-ozai --sizes 20,25 --layers actions,step:land
+```
+
+Reference BLAKE3 digests for those commands, in order, are `d1238a16e791d3f2d732bd6117ab5c4653fb1079b2d11ce6f62da8b9ab9c692b` and `e0a22206f97481026c1bcd6fb614dcf232e5e3571fbbe97ae821acef37e4d621`. They fold the offers, first payment witnesses and post-step state.

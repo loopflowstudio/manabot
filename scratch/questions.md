@@ -1,0 +1,1 @@
+The update-309 game-attempt receipt places Ozai, the Phoenix King in the opposing deck. The snapshot at the reported R2 key now contains update 545. I used opposing Ozai as a controlled change to the Kuruk board. His presence at the original land drop remains unknown.
