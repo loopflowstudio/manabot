@@ -1,0 +1,80 @@
+<h1>MTG-614 QA — Koh's inherited triggers in real games</h1>
+
+<p>The people this is for are training runs: TLA self-play workers that died when
+Koh, the Face Stealer resolved an inherited modal or targeted trigger. I played
+real games through <code>managym.Env</code> on two engines, the branch's debug wheel
+(debug assertions on) and a release wheel of main at merge-base
+<code>5e09a7cc1</code>, with the same seeded scripts.</p>
+
+<h2>1. Directed Koh games: main crashes, the branch doesn't</h2>
+
+<p>The hero plays 14 Swamp, 10 of the inherited card's land, 12 Koh and 12 of the card.
+It exiles its own creature with Koh's enter trigger, pays 1 life once a turn to
+choose an exiled card, and attacks. The villain plays 24 Mountain and 16 Gray Ogre at random.
+I ran 100 games per card with the same seeds on both engines
+(<code>scratch/qa_koh_games.py</code>).</p>
+
+<table>
+<tr><th>Inherited card</th><th>main (release)</th><th>branch (debug)</th></tr>
+<tr><td>Appa, Loyal Sky Bison (attack, modal)</td><td>26 panics · <code>resolution.rs:2907</code></td><td>0 / 100</td></tr>
+<tr><td>Momo, Playful Pet (leaves, modal)</td><td>38 panics · <code>:2907</code></td><td>0 / 100</td></tr>
+<tr><td>Zuko, Conflicted (first main, modal)</td><td>57 panics · <code>:2907</code></td><td>0 / 100</td></tr>
+<tr><td>Fire Nation Engineer (raid, target clause)</td><td>43 panics · <code>:1704</code></td><td>0 / 100</td></tr>
+<tr><td>Wardens of the Cycle (intervening if, modal)</td><td>45 panics · <code>:2907</code></td><td>0 / 100</td></tr>
+</table>
+
+<pre>main:   internal error: entered unreachable code: trigger modes are chosen at placement   (164 games)
+main:   panicked at src/flow/resolution.rs:1704:44                                       (43 games, Fire Nation Engineer)
+branch: appa 100 finished · momo 100 · zuko 100 · fire 100 · wardens 100</pre>
+
+<p>Both crashes from the training runs reproduce on main, and the branch plays every game to
+the end. Koh-sourced stack objects on the branch (500 games):</p>
+<pre>appa     66  Koh, the Face Stealer — delayed ability: chosen mode 1|2 …
+zuko     96  Koh, the Face Stealer — delayed ability: chosen mode 3: you loses 2 life. Add {R}
+fire     48  Koh, the Face Stealer — delayed ability, if you attacked this turn: Choose 1–1 target …
+wardens  71  Koh, the Face Stealer — delayed ability, if a creature died this turn: chosen mode 2: Draw 1 cards …</pre>
+
+<h2>2. Rules checks during those games</h2>
+<ul>
+<li><b>“Another target” survives inheritance.</b> In 100 Fire Nation Engineer games, 48 inherited raid triggers were stacked
+  and none targeted Koh.</li>
+<li><b>Zuko's “hasn't been chosen”.</b> In 100 + 20 games, Koh stacked 83 inherited Zuko modes and never repeated a mode for the same Koh.</li>
+<li><b>Mode choice at placement.</b> The Modal offers show each mode's text before the trigger is stacked (Appa: “Target creature
+  you control gains flying until end of turn” / “Airbend …”; Zuko: four modes).</li>
+</ul>
+
+<h2>3. Cold replay with an inherited trigger on the stack</h2>
+<p>Whenever a Koh “delayed ability” first appeared on the stack, I saved
+<code>env.snapshot().to_replay_json()</code>, restored it with <code>GameSnapshot.from_replay_json(…).restore()</code>,
+and stepped both engines through the same 40 random actions.</p>
+<pre>appa 6/6 · zuko 11/11 · fire 7/7 · wardens 14/14 · momo 12/12 — digests equal at every step</pre>
+
+<h2>4. Policy input</h2>
+<p>Each decision was encoded with <code>encode_policy_batch</code> at the TLA frontier's capacities
+(first-legal overflow). That includes the placement Modal and target choices and the stacked
+programs. The debug wheel's <code>TokenWriter</code> guard panics on any unregistered program token.</p>
+<pre>appa 3433 · zuko 2687 · fire 4459 · wardens 6611 · momo 5325 decisions encoded, 0 panics, 0 capacity errors</pre>
+
+<h2>5. Real TLA pool decks</h2>
+<p>The training crash population is the <code>mtg282/pools-v2</code> human builds (30 contain Koh).
+Neither policy made main crash with them. Under uniform random play
+(<code>scratch/qa_pool_games.py</code>), 20,000 games and 3.5 M decisions ran on main with no panic (one game hit the 5,000-step cap).
+Under the directed Koh policy, 2,000 games of Koh builds against random builds also finished with no panic.
+Those Koh builds rarely contain the modal or raid creatures. The trained policy reached the
+bug only after 228 updates. On the branch's debug wheel, with assertions live, the same decks also finished:</p>
+<pre>uniform random, seeds 0–999:   1000 games, 175,648 decisions, 0 errors   (main: identical step count on these seeds)
+directed Koh, seeds 0–399:      400 games, 135,656 decisions, 0 errors, 56 inherited Koh triggers stacked</pre>
+
+<h2>What works now, what I couldn't reach, what is still wrong</h2>
+<p><b>Works:</b> Koh's inherited modal, intervening-if and targeted triggers place, stack, resolve,
+replay and encode in real games. Both training crash sites are gone (0/500 against 209/500 on main).</p>
+<p><b>Not reached:</b> a TLA self-play training run on the branch. I didn't rent one. The worker crash
+needs a policy trained to update ~228, and a local smoke would not reach Koh. The directed games replace it.</p>
+<p><b>Still wrong (worst first, none introduced here; both show identically on main):</b></p>
+<ol>
+<li>Inherited triggers are labelled “delayed ability” on the stack (<code>Koh, the Face Stealer — delayed ability: …</code>).
+  The event label and catalog slot belong to the deferred slot Task in the plan.</li>
+<li>Generated rules text drops “another”: Fire Nation Engineer's own trigger and Koh's copy both read “Choose 1–1 target (creature or
+  Vehicle) permanent you control”. The rule itself holds (no self-targets above). Agreement errors such as “you loses 2 life” and
+  “Draw 1 cards” appear in printed and inherited triggers alike.</li>
+</ol>

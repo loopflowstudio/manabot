@@ -130,6 +130,23 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Inherited (Koh) or acquired triggers: uniform random play does not reach
+  them (20,000 `mtg282/pools-v2` human-build games on main never crashed,
+  and the TLA frontier corpus has no Koh). Use a directed hero instead:
+  `Swamp` 14, the inherited card's land 10, Koh 12, the card 12, against
+  `Mountain` 24 / `Gray Ogre` 16. At `ChooseTarget` prefer the hero's own
+  non-Koh permanent (`agent_permanents[].characteristics.name`; names via
+  `registry_key` joins come back empty for battlefield-only copies), take
+  `PriorityActivateAbility` once a turn and never in the random fallback
+  (otherwise it pays life every priority), and prefer land/cast/attack.
+  Inherited triggers are labelled `Koh, the Face Stealer — delayed ability…`
+  and their source is `stack_objects[].source_permanent_id`, not the
+  description head. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
+  Nation Engineer, Wardens) panicked 209/500 on main (`resolution.rs:2907` and
+  `:1704`) in about 3 s release, and 0/500 on the branch's debug wheel in
+  about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
+  .restore()` with an inherited trigger on the stack should keep
+  `state_digest()` through 40 more paired steps.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
