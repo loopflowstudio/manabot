@@ -4,7 +4,7 @@
 
 Card and engine authors get a smaller, bug-proof `CardPredicate`:
 
-- **The source is a required argument, not an option.** Source-relative checks (`Namesake`, `ChosenColor`, `ChosenSubtype`, `ChosenName`, and later MTG-578's `ExiledWithSourceName`) are one `SourceRelation` enum held as `source_relation: Option<SourceRelation>` on `CardPredicate`. The engine verbs that evaluate a predicate written on an ability (`object_matches_predicate`, `permanent_matches_predicate`, `lki_matches_predicate`, `recorded_*_matches_predicate`) take `source: ObjectId` as a required argument, so an ability call site without its source does not compile. The sourceless verbs are the named exception (`*_rules_predicate`), carry the debug assertion, and are the only slots `managym/cards/tests/cards/definitions.rs` denies.
+- **Every evaluation names who asks.** Source-relative checks (`Namesake`, `ChosenColor`, `ChosenSubtype`, `ChosenName`, and later MTG-578's `ExiledWithSourceName`) are one `SourceRelation` enum held as `source_relation: Option<SourceRelation>` on `CardPredicate`. Each engine verb (one per candidate kind) takes an `Asker` (`Source`, `Entering`, `Frame`, `SourceNotKept`, `Rules`), so no call site can omit the question of where its source is. `SourceNotKept` sites are exactly the slots `managym/cards/tests/cards/definitions.rs` denies. `CardPredicate::source_available` makes a missing source safe on every path: debug panic, release fails the whole predicate.
 - **One composable negation.** The six mirrored negation fields (`not_flying`, `not_subtypes`, `not_card_types`, `nonbasic`, `nonlegendary`, and `token: Option<bool>`) are replaced by positive `token: bool` plus `none_of: Vec<CardPredicate>` (the exact dual of `any_of: Vec<CardPredicate>`). Any predicate atom or compound conjunction can now be negated and composed without adding new per-field mirrors.
 - **Behavior is unchanged for every authored card.** Four latent bugs that no current card reaches are fixed on purpose, each with a directed test that fails on `main` (see Pass 1). Every authored card plays identically, Academy/text descriptions keep their idiomatic Magic wording (`nontoken`, `nonbasic`, `nonlegendary`, `nonland`, `noncreature`, `non-Angel`, `without flying`), released v11 checkpoints load via `managym/src/cards/token_renames.rs` and compute identical probabilities on the pinned pilot game, and Engine Budget stays within 10% with identical benchmark digests.
 
@@ -47,7 +47,7 @@ The output shows:
 ## Source of truth
 
 - `managym/state/src/predicate.rs` owns `CardPredicate`, `SourceRelation`, `PredicateSource<'a>`, `CardPredicate::reads_source`, `CardPredicate::reads_power`, `SourceRelation::matches`, `CardPredicate::matches_source_relation`, and `CardPredicate::matches_printing_with_source`.
-- `managym/src/flow/statics.rs` owns the evaluating verbs: source-required `object_matches_predicate` / `permanent_matches_predicate` / `lki_matches_predicate` / `recorded_*_matches_predicate`, the sourceless `*_rules_predicate` exceptions, and the one `object_predicate_source` builder.
+- `managym/src/flow/statics.rs` owns `Asker` and the evaluating verbs (one per candidate kind, each taking an `Asker`) and the one `object_predicate_source` builder. Built at `ab25049ca` as three spellings (`_matches_predicate(source)`, `_matches_in_context(Option)`, `_matches_rules_predicate`); Pass 4 collapses them.
 - `managym/src/flow/layers.rs` (`CharacteristicView::matches` and `ReadSet::predicate`) is the single battlefield/LKI evaluator and layer dependency reader, delegating source-relative checks to `CardPredicate::matches_source_relation`.
 - `managym/src/cards/token_renames.rs` is the sole ledger classifying retired `CardPredicate` field tokens so stored v11 checkpoints bind cleanly.
 
@@ -59,7 +59,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
    - *Why:* Real cards in this catalog combine multiple exclusions on one predicate: `Valkyrie's Call` (`managym/cards/src/fdn.rs:3906`, nontoken AND non-Angel), `Power Word Kill` (`managym/cards/src/afr.rs:58`, non-Angel/Demon/Devil/Dragon), `Solve for Disappointment` (`managym/cards/src/fra.rs:1403`, nonland/noninstant/nonsorcery), and `Dai Li Indoctrination` (`managym/cards/src/tla.rs:2713`). With `not: Option<Box<CardPredicate>>`, writing two fields inside `not` silently means `!(A && B)` instead of `!A && !B`, forcing nested `any_of` inside `not` for multi-exclusion cards. With `none_of: Vec<CardPredicate>`, `none_of: vec![A, B]` means `!A && !B`, while `none_of: vec![CardPredicate { A, B }]` means `!(A && B)` — full boolean composability as the exact dual of `any_of: Vec<CardPredicate>`, with zero heap allocation when empty and flat `Default` ergonomics preserved.
    - *Passed over:* `not: Option<Box<CardPredicate>>` (8 bytes smaller per `CardPredicate`, but multi-exclusion De Morgan footgun) and an `enum PredicateExpr` tree (loses `..Default::default()` ergonomics and the flat conjunctive fast path).
 
-2. **Source is a required verb argument; one `source_relation: Option<SourceRelation>` field.** (Revised after `scratch/concept-review.html`.)
+2. **Every verb takes an `Asker`; one `source_relation: Option<SourceRelation>` field.** (Revised after the plan-stage review to required-source verbs; revised again after the code-stage review, see Pass 4, because a frame's source is lawfully optional and 32 sites needed it.)
    - *Why:* Of 68 sourceless engine calls, 67 evaluate a predicate written on a card's ability, which always has a source. Guarding inside an optional-source verb leaves "no source" as the default and makes the `definitions.rs` deny list a second, hand-maintained map of engine wiring. Renaming so the short verb requires `source: ObjectId` lets the compiler find every site. Sites that already hold a source pass it; sites whose pending `Decision` does not carry one (e.g. `exile_choice_candidates`, `decision.rs:1251`) switch visibly to `*_rules_predicate` and their slots stay on the audit's deny list. The `_with_source` twins (`object_matches_with_source`, `permanent_matches_with_source`, `off_battlefield_matches_choice`) go.
    - `source_relation: Option<SourceRelation>` rather than `source_relations: Vec<SourceRelation>`: no card conjoins two relations and `any_of`/`none_of` already compose them. The field name avoids `source`, which is already a field token with other meanings (`effect.rs:388`, `payment.rs:35`). These names become learning tokens, so this is the one choice costly to undo.
    - `PredicateSource { name, chosen }` is built in exactly one engine function (`object_predicate_source`); `SourceRelation::matches` takes it by type. Every `match` on `SourceRelation` is exhaustive.
@@ -148,38 +148,42 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 ## Passes
 
-### Pass 1 — implemented in `0edccd080`
+- **Pass 1** (`0edccd080`): source-aware evaluators, `none_of`, catalog migration, latent-bug witnesses.
+- **Pass 2** (`230c49f84`, `f742897ba`): eight retired field tokens classified; departed ability source kept in resolution predicates.
+- **Pass 3** (`2e2c481db`..`ab25049ca`): release wheel; 29 model tests incl. all 109 pinned-pilot decisions; Academy openings, authored-match authority/parity (174 offers, 1,050 projections) and semantic conformance (14 cases, 3,161 Commands) unchanged; 14 focused debug engine tests; all four Engine Budget digests matched.
 
-Source-aware evaluators, composable exclusions, the catalog migration and regression witnesses are in place. Six focused state tests passed. The engine and card test-target check caught a missing test import, which was corrected. The check was stopped after ten minutes on the shared machine, so the test-target rerun and runtime witnesses remain open.
+### Pass 4 — one verb per candidate kind, every site names its asker (next)
 
-### Pass 2 — implemented in `230c49f84` and `f742897ba`
+From the code review `scratch/concept-review.html` (2026-12-01, reviewing `ab25049ca`). It found the built verb layer does not match the plan or `docs/engine.md`: only 33 of 88 engine call sites use the required-source verb; `*_matches_in_context(Option<source>)` has 32 callers; `*_rules_predicate` (19 sites) conflates rules-built literals with "the store did not keep the source"; four `matches_view(…, None)` calls bypass all three.
 
-Classified all eight retired field names and fixed remaining resolution paths that used the optional captured reference as the predicate source. A new pending library choice test uses a departed source without that reference. All six state tests passed again with the Pass 1 binary and unchanged predicate source. On the shared machine the focused test build was stopped after ten minutes compiling dependencies. The compile-only check reached the engine test target after checking state and cards, then was stopped before an engine result. Workspace formatting reported only differences already present on the base branch.
+Deliver, in one pass:
 
-### Pass 3 — verify behavior and record evidence
+1. **`Asker` verb layer** (review Q1, option a, taken headless — *marked for review*). `pub(crate) enum Asker<'a> { Source(ObjectId), Entering(ObjectId, &'a EntryChoice), Frame(&'a EffectFrame), SourceNotKept, Rules }`; one verb per candidate kind (`object_/permanent_/lki_/recorded_object_/recorded_cast_/spell_/printing_/entry_matches_predicate(…, asker)`). Delete `*_matches_in_context`, `*_matches_rules_predicate`, `with_predicate_source` and the one-line wrappers; `object_predicate_source` stays the one builder, now taking `Asker`. `Rules` debug-asserts `!reads_source()`; `SourceNotKept` is the audit's list. *Passed over:* (b) keep three verbs and rename (`_for_frame`, `_source_not_kept`) — less churn but keeps three spellings of one question; (c) fix findings only — leaves docs untrue.
+2. **Bare-`None` sites in `statics.rs`** (finding 1): `ActivatedAbilitiesCostLess` (`statics.rs:1060`, `:1071`) passes its source (`Asker::Source`); `colors_among_permanents` (`:832`, caller `mana.rs:3289`) takes the source if the caller has one, else `SourceNotKept` + audit `AddManaPerColor`; `off_battlefield_layer_value` count (`:1526`) is `SourceNotKept` and its slot is audited. After this, `matches_view(…, None)` has no callers outside the verb layer. Directed test: a chosen-subtype `ActivatedAbilitiesCostLess` reduces cost in debug (fails on `ab25049ca` with the source panic).
+3. **Classify the 19 rules sites** (finding 3): `payment.rs:711` and `resolution.rs:3230` are `Rules`; `decision.rs:621, 1260, 3437, 4086, 4119`, `play.rs:1962`, `combat_actions.rs:463`, `state/mana.rs:441` and the eight sampling sites are `SourceNotKept`. `mana.rs:5608` holds `trigger.source` but deduplicates across sources: `SourceNotKept` with a comment saying why.
+4. **Release fallback tested in debug** (finding 4): split `CardPredicate::needs_missing_source(source) -> bool` out of `source_available`; keep the debug assertion in its one caller; the under-negation test calls the non-asserting path and runs in both profiles (replace the `#[cfg(not(debug_assertions))]` test).
+5. **Audit = `SourceNotKept`** (finding 5, partial): add the new slots to `sourceless_predicate_slot` in `managym/cards/tests/cards/definitions.rs`, each with a comment naming its `SourceNotKept` site; a synthetic `ActivatedAbilitiesCostLess` with `source_relation` must now be *accepted*.
+6. **Docs**: `docs/engine.md` `### Predicates` and `managym/README.md` describe the `Asker` verb and which guarantee is which (signature names the case; `source_available` is what makes a missing source safe on every path). Remove "omitting `source: ObjectId` does not compile" and "pass `frame.source()`".
 
-- Built the CPython 3.13 arm64 release wheel, atomically installed its extension and imported it. All 29 focused model tests passed on the release engine, including all 109 pinned-pilot decisions.
-- Completed the catalog audit for stored loyalty permissions in `2e2c481db`. Eleven focused checks passed using the wheel's release engine, including both Valkyrie's Call tests, Zhao and absence under negation with release assertions disabled.
-- Refreshed the Academy opening fixtures in `4e587a910`. Eight opening tests passed. All retained Commands and offers matched the prior fixtures.
-- Recorded fresh authored-match authority and live/headless/replay parity in `f1f9a8a6d`. The 174 selected offers, semantic events and terminal position matched the preceding receipt. All 1,050 viewer projections agreed.
-- Recorded semantic conformance in `218aa018c`. All 14 cases retained their Command counts and outcomes across 3,161 Commands. All 15 frozen-case and inventory tests passed against the release engine.
-- Verified all 14 focused debug engine tests, including the pending library choice and token ledger checks. The command-zone test passed on retry after `45be4c977` corrected its expectation for an unnamed emblem.
-- All four release Engine Budget digests matched, including 119,453 steps and all three search seeds.
+Checks for the pass (reuse the Pass 3 wheel workflow): `cargo test -p managym-state predicate`; focused debug engine tests (`resolution_tests`, `target_authority_tests`, the new cost-reduction test); `managym-cards --test cards definitions`; rebuild the wheel and rerun `tests/model/test_pinned_pilot.py` plus `semantic_conformance_tests` and Engine Budget digests (no behavior change expected; any digest move is a defect). Teaches whether the `Asker` call sites map one-to-one onto the audit list.
 
 ## Done when
 
-- Ability-facing verbs require a source by signature; the sourceless `*_rules_predicate` verbs debug-assert and fail the whole predicate in release; `definitions.rs` denies relations only in their slots.
-- Zero mirrored negation fields remain on `CardPredicate`; all cards across all sets use composable `none_of` and positive `token: bool`.
-- All Rust debug tests, conformance/parity/Academy fixtures, `tests/model/test_pinned_pilot.py`, clippy/fmt, and Engine Budget digest/performance checks pass with unchanged gameplay behavior.
+- Every predicate evaluation in the engine names its `Asker`; no `_in_context`, `_rules_predicate`, or bare `matches_view(…, None)` outside the verb layer.
+- `Rules` and absent-source predicates debug-assert; release fails the whole predicate, and that fallback is tested in the debug profile.
+- `definitions.rs` denies `source_relation` exactly in the slots evaluated with `Asker::SourceNotKept`.
+- Zero mirrored negation fields; all cards use `none_of` and `token: bool`.
+- All Rust debug tests, conformance/parity/Academy fixtures, pinned pilot, clippy/fmt and Engine Budget digests pass with unchanged gameplay.
 
 ## Deferred findings
 
-- **`PredicateSource` holds precomputed answers, not the asker** (concept review). `ExiledWithSourceName` needs the source's linked exile from game state, so the struct would grow a field per relation. Belongs to MTG-578: answer a relation from the source's `ObjectId` and pass the answer into the state crate's evaluator as a closure (as `matches_choice` receives `has_color`). This Task only ensures `PredicateSource` is built in one engine function.
-- **Pending decisions without a source** (e.g. `exile_choice_candidates`): adding a source to them changes serialized decisions and state digests; separate Task if a card needs a source relation there.
+- **`PredicateSource` holds precomputed answers, not the asker** (both concept reviews). `ExiledWithSourceName` needs the source's linked exile from game state. Belongs to MTG-578: answer a relation from the source's `ObjectId` (with `Asker` in place, from the asker) and pass the answer into the state crate's evaluator as a closure.
+- **Carry the source into stores that dropped it** (review Q2, option a taken: audit and stop). `LoyaltyAtInstantSpeed` records, `combat_attackers`, `ZoneSelection` and pending decisions (e.g. `exile_choice_candidates`). Pending decisions change serialized decisions and state digests. Separate Task when a card needs a source relation in one of those slots.
 
-## Review notes (concept review 2026-12-01, settled)
+## Review notes
 
-Kept as planned: `none_of`, `token: bool`, graveyard arrival as arguments, Kleene logic in `impact.rs`, single `object_predicate_source`. Changed: required-source verbs (Q1 option a), `source_relation: Option<SourceRelation>` (Q2 option a), release fallback fails the whole predicate (Q3, marked for review above), explicit latent-fix tests.
+- Plan-stage concept review (settled): kept `none_of`, `token: bool`, graveyard arrival as arguments, Kleene logic in `impact.rs`, one `object_predicate_source`; required-source verbs; `source_relation: Option<SourceRelation>`; explicit latent-fix tests.
+- Code-stage concept review (2026-12-01): `predicate.rs` needs nothing beyond finding 4. Q1 → (a), Q2 → (a), both taken headless and marked for review. Q3 (release panic vs fail-the-predicate) remains open in `scratch/questions.md`; current choice stands.
 
 ## Docs
 
@@ -188,5 +192,4 @@ Kept as planned: `none_of`, `token: bool`, graveyard arrival as arguments, Kleen
 
 ## Next
 
-Review using `scratch/tour.yaml`. The full debug suite, all-target clippy and
-paired Engine Budget timing remain for CI.
+Pass 4 above. Then review using `scratch/tour.yaml` (update its verb stops). The full debug suite, all-target clippy and paired Engine Budget timing remain for CI.
