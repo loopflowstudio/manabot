@@ -31,6 +31,7 @@ DAMPED_PHASES = {
     "Minibatches",
     "Minibatches/Forward and loss",
     "Minibatches/Backward and gradient clipping",
+    "Minibatches/Minibatch readback",
     "Minibatches/Optimizer step",
     "Minibatches/Minibatch diagnostics",
 }

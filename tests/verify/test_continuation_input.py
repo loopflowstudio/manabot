@@ -31,9 +31,14 @@ from manabot.verify.text_observation import collision_branches, native_fixtures
 from manabot.verify.trigger_order import ordering_root
 import managym
 from managym.decision_capture import DecisionInput
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.observation_rows import (
+    observation_arrays,
+    pack_rows,
+    packed_batch,
+    vector_arrays,
+)
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
-from tests.model.prepared_routes import device_input, native_rows
+from tests.model.prepared_routes import device_input
 
 
 def test_native_continuations_separate_policy_inputs_and_model_outputs() -> None:
@@ -289,27 +294,18 @@ def test_same_source_trigger_choices_follow_facts_not_frame_positions(
         edited = actions.copy()
         edited[0, :2, ACTION_CONTINUATION_INDEX] = continuations
         tables = {
-            **spans.tables,
-            "relations": native_rows(
-                "relations", relations, relations[..., RELATION_VALID_INDEX] == 1
+            "relations": pack_rows(
+                space, "relations", relations, relations[..., RELATION_VALID_INDEX] == 1
             ),
-            "actions": native_rows(
-                "actions", edited, spans.dense("actions_valid") == 1
+            "actions": pack_rows(
+                space, "actions", edited, spans.dense("actions_valid") == 1
             ),
             "action_focus": replace(
                 spans.tables["action_focus"],
                 records=np.full_like(spans.tables["action_focus"].records, -1),
             ),
         }
-        # Synthetic rows bypass native certification, so prepare them directly.
-        prepared = agent._prepare_rows(
-            replace(spans, tables=tables),
-            agent._admission_spec().tables,
-            False,
-            None,
-            None,
-        )
-        return agent(device_input(agent, prepared))[0]
+        return agent(device_input(agent, packed_batch(spans.batch, tables)))[0]
 
     logits = forward(rows, (1, 2))
     assert not torch.isclose(logits[0, 0], logits[0, 1])

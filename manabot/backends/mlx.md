@@ -326,6 +326,10 @@ terms (`categorical_lambda_returns`, `categorical_value_loss`,
 differentiates whatever loss closure an update hands it, clips the global
 gradient norm and applies Adam (eps 1e-5, bias correction). Both maintained
 updates run on MLX. PPO prefetches one host batch ahead in `AdmittedRows`.
+Each logical optimizer step reads its execution chunks' policy and objective
+checks together with the diagnostic scalars. A rejection rebuilds the first
+failing chunk's observation and keeps the current master weights and Adam
+state.
 
 ```python
 import numpy as np
@@ -438,14 +442,19 @@ Loss arithmetic, global clipping and Adam state remain float32; bfloat16 keeps
 float32's exponent range, so no loss scaling is used. A nonfinite objective or
 gradient refuses the step before changing parameters or Adam state; it never
 silently skips a step. Logits, values, log-softmax and sampled action log probabilities
-are float32 for both behavior and learner evaluation. Both paths use
-`rl.policy_logs` and `rl.action_logs`, promoting before normalization.
+are float32 for both behavior and learner evaluation. Both paths promote before
+the same masked log-softmax and use `rl.action_logs` to read the selected log.
 
 Public forwards select precision automatically. Collection holds
 `policy.forward_precision()` across all draws from the frozen policy and
-reuses its encoded catalog. Leaving collection restores the master weights
-and clears the catalog before learning. Custom inference loops can use the
-same context manager while their weights are fixed.
+reuses its encoded catalog. Each draw evaluates its actions, values, policy logs
+and numerical check in one readback, including WDL probabilities when enabled.
+When a group spans multiple chunks, Metal finishes each forward before launching
+the next so intermediate activations fit the execution row limit. A failed check
+keeps the sampling key and reruns the rejected chunk for the numerical incident.
+Leaving collection restores the master weights and clears the catalog before
+learning. Custom inference loops can use the same context manager while their
+weights are fixed.
 
 Check a checkpoint and real capture with the selected dtype (add `--bucketed`,
 `--device` or `--threads` as needed; `--backend torch --device mps --precision bfloat16`
