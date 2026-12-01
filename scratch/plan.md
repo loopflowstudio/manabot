@@ -16,7 +16,7 @@ From the repository root, after rebuilding the native extension:
 cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings
 cargo test --manifest-path managym/Cargo.toml
-uv run --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
+uv run --extra play maturin build --release -i .venv/bin/python -m managym/Cargo.toml -o managym/target/wheels
 uv run --no-sync pytest tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/model/test_effect_vocabulary.py tests/model/test_checkpoint_binding.py
 ```
 
@@ -34,7 +34,7 @@ Run the directed predicate contract tests and the card-set tests for the migrate
 ```bash
 cargo test --manifest-path managym/Cargo.toml -p managym-state predicate
 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards definitions
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fdn::valkyrie_s_call
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards valkyries_call
 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards tla::zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers
 ```
 
@@ -152,13 +152,16 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 Source-aware evaluators, composable exclusions, the catalog migration and regression witnesses are in place. Six focused state tests passed. The engine and card test-target check caught a missing test import, which was corrected. The check was stopped after ten minutes on the shared machine, so the test-target rerun and runtime witnesses remain open.
 
-### Pass 2: Token renames, pinned pilot, conformance & Academy fixtures, and Engine Budget check
+### Pass 2 — implemented in `230c49f84` and `f742897ba`
 
-- Add the 8 retired `CardPredicate` field names to `managym/src/cards/token_renames.rs` and run its unit tests.
+Classified all eight retired field names and fixed remaining resolution paths that used the optional captured reference as the predicate source. A new pending library choice test uses a departed source without that reference. All six state tests passed again with the Pass 1 binary and unchanged predicate source. On the shared machine the focused test build was stopped after ten minutes compiling dependencies. The compile-only check reached the engine test target after checking state and cards, then was stopped before an engine result. Workspace formatting reported only differences already present on the base branch.
+
+### Pass 3 — verify behavior and record evidence
+
+- Run the focused engine tests with the `predicate` filter and the token ledger tests with `token_renames`. Run the catalog audit, Valkyrie's Call, Zhao, and the state fallback test with debug assertions disabled.
 - Record fresh conformance evidence (`conformance/semantic-kernel-w17-v6/evidence-card-predicate.json`, verifying identical `commands` and `outcome` on all 14 cases vs `evidence-fdn-special-guests.json`) and update `managym/tests/semantic_conformance_tests.rs` + `conformance/README.md`.
-- Rebuild the release Python extension (`maturin develop --release --features python`), run `tests/model/test_pinned_pilot.py` and the model vocabulary/binding tests, and refresh authored-match receipts (`scripts/generate_authored_match_receipt.py`, `conformance.authored_match_parity write`) and Academy opening fixtures (`scripts/refresh_academy_fixtures.py`).
-- Run release `bench_steps` and `bench_search` locally to confirm all 4 digests match `managym/perf/baseline.json` and throughput has no regression.
-- Run final verification: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, full debug `cargo test`, and `uv run --no-sync pytest tests/model/test_pinned_pilot.py`.
+- Build the release wheel, atomically install its matching extension, and run `tests/model/test_pinned_pilot.py` and the model vocabulary/binding tests. Refresh authored-match receipts (`scripts/generate_authored_match_receipt.py`, `conformance.authored_match_parity write`) and Academy opening fixtures (`scripts/refresh_academy_fixtures.py`).
+- Run release `bench_steps` and `bench_search` locally to confirm all 4 digests match `managym/perf/baseline.json`. CI measures paired Engine Budget timing and runs the full debug suite. All-target clippy remains for review if the shared machine cannot finish it.
 
 ## Done when
 
@@ -182,4 +185,4 @@ Kept as planned: `none_of`, `token: bool`, graveyard arrival as arguments, Kleen
 
 ## Next
 
-Pass 2 classifies retired learning tokens and verifies the pinned pilot, semantic conformance, Academy openings and Engine Budget. Run the directed engine and card witnesses alongside the remaining verification. Use the `predicate` filter in the engine unit tests and run the state fallback test with debug assertions disabled. The review order is in `scratch/tour.yaml`.
+Build the release extension once, then verify the pinned pilot and generate the current Academy and authored-match evidence. Use the conformance CLI on a staged copy of the corpus to keep historical files intact. The review order is in `scratch/tour.yaml`.

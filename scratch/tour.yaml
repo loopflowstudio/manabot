@@ -1,4 +1,4 @@
-at: 0edccd0809c89bf399ee7896dbb5621c757a31ec
+at: bb54e1d78a95f7e7fd07ca2dfd481812ab53ea20
 first:
   - path: docs/engine.md
     why: Authoring syntax and source requirements
@@ -14,10 +14,12 @@ first:
     why: Rules wording for simple and compound exclusions
   - path: managym/src/agent/heuristic/impact.rs
     why: Conservative matching with partial observations
+  - path: managym/src/cards/token_renames.rs
+    why: Retired field names retained for released policies
   - path: managym/cards/src/fdn.rs
     why: Valkyrie's Call and Banner of Kinship migrations
   - path: managym/cards/tests/cards/definitions.rs
     why: Catalog admission for sourceless predicate slots
   - path: managym/src/flow/resolution_tests.rs
-    why: Source identity in zone matches and effect quantities
+    why: Source identity across zones, quantities and suspended choices
 hide: []
