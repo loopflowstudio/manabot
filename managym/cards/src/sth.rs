@@ -1,6 +1,6 @@
 //! Stronghold.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, Scope, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, Per, Scope, TriggerCondition, TriggerSubject},
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         Restriction, StaticAbility, StaticRestriction, StaticScope,
@@ -80,7 +80,7 @@ fn wall_of_tears() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
     abilities: vec![Ability::Triggered {
-        condition: TriggerCondition::Blocks { subject: TriggerSubject::This },
+        condition: TriggerCondition::Blocks { subject: TriggerSubject::This, per: Per::Object },
         intervening_if: None,
         effects: vec![Effect::CreateDelayedTrigger {
             event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(TurnStep::EndOfCombat, Actor::AnyPlayer))),

@@ -289,7 +289,7 @@ impl CardPredicate {
             || self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
             || (self.no_abilities && object.has_abilities())
-            || (self.even_mana_value && mana_value % 2 != 0)
+            || (self.even_mana_value && !mana_value.is_multiple_of(2))
             || (!self.not_colors.is_empty() && self.not_colors.intersects(object.color_bits()))
             || self.keyword.is_some_and(|k| !object.keywords.has(k))
             || (self.not_flying && object.keywords.has(Keyword::Flying))

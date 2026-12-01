@@ -34,18 +34,43 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
    has a complete definition and a separate land-play and mana test.
 10. **Color exclusion.** Store a compact mask and serialize the excluded color
     names. A vector widened the inline `Game` past its existing size limit.
+11. **Pass 4 receipt names.** The current checks had moved to the Foundations
+    Special Guests recordings when this branch synced. Use `cr-examples` for
+    the new semantic-kernel, authority and parity receipts and preserve the
+    existing recordings.
+12. **MTG-543 coordination (2026-12-01).** The coordination comment sent on
+    behalf of Jack Heart says, “`cycling: bool` stays separate as an
+    ability-kind/trigger marker (CR 702.29), NOT a cost part.” If MTG-543
+    lands first, the sync should move `discard_source` to the replacement
+    `PaymentCost` and preserve `cycling: true` and
+    `FrameCompletion::Activated { cycling }`. MTG-543 has the reciprocal
+    instruction if MTG-588 lands first. [PR #670](https://github.com/loopflowstudio/manabot/pull/670)
+13. **As-built concept review questions (2026-12-01, at `71893a402`)** were
+    unanswered; recommended answers taken: Q1 a (add `per` to block triggers
+    here), Q2 a (delete `KeywordAction::Cycle`), Q3 all four small fixes.
+    See Pass 5 of the MTG-588 plan. Reversible until the new trigger fields ship.
+14. **Block declaration event.** Pass both trigger forms the completed
+    declaration. Batch occurrences bind the creature named by the trigger
+    subject. Per-object occurrences bind its counterpart in the assignment,
+    and their conditions retain their serialized shape. The regression
+    exercises the same distinction as CR 700.1. Its ledger section is deferred.
+15. **Post-Pass-5 concept review questions (2026-12-01, at `f3455cf2f`)**
+    were unanswered; recommended answers taken: Q1 a (replace `per` on block
+    triggers with an optional predicate for the other creature, reversing
+    question 13's Q1), Q2 all three small fixes. See Pass 6 of the MTG-588 plan.
+    Reversible until the trigger fields ship.
 
-# MTG-611
+## MTG-611
 
-11. **Mana and cost commits during resolution.** No separate state-trigger
-    check after mana-ability or tap/life cost commits inside a resolution
-    payment. The resolving frame's next instruction checks the committed state.
-    Only a condition that becomes true and false again within one payment
-    would be missed; no card in the catalog does that.
-    **Superseded by the concept review:** the Sunbaked Canyon probe misses
-    exactly this (ends 18, expected 22). Pass 4 checks after each activation.
+1. **Mana and cost commits during resolution.** No separate state-trigger
+   check after mana-ability or tap/life cost commits inside a resolution
+   payment. The resolving frame's next instruction checks the committed state.
+   Only a condition that becomes true and false again within one payment
+   would be missed; no card in the catalog does that.
+   **Superseded by the concept review:** the Sunbaked Canyon probe misses
+   exactly this (ends 18, expected 22). Pass 4 checks after each activation.
 
-12. **Concept review questions 1–3** unanswered; recommended "yes" taken for
-    all: completed actions own detection with the resolving ability kept on
-    the stack; simultaneous picks commit together; occurrence identity comes
-    from the retained stack entry.
+2. **Concept review questions 1–3** unanswered; recommended "yes" taken for
+   all: completed actions own detection with the resolving ability kept on
+   the stack; simultaneous picks commit together; occurrence identity comes
+   from the retained stack entry.

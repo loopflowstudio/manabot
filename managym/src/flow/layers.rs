@@ -3200,7 +3200,22 @@ impl DerivedStatus<'_> {
             Self::Live {
                 game, object, view, ..
             } => view.has_abilities(statics_present, &game.state[*object]),
-            Self::Departed(facts) => !facts.has_no_abilities,
+            Self::Departed(BattlefieldFacts {
+                types: _,
+                subtypes: _,
+                supertypes: _,
+                colors: _,
+                name: _,
+                mana_value: _,
+                has_no_abilities,
+                is_legendary: _,
+                token: _,
+                attacking: _,
+                in_combat: _,
+                tapped: _,
+                manifested: _,
+                face_down: _,
+            }) => !has_no_abilities,
         }
     }
 
@@ -3310,7 +3325,7 @@ impl CharacteristicView<'_> {
                 let mana_value = self.derived.mana_value();
                 p.min_mana_value.is_none_or(|min| mana_value >= min)
                     && p.max_mana_value.is_none_or(|max| mana_value <= max)
-                    && (!p.even_mana_value || mana_value % 2 == 0)
+                    && (!p.even_mana_value || mana_value.is_multiple_of(2))
             })
     }
 }

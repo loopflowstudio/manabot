@@ -300,7 +300,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
 
     for capacity, message in (
         (1, "match needs 2 policies but cache capacity is 1"),
-        (2, "players have different vector observation layouts"),
+        (2, "players have different observation layouts"),
     ):
         outcomes: list[Result | Exception] = []
         report = play_batch(

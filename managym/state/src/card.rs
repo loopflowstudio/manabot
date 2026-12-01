@@ -1801,6 +1801,18 @@ pub struct EmblemDefinition {
     pub printed: PrintedCharacteristics,
 }
 
+/// Catalogs and printing indexes supplied by the linked card sets.
+#[derive(Clone, Copy)]
+pub struct CardSets {
+    pub cards: fn() -> &'static [CardDefinition],
+    pub tokens: fn() -> &'static [TokenDefinition],
+    pub emblems: fn() -> &'static [EmblemDefinition],
+    /// The combined back-face definitions of meld pairs (CR 713.5c).
+    pub meld_results: fn() -> Vec<ObjectDefinition>,
+    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+}
+
 /// A registered row of the engine's catalog, the definition a [`CardDefId`]
 /// names: a card face, token, emblem or rules fixture. The kind of object the
 /// row creates is separate from its copiable characteristics.
@@ -2324,6 +2336,42 @@ impl PrintedCharacteristics {
             .map(|m| m.colors())
             .unwrap_or_default()
     }
+
+    pub fn has_abilities(&self) -> bool {
+        let Self {
+            loyalty: _,
+            modal_back: _,
+            inset: _,
+            name: _,
+            mana_cost: _,
+            types: _,
+            supertypes: _,
+            subtypes: _,
+            abilities,
+            statics,
+            mana_abilities,
+            triggered_mana_abilities,
+            activated_abilities,
+            spell_effects,
+            division: _,
+            targeting: _,
+            additional_costs: _,
+            keywords,
+            color_override: _,
+            replacement_effects,
+            text_box: _,
+            power: _,
+            toughness: _,
+        } = self;
+        *keywords != Keywords::default()
+            || !abilities.is_empty()
+            || !statics.is_empty()
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || !spell_effects.is_empty()
+            || !replacement_effects.is_empty()
+    }
 }
 
 pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
@@ -2399,25 +2447,5 @@ mod keyword_tests {
             assert!(all.has(keyword));
             assert!(!Keywords::default().has(keyword));
         }
-    }
-}
-
-impl PrintedCharacteristics {
-    pub fn has_abilities(&self) -> bool {
-        self.keywords != Keywords::default()
-            || !self.abilities.is_empty()
-            || !self.statics.is_empty()
-            || !self.mana_abilities.is_empty()
-            || !self.triggered_mana_abilities.is_empty()
-            || !self.activated_abilities.is_empty()
-            || !self.spell_effects.is_empty()
-            || !self.replacement_effects.is_empty()
-            || self.types.is_land()
-                && self.subtypes.iter().any(|subtype| {
-                    matches!(
-                        subtype.as_str(),
-                        "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
-                    )
-                })
     }
 }

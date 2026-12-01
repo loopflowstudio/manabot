@@ -130,6 +130,23 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- To exercise inherited triggers, give the hero 14 `Swamp`, 10 of the
+  inherited card's land, 12 Koh and 12 of the inherited card. Give the
+  opponent 24 `Mountain` and 16 `Gray Ogre`. In MTG-614, 20,000 uniform-random
+  `mtg282/pools-v2` games on main ran without a panic. The TLA frontier
+  corpus has no Koh. At `ChooseTarget` prefer the hero's own
+  non-Koh permanent (`agent_permanents[].characteristics.name`; names via
+  `registry_key` joins come back empty for battlefield-only copies), take
+  `PriorityActivateAbility` once a turn and never in the random fallback
+  (otherwise it pays life every priority), and prefer land/cast/attack.
+  Inherited triggers are labelled `Koh, the Face Stealer — delayed ability…`
+  and their source is `stack_objects[].source_permanent_id`, not the
+  description head. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
+  Nation Engineer, Wardens) panicked 209/500 on main (`resolution.rs:2907` and
+  `:1704`) in about 3 s release, and 0/500 on the branch's debug wheel in
+  about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
+  .restore()` with an inherited trigger on the stack should keep
+  `state_digest()` through 40 more paired steps.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
@@ -320,3 +337,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
+- Card-edit rebuild loop (`managym-cards` vs. `managym-engine`): add `-v` to
+  the directed `cargo test ... -p managym-cards --test cards <filter>` and grep
+  `Fresh managym-engine`; `--timings` writes
+  `managym/target/cargo-timings/*.html`, whose `UNIT_DATA` JSON gives per-unit
+  seconds (delete the directory afterwards). Measure an edit only after an
+  unedited build in the same target: reverting the previous edit is itself an
+  edit, and repeating an earlier edit's exact text reuses its artifacts. Use
+  a fresh string per run. To see an edit reach play, build two debug wheels
+  (`maturin build` without `--release`, `-o .runs/qa/<name>`) before and after,
+  unzip each into its own directory and prepend it to `sys.path` under
+  `python -I`. An all-Island/Ancestral Recall deck with a policy that casts
+  only onto an empty stack and passes otherwise shows the draw count as the
+  drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per resolution.

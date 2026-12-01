@@ -1,4 +1,4 @@
-use super::ability::Effect;
+use super::ability::{Condition, Effect};
 use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{AbilitySource, Exact, ObjectId, ObjectLki, PlayerId, PublicId, Target};
 use crate::binding::ObjectBinding;
@@ -182,13 +182,16 @@ pub struct TriggeredAbilityOnStack {
     /// for its own "mana spent to cast" (`PendingTrigger::spent`).
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
-    /// The modes chosen for a printed modal trigger (CR 700.2b); empty for
+    /// The modes chosen for a modal trigger (CR 700.2b); empty for
     /// any other trigger, or when "up to" chose none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
     /// Non-printed triggers (delayed, reflexive, granted, firebending)
     /// resolve these effects instead of `Object::abilities[ability_index]`.
     pub inline_effects: Option<Vec<Effect>>,
+    /// CR 603.4 condition captured alongside an inline program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intervening_if: Option<Box<Condition>>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
     #[serde(skip_serializing_if = "Option::is_none")]

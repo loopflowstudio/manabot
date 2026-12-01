@@ -2,7 +2,7 @@
 
 ## Scope & Ledger Audit
 
-MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MTG-588 (`1dad494496695a723e6ef3d4b3c3e332cb752994`, merged into this branch at `580768aa9d608df2c786b288a7110fe1078e69f2`). No new cards are added to `managym/cards/`, and no cards are deferred to another Task.
+MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MTG-588. The upstream plan is in `58021cfde:scratch/plan.md` and its verification is in [the report](report.md). MTG-611 adds no cards.
 
 - **Existing catalog cards exercising state triggers (`managym/cards/`)**:
   - `csp.dark_depths` (`TriggerCondition::NoCounters { kind: CounterKind::Ice }`)
@@ -46,7 +46,7 @@ completed rules actions. Reproduced counterexamples (temporary debug drivers):
    `resolve_top_of_stack` pops the ability before `legal_targets_for_spec`.
 4. **Mana activations in a payment** — two Sunbaked Canyons paying {R}{R}
    at 20 life with a watch-for-19 gain-4: ends 18, expected 22. Refutes
-   `scratch/questions.md` #11.
+   [MTG-611 question 1](questions.md#mtg-611).
 5. **Linked return** — Day of Judgment with a linked return of a second Ogre:
    no zero-creatures trigger. The follow-up `continue` at decision.rs ~1570
    precedes detection. Same boundary in `proposed_event.rs::advance_immediate_batch`.
@@ -83,9 +83,9 @@ with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
 
 ### Pass 4 — the stack owns the occurrence; detection at completed actions
 
-Sync first: origin/main has `8dac75d0f` (inherited trigger modes and targets
-before they stack) and `e9565f7ba` (resolution payment changes); reuse their
-capture and placement APIs.
+The MTG-588 sync brings in `8dac75d0f` (inherited trigger modes and targets
+before they stack) and includes `e9565f7ba` (resolution payment changes).
+Reuse their capture and placement APIs.
 
 - `resolve_top_of_stack` keeps `StackObject::TriggeredAbility` on the stack;
   its frame refers back by stack id; completion removes that id (also when a

@@ -1,5 +1,12 @@
 # Comprehensive Rules examples
 
+## Coverage
+
+| Scope | Tested | Bug | Needs | Out of scope | Unreviewed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All 278 examples | 43 | 3 | 32 | 56 | 144 |
+| 83 examples in the core sections | 43 | 3 | 32 | 5 | 0 |
+
 ## Pass 1 first runs
 
 The November 6, 2026 Wizards edition and the ledger have the same 278
@@ -77,11 +84,6 @@ Hand-size changes have their own layer-cache revision. The existing inline
 `Game` limit required moving diagnostic card identities to an optional
 shared allocation. The capture regression check passed with that storage.
 
-| Scope | Tested | Bug | Needs | Out of scope | Unreviewed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| All 278 examples | 43 | 3 | 32 | 56 | 144 |
-| 83 examples in the core sections | 43 | 3 | 32 | 5 | 0 |
-
 Pass 3 adds 15 real cards and brings the Task total to 27. The Scryfall
 shell fixture includes all 27. Printing tables, the Python extension,
 Academy openings and active conformance receipts are scheduled for Pass 4.
@@ -92,3 +94,111 @@ observability. Carth's test also checks that losing planeswalker type leaves
 the printed loyalty cost in effect. The earlier focused run passed both
 blocker-solver comparisons and the capture regression check. Formatting
 passed for the changed Rust files.
+
+## Pass 4 consumer checks
+
+The focused debug run passed 65 tests, including all 43 active ledger
+scenarios, the 278-row guard, and Scryfall, printing and observability checks.
+
+The CPython 3.13 release wheel loaded all 1,164 eligible printing IDs.
+The 27 new real-card fixture rows match their registered Scryfall printings.
+Python Constructed and Limited both read Dryad Arbor's Time Spiral
+Remastered printing, and Constructed admitted Disa in Modern Horizons 3
+Commander.
+
+All four Academy demos opened at their pinned decisions. The 22 Academy
+demo and navigation checks passed. The pinned pilot and four
+record-vocabulary tests passed, and the public API matched its snapshot.
+
+The semantic corpus recorded 14 lockstep cases, 3,161 commands and 15
+Phase matrix rows. The case lengths and outcome categories match the prior
+recording, and all 20 semantic conformance tests passed. The authored match
+replayed the same 174 choices and winner across Academy, headless play and
+canonical replay, with 1,050 viewer projection checks and no divergence.
+All eight authored authority and parity tests passed.
+
+Clippy exposed two issues in the added source. Both mana-value readers now
+use `is_multiple_of`, and the printed ability predicate lives in the
+existing `PrintedCharacteristics` implementation. The final wheel passed
+Void Winnower's X choices and blocker restrictions, Muraganda Petroglyphs'
+ability check, the pinned pilot and the public API check. The final parity
+run reproduced the recorded tape and refreshed the three Rust source hashes.
+Workspace Clippy reports existing diagnostics, including the empty range in
+`Game::activation_x_bounds` from `8904bf12a`. All workspace rustfmt
+hunks were present at the branch base. The remaining Rust suites and the
+paired Engine Budget stay with CI.
+
+## Pass 5 as-built review
+
+The completed blocker declaration supplies one occurrence for plain
+`becomes blocked` and one per blocker for `becomes blocked by a creature`.
+The directed regression checks the occurrence count and its bound permanents.
+Wall of Tears and the recoloring example keep their per-object form and
+serialized trigger conditions.
+
+Observation, known-library facts and hidden-world sampling now share the
+same library-top visibility predicate. Ability absence exhaustively accounts
+for the layered, printed and retained battlefield fields. The ledger guard
+directs contributors to mark a row `tested` when they remove its test's ignore.
+Cycling still fires the card's own `YouCycleThis` ability. The unused generic
+cycle action is retired from live learning vocabulary.
+
+All 118 selected debug tests passed, including the ledger, combat and cycling
+scenarios, Stronghold, Future Sight, and the observability witnesses. The
+private library-top casting regression also passed. The semantic-kernel
+recorder reproduced all 14 cases, 3,161 commands and 15 Phase rows byte for byte.
+
+The rebuilt CPython 3.13 wheel passed 18 checks covering the pinned pilot,
+record vocabulary and private library facts. The public API matched its
+snapshot. A direct smoke check confirmed that both public reveals and
+private looks agree across viewer rows, stored knowledge and sampled worlds.
+
+The authored-match authority matched its receipt. Parity reproduced 174
+commands and 1,050 viewer projections and refreshed the receipt's source
+hashes. The wheel and parity receipt use the source from `95a7841ba`, which
+precedes the equivalent one-line Clippy cleanup in `129d638a9`.
+
+Scoped Clippy reported no diagnostics on edited lines after the cleanup.
+The check suppressed the existing reversed-empty-range lint in
+`Game::activation_x_bounds`. Full Rust suites and the paired Engine Budget
+stay with CI.
+
+## Proposed follow-on Tasks
+
+The 32 `needs` rows name 31 distinct dependencies. A row that appears under
+multiple mechanics can graduate once all of its dependencies are implemented.
+These are proposals for the Task conversation.
+
+| Proposed Task | Ledger mechanic | Example rows |
+| --- | --- | --- |
+| Lands and upkeep | `land-prohibitions` | 101.2 #1, 608.3e #1 |
+| | `any-player-may-pay` | 101.2 #1, 608.3e #1 |
+| | `additional-upkeep-steps` | 500.10 #1 |
+| Mana production and payment | `dynamic-mana-abilities` | 106.5 #1, 106.6 #1, 106.7 #1 |
+| | `phyrexian-mana` | 107.4f #1 |
+| Alternative casts | `morph` | 118.12 #2, 601.3e #1 |
+| | `bestow` | 601.3b #1 |
+| | `retrace` | 111.4 #3 |
+| Kicker choices and regeneration | `kicked-mode-selection` | 601.4 #1 |
+| | `multi-kicker` | 607.2i #1 |
+| | `regeneration` | 607.2i #1, 608.2b #2 |
+| Draws and upkeep costs | `draw-replacement` | 118.11 #1 |
+| | `non-mana-cumulative-upkeep` | 118.11 #1 |
+| | `first-draw-reveal` | 603.11 #1 |
+| Damage replacement | `wither` | 120.4d #1 |
+| | `damage-prevention-shields` | 120.4d #1, 120.4d #2 |
+| | `life-floor-replacement` | 120.4d #2 |
+| Combat declarations | `coupled-attack-restrictions` | 508.1c #1, 508.1d #1 |
+| | `shadow` | 509.1b #1 |
+| Death and loss | `game-loss-replacement` | 400.6 #1, 704.7 #1 |
+| | `undying` | 704.8 #1 |
+| Object forms and their choices | `flip-cards` | 110.5c #1 |
+| | `stack-continuous-effects` | 112.4 #1 |
+| | `become-copy-effects` | 607.5a #1, 607.5a #2 |
+| | `linked-entry-choices` | 607.5a #1, 607.5a #2 |
+| Linked abilities across zones | `temporary-ability-copying` | 607.5 #1 |
+| | `linked-exile-pools` | 607.5 #1 |
+| | `haunt` | 113.6k #1 |
+| Resolution choices and follow-up triggers | `arbitrary-count-targeting` | 608.2f #2 |
+| | `resolution-target-ordering` | 608.2f #2 |
+| | `embalm` | 603.12 #1 |
