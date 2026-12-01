@@ -408,7 +408,7 @@ impl EffectFrame {
             selected_revealed: self.selected_revealed,
             selected_from: self.selected_from.clone(),
             chosen_value: self.chosen_value.clone(),
-            accepting: self.accepting.clone(),
+            accepting: self.accepting,
             remembered: self.remembered.clone(),
             inherited_from: self.inherited_from,
             source_transforms: self.source_transforms,
@@ -436,16 +436,21 @@ impl EffectFrame {
             self.batch
                 .as_mut()
                 .expect("entry batch")
-                .answer_entry(value);
+                .cursor_entry_mut()
+                .chosen = Some(value);
         } else {
             self.chosen_value = Some(Box::new(value));
         }
     }
 
-    pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
-        let child = self.child_scope(effects);
+    /// Run `child` now; this frame continues when it completes.
+    fn enter_child(&mut self, child: Self) {
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Frame(Box::new(parent));
+    }
+
+    pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
+        self.enter_child(self.child_scope(effects));
     }
 
     pub(crate) fn select_scope(
@@ -460,8 +465,7 @@ impl EffectFrame {
         child.unselected = unselected;
         child.selected_revealed = false;
         child.selected_from = from;
-        let parent = std::mem::replace(self, child);
-        self.completion = FrameCompletion::Frame(Box::new(parent));
+        self.enter_child(child);
     }
 
     /// Start the next child with an isolated result scope. The interrupted
@@ -2103,38 +2107,18 @@ impl Game {
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
                 let player = payment.player;
-                let source = payment.entry.or_else(|| suspended.frame.source_ref());
-                let cost_frame;
-                let frame = if payment.entry.is_some() {
-                    cost_frame = self.cost_frame(player, source);
-                    &cost_frame
-                } else {
-                    &suspended.frame
-                };
-                let tail_payable = self.can_pay_remaining_tail(payment);
                 if let Some(
-                    component @ (CostComponent::Sacrifice(..)
+                    CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
                     | CostComponent::Remove { .. }
-                    | CostComponent::Behold { .. }),
+                    | CostComponent::Behold { .. },
                 ) = payment.current()
                 {
-                    let mut actions = Vec::new();
-                    if tail_payable
-                        && self.can_pay_component(
-                            player,
-                            source,
-                            frame,
-                            component,
-                            &payment.receipt,
-                        )
-                    {
-                        actions.extend(
-                            self.cost_objects(player, source, frame, component, &payment.receipt)
-                                .into_iter()
-                                .map(|object| Action::SelectCard { player, object }),
-                        );
-                    }
+                    let mut actions: Vec<_> = self
+                        .payment_object_choices(payment, &suspended.frame)
+                        .into_iter()
+                        .map(|object| Action::SelectCard { player, object })
+                        .collect();
                     if payment.can_decline() {
                         actions.push(Action::Decline { player });
                     }
@@ -2153,16 +2137,7 @@ impl Game {
                         .iter()
                         .enumerate()
                         .filter(|(_, branch)| {
-                            tail_payable
-                                && branch.iter().all(|part| {
-                                    self.can_pay_component(
-                                        player,
-                                        source,
-                                        frame,
-                                        part,
-                                        &payment.receipt,
-                                    )
-                                })
+                            self.can_pay_payment_branch(payment, &suspended.frame, branch)
                         })
                         .map(|(mode, _)| Action::ChooseMode { player, mode })
                         .collect();
@@ -3034,26 +3009,9 @@ impl Game {
                 )
             ) =>
             {
-                let source = payment.entry.or_else(|| suspended.frame.source_ref());
-                let cost_frame;
-                let frame = if payment.entry.is_some() {
-                    cost_frame = self.cost_frame(payment.player, source);
-                    &cost_frame
-                } else {
-                    &suspended.frame
-                };
-                let component = &payment.owed[0];
-                if !self.can_pay_remaining_tail(payment)
-                    || !self.can_pay_component(
-                        payment.player,
-                        source,
-                        frame,
-                        component,
-                        &payment.receipt,
-                    )
-                    || !self
-                        .cost_objects(payment.player, source, frame, component, &payment.receipt)
-                        .contains(object)
+                if !self
+                    .payment_object_choices(payment, &suspended.frame)
+                    .contains(object)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
@@ -3081,25 +3039,18 @@ impl Game {
                 let Some(CostComponent::AnyOf(branches)) = payment.current() else {
                     unreachable!()
                 };
-                let source = payment.entry.or_else(|| suspended.frame.source_ref());
                 let Some(branch) = branches.get(*mode).filter(|branch| {
-                    self.can_pay_remaining_tail(payment)
-                        && branch.iter().all(|part| {
-                            self.can_pay_component(
-                                payment.player,
-                                source,
-                                &suspended.frame,
-                                part,
-                                &payment.receipt,
-                            )
-                        })
+                    self.can_pay_payment_branch(payment, &suspended.frame, branch)
                 }) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable alternative".into()));
                 };
                 let branch = branch.clone();
                 payment.owed.splice(..1, branch);
-                self.continue_resolution(suspended.frame, Some(payment.clone().decision()));
+                let Decision::Payment(payment) = suspended.decision else {
+                    unreachable!()
+                };
+                self.continue_resolution(suspended.frame, Some(payment.decision()));
                 Ok(())
             }
             (Decision::Payment(payment), Action::SelectCard { object, .. })
@@ -3199,7 +3150,8 @@ impl Game {
                         .batch
                         .as_mut()
                         .expect("retained entry")
-                        .decline_entry_payment();
+                        .cursor_entry_mut()
+                        .tapped = true;
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
@@ -3508,7 +3460,8 @@ impl Game {
                     .batch
                     .as_mut()
                     .expect("entry batch")
-                    .answer_attachment(attachment);
+                    .cursor_entry_mut()
+                    .attached_to = Some(attachment);
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -3531,8 +3484,9 @@ impl Game {
                     for seat in std::mem::take(accepting) {
                         child.accepting[seat.0] = true;
                     }
-                    child.completion = FrameCompletion::Frame(Box::new(suspended.frame));
-                    self.run_frame(child);
+                    let mut frame = suspended.frame;
+                    frame.enter_child(child);
+                    self.run_frame(frame);
                 }
                 Ok(())
             }
@@ -4244,6 +4198,13 @@ impl Game {
         }
     }
 
+    /// Whether a selection candidate is still where it was offered: live in
+    /// the game, or the latest appearance of an outside-game card (CR 400.11).
+    fn selection_present(&self, origin: SelectionOrigin, object: ObjectId) -> bool {
+        self.state.live(object).is_some()
+            || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
+    }
+
     fn available_selections(&self, decision: &Decision) -> Vec<ObjectId> {
         let Decision::SelectCards {
             origin,
@@ -4265,9 +4226,7 @@ impl Game {
             .iter()
             .copied()
             .filter(|&object| {
-                (self.state.live(object).is_some()
-                    || (*origin == SelectionOrigin::OutsideGame
-                        && self.state.zones.is_latest(object)))
+                self.selection_present(*origin, object)
                     && !chosen.contains(&object)
                     && (!*distinct_names
                         || !names.contains(self.state.entry_object(object).name.as_str()))
@@ -4422,37 +4381,19 @@ impl Game {
                 if !spell.types.is_castable() {
                     continue;
                 }
+                let mana_value = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
                 let eligible = match offer {
                     ResolutionCastOffer::Graveyard { predicate, .. }
                     | ResolutionCastOffer::Hand { predicate }
                     | ResolutionCastOffer::ExiledWith { predicate, .. } => {
                         cast.matches_spell(self, object, predicate)
                     }
-                    ResolutionCastOffer::Exiled { below, .. } => {
-                        i32::from(
-                            spell
-                                .mana_cost
-                                .as_ref()
-                                .map_or(0, |cost| cost.mana_value_at(0)),
-                        ) < *below
-                    }
-                    ResolutionCastOffer::Cascade { below, .. } => {
-                        spell
-                            .mana_cost
-                            .as_ref()
-                            .map_or(0, |cost| cost.mana_value_at(0))
-                            < *below
-                    }
+                    ResolutionCastOffer::Exiled { below, .. } => i32::from(mana_value) < *below,
+                    ResolutionCastOffer::Cascade { below, .. } => mana_value < *below,
                     ResolutionCastOffer::AmongExiled {
                         budget: Some(remaining),
                         ..
-                    } => {
-                        spell
-                            .mana_cost
-                            .as_ref()
-                            .map_or(0, |cost| cost.mana_value_at(0))
-                            <= *remaining
-                    }
+                    } => mana_value <= *remaining,
                     ResolutionCastOffer::AmongExiled { budget: None, .. }
                     | ResolutionCastOffer::ChooseExiled { .. }
                     | ResolutionCastOffer::LibraryTop { .. } => true,
@@ -4617,12 +4558,7 @@ impl Game {
         };
         let unselected: Vec<ObjectId> = pool
             .into_iter()
-            .filter(|object| {
-                !selected.contains(object)
-                    && (self.state.live(*object).is_some()
-                        || (origin == SelectionOrigin::OutsideGame
-                            && self.state.zones.is_latest(*object)))
-            })
+            .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
         let effects = if selected.is_empty() {
             if_declined

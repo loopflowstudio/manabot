@@ -3134,13 +3134,7 @@ fn live_predicate_view<'a>(
         types: &view.types,
         subtypes: &view.subtypes,
         all_creature_types: view.has_all_creature_types(),
-        supertypes: game
-            .state
-            .effects
-            .copy_on(permanent.object)
-            .map_or(object.supertypes.as_slice(), |(values, _)| {
-                values.definition.supertypes.as_slice()
-            }),
+        supertypes: &game.copiable_printed(permanent.object).supertypes,
         colors: &view.colors,
         name: &view.name,
         keywords: view.keywords,

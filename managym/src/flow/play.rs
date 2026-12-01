@@ -387,12 +387,8 @@ impl Game {
         }).is_break()
     }
 
-    pub(super) fn cast_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object)
-    }
-
-    /// The object's own "can't be cast", without the player-wide lock that
-    /// offer scans answer once.
+    /// The object's own "can't be cast". The player-wide
+    /// `nonmana_priority_locked` is checked separately, once per offer scan.
     pub(super) fn cast_source_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
         self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::Prohibit {
@@ -921,7 +917,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.cast_prohibited(player, object) {
+        if self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object) {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
         if self.cast_needs_x_announcement(object, cast) {
@@ -1015,16 +1011,8 @@ impl Game {
         targets: Option<&[Target]>,
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
-        if !extra.is_empty() {
-            let frame = self.cost_frame(player, Some(object));
-            let receipt = PaymentReceipt::default();
-            if extra
-                .iter()
-                .filter(|part| !matches!(part, CostComponent::Mana { .. }))
-                .any(|part| !self.can_pay_component(player, Some(object), &frame, part, &receipt))
-            {
-                return None;
-            }
+        if !self.nonmana_parts_payable(player, object, extra) {
+            return None;
         }
         if self.uses_exile_alternative(object, cast)
             && self
@@ -2597,6 +2585,7 @@ impl Game {
             .collect();
         let chosen: Vec<Target> = targeting.clause_targets(requirement).collect();
         let ability = targeting.ability.borrow();
+        let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
         let mut payable = BTreeMap::new();
         let candidates: Vec<Target> = self
             .legal_clause_targets(clause, player, ability_source)
@@ -2614,7 +2603,6 @@ impl Game {
                                 reduction,
                                 targeting.chosen.iter().copied().chain([*target]),
                             );
-                            let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
                             let amount = amount.min(mana.generic());
                             *payable.entry(amount).or_insert_with(|| {
                                 let operation = Operation::activation(

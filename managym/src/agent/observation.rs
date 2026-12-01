@@ -467,8 +467,12 @@ impl KeywordData {
         ]
     }
 
-    pub(super) fn open_keywords(&self) -> [bool; 2] {
-        [self.changeling, self.split_second]
+    /// Keywords the encoder writes as fact rows rather than columns, by name.
+    pub(super) fn open_keywords(&self) -> [(&'static str, bool); 2] {
+        [
+            ("changeling", self.changeling),
+            ("split_second", self.split_second),
+        ]
     }
 
     /// Evergreen keywords have fixed columns. Other keywords use fact rows.

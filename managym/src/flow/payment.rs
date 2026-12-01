@@ -227,6 +227,11 @@ impl CostComponent {
         }
     }
 
+    /// One `AnyOf` branch's parts, as the alternative's label.
+    pub(crate) fn branch_label(parts: &[Self]) -> String {
+        parts.iter().map(Self::label).collect::<Vec<_>>().join(", ")
+    }
+
     /// Mana owed with no help.
     pub fn mana(cost: ManaCost) -> Self {
         Self::Mana {
@@ -235,21 +240,20 @@ impl CostComponent {
         }
     }
 
-    /// What a resolving effect's `cost` owes as its payment decision is
-    /// made: the one place a definition's `PaymentCost` becomes components.
-    /// A waterbend cost is its generic mana, all of which taps may pay.
+    /// Every way to pay `components`, choosing one branch of each `AnyOf`,
+    /// in printed order.
     pub(crate) fn alternatives(components: Vec<Self>) -> Vec<Vec<Self>> {
         let mut branches = vec![Vec::new()];
         for component in components {
             if let Self::AnyOf(choices) = component {
+                let options: Vec<Vec<Self>> =
+                    choices.into_iter().flat_map(Self::alternatives).collect();
                 branches = branches
-                    .into_iter()
+                    .iter()
                     .flat_map(|prefix| {
-                        choices
+                        options
                             .iter()
-                            .cloned()
-                            .flat_map(Self::alternatives)
-                            .map(move |choice| prefix.iter().cloned().chain(choice).collect())
+                            .map(move |choice| prefix.iter().chain(choice).cloned().collect())
                     })
                     .collect();
             } else {
@@ -261,6 +265,9 @@ impl CostComponent {
         branches
     }
 
+    /// What a resolving effect's `cost` owes as its payment decision is
+    /// made: the one place a definition's `PaymentCost` becomes components.
+    /// A waterbend cost is its generic mana, all of which taps may pay.
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
@@ -749,17 +756,33 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        if ability.costs.is_empty() {
+        self.nonmana_parts_payable(
+            player,
+            source,
+            ability.costs.iter().flat_map(CostComponent::resolving),
+        )
+    }
+
+    /// Whether `player` can pay every nonmana part `source` announces, before
+    /// any of it is paid. Mana is priced and checked separately.
+    pub(crate) fn nonmana_parts_payable(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
+    ) -> bool {
+        let mut parts = parts
+            .into_iter()
+            .filter(|part| !matches!(part.borrow(), CostComponent::Mana { .. }))
+            .peekable();
+        if parts.peek().is_none() {
             return true;
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
-        ability
-            .costs
-            .iter()
-            .flat_map(CostComponent::resolving)
-            .filter(|part| !matches!(part, CostComponent::Mana { .. }))
-            .all(|part| self.can_pay_component(player, Some(source), &frame, &part, &receipt))
+        parts.all(|part| {
+            self.can_pay_component(player, Some(source), &frame, part.borrow(), &receipt)
+        })
     }
 
     /// Record one legal object payment and return whether this completes
@@ -858,6 +881,55 @@ impl Game {
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
             && (discards == 0 || self.discard_candidates(payment.player, None).len() >= discards)
+    }
+
+    /// The source and frame a resolution payment pays from: an entry payment
+    /// pays for the entering object, any other for the resolving frame.
+    fn resolution_payment_frame<'a>(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &'a EffectFrame,
+    ) -> (Option<ObjectId>, std::borrow::Cow<'a, EffectFrame>) {
+        let source = payment.entry.or_else(|| resolving.source_ref());
+        let frame = match payment.entry {
+            Some(_) => std::borrow::Cow::Owned(self.cost_frame(payment.player, source)),
+            None => std::borrow::Cow::Borrowed(resolving),
+        };
+        (source, frame)
+    }
+
+    /// The objects that can pay `payment`'s front object cost (sacrifice,
+    /// exile, counter removal, behold), empty when the payment cannot finish.
+    pub(crate) fn payment_object_choices(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> Vec<ObjectId> {
+        let Some(component) = payment.current() else {
+            return Vec::new();
+        };
+        let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        if !self.can_pay_remaining_tail(payment)
+            || !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt)
+        {
+            return Vec::new();
+        }
+        self.cost_objects(payment.player, source, &frame, component, &payment.receipt)
+    }
+
+    /// Whether `payment` can finish after choosing `branch` of its front
+    /// `AnyOf` cost.
+    pub(crate) fn can_pay_payment_branch(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        branch: &[CostComponent],
+    ) -> bool {
+        let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        self.can_pay_remaining_tail(payment)
+            && branch.iter().all(|part| {
+                self.can_pay_component(payment.player, source, &frame, part, &payment.receipt)
+            })
     }
 
     /// Record that `payment`'s front component was paid and advance.
@@ -1515,18 +1587,12 @@ impl Game {
                     FrameCompletion::DiscardPayment(Box::new(payment)),
                 );
             }
-            component @ (CostComponent::Exile { .. }
+            component @ (CostComponent::Sacrifice(..)
+            | CostComponent::Exile { .. }
             | CostComponent::Remove { .. }
             | CostComponent::Behold { .. }) => {
-                let source = self.payment_source_object(&payment.operation);
                 if !self
-                    .cost_objects(
-                        player,
-                        source,
-                        &self.cost_frame(player, source),
-                        &component,
-                        &payment.receipt,
-                    )
+                    .announced_cost_objects(player, &payment, &component)
                     .contains(&object)
                 {
                     return Err(AgentError("object cannot pay this cost".into()));
@@ -1552,25 +1618,6 @@ impl Game {
                     .receipt
                     .contribute(exiled, How::Exiled, Toward::Alternative);
                 payment.owed.remove(0);
-            }
-            component @ CostComponent::Sacrifice(..) => {
-                let source = self.payment_source_object(&payment.operation);
-                if !self
-                    .cost_objects(
-                        player,
-                        source,
-                        &self.cost_frame(player, source),
-                        &component,
-                        &payment.receipt,
-                    )
-                    .contains(&object)
-                {
-                    return Err(AgentError("illegal sacrifice cost".into()));
-                }
-                if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
-                {
-                    payment.owed.remove(0);
-                }
             }
             CostComponent::Forage { or_mana, exiled } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
@@ -1992,6 +2039,24 @@ impl Game {
     }
 
     /// The card whose spell or ability `payment` pays for.
+    /// The objects that can pay `component` of an announced spell or
+    /// ability's payment.
+    pub(crate) fn announced_cost_objects(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        component: &CostComponent,
+    ) -> Vec<ObjectId> {
+        let source = self.payment_source_object(&payment.operation);
+        self.cost_objects(
+            player,
+            source,
+            &self.cost_frame(player, source),
+            component,
+            &payment.receipt,
+        )
+    }
+
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
         match operation {
             Operation::Spell(AnnouncedSpell { object, .. }) => Some(*object),

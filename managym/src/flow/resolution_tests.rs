@@ -7838,7 +7838,10 @@ fn full_board_with_four_of_each_emblem_per_seat() {
     }
     let _scan = game.board_scan();
     for seat in [PlayerId(0), PlayerId(1)] {
-        assert_eq!(game.state.zones.size(ZoneType::Command, seat), 16);
+        assert_eq!(
+            game.state.zones.size(ZoneType::Command, seat),
+            4 * managym_cards::emblem_catalog().len()
+        );
         for id in game.iter_battlefield_permanents(seat) {
             assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
         }

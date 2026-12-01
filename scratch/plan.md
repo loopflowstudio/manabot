@@ -361,3 +361,20 @@ Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
   `CastLibraryTopFree`, `MayCastExiled` → one `CastWithoutPaying{what, budget,
   copy}`; ~15 cards with renames. `LayerValue::Scaled` also duplicates
   `EffectValue::Scaled` pending the algebra merge.
+
+## Compress (2026-11-30)
+
+`lf compress:` commits fold the five board presence flags into `StaticKinds`,
+share resolution-payment legality (`payment_object_choices`,
+`can_pay_payment_branch`; the `AnyOf` apply arm now uses the same entry cost
+frame its offers use), announced object-payment validation
+(`announced_cost_objects`, Sacrifice joins the Exile/Remove/Behold arm),
+nonmana cost checks (`nonmana_parts_payable`), `cursor_entry_mut`,
+`enter_child`, `selection_present`, `target_count`, `branch_label` and named
+open keywords. Debug `cards` + `rules_tests` + lib: all pass except two
+failures that reproduce before compress at `e46904a16`:
+`state_edit::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura`
+("event requiring a choice needs a retained caller") and
+`match_fixtures::fixtures_are_exact_and_deterministic` (heavy fixture drift
+120/13/572 → 120/16/574). The emblem-count test now reads the catalog size
+(Chandra's emblem made it 5).

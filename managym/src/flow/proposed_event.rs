@@ -729,25 +729,13 @@ impl MemberQuestion {
 }
 
 impl EventBatch {
-    pub(crate) fn decline_entry_payment(&mut self) {
+    /// The entry of the zone move at the cursor, which an entry payment,
+    /// attachment or entry choice answers.
+    pub(crate) fn cursor_entry_mut(&mut self) -> &mut ZoneEntry {
         let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
-            unreachable!("entry payment belongs to a zone move")
+            unreachable!("entry answers belong to a zone move")
         };
-        entry.tapped = true;
-    }
-
-    pub(crate) fn answer_attachment(&mut self, attachment: ObjectId) {
-        let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
-            unreachable!("attachment belongs to an entry")
-        };
-        entry.attached_to = Some(attachment);
-    }
-
-    pub(crate) fn answer_entry(&mut self, choice: crate::state::permanent::EntryChoice) {
-        let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
-            unreachable!("entry choice belongs to a zone move")
-        };
-        entry.chosen = Some(choice);
+        entry
     }
 
     /// Every object a pending move takes out of a zone, with its source,

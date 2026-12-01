@@ -243,6 +243,13 @@ impl Game {
             })
     }
 
+    /// [`Game::target_property`] as a count, zero without a target.
+    fn target_count(&self, target: Option<Target>, property: ObjectProperty) -> i32 {
+        target
+            .and_then(|target| self.target_property(target, property))
+            .map_or(0, PropertyValue::count)
+    }
+
     /// A target permanent's or spell's property as it is, or as it last
     /// existed (CR 608.2h). A spell's power and toughness are not read.
     fn target_property(&self, target: Target, property: ObjectProperty) -> Option<PropertyValue> {
@@ -498,20 +505,12 @@ impl Game {
             EffectValue::TargetShare => slot
                 .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TargetPower => primary()
-                .and_then(|target| self.target_property(target, ObjectProperty::Power))
-                .map_or(0, PropertyValue::count),
-            EffectValue::TriggeringPower => frame
-                .context
-                .and_then(|target| self.target_property(target, ObjectProperty::Power))
-                .map_or(0, PropertyValue::count),
-            EffectValue::TriggeringManaValue => frame
-                .context
-                .and_then(|target| self.target_property(target, ObjectProperty::ManaValue))
-                .map_or(0, PropertyValue::count),
-            EffectValue::TargetToughness => primary()
-                .and_then(|target| self.target_property(target, ObjectProperty::Toughness))
-                .map_or(0, PropertyValue::count),
+            EffectValue::TargetPower => self.target_count(primary(), ObjectProperty::Power),
+            EffectValue::TriggeringPower => self.target_count(frame.context, ObjectProperty::Power),
+            EffectValue::TriggeringManaValue => {
+                self.target_count(frame.context, ObjectProperty::ManaValue)
+            }
+            EffectValue::TargetToughness => self.target_count(primary(), ObjectProperty::Toughness),
             EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,

@@ -5475,10 +5475,7 @@ impl Game {
                 for source in self.iter_battlefield_permanents(controller) {
                     for ability in &board.view(source).triggered_mana_abilities {
                         triggers.push(ManaTrigger {
-                            source: self.state.permanents[source]
-                                .as_ref()
-                                .expect("battlefield source")
-                                .object,
+                            source: self.live_permanent(source).object,
                             controller,
                             ability: ability.clone(),
                         });

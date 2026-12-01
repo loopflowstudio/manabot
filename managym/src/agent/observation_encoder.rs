@@ -17,8 +17,9 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
-        PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
+        CardData, CastPermissionData, ContinuousEffectData, EventData, KeywordData, Observation,
+        PermanentData, PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData,
+        TurnData,
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
@@ -953,28 +954,26 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             );
         }
     }
-    let keyword_names = ["changeling", "split_second"];
     for item in &obs.stack_objects {
-        let printed = item
-            .spell
-            .as_ref()
-            .map_or([false; 2], |s| s.keywords.open_keywords());
-        let granted = item
-            .granted_keywords
-            .as_ref()
-            .map_or([false; 2], |k| k.open_keywords());
-        for (name, (printed, granted)) in keyword_names
-            .into_iter()
-            .zip(printed.into_iter().zip(granted))
-        {
-            if printed || granted {
+        // A spell's printed and granted keywords are one fact each.
+        let mut open = item.spell.as_ref().map_or_else(
+            || KeywordData::default().open_keywords(),
+            |s| s.keywords.open_keywords(),
+        );
+        if let Some(granted) = &item.granted_keywords {
+            for (slot, (_, present)) in open.iter_mut().zip(granted.open_keywords()) {
+                slot.1 |= present;
+            }
+        }
+        for (name, present) in open {
+            if present {
                 push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
             }
         }
     }
     // Counters and open keyword facts on visible cards off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        for (name, present) in keyword_names.into_iter().zip(card.keywords.open_keywords()) {
+        for (name, present) in card.keywords.open_keywords() {
             if present {
                 push(card.id, FactKind::Keyword, name_value(name), 1);
             }
@@ -991,10 +990,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        for (name, present) in keyword_names
-            .into_iter()
-            .zip(permanent.keywords.open_keywords())
-        {
+        for (name, present) in permanent.keywords.open_keywords() {
             if present {
                 push(object, FactKind::Keyword, name_value(name), 1);
             }

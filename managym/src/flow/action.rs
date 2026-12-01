@@ -343,11 +343,7 @@ impl Game {
                 });
                 if let Some(label) = paying {
                     Some(label)
-                } else if let Some(Decision::Behold(_)) =
-                    self.state.suspended_decision.as_ref().map(|s| &s.decision)
-                {
-                    Some(self.behold_label(*object_id))
-                } else if let Some(Decision::Payment(progress)) =
+                } else if let Some(Decision::Payment(progress) | Decision::Behold(progress)) =
                     self.state.suspended_decision.as_ref().map(|s| &s.decision)
                 {
                     match progress.current() {
@@ -670,13 +666,7 @@ impl Game {
                     return self
                         .spell_cost_branches(object, cast)
                         .get(mode)
-                        .map(|parts| {
-                            parts
-                                .iter()
-                                .map(CostComponent::label)
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        });
+                        .map(|parts| CostComponent::branch_label(parts));
                 }
                 if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
                     self.pending_choice
@@ -698,13 +688,9 @@ impl Game {
                     ));
                 }
                 if let Some((_, _, CostComponent::AnyOf(branches))) = self.paying() {
-                    return branches.get(mode).map(|parts| {
-                        parts
-                            .iter()
-                            .map(CostComponent::label)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    });
+                    return branches
+                        .get(mode)
+                        .map(|parts| CostComponent::branch_label(parts));
                 }
                 let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
@@ -1413,20 +1399,11 @@ impl Game {
             ),
             component @ (CostComponent::Exile { .. }
             | CostComponent::Remove { .. }
-            | CostComponent::Behold { .. }) => {
-                let source = self.payment_source_object(&payment.operation);
-                (
-                    ActionSpaceKind::LookAndSelect,
-                    select(self.cost_objects(
-                        player,
-                        source,
-                        &self.cost_frame(player, source),
-                        component,
-                        &payment.receipt,
-                    )),
-                    source_focus(),
-                )
-            }
+            | CostComponent::Behold { .. }) => (
+                ActionSpaceKind::LookAndSelect,
+                select(self.announced_cost_objects(player, payment, component)),
+                source_focus(),
+            ),
             CostComponent::AnyOf(branches) => {
                 let source = self.payment_source_object(&payment.operation);
                 let frame = self.cost_frame(player, source);
