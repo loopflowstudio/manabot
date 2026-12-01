@@ -1,19 +1,29 @@
-at: 2a2665a37306e3242431233cde814eb234396d87
+at: 5fcb4dac953d25f63949bbf467af0854a9373fa2
 first:
   - path: managym/cards/tests/cards/README.md
-    why: Authoring commands and planned test roots
+    why: Card authoring commands and the 16 test roots
+  - path: managym/Cargo.toml
+    why: Workspace members and test profile
   - path: managym/cards/src/lib.rs
     why: The catalog registered with the linked engine
   - path: managym/cards/sets/h_l/src/lib.rs
     why: Set definitions mounted in place in one bucket
   - path: managym/cards/shared/src/lib.rs
     why: Printed objects and constructors shared across sets
-  - path: managym/Cargo.toml
-    why: Workspace membership, version, and test profiles
+  - path: managym/tests/support/Cargo.toml
+    why: Engine-only dependency and fixture feature
+  - path: managym/tests/support/game.rs
+    why: Scenario setup, snapshot and restoration
+  - path: managym/tests/support/cards.rs
+    why: Shared card scenarios and assertions
+  - path: managym/cards/tests/h_l.rs
+    why: A bucket of test files mounted in place
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Checks catalog registration and test mounting
   - path: managym/pyproject.toml
     why: Source distribution and wheel file boundaries
   - path: scripts/release/check.py
-    why: Release version checks for all set crates
+    why: Workspace-wide release version checks
   - path: tests/infra/test_release.py
     why: Nested manifest drift and staged source coverage
 hide:

@@ -74,9 +74,9 @@ Every check below must pass headlessly on the final commit:
 
 - **`managym-test-support`** (`managym/tests/support/Cargo.toml`, `[lib] path = "mod.rs"`).
 - **Critical dependency-graph invariant:** `managym-test-support` depends on **`managym-engine`** (`path = "../../src", default-features = false`), **NEVER on `managym` or `managym-cards`**. Because `managym` (`extension.rs`) is `pub use managym_engine::*;` plus link-time `managym_cards`, all scenario primitives compile against `managym-engine` alone (`use managym_engine as managym;` internally). Editing any card leaves `managym-test-support` (3,100 lines) **100% fresh** locally and an **sccache hit** in fresh worktrees.
-- Feature `fixtures = ["managym-engine/fixtures"]` gates `Scenario::snapshot` / `Scenario::restore` and `pub mod cards` (the 24 shared card-test helpers currently in `managym/cards/tests/cards.rs:305–1206`, plus `cast_prepared_insets` from `tests/cards/sos.rs` and `assert_raid` from `tests/cards/fdn.rs`).
+- Feature `fixtures = ["managym-engine/fixtures"]` gates `Scenario::snapshot` / `Scenario::restore` and `pub mod cards` (the shared card-test helpers currently in `managym/cards/tests/cards.rs:305–1206`, plus `cast_prepared_insets` from `tests/cards/sos.rs` and `assert_raid` from `tests/cards/fdn.rs`).
 - `managym/tests/rules_tests.rs` replaces `mod support;` with `use managym_test_support as support;`.
-- Each split card test target in `managym/cards/tests/<target>.rs` does `use managym_test_support as support; #[allow(unused_imports)] use managym_test_support::cards::*;`, keeping every `crate::support::...` and `crate::<helper>(...)` call in `managym/cards/tests/cards/*.rs` unchanged (only `fra.rs` and `gtc.rs` update their 1-line cross-set imports `cast_prepared_insets` / `assert_raid`).
+- Each of the 14 set test targets in `managym/cards/tests/<target>.rs` does `use managym_test_support as support; #[allow(unused_imports)] use managym_test_support::cards::*;`, preserving the existing `crate::support::...` and `crate::<helper>(...)` calls. FRA, SOS, GTC and FDN import `cast_prepared_insets` or `assert_raid` through the new root. The observability target imports only `support`.
 
 ### 3. Split card test targets (`managym/cards/tests/`)
 
@@ -172,13 +172,7 @@ Active card Tasks observed at kickoff (`2026-12-01`):
 
 Pass 1 done in `2a2665a37`: split 136 in-place set files across 15 crates, separated shared printed objects and tokens, and wired release metadata and source provenance.
 
-### Pass 2: Extract `managym-test-support`, split `tests/cards.rs` into 16 targets, and add completeness guards
-
-- Create `managym/tests/support/Cargo.toml` (`managym-test-support`, depending only on `managym-engine` with `fixtures` feature), move `Scenario::snapshot`/`restore` and the 24 `cards.rs` helpers + `cast_prepared_insets` + `assert_raid` into `managym/tests/support/cards.rs`.
-- Switch `managym/tests/rules_tests.rs` to `use managym_test_support as support;`.
-- Delete `managym/cards/tests/cards.rs` and add the 16 split test binaries (`tla`, `fdn`, `fra`, `sos`, `tle`, `hob`, `tdm`, `fin`, `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z`, `catalog`, `observability`).
-- Add `every_set_file_is_registered_and_every_card_test_file_is_mounted` in `managym/cards/tests/cards/definitions.rs` (checks existing test files are mounted; never requires a root per set crate).
-- Verify: `cargo check -p managym-cards` (only the edited set crate and aggregator recheck), directed `cargo test -v -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact` showing `Fresh managym-engine`, `Fresh managym-test-support`, and fresh untouched set crates; `cargo nextest run --profile ci --test-threads 2`; `cargo fmt --all -- --check`; `cargo clippy --all-targets --all-features -- -D warnings`; `coverage.py` parity vs `639441834`.
+Pass 2 done in `5fcb4dac9`: extracted `managym-test-support`, preserved all 134 test modules across 16 roots, and added the catalog completeness guard. Twenty-two focused tests passed, both omission probes failed as intended, coverage output matched `639441834`, and the unpacked sdist resolved the lockfile and all 16 roots. A warm Ancestral Recall edit took 0.34 s to check and 1.33 s to build the passing directed test, with the engine, support, tokens and untouched sets fresh. Rustfmt reported the same 19 findings as before the split.
 
 ### Pass 3: Paired benchmarks vs MTG-585 and narrowed authoring/gate guidance
 
@@ -217,6 +211,6 @@ Updated in place before implementation (read these when implementing Passes 1–
 
 ## Next
 
-Pass 2: extract `managym-test-support` and replace `managym/cards/tests/cards.rs` with the 16 test roots. Use `--test h_l` for the warm Ancestral Recall rebuild and `--test catalog` for the completeness guard.
+Pass 3: update `scripts/bench_card_rebuild.py` and `tests/infra/test_bench_card_rebuild.py` for the old `cards` target and the split roots, then record the paired rebuild and cache measurements in `docs/benchmarks/card-rebuild-per-set.json` and `docs/benchmarks/card-rebuild.md`. The full workspace suite, Clippy, release build from the unpacked sdist and fresh-worktree cache checks remain acceptance gates.
 
 Pass 1 evidence: the focused Ancestral Recall test, 113 release and CI-selection tests, 5 authored-match parity tests, and Loopflow workflow validation passed. A temporary edit to Ancestral Recall's text rechecked only `managym-cards-h-l` and `managym-cards` in 0.33 s. The locked benchmark-example check and CPython 3.13 release wheel build passed from the freshly unpacked staged sdist. The wheel kept the native engine sources and lockfile and excluded authoring crates. Native outputs for world rows and digest, learning tokens, tokens, emblems, and printing and booster indexes for TLA, FDN, VOW, BRO, and FIN were byte-identical to `639441834` (SHA-256 `3392b8576566325cb5d4b017c4663c0246dd395e0e82851c0a159da9d40c4ea8`). Workspace rustfmt reported the same pre-existing findings on both revisions. Full debug suites and repository-scale cache timings remain later gates.
