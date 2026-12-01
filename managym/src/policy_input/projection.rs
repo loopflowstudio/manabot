@@ -35,7 +35,6 @@ pub(crate) struct ProjectionConfig {
 }
 
 struct Schema {
-    capacity: usize,
     fields: BTreeMap<&'static str, Field>,
     links: Vec<Field>,
     readings: Option<Readings>,
@@ -65,7 +64,6 @@ impl Projection {
     ) -> Result<Self, String> {
         let mut schemas = BTreeMap::new();
         for (key, array) in layout {
-            let axis = usize::from(array.packed_seat_axis(key));
             let mut offset = 0;
             let mut fields = BTreeMap::new();
             let mut logical = Vec::new();
@@ -127,7 +125,6 @@ impl Projection {
             schemas.insert(
                 key.clone(),
                 Schema {
-                    capacity: array.shape[axis].expect("resolved packed capacity"),
                     fields,
                     links,
                     readings,
@@ -196,16 +193,16 @@ impl Projection {
                 .capacities
                 .get(key)
                 .copied()
-                .unwrap_or(self.schema[key].capacity)
+                .unwrap_or(tables[key].capacity)
         };
         if options.capacities.iter().any(|(key, &count)| {
-            self.schema
-                .get(key)
-                .is_none_or(|schema| count > schema.capacity)
+            tables
+                .get(key.as_str())
+                .is_none_or(|table| count > table.capacity)
         }) {
             return Err("invalid packed policy input capacity".into());
         }
-        let original_objects: usize = OBJECTS.iter().map(|&key| self.schema[key].capacity).sum();
+        let original_objects: usize = OBJECTS.iter().map(|&key| tables[key].capacity).sum();
         if options
             .remap
             .as_ref()
@@ -310,7 +307,7 @@ impl<'a> Batch<'a> {
             .capacities
             .get(key)
             .copied()
-            .unwrap_or(self.plan.schema[key].capacity)
+            .unwrap_or(self.tables[key].capacity)
     }
 
     fn definition(&mut self, id: i32) -> Result<i64, String> {

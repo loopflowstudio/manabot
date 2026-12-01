@@ -70,3 +70,12 @@ Read when the change touches checkpoint loading, input readings or files an earl
   exact-deck checkpoint needs its decks:
   `/?hero=ur_lessons&villain=gw_allies&opponent=<sha256>`. `--resume` across a
   buffer change is refused by design (`incompatible buffer …`).
+- Academy listing without building the SPA: point `ACADEMY_FRONTEND_BUILD`
+  at another checkout's `academy/ui/build` (`ls -dt /Users/jack/src/*/academy/ui/build`)
+  when the change leaves `academy/ui` alone; without it the server exits with
+  `site.missing`. `/api/opponents` then also lists the hosted default
+  (Manabot · TLA Trophies u1000, a released 0.3.0 checkpoint): the
+  returning-user model you do not have to build. For a browser game with no
+  `node_modules`, `npm i playwright@1.61.1` in `.runs/<dir>/pw` uses the cached
+  Chromium. Random clicks on `action-option` stall at the attack draft
+  (decision group); screenshot `/?game=<id>` to read the position instead.

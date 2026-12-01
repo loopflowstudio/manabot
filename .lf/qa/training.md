@@ -466,3 +466,19 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   file://<report.html>`, then crop with `sips -c`. Etude's log-scale charts
   show "Nothing recorded for this selection" for a key whose only values are
   0.0, so read zero module norms from the run, not the page.
+- Hand-belief co-training (`SelfPlay.hand_belief`): no shipped recipe sets it.
+  Copy `manabot/recipes/local.py` into `.runs/` and `model_copy` the baseline
+  settings with `transitions: 64`, the match's `decklists: "closed"`,
+  `run_settings.record_games: 1.0` and `HandBeliefTraining(warmup_games=1,
+  max_games_per_update=4)`; three updates take about 16 s on CPU and 48 s on
+  MLX/MPS. Read `hand_belief/*` with `etude.train.read.read(...).points(m,
+  clock="updates")`; `out/hands/<update>.safetensors` load in both backends'
+  `hand_prediction.load_hand_predictor`. `--resume --until updates=N` keeps
+  `hand_belief/buffer_games` growing from the saved buffer. `backend` is part
+  of the run's config identity, so switching backends on `--resume` refuses
+  with `run_identity_conflict`. An open match must refuse with "hand_belief
+  co-training requires closed-decklist games".
+- `uv run etude …` rebuilds and replaces `managym/_managym.*.so` when the
+  engine source is newer than the installed build (MTG-548: an 8-minute
+  one-update `local.py` run under load ~90, most of it the rebuild). After
+  building the extension yourself, call `.venv/bin/etude` directly.

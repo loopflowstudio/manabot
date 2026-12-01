@@ -141,7 +141,7 @@
           },
           "prepare": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., memory_roots=...)"
+            "signature": "(self, obs, *, inference=..., belief=..., memory_roots=..., program_definitions=...)"
           },
           "prepare_admitted": {
             "kind": "method",
@@ -577,6 +577,9 @@
             "kind": "classmethod",
             "signature": "(cls, payload)"
           },
+          "limits": {
+            "kind": "property"
+          },
           "mana_floats": {
             "kind": "field",
             "required": false
@@ -609,6 +612,18 @@
             "kind": "field",
             "required": false
           },
+          "max_effect_details": {
+            "kind": "field",
+            "required": false
+          },
+          "max_effect_members": {
+            "kind": "field",
+            "required": false
+          },
+          "max_effects": {
+            "kind": "field",
+            "required": false
+          },
           "max_events": {
             "kind": "field",
             "required": false
@@ -622,6 +637,10 @@
             "required": false
           },
           "max_permanents_per_player": {
+            "kind": "field",
+            "required": false
+          },
+          "max_relations": {
             "kind": "field",
             "required": false
           },
@@ -2035,6 +2054,18 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "decision_memory_enabled": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "decision_memory_include_own": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "decision_observation": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "decision_offer_subjects_json": {
             "kind": "method",
             "signature": "(self, viewer)"
@@ -2090,6 +2121,10 @@
           "flat_mc_scores": {
             "kind": "method",
             "signature": "(self, worlds, rollouts, seed, max_steps=...)"
+          },
+          "flat_mc_scores_fixed_world": {
+            "kind": "method",
+            "signature": "(self, rollouts, seed, max_steps=...)"
           },
           "flat_mc_scores_for_worlds": {
             "kind": "method",
@@ -2926,7 +2961,15 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, *, policy_input_version=..., policy_history=..., max_cards_per_player=..., max_permanents_per_player=..., max_stack_objects=..., max_actions=..., max_focus_objects=..., max_events=..., max_facts=..., max_decision_records=..., max_decision_references=..., max_decision_reference_details=..., max_decision_members=...)"
+            "signature": "(self, *, policy_input_version=..., policy_history=..., focus_objects=..., limits=..., max_cards_per_player=..., max_permanents_per_player=..., max_stack_objects=..., max_actions=..., max_focus_objects=..., max_events=..., max_facts=..., max_decision_records=..., max_decision_references=..., max_decision_reference_details=..., max_decision_members=...)"
+          },
+          "accepts_layout": {
+            "kind": "method",
+            "signature": "(self, other)"
+          },
+          "accepts_shape": {
+            "kind": "method",
+            "signature": "(self, key, shape, *, column_prefix=...)"
           },
           "arrays": {
             "kind": "property"
@@ -2943,7 +2986,71 @@
           "dtypes": {
             "kind": "property"
           },
+          "focus_objects": {
+            "kind": "property"
+          },
+          "limits": {
+            "kind": "property"
+          },
+          "policy_history": {
+            "kind": "property"
+          },
           "shapes": {
+            "kind": "property"
+          }
+        }
+      },
+      "ObservationLimits": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, *, cards_per_player=..., permanents_per_player=..., stack_objects=..., actions=..., events=..., facts=..., relations=..., effects=..., effect_details=..., effect_members=..., decision_records=..., decision_references=..., decision_reference_details=..., decision_members=...)"
+          },
+          "actions": {
+            "kind": "property"
+          },
+          "as_dict": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "cards_per_player": {
+            "kind": "property"
+          },
+          "decision_members": {
+            "kind": "property"
+          },
+          "decision_records": {
+            "kind": "property"
+          },
+          "decision_reference_details": {
+            "kind": "property"
+          },
+          "decision_references": {
+            "kind": "property"
+          },
+          "effect_details": {
+            "kind": "property"
+          },
+          "effect_members": {
+            "kind": "property"
+          },
+          "effects": {
+            "kind": "property"
+          },
+          "events": {
+            "kind": "property"
+          },
+          "facts": {
+            "kind": "property"
+          },
+          "permanents_per_player": {
+            "kind": "property"
+          },
+          "relations": {
+            "kind": "property"
+          },
+          "stack_objects": {
             "kind": "property"
           }
         }

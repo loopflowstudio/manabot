@@ -15,7 +15,6 @@ import pytest
 from manabot.env import observation
 from manabot.env.decision_memory import MEMORY_WIDTHS
 from manabot.env.observation import ObservationSpace
-from manabot.env.shared_effects import SHARED_EFFECT_SHAPES
 from manabot.infra.config import ObservationConfig
 from manabot.verify.representation import kellan_upgrade_root
 from manabot.verify.text_observation import priority_root
@@ -37,9 +36,8 @@ def test_column_constants_are_read_from_the_native_layout() -> None:
         == layout["agent_permanents"]["columns"]["definition"]["index"]
     )
     assert observation.FACT_DIM == len(layout["facts"]["columns"])
-    assert observation.RELATION_ROWS == layout["relations"]["shape"][0]
-    for key, shape in SHARED_EFFECT_SHAPES.items():
-        assert tuple(layout[key]["shape"]) == shape, key
+    for key in ("relations", "effects", "effect_details", "effect_members"):
+        assert layout[key]["shape"][0] is None, key
     memory = managym.observation_layout(decision_memory=True)
     assert MEMORY_WIDTHS.keys() == {k for k in memory if k.startswith("decision_")}
 
@@ -133,7 +131,7 @@ def test_named_layout_describes_tagged_rows_and_history() -> None:
     assert raw["facts"]["shape"] == [None, 12]
     assert set(raw["facts"]["row_kinds"]) == set(range(1, 21)) - {6}
     assert raw["facts"]["row_kind_names"]["keyword"] == 17
-    assert raw["effect_details"]["shape"] == [4096, 3]
+    assert raw["effect_details"]["shape"] == [None, 3]
     assert set(raw["relations"]["row_kinds"]) == set(range(1, 12))
     assert raw["name_candidates"]["columns"]["group_last"]["index"] == 3
     assert raw["events"]["columns"]["source_id"]["kind"] == "id"

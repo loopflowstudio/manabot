@@ -67,7 +67,7 @@ def test_ordinary_loader_and_play_accept_full_setup_in_either_seat(
     [
         "missing",
         "rules",
-        "schema",
+        "object_stride",
         "input_version",
         "action_width",
         "renamed",
@@ -85,8 +85,8 @@ def test_ordinary_loader_rejects_incompatible_binding_before_weights(
         binding = payload["world_binding"]
         if change == "rules":
             binding["rules"] = "discard-only"
-        elif change == "schema":
-            binding["input_schema"]["actions"]["shape"][0] = 32
+        elif change == "object_stride":
+            binding["input_schema"]["agent_permanents"]["shape"][0] += 1
         elif change == "input_version":
             binding["policy_input_version"] = 1
         elif change == "action_width":
@@ -103,7 +103,7 @@ def test_ordinary_loader_rejects_incompatible_binding_before_weights(
     path = tmp_path / "bad.pt"
     write_checkpoint(payload, path)
     reason = {
-        "schema": "actions columns",
+        "object_stride": "agent_permanents columns",
         "action_width": "actions columns",
         "renamed": "actions columns.*renamed",
         "seat_width": "between seats",

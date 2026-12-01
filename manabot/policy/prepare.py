@@ -722,6 +722,7 @@ def prepare(
     memory_roots: Mapping[str, int] | None = None,
     binding: str = "",
     select_programs: bool = False,
+    program_definitions: Array | None = None,
     belief: BeliefRows[Array] | None = None,
     admit: bool = True,
     include_programs: bool = True,
@@ -799,9 +800,14 @@ def prepare(
     definitions = (
         None if definition_rows is None else np.frombuffer(definition_rows, np.int64)
     )
-    if definitions is not None and memory is not None:
-        definitions = np.union1d(definitions, memory.reference_definitions)
-        definitions = definitions[definitions > 0]
+    if definitions is not None:
+        # Callers such as the hand predictor read definitions no row references.
+        extra = [] if memory is None else [memory.reference_definitions]
+        if program_definitions is not None:
+            extra.append(tables.rows(program_definitions.reshape(-1)))
+        if extra:
+            definitions = np.union1d(definitions, np.concatenate(extra))
+            definitions = definitions[definitions > 0]
     links = len(tables.layout.link_columns)
     compact = None
     if compact_buffers is not None:
@@ -867,12 +873,8 @@ def reference_distribution(
     if kind == "uniform" and isinstance(
         obs, (ObservationSelection, managym.ObservationBatch)
     ):
-        if isinstance(obs, ObservationSelection):
-            counts = obs.action_counts
-            capacity = obs.space.config.max_actions
-        else:
-            counts = np.asarray(obs.action_counts, dtype=np.intp)
-            capacity = obs.layout.shapes["actions"][0]
+        counts = np.asarray(obs.action_counts, dtype=np.int32)
+        capacity = obs.layout.limits.actions
         if (counts == 0).any():
             raise ValueError("reference requires at least one legal offer per row")
         return ((np.arange(capacity) < counts[:, None]) / counts[:, None]).astype(

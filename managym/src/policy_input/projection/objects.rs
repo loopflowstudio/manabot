@@ -258,7 +258,7 @@ impl Batch<'_> {
     }
 
     pub(super) fn actions(&mut self, out: &mut Prepared) -> Result<(), String> {
-        let cap = self.plan.schema["actions"].capacity;
+        let cap = self.tables["actions"].capacity;
         let actions = self.groups("actions", self.rows, cap)?;
         let candidates = self.groups("name_candidates", self.rows, cap)?;
         let focus = self.groups("action_focus", self.rows, cap)?;

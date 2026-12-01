@@ -27,11 +27,12 @@ from typing import TYPE_CHECKING
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
-from mlx.utils import tree_flatten, tree_map, tree_map_with_path
+from mlx.utils import tree_flatten, tree_map
 import numpy as np
 from numpy.typing import NDArray
 
 from manabot.backends.mlx.arrays import all_finite, flat_numpy
+from manabot.backends.mlx.optimizer import Adam
 from manabot.backends.mlx.rl import NumericalError, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
@@ -71,108 +72,6 @@ def update_ema(ema: "MLXActorCritic", agent: "MLXActorCritic", decay: float) -> 
     ema.update(updated)
     ema.clear_cache()
     mx.eval(ema.parameters())
-
-
-def adam_step(
-    step: mx.array,
-    learning_rate: mx.array,
-    gradients: dict[str, mx.array],
-    parameters: dict[str, mx.array],
-    moments: dict[str, mx.array],
-    lags: dict[str, mx.array],
-) -> tuple[mx.array, dict[str, mx.array], dict[str, mx.array]]:
-    """Compute one Adam update over matching leaves keyed by MLX tree path.
-
-    `moments` holds each gradient leaf's `<leaf>.m` and `<leaf>.v`, the keys
-    `Adam.state` uses, and the updated moments return under the same keys. A
-    leaf named in `lags` started `lag` steps after the global clock, so its
-    bias correction uses `next_step - lag`; every other leaf uses the global
-    clock. `lags` is read only."""
-    next_step = step + 1
-    beta1, beta2 = 0.9, 0.999
-    rate = learning_rate / (1 - beta1**next_step)
-    correction = mx.rsqrt(1 - beta2**next_step)
-    weights: dict[str, mx.array] = {}
-    updated: dict[str, mx.array] = {}
-    for name, gradient in gradients.items():
-        m = beta1 * moments[f"{name}.m"] + (1 - beta1) * gradient
-        v = beta2 * moments[f"{name}.v"] + (1 - beta2) * mx.square(gradient)
-        leaf_rate, leaf_correction = rate, correction
-        if (lag := lags.get(name)) is not None:
-            age = next_step - lag
-            leaf_rate = learning_rate / (1 - beta1**age)
-            leaf_correction = mx.rsqrt(1 - beta2**age)
-        weights[name] = parameters[name] - (leaf_rate * m) / (
-            mx.sqrt(v) * leaf_correction + 1e-5
-        )
-        updated[f"{name}.m"], updated[f"{name}.v"] = m, v
-    return next_step, weights, updated
-
-
-_compiled_adam_step = mx.compile(adam_step)
-
-
-class Adam:
-    """Bias-corrected Adam on float32 masters, compiled by default.
-
-    `state` is flat, keyed by MLX tree path: `step` (uint64), `learning_rate`
-    (float32) and each stepped leaf's `<leaf>.m`, `<leaf>.v` and, for a leaf
-    imported behind the global clock, `<leaf>.lag`. Dense updates advance
-    every leaf with the global clock, preserving any lag; fresh leaves use the
-    global clock. State is an explicit input to the step, so assigning a new
-    `state` also works after tracing.
-    """
-
-    def __init__(self, compiled: bool = True) -> None:
-        self.state: dict[str, mx.array] = {"step": mx.array(0, dtype=mx.uint64)}
-        self.learning_rate = 2.5e-4
-        self.run_step = _compiled_adam_step if compiled else adam_step
-
-    @property
-    def step(self) -> mx.array:
-        return self.state["step"]
-
-    @property
-    def learning_rate(self) -> mx.array:
-        return self.state["learning_rate"]
-
-    @learning_rate.setter
-    def learning_rate(self, rate: float | mx.array) -> None:
-        self.state["learning_rate"] = mx.array(rate, dtype=mx.float32)
-
-    def apply_gradients(
-        self, gradients: dict[str, object], parameters: dict[str, object]
-    ) -> dict[str, object]:
-        """Advance optimizer state in place and return weights for the gradient tree."""
-        state = self.state
-        grads: dict[str, mx.array] = {}
-        weights: dict[str, mx.array] = {}
-        moments: dict[str, mx.array] = {}
-        lags: dict[str, mx.array] = {}
-
-        def collect(name: str, gradient: mx.array, parameter: mx.array) -> None:
-            grads[name] = gradient
-            weights[name] = parameter
-            m, v = f"{name}.m", f"{name}.v"
-            if m in state:
-                moments[m], moments[v] = state[m], state[v]
-            else:
-                moments[m] = moments[v] = mx.zeros_like(parameter)
-            if (lag := state.get(f"{name}.lag")) is not None:
-                lags[name] = lag
-
-        # Traverse only the parameters with gradients, even when passed a whole Module.
-        tree_map_with_path(collect, gradients, parameters)
-        step, updated, next_moments = self.run_step(
-            self.step, self.learning_rate, grads, weights, moments, lags
-        )
-        # Leaves absent from this gradient tree keep their moments.
-        self.state = {**state, **next_moments, "step": step}
-        return tree_map_with_path(lambda name, _: updated[name], gradients)
-
-    def update(self, model: nn.Module, gradients: dict[str, object]) -> None:
-        """Apply gradients to the model and optimizer state in place."""
-        model.update(self.apply_gradients(gradients, model))
 
 
 class Learner:

@@ -14,8 +14,9 @@ mx = pytest.importorskip("mlx.core")
 import mlx.nn as nn
 from mlx.utils import tree_flatten, tree_map
 
-from manabot.backends.mlx import learner, state
-from manabot.backends.mlx.learner import Adam, Learner
+from manabot.backends.mlx import optimizer, state
+from manabot.backends.mlx.learner import Learner
+from manabot.backends.mlx.optimizer import Adam
 from manabot.backends.mlx.rl import NumericalError
 from manabot.backends.mlx.runtime import Runtime, preserve_rng
 from manabot.env.observation import ObservationSpace
@@ -99,12 +100,16 @@ def test_restore_replaces_traced_state_and_keeps_leaf_clocks(
         parameters: dict[str, mx.array],
         moments: dict[str, mx.array],
         lags: dict[str, mx.array],
+        eps: float,
+        weight_decay: float,
     ) -> tuple[mx.array, dict[str, mx.array], dict[str, mx.array]]:
         nonlocal traces
         traces += 1
-        return learner.adam_step(step, rate, gradients, parameters, moments, lags)
+        return optimizer.adam_step(
+            step, rate, gradients, parameters, moments, lags, eps, weight_decay
+        )
 
-    monkeypatch.setattr(learner, "_compiled_adam_step", mx.compile(counted_step))
+    monkeypatch.setattr(optimizer, "_compiled_adam_step", mx.compile(counted_step))
     with mx.stream(mx.gpu), preserve_rng():
         mx.random.seed(23)
         warmed = small_learner()

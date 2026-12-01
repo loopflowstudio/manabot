@@ -145,10 +145,8 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         .is_empty());
 
     // The policy input encodes group spans at ordinary capacity.
-    let config = ObservationEncoderConfig {
-        max_actions: NAME_BRANCHING,
-        ..Default::default()
-    };
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.actions = NAME_BRANCHING;
     let encoded = InputRows::read(&obs, &config).unwrap();
     assert_eq!(encoded.count("name_candidates"), groups.len());
     for (row, [first, last]) in groups.iter().enumerate() {
@@ -368,10 +366,8 @@ fn catalog_naming_cost_attribution() {
         Observation::for_player(&game, PlayerId(0))
     });
     let obs = Observation::for_player(&game, PlayerId(0));
-    let config = ObservationEncoderConfig {
-        max_actions: NAME_BRANCHING,
-        ..Default::default()
-    };
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.actions = NAME_BRANCHING;
     measure("naming_input_rows", || {
         InputRows::read(&obs, &config).unwrap()
     });

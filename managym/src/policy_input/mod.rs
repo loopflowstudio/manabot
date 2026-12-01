@@ -17,6 +17,7 @@ use crate::agent::observation_layout::{ArrayLayout, Storage};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Table<'a> {
+    pub capacity: usize,
     pub stride: usize,
     pub offsets: &'a [u8],
     pub values: &'a [u8],
