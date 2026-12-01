@@ -1,6 +1,7 @@
 use super::{Options, Projection, ProjectionConfig};
 use crate::agent::{
-    observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
+    observation_encoder::ObservationEncoderConfig,
+    observation_layout::{configured_arrays, ObservationLayoutConfig},
     observation_rows::PackedRows,
 };
 use crate::policy_input::{Admission, RecordVocabulary, Table};
@@ -10,10 +11,13 @@ use std::sync::Arc;
 #[test]
 fn prepare_reserves_the_aligned_float_slab() {
     let config = ObservationEncoderConfig {
-        policy_history: true,
+        layout: ObservationLayoutConfig {
+            policy_history: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
-    let layout = configured_arrays(&config).unwrap();
+    let layout = configured_arrays(&config.layout).unwrap();
     let readings = layout
         .iter()
         .filter(|(_, array)| !array.columns.is_empty())
@@ -92,12 +96,13 @@ fn prepare_reserves_the_aligned_float_slab() {
             .map(|((key, table), offsets)| {
                 let count = *table.offsets.last().unwrap() as usize;
                 let stride = match key.as_str() {
-                    "action_focus" => config.max_focus_objects * size_of::<i32>(),
+                    "action_focus" => config.layout.focus_objects * size_of::<i32>(),
                     _ => table.values.len().checked_div(count).unwrap_or(1),
                 };
                 (
                     key.as_str(),
                     Table {
+                        capacity: layout[key].shape[usize::from(table.seat_axis)].unwrap(),
                         stride,
                         offsets,
                         values: &table.values,

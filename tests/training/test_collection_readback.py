@@ -54,10 +54,10 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
     batch = managym.encode_observation_batch([env], space.layout)
     tail = batch
     if failure == "empty_legal_support":
-        restore, (layout, count, tables) = batch.__reduce__()
+        restore, (layout, count, tables, first_legal) = batch.__reduce__()
         for key in ("actions", "action_focus", "name_candidates"):
             tables[key] = False, bytes(8), b""
-        tail = restore(layout, count, tables)
+        tail = restore(layout, count, tables, first_legal)
     rows = ObservationSelection(space, ((batch, 0), (batch, 0), (tail, 0)))
     widths: list[int] = []
     forward = agent.forward_distribution

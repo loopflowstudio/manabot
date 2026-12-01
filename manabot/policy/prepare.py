@@ -867,12 +867,8 @@ def reference_distribution(
     if kind == "uniform" and isinstance(
         obs, (ObservationSelection, managym.ObservationBatch)
     ):
-        if isinstance(obs, ObservationSelection):
-            counts = obs.action_counts
-            capacity = obs.space.config.max_actions
-        else:
-            counts = np.asarray(obs.action_counts, dtype=np.intp)
-            capacity = obs.layout.shapes["actions"][0]
+        counts = np.asarray(obs.action_counts, dtype=np.int32)
+        capacity = obs.layout.limits.actions
         if (counts == 0).any():
             raise ValueError("reference requires at least one legal offer per row")
         return ((np.arange(capacity) < counts[:, None]) / counts[:, None]).astype(
