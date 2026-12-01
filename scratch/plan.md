@@ -312,7 +312,7 @@ Pass 15 closed the 0e2300063 review's F1–F3 (format-card admission check,
 sweeper repaired at villain life 2, `villain_hidden_cards` rename). Concepts
 line up except one:
 
-- **F1 — "accept" means two things (fix, pass 16, choice 1a).** Plain
+- **F1 — "accept" means two things (closed in pass 16 `6f2d5f12f`, choice 1a).** Plain
   `validate x.json` skips `unlisted_card_failure` and prints `accept`;
   `validate --admit` runs it and prints `modify`
   (`trap_favored_by_unlisted_card`) on the four-life sweeper. Fix: drop the
@@ -387,7 +387,9 @@ line up except one:
     check. The 28 focused tests passed, including the Heartless Act regression
     and all ten hidden-hand proofs. Plain validation of `pay_for_the_counter`
     matched the pass 15 admission evidence. All 115 digests and the frozen
-    `tla-launch` identity matched. Next step is ship-review.
+    `tla-launch` identity matched. Decision pass 4 (2026-12-01): every Done-when item is backed
+    (115 admitted, TLA hidden-hand ten, timing, frozen calibration report, docs,
+    10 cards); no implementation remains. Next step is ship-review.
 
 ## Pass 15 evidence
 
