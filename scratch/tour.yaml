@@ -1,4 +1,4 @@
-at: 25b80287223717ab804f66639e914e35e9d32fac
+at: 1bdc02428ed6f975f2d6596dee00bc3094ac6900
 first:
   - path: docs/observation-and-model.md
     why: Describes frame ownership and saved model compatibility
@@ -10,18 +10,24 @@ first:
     why: Writes viewer-safe references and identifies the asking frame
   - path: managym/src/policy_input/projection/records.rs
     why: Resolves slot references and routes program facts to frames
+  - path: managym/src/policy_input/projection/objects.rs
+    why: Schedules parent edges and identifies the asking frame
   - path: manabot/policy/prepare.py
     why: Holds host routes shared by both backends
+  - path: manabot/policy/batching.py
+    why: Rebases frame routes and program joins across prepared batches
   - path: manabot/backends/torch/facts.py
     why: Joins object or definition embeddings before the program GRU
   - path: manabot/backends/torch/continuation.py
-    why: Adds encoded programs to their owning frame contexts
+    why: Pools frame programs and propagates parent context through children
+  - path: manabot/backends/torch/policy.py
+    why: Uses the asking frame to contextualize each live object
   - path: manabot/backends/mlx/policy.py
     why: Applies those same routes in MLX
   - path: managym/src/python/observation_batch/archive.rs
     why: Restores archived column widths before checking the schema
   - path: tests/model/test_explicit_joins.py
-    why: Checks ownership, invariance, reference gradients and backend agreement
+    why: Checks frame context, malformed links, batching and backend agreement
   - path: tests/verify/test_effect_execution_input.py
     why: Checks native markers and archived policy output parity
 hide:

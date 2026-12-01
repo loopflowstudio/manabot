@@ -1,7 +1,7 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1 and 2 built the native metadata, archive compatibility and
-frame-owned programs. The earlier attempt (`9ce5ac2a0`) stopped on three
+Status: Passes 1–3 built native metadata, archive compatibility, frame-owned
+programs and asking-frame context. The earlier attempt (`9ce5ac2a0`) stopped on three
 counterexamples before changing the engine or producing runtime results. The
 follow-up concept review (`scratch/concept-review.html`) reshaped the design.
 Its recommendations are marked **[review]** for `ship-review`.
@@ -53,8 +53,8 @@ The shared `learning_schema.json` keeps its token vocabulary.
   definition changes it and sends gradient into objects and definitions;
   plain integers (`kept on top: 2`, `X: 1`, `frame.program` amounts) unaffected.
 - Two frames of one player with different programs give different contexts to
-  their own decisions; the controller's player row is unaffected by programs
-  under the flag.
+  their own decisions. Programs leave the player embedding unchanged before
+  shared decision context is applied.
 - The asking frame's context changes when its parent changes (not "the mean
   changes" — sensitivity under a mean is a test property, not a join). Cyclic,
   self, conflicting or out-of-range parents raise `ValueError` at preparation.
@@ -198,7 +198,7 @@ to flipping the fresh default in this PR at ship-review.
   asserts appended `facts` columns are zero; serde default keeps it passing.
 - `observability.rs` destructures `ContinuationFrame` exhaustively; also
   update `managym/__init__.pyi`, `tests/public_api.json` (plain `record`).
-- Fresh models read `relation::PARENT` as `GATHER`, never read by
+- Fresh models read `relation::PARENT` as `GATHER` and schedule its edges in
   `projection/objects.rs`. `action.continuation_index` is set only for
   `ChooseTrigger`. Kind-11 damage relations have their own frame, `PARENT = 0`.
 
@@ -206,12 +206,13 @@ to flipping the fresh default in this PR at ship-review.
 
 1. **Archive widths and native join metadata** built in `914b9d949`, with the pre-change archive in `12a731733`.
 2. **Frame-owned programs and execution reference joins** built in `25b802872` on Torch and MLX, including fresh catalog admission and saved v11 compatibility.
-3. **Parents and the asking frame** (next). Prepare depth levels and validate
-   parent edges in `managym/src/policy_input/projection/objects.rs`. Route
-   `decision_frames` from `relations.asks` through `manabot/policy/prepare.py`
-   and propagate the existing program-enriched `frame_context` in Torch and MLX.
-4. **Slices.** Native catalog, binding/rebinding, host lookups from the
-   asking frame's `asks`, encoders, `PolicyInference` slice cache.
+3. **Parents and the asking frame** built in `1bdc02428` on Torch and MLX, including prepared batch joins.
+4. **Slices** (next). Build the native slice catalog, binding/rebinding, host
+   lookups, encoders and `PolicyInference` slice cache. Read the asking
+   header's source, ability, spell profile and `asks` in
+   `managym/src/policy_input/projection/objects.rs`. The prepared
+   `decision_frames` array indexes pooled frames, while relation row positions
+   include each header's detail rows.
 5. **Combined parity, public API, overhead measurement** (the appended physical
    fields are one byte per live fact row and four per live relation row).
 
@@ -221,6 +222,15 @@ columns or slot positions. Torch padded facts agreed with MLX compact facts on
 float32 program embeddings after a safetensors reload. The pinned pilot, v8
 capture, format-1 archive, public API and package boundaries passed. The
 documented fresh inference returned two legal probabilities summing to 1.0.
+
+Pass 3 verified a two-edge chain from a real Fabled Passage choice, sensitivity
+to the parent and its program, parent-projection gradients, the historical
+mean, and rebasing across prepared batches. Concatenation now retains frame
+program and reference joins as well. Malformed packed parents raised
+`ValueError` for cycles, self links, conflicts and missing parents. Torch–MLX
+shared context, logits and values agreed in float32 after safetensors load.
+The pinned pilot, archive and public API checks passed. Cached inference on the
+native choice returned 20 legal probabilities summing to 1.0.
 
 ## Asking frame coverage
 
