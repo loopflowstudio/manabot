@@ -1,11 +1,11 @@
-at: 3a4c7b5a153db0fa5226e1ce43d73d3a93056745
+at: 88e842700bdb045eeb38aafdb62b3b5c2b5e15e8
 first:
   - path: docs/training.md
     why: Operator controls, recovery history and retained evidence
   - path: docs/engine-python.md
     why: Recovery rule and native profiler controls
   - path: managym/diagnostics.py
-    why: Watchdog escalation, trailing rate and stand-down
+    why: Slowdown evidence and recovery with pinned or temporary detail
   - path: managym/recording.py
     why: Journal ownership and cleanup at native boundaries
   - path: manabot/env/failures.py
@@ -15,7 +15,7 @@ first:
   - path: managym/src/agent/vector_env.rs
     why: Native profiler controls and reset behavior
   - path: tests/env/test_diagnostics.py
-    why: Sustained rate adaptation and journal continuity
+    why: Pinned slowdown evidence, rate adaptation and journal continuity
   - path: tests/training/test_training_game_journals.py
     why: Buffered recovery, frame requests and crash replay
 hide:

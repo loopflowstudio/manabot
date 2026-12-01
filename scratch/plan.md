@@ -22,12 +22,12 @@ non-stepping overhead ~70× (0.31 → 18–37 s/update) for the rest of the run.
 
 1. Transient slow-rate or stall escalation → snapshot, stacks, escalate row,
    journal across the recovery window → level back to `"standard"` with a
-   disarm row in `escalations.jsonl`.
-2. On the next native boundary after disarm, `RecordedVectorEnv` and
+   `stand_down` row in `escalations.jsonl`.
+2. On the next native boundary after stand-down, `RecordedVectorEnv` and
    `ScalarCapture` drop a watch-owned journal (and stale `_boundary` /
    `_call_evidence`), call `native.disable_profiler()` only if they enabled it,
    clear `record_games` they set, and stop isolated-step frame requests.
-3. Hang / raise / crash while escalated: no disarm; replayable evidence.
+3. A hang, raise or crash leaves the escalation open and the evidence replayable.
 4. Requested detailed (constructor, `escalate()`, `diagnostics.request`),
    caller `journal_path=`, Command journals and `Env(enable_profiler=True)` are
    never disabled by recovery.
@@ -78,21 +78,21 @@ with the shapes below. Headless run: recommended directions taken; marked
 - The watchdog (`check()` stall, `_progress()` slow rate) calls a private
   `_escalate(reason, automatic=True)`; public `escalate()` (and
   `diagnostics.request`) raises `requested` to `"detailed"` and clears any open
-  `self._escalation` without writing a disarm row, so a pinned run never disarms
-  or emits a spurious disarm row later.
+  `self._escalation`. Pinned runs stay detailed and still record automatic
+  stall and slowdown evidence.
 - **Closing rule [review]**: an open escalation closes when a non-`per_step`
   operation that *started after* it (`started sequence > escalation.sequence`)
   returns cleanly within `stall_seconds` and either has the escalation's
   operation name or reported progress; an escalation raised outside any
   operation closes at the next healthy top-level `progress()`. Raise, hang or
   crash closes nothing; a new watchdog escalation replaces the open record.
-  Closing appends the disarm row and calls `capture.disable_journal()` on live
+  Closing appends the `stand_down` row and calls `capture.disable_journal()` on live
   captures. Passed over: the old plan's `slow_rate`/`stall` modes, public
   `recovery_windows`, and a cap of 5 operations encoding self-play's phase list
   (same outcome on every walked case, more state, new public surface). Known
   consequence: a one-off stalled phase with no repeat and no `progress()`
   stays detailed (today's behavior).
-- Rows: `{"event": "escalate" | "stand_down" (pass 4 rename), "automatic": bool, "reason",
+- Rows: `{"event": "escalate" | "stand_down", "automatic": bool, "reason",
   "timestamp", "operation"}`; an old row without `event` reads as an
   escalation. Existing readers index `reason`/`operation`/`timestamp` only.
 
@@ -136,42 +136,29 @@ no change was needed; the review showed otherwise).
 ## Passes
 
 - Pass 1, native toggle, capture ownership and diagnostics recovery, built in `7600daf50`.
-- Pass 2, recovery, re-arm, pinned detail and crash tests plus operator docs, built in `7600daf50`.
+- Pass 2, recovery, repeat escalation, pinned detail and crash tests plus operator docs, built in `7600daf50`.
 - Pass 3, sustained-slowdown adaptation **[review]** and same-path journal continuity, built in `3a4c7b5a1`.
-- Pass 4 (next): two findings from the post-pass-3 `scratch/concept-review.html`
-  (walk on HEAD `d8ca51ef6` confirmed pass 3: 60-update 10× slowdown settled
-  after 5 escalate/stand-down pairs, trailing rate 1000 → 100.4).
-  1. **Pinned runs lost slow-rate rows.** Base returned early from
-     `Diagnostics._progress` only for `off`; pass 1 narrowed both guards to
-     `requested != "standard"`, so a run started detailed or pinned by
-     `diagnostics.request` writes no row, snapshot or stacks for a 50× slow
-     collection (stalls still do). Restore `self.requested == "off"` as the
-     early return and drop the in-lock `requested` guard;
-     `_escalate(automatic=True)` already refuses to open an `Escalation` on a
-     pinned run, and samples keep folding into the trailing rate. Test: a run
-     started detailed reports a slow collection → `escalations.jsonl` gains an
-     `"automatic": true` row, level stays detailed, no stand-down row follows.
-  2. **Rename `disarm` → `stand_down` [review]** before the string reaches
-     retained files: row `"event": "stand_down"`, `_disarm` → `_stand_down`,
-     and "re-arms the watchdog" → "escalates again" in `docs/engine-python.md`,
-     `docs/training.md` and `manabot/README.md`; update tests. The watchdog is
-     never off, so "disarm" misleads. Passed over: keeping `disarm` and
-     rewording the prose.
-  Rerun the acceptance pytest set, `scripts/public_api.py check` and Ruff.
+- Pass 4, pinned-run slowdown evidence and the `stand_down` event **[review]**, built in `88e842700`.
 
-With an injected 10× slowdown, the review saw 40 events across 40 updates
+With an injected 10× slowdown, the first review saw 40 events across 40 updates
 with the trailing rate frozen at 1000. The pass 3 fixture recorded five
-escalate/disarm pairs, then stayed standard for the remaining 30 updates.
+escalation and stand-down pairs, then stayed standard for the remaining 30
+updates. A subsequent 60-update review on `d8ca51ef6` also recorded five
+pairs and ended with a trailing rate of 100.4.
 The second escalation used a trailing rate of 820, confirming that the
 triggering sample was included and the journaled sample was excluded.
-The scalar journal retained its boundary sequence across a same-path re-arm
+The scalar journal retained its boundary sequence across a second escalation
 between calls. The buffered fixture requested frames only on recovery
 updates 135 and 138. The profiler turned off after each window, and the
 replacement journal survived cursor retirement byte for byte.
 
-Pass 3 verification: 123 Python acceptance tests, the public API check, and
-Ruff lint and format checks passed. The prior pass's focused Rust profiler
-reset test passed. The full debug Rust suite and Clippy are deferred to CI.
+Pass 4 verification: 124 Python acceptance tests, the public API check, and
+Ruff lint and format checks passed using the existing local extension. The
+pinned slowdown regression first failed on the stale snapshot, then passed
+with a refreshed snapshot, appended stack dump and one automatic escalation
+row. A subsequent healthy collection kept detail pinned. The focused Rust
+profiler reset test passed in an earlier pass. The full debug Rust suite and
+Clippy are deferred to CI.
 The prior workspace format check showed the same suggestions on the four
 edited Rust files as `origin/main`. Clippy stopped at the existing
 `reversed_empty_ranges` lint in `managym/src/flow/play.rs:1803`.
@@ -184,7 +171,7 @@ edited Rust files as `origin/main`. Clippy stopped at the existing
 - Snapshot per escalation: latest wins (built; alternative numbered files per
   escalation, still open for `ship-review`).
 - Second escalation: latest snapshot and one journal per producer, with the
-  journal continuing if stand-down and re-arm happen between native calls.
+  journal continuing if stand-down and the next escalation happen between native calls.
 - `diagnostics.request` pins detailed until the run ends; a way to stand a live
   run back down is not in this Task.
 
