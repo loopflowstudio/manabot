@@ -126,12 +126,12 @@ totals attributable to the correct turn.
    passes share a board with their group. Consequences such as damage and
    zone moves keep their place in the raw log. Keep private hands, library
    order and face-down identities out of checkpoints. Read live rows
-   through the v11 observation encoder. Every slice identifies the current
-   public board as `now`, including a resolution's result or the final position.
-   The reader reuses a matching last checkpoint or appends a row for that
-   read without issuing a checkpoint ID. A finished game closes its tail
-   group and reports the outcome for the requesting seat. Payment roles bind
-   actual taps.
+   through the v11 observation encoder. The Rust reader shared by native
+   callers and Python ends every slice on the current public board, including
+   a resolution's result or the final position. It reuses the last checkpoint
+   on an exact match or appends a current row without a checkpoint ID. Python's
+   `now` index points to that final row. A finished game closes its tail group
+   and reports the outcome for the requesting seat. Payment roles bind actual taps.
    Removed sources, including a mana source sacrificed at priority, join
    the board from before payment.
    The receipt also names sources whose mana was already floating. Public

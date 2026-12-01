@@ -1,8 +1,5 @@
 #[cfg(feature = "python")]
-use crate::agent::{
-    decision_surface::DecisionSubmission,
-    public_facts::{PublicBoard, PublicFactLog},
-};
+use crate::agent::decision_surface::DecisionSubmission;
 #[cfg(feature = "python")]
 use crate::search_state::{identity, SearchStateIdentity};
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -1741,16 +1738,10 @@ impl Env {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn public_facts(&self) -> Result<(&PublicFactLog, PublicBoard), AgentError> {
-        let game = self
-            .game
+    pub(crate) fn game(&self) -> Result<&Game, AgentError> {
+        self.game
             .as_ref()
-            .ok_or_else(|| AgentError("env must be reset".into()))?;
-        let log = game
-            .public_facts
-            .as_deref()
-            .ok_or_else(|| AgentError("public facts are not enabled for this game".into()))?;
-        Ok((log, PublicBoard::capture(game)))
+            .ok_or_else(|| AgentError("env must be reset".into()))
     }
 
     // ------------------------------------------------------------------

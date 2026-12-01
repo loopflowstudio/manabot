@@ -9,8 +9,10 @@ use crate::agent::{
     observation::Observation,
     observation_encoder::{ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
+    public_facts::{PublicGroupError, PublicGroupSlice},
 };
 use crate::policy_input::Table;
+use crate::state::game_object::PlayerId;
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -470,53 +472,64 @@ fn _public_groups<'py>(
     viewer: usize,
     since: Option<u32>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-    if viewer > 1 {
-        return Err(PyValueError::new_err("viewer must be seat 0 or 1"));
-    }
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    let (log, current) = env.public_facts().map_err(map_agent_err)?;
-    let since = since.unwrap_or(log.last_decision_cursor[viewer]);
-    let next = log.cursor();
-    if since > next {
-        return Err(PyValueError::new_err(
-            "public fact cursor is past the end of the stream",
-        ));
-    }
     let config = config(&layout.borrow(py), "error")?;
-    let viewer = crate::state::game_object::PlayerId(viewer);
-    let mut slice = log
-        .slice(since, viewer, config.layout.limits)
-        .map_err(map_encode_err)?;
-    let now = slice.include_now(&current, viewer);
-    let facts = serde_json::to_vec(&log.facts_since(since).collect::<Vec<_>>())
-        .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
+    let PublicGroupSlice {
+        since,
+        cursor,
+        facts,
+        board_ids,
+        boards,
+        lands_played,
+        game_over,
+        won,
+        group_header,
+        group_positions,
+        role_offsets,
+        group_roles,
+        role_definitions,
+        pass_offsets,
+        passes,
+    } = env
+        .game()
+        .map_err(map_agent_err)?
+        .public_groups(since, PlayerId(viewer), config.layout.limits)
+        .map_err(|error| match error {
+            PublicGroupError::CaptureDisabled => map_agent_err(crate::agent::action::AgentError(
+                "public facts are not enabled for this game".into(),
+            )),
+            PublicGroupError::InvalidViewer => PyValueError::new_err("viewer must be seat 0 or 1"),
+            PublicGroupError::CursorPastEnd => {
+                PyValueError::new_err("public fact cursor is past the end of the stream")
+            }
+            PublicGroupError::Encode(error) => map_encode_err(error),
+        })?;
+    let facts =
+        serde_json::to_vec(&facts).map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
     drop(env);
 
     let result = pyo3::types::PyDict::new_bound(py);
     result.set_item("since", since)?;
-    result.set_item("cursor", next)?;
-    result.set_item("now", now)?;
-    result.set_item("game_over", slice.boards[now].game_over)?;
-    result.set_item("won", slice.boards[now].won)?;
+    result.set_item("cursor", cursor)?;
+    result.set_item("now", boards.len() - 1)?;
+    result.set_item("game_over", game_over)?;
+    result.set_item("won", won)?;
     result.set_item("facts", PyBytes::new_bound(py, &facts))?;
-    result.set_item("board_ids", slice.board_ids)?;
-    result.set_item("lands_played", slice.lands_played)?;
-    result.set_item("group_header", slice.group_header)?;
-    result.set_item("group_positions", slice.group_positions)?;
-    result.set_item("role_offsets", slice.role_offsets)?;
-    result.set_item("group_roles", slice.group_roles)?;
-    result.set_item("role_definitions", slice.role_definitions)?;
-    result.set_item("pass_offsets", slice.pass_offsets)?;
-    result.set_item("passes", slice.passes)?;
+    result.set_item("board_ids", board_ids)?;
+    result.set_item("lands_played", lands_played)?;
+    result.set_item("group_header", group_header)?;
+    result.set_item("group_positions", group_positions)?;
+    result.set_item("role_offsets", role_offsets)?;
+    result.set_item("group_roles", group_roles)?;
+    result.set_item("role_definitions", role_definitions)?;
+    result.set_item("pass_offsets", pass_offsets)?;
+    result.set_item("passes", passes)?;
     result.set_item(
         "boards",
-        Py::new(
-            py,
-            batch(py, layout, config, slice.boards.into_iter().map(Ok))?,
-        )?,
+        Py::new(py, batch(py, layout, config, boards.into_iter().map(Ok))?)?,
     )?;
     Ok(result)
 }

@@ -1151,15 +1151,16 @@ impl Observation {
         Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
     }
 
-    /// Common knowledge in native seat order, independent of the current prompt.
+    /// Common knowledge in native seat order. The public group read supplies
+    /// the outcome separately from the board rows.
     pub(crate) fn public(game: &Game) -> Self {
         let [first, second] = [PlayerId(0), PlayerId(1)];
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
             shared_effects: Some(super::shared_effects::project(game)),
             continuation: Vec::new(),
-            game_over: game.is_game_over(),
-            won: game.winner_index() == Some(first.0),
+            game_over: false,
+            won: false,
             turn: Self::turn_data(game, first),
             action_space: ActionSpaceData {
                 action_space_type: ActionSpaceKind::GameOver,
@@ -1196,23 +1197,16 @@ impl Observation {
     }
 
     /// Rebase an absolute-seat public board for the shared policy encoder.
-    pub(super) fn public_for_viewer(&self, viewer: PlayerId) -> Self {
-        let mut observation = self.clone();
+    pub(super) fn public_for_viewer(mut self, viewer: PlayerId) -> Self {
         if viewer == PlayerId(1) {
-            std::mem::swap(&mut observation.agent, &mut observation.opponent);
-            std::mem::swap(
-                &mut observation.agent_cards,
-                &mut observation.opponent_cards,
-            );
-            std::mem::swap(
-                &mut observation.agent_permanents,
-                &mut observation.opponent_permanents,
-            );
-            observation.agent.is_agent = true;
-            observation.opponent.is_agent = false;
-            observation.turn.agent_player_id = observation.agent.id;
+            std::mem::swap(&mut self.agent, &mut self.opponent);
+            std::mem::swap(&mut self.agent_cards, &mut self.opponent_cards);
+            std::mem::swap(&mut self.agent_permanents, &mut self.opponent_permanents);
+            self.agent.is_agent = true;
+            self.opponent.is_agent = false;
+            self.turn.agent_player_id = self.agent.id;
         }
-        observation
+        self
     }
 
     pub(super) fn public_card_zone(game: &Game, object: ObjectId) -> Option<ZoneType> {
