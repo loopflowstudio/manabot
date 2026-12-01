@@ -9,7 +9,7 @@ use crate::agent::{
     observation::Observation,
     observation_encoder::{ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
-    public_facts::{PublicGroupError, PublicGroupSlice},
+    public_facts::groups::{PublicGroupError, PublicGroupSlice},
 };
 use crate::policy_input::Table;
 use crate::state::game_object::PlayerId;

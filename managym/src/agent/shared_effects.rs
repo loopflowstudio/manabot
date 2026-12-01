@@ -86,17 +86,17 @@ pub struct SharedEffectData {
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
     let mut shared: Vec<SharedEffectData> = Vec::new();
     for (order, record) in game.state.effects.iter().enumerate() {
+        let effect = ContinuousEffectData::new(record);
+        let controller_id = game.state.players[record.controller.0].id.0 as i32;
+        let source = record
+            .source_object
+            .map(|object| EffectObject::object(game, object));
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
             }
             Affected::Object(object) => EffectObject::object(game, object),
         };
-        let source = record
-            .source_object
-            .map(|object| EffectObject::object(game, object));
-        let effect = ContinuousEffectData::new(record);
-        let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let membership = EffectMembership { target, order };
         if let Some(payload) = shared.iter_mut().find(|payload| {
             payload.effect == effect

@@ -498,6 +498,14 @@ pub struct PaymentProgress {
 }
 
 impl PaymentProgress {
+    /// Snapshot the first committed component. Earlier optional mana taps can
+    /// still float if the player declines the payment.
+    pub(super) fn capture_public_payment(&mut self, game: &Game) {
+        if self.public_payment.is_none() {
+            self.public_payment = game.public_payment();
+        }
+    }
+
     pub fn new(
         player: PlayerId,
         owed: Vec<CostComponent>,

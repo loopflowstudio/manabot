@@ -192,8 +192,8 @@ measurement is recorded at `6b13eb8a7`.
 
 ## Deferred Findings
 
-- **Each pass builds a full board to learn nothing moved** (`record_public_pass`,
-  `public_facts.rs:447`). Census: 656 pass descriptors vs 219 stored boards
+- **Each pass builds a full board to learn nothing moved** (`Game::record_public_pass`
+  in `agent/public_facts.rs`). Census: 656 pass descriptors vs 219 stored boards
   per game; capture on 859.8 vs off 142.2 µs/step. The `9f19ad3fb` review adds
   the same cost shape per read (capture plus full `Observation` compare to
   learn now equals the last checkpoint); size both together. Fix: reuse the last board
@@ -203,7 +203,7 @@ measurement is recorded at `6b13eb8a7`.
 
 - **End of game as a fact** (`9f19ad3fb` Q1, answered 1a): a
   `PublicFactKind::GameEnded` at the four finishing sites closing the tail
-  in `groups_since`; due when a reader of a stored log without its game
+  in `group_facts`; due when a reader of a stored log without its game
   appears.
 
 - **Typed Python reader** for the packed groups (named columns, one dataclass per slice; today a dict of positional tuples) — PR 2's first slice. It also meets: enabling capture after reset silently starts mid-game with no marker; no vector path (PR 3's).

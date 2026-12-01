@@ -1220,8 +1220,9 @@ impl Observation {
         }
     }
 
-    pub(super) fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
-        let step = if game.state.turn.current_step_kind() == StepKind::CombatDamage
+    pub(super) fn step(game: &Game) -> StepKind {
+        let step = game.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
             && game
                 .state
                 .combat
@@ -1230,13 +1231,16 @@ impl Observation {
         {
             StepKind::FirstStrikeCombatDamage
         } else {
-            game.state.turn.current_step_kind()
-        };
+            step
+        }
+    }
+
+    fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
         TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
             turn_number: game.state.turn.turn_number,
             phase: game.state.turn.current_phase_kind(),
-            step,
+            step: Self::step(game),
             active_player_id: game.state.players[game.active_player().0].id.0 as i32,
             agent_player_id: game.state.players[agent_player.0].id.0 as i32,
         }

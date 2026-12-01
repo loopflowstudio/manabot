@@ -2881,9 +2881,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
-                if payment.public_payment.is_none() {
-                    payment.public_payment = self.public_payment();
-                }
+                payment.capture_public_payment(self);
                 self.pay_discard_cost(
                     player,
                     object,
@@ -2895,9 +2893,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
-                if payment.public_payment.is_none() {
-                    payment.public_payment = self.public_payment();
-                }
+                payment.capture_public_payment(self);
                 let tapped = match payment.owed.first_mut() {
                     Some(CostComponent::Mana { cost, help }) => self.resolution_help_tap(
                         payment.player,
@@ -2923,9 +2919,7 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay life cost".into()));
                         }
-                        if payment.public_payment.is_none() {
-                            payment.public_payment = self.public_payment();
-                        }
+                        payment.capture_public_payment(self);
                         self.pay_life_cost(player, life, &mut payment.receipt);
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -2936,10 +2930,8 @@ impl Game {
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
                     _ => unreachable!("unexpected resolution payment component"),
                 };
-                if payment.public_payment.is_none()
-                    && !matches!(suspended.frame.completion, FrameCompletion::TurnFaceUp(_))
-                {
-                    payment.public_payment = self.public_payment();
+                if !matches!(suspended.frame.completion, FrameCompletion::TurnFaceUp(_)) {
+                    payment.capture_public_payment(self);
                 }
                 if self.automatic_mana_payment(payment.player) && payment.can_decline() {
                     payment.committed = true;

@@ -267,9 +267,7 @@ impl Game {
     }
 
     pub(super) fn pass_priority(&mut self, player: PlayerId) {
-        if self.public_facts.is_some() {
-            self.record_public_pass(player);
-        }
+        self.record_public_pass(player);
         let next = self.next_player(player);
         self.state.priority_mut().on_pass(next);
     }

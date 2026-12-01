@@ -87,3 +87,7 @@
   live game. Alternative 1b (record at the four finishing sites now) passed
   over because every reader through PR 4 holds a live game.
 - Q2 still open for PR 3.
+
+- Compression assumes the private Python dict and raw fact serialization are
+  already consumed. Module boundaries, checkpoint lookup and payment-role
+  construction can change behind those formats.
