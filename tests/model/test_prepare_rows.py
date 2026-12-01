@@ -733,7 +733,7 @@ def test_native_admission_reports_unknown_full_width_effect_keys() -> None:
     copied = deepcopy(spec)
     assert copied.packed_input is not spec.packed_input
     admit(batch, copied, bucketed=False)
-    restore, (layout, count, tables) = batch.__reduce__()
+    restore, (layout, count, tables, first_legal) = batch.__reduce__()
     seat_axis, offsets, original = tables["effects"]
     dtype = batch_layout(layout).records["effects"].dtype
     effects = np.frombuffer(original, dtype=dtype).copy()
@@ -742,7 +742,7 @@ def test_native_admission_reports_unknown_full_width_effect_keys() -> None:
     # Both inputs have the same half words except for the high sign bit.
     effects["modification"][starts] = [-1, 2**31 - 1]
     tables["effects"] = seat_axis, offsets, effects.tobytes()
-    bad = restore(layout, count, tables)
+    bad = restore(layout, count, tables, first_legal)
     missing = r"outside the record vocabulary; missing keys: \(1, 0x7fffffff\), \(1, 0xffffffff\)$"
     with pytest.raises(ValueError, match=missing):
         admit(bad, spec, bucketed=False)
