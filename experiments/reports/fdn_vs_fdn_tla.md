@@ -53,10 +53,59 @@ All training and evaluation jobs are declared in [`experiments/fdn_vs_fdn_tla.py
 
 ## Results
 
-*Pending training and evaluation execution (`experiment-run`).*
+Both arms completed training. At update 800 the FDN-only policy scored 417/640 (65.2%) against native-v4 on FDN and 172/639 (26.9%) on TLA. One of the 640 scheduled TLA games exceeded the continuation limit. The final joint-arm and head-to-head evaluations are running on the owned Mini.
+
+## Run record
+
+All runs used commit `c61dad81c9fa15325c723c47b5f66a44c02bb2a2` and the Etude experiment `fdn_vs_fdn_tla`. Each used its first attempt. Etude lists both training runs on L4 machine `mtg385-l4-pair-4f5415936d93` and records its deletion on 2026-12-01 at 18:39 UTC. The evaluation machine `mini-r2` is owned. Costs below are the launcher's per-run figures. The stored experiment cap was $25.
+
+| Etude run (under `fdn_vs_fdn_tla/`) | Work | Launcher cost |
+| --- | --- | ---: |
+| `fdn-only@40902` | 800 updates | ~$7.32 |
+| `fdn-tla@40902` | 800 updates | ~$7.32 |
+| `evals-9128095f7578` | 512/512 deal matches | $0.00 |
+| `evals-d1b025927a2b` | 288/288 | $0.00 |
+| `evals-1941575dd110` | 224/224 | $0.00 |
+| `evals-08aa4e795c06` | 352/352 | $0.00 |
+| `evals-531d7fbac42d` | 1,536/1,536 | $0.00 |
+| `evals-7b906a3e393a` | 1,120 scheduled, in progress | $0.00 |
+
+## Training health
+
+| Measure | FDN only | FDN + TLA |
+| --- | ---: | ---: |
+| Completed games | 221,338 | 218,058 |
+| Games recovered after observation overflow | 58 | 44 |
+| Discarded learner rows | 13,942 | 11,525 |
+| Learner transitions | 31,705,521 | 34,250,281 |
+| Active training hours | 14.87 | 22.27 |
+| Peak process RSS / allocated CUDA memory, GiB | 3.11 / 1.79 | 3.24 / 1.81 |
+| Optimizer steps / skipped minibatches | 124,221 / 43 | 134,144 / 42 |
+| Final loss / entropy | 0.0984 / 0.2610 | −0.0905 / 0.2518 |
+
+Both arms recorded all 800 updates, with zero rejected optimizer steps, nonfinite values or legal-probability underflows in the numerical health counters. The teacher policy weight was 0.2 at update 1, 0.0005 at update 400 and zero throughout updates 401–800. Every 100th raw checkpoint from initialization through update 800 is present for each arm.
 
 ## FDN bug-hunting and follow-up Tasks
 
-| Category | Failure mode / observation | Status / Follow-up Task |
-| --- | --- | --- |
-| Deck admission | 10 Foundations Special Guests (`SPG`) bonus-sheet cards absent from `managym` (`596 / 16,554` = `3.60%` of 17Lands FDN PremierDraft trophy pools) | Recorded during corpus audit; track follow-up during `experiment-run` |
+Every failed training game replayed from its seed and decks through its final revision-bound Command. All 102 matched both the retained decision frame and the original capacity error at the same action. No failed game had rows learned in an earlier update. The training ledgers contained no other failure class. This corpus exercised playable PremierDraft lists, which cover a subset of the 517 eligible FDN definitions.
+
+| Observation | FDN only | FDN + TLA | Reproduction and disposition |
+| --- | ---: | ---: | --- |
+| More than 96 permanents on one side | 47 | 18 | Largest observed board on one side was 178. [MTG-548](loopflow://manabot/task/MTG-548) raised the default to 256 after the freeze. |
+| More than 64 continuation relation rows | 2 | 5 | Joint seed 51500, original ledger line 780, reproduced 66 rows at action 558. There were 24 continuation frames and 42 effect-execution references, with 21 Phoenix Fleet Airship abilities on the stack. The other 66-row receipt also had 21 Airship abilities. [MTG-548](loopflow://manabot/task/MTG-548) covers the limit. |
+| More than 32 stack objects | 8 | 3 | FDN seed 65868 had 34 Authority of the Consuls triggers with 67 Goblins on the battlefield. [MTG-584](loopflow://manabot/task/MTG-584) covers stack and fact sizing. |
+| More than 512 fact rows | 1 | 18 | The largest receipt was 599 facts, joint seed 113993, original ledger line 62705. [MTG-584](loopflow://manabot/task/MTG-584) has the reproducer. |
+| Policy action truncation | 5 decisions | 11 decisions | The declared first-legal policy omitted 164 and 78 offers respectively over 31,719,463 and 34,261,806 decisions. The end-of-run diagnostics retain the per-kind counts and four sampled prefixes per arm. |
+| Replay CLI fails on training ledger | Affected | Affected | The CLI reads a missing `context.identities` key before replaying. Direct engine replay reproduced the original failures. [MTG-583](loopflow://manabot/task/MTG-583) tracks the CLI repair. |
+| Collection-rate alerts | 0 recorded | 3 recorded | Joint-arm rates fell to 118, 124 and 89 decisions/s at the three alerts. The run continued through update 800. The alerts did not identify a specific mana-payment or rules defect. |
+| Deck admission | 596 FDN pools excluded across the two splits | Same frozen corpus | The ten Special Guests bonus-sheet cards were excluded for this run. [MTG-544](loopflow://manabot/task/MTG-544) owns their implementation and booster-pool coverage. |
+
+In the FDN-only update-800 evaluation against native-v4 on TLA, leg 1 of deal 41011 exceeded 64 continuation rows. Replaying its 249 actions with the recorded built-in chooser and encoding the resulting observations reproduced 73 rows at the bound decision. Its score is missing.
+
+The original attempt ledgers remain in each Etude training run at `out/game-attempts/0000.jsonl`. The retained result files include the raw update-800 policies, per-update training health, failure receipts with their decks and action indices, and Commands reconstructed during replay. Fetch the published evidence from the repository root with the following command.
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg540/results
+```
+
+For experiment review, the joint arm sampled each seat independently from the combined pool, giving FDN a 64.65% share. Jack Heart wrote on 2026-12-01 UTC, “I think I would have preferred if this experiment were designed so that the FDN decks and TLA decks were weighted so that the overall set distribution was 50/50. As a note for later”.
