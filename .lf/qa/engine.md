@@ -352,3 +352,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   policy that casts only onto an empty stack and passes otherwise shows the
   draw count as the drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per
   resolution.
+  Action types print CamelCase (`ActionEnum.PriorityCastSpell`); match on
+  `str(a.action_type)` substrings. In a warm target the second debug wheel
+  takes seconds and compiles only the edited set crate, `managym-cards` and
+  `managym`; with `Fixed(3)` changed to `Fixed(4)`, 10 seeds of the
+  Island/Recall mirror moved the per-cast library drop from {3, 4} to {4, 5}
+  (the higher bucket adds a draw step). To check the registration guard,
+  add an empty `src/<new>.rs` and an unmounted `tests/cards/vow.rs`, run
+  `--test catalog` after each, and follow its message.

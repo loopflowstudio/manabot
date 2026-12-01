@@ -59,7 +59,7 @@ fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
         let registration = format!("managym_cards_{owner}::cards,");
         assert!(
             catalog.lines().any(|line| line.trim() == registration),
-            "sets/{owner} is missing from the catalog"
+            "sets/{owner} is missing from SETS in src/lib.rs"
         );
         let source = fs::read_to_string(dir.join("src/lib.rs")).unwrap();
         for set in mounted_modules(&source, "../../../src/") {
@@ -81,7 +81,7 @@ fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
         if !matches!(set, "lib" | "printings" | "tokens" | "emblems") {
             assert!(
                 set_owners.contains_key(set),
-                "src/{set}.rs is missing from the catalog"
+                "src/{set}.rs is not mounted by any sets/<name>/src/lib.rs; see src/lib.rs"
             );
         }
     }
