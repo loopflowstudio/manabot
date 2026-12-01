@@ -1829,6 +1829,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                visible: true,
                             },
                         );
                     }
