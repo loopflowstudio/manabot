@@ -104,6 +104,14 @@ def score_deal(
     return DealResult(seed, solved(play, position), play.line)
 
 
+def legal_argmax(logits: np.ndarray, legal: int) -> int:
+    """The highest of the first `legal` logits; a non-finite one is a ValueError."""
+    offered = logits[:legal]
+    if not offered.size or not np.isfinite(offered).all():
+        raise ValueError("forward returned non-finite legal logits")
+    return int(offered.argmax())
+
+
 def score_checkpoint(
     position: Position, seed: int, policy: BackendPolicy, inference: InferenceScope
 ) -> DealResult:
@@ -127,9 +135,6 @@ def score_checkpoint(
 
     def greedy(_env: managym.Env, obs: managym.Observation) -> int:
         batch = encode_policy_batch(space, [obs])
-        legal = inference.infer(batch).logits[0][: batch.action_counts[0]]
-        if not legal.size or not np.isfinite(legal).all():
-            raise ValueError("forward returned non-finite legal logits")
-        return int(legal.argmax())
+        return legal_argmax(inference.infer(batch).logits[0], batch.action_counts[0])
 
     return score_deal(position, seed, setup, greedy)

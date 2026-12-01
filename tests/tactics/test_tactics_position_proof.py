@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from manabot.tactics.admission import SUITE_ROOT
@@ -21,7 +22,7 @@ from manabot.tactics.position import (
     read_position,
 )
 from manabot.tactics.proof import Search, adversary, passive_hero, prove
-from manabot.tactics.score import score_deal
+from manabot.tactics.score import legal_argmax, score_deal
 import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -356,3 +357,11 @@ def test_scoring_villain_poses_the_threat_a_passive_hero_must_answer(
         for action in result.line
         if action.seat == HERO
     )
+
+
+def test_greedy_choice_ignores_padding_and_rejects_non_finite_logits() -> None:
+    padded = np.array([0.1, 0.7, 0.2, np.nan, 9.0], dtype=np.float32)
+    assert legal_argmax(padded, 3) == 1
+    for bad in (np.nan, np.inf):
+        with pytest.raises(ValueError, match="non-finite"):
+            legal_argmax(np.array([0.1, bad, 0.2], dtype=np.float32), 3)
