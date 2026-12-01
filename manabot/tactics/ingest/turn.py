@@ -99,7 +99,6 @@ class Verification(StrictModel):
     seed: int | None = None
     pro_line: Line | None = None
     tested_move: NonNegativeInt | None = None
-    prelude_length: NonNegativeInt | None = None
     trap_lines: tuple[Line, ...] = ()
     position: Position | None = None
     diagnostics: Diagnostics = Diagnostics()

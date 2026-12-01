@@ -23,10 +23,16 @@ from manabot.tactics.play import (
 from manabot.tactics.position import (
     CardChoice,
     Decks,
+    Goal,
+    Pay,
+    PermanentSetup,
+    Position,
+    SeatSetup,
+    Setup,
     Target,
     read_position,
 )
-from manabot.tactics.proof import NodeBudget, Proof, ProofFailure, probe_draws, prove
+from manabot.tactics.proof import NodeBudget, Proof, ProofFailure, prove
 from manabot.tactics.validation import Validation, review, validate
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -55,23 +61,16 @@ def test_ladder_and_review_use_one_proved_deal() -> None:
     assert review(Validation()).reasons[0].code == "ladder_failed"
 
 
-def test_draw_probe_has_its_own_node_allowance() -> None:
+def test_proof_records_draws_on_alternate_lines() -> None:
     position = read_position(LETHAL)
     controls = prove(position, 0)
     assert not controls.failures
+    assert not controls.library_accessed
     setup = matchup(position)
     budget = NodeBudget(controls.nodes + 2000)
     with budget.reserve(controls.nodes) as control:
         assert prove(position, 0, setup=setup, budget=control) == controls
     assert budget.used == controls.nodes
-
-    unknown = probe_draws(position, 0, setup, NodeBudget(0))
-    assert unknown.draws_possible is None
-    assert unknown.nodes == 0
-    no_draw = probe_draws(position, 0, setup, budget)
-    assert no_draw.draws_possible is False
-    assert no_draw.nodes > 0
-    assert budget.used == controls.nodes + no_draw.nodes
 
     draw_spell = "Abandon Attachments"
     hero = position.setup.hero
@@ -88,7 +87,67 @@ def test_draw_probe_has_its_own_node_allowance() -> None:
             ),
         }
     )
-    assert probe_draws(revised, 0, matchup(revised), NodeBudget(2000)).draws_possible
+    assert prove(revised, 0).library_accessed
+
+
+def test_reconstructed_proof_checks_non_draw_library_access_in_prelude() -> None:
+    wisdom = "Accumulate Wisdom"
+    burn = "Lightning Strike"
+    defenders = (
+        "First-Time Flyer",
+        "Fire Nation Cadets",
+        "Walltop Sentries",
+        "Otter-Penguin",
+        "Canyon Crawler",
+        "Turtle-Duck",
+    )
+    position = Position(
+        name="choose_the_burn",
+        category="lethal",
+        note="Take Lightning Strike with Accumulate Wisdom and target the opponent.",
+        decks=Decks(
+            hero={wisdom: 1, burn: 1, "Island": 14, "Mountain": 24},
+            villain={"Island": 34, **dict.fromkeys(defenders, 1)},
+        ),
+        setup=Setup(
+            hero=SeatSetup(
+                hand=(wisdom,),
+                battlefield=(
+                    PermanentSetup(name="Island"),
+                    PermanentSetup(name="Island"),
+                    PermanentSetup(name="Mountain"),
+                    PermanentSetup(name="Mountain"),
+                ),
+            ),
+            villain=SeatSetup(
+                life=3,
+                battlefield=tuple(PermanentSetup(name=name) for name in defenders),
+            ),
+        ),
+        prelude=(
+            CardChoice(kind="cast", card=wisdom),
+            Pay(),
+            CardChoice(kind="select", card=burn),
+            CardChoice(kind="select", card="Mountain", index=0),
+            CardChoice(kind="cast", card=burn),
+        ),
+        win=(Target(side="villain", player=True),),
+        traps=((Target(side="hero", player=True),),),
+        goal=Goal(kind="win_by", turn=1),
+        horizon_turns=1,
+    )
+    validation = validate(
+        position, deck_format=suite_format(tla=True), mode="reconstructed"
+    )
+    verdict = review(validation)
+    assert verdict.decision == "abandon"
+    (reason,) = verdict.reasons
+    assert (reason.seed, reason.code) == (1, "illegal_choice")
+    assert burn in (reason.message or "")
+    (first,) = validation.proofs
+    assert first.seed == 0
+    assert not first.failures
+    assert first.library_accessed
 
 
 def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
@@ -104,13 +163,24 @@ def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
 
 
 def test_first_deal_timeout_stops_reconstruction_validation() -> None:
-    result = validate(read_position(LETHAL), node_limit=1, mode="reconstructed")
+    result = validate(
+        read_position(LETHAL),
+        node_limit=1,
+        deck_format=suite_format(tla=True),
+        mode="reconstructed",
+    )
     assert result.seeds == (0,)
-    assert result.draw_probe is None
     assert result.ladder is None
     assert [reason.code for reason in review(result).reasons] == [
         "adversary_incomplete"
     ]
+
+
+def test_reconstructed_validation_requires_its_source_format() -> None:
+    with pytest.raises(
+        ValueError, match="reconstructed validation requires deck_format"
+    ):
+        validate(read_position(LETHAL), mode="reconstructed")
 
 
 def test_authored_construction_checks_also_apply_with_a_selected_format() -> None:

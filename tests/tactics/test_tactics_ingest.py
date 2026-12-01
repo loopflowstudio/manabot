@@ -10,6 +10,7 @@ from pytest import CaptureFixture, MonkeyPatch, raises
 
 from manabot.infra.identity import file_sha256
 from manabot.tactics import proof as tactics_proof
+from manabot.tactics.admission import SUITE_ROOT
 from manabot.tactics.choices import HERO, PlayedAction
 from manabot.tactics.ingest import (
     __main__ as ingest_cli,
@@ -47,7 +48,7 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import NodeBudget, Proof, prove
+from manabot.tactics.proof import NodeBudget, NodeLimit, Proof, prove
 from manabot.tactics.validation import validate
 import managym
 
@@ -273,6 +274,30 @@ def test_refuted_completion_stops_before_later_cuts(monkeypatch: MonkeyPatch) ->
     assert tried == [()]
 
 
+def test_ingestion_reports_solver_node_limit_as_incomplete(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    position = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
+    setup = matchup(position)
+    root = build_position(position, 0, setup)
+    win = play_line(root.fork(), position, position.win)
+    result = Completion(position.win, position.traps, win.line, 0)
+
+    def time_out(
+        _position: Position, _setup: managym.GameSetup, _seeds: tuple[int, ...]
+    ) -> None:
+        raise NodeLimit("difficulty screen exhausted its defense budget")
+
+    monkeypatch.setattr(ingest_verification, "score_random", time_out)
+    checked = ingest_verification.verify_completion(
+        position.key, (), root, position, result, 0, setup, NodeBudget(1_000)
+    )
+    assert (checked.status, checked.reason) == (
+        "replay_consistent",
+        "adversary_incomplete",
+    )
+
+
 def test_ingestion_uses_explicit_limited_set_for_offline_verification(
     tmp_path: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
 ) -> None:
@@ -356,13 +381,13 @@ def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers(
     )
     manual_taps: set[tuple[PlayedAction, ...]] = set()
 
-    def track_payment(play: Play, index: int, position: Position) -> Play:
+    def track_payment(play: Play, index: int) -> Play:
         if (
             play.obs.action_space.actions[index].action_type
             == managym.ActionEnum.TAP_FOR_COST
         ):
             manual_taps.add(play.line)
-        return commit(play, index, position)
+        return commit(play, index)
 
     cards = catalog()
     monkeypatch.setattr(turn_search, "commit", track_payment)
@@ -509,8 +534,7 @@ def test_ingestion_proves_the_first_target_before_the_later_attack() -> None:
     assert result.pro_line is not None
     assert result.pro_line[0] == CardChoice(kind="cast", card="Lightning Strike")
     assert result.pro_line[-1] == CardChoice(kind="attack", card=attacker)
-    assert result.tested_move == 1
-    assert result.prelude_length == len(result.position.prelude) == 1
+    assert result.tested_move == len(result.position.prelude) == 1
     assert result.position.win[0] == Target(side="villain", player=True)
     assert result.trap_lines == result.position.traps
     assert all(
@@ -552,12 +576,12 @@ def test_proof_adapts_to_new_damage_prompt_and_verify_uses_suite(
     setup = matchup(position)
     saw_modal = False
 
-    def step(play: Play, index: int, position: Position) -> Play:
+    def step(play: Play, index: int) -> Play:
         nonlocal saw_modal
         saw_modal |= (
             play.obs.action_space.action_space_type == managym.ActionSpaceEnum.MODAL
         )
-        return commit(play, index, position)
+        return commit(play, index)
 
     monkeypatch.setattr(tactics_proof, "commit", step)
     proof = prove(position, 0, setup=setup)

@@ -1257,10 +1257,10 @@ The offline verifier uses `--set` for Limited deck legality and the Flat MC
 deck sampler and defaults to TLA. For other sets, use the `turn.limited_set`
 recorded in `candidates.jsonl`. An unknown set fails the command. The
 tactics suite's own `validate` command applies the authored suite's deck and
-construction rules. The ingestion verifier checks eight deals if it finds a
-reachable draw or exhausts the draw probe, and requires a random solve rate
-of at most 0.20. Each proved deal covers all legal opponent replies. Exit zero
-requires suite `accept`.
+construction rules. The ingestion verifier checks eight deals when its first
+proof touches a library, including peeks and moves that draw no cards. It
+requires a random solve rate of at most 0.20. Each proved deal covers all
+legal opponent replies. Exit zero requires suite `accept`.
 
 Each file under `positions/` is a tactics `Position` in the `lethal` category
 with a turn-one win goal. A token permanent uses `PermanentSetup.token` with
@@ -1273,10 +1273,9 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   used, `source_sha256`), verbatim board, deck, and recorded turn actions,
   `gaps`, status (`verified`, `replay_consistent`, `replay_inconsistent`, or
   `rejected`), rejection reason, and diagnostics. For a verified turn,
-  `tested_move` indexes the full `pro_line` from zero, `prelude_length`
-  counts the replayed opening choices across both seats, and `trap_lines`
-  start at the tested position. Retaining every turn keeps card-overlap and
-  gap counts exact.
+  `tested_move` indexes the full `pro_line` from zero across both seats,
+  and `trap_lines` start at that decision. Retaining every turn keeps
+  card-overlap and gap counts exact.
 - **`positions/<name>.json`** contains turns that passed the proof controls
   and the 0.20 random-solve ceiling. A refuting defense rules out the line.
 - **`gaps.json`** ranks every blocking gap by how many candidates it affects,
@@ -1302,17 +1301,18 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`
   to test later hero decisions in order before blockers. A refuting defense
-  ends the check for that completion. Controls, draw probes, and additional
+  ends the check for that completion. The first proof and any confirmation
   deals share 50,000 proof nodes per turn.
   The native heuristic supplies the reference defense during completion.
   The proof follows the reference and checks for a winning continuation
   after each different opponent reply. It also checks traps and alternate
-  openings against optimal play. The draw probe has a separate allowance
-  within the turn budget. A reachable draw or an exhausted probe calls for
-  confirmation on seven more deals. Offline validation stops if the first
-  deal exhausts its control proof budget.
+  openings against optimal play. It tracks library access from the injected
+  board through the prelude and all decisions visited by the proof. Library
+  access in the first proof calls for confirmation on seven more deals.
+  Offline validation stops if a deal exhausts its control proof budget.
 - **Diagnostics.** The random screen uses 32 solver seeds across the deals
-  proved during ingestion. `heuristic_solved` measures the first deal.
+  proved during ingestion. `heuristic_solved` records whether the heuristic
+  won on every proved deal.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
   card names without proxy substitution. The engine proves the reconstructed
   position and the reported traps under its configured opponent. The source

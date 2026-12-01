@@ -50,14 +50,12 @@ def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
     cooperative = attacks.fork()
     while not finished(cooperative, position):
         assert cooperative.obs.agent.player_index != HERO
-        cooperative = commit(
-            cooperative, heuristic.select_action(cooperative.obs), position
-        )
+        cooperative = commit(cooperative, heuristic.select_action(cooperative.obs))
     assert cooperative.line == play_line(root.fork(), position, position.win).line
     assert solved(cooperative, position)
 
     first_block = refuting_action(attacks, position, NodeBudget())
-    held = commit(attacks.fork(), first_block, position)
+    held = commit(attacks.fork(), first_block)
     assert held.line[-1].subjects == ("villain/Turtle-Duck", "hero/Serpent of the Pass")
     outcome = adversary(held, position, NodeBudget())
     assert not outcome.won
@@ -87,7 +85,7 @@ def test_traps_and_cooks_use_the_deadline_and_node_budget() -> None:
     assert proof.failures[0].trap == 0
     trapped = build_position(extended, 0, matchup(extended))
     for action in proof.failures[0].line:
-        trapped = commit(trapped, action.index, extended)
+        trapped = commit(trapped, action.index)
     assert trapped.obs.turn.turn_number <= 3
     assert solved(trapped, extended)
     assert proof.failures[1].line

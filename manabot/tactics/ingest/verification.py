@@ -17,7 +17,7 @@ from manabot.tactics.ingest.turn_search import (
     completion,
     opening_cuts,
 )
-from manabot.tactics.ladder import RANDOM_CEILING, score_random
+from manabot.tactics.ladder import RANDOM_CEILING, score_heuristic, score_random
 from manabot.tactics.play import (
     OpeningMainSkipped,
     Play,
@@ -28,15 +28,12 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import Line, Position
 from manabot.tactics.proof import (
-    NODE_LIMIT,
     NodeBudget,
     NodeLimit,
     Proof,
-    probe_draws,
     prove,
 )
-from manabot.tactics.score import code_solver, score_deal
-from manabot.tactics.validation import DEAL_COUNT, OPENING_SEED_LIMIT
+from manabot.tactics.validation import OPENING_SEED_LIMIT, prove_deals
 import managym
 
 SEARCH_LIMIT = 50_000
@@ -62,7 +59,7 @@ def proof_candidates(
     by_move: dict[int, list[Line]] = {}
     for trap in result.traps:
         by_move.setdefault(len(trap) - 1, []).append(trap)
-    cuts = opening_cuts(root, position, result.trace)
+    cuts = opening_cuts(root, result.trace)
     for index in sorted((cuts.keys() & by_move.keys()) - {0}):
         yield position.model_copy(
             update={
@@ -199,27 +196,16 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
 
 
 def confirm_deals(
-    position: Position, seed: int, setup: managym.GameSetup, budget: NodeBudget
+    position: Position, proof: Proof, setup: managym.GameSetup, budget: NodeBudget
 ) -> tuple[int, ...]:
     """Return the confirmed seed sequence, empty if any control could not be proved."""
-    seeds = [seed]
-    for other_seed in range(seed + 1, OPENING_SEED_LIMIT):
-        limit = min(NODE_LIMIT, budget.remaining // (DEAL_COUNT - len(seeds)))
-        if not limit:
-            break
-        try:
-            with budget.reserve(limit) as control:
-                proof = prove(position, other_seed, setup=setup, budget=control)
-        except OpeningMainSkipped:
-            continue
-        except (ValueError, managym.AgentError):
-            break
-        if proof.failures:
-            break
-        seeds.append(other_seed)
-        if len(seeds) == DEAL_COUNT:
-            return tuple(seeds)
-    return ()
+    validation = prove_deals(
+        position, setup, reconstructed=True, first_proof=proof, budget=budget
+    )
+    # The first proof may include winning traps trimmed by retain_controls.
+    if validation.errors or any(proof.failures for proof in validation.proofs[1:]):
+        return ()
+    return validation.seeds
 
 
 def verify_completion(
@@ -253,15 +239,15 @@ def verify_completion(
     first_reason = None
     for index, candidate in enumerate(candidates):
         cuts_left = len(candidates) - index
-        # Leave room for a draw probe even on the last cut. Confirmation uses
-        # the turn's remaining nodes rather than the first deal's cut limit.
-        remaining = budget.remaining
-        limit = min(remaining // cuts_left, remaining * 3 // 4)
+        limit = budget.remaining // cuts_left
         if limit < 1:
             break
         try:
             with budget.reserve(limit) as control:
                 proof = prove(candidate, seed, setup=setup, budget=control)
+        except NodeLimit:
+            first_reason = first_reason or "adversary_incomplete"
+            continue
         except (ValueError, managym.AgentError):
             first_reason = first_reason or "proof_error"
             continue
@@ -273,30 +259,22 @@ def verify_completion(
             first_reason = first_reason or proved
             continue
 
-        draw_limit = min(max(limit, remaining // 4), remaining - limit)
-        try:
-            with budget.reserve(draw_limit) as draw:
-                probe = probe_draws(proved, seed, setup, draw)
-        except (ValueError, managym.AgentError):
-            first_reason = first_reason or "proof_error"
+        seeds = confirm_deals(proved, proof, setup, budget)
+        if not seeds:
+            first_reason = first_reason or "library_controls_unconfirmed"
             continue
-
-        seeds = (seed,)
-        if probe.draws_possible is not False:
-            seeds = confirm_deals(proved, seed, setup, budget)
-            if not seeds:
-                first_reason = first_reason or "draw_controls_unconfirmed"
-                continue
         try:
             random = score_random(proved, setup, seeds)
+            heuristic = score_heuristic(proved, setup, seeds)
             diagnostics = Diagnostics(
                 random_wins=random.solved,
                 random_trials=random.trials,
                 random_rate=random.rate,
-                heuristic_solved=score_deal(
-                    proved, seed, setup, code_solver("heuristic", seed)
-                ).solved,
+                heuristic_solved=heuristic.solved == heuristic.trials,
             )
+        except NodeLimit:
+            first_reason = first_reason or "adversary_incomplete"
+            continue
         except (ValueError, managym.AgentError):
             first_reason = first_reason or "ladder_failed"
             continue
@@ -311,8 +289,7 @@ def verify_completion(
             seed=seed,
             gaps=gaps,
             pro_line=result.line,
-            tested_move=len(result.line) - len(proved.win),
-            prelude_length=len(proved.prelude),
+            tested_move=len(proved.prelude),
             trap_lines=proved.traps,
             position=proved,
             diagnostics=diagnostics,

@@ -20,6 +20,7 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 
 Solver = Callable[[managym.Env, managym.Observation], int]
+ObserveDecision = Callable[[managym.Observation], None]
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,6 @@ class Play:
     env: managym.Env
     obs: managym.Observation
     line: tuple[PlayedAction, ...] = ()
-    drew: bool | None = None
 
     def fork(self) -> "Play":
         return replace(self, env=self.env.clone_env())
@@ -81,7 +81,7 @@ def build_position(
     seed: int,
     setup: managym.GameSetup,
     *,
-    track_draws: bool = False,
+    observe: ObserveDecision | None = None,
 ) -> Play:
     """Rebuild the root, preserving ordinary native decisions after injection."""
     env = managym.Env(seed=seed)
@@ -141,10 +141,14 @@ def build_position(
         obs = env.edit_game_state(edits)
 
     # Refreshing an injected root publishes priority without running the tick.
-    play = Play(env, obs, drew=False if track_draws else None)
+    if observe is not None:
+        observe(obs)
+    play = Play(env, obs)
     if len(obs.action_space.actions) == 1:
-        play = step_position(play, 0, position)
-    play = play_line(play, position, position.prelude)
+        play = Play(env, env.step(0)[0])
+        if observe is not None:
+            observe(play.obs)
+    play = play_line(play, position, position.prelude, observe=observe)
     if finished(play, position) or play.obs.agent.player_index != HERO:
         raise PositionError(
             f"{position.key}: the prelude must stop at a live hero decision"
@@ -164,45 +168,29 @@ def solved(play: Play, position: Position) -> bool:
     )
 
 
-def step_position(play: Play, index: int, position: Position) -> Play:
-    watch_draws = play.drew is False
-    if watch_draws:
-        # Forced passes can cross the deadline inside one native step.
-        play.env.enable_presentation()
-    obs = play.env.step(index)[0]
-    drew = play.drew
-    if watch_draws:
-        cuts = play.env.take_presentation_positions()
-        drew = has_draw(obs, position.goal.turn)
-        if not drew and obs.turn.turn_number > play.obs.turn.turn_number:
-            drew = any(
-                has_draw(cut.observation_for_player(HERO), position.goal.turn)
-                for cut in cuts
-            )
-    return replace(play, obs=obs, drew=drew)
-
-
-def has_draw(obs: managym.Observation, deadline: int) -> bool:
-    return obs.turn.turn_number <= deadline and bool(
-        obs.agent.turn_history.cards_drawn or obs.opponent.turn_history.cards_drawn
-    )
-
-
-def commit(play: Play, index: int, position: Position) -> Play:
+def commit(play: Play, index: int) -> Play:
     """Step the owned environment in place and retain the selected offer."""
     actions = play.obs.action_space.actions
     if index < 0 or index >= len(actions):
         raise PositionError(f"solver chose {index} from {len(actions)} offered actions")
     evidence = action_evidence(play.obs, index, actions[index], subjects(play.obs))
-    return replace(step_position(play, index, position), line=(*play.line, evidence))
+    return Play(play.env, play.env.step(index)[0], (*play.line, evidence))
 
 
-def play_line(play: Play, position: Position, line: Line) -> Play:
+def play_line(
+    play: Play,
+    position: Position,
+    line: Line,
+    *,
+    observe: ObserveDecision | None = None,
+) -> Play:
     """Replay the authored variation as the native chooser of each decision."""
     for choice in line:
         if finished(play, position):
             raise PositionError(
                 f"position ended before {choice.model_dump_json(exclude_none=True)}"
             )
-        play = commit(play, resolve_choice(play.obs, choice), position)
+        play = commit(play, resolve_choice(play.obs, choice))
+        if observe is not None:
+            observe(play.obs)
     return play

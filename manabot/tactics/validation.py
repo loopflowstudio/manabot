@@ -1,6 +1,7 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
 from collections import Counter
+from contextlib import nullcontext
 from typing import Literal
 
 from pydantic import PositiveInt
@@ -12,12 +13,10 @@ from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup, suite
 from manabot.tactics.position import Position
 from manabot.tactics.proof import (
     NODE_LIMIT,
-    DrawProbe,
     NodeBudget,
     NodeLimit,
     Proof,
     ProofCode,
-    probe_draws,
     prove,
 )
 import managym
@@ -61,7 +60,7 @@ class Reason(StrictModel):
 
 class Validation(StrictModel):
     proofs: tuple[Proof, ...] = ()
-    draw_probe: DrawProbe | None = None
+    required_deals: PositiveInt = 1
     skipped_openings: tuple[int, ...] = ()
     ladder: Ladder | None = None
     errors: tuple[Reason, ...] = ()
@@ -69,14 +68,6 @@ class Validation(StrictModel):
     @property
     def seeds(self) -> tuple[int, ...]:
         return tuple(proof.seed for proof in self.proofs)
-
-    @property
-    def required_deals(self) -> int:
-        return (
-            DEAL_COUNT
-            if self.draw_probe and self.draw_probe.draws_possible is not False
-            else 1
-        )
 
 
 class Verdict(StrictModel):
@@ -132,36 +123,49 @@ def prove_deals(
     position: Position,
     setup: managym.GameSetup,
     *,
-    node_limit: int,
-    survey_draws: bool,
+    node_limit: int = NODE_LIMIT,
+    reconstructed: bool,
+    first_proof: Proof | None = None,
+    budget: NodeBudget | None = None,
 ) -> Validation:
-    """Prove the suite's reached deals and survey draws on the first one."""
-    proofs: list[Proof] = []
-    draw_probe = None
+    """Confirm library-sensitive reconstructions, reusing an existing proof if given."""
+    proofs = [] if first_proof is None else [first_proof]
+    start_seed = 0 if first_proof is None else first_proof.seed + 1
     skipped: list[int] = []
     errors: list[Reason] = []
-    deals = DEAL_COUNT if survey_draws else 1
-    for seed in range(OPENING_SEED_LIMIT):
-        budget = NodeBudget(node_limit)
+    deals = (
+        DEAL_COUNT
+        if reconstructed and first_proof and first_proof.library_accessed
+        else 1
+    )
+    for seed in range(start_seed, OPENING_SEED_LIMIT):
+        if proofs and len(proofs) == deals:
+            break
+        limit = node_limit
+        if budget is not None:
+            limit = min(limit, budget.remaining // (deals - len(proofs)))
+            if not limit:
+                errors.append(Reason(code="adversary_incomplete", seed=seed))
+                break
+        allowance = (
+            nullcontext(NodeBudget(limit)) if budget is None else budget.reserve(limit)
+        )
         try:
-            proof = prove(position, seed, setup=setup, budget=budget)
-            stop = any(
-                failure.code == "win_failed"
-                or (not proofs and failure.code == "adversary_incomplete")
-                for failure in proof.failures
-            )
-            if survey_draws and not proofs and not stop:
-                draw_probe = probe_draws(position, seed, setup, budget)
-                if draw_probe.draws_possible is False:
-                    deals = 1
+            with allowance as control:
+                proof = prove(position, seed, setup=setup, budget=control)
         except OpeningMainSkipped:
             skipped.append(seed)
             continue
         except (ValueError, managym.AgentError) as error:
             errors.append(validation_error(error, seed))
             break
+        if reconstructed and not proofs and proof.library_accessed:
+            deals = DEAL_COUNT
         proofs.append(proof)
-        if stop or len(proofs) == deals:
+        if len(proofs) == deals or any(
+            failure.code in ("win_failed", "adversary_incomplete")
+            for failure in proof.failures
+        ):
             break
     else:
         if len(proofs) < deals:
@@ -175,7 +179,7 @@ def prove_deals(
 
     return Validation(
         proofs=tuple(proofs),
-        draw_probe=draw_probe,
+        required_deals=deals,
         skipped_openings=tuple(skipped),
         errors=tuple(errors),
     )
@@ -188,7 +192,10 @@ def validate(
     deck_format: managym.format.Limited | None = None,
     mode: Literal["authored", "reconstructed"] = "authored",
 ) -> Validation:
-    """Run authored construction checks or survey draws in reconstructed games."""
+    """Check authored construction or confirm library-sensitive reconstructions."""
+    if mode == "reconstructed" and deck_format is None:
+        raise ValueError("reconstructed validation requires deck_format")
+
     rules = deck_format if deck_format is not None else suite_format(tla=False)
     if issues := deck_issues(position, rules):
         return Validation(
@@ -206,7 +213,7 @@ def validate(
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
     validation = prove_deals(
-        position, setup, node_limit=node_limit, survey_draws=mode == "reconstructed"
+        position, setup, node_limit=node_limit, reconstructed=mode == "reconstructed"
     )
     if validation.errors or any(proof.failures for proof in validation.proofs):
         return validation

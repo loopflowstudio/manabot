@@ -11,6 +11,7 @@ from typing import Literal
 
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
+    ObserveDecision,
     Play,
     build_position,
     commit,
@@ -52,13 +53,7 @@ class Proof:
     nodes: int
     failures: tuple[ProofFailure, ...]
     refutations: dict[int, Outcome] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class DrawProbe:
-    # None means the probe exhausted its budget.
-    draws_possible: bool | None
-    nodes: int
+    library_accessed: bool = False
 
 
 class NodeLimit(ValueError):
@@ -91,12 +86,18 @@ class NodeBudget:
             self.used += child.used
 
 
-def children(play: Play, position: Position) -> Iterator[Play]:
+def children(play: Play) -> Iterator[Play]:
     for index in range(len(play.obs.action_space.actions)):
-        yield commit(play.fork(), index, position)
+        yield commit(play.fork(), index)
 
 
-def adversary(start: Play, position: Position, budget: NodeBudget) -> Outcome:
+def adversary(
+    start: Play,
+    position: Position,
+    budget: NodeBudget,
+    *,
+    observe: ObserveDecision | None = None,
+) -> Outcome:
     """Return a minimax result and one native variation witnessing it."""
     # Iterators keep only the active ancestry when payment and target prompts
     # have many offers, and avoid relying on the Python recursion limit.
@@ -104,8 +105,10 @@ def adversary(start: Play, position: Position, budget: NodeBudget) -> Outcome:
     play = start
     while True:
         budget.visit()
+        if observe is not None:
+            observe(play.obs)
         if not finished(play, position):
-            replies = children(play, position)
+            replies = children(play)
             parents.append((play.obs.agent.player_index == HERO, replies))
             child = next(replies, None)
             if child is None:
@@ -152,6 +155,7 @@ def cook(
     position: Position,
     budget: NodeBudget,
     prefixes: Sequence[tuple[PlayedAction, ...]],
+    observe: ObserveDecision,
 ) -> Outcome | None:
     """Find a winning departure at a hero decision on an authored prefix.
 
@@ -162,6 +166,7 @@ def cook(
     pending = [(root, prefixes)]
     while pending:
         play, remaining = pending.pop()
+        observe(play.obs)
         if any(not line for line in remaining):
             continue
         branches: dict[int, list[tuple[PlayedAction, ...]]] = {}
@@ -172,14 +177,44 @@ def cook(
                 if index in branches:
                     continue
                 outcome = adversary(
-                    commit(play.fork(), index, position), position, budget
+                    commit(play.fork(), index), position, budget, observe=observe
                 )
                 if outcome.won:
                     return outcome
         for index, tails in reversed(branches.items()):
             if all(tails):
-                pending.append((commit(play.fork(), index, position), tails))
+                pending.append((commit(play.fork(), index), tails))
     return None
+
+
+def library_counts(obs: managym.Observation) -> tuple[int, int]:
+    library = managym.ZoneEnum.LIBRARY
+    agent = obs.agent.zone_counts[library]
+    opponent = obs.opponent.zone_counts[library]
+    return (agent, opponent) if obs.agent.player_index == HERO else (opponent, agent)
+
+
+def library_touched(
+    obs: managym.Observation, start: tuple[int, int], deadline: int
+) -> bool:
+    counts = library_counts(obs)
+    players = (obs.agent, obs.opponent)
+    if obs.turn.turn_number <= deadline:
+        return (
+            counts != start
+            or obs.action_space.action_space_type == managym.ActionSpaceEnum.SCRY
+            or any(p.known_library or p.turn_history.cards_drawn for p in players)
+        )
+
+    # A forced pass can end at the next turn's decision. Discount its normal
+    # draw while retaining card moves that happened before the deadline.
+    if obs.turn.turn_number > deadline + 1:
+        return True
+    expected = list(start)
+    for player in players:
+        if player.is_active and player.turn_history.cards_drawn:
+            expected[player.player_index] -= 1
+    return counts != tuple(expected)
 
 
 def prove(
@@ -190,16 +225,35 @@ def prove(
     node_limit: int = NODE_LIMIT,
     budget: NodeBudget | None = None,
 ) -> Proof:
+    start_libraries: tuple[int, int] | None = None
+    library_accessed = False
+
+    def observe(obs: managym.Observation) -> None:
+        nonlocal start_libraries, library_accessed
+        if start_libraries is None:
+            start_libraries = library_counts(obs)
+        elif not library_accessed:
+            library_accessed = library_touched(obs, start_libraries, position.goal.turn)
+
     root = build_position(
-        position, seed, setup if setup is not None else matchup(position)
+        position,
+        seed,
+        setup if setup is not None else matchup(position),
+        observe=observe,
     )
-    win = play_line(root.fork(), position, position.win)
+    win = play_line(root.fork(), position, position.win, observe=observe)
     if not solved(win, position):
-        return Proof(seed, win.line, 0, (ProofFailure("win_failed", win.line),))
+        return Proof(
+            seed,
+            win.line,
+            0,
+            (ProofFailure("win_failed", win.line),),
+            library_accessed=library_accessed,
+        )
 
     prefixes = [tested_prefix(win.line, position.tactic_steps)]
     for line in position.allow_prefixes:
-        allowed = play_line(root.fork(), position, line).line
+        allowed = play_line(root.fork(), position, line, observe=observe).line
         if (
             allowed[-1].seat != HERO
             or sum(a.seat == HERO for a in allowed) > position.tactic_steps
@@ -223,7 +277,10 @@ def prove(
                     if index == action.index:
                         continue
                     outcome = adversary(
-                        commit(reference.fork(), index, position), position, budget
+                        commit(reference.fork(), index),
+                        position,
+                        budget,
+                        observe=observe,
                     )
                     if not outcome.won:
                         return Proof(
@@ -231,45 +288,28 @@ def prove(
                             win.line,
                             budget.used - start,
                             (ProofFailure("win_failed", outcome.line),),
+                            library_accessed=library_accessed,
                         )
-            reference = commit(reference, action.index, position)
+            reference = commit(reference, action.index)
 
         for i, trap in enumerate(position.traps):
-            trapped = play_line(root.fork(), position, trap)
+            trapped = play_line(root.fork(), position, trap, observe=observe)
             if trapped.line[-1].seat != HERO:
                 raise PositionError("each trap must end with the tested hero choice")
-            outcome = adversary(trapped, position, budget)
+            outcome = adversary(trapped, position, budget, observe=observe)
             if outcome.won:
                 failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
             else:
                 refutations[i] = outcome
-        if (outcome := cook(root, position, budget, prefixes)) is not None:
+        if (outcome := cook(root, position, budget, prefixes, observe)) is not None:
             failures.append(ProofFailure("unintended_line", outcome.line))
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
-    return Proof(seed, win.line, budget.used - start, tuple(failures), refutations)
-
-
-def probe_draws(
-    position: Position, seed: int, setup: managym.GameSetup, budget: NodeBudget
-) -> DrawProbe:
-    """Look for a draw before the deadline along either seat's legal choices."""
-    start = budget.used
-    if not budget.remaining:
-        return DrawProbe(None, 0)
-    root = build_position(position, seed, setup, track_draws=True)
-    stack = [iter((root,))]
-    try:
-        while stack:
-            play = next(stack[-1], None)
-            if play is None:
-                stack.pop()
-                continue
-            budget.visit()
-            if play.drew:
-                return DrawProbe(True, budget.used - start)
-            if not finished(play, position):
-                stack.append(children(play, position))
-    except NodeLimit:
-        return DrawProbe(None, budget.used - start)
-    return DrawProbe(False, budget.used - start)
+    return Proof(
+        seed,
+        win.line,
+        budget.used - start,
+        tuple(failures),
+        refutations,
+        library_accessed,
+    )

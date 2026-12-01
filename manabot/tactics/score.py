@@ -62,7 +62,7 @@ def score_deal(
             if play.obs.agent.player_index == HERO
             else refuting_action(play, position, budget)
         )
-        play = commit(play, index, position)
+        play = commit(play, index)
     return DealResult(seed, solved(play, position), play.line)
 
 

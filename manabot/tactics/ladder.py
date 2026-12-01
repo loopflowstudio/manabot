@@ -91,6 +91,22 @@ def score_random(
     return SolveCount(solved=random_wins, trials=RANDOM_TRIALS)
 
 
+def score_heuristic(
+    position: Position,
+    setup: managym.GameSetup,
+    seeds: Sequence[int],
+    *,
+    node_limit: int = NODE_LIMIT,
+) -> SolveCount:
+    wins = sum(
+        score_deal(
+            position, seed, setup, code_solver("heuristic", seed), node_limit=node_limit
+        ).solved
+        for seed in seeds
+    )
+    return SolveCount(solved=wins, trials=len(seeds))
+
+
 def run_ladder(
     position: Position,
     setup: managym.GameSetup,
@@ -103,11 +119,11 @@ def run_ladder(
         return score_deal(position, seed, setup, solver, node_limit=node_limit).solved
 
     random = score_random(position, setup, seeds, node_limit=node_limit)
-    heuristic_wins = sum(play(seed, code_solver("heuristic", seed)) for seed in seeds)
+    heuristic = score_heuristic(position, setup, seeds, node_limit=node_limit)
     belief = UniformDeckBelief(deck_format)
     flat_mc_wins = sum(play(seed, flat_mc_solver(seed, belief)) for seed in seeds)
     return Ladder(
         random=random,
-        heuristic=SolveCount(solved=heuristic_wins, trials=len(seeds)),
+        heuristic=heuristic,
         flat_mc=SolveCount(solved=flat_mc_wins, trials=len(seeds)),
     )

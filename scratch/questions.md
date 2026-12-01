@@ -98,3 +98,5 @@
 - MTG-535 sync at `9f64f24ec`: keep the ingestion plan and reading order.
   The incoming catalog adds ten first printings and the first non-TLA
   admitted position. MTG-535 retains ownership of the full-suite expansion.
+- Pass 9 keeps `heuristic_solved` a boolean. It is true when the suite's
+  heuristic solver wins on every proved deal.

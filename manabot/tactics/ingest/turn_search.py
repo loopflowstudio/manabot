@@ -282,7 +282,7 @@ def completion(
                 ):
                     return
                 budget.visit()
-                child = commit(play.fork(), i, position)
+                child = commit(play.fork(), i)
                 child_line = (*line, choice)
                 history = defense_history
                 if (
@@ -305,7 +305,7 @@ def completion(
                             break
                         child_line = (*child_line, reply)
                         history = (*history, response)
-                        child = commit(child, index, position)
+                        child = commit(child, index)
                     if (
                         not finished(child, position)
                         and child.obs.agent.player_index == VILLAIN
@@ -330,9 +330,7 @@ def completion(
     yield from visit(root, recorded, (), (), ())
 
 
-def opening_cuts(
-    root: Play, position: Position, trace: tuple[PlayedAction, ...]
-) -> dict[int, Line]:
+def opening_cuts(root: Play, trace: tuple[PlayedAction, ...]) -> dict[int, Line]:
     """Locate hero decisions reachable by an authored prelude before blockers."""
     play = root.fork()
     prelude: Line = ()
@@ -347,7 +345,7 @@ def opening_cuts(
         if action.seat == HERO:
             cuts[index] = prelude
         prelude = (*prelude, choice)
-        play = commit(play, action.index, position)
+        play = commit(play, action.index)
     return cuts
 
 
