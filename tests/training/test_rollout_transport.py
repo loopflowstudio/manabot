@@ -213,7 +213,7 @@ def batch() -> managym.ObservationBatch:
         [managym.PlayerConfig(name, {"Mountain": 8}) for name in ("a", "b")]
     )
     return managym.encode_observation_batch(
-        [obs, env], managym.ObservationLayout(max_focus_objects=3)
+        [obs, env], managym.ObservationLayout(focus_objects=3)
     )
 
 
@@ -250,7 +250,9 @@ def test_packed_transport_shares_bytes_and_drops_selection_caches(
 def test_restore_checks_packed_table_boundaries(
     batch: managym.ObservationBatch,
 ) -> None:
-    restore, (layout, size, tables) = batch.__reduce__()
+    restore, (layout, size, tables, _) = batch.__reduce__()
+    # Older pickles omit the action overflow mode.
+    assert restore(layout, size, tables).tables() == tables
     seat, offsets, values = tables["actions"]
     # Keep the companion byte length consistent with the last offset in each case.
     stride = len(values) // sum(batch.action_counts)

@@ -1,4 +1,4 @@
-"""Shared effect buffer shapes: headers with explicit CSR memberships.
+"""Readers for shared-effect headers with explicit CSR memberships.
 
 Native `agent/shared_effects.rs` writes these arrays from exact provenance.
 Header offsets address the bounded detail and member arrays; padding does not
@@ -6,20 +6,9 @@ count as a record, and a record that does not fit is a capacity failure,
 never truncation.
 """
 
-from typing import cast
-
 import numpy as np
 
 from manabot.env.observation import V11_LAYOUT, column, columns
-
-# These three tables have two fixed extents in every supported input version.
-SHARED_EFFECT_SHAPES: dict[str, tuple[int, int]] = {
-    key: cast(tuple[int, int], tuple(V11_LAYOUT[key]["shape"]))
-    for key in ("effects", "effect_details", "effect_members")
-}
-EFFECT_ROWS, EFFECT_DIM = SHARED_EFFECT_SHAPES["effects"]
-DETAIL_ROWS, DETAIL_DIM = SHARED_EFFECT_SHAPES["effect_details"]
-MEMBER_ROWS, MEMBER_DIM = SHARED_EFFECT_SHAPES["effect_members"]
 
 EFFECT_MODIFICATION = columns("effects", "modification_high", "modification_low")
 EFFECT_LINKS = columns("effects", "controller", "source")

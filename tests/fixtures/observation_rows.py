@@ -60,7 +60,7 @@ def packed_batch(
 
     Restore checks byte sizes and capacities. The fixture owns the joins.
     """
-    restore, (layout, count, raw) = batch.__reduce__()
+    restore, (layout, count, raw, first_legal) = batch.__reduce__()
     if batch_size is not None:
         assert count == 0
         count = batch_size
@@ -68,4 +68,4 @@ def packed_batch(
             raw[key] = seat_axis, bytes(4 * (1 + count * (1 + seat_axis))), values
     for key, row in rows.items():
         raw[key] = raw[key][0], row.offsets.tobytes(), row.records.tobytes()
-    return restore(layout, count, raw)
+    return restore(layout, count, raw, first_legal)

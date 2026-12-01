@@ -43,11 +43,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match, Reward
 from manabot.env.memory_store import (
-    MEMORY_FIELDS,
     MemoryStore,
     Prefix,
     PrefixIdentity,
     RetainedMemory,
+    memory_capacities,
 )
 from manabot.env.observation import (
     ACTION_TYPE_DIM,
@@ -141,10 +141,9 @@ class RecordedSpans:
         self.space = space
         self.coordinates: list[BatchRow] = []
         self.memory: list[Prefix] = []
+        limits = space.layout.limits
         self.memory_capacities = (
-            tuple(space.shapes[k][0] for k in MEMORY_FIELDS)
-            if "decision_records" in space.shapes
-            else None
+            memory_capacities(limits) if limits.decision_records else None
         )
         self.extents: list[np.ndarray] = []
 
@@ -340,11 +339,7 @@ class RolloutBatch:
         next_obs, next_done = self.next_obs, self.next_done
         if trajectories is None:
             trajectories, bootstrap = self._infer_trajectories()
-            next_obs = (
-                self.next_obs.select(np.asarray(bootstrap, np.intp))
-                if bootstrap
-                else ObservationSelection(self.observation_selection.space, ())
-            )
+            next_obs = self.next_obs.select(np.asarray(bootstrap, np.intp))
             next_done = np.zeros(len(bootstrap), bool)
         if self.actions.shape[1] == 1:
             if trajectories is self.trajectories:
@@ -1540,9 +1535,7 @@ def retain_spans(
         prefixes = _capture_memory(collector, rows, selected, players)
         memory = RetainedMemory(prefixes, collector._memory_store.capacities)
         batch = batch.blank_decision_memory()
-    return ObservationSelection(
-        selected.space, tuple((batch, i) for i in range(batch.batch_size)), memory
-    )
+    return ObservationSelection.from_batch(selected.space, batch, memory)
 
 
 def _retain_obs_rows(collector: Collector, rows: np.ndarray) -> ObservationSelection:
@@ -2381,9 +2374,7 @@ def _freeze_cut_bootstraps(
                 or read.revision != revisions.setdefault(slot, read.revision)
             ):
                 raise ValueError(f"{label} read identity mismatch in slot {slot}")
-        selected = ObservationSelection(
-            space, tuple((batch, i) for i in range(batch.batch_size))
-        )
+        selected = ObservationSelection.from_batch(space, batch)
         first = frozen.append(retain_spans(collector, selected, rows, players))
         for offset, row in enumerate(rows):
             slot = int(row)

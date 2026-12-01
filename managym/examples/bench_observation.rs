@@ -123,7 +123,7 @@ fn pack(
 
 fn main() {
     let config = ObservationEncoderConfig::default();
-    let arrays = configured_arrays(&config).unwrap();
+    let arrays = configured_arrays(&config.layout).unwrap();
     let corpus = corpus();
     let digest = format!(
         "{:x}",

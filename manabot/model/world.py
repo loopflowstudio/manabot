@@ -292,16 +292,15 @@ def validate_saved_columns(
         if not isinstance(entry, dict) or entry.get("dtype") != actual["dtype"]:
             raise ValueError(f"incompatible {key} dtype; {location}")
         shape = entry.get("shape")
-        current_shape = actual["shape"]
-        if key in columns:
-            if (
-                not isinstance(shape, list)
-                or shape[:-1] != current_shape[:-1]
-                or not shape
-                or type(shape[-1]) is not int
-                or not 0 < shape[-1] <= current_shape[-1]
-            ):
-                raise ValueError(f"incompatible {key} columns {shape}; {location}")
+        prefix = key in columns
+        if (
+            not isinstance(shape, list)
+            or any(type(extent) is not int or extent <= 0 for extent in shape)
+            or not space.layout.accepts_shape(key, shape, column_prefix=prefix)
+        ):
+            field = "columns" if prefix else "shape"
+            raise ValueError(f"incompatible {key} {field} {shape}; {location}")
+        if prefix:
             width = shape[-1]
             wanted = columns[key][:width]
             if recorded is not None and recorded[key] != wanted:
@@ -309,8 +308,6 @@ def validate_saved_columns(
                     f"incompatible {key} columns: checkpoint {recorded[key]}, runtime {wanted}; {location}"
                 )
             widths[key] = width
-        elif shape != current_shape:
-            raise ValueError(f"incompatible {key} shape {shape}; {location}")
     for group in ("player", "cards", "permanents"):
         if widths.get(f"agent_{group}") != widths.get(f"opponent_{group}"):
             raise ValueError(f"{group} column counts differ between seats; {location}")
