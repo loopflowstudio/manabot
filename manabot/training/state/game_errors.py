@@ -391,7 +391,12 @@ def main() -> None:
     parser.add_argument(
         "--attempt", type=int, required=True, help="One-based receipt line"
     )
-    parser.add_argument("--seconds", type=float, default=30)
+    parser.add_argument(
+        "--seconds",
+        type=float,
+        default=30,
+        help="Replay time limit in seconds (default %(default)s)",
+    )
     parser.add_argument("--allow-changed-runtime", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -399,8 +404,11 @@ def main() -> None:
         parser.error("attempt must be positive and seconds in (0, 300]")
     if not args.worker:
         run_bounded_replay("manabot.training.state.game_errors", args.seconds)
-    with args.ledger.open() as stream:
-        line = next(islice(stream, args.attempt - 1, args.attempt), None)
+    try:
+        with args.ledger.open() as stream:
+            line = next(islice(stream, args.attempt - 1, args.attempt), None)
+    except FileNotFoundError:
+        parser.error(f"ledger file not found at {args.ledger}")
     if line is None:
         parser.error("attempt is beyond the end of the ledger")
     entry = json.loads(line)
