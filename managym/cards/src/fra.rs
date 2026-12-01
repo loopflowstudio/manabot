@@ -228,6 +228,26 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         stinging_vitriol(),
         theorix_charm(),
         twisted_fates(),
+        vigorbloom_charm(),
+        afterthought_sentry(),
+        archive_arbiter(),
+        murmuring_volume(),
+        rescue_girl_first_responder(),
+        arni_humble_scribe(),
+        hapatra_the_desert_frost(),
+        ruric_thar_biomagus(),
+        yargle_goliath_of_otaria(),
+        arni_renowned_champion(),
+        kiora_of_fire_and_ashes(),
+        pia_determined_rebuilder(),
+        samut_hazorets_champion(),
+        jiang_yanggu_never_alone(),
+        marwyn_the_preserver(),
+        yoshimaru_scrappy_stray(),
+        saheeli_jewel_of_avishkar(),
+        vraska_soul_of_stone(),
+        vraska_the_cutting_glare(),
+        traxos_scourge_eternal(),
     ]
 }
 
@@ -6023,6 +6043,693 @@ fn twisted_fates() -> CardDefinition {
             ],
             text_box: "Destroy target nonland permanent. Put a +1/+1 counter on each creature target player controls.".into(),
             ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vigorbloom_charm() -> CardDefinition {
+    let protected = TargetSpec::PermanentYouControl {
+        predicate: CardPredicate::default(),
+    };
+    let text_box = "Choose one —\n• Target permanent you control gains hexproof and indestructible until end of turn.\n• You draw a card and gain 3 life.\n• Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls. (Each deals damage equal to its power to the other.)";
+    CardDefinition {
+        key: "fra.vigorbloom_charm",
+        scryfall_id: "2b198e10-b507-4314-a29c-a219f06e48b7",
+        printed: PrintedCharacteristics {
+            name: "Vigorbloom Charm".into(),
+            mana_cost: Some(ManaCost::parse("{G}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal {
+                modes: vec![
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(protected),
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Hexproof,
+                            Keyword::Indestructible,
+                        ])),
+                    )],
+                    vec![Effect::DrawCards { count: 1.into() }, Effect::gain_life(3)],
+                    // Each creature is its own clause: the counter lands
+                    // while the opposing creature alone is illegal, and no
+                    // fight happens unless both are still legal (CR 701.14b).
+                    vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                            effects: vec![Effect::put_counters(
+                                ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                                CounterKind::PlusOnePlusOne,
+                                1,
+                            )],
+                        },
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(
+                                TargetSpec::CreatureOpponentControls,
+                            ),
+                            effects: vec![Effect::fight_last_target()],
+                        },
+                    ],
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn afterthought_sentry() -> CardDefinition {
+    let card = TargetSpec::GraveyardCard {
+        predicate: CardPredicate::default(),
+    };
+    let text_box = "{2}: This creature gains flying until end of turn.\nWhenever this creature attacks, exile up to one target card from a graveyard.";
+    CardDefinition {
+        key: "fra.afterthought_sentry",
+        scryfall_id: "4d4b3bf7-a149-4099-b97d-4e36a87dfa60",
+        printed: PrintedCharacteristics {
+            name: "Afterthought Sentry".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Gargoyle".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, card.clone()),
+                    effects: vec![Effect::exile(ObjectSelector::Target(card))],
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn archive_arbiter() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, choose one —\n• Destroy target noncreature, nonland permanent.\n• You gain 4 life.";
+    CardDefinition {
+        key: "fra.archive_arbiter",
+        scryfall_id: "024bce1e-a5f3-4292-bc17-d0355a5d65e1",
+        printed: PrintedCharacteristics {
+            name: "Archive Arbiter".into(),
+            mana_cost: Some(ManaCost::parse("{6}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Sphinx".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+                modes: vec![
+                    vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                not_card_types: vec![CardType::Creature, CardType::Land],
+                                ..Default::default()
+                            },
+                        },
+                    ))],
+                    vec![Effect::gain_life(4)],
+                ],
+                min: 0,
+                up_to: None,
+                unchosen: false,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn murmuring_volume() -> CardDefinition {
+    CardDefinition {
+        key: "fra.murmuring_volume",
+        scryfall_id: "d68eab2e-89dd-4377-b7af-01512b1804a0",
+        printed: PrintedCharacteristics {
+            name: "Murmuring Volume".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Book".into()],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    tap_source: true,
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    tap_source: true,
+                    discard_card: true,
+                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add one mana of any color.\n{2}, {T}, Discard a card: Draw a card."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// The printed legendary creature shell shared by the FRA legend cycle.
+fn legend(
+    name: &str,
+    mana_cost: &str,
+    subtypes: &[&str],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(mana_cost)),
+        types: CardTypes::new([CardType::Creature]),
+        supertypes: vec!["Legendary".into()],
+        subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
+        power: Some(power),
+        toughness: Some(toughness),
+        text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+fn rescue_girl_first_responder() -> CardDefinition {
+    let other = TargetSpec::PermanentYouControl {
+        predicate: CardPredicate::default(),
+    };
+    let text_box = "Flying\n{T}: Return another target permanent you control to its owner's hand. Activate only during your turn.";
+    CardDefinition {
+        key: "fra.rescue_girl_first_responder",
+        scryfall_id: "699874e3-1ccf-4a6c-8371-61040de82d08",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                own_turn_only: true,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(other.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(other))],
+                }],
+                ..Default::default()
+            }],
+            ..legend(
+                "Rescue Girl, First Responder",
+                "{2}{W}",
+                &["Human", "Cleric"],
+                1,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn arni_humble_scribe() -> CardDefinition {
+    let text_box = "Whenever another nontoken creature you control enters, untap Arni.\n{T}: Draw a card, then discard a card.";
+    CardDefinition {
+        key: "fra.arni_humble_scribe",
+        scryfall_id: "8e3a2239-9348-4639-9318-e9e35b2cf86b",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate {
+                    token: Some(false),
+                    ..CardPredicate::creature()
+                }),
+                vec![Effect::untap(ObjectSelector::This)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                ..Default::default()
+            }],
+            ..legend(
+                "Arni, Humble Scribe",
+                "{2}{U}",
+                &["Human", "Wizard"],
+                3,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn hapatra_the_desert_frost() -> CardDefinition {
+    let victim = ObjectSelector::Target(TargetSpec::CreatureOpponentControls);
+    let text_box = "When Hapatra enters, for each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n{2}{U}: Untap target creature.";
+    CardDefinition {
+        key: "fra.hapatra_the_desert_frost",
+        scryfall_id: "85faaa9d-4656-4365-871d-7cba53ed0996",
+        printed: PrintedCharacteristics {
+            // One opponent in a two-player game: one optional target.
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                effects: vec![
+                    Effect::tap(victim.clone()),
+                    Effect::put_counters(victim, CounterKind::Stun, 1),
+                ],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{U}"),
+                effects: vec![Effect::untap(ObjectSelector::Target(TargetSpec::Creature))],
+                ..Default::default()
+            }],
+            ..legend(
+                "Hapatra, the Desert Frost",
+                "{3}{U}",
+                &["Human", "Wizard"],
+                4,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn ruric_thar_biomagus() -> CardDefinition {
+    let text_box = "Flying\nProwess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)\nWhenever Ruric Thar becomes the target of a spell or ability an opponent controls, draw a card.";
+    CardDefinition {
+        key: "fra.ruric_thar_biomagus",
+        scryfall_id: "00af4e87-5576-4a43-9422-4c35b2b66775",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            // Two prowess instances trigger separately (CR 702.108b).
+            abilities: vec![
+                Ability::prowess(),
+                Ability::prowess(),
+                Ability::Triggered {
+                    condition: TriggerCondition::BecomesTargeted {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                },
+            ],
+            ..legend(
+                "Ruric Thar, Biomagus",
+                "{4}{U}{U}",
+                &["Ogre", "Crab", "Wizard"],
+                4,
+                6,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn yargle_goliath_of_otaria() -> CardDefinition {
+    CardDefinition {
+        key: "fra.yargle_goliath_of_otaria",
+        scryfall_id: "f45ba926-6496-4bd4-96eb-663946d56bbf",
+        printed: legend(
+            "Yargle, Goliath of Otaria",
+            "{4}{U}",
+            &["Frog", "Spirit"],
+            3,
+            9,
+            "",
+        ),
+        ..Default::default()
+    }
+}
+
+fn arni_renowned_champion() -> CardDefinition {
+    let text_box = "Trample\nWhenever another creature you control enters, Arni gets +X/+0 until end of turn, where X is that creature's power.";
+    CardDefinition {
+        key: "fra.arni_renowned_champion",
+        scryfall_id: "bd8db649-1dba-457d-8327-e1f1da1aab36",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::ModifyPt {
+                        power: EffectValue::TriggeringPower,
+                        toughness: 0.into(),
+                    },
+                )],
+            )],
+            ..legend(
+                "Arni, Renowned Champion",
+                "{3}{R}",
+                &["Human", "Berserker"],
+                1,
+                5,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn kiora_of_fire_and_ashes() -> CardDefinition {
+    let dragon = || Effect::create_tokens("token.dragon_5_5_r_flying", 1);
+    let text_box = "When Kiora enters, create a 5/5 red Dragon creature token with flying.\n{8}: Create a 5/5 red Dragon creature token with flying.";
+    CardDefinition {
+        key: "fra.kiora_of_fire_and_ashes",
+        scryfall_id: "08657053-86f9-4c52-abf0-d9cdd443ae3b",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![dragon()])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{8}"),
+                effects: vec![dragon()],
+                ..Default::default()
+            }],
+            ..legend(
+                "Kiora of Fire and Ashes",
+                "{4}{R}{R}",
+                &["Merfolk", "Noble"],
+                2,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn pia_determined_rebuilder() -> CardDefinition {
+    let text_box = "When Pia enters, create a 1/1 colorless Thopter artifact creature token with flying.\n{5}{R}: Target creature gets +X/+0 until end of turn, where X is the number of artifacts you control.";
+    CardDefinition {
+        key: "fra.pia_determined_rebuilder",
+        scryfall_id: "dd3faaf4-45ca-4714-8dbe-37102ec131cf",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.thopter_1_1_c_flying",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{R}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::ModifyPt {
+                        power: artifacts_you_control(),
+                        toughness: 0.into(),
+                    },
+                )],
+                ..Default::default()
+            }],
+            ..legend(
+                "Pia, Determined Rebuilder",
+                "{2}{R}",
+                &["Human", "Artificer"],
+                2,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn samut_hazorets_champion() -> CardDefinition {
+    CardDefinition {
+        key: "fra.samut_hazorets_champion",
+        scryfall_id: "ba920f23-f05c-410e-8516-c93abedf1d4d",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::creature()),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Haste]),
+            })],
+            ..legend(
+                "Samut, Hazoret's Champion",
+                "{1}{R}",
+                &["Human", "Warrior", "Cleric"],
+                2,
+                2,
+                "Creatures you control have haste.",
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn jiang_yanggu_never_alone() -> CardDefinition {
+    let text_box = "When Jiang Yanggu enters, create Mowu, a legendary 3/3 green Dog creature token.\nAt the beginning of your end step, untap all tokens you control.";
+    CardDefinition {
+        key: "fra.jiang_yanggu_never_alone",
+        scryfall_id: "f5a0bb3e-8119-4739-8684-e61d1d607dcb",
+        printed: PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.mowu", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::untap(ObjectSelector::each_you_control(
+                        CardPredicate {
+                            token: Some(true),
+                            ..Default::default()
+                        },
+                    ))],
+                },
+            ],
+            ..legend(
+                "Jiang Yanggu, Never Alone",
+                "{3}{G}",
+                &["Human", "Druid"],
+                2,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn marwyn_the_preserver() -> CardDefinition {
+    let text_box = "Lands you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)\n{2}: Return target land card from your graveyard to your hand.";
+    CardDefinition {
+        key: "fra.marwyn_the_preserver",
+        scryfall_id: "90f33f99-7bc5-42e1-815e-bfb4c2b74107",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::card_type(CardType::Land)),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Hexproof]),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::GraveyardCardYouOwn {
+                        predicate: CardPredicate::card_type(CardType::Land),
+                    },
+                ))],
+                ..Default::default()
+            }],
+            ..legend(
+                "Marwyn, the Preserver",
+                "{1}{G}",
+                &["Elf", "Druid"],
+                3,
+                2,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn yoshimaru_scrappy_stray() -> CardDefinition {
+    let text_box = "When Yoshimaru enters, another target creature you control fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\n{6}: Put a +1/+1 counter on target nonlegendary creature.";
+    CardDefinition {
+        key: "fra.yoshimaru_scrappy_stray",
+        scryfall_id: "b8dfd087-2434-42c6-ac4c-1decbcdde2db",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::another(TargetSpec::CreatureYouControl),
+                    effects: vec![],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                    effects: vec![Effect::fight_last_target()],
+                },
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{6}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            nonlegendary: true,
+                            ..CardPredicate::creature()
+                        },
+                    }),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            ..legend(
+                "Yoshimaru, Scrappy Stray",
+                "{1}{G}",
+                &["Dog"],
+                1,
+                1,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn saheeli_jewel_of_avishkar() -> CardDefinition {
+    let text_box = "Thopters you control have haste.\nWhenever you cast a noncreature spell, create a 1/1 colorless Thopter artifact creature token with flying.";
+    CardDefinition {
+        key: "fra.saheeli_jewel_of_avishkar",
+        scryfall_id: "28d84ef6-e190-46d4-882d-1cea5e111e2a",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate {
+                    subtype: Some("Thopter".into()),
+                    ..Default::default()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Haste]),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.thopter_1_1_c_flying", 1)],
+            }],
+            ..legend(
+                "Saheeli, Jewel of Avishkar",
+                "{2}{U}{R}",
+                &["Human", "Artificer"],
+                2,
+                4,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn vraska_soul_of_stone() -> CardDefinition {
+    let text_box = "Artifact creatures you control have vigilance.\nWhenever you cast a noncreature spell, create a 1/1 colorless Sculpture Treasure artifact creature token with \"{T}, Sacrifice this token: Add one mana of any color.\"";
+    CardDefinition {
+        key: "fra.vraska_soul_of_stone",
+        scryfall_id: "f3869752-eade-4e7a-8dd1-68cafb9e10be",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate {
+                    card_type: Some(CardType::Artifact),
+                    card_types_any: vec![CardType::Creature],
+                    ..Default::default()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Vigilance]),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.sculpture_treasure", 1)],
+            }],
+            ..legend(
+                "Vraska, Soul of Stone",
+                "{U}{R}{W}",
+                &["Gorgon", "Wizard"],
+                3,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn vraska_the_cutting_glare() -> CardDefinition {
+    let text_box = "Deathtouch\nWhen Vraska enters, if you control six or more lands, destroy target permanent an opponent controls. They create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+    CardDefinition {
+        key: "fra.vraska_the_cutting_glare",
+        scryfall_id: "5c28b012-5efb-488f-a1c1-09e2dddfd6ee",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 6,
+                    predicate: CardPredicate::card_type(CardType::Land),
+                }),
+                effects: vec![
+                    Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::PermanentOpponentControls {
+                            predicate: CardPredicate::default(),
+                        },
+                    )),
+                    // Its controller as it last existed, destroyed or not.
+                    Effect::ForPlayer {
+                        player: PlayerSelector::TargetController,
+                        effects: vec![Effect::create_tokens("token.treasure", 1)],
+                    },
+                ],
+            }],
+            ..legend(
+                "Vraska, the Cutting Glare",
+                "{B}{B}{G}",
+                &["Gorgon", "Assassin"],
+                4,
+                4,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn traxos_scourge_eternal() -> CardDefinition {
+    let text_box = "Trample\nTraxos doesn't untap during your untap step.\nWhenever you cast an artifact or creature spell, untap Traxos.";
+    CardDefinition {
+        key: "fra.traxos_scourge_eternal",
+        scryfall_id: "05102c46-96f8-44a0-a1e6-e388fa5e0841",
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::DoesntUntap,
+                unless: None,
+            })],
+            // One spell with both types matches once.
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                ),
+                intervening_if: None,
+                effects: vec![Effect::untap(ObjectSelector::This)],
+            }],
+            ..legend(
+                "Traxos, Scourge Eternal",
+                "{4}",
+                &["Dragon", "Construct"],
+                5,
+                4,
+                text_box,
+            )
         },
         ..Default::default()
     }

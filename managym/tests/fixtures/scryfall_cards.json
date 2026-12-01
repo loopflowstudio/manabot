@@ -16109,5 +16109,274 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Artifact Creature — Lizard Construct"
+  },
+  "Afterthought Sentry": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Afterthought Sentry",
+    "oracle_text": "{2}: This creature gains flying until end of turn.\nWhenever this creature attacks, exile up to one target card from a graveyard.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Gargoyle"
+  },
+  "Archive Arbiter": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{6}",
+    "name": "Archive Arbiter",
+    "oracle_text": "Flying\nWhen this creature enters, choose one —\n• Destroy target noncreature, nonland permanent.\n• You gain 4 life.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Artifact Creature — Sphinx"
+  },
+  "Arni, Humble Scribe": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Arni, Humble Scribe",
+    "oracle_text": "Whenever another nontoken creature you control enters, untap Arni.\n{T}: Draw a card, then discard a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Arni, Renowned Champion": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Arni, Renowned Champion",
+    "oracle_text": "Trample\nWhenever another creature you control enters, Arni gets +X/+0 until end of turn, where X is that creature's power.",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Berserker"
+  },
+  "Hapatra, the Desert Frost": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Hapatra, the Desert Frost",
+    "oracle_text": "When Hapatra enters, for each opponent, tap up to one target creature that player controls. Put a stun counter on each of those creatures. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n{2}{U}: Untap target creature.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Jiang Yanggu, Never Alone": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Jiang Yanggu, Never Alone",
+    "oracle_text": "When Jiang Yanggu enters, create Mowu, a legendary 3/3 green Dog creature token.\nAt the beginning of your end step, untap all tokens you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Druid"
+  },
+  "Kiora of Fire and Ashes": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Kiora of Fire and Ashes",
+    "oracle_text": "When Kiora enters, create a 5/5 red Dragon creature token with flying.\n{8}: Create a 5/5 red Dragon creature token with flying.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Merfolk Noble"
+  },
+  "Marwyn, the Preserver": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Marwyn, the Preserver",
+    "oracle_text": "Lands you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)\n{2}: Return target land card from your graveyard to your hand.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Elf Druid"
+  },
+  "Murmuring Volume": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Murmuring Volume",
+    "oracle_text": "{T}: Add one mana of any color.\n{2}, {T}, Discard a card: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Book"
+  },
+  "Pia, Determined Rebuilder": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Pia, Determined Rebuilder",
+    "oracle_text": "When Pia enters, create a 1/1 colorless Thopter artifact creature token with flying.\n{5}{R}: Target creature gets +X/+0 until end of turn, where X is the number of artifacts you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Artificer"
+  },
+  "Rescue Girl, First Responder": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Rescue Girl, First Responder",
+    "oracle_text": "Flying\n{T}: Return another target permanent you control to its owner's hand. Activate only during your turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Cleric"
+  },
+  "Ruric Thar, Biomagus": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Prowess"
+    ],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Ruric Thar, Biomagus",
+    "oracle_text": "Flying\nProwess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)\nWhenever Ruric Thar becomes the target of a spell or ability an opponent controls, draw a card.",
+    "power": "4",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Ogre Crab Wizard"
+  },
+  "Saheeli, Jewel of Avishkar": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{R}",
+    "name": "Saheeli, Jewel of Avishkar",
+    "oracle_text": "Thopters you control have haste.\nWhenever you cast a noncreature spell, create a 1/1 colorless Thopter artifact creature token with flying.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Artificer"
+  },
+  "Samut, Hazoret's Champion": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Samut, Hazoret's Champion",
+    "oracle_text": "Creatures you control have haste.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Warrior Cleric"
+  },
+  "Traxos, Scourge Eternal": {
+    "colors": [],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{4}",
+    "name": "Traxos, Scourge Eternal",
+    "oracle_text": "Trample\nTraxos doesn't untap during your untap step.\nWhenever you cast an artifact or creature spell, untap Traxos.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Legendary Artifact Creature — Dragon Construct"
+  },
+  "Vigorbloom Charm": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{G}{W}",
+    "name": "Vigorbloom Charm",
+    "oracle_text": "Choose one —\n• Target permanent you control gains hexproof and indestructible until end of turn.\n• You draw a card and gain 3 life.\n• Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls. (Each deals damage equal to its power to the other.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Vraska, Soul of Stone": {
+    "colors": [
+      "R",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{U}{R}{W}",
+    "name": "Vraska, Soul of Stone",
+    "oracle_text": "Artifact creatures you control have vigilance.\nWhenever you cast a noncreature spell, create a 1/1 colorless Sculpture Treasure artifact creature token with \"{T}, Sacrifice this token: Add one mana of any color.\"",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Gorgon Wizard"
+  },
+  "Vraska, the Cutting Glare": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Treasure",
+      "Deathtouch"
+    ],
+    "mana_cost": "{B}{B}{G}",
+    "name": "Vraska, the Cutting Glare",
+    "oracle_text": "Deathtouch\nWhen Vraska enters, if you control six or more lands, destroy target permanent an opponent controls. They create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Gorgon Assassin"
+  },
+  "Yargle, Glutton of Urborg": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{B}",
+    "name": "Yargle, Glutton of Urborg",
+    "oracle_text": "",
+    "power": "9",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Frog Spirit"
+  },
+  "Yargle, Goliath of Otaria": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}",
+    "name": "Yargle, Goliath of Otaria",
+    "oracle_text": "",
+    "power": "3",
+    "toughness": "9",
+    "type_line": "Legendary Creature — Frog Spirit"
+  },
+  "Yoshimaru, Scrappy Stray": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Yoshimaru, Scrappy Stray",
+    "oracle_text": "When Yoshimaru enters, another target creature you control fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\n{6}: Put a +1/+1 counter on target nonlegendary creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Dog"
   }
 }
