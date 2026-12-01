@@ -1663,13 +1663,13 @@ cat ~/.etude/track/demo/out/game-journals/escalations.jsonl
 {"automatic": true, "event": "disarm", "operation": "collection", "reason": "recovered after clean collection", "timestamp": 1764612035.0}
 ```
 
-The last row tells you whether the run is currently detailed and whether it will
-stand down (`"automatic": true`) or stay detailed (`"automatic": false`); older
-rows without `event` are escalations. The `PRODUCER.snapshot.json` and
-`PRODUCER.jsonl` from the recovery window stay on disk for inspection (and are
-not removed if a stage replaces its collector). If the run hangs, raises or
-crashes while escalated, it never stands down. If another stall or slowdown
-happens later in the same run, the watchdog re-arms and replaces
+An `"automatic": false` row records a request to pin the run in detailed mode.
+For an unpinned run, `escalate` means the run is detailed and `disarm` means it
+is back to standard. Older rows without `event` are escalations. The
+`PRODUCER.snapshot.json` and `PRODUCER.jsonl` from the recovery window stay on
+disk for inspection even after a stage replaces its collector. If the run
+hangs, raises or crashes while escalated, it never stands down. A later stall or
+slowdown re-arms the watchdog and replaces
 `PRODUCER.snapshot.json` and `PRODUCER.jsonl` with the latest incident's
 evidence (latest escalation wins), while `escalations.jsonl` keeps the full
 history.

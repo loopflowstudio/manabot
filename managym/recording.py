@@ -761,11 +761,13 @@ class _Capture:
         self._boundary: NativeBoundary | None = None
         self._call_evidence: GameRecord | None = None
         self._game_journal = _GameJournal(journal_path) if journal_path else None
-        self._automatic_journal = False
+        self._journal_owner: Literal["caller", "command", "watch"] | None = (
+            "caller" if journal_path else None
+        )
         self._journal_retained = False
         self.frozen_context: dict[str, object] | None = None
-        self._pending_journal_path: Path | None = None
-        self._profiler_requested = False
+        self._watch_path: Path | None = None
+        self._watch_profiler: managym.Env | managym.VectorEnv | None = None
 
     def _snapshot(self) -> GameRecord:
         raise NotImplementedError
@@ -776,34 +778,53 @@ class _Capture:
         return evidence.model_copy(update={"boundary": self._boundary}, deep=True)
 
     def enable_journal(self, path: Path) -> None:
-        # A watchdog can run during a GIL-free native call. Do not change its
-        # in-flight journal protocol: activate at the next owner-thread boundary.
-        self._profiler_requested = True
-        if self._game_journal is None:
-            self._pending_journal_path = path
+        """Request a journal at the next owner-thread native boundary."""
+        if self._watch_path != path:
+            # A fresh path object identifies each arm, even when a stand-down
+            # and a re-arm both happen between calls and reuse the same filename.
+            self._watch_path = Path(path)
 
-    def _activate_journal(self, native: Any) -> None:
-        if self._pending_journal_path is not None:
-            self._game_journal = _GameJournal(self._pending_journal_path)
-            self._pending_journal_path = None
-        if self._profiler_requested:
+    def disable_journal(self) -> None:
+        """Withdraw the watchdog's request without touching an in-flight call."""
+        self._watch_path = None
+
+    def _sync_journal(self, native: managym.Env | managym.VectorEnv) -> None:
+        path = self._watch_path
+        if self._journal_owner == "watch":
+            assert self._game_journal is not None
+            if self._game_journal.writer.path is not path:
+                self._game_journal = None
+                self._journal_owner = None
+                self._boundary = None
+                self._call_evidence = None
+        if self._watch_profiler is not None and (
+            path is None or self._watch_profiler is not native
+        ):
+            self._watch_profiler.disable_profiler()
+            self._watch_profiler = None
+        if path is None:
+            return
+        if self._game_journal is None:
+            self._game_journal = _GameJournal(path)
+            self._journal_owner = "watch"
+        if self._watch_profiler is None and not native.profiler_enabled:
             native.enable_profiler()
-            self._profiler_requested = False
+            self._watch_profiler = native
 
     @property
     def _recording(self) -> bool:
         return self.record_fraction > 0 and (
             self.record_in_memory
             or self.games_path is not None
-            or (self._game_journal is not None and not self._automatic_journal)
+            or self._journal_owner in {"caller", "watch"}
         )
 
     def _selected(self, game: GameInputs) -> bool:
         if not self._recording:
             return False
-        # A journal enabled mid-game cannot invent earlier state digests. Keep
-        # that root as diagnostic inputs; record from the next complete root.
-        if game.actions and not game.digests:
+        # Mid-game activation (including re-arming) cannot fill a digest gap.
+        # Keep those actions as diagnostic inputs; resume from the next root.
+        if len(game.digests) != len(game.actions):
             return False
         value = hashlib.sha256(f"{game.seed}:{game.stream}".encode()).digest()
         return int.from_bytes(value[:8], "big") < self.record_fraction * 2**64
@@ -1036,14 +1057,14 @@ class _Capture:
             retained.error = str(error)
             retained.traceback = "".join(traceback.format_exception(error))
             self._raised = retained
-            if self._automatic_journal:
+            if self._journal_owner == "command":
                 assert self._game_journal is not None and self._boundary is not None
                 self._publish(retained, self._boundary.phase)
                 path = self._game_journal.writer.path
                 # A failure is immutable evidence, no longer a live cursor that
                 # a later reset or close may compact over.
                 self._game_journal = None
-                self._automatic_journal = False
+                self._journal_owner = None
                 self._journal_retained = False
             else:
                 path = self._retain(retained)
@@ -1093,7 +1114,7 @@ class ScalarCapture(_Capture):
                     env, GameEnd(status="interrupted", reason="reset")
                 )
         self.started = time.perf_counter()
-        self._activate_journal(env)
+        self._sync_journal(env)
         if self._game_journal is not None:
             self._begin_boundary(
                 self._snapshot(),
@@ -1175,6 +1196,7 @@ class ScalarCapture(_Capture):
 
     def close(self, *, reason: str = "capture closed") -> None:
         if self._env is not None:
+            self._sync_journal(self._env)
             self._finish_reducers(
                 self._env, GameEnd(status="interrupted", reason=reason)
             )
@@ -1223,11 +1245,6 @@ class ScalarCapture(_Capture):
         Command leaves no committed decision or reducer callback. Pending input
         is durable even without an explicitly configured journal.
         """
-        self._activate_journal(env)
-        if self._game_journal is None:
-            path = self.failure_directory / f"{uuid4().hex}.jsonl"
-            self._game_journal = _GameJournal(path)
-            self._automatic_journal = True
         execute = (
             env.execute_semantic_command_json
             if transition_only
@@ -1248,12 +1265,17 @@ class ScalarCapture(_Capture):
         """Retain one commitment, execute it, then acknowledge and notify."""
         from managym.replay import RecordedDecision
 
-        self._activate_journal(env)
+        self._sync_journal(env)
+        if operation == "command" and self._game_journal is None:
+            self._game_journal = _GameJournal(
+                self.failure_directory / f"{uuid4().hex}.jsonl"
+            )
+            self._journal_owner = "command"
         if self._game_journal is not None:
             self._begin_boundary(
                 self._snapshot(), operation, actions=[chosen], active=[True]
             )
-            if self._automatic_journal and not self._journal_retained:
+            if self._journal_owner == "command" and not self._journal_retained:
                 if self.on_retained is not None:
                     self.on_retained(self._game_journal.writer.path)
                 self._journal_retained = True
@@ -1411,6 +1433,7 @@ class RecordedVectorEnv(_Capture):
         if self._reductions:
             self.native.enable_exposure_capture()
         self._closed = False
+        self._watch_recording = False
         self.games = [
             GameInputs(
                 stream=stream_offset + i,
@@ -1574,6 +1597,7 @@ class RecordedVectorEnv(_Capture):
         if self._closed:
             return
         self._closed = True
+        self._sync_journal(self.native)
         for game in self.games:
             self._write_game(
                 game,
@@ -1646,11 +1670,14 @@ class RecordedVectorEnv(_Capture):
             }
         )
 
-    def _activate_journal(self, native: Any) -> None:
-        activating = self._pending_journal_path is not None
-        super()._activate_journal(native)
-        if activating:
+    def _sync_journal(self, native: managym.Env | managym.VectorEnv) -> None:
+        journal = self._game_journal
+        super()._sync_journal(native)
+        if self._journal_owner == "watch" and self._game_journal is not journal:
             self.games = [self._materialize(game) for game in self.games]
+        if self._watch_recording and self._journal_owner != "watch":
+            self.native.record_games([False] * len(self.games))
+            self._watch_recording = False
 
     def capture_failure(self, error: BaseException) -> None:
         self._failure(error, self._snapshot)
@@ -1750,7 +1777,7 @@ class RecordedVectorEnv(_Capture):
             _retain_players(setup, seed)
             for setup, seed in zip(players, seeds, strict=True)
         ]
-        self._activate_journal(self.native)
+        self._sync_journal(self.native)
         if self._game_journal is not None:
             self._begin_boundary(
                 self._snapshot("reset"),
@@ -1774,7 +1801,7 @@ class RecordedVectorEnv(_Capture):
         return result
 
     def reset_seeds_into_buffers(self, seeds: list[int]) -> None:
-        self._activate_journal(self.native)
+        self._sync_journal(self.native)
         if self._game_journal is not None:
             self._begin_boundary(
                 self._snapshot("reset"),
@@ -1799,7 +1826,7 @@ class RecordedVectorEnv(_Capture):
         """Publish recording roots only after native admission of the whole batch."""
         if not requests:
             return []
-        self._activate_journal(self.native)
+        self._sync_journal(self.native)
         if self._game_journal is not None:
             self._begin_boundary(
                 self._snapshot("reset"), "load_slots", setup_known=False
@@ -1992,7 +2019,7 @@ class RecordedVectorEnv(_Capture):
         buffered: bool = True,
         annotations: list[DecisionAnnotation | dict[str, object] | None] | None = None,
     ) -> Any:
-        self._activate_journal(self.native)
+        self._sync_journal(self.native)
         enabled = active if active is not None else [True] * len(self.games)
         if self._game_journal is not None:
             self._begin_boundary(
@@ -2021,6 +2048,11 @@ class RecordedVectorEnv(_Capture):
         )
         if self._recording:
             self.native.record_games(selected_games)
+            self._watch_recording = (
+                self._journal_owner == "watch"
+                and not self.record_in_memory
+                and self.games_path is None
+            )
         digests = (
             self.native.state_digests(selected_games)
             if any(selected_games)

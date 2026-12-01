@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 import managym
-from managym.recording import ScalarCapture, read_record, read_records
+from managym.recording import (
+    RecordedVectorEnv,
+    ScalarCapture,
+    read_record,
+    read_records,
+)
 from managym.replay import walk
 
 
@@ -92,8 +97,6 @@ def test_divergence_and_world_admission(tmp_path: Path) -> None:
 
 
 def test_vector_record_replays_scalar(tmp_path: Path) -> None:
-    from managym.recording import RecordedVectorEnv
-
     path = tmp_path / "vector.jsonl"
     vector = RecordedVectorEnv(num_envs=1, seed=7, games_path=path)
     vector.reset_all(players())
@@ -106,7 +109,7 @@ def test_vector_record_replays_scalar(tmp_path: Path) -> None:
 
 def test_snapshot_admission_keeps_each_stream_boundary(tmp_path: Path) -> None:
     from managym.academy.launch import read_games
-    from managym.recording import NativeBoundary, RecordedVectorEnv, records_from_source
+    from managym.recording import NativeBoundary, records_from_source
 
     vector = RecordedVectorEnv(num_envs=2, seed=7)
     vector.reset_all(players())
@@ -211,7 +214,6 @@ def test_cli_failure_requires_runtime_admission(
 def test_statistics_sink_repeated_drains_preserve_games(
     tmp_path: Path, vectorized: bool
 ) -> None:
-    from managym.recording import RecordedVectorEnv
     from managym.statistics import CardPerformance, read_statistics, reduce
 
     recordings = []
@@ -472,3 +474,39 @@ def test_late_journal_does_not_invent_a_digest_prefix(tmp_path: Path) -> None:
     capture.close()
     record = read_record(path)
     assert len(record.games[0].digests) == 1
+
+    capture.reset(env, players())
+    capture.step(env, 0)
+    digests = read_record(path).games[0].digests
+    capture.disable_journal()
+    capture.step(env, 0)
+    capture.enable_journal(path)
+    capture.step(env, 0)
+    rearmed = read_record(path)
+    assert rearmed.games[0].actions == [0, 0, 0]
+    assert len(digests) == 1
+    assert rearmed.games[0].digests == digests
+    assert len(list(walk(rearmed))) == 3
+
+
+@pytest.mark.parametrize("record_in_memory", [False, True])
+def test_vector_journal_disarm_restores_terminal_digest_selection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_in_memory: bool
+) -> None:
+    masks: list[list[bool]] = []
+    record_games = managym.VectorEnv.record_games
+
+    def track_mask(native: managym.VectorEnv, mask: list[bool]) -> None:
+        masks.append(mask)
+        record_games(native, mask)
+
+    monkeypatch.setattr(managym.VectorEnv, "record_games", track_mask)
+    vector = RecordedVectorEnv(num_envs=1, seed=7, record_in_memory=record_in_memory)
+    vector.reset_all(players())
+    vector.enable_journal(tmp_path / "vector.jsonl")
+    vector.step([0])
+    vector.disable_journal()
+    vector.step([0])
+    vector.close()
+    assert masks == [[True], [record_in_memory]]
+    assert len(vector.games[0].digests) == (2 if record_in_memory else 1)
