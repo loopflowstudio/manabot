@@ -127,7 +127,7 @@ def score_checkpoint(
 
     def greedy(_env: managym.Env, obs: managym.Observation) -> int:
         batch = encode_policy_batch(space, [obs])
-        legal = inference.infer(batch).logits[0][: batch.action_counts()[0]]
+        legal = inference.infer(batch).logits[0][: batch.action_counts[0]]
         if not legal.size or not np.isfinite(legal).all():
             raise ValueError("forward returned non-finite legal logits")
         return int(legal.argmax())
