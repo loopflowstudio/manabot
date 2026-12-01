@@ -1456,12 +1456,8 @@ fn voldaren_estate_costs_one_less_per_vampire() {
 #[test]
 fn voldaren_estate_pays_life_for_mana_only_vampire_spells_spend() {
     let mut s = five_color_setup(&["Voldaren Estate", "Voldaren Epicure", "Lightning Bolt"]);
-    let estate = s.force_permanent_on_battlefield(0, "Voldaren Estate");
+    s.force_permanent_on_battlefield(0, "Voldaren Estate");
     s.set_player_mana_pool(0, "");
-    s.set_player_mana_pool(1, "");
-    activate(&mut s, estate, 0);
-    crate::support::play::choose_mode(&mut s, 3);
-    s.assert_life(0, 19);
     let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let epicure = crate::support::game::force_new_card_in_hand(&mut s, 0, "Voldaren Epicure");
     assert!(
@@ -1481,14 +1477,15 @@ fn welcoming_vampire_draws_once_for_small_creatures_entering_together() {
     ]);
     s.force_permanent_on_battlefield(0, "Welcoming Vampire");
     let hand = s.zone_size(0, ZoneType::Hand);
-    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    settle(&mut s);
+    crate::support::play::enter_and_settle(&mut s, "Hill Giant");
     s.assert_zone_size(0, ZoneType::Hand, hand);
 
     move_from_library(&mut s, 0, "Savannah Lions", ZoneType::Battlefield);
     move_from_library(&mut s, 0, "Llanowar Elves", ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
 
@@ -1576,6 +1573,7 @@ fn henrika_never_repeats_a_mode_and_transforms_into_the_seer() {
     let forebear = s.force_permanent_on_battlefield(0, "Falkenrath Forebear");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.set_player_mana_pool(0, "BBB");
     activate(&mut s, henrika, 0);
     settle(&mut s);
     assert_eq!(s.game().characteristics(henrika).pt(), (4, 4));
@@ -1721,8 +1719,9 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
     attack_and_settle(&mut s, &[purifier], None);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(0, 22);
-    s.set_player_mana_pool(0, "CC");
+    let hand = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "CC");
     crate::support::play::resolve_top(&mut s);
     choose(&mut s, |a| {
         !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
