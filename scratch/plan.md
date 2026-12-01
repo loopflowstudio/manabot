@@ -24,7 +24,7 @@ cargo check --manifest-path managym/Cargo.toml -p managym-cards
 cargo test --manifest-path managym/Cargo.toml -v -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-The test root is the one name left: a set with its own root uses its own name, otherwise its first letter's bucket (`managym/cards/tests/cards/README.md` states this; the roots are the table). Expected output shows `Fresh managym-state`, `Fresh managym-engine`, `Fresh managym-test-support`, `Fresh managym-cards-tokens`, `Fresh managym-cards-tla`, `Fresh managym-cards-fdn`, `Fresh managym-cards-fra`, and all other untouched set crates, compiling only `managym-cards-h-l`, `managym-cards`, `managym`, and `tests/h_l.rs`, with `test lea::ancestral_recall_draws_three ... ok`.
+The test root takes its name from the crate that compiles the set file. In this example, `sets/h_l/src/lib.rs` mounts `src/lea.rs` and `tests/h_l.rs` mounts `tests/cards/lea.rs`. Expected output shows `Fresh managym-state`, `Fresh managym-engine`, `Fresh managym-test-support`, `Fresh managym-cards-tokens`, `Fresh managym-cards-tla`, `Fresh managym-cards-fdn`, `Fresh managym-cards-fra`, and all other untouched set crates, compiling only `managym-cards-h-l`, `managym-cards`, `managym`, and `tests/h_l.rs`, with `test lea::ancestral_recall_draws_three ... ok`.
 
 ## Acceptance check
 
@@ -32,7 +32,7 @@ Every check below must pass headlessly on the final commit:
 
 1. **Byte-identical catalog & learning identity vs base `639441834`:** build both `639441834` (detached worktree) and HEAD debug/release extensions, then compare serialized `managym.content_pool("world")`, `managym.catalog_tokens()`, `managym.token_definitions()`, and `cards_printed_in` / `cards_in_booster` for `tla`, `fdn`, `vow`, `bro`, `fin` -> zero byte diff.
 2. **Registration & mount completeness + card invariants:**
-   `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog` passes, including the new guard asserting every `managym/cards/src/<set>.rs` is registered in `catalog()` and every existing `managym/cards/tests/cards/<set>.rs` is mounted by a test root (never that every set crate has a test root).
+   `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog` passes, including the guard asserting every `managym/cards/src/<set>.rs` is registered in `catalog()` and every existing `managym/cards/tests/cards/<set>.rs` is mounted once in the root named after its set crate.
 3. **Full debug Rust workspace suite + benchmark examples:**
    `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2` passes; `cargo check --locked --manifest-path managym/Cargo.toml --example bench_search --example bench_steps` and `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` and `cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings` pass.
 4. **Release sdist & wheel contract:**
@@ -128,7 +128,7 @@ Every structural risk was probed before committing to this design:
 
 ## Absent and error states
 
-- **Unregistered set file or unmounted test file:** fails the new `catalog` guard test (`every_set_file_is_registered_and_every_card_test_file_is_mounted`) naming the missing file, preventing silently dropped cards or tests.
+- **Unregistered set file or missing, duplicate or misplaced test mount:** fails the `catalog` guard (`every_set_file_is_registered_and_every_card_test_file_is_mounted`) and names the affected file and expected test root where applicable.
 - **Workspace member version drift:** fails `scripts/release/check.py` naming the mismatched `Cargo.toml`.
 - **Wheel leakage / missing sdist files:** `scripts/release/validate.py` and the unpacked-sdist `cargo test --locked` check reject missing workspace members or stray card `.rs` files in wheels.
 
@@ -176,11 +176,7 @@ Pass 2 done in `5fcb4dac9`: extracted `managym-test-support`, preserved all 134 
 
 Pass 3 done in `216e607bc` and `4cda4b854`. The driver matched all 202 multi-set tests across both layouts and verified every required cache hit. The committed receipt records 69 trials. Default medians were 38.54 → 8.20 s for a fresh Ancestral Recall test, 3.05 → 1.49 s for its repeat, 4.08 → 4.55 s for the three-root run, and 43.14 → 38.86 s for a state edit. The authoring check dropped from 0.90 to 0.19 s, and the set-only check took 0.12 s. The single cold workspace test build took 100.51 → 122.72 s with 2,182 → 2,189 MiB of debug artifacts. The repeat and multi-set timings support keeping incremental compilation scoped to `managym-cards` in the test profile.
 
-Pass 4 (next, from the built-code review; one short pass, no layout change):
-
-1. **One test-root rule, checked.** A set's tests are mounted by `managym/cards/tests/<name>.rs` where `managym/cards/sets/<name>/` mounts its set file. Extend `every_set_file_is_registered_and_every_card_test_file_is_mounted` (`managym/cards/tests/cards/definitions.rs:48`) to assert the root mounting `tests/cards/<set>.rs` has the name of the set crate mounting `src/<set>.rs` (`definitions.rs`, `scryfall.rs`, `observability.rs` keep `catalog`/`observability`). Replace the "own root … or its first letter's bucket root" choice in `managym/cards/tests/cards/README.md:75-80` (and any skill/README echo of it) with that rule; a new set in its own crate gets its own root (the first VOW test creates `tests/vow.rs`). Probe: mount a test file in the wrong root and see the guard name both crates; run `--test catalog`.
-2. **Report opening states both directions.** Rewrite the opening of `docs/benchmarks/card-rebuild.md` to say plainly: large gain on the first build in a fresh worktree and on small sets; none on TLA (19.64 → 18.62 s) or on a rules-type edit (43.14 → 38.86 s); the three-root multi-set gate slightly slower (4.08 → 4.55 s, ranges disjoint); one cold workspace test build about 22 s longer (100.51 → 122.72 s, one sample each). Put the one-minute load (230–342 on 16 logical CPUs) in its limits, and note the Ubuntu Rust Tests duration arrives with the first CI run. Doc only; no reruns.
-3. **Doc comment on `enters_prepared`** (`managym/cards/shared/src/lib.rs:104`), the only undocumented item in the shared crate.
+Pass 4 done in `7958a2c58`. The catalog guard enforces the set-crate root rule, the authoring guide documents it, the benchmark opening reports gains and regressions from the existing receipt, and `enters_prepared` has a doc comment.
 
 ## Done when
 
@@ -200,7 +196,7 @@ Pass 4 (next, from the built-code review; one short pass, no layout change):
 
 Plan review: one check command (Q1 a), shared owner for Lightning Bolt (Q2 a), no `vow` stub root, three-shape benchmark, `#[path]` as steady state; Q3 deferred (b); Q4 (another edit shape) none added.
 
-Built-code review of `f88e90a80` (`scratch/concept-review.html`): "the concepts line up". Two fix-here findings queued as Pass 4; `enters_prepared` stays deferred; TLA's 18.62 s repeat edit is a separate outcome (Deferred findings). Receipt location (review Q2) taken as (a): `docs/benchmarks/card-rebuild-per-set.json` stays committed beside the MTG-585 receipt. **For review:** alternative (b) publish it to the artifact store, passed over because the earlier 170 KB receipt sets the precedent and the report links it.
+Built-code review of `f88e90a80` (`scratch/concept-review.html`): "the concepts line up". Pass 4 addressed both findings. The `enters_prepared` move and TLA's repeat edit cost are under Deferred findings. The per-set receipt stays committed beside the MTG-585 receipt, following the earlier report's convention.
 
 ## Docs written (`write-docs`, 2026-12-01)
 
@@ -237,9 +233,22 @@ Updated in place before implementation (read these when implementing Passes 1–
   `managym-state` on both revisions. Scoped Clippy with warnings reported
   seven diagnostics on each revision, with matching files and messages.
   The Ubuntu Rust Tests job duration remains a CI check.
+- Pass 4 temporarily mounted `tests/cards/lea.rs` in `tests/d_g.rs`. The
+  guard reported `d_g` as the actual root and `h_l` as the expected root.
+  After restoring the mount, all 14 catalog tests passed. Scoped rustfmt
+  and `git diff --check` passed.
 
 ## Review
 
 Read the card authoring guide and the paired measurement report, then
 follow `scratch/tour.yaml`. The VOW and FRA rebase notes are under
 [Open-Task coordination & rebase notes](#open-task-coordination--rebase-notes).
+
+Jack Heart on the timings: "looks acceptable, but not clearly better" and
+"yeah kinda by design, new cards --> new mechanics". Card work usually
+changes `managym-state` too. Present MTG-586 as groundwork in ship review.
+The noticeable speedup for that workflow needs to come from the rules-type
+edit path in MTG-587. List the measured cold workspace build increase
+(100.51 → 122.72 s, +22%) and the Ubuntu Rust Tests job duration against
+the eight-minute budget as costs to accept. The job duration is pending
+the first PR CI run. Speed tuning belongs to MTG-587.

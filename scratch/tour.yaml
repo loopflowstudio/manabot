@@ -1,7 +1,7 @@
-at: 4cda4b85483a4e055eca9204661623ecccb9c0c8
+at: 7958a2c587639220917375545cd4ce1dceff91e8
 first:
   - path: managym/cards/tests/cards/README.md
-    why: Card authoring commands and the 16 test roots
+    why: Card authoring commands and the set crate naming rule
   - path: docs/benchmarks/card-rebuild.md
     why: Paired authoring, test and workspace build results
   - path: managym/Cargo.toml
@@ -21,7 +21,7 @@ first:
   - path: managym/cards/tests/h_l.rs
     why: A bucket of test files mounted in place
   - path: managym/cards/tests/cards/definitions.rs
-    why: Checks catalog registration and test mounting
+    why: Checks catalog registration and matching test roots
   - path: managym/pyproject.toml
     why: Source distribution and wheel file boundaries
   - path: scripts/release/check.py
