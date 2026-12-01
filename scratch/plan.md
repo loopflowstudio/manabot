@@ -4,6 +4,24 @@
 
 1. Pass 1 was committed as `8ee2f2d908b72cd67a21a630686d7c05fbeb0b1b`. Printed and inline triggers share placement, stack rules and intervening-condition checks. All 66 focused debug tests passed across two runs.
 2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
+3. **Next: restore the intervening "if" in the viewer's projected program.**
+   The concept review of `8ee2f2d90` (`scratch/concept-review.page.html`,
+   f1) found that moving the condition beside the program dropped it from
+   `stacked_trigger_program` / `pending_trigger_program`. On `main` a
+   `Modification::GrantTriggered` with an "if" (Face Yourself) projected
+   `[Effect::If { condition, then }]`; now it projects the effects alone.
+   Add `TriggerRule::shown(chosen)` in `managym/state/src/ability.rs`
+   (wrap `chosen(..)` in a description-only `Effect::If` when
+   `intervening_if` is set) and use it in both projection functions **for
+   inline carriers only**, so printed-trigger observations stay byte-equal
+   to `main` and the pinned pilot does not move. Marked for review:
+   the alternative wraps every projected trigger (more truthful for a
+   printed modal trigger that chose two modes) but moves printed
+   observations; passed over to keep this crash fix observation-neutral.
+   Assert the frame's program carries the condition in
+   `granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution`.
+   Delivers: granted conditional triggers show the same program tokens as
+   on `main`. Run the CR 603 and Koh tests in debug.
 
 ## Crash evidence
 
@@ -62,5 +80,8 @@ engine audit traced the panic to the inherited trigger placement path.
 - A distinct modal program in the triggered ability type would eliminate the
   resolver invariant and its placement assertion. It requires card and token
   vocabulary changes.
+- Wrapping the condition for printed modal triggers that chose several
+  modes (review f1 alternative) would move printed observations; needs a
+  pinned-pilot decision.
 - Whether the engine should return a typed game error instead of panicking
   on a violated resolution invariant remains open.

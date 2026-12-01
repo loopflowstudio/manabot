@@ -12,3 +12,6 @@
 - Keep the Wardens scenario with Koh's TLA tests to reuse its inheritance
   setup. The rules test uses a granted targeted ability whose condition can
   fail through an ordinary battlefield change.
+- Review f1 (headless, safe call taken): wrap the intervening condition into the
+  projected program for inline carriers only, keeping printed observations equal to
+  `main`. Alternative: wrap every projected trigger. Reversible.
