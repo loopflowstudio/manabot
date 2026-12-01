@@ -1042,7 +1042,10 @@ instructions read it. A current object with the same characteristics uses
 same frame-local information in text. A receipt keeps each `paid by` reference
 and its contribution. The payer's last-known characteristics accompany the
 receipt when the frame's program reads the objects that paid, as Ayli does
-when it reads a sacrificed creature's toughness.
+when it reads a sacrificed creature's toughness. A resolution frame checks
+its remaining queue, iteration and pending choice for these reads. A payment
+made during resolution has its own receipt for the choice. Its branches
+read paid objects from the resolving spell or ability's receipt.
 
 A departed or pending copy can reference the shown catalog row, the copied
 source's row, or its back face when that row and the inherited exceptions

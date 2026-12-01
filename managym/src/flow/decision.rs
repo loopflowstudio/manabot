@@ -935,7 +935,64 @@ pub enum Decision {
     },
 }
 
+/// The branch a retained instruction can run on when its choice completes.
+pub(crate) enum DecisionBranch {
+    Chosen,
+    Selected,
+    NoneSelected,
+    Paid,
+    Declined,
+    Mode(usize),
+}
+
 impl Decision {
+    /// Work moved out of the resolution queue while this decision is pending.
+    /// Saved decisions in a mana caller chain list their own instructions.
+    pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {
+        use DecisionBranch::*;
+
+        let mut modes: &[Vec<Effect>] = &[];
+        let branches = match self {
+            Self::ChooseObject { effect, .. } => {
+                [Some((Chosen, std::slice::from_ref(effect.as_ref()))), None]
+            }
+            Self::SelectCards {
+                effects,
+                if_declined,
+                ..
+            } => [
+                Some((Selected, effects.as_slice())),
+                Some((NoneSelected, if_declined.as_slice())),
+            ],
+            Self::Payment(progress) => [
+                Some((Paid, progress.if_paid.as_slice())),
+                Some((Declined, progress.if_declined.as_slice())),
+            ],
+            Self::ChoosePaymentX { if_paid, .. } => [Some((Paid, if_paid.as_slice())), None],
+            Self::ManaSpend { completion, .. } => match completion.as_ref() {
+                SpendCompletion::Resolution(progress) => {
+                    [Some((Paid, progress.if_paid.as_slice())), None]
+                }
+                _ => [None, None],
+            },
+            Self::CastDuringResolution {
+                offer: ResolutionCastOffer::ChooseExiled { if_declined, .. },
+                ..
+            } => [Some((Declined, if_declined.as_slice())), None],
+            Self::Modal { modes: choices, .. } => {
+                modes = choices;
+                [None, None]
+            }
+            _ => [None, None],
+        };
+        branches.into_iter().flatten().chain(
+            modes
+                .iter()
+                .enumerate()
+                .map(|(index, effects)| (Mode(index), effects.as_slice())),
+        )
+    }
+
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) => payment.player,
@@ -1121,6 +1178,12 @@ impl SuspendedResolution {
     /// Walk the complete caller chain, outermost first. Projection and private
     /// inspection use this same order across both child scopes and mana costs.
     pub(crate) fn continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut chain = Vec::new();
+        self.append_continuation(&mut chain);
+        chain
+    }
+
+    pub(crate) fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
@@ -1171,10 +1234,8 @@ impl SuspendedResolution {
             }
             out.push(ResolutionRef::Decision(decision));
         }
-        let mut chain = Vec::new();
-        frame_chain(&self.frame, &mut chain);
-        decision_chain(&self.decision, &mut chain);
-        chain
+        frame_chain(&self.frame, chain);
+        decision_chain(&self.decision, chain);
     }
 
     /// A child's chooser does not end the retained caller's inspection rights.

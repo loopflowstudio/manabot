@@ -22,8 +22,7 @@ use crate::{
     },
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
-            SuspendedResolution,
+            Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
@@ -522,6 +521,23 @@ impl<'a> Projection<'a> {
                 text.notes.push(description);
             }
             self.field(name, &effects);
+        }
+    }
+
+    fn decision_instructions(&mut self, decision: &Decision) {
+        for (branch, effects) in decision.instructions() {
+            let label = match branch {
+                DecisionBranch::Chosen => CHOSEN_INSTRUCTION,
+                DecisionBranch::Selected => "after selection",
+                DecisionBranch::NoneSelected => "if none selected",
+                DecisionBranch::Paid => "if paid",
+                DecisionBranch::Declined => "if declined",
+                DecisionBranch::Mode(index) => {
+                    self.field("mode", &index);
+                    "instructions"
+                }
+            };
+            self.effects(label, effects);
         }
     }
 
@@ -1403,13 +1419,17 @@ impl Game {
     ) {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = self
+        let mut parts = Vec::new();
+        for suspended in self
             .state
             .cast_caller
             .as_deref()
             .into_iter()
             .chain(self.state.suspended_decision.as_ref())
-            .flat_map(SuspendedResolution::continuation);
+        {
+            suspended.append_continuation(&mut parts);
+        }
+        let mut parts = parts.into_iter();
         for frame in frames {
             let mut out = Projection::new(self, viewer, text);
             if frame.trigger_damage > 0 {
@@ -1433,7 +1453,7 @@ impl Game {
                     match parts.next().expect("suspended frame has retained work") {
                         ResolutionRef::Frame(effect) => {
                             debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                            project_frame(&mut out, effect);
+                            project_frame(&mut out, effect, parts.as_slice());
                         }
                         ResolutionRef::Decision(decision) => {
                             debug_assert_eq!(frame.kind, kind::OBLIGATION);
@@ -1554,7 +1574,7 @@ fn project_pending_trigger(
 /// Project a suspended effect frame's retained work. `text` additionally
 /// renders its description and summaries; the policy occurrence is identical
 /// either way.
-fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame) {
+fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, callers: &[ResolutionRef<'_>]) {
     let game = out.game;
     if let Some(controller) = effect.resolving_controller {
         out.field("resolving controller", &controller);
@@ -1609,6 +1629,16 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame) {
         .source()
         .and_then(|object| game.observed_source_definition(object));
     if receipt_matters(&effect.spent, source_definition, effect.source()) {
+        // The decisions immediately following this frame resume in its scope.
+        // The next resolution frame starts a separate scope with its own receipt.
+        let decision_instructions = callers
+            .iter()
+            .map_while(|part| match part {
+                ResolutionRef::Decision(decision) => Some(decision.instructions()),
+                ResolutionRef::Frame(_) => None,
+            })
+            .flatten()
+            .flat_map(|(_, effects)| effects);
         let reads_paid = !effect.spent.contributions().is_empty()
             && effect
                 .queue
@@ -1619,6 +1649,7 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame) {
                         .iter()
                         .flat_map(|iteration| &iteration.effects),
                 )
+                .chain(decision_instructions)
                 .any(Effect::reads_paid_cost);
         out.receipt(&effect.spent, effect.source(), reads_paid);
     }
@@ -1688,9 +1719,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     }
                 }
                 SpendCompletion::Resolution(payment) => {
-                    out.effects("if paid", &payment.if_paid);
-                    let reads_paid = payment.if_paid.iter().any(Effect::reads_paid_cost);
-                    out.receipt(&payment.receipt, None, reads_paid);
+                    out.decision_instructions(decision);
+                    out.receipt(&payment.receipt, None, false);
                     if let Some(key) = payment.spends {
                         out.object("once each turn source", key.0);
                         out.field("once each turn ability", &key.2);
@@ -1709,8 +1739,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             selected,
             min,
             max,
-            effects,
-            if_declined,
             ..
         } => {
             if *inspected {
@@ -1724,8 +1752,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     selected.len()
                 )
             });
-            out.effects("after selection", effects);
-            out.effects("if none selected", if_declined);
+            out.decision_instructions(decision);
         }
         Decision::OrderMeldedCards { cards, .. } => {
             for (mode, card) in cards.iter().enumerate() {
@@ -1845,10 +1872,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::Payment(progress) => {
             out.field("remaining payment", &progress.owed);
-            let reads_paid = progress.if_paid.iter().any(Effect::reads_paid_cost);
-            out.receipt(&progress.receipt, None, reads_paid);
-            out.effects("if paid", &progress.if_paid);
-            out.effects("if declined", &progress.if_declined);
+            out.receipt(&progress.receipt, None, false);
+            out.decision_instructions(decision);
             if let Some(key) = &progress.spends {
                 out.object("once each turn source", key.0);
                 out.field("once each turn ability", &key.2);
@@ -1857,16 +1882,17 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                 out.target("counter on decline", target);
             }
         }
-        Decision::ChoosePaymentX { if_paid, .. } => out.effects("if paid", if_paid),
+        Decision::ChoosePaymentX { .. } | Decision::Modal { .. } => {
+            out.decision_instructions(decision);
+        }
         Decision::ChooseObject {
             predicate,
             excluded,
             optional,
-            effect,
             ..
         } => {
             out.field("choice", &(predicate, optional));
-            out.effects(CHOSEN_INSTRUCTION, std::slice::from_ref(effect));
+            out.decision_instructions(decision);
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
             }
@@ -1929,12 +1955,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..
         } => out.field("discard from hand", &(owner, predicate)),
-        Decision::Modal { modes, .. } => {
-            for (index, mode) in modes.iter().enumerate() {
-                out.field("mode", &index);
-                out.effects("instructions", mode);
-            }
-        }
         Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
@@ -2040,14 +2060,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     out.field("spell mana value limit", below);
                     out.object_id("cast from exile", *object_id)
                 }
-                ResolutionCastOffer::ChooseExiled {
-                    objects,
-                    if_declined,
-                } => {
+                ResolutionCastOffer::ChooseExiled { objects, .. } => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }
-                    out.effects("if declined", if_declined);
+                    out.decision_instructions(decision);
                 }
                 ResolutionCastOffer::AmongExiled { objects } => {
                     for object in objects {
@@ -2094,14 +2111,24 @@ mod tests {
     use super::*;
     use crate::{
         cards::tokens::{name_value, TokenKind},
+        flow::decision::SuspendedResolution,
         state::{
-            ability::ObjectSelector, game_object::PublicId, player::PlayerConfig,
-            predicate::CardPredicate, zone::ZoneType,
+            ability::{Aggregate, ObjectProperty, ObjectSelector},
+            game_object::PublicId,
+            permanent::CounterKind,
+            player::PlayerConfig,
+            predicate::CardPredicate,
+            zone::ZoneType,
         },
     };
 
     fn mountain_game(seed: u64) -> Game {
-        let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
+        mountain_game_with(seed, &[])
+    }
+
+    fn mountain_game_with(seed: u64, cards: &[&str]) -> Game {
+        let mut deck = BTreeMap::from([("Mountain".to_string(), 40 - 4 * cards.len())]);
+        deck.extend(cards.iter().map(|&name| (name.to_string(), 4)));
         Game::new(
             vec![
                 PlayerConfig::new("p0", deck.clone()),
@@ -2378,18 +2405,7 @@ mod tests {
         use crate::state::mana::ManaCost;
 
         let viewer = PlayerId(0);
-        let deck = BTreeMap::from([
-            ("Mountain".to_string(), 36),
-            ("Lightning Bolt".to_string(), 4),
-        ]);
-        let mut game = Game::new(
-            vec![
-                PlayerConfig::new("p0", deck.clone()),
-                PlayerConfig::new("p1", deck),
-            ],
-            554,
-            false,
-        );
+        let mut game = mountain_game_with(554, &["Lightning Bolt"]);
         game.keep_opening_hands();
         let departed = std::array::from_fn::<_, 2, _>(|_| {
             let id = game
@@ -2407,6 +2423,10 @@ mod tests {
             .zone_objects(ZoneType::Hand, viewer)
             .last()
             .unwrap();
+        game.state[spell].spell_effects = vec![Effect::GainLife {
+            amount: ObjectSelector::Paid(How::Tapped)
+                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+        }];
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
             frame: EffectFrame {
@@ -2600,6 +2620,144 @@ mod tests {
             });
             assert_eq!(chosen_object_action(&frame), expected);
         }
+    }
+
+    #[test]
+    fn suspended_chosen_instruction_keeps_the_departed_payers_snapshot() {
+        let viewer = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Gray Ogre", "Hill Giant"]);
+        game.keep_opening_hands();
+        let payer = game
+            .scenario_force_battlefield(viewer, "Gray Ogre", true)
+            .unwrap();
+        let payer = game.permanent_object(payer).unwrap();
+        let definition = game.state[payer].definition_id.0;
+        game.move_object(payer, ZoneType::Graveyard);
+        let recipient = game
+            .scenario_force_battlefield(viewer, "Hill Giant", true)
+            .unwrap();
+
+        let kind = CounterKind::PlusOnePlusOne;
+        let mut effect = EffectFrame::new(
+            viewer,
+            vec![Effect::PutCounters {
+                on: ObjectSelector::chosen(CardPredicate::creature()),
+                kind,
+                amount: ObjectSelector::Paid(How::Sacrificed)
+                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+            }],
+        );
+        effect
+            .spent
+            .contribute(payer, How::Sacrificed, Toward::Printed);
+        game.run_frame(effect);
+        let suspended = game.state.suspended_decision.as_ref().unwrap();
+        assert!(suspended.frame.queue.is_empty());
+        assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let mut frames = game.continuation_frames(viewer);
+        let [frame, obligation] = frames.as_slice() else {
+            panic!("one resolution frame and its choice");
+        };
+        assert_eq!(frame.kind, kind::RESOLUTION);
+        assert_eq!(referenced_definition(frame, "paid by"), Some(definition));
+        assert_eq!(
+            referenced_definition(frame, "pre-event object"),
+            Some(definition)
+        );
+        assert!(frame
+            .effect_execution
+            .contains(&label("last known characteristics")));
+        assert!(obligation
+            .effect_execution
+            .contains(&label(CHOSEN_INSTRUCTION)));
+
+        game.project_effect_execution(viewer, &mut frames, true);
+        let context = game.decision_context(viewer).unwrap();
+        assert!(context.pending.iter().any(|line| {
+            line.starts_with("Last known Gray Ogre:") && line.contains("toughness 2")
+        }));
+
+        game.execute_decision_action(&crate::agent::action::Action::SelectCard {
+            player: viewer,
+            object: game.permanent_object(recipient).unwrap(),
+        })
+        .unwrap();
+        assert_eq!(game.characteristics(recipient).toughness, 5);
+    }
+
+    #[test]
+    fn resolution_payment_branch_reads_the_resolvers_receipt() {
+        use crate::{flow::payment::PaymentProgress, state::mana::ManaCost};
+
+        let viewer = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Gray Ogre", "Hill Giant"]);
+        game.keep_opening_hands();
+        let [original, resolving] = ["Gray Ogre", "Hill Giant"].map(|name| {
+            let permanent = game.scenario_force_battlefield(viewer, name, true).unwrap();
+            let object = game.permanent_object(permanent).unwrap();
+            game.move_object(object, ZoneType::Graveyard);
+            object
+        });
+        let cost = ManaCost::parse("{1}");
+        let mut payment = PaymentProgress::new(
+            viewer,
+            vec![CostComponent::Mana {
+                cost: cost.clone(),
+                help: Default::default(),
+            }],
+            vec![Effect::GainLife {
+                amount: ObjectSelector::Paid(How::Tapped)
+                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+            }],
+            Vec::new(),
+        );
+        payment
+            .receipt
+            .contribute(resolving, How::Tapped, Toward::Waterbend);
+        let mut frame = EffectFrame::new(viewer, Vec::new());
+        frame
+            .spent
+            .contribute(original, How::Tapped, Toward::Printed);
+        game.state.players[viewer.0].mana_pool = Mana::parse("WR").into();
+
+        for decision in [
+            Decision::Payment(payment.clone()),
+            Decision::ManaSpend {
+                player: viewer,
+                cost,
+                spent: PaymentReceipt::default(),
+                completion: Box::new(SpendCompletion::Resolution(payment.clone())),
+            },
+        ] {
+            game.continue_resolution(frame.clone(), Some(decision));
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let frames = game.continuation_frames(viewer);
+            let [frame, obligation] = frames.as_slice() else {
+                panic!("one resolution frame and its payment");
+            };
+            let pack = default_content_pack();
+            assert_eq!(
+                referenced_definition(frame, "pre-event object"),
+                Some(pack.definition_id("Gray Ogre").unwrap().0)
+            );
+            assert_eq!(
+                referenced_definition(obligation, "paid by"),
+                Some(pack.definition_id("Hill Giant").unwrap().0)
+            );
+            assert!(obligation.effect_execution.contains(&label("if paid")));
+            assert!(!obligation
+                .effect_execution
+                .contains(&label("last known characteristics")));
+        }
+
+        game.execute_decision_action(&crate::agent::action::Action::ChooseMode {
+            player: viewer,
+            mode: 0,
+        })
+        .unwrap();
+        assert_eq!(game.state.players[viewer.0].life, 22);
     }
 
     #[test]
