@@ -1,4 +1,4 @@
-# MTG-614 — Bind inline trigger modes before resolution
+# MTG-614 — Bind trigger modes and target clauses before resolution
 
 ## Passes
 
@@ -7,28 +7,8 @@
 3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs (placement and stack). 19 focused debug tests passed.
 4. Pass 4 (`2fbc0d35a`) applied review finding f1 from `e0436d90c`. Every projected trigger program shows its intervening condition, including Face Yourself's end-step trigger.
 5. Concept review of `a5e1d9ed7` against `main`: "nothing to change in this work" for the trigger-modes panic.
-6. **Next pass: the sibling `TargetClause` panic (steer, Jack Heart, 2026-12-01).** Quote:
-   "Audit and fix both placement-before-resolution invariants (Effect::TriggerModes at
-   resolution.rs:2896 and Effect::TargetClause at resolution.rs:1704) together … with
-   focused Rust regression tests for both." Crash: `l4_depth_stabilizers/w384l8-base@40902`,
-   update 276, `main@aa18b26`, `resolution.rs:1704` `unreachable!("clauses are bound before
-   resolution")` (now `managym/src/flow/resolution.rs:1695`).
-   Starting facts: `bind_effect_clauses` (`managym/state/src/ability.rs:3594`) binds only
-   top-level `TargetClause`s; callers are `resolution.rs:620/797/846`. A clause nested
-   under `Effect::If` (main's acquired intervening-if wrapper, which this branch removed),
-   a chosen mode, `May`/`Optional`, or reached by a path that skips those three callers
-   panics. Pass:
-   - Reproduce on `main` first: find which TLA card/path (Koh inheriting a targeted
-     trigger with an "if"? 25+ TLA `TargetClause` sites in `managym/cards/src/tla.rs`)
-     reaches the arm, and whether this branch already closes it.
-   - Audit every place, copy, queue and resolve path for spells and abilities whose
-     program holds a `TargetClause` (nested included); bind it at the shared authority
-     (`TriggerRule`/placement) so both invariants have one owner. If a nested clause
-     is legal authoring, bind recursively or reject it in the catalog test.
-   - Regression test reproducing the exact card/scenario in
-     `managym/cards/tests/cards/tla.rs` (or the card's set file), plus a CR 603 rules test
-     if the path is general. Debug nextest, rebuild extension, pinned pilot check.
-   - Update the PR draft title/body to cover both panics.
+6. Pass 6 (`74b9cf53b`) reproduced the sibling target-clause panic, added the Koh
+   and Fire Nation Engineer regression, and checked both placement invariants.
 
 ## Crash evidence
 
@@ -44,24 +24,37 @@ unbound `Effect::TriggerModes` reached the resolver. Wrapping an acquired
 intervening condition in `Effect::If` also hid mode and target clauses. Koh
 can reach that path with Wardens of the Cycle or Fire Nation Engineer.
 
+TLA self-play `l4_depth_stabilizers/w384l8-base@40902` panicked at update 276 on
+`main@aa18b26` with `unreachable!("clauses are bound before resolution")` at
+`resolution.rs:1704`. In a directed reproduction at that revision, Koh inherited
+Fire Nation Engineer. Its controller attacked, then resolved Koh's end-step raid
+trigger. The wrapper hid the explicit clause from placement and carried it into
+the resolver. The crash report did not identify the failed game.
+
+Cast spells and activations announce targets from their selected or captured
+programs. Copies keep the mode and requirement indices, and retargeting uses
+the same requirements as resolution. A delayed or reflexive trigger enters
+placement with its own program. The catalog contains no clauses inside branches
+that run during resolution.
+
 ## PR draft
 
-**Choose inherited trigger modes before placing the ability on the stack**
+**Bind inherited trigger modes and targets before resolution**
 
-Koh, the Face Stealer could inherit a modal ability and crash a TLA
-self-play worker when the trigger resolved. Inherited and delayed abilities
-now use the same mode and target choices as printed triggers. Players choose
-a mode first, see its legal targets, and see the chosen mode on the stack.
+Koh, the Face Stealer could crash a TLA self-play game after inheriting a modal
+trigger or an intervening-condition trigger with a target clause. Inherited
+abilities now use the same placement rules as printed triggers. Players choose
+modes first, choose their legal targets, and see the chosen program on the stack.
 
-Acquired triggers carry their intervening “if” condition alongside their
-effects. This keeps their mode and target clauses visible during placement and
-lets resolution recheck the condition before counting the trigger as resolved.
-Every projected trigger program, inline or printed (Face Yourself's granted
-end-step sacrifice), includes its condition during placement, on the stack,
-and in a suspended resolution.
+Acquired triggers carry their intervening “if” condition alongside the effects.
+Placement can read the target clauses with all their restrictions. Resolution
+rechecks the condition before counting the trigger as resolved. The projected
+program shows the condition during placement, on the stack, and while a decision
+suspends resolution.
 
-The TLA worker stopped at update 228 without recording the failed game. The
-engine audit traced the panic to the inherited trigger placement path.
+Spell and ability resolution use one frame constructor to bind the target
+clauses of the placed program. The catalog check covers both invariants,
+including modes and fresh reflexive or delayed triggers.
 
 ## Verification
 
@@ -86,6 +79,16 @@ engine audit traced the panic to the inherited trigger placement path.
   program during trigger ordering, on the stack and in suspended resolution.
 - Pass 4 introduced no rustfmt differences. FRA has three existing
   import-format differences outside the changed lines.
+- Pass 6 reproduced the panic at line 1704 on `aa18b26` (nextest
+  `0007994a-f762-4e14-adff-f29970e7ff89`). The branch passed all 31 card and
+  CR 603/608 tests (`eba224e5-c82d-4347-89a8-62f36272eca9`). All 31 target
+  authority tests passed in the preceding run
+  (`a45f75d2-e9eb-4fd7-8723-9a7785d9e0b7`). That run exposed a catalog test
+  false positive for the player selector of the same name, corrected in the
+  passing run. Formatting passed on all changed Rust files.
+- The pinned v11 pilot passed again after rebuilding and atomically installing
+  the CPython 3.13 extension for pass 6. Its legal offers and probabilities
+  matched the recording.
 - The full suites and engine budget are deferred to CI.
 
 ## Deferred findings

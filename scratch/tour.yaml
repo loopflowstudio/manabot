@@ -1,21 +1,23 @@
-at: 2fbc0d35afb73988035c524d015808b9f1b27817
+at: 74b9cf53ba31ad8091d4cd480de594551815a4a2
 first:
   - path: managym/README.md
-    why: Mode choices, targets and intervening conditions
+    why: Mode choices, target clauses and intervening conditions
   - path: managym/state/src/ability.rs
-    why: Shared trigger rule, chosen modes and conditional programs
+    why: Trigger rule exposes chosen effects and targeting requirements
   - path: managym/src/flow/trigger.rs
     why: Captured condition and pending snapshot serialization
+  - path: managym/state/src/stack_object.rs
+    why: Stack keeps the captured condition and chosen modes
   - path: managym/src/flow/triggers.rs
-    why: Acquired rules, mode choices and pending program projection
+    why: Acquired rules, placement choices and pending program projection
   - path: managym/src/flow/resolution.rs
-    why: Stack projection and resolution use the same rule
+    why: Shared stack frame binds clauses before executing effects
   - path: managym/src/agent/ability_description.rs
     why: Stack text describes chosen modes and their condition
+  - path: managym/cards/tests/cards/tla.rs
+    why: Koh inherits Fire Nation Engineer and modal triggers
+  - path: managym/tests/rules/cr_603_triggers.rs
+    why: Delayed targets, condition checks and the catalog invariant
   - path: managym/cards/tests/cards/fra.rs
     why: Face Yourself shows the condition through suspended resolution
-  - path: managym/cards/tests/cards/tla.rs
-    why: Koh plays the inherited rules end to end
-  - path: managym/tests/rules/cr_603_triggers.rs
-    why: Granted program tokens during placement and on the stack
 hide: []

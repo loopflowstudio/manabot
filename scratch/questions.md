@@ -18,3 +18,6 @@
 - Review f1 at e0436d90c reverses the pass-3 call: project the "if" on printed catalog-miss
   triggers too (Face Yourself), declaring a pinned-pilot break if needed. Taken for pass 4.
   Alternative: keep printed equal to `main`, fix the README sentence.
+- Keep explicit target clauses at the top level of the placed program.
+  The catalog uses that shape after selecting a mode. Conditional branches
+  with their own targets use a reflexive trigger when the rules call for one.
