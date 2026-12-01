@@ -248,6 +248,11 @@ keywords! {
 }
 
 impl Keyword {
+    /// Keywords observed as fact rows rather than fixed evergreen policy
+    /// columns. Every keyword after the evergreen columns belongs here; append
+    /// a new non-evergreen keyword to both declarations.
+    pub const FACT_KEYWORDS: [Keyword; 2] = [Keyword::Changeling, Keyword::SplitSecond];
+
     /// The keyword as printed on a card (`first strike`).
     pub fn printed(self) -> &'static str {
         match self {

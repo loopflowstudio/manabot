@@ -125,6 +125,7 @@ fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
     let ability = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{X}{B}"),
         sacrifice: Some(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::creature(),
             another: true,
             or_mana: Some(ManaCost::parse("{R}")),
@@ -161,6 +162,7 @@ fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
             mana_cost: ManaCost::parse("{1}{B}"),
             waterbend: true,
             sacrifice: Some(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: true,
                 or_mana: Some(ManaCost::parse("{R}")),
