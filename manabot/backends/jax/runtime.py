@@ -53,7 +53,7 @@ def next_global_seed() -> int:
     global _GLOBAL_KEY
     _GLOBAL_KEY, sub = jax.random.split(_GLOBAL_KEY)
     data = np.asarray(jax.random.key_data(sub), dtype=np.uint32)
-    return int(data[0]) ^ (int(data[1]) << 32)
+    return (int(data[0]) ^ (int(data[1]) << 32)) & 0x7FFF_FFFF_FFFF_FFFF
 
 
 def configure(threads: int, precision: Precision, device: str) -> None:
