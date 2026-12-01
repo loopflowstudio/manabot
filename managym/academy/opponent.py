@@ -6,11 +6,18 @@ existing tables and traces; new records bind the complete runtime descriptor.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from managym.policy import PolicyDescriptor, PolicyRegistry
+from managym.policy import (
+    Policy,
+    PolicyCallable,
+    PolicyDescriptor,
+    PolicyRegistry,
+    PolicySource,
+    PolicySpec,
+)
 from managym.search import (
     SearchConfig,
     descriptor_search_unavailable,
@@ -46,11 +53,30 @@ BUILTIN_OPPONENTS: tuple[dict[str, Any], ...] = (
 _registry: PolicyRegistry | None = None
 
 
+def build_policy_registry(
+    *,
+    policies: Mapping[str, Policy | PolicyCallable | PolicySpec] | None = None,
+    sources: Sequence[PolicySource] = (),
+    discover: bool = True,
+) -> PolicyRegistry:
+    """Register policies for a server or a standalone catalog."""
+    policies = policies or {}
+    needs_providers = (
+        discover
+        or bool(sources)
+        or any(isinstance(p, PolicySpec) for p in policies.values())
+    )
+    registry = PolicyRegistry(providers=None if needs_providers else {})
+    registry.discover(sources, ambient=discover)
+    for name, policy in policies.items():
+        registry.register(policy, name=name)
+    return registry
+
+
 def policy_registry() -> PolicyRegistry:
     global _registry
     if _registry is None:
-        _registry = PolicyRegistry()
-        _registry.discover()
+        _registry = build_policy_registry()
     return _registry
 
 
@@ -59,21 +85,26 @@ def set_policy_registry(registry: PolicyRegistry | None) -> None:
     _registry = registry
 
 
+def _aliases(registry: PolicyRegistry, key: str) -> list[str]:
+    return sorted(alias for alias, target in registry.aliases.items() if target == key)
+
+
+def _opponent_name(name: str, aliases: Sequence[str]) -> str:
+    name_parts = {part.strip().casefold() for part in name.split("·")}
+    return " · ".join(
+        (name, *(alias for alias in aliases if alias.casefold() not in name_parts))
+    )
+
+
 @dataclass(frozen=True)
 class Opponent:
     descriptor: PolicyDescriptor
 
     @property
     def name(self) -> str:
-        name_parts = {
-            part.strip().casefold() for part in self.descriptor.name.split("·")
-        }
-        aliases = sorted(
-            alias
-            for alias, key in policy_registry().aliases.items()
-            if key == self.descriptor.id and alias.casefold() not in name_parts
+        return _opponent_name(
+            self.descriptor.name, _aliases(policy_registry(), self.descriptor.id)
         )
-        return " · ".join((self.descriptor.name, *aliases))
 
     def identity(self, mirror: SearchConfig | None = None) -> dict[str, str]:
         base = replace(self.descriptor, name=self.name)
@@ -118,9 +149,9 @@ def opponent_kind(policy: dict[str, Any]) -> str:
     return f"checkpoint {world}" if world else "checkpoint"
 
 
-def default_opponent_id() -> str:
+def default_opponent_id(registry: PolicyRegistry | None = None) -> str:
     """Preferred default opponent: recommended hosted policy -> heuristic -> random."""
-    registry = policy_registry()
+    registry = registry if registry is not None else policy_registry()
     descriptors = registry.descriptors()
     for descriptor in descriptors:
         if descriptor.recommended and descriptor.incompatibility is None:
@@ -151,28 +182,24 @@ def policy_settings_fit(
     return compare_settings(trained, planned)
 
 
-def opponent_catalog() -> dict[str, Any]:
+def opponent_catalog(registry: PolicyRegistry | None = None) -> dict[str, Any]:
     entries = []
     error = None
     provider_names: list[str] = []
     default_id = "random"
     try:
-        registry = policy_registry()
+        registry = registry if registry is not None else policy_registry()
         provider_names = sorted(registry.providers)
         error = "; ".join(registry.discovery_errors) or None
-        default_id = default_opponent_id()
+        default_id = default_opponent_id(registry)
         for descriptor in registry.descriptors():
             record = descriptor.record()
             search_reason = descriptor_search_unavailable(descriptor)
-            aliases = sorted(
-                alias
-                for alias, target in registry.aliases.items()
-                if target == descriptor.id
-            )
+            aliases = _aliases(registry, descriptor.id)
             entries.append(
                 {
                     "sha256": descriptor.id,
-                    "name": Opponent(descriptor).name,
+                    "name": _opponent_name(descriptor.name, aliases),
                     "kind": opponent_kind(record),
                     "producer": descriptor.provider,
                     "group": descriptor.group or descriptor.provider,

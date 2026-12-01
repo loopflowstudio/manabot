@@ -10,3 +10,7 @@ supported input that needs it.
 For training health metrics, plan what a reader sees in the default Etude ML
 report. Put the signal that flags a problem in the overview and group the
 per-module charts after the core panels so readers can locate its source.
+
+For shared training optimizations, plan matched before-and-after runs on CUDA
+and MLX. Measure the affected phase and the whole update on each. If one
+backend has a cheap equivalent change, include it in the comparison.

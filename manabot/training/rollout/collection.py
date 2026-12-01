@@ -87,7 +87,10 @@ from manabot.training.rollout.matchups import (
     elemental_roster,
     stream_matches,
 )
-from manabot.training.rollout.numerics import CollectionScope, CollectionSession
+from manabot.training.rollout.numerics import (
+    CollectionScope,
+    CollectionSession,
+)
 from manabot.training.rollout.self_play import GameSetting, SelfPlayCounter
 from manabot.training.rollout.snapshot_vector import (
     RecordedSnapshotVector,
@@ -594,6 +597,7 @@ class RolloutBatch:
         if self.observation_needs is None:
             return None
         return self.observation_needs[indexes]
+
 
 def offset_worker_groups(groups: np.ndarray, batches: Sequence[RolloutBatch]) -> None:
     """Shift worker-local group ids in the joined array in place, preserving absent ids."""
@@ -1232,7 +1236,6 @@ def open_collector(
             )
     if game_errors is not None and (record_attempt is None or root is not None):
         raise ValueError("game error recovery needs durable receipts and native games")
-
     if execution_rows is not None and execution_rows < 1:
         raise ValueError("execution_rows must be positive")
     env: Any
@@ -1549,7 +1552,10 @@ def _retain_obs_rows(collector: Collector, rows: np.ndarray) -> ObservationSelec
 
 
 def _count_action_types(
-    collector: Collector, counter: dict[str, int], rows: np.ndarray, actions: np.ndarray
+    collector: Collector,
+    counter: dict[str, int],
+    rows: np.ndarray,
+    actions: np.ndarray,
 ) -> None:
     live = live_observations(collector)
     chosen = live.action_columns(rows, actions, range(ACTION_TYPE_DIM))
@@ -1704,87 +1710,44 @@ def _collect(
     elif snapshot_starts is not None:
         raise ValueError("snapshot starts require a snapshot vector")
     while True:
-        try:
-            if check is not None:
-                check()
-            if (
-                deadline_monotonic is not None
-                and time.perf_counter() >= deadline_monotonic
-            ):
-                raise TimeoutError("collector exceeded training deadline")
-        except Exception as error:
-            # The run stopped, not the games: deadlines, cancellation and
-            # supervision limits settle in-progress games as abandoned
-            # attempts outside the game error window.
-            deadline = isinstance(error, TimeoutError)
-            if (
-                deadline
-                and not collector.game_errors
-                and hasattr(env, "capture_failure")
-            ):
-                env.capture_failure(error)
-            if collector.game_errors:
-                seeds = env.current_game_seeds()
-                seats = env.current_agent_indices()
-                for row, prefix in enumerate(collector._game_actions):
-                    if prefix:
-                        _settle_attempt(
-                            collector,
-                            row,
-                            seeds[row],
-                            seats[row],
-                            "deadline" if deadline else "abandoned",
-                            error_class=type(error).__name__,
-                            error=str(error),
-                        )
-            raise
+        _check_collection_stop(collector, deadline_monotonic, check)
         with collector.profiler.track("Stream bookkeeping"):
             if snapshots is not None and snapshots.ready:
                 if _start_episodes(collector, snapshots, games, completed, num_steps):
                     continue
             acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
-            if two_seat_exact:
-                # Pick active streams before finalizing so paused streams keep
-                # their pending decisions for `_freeze_cut_bootstraps`.
-                active = _pool_quota_active(collector, num_steps)
-                if not active.any():
-                    break
-                for row in np.flatnonzero(active & (acting >= 0)):
-                    slot = 2 * int(row) + int(acting[row])
-                    if collector._pending[slot] is not None:
-                        _finalize(collector, slot, reward=0.0, done=False)
-            else:
-                for row in range(num_envs):
-                    if completed[row] or acting[row] < 0:
-                        continue
-                    slot = 2 * row + int(acting[row]) if both else row
-                    if (both or acting[row] == collector.learner_seat[row]) and (
-                        collector._pending[slot] is not None
-                    ):
-                        _finalize(collector, slot, reward=0.0, done=False)
-                active = (
-                    ~completed
-                    if complete_games
-                    else np.array(
-                        [len(stream) < num_steps for stream in collector._streams]
-                    )
+            # Finalize only streams that may step. At a two-seat quota cut,
+            # paused decisions still supply the bootstrap for their seat.
+            active = (
+                _pool_quota_active(collector, num_steps)
+                if two_seat_exact
+                else ~completed
+            )
+            learning = active & (acting >= 0)
+            if not both:
+                learning &= acting == collector.learner_seat
+            for row in np.flatnonzero(learning):
+                slot = 2 * int(row) + int(acting[row]) if both else int(row)
+                if collector._pending[slot] is not None:
+                    _finalize(collector, slot, reward=0.0, done=False)
+            if not both and not complete_games:
+                # One-seat quotas count finalized learner decisions per stream.
+                active = np.array(
+                    [len(stream) < num_steps for stream in collector._streams]
                 )
-                if not active.any():
-                    break
-            if collector._needs_refill:
-                refill = sorted(row for row in collector._needs_refill if active[row])
-                if refill:
-                    _refill(collector, refill)
-                    acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
+            if not active.any():
+                break
+            acting = _refill_active(collector, active, acting)
         collector.stats.idle_stream_steps += num_envs - int(active.sum())
         collector._record_annotations = [None] * num_envs
         actions = np.zeros(num_envs, dtype=np.int64)
-        learner_rows = np.flatnonzero(active & (acting == collector.learner_seat))
-        opp_rows = np.flatnonzero(active & (acting != collector.learner_seat))
-
         if both and collector.opponent_mode == "self":
             learner_rows = np.flatnonzero(active)
             opp_rows = np.array([], dtype=np.int64)
+        else:
+            learner_turn = acting == collector.learner_seat
+            learner_rows = np.flatnonzero(active & learner_turn)
+            opp_rows = np.flatnonzero(active & ~learner_turn)
         if len(learner_rows):
             actions[learner_rows] = _sample_learning_rows(
                 collector, learner_rows, acting, inference
@@ -1822,41 +1785,16 @@ def _collect(
                 collector.capture_predicate,
             )
 
-        for row in np.flatnonzero(active):
-            _expose(collector, int(row), "environment_decisions")
-        seeds = env.current_game_seeds() if collector.game_errors else []
-        annotations = (
-            {"annotations": collector._record_annotations}
-            if any(collector._record_annotations)
-            else {}
+        _advance_step(
+            collector,
+            actions,
+            active,
+            acting,
+            games,
+            completed,
+            num_steps,
+            snapshots,
         )
-        with (
-            collector.profiler.track("Environment step and encoding"),
-            _native_step_split(collector),
-        ):
-            if collector.game_errors:
-                env.step_isolated_into_buffers(
-                    actions.tolist(),
-                    active.tolist(),
-                    collector.game_errors.recover_capacity,
-                    **annotations,
-                )
-            else:
-                env.step_into_buffers(actions.tolist(), active.tolist(), **annotations)
-        collector.stats.micro_steps += int(active.sum())
-
-        with collector.profiler.track("Stream bookkeeping"):
-            _settle_step(
-                collector,
-                actions,
-                active,
-                acting,
-                seeds,
-                games,
-                completed,
-                num_steps,
-                snapshots,
-            )
 
     frozen_cuts: RecordedSpans | None = None
     if two_seat_exact:
@@ -1925,6 +1863,88 @@ def _collect(
         assert isinstance(batch, RolloutBatch)
         collector._uncommitted_batch = batch
     return batch
+
+
+def _check_collection_stop(
+    collector: Collector,
+    deadline_monotonic: float | None,
+    check: Callable[[], None] | None,
+) -> None:
+    env = collector._env
+    try:
+        if check is not None:
+            check()
+        if deadline_monotonic is not None and time.perf_counter() >= deadline_monotonic:
+            raise TimeoutError("collector exceeded training deadline")
+    except Exception as error:
+        # Run deadlines, cancellation and supervision limits settle in-progress
+        # games as abandoned attempts outside the game error window.
+        deadline = isinstance(error, TimeoutError)
+        if deadline and not collector.game_errors and hasattr(env, "capture_failure"):
+            env.capture_failure(error)
+        if collector.game_errors:
+            seeds = env.current_game_seeds()
+            seats = env.current_agent_indices()
+            for row, prefix in enumerate(collector._game_actions):
+                if prefix:
+                    _settle_attempt(
+                        collector,
+                        row,
+                        seeds[row],
+                        seats[row],
+                        "deadline" if deadline else "abandoned",
+                        error_class=type(error).__name__,
+                        error=str(error),
+                    )
+        raise
+
+
+def _advance_step(
+    collector: Collector,
+    actions: np.ndarray,
+    active: np.ndarray,
+    acting: np.ndarray,
+    games: np.ndarray,
+    completed: np.ndarray,
+    num_steps: int,
+    snapshots: _SnapshotRollout | None,
+) -> None:
+    env = collector._env
+    for row in np.flatnonzero(active):
+        _expose(collector, int(row), "environment_decisions")
+    seeds = env.current_game_seeds() if collector.game_errors else []
+    annotations = (
+        {"annotations": collector._record_annotations}
+        if any(collector._record_annotations)
+        else {}
+    )
+    with (
+        collector.profiler.track("Environment step and encoding"),
+        _native_step_split(collector),
+    ):
+        if collector.game_errors:
+            env.step_isolated_into_buffers(
+                actions.tolist(),
+                active.tolist(),
+                collector.game_errors.recover_capacity,
+                **annotations,
+            )
+        else:
+            env.step_into_buffers(actions.tolist(), active.tolist(), **annotations)
+    collector.stats.micro_steps += int(active.sum())
+
+    with collector.profiler.track("Stream bookkeeping"):
+        _settle_step(
+            collector,
+            actions,
+            active,
+            acting,
+            seeds,
+            games,
+            completed,
+            num_steps,
+            snapshots,
+        )
 
 
 def _record_assignment(collector: Collector, row: int) -> None:
@@ -2264,6 +2284,17 @@ def _start_episodes(
     return plan is None and bool(snapshots.ready)
 
 
+def _refill_active(
+    collector: Collector, active: np.ndarray, acting: np.ndarray
+) -> np.ndarray:
+    if collector._needs_refill:
+        refill = sorted(row for row in collector._needs_refill if active[row])
+        if refill:
+            _refill(collector, refill)
+            return np.asarray(collector._env.current_agent_indices(), dtype=np.int64)
+    return acting
+
+
 def _pool_quota_active(collector: Collector, num_steps: int) -> np.ndarray:
     """Streams that step next under two-seat exact quota's pool-total row target.
 
@@ -2279,10 +2310,10 @@ def _pool_quota_active(collector: Collector, num_steps: int) -> np.ndarray:
         sum(map(len, collector._streams))
         + sum(p is not None for p in collector._pending)
     )
-    if remaining <= 0:
-        return np.zeros(num_envs, dtype=bool)
     if remaining >= num_envs:
         return np.ones(num_envs, dtype=bool)
+    if remaining <= 0:
+        return np.zeros(num_envs, dtype=bool)
     rows = [
         sum(
             len(collector._streams[slot]) + (collector._pending[slot] is not None)

@@ -12,7 +12,6 @@ from typing import Protocol
 import numpy as np
 
 from manabot.infra.profiler import Profiler
-from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.actions import ActionValidator
@@ -28,12 +27,12 @@ class SampledRows:
     needs: np.ndarray | None
 
 
-def prepared_chunks[A](
+def prepared_chunks[T](
     observation: ObservationSelection,
     execution_rows: int | None,
-    prepare: Callable[[ObservationSelection], Prepared[A]],
+    prepare: Callable[[ObservationSelection], T],
     profiler: Profiler,
-) -> Iterator[Prepared[A]]:
+) -> Iterator[T]:
     """Prepare borrowed rows in order. The caller samples once across all chunks."""
     count = len(observation.coordinates)
     width = count if execution_rows is None else execution_rows

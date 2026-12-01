@@ -6,7 +6,7 @@ keeps its own sampling options and uses the seed supplied by the arena.
 
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache, partial
 import json
 from pathlib import Path
@@ -31,7 +31,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.admission import Spec, admit
+from manabot.policy.admission import Spec, native_rows
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import PolicyObservation
@@ -255,19 +255,17 @@ def resident_policies() -> PolicyCache:
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
-    admitted = admit(batch, spec, bucketed=False)
+    rows = native_rows(batch, spec, bucketed=False)
     model = spec.model
-    return replace(
-        prepare(
-            admitted,
-            spec.tables,
-            binding=spec.binding,
-            memory_summaries=model.decision_memory_summaries
-            if model.decision_memory != "none"
-            else 0,
-            memory_fold=model.decision_memory == "gru",
-        ),
-        programs=None,
+    return prepare(
+        rows,
+        spec.packed_input,
+        include_programs=False,
+        binding=spec.binding,
+        memory_summaries=model.decision_memory_summaries
+        if model.decision_memory != "none"
+        else 0,
+        memory_fold=model.decision_memory == "gru",
     )
 
 
