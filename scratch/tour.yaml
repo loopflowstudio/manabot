@@ -1,23 +1,25 @@
-at: 88e842700bdb045eeb38aafdb62b3b5c2b5e15e8
+at: 9ee9bd0811ea57837c883b1885e7a43bdd44da5a
 first:
   - path: docs/training.md
-    why: Operator controls, recovery history and retained evidence
+    why: What a slow update leaves on disk
   - path: docs/engine-python.md
-    why: Recovery rule and native profiler controls
+    why: Recovery criteria and explicit detail requests
   - path: managym/diagnostics.py
-    why: Slowdown evidence and recovery with pinned or temporary detail
-  - path: managym/recording.py
-    why: Journal ownership and cleanup at native boundaries
-  - path: manabot/env/failures.py
-    why: Automatic evidence survives collector retirement
+    why: Pending markers, rate samples and escalation lifetime
   - path: managym/__init__.pyi
-    why: Published profiler controls
+    why: Profiler controls on scalar and vector environments
+  - path: managym/recording.py
+    why: Journal ownership and cleanup between native calls
+  - path: manabot/env/failures.py
+    why: Collector retirement preserves watchdog evidence
   - path: managym/src/agent/vector_env.rs
-    why: Native profiler controls and reset behavior
+    why: Per-environment profiler toggles survive root replacement
   - path: tests/env/test_diagnostics.py
-    why: Pinned slowdown evidence, rate adaptation and journal continuity
+    why: Recovery, repeated stalls and pinned detail
+  - path: tests/env/test_game_record_writer.py
+    why: Digest selection across recording windows
   - path: tests/training/test_training_game_journals.py
-    why: Buffered recovery, frame requests and crash replay
+    why: Frame requests during recovery and replay after interruption
 hide:
   - path: tests/public_api.json
-    why: Generated snapshot of profiler additions in the stub
+    why: Generated from the published profiler declarations
