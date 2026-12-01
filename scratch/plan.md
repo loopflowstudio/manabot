@@ -1,19 +1,23 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
 Status: Passes 1–3 built native metadata, archive compatibility, frame-owned
-programs and asking-frame context. Pass 4 found a collision in the proposed
-printed clause join. Resolve it in review before building the slice catalog.
-The earlier attempt (`9ce5ac2a0`) stopped on three counterexamples before
-changing the engine or producing runtime results. The follow-up concept review
-(`scratch/concept-review.html`) reshaped the design. Its recommendations are
-marked **[review]** for `ship-review`.
+programs and asking-frame context. Pass 4 stopped on a printed clause key
+collision (Bumi). The concept review at `9af08999e`
+(`scratch/concept-review.html`) resolved it and found that the built asking
+frame replaces the mean. Its recommendations were taken headlessly and are
+marked **[review]** for `ship-review`. The next pass, 5, reworks the built
+area and the unreleased columns before slices are built.
 
 ## Docs
 
-- `docs/observation-and-model.md` (`Explicit joins and ability slices`, `relations.asks`, `facts.is_reference` and `ContinuationFrame.effect_execution_reference_positions`)
+- `docs/observation-and-model.md` (`Explicit joins and ability slices`, `relations.asks`, `facts.is_reference` (becomes `facts.program_role` in pass 5) and `ContinuationFrame.effect_execution_reference_positions`)
 - `manabot/README.md` (`ModelConfig(world="world", explicit_joins=True)`)
 - `manabot/backends/mlx.md` (`explicit_joins` backend coverage)
 - `managym/README.md` (packed archive widths and native continuation metadata)
+
+Realign (pass 4) removed present-tense slice claims from all three manabot
+docs, because slices are unbuilt. Restore them in the slices pass using
+Decision 9's hold-or-miss rule.
 
 ## Outcome
 
@@ -35,13 +39,15 @@ decision.**
 3. **Parents propagate.** `frame_context` propagates top-down along
    host-indexed `relation::PARENT` edges (nonlinear residual MLP per depth
    level).
-4. **The asking frame is named.** Each decision reads its asking frame's
-   propagated context; the all-rows mean only when no frame asks (priority,
-   combat declarations).
-5. **Ability / mode / clause slices.** `SemanticCardEncoder` encodes
-   per-ability, per-mode and per-clause sub-programs; actions, stack and
-   relations gather the exact slice instead of an integer selector into a
-   whole-card vector.
+4. **The asking frame is named.** Each decision reads the all-rows mean
+   ("everything pending") plus, when a frame asks, that frame's propagated
+   context **[review: added, not replacing]**.
+5. **A frame reads one text.** When the frame's printed join holds, actions,
+   stack and relations gather the exact printed ability / mode / clause slice.
+   When it misses (the engine wrote `frame.program`: several chosen modes,
+   inline or granted abilities, or an "up to" ability with no chosen modes), every printed slice
+   reads exact zero and the active clause joins to its position in the
+   frame's own program.
 
 In the join path the program-fact `id` number and kind-10 relation `ordinal`
 read zero. Fresh model configurations select this path. Stored v11 checkpoints
@@ -58,15 +64,19 @@ The shared `learning_schema.json` keeps its token vocabulary.
   their own decisions. Programs leave the player embedding unchanged before
   shared decision context is applied.
 - The asking frame's context changes when its parent changes (not "the mean
-  changes" — sensitivity under a mean is a test property, not a join). Cyclic,
+  changes" — sensitivity under a mean is a test property, not a join). With a
+  frame asking, changing a non-ancestor stack frame's target changes the
+  decision's context. Cyclic,
   self, conflicting or out-of-range parents raise `ValueError` at preparation.
 - A program whose frame was truncated by relation capacity raises the existing
   typed capacity error, never drops silently (test).
 - Printed activated/triggered abilities, spell modes, trigger modes and
-  targeting clauses get exact slice embeddings in actions, stack and relations,
-  including unseen cards after `bind_catalog` rebinding; non-rules-mode
-  `ChooseMode` (X, piles, damage, replacement order, mid-resolution
-  `Decision::Modal`) gets slice 0 = exact zero.
+  targeting clauses get exact slice embeddings in actions, stack and relations
+  when the join holds, including unseen cards after `bind_catalog` rebinding.
+  Join misses, granted abilities and non-rules `ChooseMode` (X, piles, damage,
+  replacement order, mid-resolution `Decision::Modal`) read slice 0 (exact
+  zero). The two Bumi positions have equal printed coordinates but different
+  frame contexts and clause readings.
 - Torch ↔ MLX agree within `manabot.backends.parity.TOLERANCES` on logits,
   values, gradients and safetensors round-trips (f32/bf16, plain,
   `bucketed_shapes`, `live_tokens`, `ObjectEncoder`) with the flag on.
@@ -116,18 +126,28 @@ to flipping the fresh default in this PR at ship-review.
    Passed over: both.
 3. **Asking is one frame-level category `ContinuationFrame.asks`**
    (omitted when 0) projected as appended `relations.asks`: 0 not asking,
-   1 asking, 2 a spell's mode, 3 a triggered ability's mode; written where the
-   frame is built from the `PendingChoice`/`Decision` in hand. Host turns it
-   into `decision_frames [B]`; the mode slice is the asking frame's
-   `source_definition`, `ability`, `spell_profile` plus the action's `mode`.
+   1 asking, 2 asking for a printed mode of this frame (written only when the
+   frame's join holds, so a modal choice on a granted or inline ability reads 1)
+   **[review: was 2 spell mode / 3 trigger mode. Both derive from the
+   pending decision fact, not the action-space kind]**. Host turns it into
+   `decision_frames [B]`. The mode slice is the asking frame's
+   `source_definition`, `ability` or `spell_profile` plus the action's `mode`.
+   The decision context is mean plus asking frame **[review]**. Built as
+   replacement in `1bdc02428`. Passed over: asking frame alone, which drops
+   non-ancestor stack frames such as the spell being responded to.
    Nothing is added to actions, so canonical action JSON, the pinned pilot's
    offer hash and viewer identities do not move **[review; field name and
    codes irreversible once shipped, append-only]**. Passed over: the earlier
    `relations.asking` flag plus per-action `actions.mode_selects` (repeats one
    decision fact on every action row and changes hashed action JSON); reusing
    the `decision` column (always serialized, read by stored checkpoints).
-4. **References resolve through their kind-10 row on the host.** Only one
-   fact column is appended: `facts.is_reference`. The host maps a flagged
+4. **References resolve through their kind-10 row on the host.** One
+   fact column is appended: `facts.program_role` **[review; name and codes
+   irreversible]**: 0 not a program token, 1 source program, 2 source-program
+   clause start, 3 execution, 4 execution reference slot. This replaces the
+   unreleased `facts.is_reference` flag and the ordinal-restart split between
+   `frame.program` and `frame.effect_execution`. Passed over: keeping the flag and later
+   appending clause and occurrence flags. The host maps a flagged
    program token (frame f, slot s) to the kind-10 row (f, ordinal = s) and
    reads that row's `reference` if present, else `reference_definition`, else
    nothing (covers departed objects, pending token definitions and copy faces).
@@ -160,7 +180,7 @@ to flipping the fresh default in this PR at ship-review.
    asks": it reads the all-frames mean, documented in
    `docs/observation-and-model.md` **[review]**. Passed over: refusing by
    capture revision (needs a revision witness on every capture path). One
-   test per form. The new structural columns (`facts.is_reference`,
+   test per form. The new structural columns (`facts.program_role`,
    `relations.asks`) have zero numeric width. The legacy path keeps its
    numeric projection widths, including five fact numeric fields.
 8. **Parent propagation**: `parent_projection = Linear(2W,W) → Tanh →
@@ -169,18 +189,24 @@ to flipping the fresh default in this PR at ship-review.
    Add `parent_projection` to `_SEQUENCES` in `manabot/backends/mlx/checkpoint.py`.
    The engine emits parent before child, so the host cycle check is admission
    only.
-9. **Proposed slices** (key requires revision after pass 4) live in separate
-   `semantic_cards.slice_{keys,rows,tokens,lengths}`
-   buffers (`bind_catalog` requires `len(tokens) == len(definition_keys)`),
-   encoded by the shared `token_embedding` + GRU; `bias=False` projections
-   (`slice_action`, `slice_stack`, pre-Tanh `continuation.slice_projection`)
-   built at the end of `__init__` so earlier RNG draws match. Through
-   `_definition_table` when `stream_norm`. Slice catalog from native
-   `catalog_slices` (same `TokenWriter`, same `definition_ref` rows), private
-   `_catalog_slices` registered with `setattr`. Kinds 1–7 keyed
-   `(kind<<56)|(def_row<<32)|(arg0<<16)|arg1`: activated ability, triggered
-   ability, spell mode (arg0 = profile 0 front/1 adventure/2 omen), triggered
-   mode, spell/activated/triggered clause. ~2–2.5k slices.
+9. **Slices are printed only and gated by the frame's join** **[review]**.
+   Catalog keys: ability `(def, ability | spell profile)`, mode `(…, mode)`,
+   clause `(…, mode, clause)` where mode is the frame's single chosen mode or
+   none. The frame's join holds when the engine applies the
+   `catalog_join_misses` rule and writes no `frame.program`. The engine states
+   the miss on the frame: a field such as `reads_own_program` beside `asks`,
+   omitted when false. It covers "up to" with zero modes, where the composed program is
+   empty. Activation offers need the same hold-or-miss answer from
+   `Observation::action_focus`, because `layers.rs` can drop printed abilities
+   before grants. On a miss, the active clause and each chosen target's clause
+   join to a role-2 clause-start position in the frame's own program, recorded
+   by the token writer like `ReferenceSlot`. The proposed buffers remain:
+   `semantic_cards.slice_{keys,rows,tokens,lengths}`, shared
+   `token_embedding` + GRU, `bias=False` slice projections built last in
+   `__init__`, `_definition_table` under `stream_norm`, and a private native
+   `_catalog_slices` registered with `setattr`. Passed over: carrying printed
+   origin through `chosen_trigger_effects`/`PendingTrigger`, which reaches into
+   the state crate and stored trigger records and does not cover inline programs.
 
 ## Constraints (source-checked)
 
@@ -207,14 +233,28 @@ to flipping the fresh default in this PR at ship-review.
 
 ## Passes
 
-1. **Archive widths and native join metadata** built in `914b9d949`, with the pre-change archive in `12a731733`.
-2. **Frame-owned programs and execution reference joins** built in `25b802872` on Torch and MLX, including fresh catalog admission and saved v11 compatibility.
-3. **Parents and the asking frame** built in `1bdc02428` on Torch and MLX, including prepared batch joins.
-4. **Slices**. Replan the key and its native provenance before implementing the
-   catalog, binding, preparation, encoders and inference cache. See the
-   counterexample below.
-5. **Combined parity, public API, overhead measurement** (the appended physical
-   fields are one byte per live fact row and four per live relation row).
+1. **Archive widths and native join metadata**: `914b9d949`, with the pre-change archive in `12a731733`.
+2. **Frame-owned programs and execution reference joins**: `25b802872` (Torch and MLX).
+3. **Parents and the asking frame**: `1bdc02428` (Torch and MLX).
+4. **Slices (stopped)**: the Bumi counterexample (`9af08999e`) led to the concept review and Decision 9.
+5. **Next: rework the built area and the unreleased columns (concept review findings 1, 3 and 4).**
+   - Use the mean plus the asking-frame context in Torch and MLX, and test that a non-ancestor
+     stack frame changes the asking decision.
+   - Replace `facts.is_reference` with `facts.program_role` (0–4) in the encoder,
+     layout, archive width table, `.pyi`, public API, prepare and docs. Emit
+     clause starts (role 2) in `frame.program`. The host splits occurrences by
+     role, not by the ordinal reset.
+   - Collapse `asks` to 0/1/2 from the pending decision fact. Add the
+     engine-stated join miss on `ContinuationFrame`, with a test on the two
+     Bumi positions and an "up to" trigger with zero modes.
+   - Teaches whether role and miss metadata are enough for slices without
+     another native fact.
+6. **Printed slices with the hold-or-miss gate.** Build the catalog, binding,
+   preparation, Torch/MLX encoders and inference cache. Activation offers
+   use the hold-or-miss answer from `action_focus`. Join misses join clauses to
+   their own-program positions. Restore the docs' slice bullet.
+7. **Combined parity, public API and overhead measurement.** Measure context
+   norms for long programs and the appended physical bytes.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -232,43 +272,17 @@ shared context, logits and values agreed in float32 after safetensors load.
 The pinned pilot, archive and public API checks passed. Cached inference on the
 native choice returned 20 legal probabilities summing to 1.0.
 
-## Pass 4 counterexample
+## Pass 4 counterexample (keep as regression)
 
-Bumi, King of Three Trials can choose two printed modes with two Lessons in
-the graveyard. Choose the counters and scry modes (0 and 1), or the counters
-and earthbend modes (0 and 2). Both produce a placing-trigger frame with the
-same definition, ability 0, spell profile 0, no single chosen mode, and
-active clause 0. The first clause targets a player in the first position and
-a controlled land in the second. The resolved `frame.program` differs, but the
-planned slice key cannot distinguish the two clauses.
-
-`cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards bumi_ -- --nocapture`
-passed all five tests with a temporary two-position witness. The shared
-`(kind, asks, source.definition, ability, spell_profile, mode, active_clause)`
-was `(8, 1, Some(152), Some(0), 0, None, Some(0))`. The witness checked that
-only the scry position offered player 0, only the earthbend position offered
-the controlled Forest, and the emitted programs differed. Keep those two
-positions for a regression that asserts the revised joins differ.
-
-`managym/src/flow/triggers.rs` derives the requirements from the chosen
-effects. `managym/state/src/ability.rs` assembles those effects in printed
-order and returns the requirements as a list for the resulting program.
-`managym/src/agent/continuation.rs` writes the local clause index and the
-single-mode summary into relations. The existing
-`bumi_two_chosen_modes_project_as_the_program_while_targeting` card test
-covers the same loss of the single-mode field during placement and on the stack.
-
-Review should start at the native targeting requirements and preserve a clause's
-printed origin when composing selected modes, then carry that join into
-`continuation.rs` and `policy_input/projection/objects.rs`. The targeted
-program can also contain clauses with no printed origin. The slice design
-needs to say how those clauses are read. Check activation provenance at the
-same boundary. `layers.rs` can clear or filter the effective activated list
-before appending grants, so an in-range offer index alone cannot certify a
-printed ability. The starting points are `Observation::action_focus` and
-the activation offer projection in `observation.rs`.
-
-Slice implementation, combined parity and overhead measurement are pending.
+Bumi, King of Three Trials with two Lessons: choose modes 0 and 1 or 0 and 2.
+Both placing-trigger frames share `(kind 8, asks 1, def 152, ability 0,
+profile 0, mode None, active_clause 0)`, while clause 0 targets a player in
+one position and a controlled land in the other. A temporary two-position
+witness in `cargo test --manifest-path managym/Cargo.toml -p managym-cards
+--test cards bumi_ -- --nocapture` showed that the emitted programs differ.
+Requirements are composed in `managym/src/flow/triggers.rs` and
+`managym/state/src/ability.rs`. The clause index is written in
+`managym/src/agent/continuation.rs`.
 
 ## Asking frame coverage
 
@@ -281,10 +295,10 @@ Slice implementation, combined parity and overhead measurement are pending.
 - A suspended decision marks the innermost obligation with 1, including
   combat damage assignment, replacement order and mid-resolution modal
   choices. Retained callers are inactive.
-- Announcements carry 1, with 2 reserved for `PendingChoice::SpellMode`.
+- Announcements carry 1, and a printed spell mode choice carries 2 (as built).
   Trigger ordering marks the placement cursor with 1. Trigger targeting
-  marks the trigger being placed with 1. Its printed mode choice marks that
-  same frame with 3. Waiting triggers and their cursor are inactive during
+  marks the trigger being placed with 1. Its printed mode choice is built as 3;
+  pass 5 changes it to 2. Waiting triggers and their cursor are inactive during
   that choice.
 
 ## Deferred findings
@@ -292,7 +306,12 @@ Slice implementation, combined parity and overhead measurement are pending.
 - **Kind-2 target and kind-8 remembered relation rows also carry `ordinal`.**
   Not checked whether any `frame.program` token refers to them by number.
   Separate outcome: read `frame.program` token streams for target/remembered
-  indexes and either show none exist or join them the same way.
+  indexes and either show none exist or join them the same way, as another
+  `program_role` code.
+- **Program weight in frame context.** A frame's context is the mean of its
+  relation rows plus the sum of its program token outputs, so a 40-token
+  program weighs forty rows. The output layer starts at zero and no harm has
+  been observed. Pass 7 checks the norms.
 
 ## Exclusions
 

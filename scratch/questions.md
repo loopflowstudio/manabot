@@ -8,8 +8,16 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 2. **`ContinuationFrame.effect_execution_reference_positions`** on the published
    `managym` stub and every new capture. Alternative: wait for a release that
    can add a reference `TokenKind`.
-3. **`ContinuationFrame.asks` / `relations.asks`** name and codes (0 not asking,
-   1 asking, 2 spell mode, 3 triggered mode), append-only once shipped.
+3. **`ContinuationFrame.asks` / `relations.asks`** name and codes, append-only
+   once shipped. Concept review 9af08999e recommends 0 inactive, 1 asking,
+   2 asking for a printed mode of this frame (written only when the join holds),
+   which replaces built codes 2 for a spell mode and 3 for a trigger mode.
+   Taken in pass 5.
+3b. **`facts.program_role`** (0 not program, 1 source program, 2 clause start,
+   3 execution, 4 reference slot) replaces the unreleased `facts.is_reference`
+   flag. Name and codes are irreversible. Alternative: keep the flag and append later.
+3c. **Engine-stated join miss on `ContinuationFrame`** (omitted when false),
+   so empty composed programs ("up to" with zero modes) are distinguishable.
 
 ## Reversible, taken as recommended
 
@@ -28,3 +36,11 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 11. The packed reader schedules acyclic forward parent references. The game
     and JSON capture reader still require parent-first frames. Preparation
     emits a decision-frame array only when a batch has a frame-owned question.
+12. Decision context = all-rows mean **plus** the asking frame's context
+    (concept review Q1a). The asking frame alone was built in `1bdc02428`
+    and drops non-ancestor stack frames.
+13. Frames whose text is not printed (multiple modes, inline or granted) read
+    slice 0 and join clauses to their own program positions (Q2a). Passed over
+    carrying printed origin through the engine.
+14. Q5: an "up to" trigger with no chosen modes reads as owning an empty text
+    once the engine states the miss, not as the whole modal rule.

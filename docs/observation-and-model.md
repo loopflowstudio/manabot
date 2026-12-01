@@ -50,7 +50,7 @@ The forward reads only a prepared batch on its device
    does as well as its name. Facts, links and effects add to the object they
    belong to. With `stream_norm`, every stream summed into an object arrives
    at [one scale](#one-scale-for-every-stream). With `explicit_joins`,
-   [continuation programs, references, parent frames and printed ability/mode/clause slices](#explicit-joins-and-ability-slices)
+   [continuation programs, references and parent frames](#explicit-joins-and-ability-slices)
    follow host-indexed joins rather than integer ordinal matching.
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
@@ -253,8 +253,8 @@ with either switch remains unmeasured.
 
 ### Explicit joins and ability slices
 
-`ModelConfig()` uses host-indexed joins for pending continuations,
-effect-execution programs and printed ability, mode and clause selection.
+`ModelConfig()` uses host-indexed joins for pending continuations and
+effect-execution programs.
 The default `world="world"` supplies the card catalog. An explicitly worldless
 model uses the legacy architecture. Combining `world=None` with
 `explicit_joins=True` raises `ValueError` at construction.
@@ -307,19 +307,10 @@ this decision.**
   all live objects. Decisions with no asking frame, including priority,
   combat declarations, opening choices and captures predating `asks`, use the
   mean across relation rows.
-- **Ability, mode and clause slices.** `SemanticCardEncoder` encodes
-  per-ability, per-mode and per-clause sub-programs from the card catalog,
-  sharing the card token embedding and GRU (and passing through the definition
-  norm when `stream_norm=True`). Legal actions, stack entries and relation
-  frames gather the exact printed slice — activated and triggered abilities,
-  spell and triggered-ability modes (selected by the frame's `asks`, source,
-  ability and spell profile together with the offered mode), and targeting clauses —
-  rather than indexing a whole-card vector with an integer. Loading a
-  checkpoint on a later revision rebinds slices for unseen cards automatically.
-  Non-rules `ChooseMode` offers (values of X, pile partitions, combat damage
-  assignment, replacement order, mid-resolution `Decision::Modal`) and granted
-  activated abilities beyond a card's printed count receive slice 0 (exact
-  zero).
+- **Ability and mode selectors.** Action, stack and relation rows still pass
+  `ability`, `mode` and `active_clause` as integer selectors into the
+  whole-card `SemanticCardEncoder` vector; `explicit_joins` does not yet
+  gather per-ability, per-mode or per-clause slices.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and

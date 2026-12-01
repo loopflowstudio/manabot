@@ -869,8 +869,7 @@ both default off and omit their fields when off.
 
 `ModelConfig()` routes continuation programs
 to their own frame, joins `effect_execution` reference tokens to live objects or
-departed definitions, propagates parent-frame context to the asking frame, and
-gathers printed ability, mode and clause slices from the card catalog. Fresh
+departed definitions, and propagates parent-frame context to the asking frame. Fresh
 models use this architecture on Torch and MLX. Saved configurations with an
 omitted or false `explicit_joins` field load the legacy architecture through
 the 0.3.x line. [Explicit joins and ability slices](../docs/observation-and-model.md#explicit-joins-and-ability-slices)
