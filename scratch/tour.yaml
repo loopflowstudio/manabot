@@ -1,0 +1,13 @@
+at: 86007eb950421260a11c6459d88cd5461b7e913c
+first:
+  - path: docs/training.md
+    why: Ledger receipts and replay reports from an operator's perspective
+  - path: manabot/training/state/game_errors.py
+    why: Ledger build capture and replay admission
+  - path: managym/replay.py
+    why: Shared runtime comparison and existing admission wrapper
+  - path: tests/training/test_self_play_loop.py
+    why: Replays a receipt written by real self-play
+  - path: tests/training/test_game_errors.py
+    why: Build binding and failure evidence immutability
+hide: []
