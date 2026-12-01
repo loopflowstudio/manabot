@@ -83,39 +83,17 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
 
-While iterating on a card definition in `managym/cards/src/<set>.rs`, run its
-directed test without recompiling `managym-engine`:
+For a card-only change, run the directed test from `managym/`:
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
 ```
 
-```text
-   Compiling managym-cards v0.3.1 (.../managym/cards)
-   Compiling managym v0.3.1 (.../managym)
-     Running tests/cards.rs (...)
-
-running 1 test
-test lea::ancestral_recall_draws_three ... ok
-```
-
-The workspace is four crates: `managym-state` (`managym/state/`),
-`managym-cards` (`managym/cards/`), `managym-engine` (`managym/src/`), and the
-thin top crate `managym` (`managym/extension.rs`). The only workspace library
-dependency of `managym-engine` is `managym-state`. The engine resolves card
-sets through `managym_card_sets()` at link time, so editing a card keeps
-`managym-engine` fresh in the same worktree and cacheable via `sccache` in a
-fresh, registered worktree with a warm cache. A card edit still compiles
-`managym-cards`, `managym` and `tests/cards.rs`. The full suite also rebuilds
-`managym-engine`'s unit tests because they play real cards through its
-dev-dependency on `managym-cards`. Rebuilding the Python extension after a
-card edit compiles `managym-cards` and relinks `managym` with the existing
-engine library.
-
-The test profile enables incremental compilation for `managym-cards`
-(including `tests/cards.rs`) and `managym`. The dev profile is non-incremental
-so ordinary builds can use `sccache`.
-[Card rebuild measurements](benchmarks/card-rebuild.md)
+The test profile compiles the cards and top crates incrementally. The dev
+profile keeps ordinary builds cacheable across worktrees, including the engine
+library used when relinking the Python extension.
+[Card test workflow](../managym/cards/tests/cards/README.md) ·
+[Rebuild measurements](benchmarks/card-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not

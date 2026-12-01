@@ -9,7 +9,7 @@ results by crate.
 import argparse
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import json
 import os
@@ -52,23 +52,12 @@ BUILD = ["cargo", "build", *CARGO_FLAGS]
 ENGINE = "managym_engine"
 CARDS = "managym_cards"
 WORKSPACE_CRATES = {"managym", "managym_state", ENGINE, CARDS}
-TEST_PROFILES = {
-    "off": (
-        "profile.test.incremental=false",
-        "profile.test.package.managym-cards.incremental=false",
-        "profile.test.package.managym.incremental=false",
-    ),
-    "whole_test": (
-        "profile.test.incremental=true",
-        "profile.test.package.managym-cards.incremental=true",
-        "profile.test.package.managym.incremental=true",
-    ),
-    "cards_and_top": (
-        "profile.test.incremental=false",
-        "profile.test.package.managym-cards.incremental=true",
-        "profile.test.package.managym.incremental=true",
-    ),
+INCREMENTAL_TARGETS: dict[str, set[str]] = {
+    "off": set(),
+    "whole_test": WORKSPACE_CRATES | {"cards"},
+    "cards_and_top": {CARDS, "managym", "cards"},
 }
+CARGO_JOBS = 2
 CACHE_RESULT = re.compile(r"sccache::server\] \[(\w+)\]: compile result: ([^\r\n]+)")
 TIMING_UNITS = re.compile(r"const UNIT_DATA = (\[.*?\]);", re.DOTALL)
 
@@ -121,7 +110,8 @@ class Sample:
     debug_target: DebugTarget | None = None
 
 
-class Benchmark(TypedDict):
+@dataclass
+class Benchmark:
     revisions: dict[str, str]
     machine: str
     logical_cpus: int | None
@@ -131,8 +121,8 @@ class Benchmark(TypedDict):
     sccache_sha256: str
     cargo_build_jobs: int
     card_source: str
-    seeds: list[Sample]
-    samples: list[Sample]
+    seeds: list[Sample] = field(default_factory=list)
+    samples: list[Sample] = field(default_factory=list)
 
 
 def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> str:
@@ -201,7 +191,7 @@ def private_cache(
     }
     env.update(
         RUSTC_WRAPPER=str(binary),
-        CARGO_BUILD_JOBS="2",
+        CARGO_BUILD_JOBS=str(CARGO_JOBS),
         SCCACHE_CONF=str(config),
         SCCACHE_DIR=str(directory / "objects"),
         SCCACHE_SERVER_UDS=str(socket),
@@ -368,34 +358,25 @@ def benchmark(repo: Path, binary: Path, refs: dict[str, str]) -> Benchmark:
         arm: run(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], cwd=repo)
         for arm, revision in refs.items()
     }
-    return {
-        "revisions": revisions,
-        "machine": platform.platform(),
-        "logical_cpus": os.cpu_count(),
-        "cargo": run(["cargo", "-Vv"], cwd=repo),
-        "rustc": run(["rustc", "-Vv"], cwd=repo),
-        "sccache": run([str(binary), "--version"], cwd=repo),
-        "sccache_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-        "cargo_build_jobs": 2,
-        "card_source": CARD_SOURCE,
-        "seeds": [],
-        "samples": [],
-    }
+    return Benchmark(
+        revisions=revisions,
+        machine=platform.platform(),
+        logical_cpus=os.cpu_count(),
+        cargo=run(["cargo", "-Vv"], cwd=repo),
+        rustc=run(["rustc", "-Vv"], cwd=repo),
+        sccache=run([str(binary), "--version"], cwd=repo),
+        sccache_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+        cargo_build_jobs=CARGO_JOBS,
+        card_source=CARD_SOURCE,
+    )
 
 
 def record_sample(
     output: Path, receipt: Benchmark, sample: Sample, *, seed: bool = False
 ) -> None:
     """Append a verified run to the receipt and save it atomically."""
-    (receipt["seeds"] if seed else receipt["samples"]).append(sample)
-    encoded = json.dumps(
-        {
-            **receipt,
-            "seeds": [asdict(entry) for entry in receipt["seeds"]],
-            "samples": [asdict(entry) for entry in receipt["samples"]],
-        },
-        indent=2,
-    )
+    (receipt.seeds if seed else receipt.samples).append(sample)
+    encoded = json.dumps(asdict(receipt), indent=2)
     temporary = output.with_suffix(output.suffix + ".tmp")
     temporary.write_text(encoded + "\n")
     temporary.replace(output)
@@ -405,63 +386,65 @@ def record_sample(
     )
 
 
+def layout_edits(cache: Cache, tree: Path, cohort: int, arm: str) -> Iterator[Sample]:
+    label = f"cohort {cohort}, edit"
+    for case, command, edit in (
+        ("fresh_worktree_card_edit", TEST, f"{label} 1"),
+        ("repeat_card_edit", TEST, f"{label} 2"),
+        # The dev build needs its own warm target because its features differ.
+        ("warm_build", BUILD, None),
+        ("card_edit_build", BUILD, f"{label} 3"),
+    ):
+        sample = measure(cache, tree, cohort, arm, case, command, edit)
+        if edit is not None:
+            verify_cards_rebuilt(sample)
+            if arm == "candidate":
+                verify_engine(sample, fresh=case != "fresh_worktree_card_edit")
+        yield sample
+
+
 def compare(repo: Path, base: str, candidate: str, output: Path) -> None:
     binary = pinned_sccache()
     receipt = benchmark(repo, binary, {"base": base, "candidate": candidate})
-    revisions = receipt["revisions"]
-
-    def record(sample: Sample, *, seed: bool = False) -> None:
-        if not seed:
-            verify_cards_rebuilt(sample)
-            if sample.arm == "candidate":
-                verify_engine(sample, fresh=sample.case != "fresh_worktree_card_edit")
-        record_sample(output, receipt, sample, seed=seed)
-
-    with TemporaryDirectory(prefix="card-bench-", dir="/tmp") as temporary:
+    with (
+        TemporaryDirectory(prefix="card-bench-", dir="/tmp") as temporary,
+        ExitStack() as stack,
+    ):
         root = Path(temporary).resolve()
-        with (
-            private_cache(
-                binary, root / "cache-base", [root / f"base-{i}" for i in range(4)]
-            ) as base_cache,
-            private_cache(
-                binary,
-                root / "cache-candidate",
-                [root / f"candidate-{i}" for i in range(4)],
-            ) as candidate_cache,
-        ):
-            caches = {"base": base_cache, "candidate": candidate_cache}
-            for arm, cache in caches.items():
-                with worktree(repo, root / f"{arm}-0", revisions[arm]) as tree:
-                    record(measure(cache, tree, 0, arm, "seed_test", TEST), seed=True)
-                    record(measure(cache, tree, 0, arm, "seed_build", BUILD), seed=True)
-            for cohort in range(1, 4):
-                order = ("base", "candidate") if cohort % 2 else ("candidate", "base")
-                for arm in order:
-                    cache = caches[arm]
-                    with worktree(
-                        repo, root / f"{arm}-{cohort}", revisions[arm]
-                    ) as tree:
-                        for case, command, edit_number in (
-                            ("fresh_worktree_card_edit", TEST, 1),
-                            ("repeat_card_edit", TEST, 2),
-                            # Ordinary build has a different feature set.
-                            ("warm_build", BUILD, None),
-                            ("card_edit_build", BUILD, 3),
-                        ):
-                            edit = (
-                                f"cohort {cohort}, edit {edit_number}"
-                                if edit_number
-                                else None
-                            )
-                            record(
-                                measure(cache, tree, cohort, arm, case, command, edit),
-                                seed=edit is None,
-                            )
+        caches: dict[str, Cache] = {}
+        trees = {
+            arm: [root / f"{arm}-{i}" for i in range(4)] for arm in receipt.revisions
+        }
+        for arm, revision in receipt.revisions.items():
+            cache = stack.enter_context(
+                private_cache(binary, root / f"cache-{arm}", trees[arm])
+            )
+            caches[arm] = cache
+            with worktree(repo, trees[arm][0], revision) as tree:
+                for case, command in (("seed_test", TEST), ("seed_build", BUILD)):
+                    sample = measure(cache, tree, 0, arm, case, command)
+                    record_sample(output, receipt, sample, seed=True)
+
+        for cohort in range(1, 4):
+            order = ("base", "candidate") if cohort % 2 else ("candidate", "base")
+            for arm in order:
+                with worktree(repo, trees[arm][cohort], receipt.revisions[arm]) as tree:
+                    for sample in layout_edits(caches[arm], tree, cohort, arm):
+                        record_sample(output, receipt, sample, seed=sample.edit is None)
 
 
 def profile_test(arm: str) -> list[str]:
-    configs = [arg for setting in TEST_PROFILES[arm] for arg in ("--config", setting)]
-    return [*TEST[:2], *configs, *TEST[2:]]
+    targets = INCREMENTAL_TARGETS[arm]
+    # Override the two package settings even when the revision enables them by default.
+    settings = {
+        "profile.test": arm == "whole_test",
+        "profile.test.package.managym-cards": CARDS in targets,
+        "profile.test.package.managym": "managym" in targets,
+    }
+    command = TEST[:2]
+    for scope, enabled in settings.items():
+        command.extend(["--config", f"{scope}.incremental={str(enabled).lower()}"])
+    return command + TEST[2:]
 
 
 def debug_target(tree: Path) -> DebugTarget:
@@ -474,11 +457,7 @@ def debug_target(tree: Path) -> DebugTarget:
 
 
 def verify_profile(sample: Sample, target: DebugTarget) -> None:
-    expected = {
-        "off": set(),
-        "whole_test": {"managym_state", ENGINE, CARDS, "managym", "cards"},
-        "cards_and_top": {CARDS, "managym", "cards"},
-    }[sample.arm]
+    expected = INCREMENTAL_TARGETS[sample.arm]
     actual = set(target.incremental_targets)
     if actual != expected:
         raise RuntimeError(
@@ -495,8 +474,8 @@ def verify_profile(sample: Sample, target: DebugTarget) -> None:
 def compare_profiles(repo: Path, candidate: str, output: Path) -> None:
     binary = pinned_sccache()
     receipt = benchmark(repo, binary, {"candidate": candidate})
-    revision = receipt["revisions"]["candidate"]
-    arms = tuple(TEST_PROFILES)
+    revision = receipt.revisions["candidate"]
+    arms = tuple(INCREMENTAL_TARGETS)
     with TemporaryDirectory(prefix="card-bench-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
         seed_tree = root / "seed"

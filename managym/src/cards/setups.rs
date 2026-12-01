@@ -14,7 +14,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{world_pool, ContentError, ContentPool, Eligibility, PoolDefinition};
+use super::{world_pool, ContentError, Eligibility};
 use crate::state::player::PlayerConfig;
 
 const SETUPS: &str = include_str!("../../../content/semantic/current/setups.json");
@@ -84,10 +84,10 @@ pub fn authored_setups() -> Result<&'static [AuthoredSetup], ContentError> {
         .get_or_init(|| {
             let sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS)
                 .map_err(|error| ContentError(format!("setups.json: {error}")))?;
-            let by_key = eligible_cards_by_key(world_pool());
+            let names = eligible_names_by_key();
             sources
                 .into_iter()
-                .map(|(preset, source)| build(preset, source, &by_key))
+                .map(|(preset, source)| build(preset, source, &names))
                 .collect()
         })
         .as_deref()
@@ -102,18 +102,19 @@ pub fn authored_setup(name: &str) -> Result<&'static AuthoredSetup, ContentError
         .ok_or_else(|| ContentError(format!("unknown authored setup {name:?}")))
 }
 
-fn eligible_cards_by_key(pool: &ContentPool) -> BTreeMap<&str, &PoolDefinition> {
-    pool.definitions
+fn eligible_names_by_key() -> BTreeMap<&'static str, &'static str> {
+    world_pool()
+        .definitions
         .iter()
         .filter(|row| row.eligibility == Eligibility::Eligible)
-        .filter_map(|row| row.key.as_deref().map(|key| (key, row)))
+        .filter_map(|row| Some((row.key.as_deref()?, row.registry_name.as_str())))
         .collect()
 }
 
 fn build(
     preset: String,
     source: SetupSource,
-    by_key: &BTreeMap<&str, &PoolDefinition>,
+    names: &BTreeMap<&str, &str>,
 ) -> Result<AuthoredSetup, ContentError> {
     let context = |message: String| ContentError(format!("setup {preset}: {message}"));
 
@@ -126,13 +127,13 @@ fn build(
         let resolve = |entries: &[EntrySource]| {
             let mut out = BTreeMap::new();
             for entry in entries {
-                let row = by_key
+                let &name = names
                     .get(entry.definition.as_str())
                     .ok_or_else(|| context(format!("unknown card {:?}", entry.definition)))?;
                 if entry.count == 0 {
                     return Err(context(format!("invalid entry {:?}", entry.definition)));
                 }
-                if out.insert(row.registry_name.clone(), entry.count).is_some() {
+                if out.insert(name.to_owned(), entry.count).is_some() {
                     return Err(context(format!("repeated entry {:?}", entry.definition)));
                 }
             }
@@ -165,39 +166,19 @@ mod tests {
     use crate::cards::content_pack::default_content_pack;
 
     #[test]
-    fn setups_reject_rules_fixtures() {
+    fn setups_reject_rules_fixtures_and_tokens() {
+        let names = eligible_names_by_key();
         let pack = default_content_pack();
-        let fixture = pack
-            .definition(pack.definition_id("Crossroads of Destiny").unwrap())
-            .unwrap();
-        let source = SetupSource {
-            pack_key: "fixture".into(),
-            decks: vec![DeckSource {
-                key: "deck".into(),
-                card_count: 1,
-                cards: vec![EntrySource {
-                    definition: fixture.key.into(),
-                    count: 1,
-                }],
-                sideboard: vec![],
-            }],
-        };
-        let by_key = eligible_cards_by_key(world_pool());
-        let error = build("fixture".into(), source, &by_key).unwrap_err();
-        assert_eq!(
-            error.0,
-            format!("setup fixture: unknown card {:?}", fixture.key)
-        );
-    }
-
-    #[test]
-    fn setups_exclude_keyed_unsupported_rows() {
-        let pool = world_pool();
-        assert!(pool
-            .definitions
-            .iter()
-            .any(|row| row.key.as_deref() == Some("token.ally")));
-        assert!(!eligible_cards_by_key(pool).contains_key("token.ally"));
+        let fixture = pack.definition_id("Crossroads of Destiny").unwrap();
+        let token = pack.token_id("token.ally").unwrap();
+        for id in [fixture, token] {
+            let key = pack.definition(id).unwrap().key;
+            let mut sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS).unwrap();
+            let mut source = sources.remove("two_deck").unwrap();
+            source.decks[0].cards[0].definition = key.into();
+            let error = build("two_deck".into(), source, &names).unwrap_err();
+            assert_eq!(error.0, format!("setup two_deck: unknown card {key:?}"));
+        }
     }
 
     #[test]

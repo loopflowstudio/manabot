@@ -385,25 +385,14 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-While iterating on a card definition in `cards/src/<set>.rs`, run its directed
-test without recompiling `managym-engine`:
+For a card edit, run its directed test from this directory:
 
 ```bash
 cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
 ```
 
-Only `managym-cards`, the thin `managym` crate (`extension.rs`) and
-`tests/cards.rs` recompile after the edit. The `managym-engine` library stays
-fresh in the same worktree and hits `sccache` in a fresh, registered worktree
-with a warm cache. Running the full workspace suite still rebuilds
-`managym-engine`'s unit tests because they exercise real cards through its
-dev-dependency on `managym-cards`.
-[Card test filtering and coverage](cards/tests/cards/README.md)
-
-The test profile uses incremental compilation for the cards crate, its
-test binary and the top crate. The non-incremental dev profile stays
-cacheable across worktrees.
-[Card rebuild measurements](../docs/benchmarks/card-rebuild.md)
+The engine library stays fresh between card edits in the same target directory.
+[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
 
 **CI runs `cargo test` in debug — validate in debug before landing.** The
 engine guards its invariants with `debug_assert!`, which compiles out of

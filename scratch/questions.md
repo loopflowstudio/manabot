@@ -62,3 +62,8 @@ incremental test profile; Q4 keep `managym/extension.rs`. Alternatives in plan
 - Q2a makes setups read `world_pool()`. Q2b would keep the catalog's
   separate eligibility filter for authored setups.
 - Q3a leaves pack-recorded definition kinds for a separate Task.
+
+## Card-edit documentation
+
+The card-test README owns the worked command and expected Cargo output.
+The development and engine guides keep a runnable example and link there.

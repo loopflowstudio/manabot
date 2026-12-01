@@ -22,20 +22,14 @@ running 1 test
 test lea::ancestral_recall_draws_three ... ok
 ```
 
-`managym-engine` (`managym/src/`) is not listed under `Compiling`: it stays
-fresh in the same worktree and hits `sccache` in a warm, registered worktree.
-The engine's only workspace library dependency is `managym-state`. It resolves
-the card sets through `managym_card_sets()` at link time. A card edit still
-compiles `managym-cards`, the thin `managym` top crate
-(`managym/extension.rs`), and the `tests/cards.rs`
-test binary (use `... --test cards tla::` to filter to one set, or
-`cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`). Running
-the full workspace suite also rebuilds `managym-engine`'s own unit tests,
-because they play real cards through its dev-dependency on `managym-cards`.
+In the same target directory Cargo reuses the engine library. In a fresh
+worktree registered with a warm `sccache`, the engine library is a cache hit.
+The test profile builds the cards crate, its test binary and the top crate
+incrementally. A full suite also rebuilds the engine's unit tests because
+they link real cards. [Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
 
-The test profile compiles the cards crate, its test binary and the top crate
-incrementally so repeat edits reuse compiler work in the same target directory.
-[Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
+To run all tests for one set, use `cargo test -p managym-cards --test cards tla::`
+from `managym/`, or `cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).

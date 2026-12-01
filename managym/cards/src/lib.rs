@@ -158,8 +158,8 @@ use std::sync::OnceLock;
 pub use printings::{cards_in_booster, cards_printed_in};
 
 use managym_state::card::{
-    CardDefinition, CardSets, CardType, CardTypes, InsetSpell, ObjectDefinition,
-    PrintedCharacteristics, ReplacementEffect, TokenDefinition,
+    CardDefinition, CardSets, CardType, CardTypes, InsetSpell, PrintedCharacteristics,
+    ReplacementEffect, TokenDefinition,
 };
 
 #[no_mangle]
@@ -168,14 +168,10 @@ pub fn managym_card_sets() -> CardSets {
         cards: catalog,
         tokens: token_catalog,
         emblems: emblem_catalog,
-        meld_results,
+        meld_results: || vec![fin::ragnarok()],
         cards_printed_in,
         cards_in_booster,
     }
-}
-
-fn meld_results() -> Vec<ObjectDefinition> {
-    vec![fin::ragnarok()]
 }
 
 fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics {
