@@ -1,7 +1,9 @@
-at: bb54e1d78a95f7e7fd07ca2dfd481812ab53ea20
+at: 45be4c977adace27b4c0f383b91159c5bb0f3c54
 first:
   - path: docs/engine.md
     why: Authoring syntax and source requirements
+  - path: conformance/README.md
+    why: Current replay and Academy evidence
   - path: managym/state/src/predicate.rs
     why: Predicate shape and shared source checks
   - path: managym/src/flow/statics.rs
@@ -22,4 +24,14 @@ first:
     why: Catalog admission for sourceless predicate slots
   - path: managym/src/flow/resolution_tests.rs
     why: Source identity across zones, quantities and suspended choices
-hide: []
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Current frozen replay assertions
+  - path: conformance/semantic-kernel-w17-v6/evidence-card-predicate.json
+    why: All fourteen seeded games
+hide:
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-card-predicate.json
+    why: Generated receipt for the same 174 Commands
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-card-predicate.json
+    why: Generated live, headless and replay comparisons
+  - path: managym/academy/fixtures/
+    why: Regenerated digests for the retained opening Commands

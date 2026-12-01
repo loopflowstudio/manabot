@@ -158,10 +158,13 @@ Classified all eight retired field names and fixed remaining resolution paths th
 
 ### Pass 3 — verify behavior and record evidence
 
-- Run the focused engine tests with the `predicate` filter and the token ledger tests with `token_renames`. Run the catalog audit, Valkyrie's Call, Zhao, and the state fallback test with debug assertions disabled.
-- Record fresh conformance evidence (`conformance/semantic-kernel-w17-v6/evidence-card-predicate.json`, verifying identical `commands` and `outcome` on all 14 cases vs `evidence-fdn-special-guests.json`) and update `managym/tests/semantic_conformance_tests.rs` + `conformance/README.md`.
-- Build the release wheel, atomically install its matching extension, and run `tests/model/test_pinned_pilot.py` and the model vocabulary/binding tests. Refresh authored-match receipts (`scripts/generate_authored_match_receipt.py`, `conformance.authored_match_parity write`) and Academy opening fixtures (`scripts/refresh_academy_fixtures.py`).
-- Run release `bench_steps` and `bench_search` locally to confirm all 4 digests match `managym/perf/baseline.json`. CI measures paired Engine Budget timing and runs the full debug suite. All-target clippy remains for review if the shared machine cannot finish it.
+- Built the CPython 3.13 arm64 release wheel, atomically installed its extension and imported it. All 29 focused model tests passed on the release engine, including all 109 pinned-pilot decisions.
+- Completed the catalog audit for stored loyalty permissions in `2e2c481db`. Eleven focused checks passed using the wheel's release engine, including both Valkyrie's Call tests, Zhao and absence under negation with release assertions disabled.
+- Refreshed the Academy opening fixtures in `4e587a910`. Eight opening tests passed. All retained Commands and offers matched the prior fixtures.
+- Recorded fresh authored-match authority and live/headless/replay parity in `f1f9a8a6d`. The 174 selected offers, semantic events and terminal position matched the preceding receipt. All 1,050 viewer projections agreed.
+- Recorded semantic conformance in `218aa018c`. All 14 cases retained their Command counts and outcomes across 3,161 Commands. All 15 frozen-case and inventory tests passed against the release engine.
+- Verified all 14 focused debug engine tests, including the pending library choice and token ledger checks. The command-zone test passed on retry after `45be4c977` corrected its expectation for an unnamed emblem.
+- All four release Engine Budget digests matched, including 119,453 steps and all three search seeds.
 
 ## Done when
 
@@ -185,4 +188,5 @@ Kept as planned: `none_of`, `token: bool`, graveyard arrival as arguments, Kleen
 
 ## Next
 
-Build the release extension once, then verify the pinned pilot and generate the current Academy and authored-match evidence. Use the conformance CLI on a staged copy of the corpus to keep historical files intact. The review order is in `scratch/tour.yaml`.
+Review using `scratch/tour.yaml`. The full debug suite, all-target clippy and
+paired Engine Budget timing remain for CI.
