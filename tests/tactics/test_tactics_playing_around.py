@@ -20,7 +20,7 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import prove
+from manabot.tactics.proof import Member, Search, adversary, prove, refute
 from manabot.tactics.run import (
     PositionResult,
     SuiteResult,
@@ -145,6 +145,59 @@ def test_the_trap_as_the_win_fails_in_the_counter_world() -> None:
     )
     proof = prove(position, 0)
     assert [(f.code, f.hand) for f in proof.failures] == [("win_failed", QUENCH)]
+
+
+def test_separate_world_wins_do_not_prove_a_shared_strategy() -> None:
+    # Both instants can wait for the pump target. The Flyer survives Heartless
+    # Act thanks to its counter, and only Sokka survives Lightning Strike.
+    position = Position.model_validate(
+        {
+            "name": "opposite_removal",
+            "category": "playing_around",
+            "note": "Choose a pump target before seeing the removal.",
+            "decks": {
+                "hero": {
+                    "Mountain": 37,
+                    "First-Time Flyer": 1,
+                    "Sokka, Lateral Strategist": 1,
+                    "Cunning Maneuver": 1,
+                },
+                "villain": {
+                    "Mountain": 1,
+                    "Swamp": 37,
+                    "Lightning Strike": 1,
+                    "Heartless Act": 1,
+                },
+            },
+            "setup": {
+                "hero": {
+                    "hand": ["Cunning Maneuver"],
+                    "battlefield": [
+                        {"name": "Mountain"},
+                        {"name": "Mountain"},
+                        {
+                            "name": "First-Time Flyer",
+                            "counters": {"plus_one_plus_one": 1},
+                        },
+                        {"name": "Sokka, Lateral Strategist"},
+                    ],
+                },
+                "villain": {
+                    "life": 5,
+                    "battlefield": [{"name": "Mountain"}, {"name": "Swamp"}],
+                },
+            },
+            "villain_hands": [["Lightning Strike"], ["Heartless Act"]],
+            "win": [{"kind": "cast", "card": "Cunning Maneuver"}],
+            "traps": [[{"kind": "pass"}]],
+            "win_by": 1,
+        }
+    )
+    worlds = build_worlds(position, 0, matchup(position))
+    assert len({hero_view_key(world.obs, events=True) for world in worlds}) == 1
+    assert all(adversary(world, position, Search()).won for world in worlds)
+    belief = tuple(Member(index, world) for index, world in enumerate(worlds))
+    assert refute(belief, position, Search()) is not None
 
 
 def test_prefixes_traps_and_cooks_are_checked_over_the_belief() -> None:

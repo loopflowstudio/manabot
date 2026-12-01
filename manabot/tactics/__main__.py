@@ -1,9 +1,10 @@
-"""Prove game wins against every legal reply, or every hidden villain hand, and score MTG tactics."""
+"""Score win-or-lose tactics against every legal reply and, for playing_around, across declared hidden hands."""
 
 import argparse
 import json
 from pathlib import Path
 import sys
+from typing import get_args
 
 from manabot.tactics.admission import (
     SUITE_ROOT,
@@ -15,7 +16,7 @@ from manabot.tactics.admission import (
     require_position_path,
 )
 from manabot.tactics.calibration import calibrate, write_calibration
-from manabot.tactics.position import read_position
+from manabot.tactics.position import Category, read_position
 from manabot.tactics.run import SolverSpec, score_suites, write_results
 from manabot.tactics.validation import Validation, review, validate, validation_error
 
@@ -90,13 +91,20 @@ def parse_solver(value: str) -> SolverSpec:
 
 def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m manabot.tactics", description=__doc__
+        prog="python -m manabot.tactics",
+        description=__doc__,
+        epilog=f"Categories include {', '.join(get_args(Category))}.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser(
         "validate",
         help="Prove the win, allowed prefixes and trap losses, then run the ladder",
+        description=(
+            "Prove a game win by the deadline against every legal reply. "
+            "For playing_around, prove one strategy across all declared hidden hands "
+            "and check that each trap wins against one hand and fails against another."
+        ),
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)
@@ -104,7 +112,12 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     validate_parser.add_argument("--admit", action="store_true")
 
     score_parser = commands.add_parser(
-        "score", help="Score the suite against a refuting villain"
+        "score",
+        help="Score the suite against a refuting villain",
+        description=(
+            "Score game wins against a refuting villain. A playing_around position "
+            "is solved only when hero wins in every declared hidden-hand world."
+        ),
     )
     source = score_parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
@@ -141,8 +154,9 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             choices=("all", "tla", "tla-launch"),
             default="all",
             help=(
-                "all admitted positions, every position with TLA Limited decks, "
-                "or the frozen 40-position TLA launch roster (default: all)"
+                "Choose all admitted positions, every position with TLA Limited decks "
+                "(including playing_around), or the frozen 40-position TLA launch roster "
+                "(default %(default)s)."
             ),
         )
 

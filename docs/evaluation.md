@@ -908,8 +908,8 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions across eleven categories (at least ten positions
-in each). Every admitted position has a two-sided proof. On the ten
+115 win-or-lose tactical positions across eleven categories, with at least
+ten positions in each. Every admitted position has a two-sided proof. On the ten
 public-information categories, the right play forces a game win by the deadline
 against every legal villain reply, and for each trap the proof finds a villain
 strategy that prevents a timely hero win (through a villain win, a draw, or a
@@ -930,16 +930,16 @@ against at least one hand and loses to a refutation against at least one other.
 | `sequencing` | Land, spell, trigger, and attack order (prowess, landfall, ETB) |
 | `mana` | Which lands to tap, exact colored mana, holding a color |
 | `stack` | Respond on the stack, order triggers, sacrifice in response |
-| `playing_around` | Force a win across every plausible hidden opponent hand (removal, trick, counter, or blank) without seeing it |
+| `playing_around` | Force a win across all declared hidden opponent hands, including flash blockers, removal, combat tricks, and a sweeper |
 
 Three scopes are available through `--subset`:
 
 - **Full suite (`--subset all`, default):** all admitted positions across the
   broader `managym` card catalog.
 - **TLA positions (`--subset tla`):** every admitted position whose decks are
-  legal *Avatar: The Last Airbender* (TLA) set Limited decks — including
-  TLA-only `playing_around` positions — so checkpoints trained on TLA can score
-  them. It grows as TLA positions are admitted.
+  legal *Avatar: The Last Airbender* (TLA) set Limited decks. It currently
+  contains 91 positions, including all ten `playing_around` positions, and
+  grows as TLA positions are admitted.
 - **Launch roster (`--subset tla-launch`):** the frozen 40 public-information
   TLA positions of the win-or-lose calibration. Their keys stay recorded in
   `manabot/tactics/admitted.json` under `tla_launch`.
@@ -971,32 +971,32 @@ uv run python -m manabot.tactics score \
 
 The command prints and writes `report.md` (header, category table, difficulty
 band table, and one row per position) and action-level `results.json` under
-`--out`. An illustrative excerpt of `report.md`:
+`--out`. Excerpt from scoring the retained `w160l8` checkpoint at update 2000:
 
 ```markdown
 # Tactics suite
 
 Fast training feedback and competency diagnosis. Use paired tournaments for release and promotion decisions.
 
-115 positions · subset `all` · suite `<sha256>`
+91 positions · subset `tla` · suite `<sha256>`
 
 Solver `checkpoint:path/to/policy.safetensors` · closed decklists · refuting villain · CPU (torch)
 Checkpoint SHA-256 `<sha256>`
 
 | Category | Solved | Rate |
 | --- | ---: | ---: |
-| alpha_strike | 6/10 | 60.0% |
-| blocking | 4/10 | 40.0% |
+| alpha_strike | 5/10 | 50.0% |
+| blocking | 8/8 | 100.0% |
 | ... | ... | ... |
-| playing_around | 5/10 | 50.0% |
-| **Overall** | **59/115** | **51.3%** |
+| playing_around | 3/10 | 30.0% |
+| **Overall** | **39/91** | **42.9%** |
 
 ...
 
 | Position | Category | Band | Rate | Lost hand |
 | --- | --- | --- | ---: | --- |
-| lethal/burn_the_blocker | lethal | heuristic_solvable | 100.0% | |
-| playing_around/pay_for_the_counter | playing_around | beyond_heuristic | 0.0% | It'll Quench Ya! |
+| lethal/burn_the_blocker | lethal | beyond_heuristic | 100.0% | — |
+| playing_around/pay_for_the_counter | playing_around | heuristic_solvable | 0.0% | Island; It'll Quench Ya! |
 ```
 
 Pass `--solver random`, `--solver heuristic`, `--solver flat_mc`, or
@@ -1032,20 +1032,22 @@ header names it after `CPU`.
   `combat_tricks/leave_two_for_the_double_hit` to a block.
 - **Playing around hidden hands (`playing_around`).** Scoring carries all
   declared `villain_hands` together as one belief, starting from identical hero
-  views. Whenever worlds share the same canonical hero view (here including
-  `recent_events`, which the policy reads), the solver is
+  views. Whenever worlds share the same canonical hero view, the solver is
   called once and its chosen action index is applied to every world in that
-  belief, so it cannot branch on hidden cards. Villain replies per belief: if no
-  information-set strategy wins from the current belief, villain plays the
+  belief. The checkpoint reads native `recent_events`. Event batch boundaries
+  can reveal that the opponent had a priority stop, so the proof excludes
+  those batches from its view of what the hero knows. If no information-set
+  strategy wins from the current belief, villain plays the
   proved belief refutation — concealing the hidden card whenever concealing
   refutes hero's play; otherwise each world uses its single-world refuting
   reply. Worlds then partition by canonical hero view, and any singleton world
   continues on the single-world loop. A trial counts as solved only when hero
   wins by `win_by` in every world, and still counts as one trial in category,
   band, and overall aggregates. When a scored subset includes `playing_around`
-  positions, `report.md` adds the `Lost hand` column naming the villain hand(s)
-  that beat each miss (subsets with none, such as `tla-launch`, keep the
-  four-column table); each trial in `results.json` lists its `lost_hands` and
+  positions, `report.md` adds the `Lost hand` column naming every world where
+  the solver missed the deadline, including blank hands. Subsets with no
+  hidden-hand positions, such as `tla-launch`, keep the four-column table.
+  Each trial in `results.json` lists its `lost_hands` and
   keeps the action line of the first lost world (or the first world when
   solved).
 - **Setup and determinism.** Every position runs under
