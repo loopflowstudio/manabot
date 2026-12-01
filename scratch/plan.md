@@ -75,6 +75,17 @@ pub struct PublicFactLog {
   public fact kind, never a `GameEvent`, when a reader holds a log without
   its game). Q2 (delta = open tail vs. since the viewer last acted) stays
   open for PR 3; `last_decision_cursor` stays until then.
+- Decision pass 4: no concept review ran after `54b63ece7`
+  (`scratch/concept-review.html` is still the `9f19ad3fb` review, whose
+  findings `54b63ece7` built). A look for a simpler shape found
+  `Env::game` plus `Game::public_groups` already the single read path; the
+  Python binding only maps errors and fields.
+
+## Next
+
+No PR 1 implementation work remains. Ship review reads `## Deferred
+findings` and the marked choices above; the PR message must state that the
+decision-memory pass leak is bypassed, not fixed (patch-clean lock).
 
 ## PR 1 Verification
 
