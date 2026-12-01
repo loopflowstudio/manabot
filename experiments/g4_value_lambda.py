@@ -61,6 +61,7 @@ if TYPE_CHECKING:
 
 
 type FilterScope = Literal["actor_critic", "actor"]
+type ValueKind = Literal["scalar", "categorical_wdl"]
 type ArmName = Literal[
     "vl080-ac",
     "vl080-a",
@@ -68,6 +69,7 @@ type ArmName = Literal[
     "vl095-a",
     "vl100-ac",
     "vl100-a",
+    "vl100-a-wdl",
 ]
 
 
@@ -77,6 +79,7 @@ class Arm:
     value_lambda: float
     filter_scope: FilterScope
     label: str
+    value_kind: ValueKind = "scalar"
 
 
 ARMS: tuple[Arm, ...] = (
@@ -86,6 +89,13 @@ ARMS: tuple[Arm, ...] = (
     Arm("vl095-a", 0.95, "actor", "vl=0.95 unfiltered critic"),
     Arm("vl100-ac", 1.00, "actor_critic", "vl=1.00 filtered"),
     Arm("vl100-a", 1.00, "actor", "vl=1.00 unfiltered critic"),
+    Arm(
+        "vl100-a-wdl",
+        1.00,
+        "actor",
+        "vl=1.00 unfiltered critic (categorical WDL)",
+        value_kind="categorical_wdl",
+    ),
 )
 
 SEED = 40902
@@ -115,6 +125,7 @@ def vs_control_seatings(arm: ArmName) -> tuple[str, ...]:
 class Config(trophies.Config):
     value_lambda: float = Field(default=0.80, ge=0.0, le=1.0)
     filter_scope: FilterScope = "actor_critic"
+    value_kind: ValueKind = "scalar"
     precision: Precision = "bf16"
     schedule_steps: int = SCHEDULE_STEPS
     tau_scale: float = 0.1
@@ -124,7 +135,7 @@ class Config(trophies.Config):
     fade_updates: int = Field(default=FADE_UPDATES, ge=1)
 
 
-def model_w384l8() -> ModelConfig:
+def model_w384l8(value_kind: ValueKind = "scalar") -> ModelConfig:
     return validate_training_model(
         model("w64").model_copy(
             update={
@@ -134,6 +145,7 @@ def model_w384l8() -> ModelConfig:
                 "attention_layers": 8,
                 "num_attention_heads": 6,
                 "attention_feedforward_dim": 1536,
+                "value_kind": value_kind,
             }
         )
     )
@@ -159,7 +171,7 @@ def settings(config: Config) -> "SelfPlay":
         update={
             "workers": config.workers,
             "precision": resolved_precision(config),
-            "model": model_w384l8(),
+            "model": model_w384l8(config.value_kind),
             "learning": learning("w64").model_copy(
                 update={
                     "value_lambda": config.value_lambda,
@@ -272,6 +284,7 @@ def training_jobs(
             config=Config(
                 value_lambda=arm.value_lambda,
                 filter_scope=arm.filter_scope,
+                value_kind=arm.value_kind,
                 updates=updates,
                 schedule_steps=schedule_steps,
                 fade_updates=fade_updates,
@@ -285,6 +298,7 @@ def training_jobs(
             smoke=Config(
                 value_lambda=arm.value_lambda,
                 filter_scope=arm.filter_scope,
+                value_kind=arm.value_kind,
                 updates=2,
                 schedule_steps=schedule_steps,
                 fade_updates=1,
