@@ -512,6 +512,10 @@
             "kind": "field",
             "required": false
           },
+          "explicit_joins": {
+            "kind": "field",
+            "required": false
+          },
           "focus_film": {
             "kind": "field",
             "required": false

@@ -1075,7 +1075,7 @@ class MLXActorCritic(nn.Module):
         count = objects.shape[1]
         objects = self._links(batch, objects)
         objects = self._join_stack_sources(batch, objects)
-        objects = self._facts(batch, objects, tokens, definitions)
+        objects, frame_programs = self._facts(batch, objects, tokens, definitions)
         objects = self._effects(batch, objects, tokens, definitions)
 
         # Continuation relations: per-row encoding, shared and frame context.
@@ -1116,6 +1116,15 @@ class MLXActorCritic(nn.Module):
             mx.zeros((b * rows,), objects.dtype).at[frames].add(valid.reshape(-1))
         )
         frame_context = pooled_frames / mx.maximum(frame_counts, 1)[:, None]
+        if frame_programs is not None:
+            assert (
+                batch.facts.programs is not None
+                and batch.facts.programs.joins is not None
+            )
+            frames = mx.array(batch.facts.programs.joins.frames)
+            frame_context = frame_context.at[frames].add(
+                frame_programs.astype(frame_context.dtype)
+            )
         present = relation_count > 0
         if self.config.recent_events:
             assert batch.events is not None
@@ -1379,7 +1388,7 @@ class MLXActorCritic(nn.Module):
         objects: mx.array,
         tokens: mx.array | None,
         definitions: mx.array,
-    ) -> mx.array:
+    ) -> tuple[mx.array, mx.array | None]:
         """`FactEncoder.forward` over prepared record ids."""
         facts = self.facts
         routes = batch.facts
@@ -1410,6 +1419,7 @@ class MLXActorCritic(nn.Module):
             + facts.numeric(self._floating(routes.columns))
         )
         programs = routes.programs
+        joins = None if programs is None else programs.joins
         if programs is not None:
             schedule = programs.schedule
             flat = hidden_rows.reshape(-1, hidden)
@@ -1418,6 +1428,21 @@ class MLXActorCritic(nn.Module):
                     :, None
                 ]
             )
+            if joins is not None and joins.reference_tokens.size:
+                linked = _take(
+                    objects.reshape(b * count, hidden),
+                    mx.array(joins.reference_objects),
+                )
+                reference_rows = mx.array(joins.reference_definitions)
+                fallback = mx.where(
+                    reference_rows[:, None] != 0, _take(definitions, reference_rows), 0
+                )
+                references = mx.where(
+                    mx.array(joins.reference_object_mask)[:, None], linked, fallback
+                )
+                program = program.at[mx.array(joins.reference_tokens)].add(
+                    references.astype(program.dtype)
+                )
             states, _ = facts.program_sequence.run(
                 program, mx.array(schedule.gather), schedule.sizes
             )
@@ -1428,16 +1453,19 @@ class MLXActorCritic(nn.Module):
                 flat,
             )
             hidden_rows = flat.reshape(*shape, hidden)
-        encoded = (
-            facts.output(mx.tanh(hidden_rows))
-            * self._floating(routes.linked)[..., None]
+        encoded = facts.output(mx.tanh(hidden_rows))
+        frame_programs = (
+            None
+            if programs is None or joins is None
+            else _take(encoded.reshape(-1, hidden), mx.array(joins.frame_facts))
         )
+        encoded = encoded * self._floating(routes.linked)[..., None]
         delta = (
             mx.zeros((b * count, hidden), objects.dtype)
             .at[mx.array(routes.targets)]
             .add(encoded.reshape(-1, hidden))
         )
-        return objects + delta.reshape(b, count, hidden)
+        return objects + delta.reshape(b, count, hidden), frame_programs
 
     def _effects(
         self,

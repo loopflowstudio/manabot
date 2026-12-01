@@ -404,8 +404,11 @@ class ModelConfig(BaseConfig):
     # accepted on read and bind the same catalog. Frozen checkpoints and
     # recipes name the field `semantic_pack`.
     world: str | None = Field(
-        default=None, validation_alias=AliasChoices("world", "semantic_pack")
+        default=WORLD_SETUP, validation_alias=AliasChoices("world", "semantic_pack")
     )
+    # v11 legacy architecture (remove in 0.4.0). Explicitly worldless models
+    # keep the identity embeddings they were constructed to use.
+    explicit_joins: bool = Field(default_factory=lambda data: data["world"] is not None)
     # Serialized architecture choice; categorical logits are loss/draw/win.
     value_kind: Literal["scalar", "categorical_wdl"] = "scalar"
     value_aggregation: ValueAggregation = "historical_mean"
@@ -486,24 +489,28 @@ class ModelConfig(BaseConfig):
     def from_checkpoint(cls, payload: dict[str, Any]) -> "ModelConfig":
         """Read a saved model configuration.
 
-        A checkpoint that omits the record vocabulary or definition names
-        predates the choice, so it means the frozen hashed ids and names added
-        onto definitions where the choice exists (with a world). Without a
-        world both values build the same model, and omission reads as the
-        fresh default so it equals its regime's configuration.
+        Legacy v11 checkpoints omit the explicit join flag. In that architecture
+        omission also preserves the historical defaults for the world, record
+        vocabulary and definition names.
         """
-        config = cls(**payload)
-        if config.world is None:
-            return config
-        predated = {
-            key: value
-            for key, value in (
-                ("record_vocabulary", "hashed"),
-                ("definition_names", True),
-            )
-            if key not in payload
-        }
-        return cls(**{**payload, **predated}) if predated else config
+        # v11 legacy architecture (remove in 0.4.0).
+        model = cls(**{"explicit_joins": False, **payload})
+        if model.explicit_joins:
+            return model
+        if "world" not in model.model_fields_set:
+            return model.model_copy(update={"world": None})
+        if model.world is None:
+            return model
+        return model.model_copy(
+            update={
+                key: value
+                for key, value in (
+                    ("record_vocabulary", "hashed"),
+                    ("definition_names", True),
+                )
+                if key not in model.model_fields_set
+            }
+        )
 
     def checkpoint_payload(self) -> dict[str, Any]:
         """The serialized configuration with the record vocabulary and definition
@@ -520,6 +527,8 @@ class ModelConfig(BaseConfig):
 
     @model_validator(mode="after")
     def validate_value_architecture(self) -> "ModelConfig":
+        if self.explicit_joins and self.world is None:
+            raise ValueError("explicit_joins requires a catalog world")
         if self.decision_memory != "none" and (
             not self.attention_on or not self.policy_film or self.recent_events
         ):

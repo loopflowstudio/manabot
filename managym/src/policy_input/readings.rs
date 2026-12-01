@@ -90,10 +90,10 @@ impl Readings {
         out: &mut [f32],
         scales: &Scales,
         fact: Option<&FactReading>,
-        suppress: Option<(usize, usize)>,
+        suppress: impl Fn(usize) -> bool,
     ) {
         for column in &self.columns {
-            if suppress.is_some_and(|(start, end)| (start..end).contains(&column.field.offset)) {
+            if suppress(column.field.offset) {
                 continue;
             }
             let value = match column.half {

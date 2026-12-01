@@ -14,7 +14,7 @@ from manabot.backends.torch.collection import (
 from manabot.backends.torch.facts import FactEncoder
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import FACT_DIM, ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.model.architecture import (
@@ -239,7 +239,7 @@ def test_fact_capacity_preserves_timestamp_scale_and_gradients(capacity: int) ->
         old.output.weight.fill_(0.25)
         old.output.bias.fill_(0.1)
     larger.load_state_dict(old.state_dict())
-    facts = torch.zeros(1, capacity, 12)
+    facts = torch.zeros(1, capacity, FACT_DIM)
     facts[0, :140, 0] = 1  # first object
     facts[0, :140, 1] = 6  # effect
     facts[0, :140, 9] = torch.arange(1, 141)
@@ -248,13 +248,13 @@ def test_fact_capacity_preserves_timestamp_scale_and_gradients(capacity: int) ->
     padded = facts.clone()
     padded[:, 128:] = 0
     torch.testing.assert_close(
-        old(fact_rows(facts[:, :128], objects), objects),
-        larger(fact_rows(padded, objects), objects),
+        old(fact_rows(facts[:, :128], objects), objects)[0],
+        larger(fact_rows(padded, objects), objects)[0],
     )
     prepared = fact_rows(facts, objects)
     prepared.columns.requires_grad_()
-    output = larger(prepared, objects)
-    assert not torch.equal(output, larger(fact_rows(padded, objects), objects))
+    output, _ = larger(prepared, objects)
+    assert not torch.equal(output, larger(fact_rows(padded, objects), objects)[0])
     output.sum().backward()
     assert prepared.columns.grad is not None
     assert (prepared.columns.grad[0, 128:140, 4] != 0).all()

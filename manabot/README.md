@@ -829,17 +829,17 @@ A missing binding or a mismatch fails before weights load. Seat reversal preserv
 writers require explicit `player_configs`; never infer training setup from
 tensor dimensions or the default deck.
 
-For the semantic card model, use `ModelConfig(world="world")`. The ordinary
-model joins
+The default `ModelConfig()` selects the installed card catalog. The model joins
 viewer-safe `semantic_cards` transport IDs to complete checked catalog programs,
 including characteristics and referenced definitions; `known_hand` contains
 public definition minima, not hidden hand slots. `known_library` carries exact
 viewer-known definitions and library positions; both Torch and MLX read its
 position-weighted pool. The `decklists` rows hold
 each known decklist's main, unseen, sideboard and remaining-sideboard counts. Selected compiled checkpoints
-without that semantic input fail admission. Generic uncompiled training keeps
-its existing bounded feature model. These models do not certify strength or
-semantic transfer; no previous checkpoint is relabeled compatible.
+without that semantic input fail admission. Generic uncompiled training can
+select `ModelConfig(world=None)` for learned definition identities.
+Model input compatibility, playing strength and semantic transfer each require
+their own evidence.
 
 `ModelConfig(policy_film=True)` scales each action embedding by the pooled game
 state before the policy head, so offer choices that depend on the state stay
@@ -867,7 +867,7 @@ exclusive self-attention (XSA) before `out_proj`
 ([attention stabilization](../docs/observation-and-model.md#attention-stabilization));
 both default off and omit their fields when off.
 
-`ModelConfig(world="world", explicit_joins=True)` routes continuation programs
+`ModelConfig()` routes continuation programs
 to their own frame, joins `effect_execution` reference tokens to live objects or
 departed definitions, propagates parent-frame context to the asking frame, and
 gathers printed ability, mode and clause slices from the card catalog. Fresh

@@ -1,9 +1,67 @@
 use super::{bucket, Batch, Prepared};
+use crate::agent::{continuation::EXECUTION_REFERENCE, observation_encoder::FactKind};
 use crate::cards::tokens::TokenKind;
 use crate::policy_input::readings::FactReading;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn numeric_token(kind: i32) -> bool {
     kind == TokenKind::Integer as i32 || kind == TokenKind::Boolean as i32
+}
+
+#[derive(Default)]
+struct ExecutionReferences {
+    frames: BTreeSet<i32>,
+    slots: BTreeMap<(i32, i32), ReferenceSlot>,
+}
+
+struct ReferenceSlot {
+    object: i32,
+    definition: i32,
+    marked: bool,
+}
+
+impl ExecutionReferences {
+    fn read(batch: &Batch<'_>, row: usize) -> Result<Self, String> {
+        let mut routes = Self::default();
+        let schema = &batch.plan.schema["relations"];
+        let [kind, frame, ordinal, object, definition] = [
+            "kind",
+            "frame",
+            "ordinal",
+            "reference",
+            "reference_definition",
+        ]
+        .map(|name| schema.field(name));
+        let cap = batch.capacity("relations");
+        for record in batch.tables["relations"].group(row) {
+            let frame = frame.integer(record);
+            match kind.integer(record) {
+                1 if frame > 0 && frame as usize <= cap => {
+                    routes.frames.insert(frame);
+                }
+                EXECUTION_REFERENCE => {
+                    let slot = ordinal.integer(record);
+                    if slot <= 0
+                        || routes
+                            .slots
+                            .insert(
+                                (frame, slot),
+                                ReferenceSlot {
+                                    object: object.integer(record),
+                                    definition: definition.integer(record),
+                                    marked: false,
+                                },
+                            )
+                            .is_some()
+                    {
+                        return Err("invalid or repeated effect execution reference slot".into());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(routes)
+    }
 }
 
 impl Batch<'_> {
@@ -87,10 +145,18 @@ impl Batch<'_> {
             "value_2",
         ]
         .map(|name| schema.field(name));
+        let is_reference = config.explicit_joins.then(|| schema.field("is_reference"));
+        let frame_cap = self.capacity("relations");
         let mut live = 0;
         let mut program_tokens = Vec::new();
+        let mut frame_tokens = Vec::new();
+        let mut reference_tokens = Vec::new();
         let mut length = 0;
         for row in 0..self.rows {
+            let mut execution = config
+                .explicit_joins
+                .then(|| ExecutionReferences::read(self, row))
+                .transpose()?;
             if !compact {
                 out.indexes[targets + row * f..][..f].fill(row as i64 * self.objects as i64);
             }
@@ -102,6 +168,9 @@ impl Batch<'_> {
                 let ord = vocabulary.ordinal_ids.contains(&k);
                 let named = k > 0 && !ord;
                 let program = vocabulary.programs.contains(&k);
+                let continuation =
+                    config.explicit_joins && k == FactKind::ContinuationProgram as i32;
+                let reference = is_reference.is_some_and(|field| field.integer(record) != 0);
                 let restriction = k == vocabulary.restriction;
                 let named_detail =
                     restriction || (vocabulary.named_details.contains(&k) && detail != 0);
@@ -143,8 +212,8 @@ impl Batch<'_> {
                 } else {
                     let hashed = |word| i64::from(word as u32 % config.record_buckets);
                     (
-                        hashed(word),
-                        hashed(detail),
+                        hashed(if continuation { 0 } else { word }),
+                        hashed(if reference { 0 } else { detail }),
                         0,
                         i64::from(source).rem_euclid(i64::from(config.record_buckets)),
                     )
@@ -161,7 +230,7 @@ impl Batch<'_> {
                 out.indexes[tokens + i] = token;
                 out.indexes[sources + i] = source;
                 out.indexes[targets + i] = self.target(row, object, 1)?;
-                out.floats[linked + i] = f32::from(object > 0);
+                out.floats[linked + i] = f32::from(object > 0 && !continuation);
                 if catalog {
                     out.floats[id_mask + i] = f32::from(named);
                     out.floats[detail_mask + i] = f32::from(named_detail);
@@ -170,7 +239,7 @@ impl Batch<'_> {
                     divisor: config.fact_divisors.get(&k).copied().unwrap_or(1.0),
                     count: config.fact_counts.contains(&k),
                     program,
-                    ordinal: if ord { word as u32 } else { 0 },
+                    ordinal: if ord && !continuation { word as u32 } else { 0 },
                 };
                 let at = cols + i * numeric.width;
                 numeric.read(
@@ -178,8 +247,37 @@ impl Batch<'_> {
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     Some(&spec),
-                    None,
+                    |_| false,
                 );
+                if continuation {
+                    let execution = execution.as_mut().expect("bound execution routes");
+                    if !execution.frames.contains(&word) {
+                        return Err("continuation program has no frame header".into());
+                    }
+                    let token = program_tokens.len();
+                    frame_tokens.push((i, (row * frame_cap) as i64 + i64::from(word) - 1));
+                    if reference {
+                        if token_kind != TokenKind::Integer as i32 {
+                            return Err("effect execution reference is not an integer slot".into());
+                        }
+                        let slot = execution
+                            .slots
+                            .get_mut(&(word, detail))
+                            .ok_or("effect execution token has no matching reference slot")?;
+                        slot.marked = true;
+                        let object = self.target(row, slot.object, 1)?;
+                        let definition = if slot.object > 0 {
+                            0
+                        } else {
+                            self.definition(slot.definition)?
+                        };
+                        reference_tokens.push((token, object, slot.object > 0, definition));
+                    }
+                } else if reference {
+                    return Err(
+                        "effect execution reference is outside a continuation program".into(),
+                    );
+                }
                 if program {
                     if ordinal.integer(record) == 0 {
                         if length > 0 {
@@ -193,13 +291,17 @@ impl Batch<'_> {
                     out.floats[token_mask + i] = 1.0;
                     program_tokens.push((
                         i,
-                        if numeric_token(token_kind) {
+                        if !reference && numeric_token(token_kind) {
                             detail as f32
                         } else {
                             0.0
                         },
                     ));
                 }
+            }
+            if execution.is_some_and(|execution| execution.slots.values().any(|slot| !slot.marked))
+            {
+                return Err("explicit_joins requires effect_execution_reference_positions for every execution reference slot".into());
             }
         }
         if length > 0 {
@@ -217,6 +319,26 @@ impl Batch<'_> {
                 out.floats[numbers + i] = number;
                 out.indexes[positions + fact] = i as i64;
                 out.masks[mask + fact] = 1;
+            }
+        }
+        if !frame_tokens.is_empty() {
+            let p = frame_tokens.len();
+            let j = reference_tokens.len();
+            let frame_rows = out.index("facts/programs/joins/frame_facts", &[p], 0);
+            let frames = out.index("facts/programs/joins/frames", &[p], 0);
+            let refs = out.index("facts/programs/joins/reference_tokens", &[j], 0);
+            let objects = out.index("facts/programs/joins/reference_objects", &[j], 0);
+            let masks = out.mask("facts/programs/joins/reference_object_mask", &[j], 0);
+            let definitions = out.index("facts/programs/joins/reference_definitions", &[j], 0);
+            for (i, (token, frame)) in frame_tokens.into_iter().enumerate() {
+                out.indexes[frame_rows + i] = token as i64;
+                out.indexes[frames + i] = frame;
+            }
+            for (i, (token, object, live, definition)) in reference_tokens.into_iter().enumerate() {
+                out.indexes[refs + i] = token as i64;
+                out.indexes[objects + i] = object;
+                out.masks[masks + i] = u8::from(live);
+                out.indexes[definitions + i] = definition;
             }
         }
         Ok(())
@@ -279,7 +401,7 @@ impl Batch<'_> {
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
-                    None,
+                    |_| false,
                 );
                 let [word, owner, object, source, detail_at, detail_count, member_at, member_count] =
                     fields.map(|field| field.integer(record));

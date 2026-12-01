@@ -82,6 +82,7 @@ def _policy(
         config.agent.recent_events = True
     if not semantic:
         config.agent.world = None
+        config.agent.explicit_joins = False
     space = ObservationSpace(config.observation)
     agent = ActorCritic(space, config.agent, bucketed_shapes=bucketed_shapes).eval()
     collector = open_collector(

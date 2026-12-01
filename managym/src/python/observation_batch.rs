@@ -51,7 +51,7 @@ impl ObservationBatch {
     }
 
     #[getter]
-    fn layout(&self, py: Python<'_>) -> Py<ObservationLayout> {
+    pub(super) fn layout(&self, py: Python<'_>) -> Py<ObservationLayout> {
         self.layout.clone_ref(py)
     }
 

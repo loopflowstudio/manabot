@@ -112,6 +112,7 @@ class Spec:
             self.tables,
             self.definition_count,
             include_own=self.space.config.decision_memory_include_own,
+            explicit_joins=self.model.explicit_joins,
             read_memory=self.model.decision_memory != "none",
             read_events=self.model.recent_events,
         )

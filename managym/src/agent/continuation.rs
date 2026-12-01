@@ -36,6 +36,7 @@ use crate::{
 /// Overflow is an admission error, never truncation. Zero is padding/absence
 /// for selectors. Granted keywords follow `KeywordData` field order.
 pub const RELATION_DIM: usize = relation::WIDTH;
+pub(crate) const EXECUTION_REFERENCE: i32 = 10;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
 mod asks {
@@ -1484,7 +1485,14 @@ fn relation_rows(
             reference_row(4, target, 0, 0, None, 0)?;
         }
         for (ordinal, reference) in frame.effect_execution_references.iter().enumerate() {
-            reference_row(10, *reference, 0, ordinal, None, 0)?;
+            reference_row(
+                i64::from(EXECUTION_REFERENCE),
+                *reference,
+                0,
+                ordinal,
+                None,
+                0,
+            )?;
         }
         if let Some(definition) = frame.inherited_from {
             reference_row(7, definition, 0, 0, None, 0)?;

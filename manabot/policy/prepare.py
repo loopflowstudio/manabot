@@ -423,6 +423,16 @@ def catalog_programs(
 
 
 @dataclass(frozen=True)
+class ProgramJoins[A]:
+    frame_facts: A  # [P] flat continuation program fact rows
+    frames: A  # [P] flat frames
+    reference_tokens: A  # [J] program tokens with execution references
+    reference_objects: A  # [J] flat object rows
+    reference_object_mask: A  # [J] bool, true for live objects and players
+    reference_definitions: A  # [J] definition rows (0: none)
+
+
+@dataclass(frozen=True)
 class FactPrograms[A]:
     """The program subset of a fact table, absent as a whole when none is live."""
 
@@ -431,6 +441,7 @@ class FactPrograms[A]:
     positions: A  # [B*F] token position of each fact row
     mask: A  # [B*F] bool
     schedule: Packed[A]
+    joins: ProgramJoins[A] | None = None
 
 
 @dataclass(frozen=True)
@@ -648,6 +659,7 @@ def bind_packed_input(
     definition_count: int,
     *,
     include_own: bool,
+    explicit_joins: bool = False,
     read_memory: bool = False,
     read_events: bool = False,
 ) -> PackedInput:
@@ -690,6 +702,7 @@ def bind_packed_input(
             "min_fact_bucket": MIN_LIVE_FACT_ROWS,
         },
         include_own=include_own,
+        explicit_joins=explicit_joins,
         read_memory=read_memory,
         read_events=read_events,
     )
@@ -789,6 +802,7 @@ def prepare(
         else:
             arrays[key] = value
     programs = nested.get("facts/programs")
+    joins = nested.get("facts/programs/joins")
     effects = nested.get("effects")
     events = nested.get("events")
     packed = nested.get("packed_attention")
@@ -833,6 +847,7 @@ def prepare(
             **nested["facts"],
             programs=FactPrograms(
                 **programs,
+                joins=ProgramJoins(**joins) if joins is not None else None,
                 schedule=_slab_schedule(
                     fact_lengths,
                     nested["facts/programs/schedule"],

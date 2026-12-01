@@ -174,7 +174,7 @@ def test_empty_record_embedding_cpu_loss_gradients_and_adam_equivalent(
                     objects,
                     model[0].token_embedding,
                     definitions,
-                )
+                )[0]
                 .square()
                 .mean()
             )

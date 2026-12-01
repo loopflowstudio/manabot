@@ -210,7 +210,7 @@ def _producer(checkpoint: Mapping[str, Any]) -> str:
 
 def _model_shape(agent_config: Any) -> str:
     try:
-        spec = ModelConfig(**agent_config)
+        spec = ModelConfig.from_checkpoint(agent_config)
     except Exception:  # unknown fields from another code version
         return "unknown shape"
     if not spec.attention_on:

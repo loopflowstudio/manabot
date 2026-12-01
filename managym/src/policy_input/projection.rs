@@ -19,6 +19,7 @@ use std::sync::Arc;
 type Tables<'a> = BTreeMap<&'a str, Table<'a>>;
 
 pub(crate) struct ProjectionConfig {
+    pub explicit_joins: bool,
     pub readings: BTreeMap<String, Vec<String>>,
     pub vocabulary: Arc<RecordVocabulary>,
     pub name_rows: Vec<i64>,
@@ -58,6 +59,10 @@ pub(crate) struct Projection {
 }
 
 impl Projection {
+    pub fn explicit_joins(&self) -> bool {
+        self.config.explicit_joins
+    }
+
     pub fn new(
         layout: &BTreeMap<String, ArrayLayout>,
         mut config: ProjectionConfig,

@@ -241,9 +241,9 @@ def test_fact_inference_preserves_sparse_rows_and_fresh_state(
             facts[batch, slots] = rows
         facts[0, [21, 25, 30]] = facts[0, [0, 4, 19]]
     objects = torch.randn(3, 2, 8, requires_grad=True)
-    expected = encoder(fact_rows(facts, objects), objects)
+    expected, _ = encoder(fact_rows(facts, objects), objects)
     with torch.inference_mode():
-        actual = encoder(fact_rows(facts, objects), objects)
+        actual, _ = encoder(fact_rows(facts, objects), objects)
     torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-5)
     torch.testing.assert_close(actual[2], objects[2])
     if empty:
@@ -254,17 +254,17 @@ def test_fact_inference_preserves_sparse_rows_and_fresh_state(
         changed = facts.flip(0)
         with torch.no_grad():
             encoder.output.bias.add_(0.3)
-        dense = encoder(fact_rows(changed, objects), objects)
+        dense, _ = encoder(fact_rows(changed, objects), objects)
         with torch.inference_mode():
             torch.testing.assert_close(
-                encoder(fact_rows(changed, objects), objects),
+                encoder(fact_rows(changed, objects), objects)[0],
                 dense,
                 atol=1e-6,
                 rtol=1e-5,
             )
         assert not torch.allclose(dense, actual)
     # Inference never leaves detached data in the later learning computation.
-    trained = encoder(fact_rows(facts, objects), objects)
+    trained, _ = encoder(fact_rows(facts, objects), objects)
     trained.square().sum().backward()
     assert objects.grad is not None and torch.isfinite(objects.grad).all()
     assert encoder.output.weight.grad is not None
@@ -286,7 +286,7 @@ def test_local_programs_preserve_ownership_order_multiplicity_and_gradients() ->
     def encode(rows: torch.Tensor) -> torch.Tensor:
         facts = torch.zeros(1, 32, FACT_DIM)
         facts[0, : len(rows)] = rows
-        return encoder(fact_rows(facts, objects), objects)
+        return encoder(fact_rows(facts, objects), objects)[0]
 
     combined = encode(torch.cat((first, second)))
     torch.testing.assert_close(combined, encode(first) + encode(second))

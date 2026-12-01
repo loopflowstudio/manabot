@@ -18,6 +18,8 @@ The output layer starts at zero, so a fresh model's objects are unchanged until
 the facts earn weight; gradients reach every fact row that names a valid object.
 
 Captured programs are encoded in row order and preserve signed numeric tokens.
+Continuation programs gather their viewer-safe references before recurrence,
+then return their encoded tokens for pooling into frames.
 
 Host admission checks rows once. Host preparation
 compacts and indexes them; the encoder reads `FactRoutes`, including the
@@ -73,8 +75,8 @@ class FactEncoder(nn.Module):
         objects: torch.Tensor,
         token_embedding: nn.Embedding | None = None,
         definitions: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        """Embed prepared facts and add them to their objects in row order."""
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Add object facts in row order and return any frame program tokens."""
         if self.vocabulary == "hashed":
             ids = (
                 self.ident(rows.id_rows)
@@ -100,10 +102,23 @@ class FactEncoder(nn.Module):
             )
         hidden = self.kind(rows.kinds) + ids + self.numeric(rows.columns)
         program = rows.programs
+        joins = None if program is None else program.joins
         if program is not None:
             tokens = hidden.flatten(0, 1)[program.rows] + self.program_numeric(
                 program_number(program.numbers).unsqueeze(-1)
             )
+            if joins is not None and joins.reference_tokens.numel():
+                assert definitions is not None
+                linked = objects.flatten(0, 1)[joins.reference_objects]
+                fallback = SemanticCardEncoder.lookup(
+                    definitions, joins.reference_definitions
+                ).masked_fill((joins.reference_definitions == 0).unsqueeze(-1), 0)
+                references = torch.where(
+                    joins.reference_object_mask.unsqueeze(-1), linked, fallback
+                )
+                tokens = tokens.index_add(
+                    0, joins.reference_tokens, references.to(tokens.dtype)
+                )
             packed, _ = packed_gru(
                 self.program_sequence,
                 tokens[program.schedule.gather],
@@ -114,14 +129,22 @@ class FactEncoder(nn.Module):
                 program.mask.view_as(rows.kinds).unsqueeze(-1),
                 (tokens + sequence).to(hidden.dtype),
             )
-        encoded = self.output(torch.tanh(hidden)).masked_fill(
-            (rows.linked == 0).unsqueeze(-1), 0
+        encoded = self.output(torch.tanh(hidden))
+        frame_programs = (
+            None
+            if program is None or joins is None
+            else encoded.flatten(0, 1)[joins.frame_facts]
         )
+        encoded = encoded.masked_fill((rows.linked == 0).unsqueeze(-1), 0)
         if rows.compact:
             # Live rows `[1,R]` add into the flattened `[B*N,W]` objects.
-            return objects + torch.zeros_like(objects).flatten(0, 1).index_add(
-                0, rows.targets, encoded[0].to(objects.dtype)
-            ).view_as(objects)
+            delta = (
+                torch.zeros_like(objects)
+                .flatten(0, 1)
+                .index_add(0, rows.targets, encoded[0].to(objects.dtype))
+                .view_as(objects)
+            )
+            return objects + delta, frame_programs
         targets = (
             rows.targets.view(rows.kinds.shape)
             - torch.arange(objects.shape[0], device=objects.device)[:, None]
@@ -132,4 +155,4 @@ class FactEncoder(nn.Module):
             targets.unsqueeze(-1).expand(-1, -1, objects.shape[-1]),
             encoded.to(objects.dtype),
         )
-        return objects + delta
+        return objects + delta, frame_programs

@@ -45,6 +45,9 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
     """
     resolved = ModelConfig.model_validate(spec.model_dump())
     payload = resolved.model_dump(mode="json")
+    # v11 legacy architecture (remove in 0.4.0).
+    if not resolved.explicit_joins:
+        payload.pop("explicit_joins")
     # The vocabulary selector hashes under its historical key so frozen
     # receipts verify; the rename changed no meaning.
     payload = {

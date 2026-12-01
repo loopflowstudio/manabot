@@ -167,8 +167,11 @@ def test_format_one_archive_retains_saved_columns() -> None:
     assert old.gather([(old, 1), (old, 0)]).layout == old.layout
     with pytest.raises(ValueError, match="coordinate or layout"):
         fresh.gather([(old, 0)])
+    joined = ActorCritic(space, ModelConfig(hidden_dim=16))
+    with pytest.raises(ValueError, match=r"packed column facts\.is_reference"):
+        joined.prepare(old)
     with torch.no_grad():
-        model = ActorCritic(space, ModelConfig(hidden_dim=16))
+        model = ActorCritic(space, ModelConfig(hidden_dim=16, world=None))
         for saved, current in zip(
             model(device_input(model, old)),
             model(device_input(model, fresh)),
@@ -192,7 +195,7 @@ def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
     space = ObservationSpace(
         ObservationConfig(max_permanents_per_player=40, max_relations=64)
     )
-    model = ActorCritic(space, ModelConfig(hidden_dim=16))
+    model = ActorCritic(space, ModelConfig(hidden_dim=16, world=None))
     # Facts deliberately start with zero output weights. A fixed nonzero
     # readout tests representability without fitting weights or running training.
     with torch.no_grad():

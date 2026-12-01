@@ -42,7 +42,9 @@ class ContinuationEncoder(nn.Module):
 
     @staticmethod
     def frame_context(
-        batch: Prepared[torch.Tensor], encoded: torch.Tensor
+        batch: Prepared[torch.Tensor],
+        encoded: torch.Tensor,
+        program_tokens: torch.Tensor | None,
     ) -> torch.Tensor:
         """Pool each frame's relations in input order, retaining multiplicity."""
         flat = encoded.flatten(0, 1)
@@ -55,4 +57,16 @@ class ContinuationEncoder(nn.Module):
             .scatter_add(0, batch.frame_indexes, valid.flatten())
             .view_as(valid)
         )
-        return pooled / counts.clamp_min(1).unsqueeze(-1)
+        context = pooled / counts.clamp_min(1).unsqueeze(-1)
+        if program_tokens is not None:
+            assert (
+                batch.facts.programs is not None
+                and batch.facts.programs.joins is not None
+            )
+            frames = batch.facts.programs.joins.frames
+            context = (
+                context.flatten(0, 1)
+                .index_add(0, frames, program_tokens.to(context.dtype))
+                .view_as(context)
+            )
+        return context

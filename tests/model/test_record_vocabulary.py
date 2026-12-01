@@ -128,7 +128,7 @@ def test_fact_and_effect_gradients_reach_shared_rows(
     source = int(cards.definition_rows.nonzero()[0])  # a definition id + 1
     cards.zero_grad()
     definitions = cards.definitions(program_input(cards))
-    out = _fact_encoder()(
+    out, _ = _fact_encoder()(
         fact_rows(_granted_keyword("flying", source), torch.zeros(1, 2, WIDTH), cards),
         torch.zeros(1, 2, WIDTH),
         cards.token_embedding,
@@ -178,11 +178,11 @@ def test_catalog_fact_inference_preserves_sparse_rows(
     if empty:
         facts.zero_()
     objects = torch.randn(2, 2, WIDTH)
-    expected = encoder(
+    expected, _ = encoder(
         fact_rows(facts, objects, cards), objects, cards.token_embedding, definitions
     )
     with torch.inference_mode():
-        actual = encoder(
+        actual, _ = encoder(
             fact_rows(facts, objects, cards),
             objects,
             cards.token_embedding,
@@ -314,6 +314,8 @@ def test_real_program_ids_map_and_checkpoints_keep_their_vocabulary(
     assert fresh.record_vocabulary == "catalog"
     for vocabulary in ("catalog", "hashed"):
         config = fresh.model_copy(update={"record_vocabulary": vocabulary})
+        if vocabulary == "hashed":
+            config = config.model_copy(update={"explicit_joins": False})
         model = ActorCritic(space, config)
         assert hasattr(model.shared_effects, "modification") == (vocabulary == "hashed")
         logits, _ = model(device_input(model, values))
@@ -324,6 +326,7 @@ def test_real_program_ids_map_and_checkpoints_keep_their_vocabulary(
             # Frozen checkpoints predate the field; omission means hashed ids.
             checkpoint = read_checkpoint(path, weights_only=False)
             del checkpoint["hypers"]["agent_hypers"]["record_vocabulary"]
+            del checkpoint["hypers"]["agent_hypers"]["explicit_joins"]
             write_checkpoint(checkpoint, path)
         restored, _ = load_checkpoint(str(path))
         assert restored.config.record_vocabulary == vocabulary
@@ -369,8 +372,8 @@ def test_fresh_regimes_can_select_hashed_ids() -> None:
 def test_checkpoints_without_the_field_read_hashed_only_with_a_world() -> None:
     world = {"world": managym.WORLD_SETUP}
     assert ModelConfig.from_checkpoint(world).record_vocabulary == "hashed"
-    # Without a world both layouts build one model; omission equals the regime's.
-    assert ModelConfig.from_checkpoint({}) == ModelConfig()
+    # Without a world both record layouts build one model.
+    assert ModelConfig.from_checkpoint({}) == ModelConfig(world=None)
     explicit = ModelConfig(**world).checkpoint_payload()
     assert ModelConfig.from_checkpoint(explicit).record_vocabulary == "catalog"
 
@@ -378,7 +381,7 @@ def test_checkpoints_without_the_field_read_hashed_only_with_a_world() -> None:
 def test_checkpoints_without_definition_names_add_them_only_with_a_world() -> None:
     world = {"world": managym.WORLD_SETUP}
     assert ModelConfig.from_checkpoint(world).definition_names
-    assert ModelConfig.from_checkpoint({}) == ModelConfig()
+    assert ModelConfig.from_checkpoint({}) == ModelConfig(world=None)
     fresh = ModelConfig(**world)
     assert "definition_names" not in fresh.model_dump()
     assert not ModelConfig.from_checkpoint(fresh.checkpoint_payload()).definition_names

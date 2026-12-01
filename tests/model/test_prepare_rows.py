@@ -463,7 +463,7 @@ def test_program_integers_stay_raw_and_sequences_keep_their_boundaries() -> None
             records, facts.layout, np.arange(0, 10, 3, dtype=np.int32), facts.groups
         ),
     )
-    config = ModelConfig(hidden_dim=8, num_attention_heads=2)
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2, world=None)
     agent = ActorCritic(space, config)
     spec = agent._admission_spec()
     batch = prepare(programs_input, spec.packed_input)
@@ -625,7 +625,7 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
     )
     policy = ActorCritic(
         space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+        ModelConfig(hidden_dim=8, num_attention_heads=2, explicit_joins=False),
     )
     spec = policy._admission_spec()
     spec = replace(spec, tables=replace(spec.tables, fact_kinds=2))

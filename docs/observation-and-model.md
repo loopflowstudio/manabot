@@ -253,12 +253,11 @@ with either switch remains unmeasured.
 
 ### Explicit joins and ability slices
 
-`ModelConfig(world="world", explicit_joins=True)` replaces unjoined integer
-matching in pending continuations, effect-execution programs and printed
-ability/mode/clause selection with host-indexed joins. It defaults to false
-(omitted when serialized) and requires `world` so the card catalog can supply
-ability, mode and clause slices (`world=None` raises `ValueError` at
-construction):
+`ModelConfig()` uses host-indexed joins for pending continuations,
+effect-execution programs and printed ability, mode and clause selection.
+The default `world="world"` supplies the card catalog. An explicitly worldless
+model uses the legacy architecture. Combining `world=None` with
+`explicit_joins=True` raises `ValueError` at construction.
 
 ```python
 import managym
@@ -271,7 +270,7 @@ from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 space = ObservationSpace(ObservationConfig())
 agent = ActorCritic(
     space,
-    ModelConfig(world="world", explicit_joins=True, stream_norm=True),
+    ModelConfig(stream_norm=True),
 )
 obs, _ = managym.Env(seed=0).reset(Match(MatchConfig(world="world")).to_rust())
 with PolicyInference(agent) as scope:

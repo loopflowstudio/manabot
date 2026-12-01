@@ -52,7 +52,7 @@ struct Readings {
 }
 
 #[pyfunction]
-#[pyo3(signature = (layout, *, definition_rows, definition_count, name_definitions, records, readings, include_own, read_memory, read_events))]
+#[pyo3(signature = (layout, *, definition_rows, definition_count, name_definitions, records, readings, include_own, read_memory, read_events, explicit_joins))]
 #[allow(clippy::too_many_arguments)]
 fn _policy_input(
     py: Python<'_>,
@@ -65,6 +65,7 @@ fn _policy_input(
     include_own: bool,
     read_memory: bool,
     read_events: bool,
+    explicit_joins: bool,
 ) -> PyResult<PolicyInput> {
     let vocabulary = Arc::new(RecordVocabulary {
         names: records.names,
@@ -95,6 +96,7 @@ fn _policy_input(
         let projection = Projection::new(
             &schema.arrays,
             ProjectionConfig {
+                explicit_joins,
                 readings: readings.columns,
                 vocabulary,
                 name_rows: readings.name_rows,
@@ -275,13 +277,23 @@ impl PolicyInput {
 
 impl PolicyInput {
     fn check_layout(&self, py: Python<'_>, batch: &ObservationBatch) -> PyResult<()> {
-        if batch.matches_layout(py, &self.layout.borrow(py)) {
-            Ok(())
-        } else {
-            Err(PyValueError::new_err(
+        if !batch.matches_layout(py, &self.layout.borrow(py)) {
+            return Err(PyValueError::new_err(
                 "native observation layout differs from policy",
-            ))
+            ));
         }
+        if self.projection.explicit_joins() {
+            let layout = batch.layout(py);
+            let layout = layout.borrow(py);
+            for (table, column) in [("facts", "is_reference"), ("relations", "asks")] {
+                if !layout.supplies_column(table, column) {
+                    return Err(PyValueError::new_err(format!(
+                        "explicit_joins requires packed column {table}.{column}"
+                    )));
+                }
+            }
+        }
+        Ok(())
     }
 }
 

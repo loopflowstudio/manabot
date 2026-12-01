@@ -413,7 +413,7 @@ impl ObservationLayout {
     }
 
     /// Whether this layout supplies the named logical feature column.
-    fn supplies_column(&self, key: &str, column: &str) -> bool {
+    pub(super) fn supplies_column(&self, key: &str, column: &str) -> bool {
         self.arrays
             .get(key)
             .is_some_and(|array| array.columns.iter().any(|field| field.name == column))

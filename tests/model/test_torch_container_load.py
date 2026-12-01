@@ -98,7 +98,7 @@ def test_container_preserves_general_policy_and_metadata(
     if configuration == "hashed":
         model.record_vocabulary = "hashed"
     elif configuration == "no-world":
-        model.world = None
+        model = model.model_copy(update={"world": None, "explicit_joins": False})
     elif configuration == "history":
         observation.policy_history_version = 1
         model.recent_events = True

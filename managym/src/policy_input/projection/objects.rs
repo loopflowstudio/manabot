@@ -1,4 +1,5 @@
 use super::{Batch, Prepared, OBJECTS};
+use crate::agent::continuation::EXECUTION_REFERENCE;
 use crate::policy_input::read_i32;
 
 impl Batch<'_> {
@@ -72,7 +73,7 @@ impl Batch<'_> {
                         &mut out.floats[at..at + width],
                         &self.plan.scales,
                         None,
-                        None,
+                        |_| false,
                     );
                     match segment {
                         4 | 5 => {
@@ -108,7 +109,7 @@ impl Batch<'_> {
                                 &mut out.floats[at..at + turn_readings.width],
                                 &self.plan.scales,
                                 None,
-                                None,
+                                |_| false,
                             );
                         }
                     }
@@ -222,6 +223,8 @@ impl Batch<'_> {
         let defs = ["source_definition", "reference_definition"].map(|name| schema.field(name));
         let frame = schema.field("frame");
         let frame_kind = schema.field("frame_kind");
+        let kind = schema.field("kind");
+        let ordinal = schema.field("ordinal");
         let validity = schema.field("valid");
         for row in 0..self.rows {
             let start = row * cap;
@@ -234,13 +237,18 @@ impl Batch<'_> {
             for (slot, record) in table.group(row).enumerate() {
                 let i = start + slot;
                 let pending = matches!(frame_kind.integer(record), 7 | 8 | 10);
+                let joined =
+                    self.plan.explicit_joins() && kind.integer(record) == EXECUTION_REFERENCE;
                 let at = feature + i * numeric.width;
                 numeric.read(
                     record,
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
-                    pending.then_some((frame.offset, frame_kind.offset)),
+                    |offset| {
+                        (pending && (frame.offset..frame_kind.offset).contains(&offset))
+                            || (joined && offset == ordinal.offset)
+                    },
                 );
                 out.floats[valid + i] = validity.number(record);
                 out.indexes[indexes + i] =
@@ -311,7 +319,7 @@ impl Batch<'_> {
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
-                    None,
+                    |_| false,
                 );
                 let frame = continuation.integer(action);
                 out.indexes[frames + i] =

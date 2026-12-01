@@ -1137,7 +1137,9 @@ class ActorCritic(nn.Module):
             if self.semantic_cards is not None and self.semantic_cards.records
             else None
         )
-        objects = self.facts(obs.facts, objects, token_embedding, definitions)
+        objects, frame_programs = self.facts(
+            obs.facts, objects, token_embedding, definitions
+        )
         objects = self.shared_effects(
             obs.effects, objects, token_embedding, definitions
         )
@@ -1146,7 +1148,9 @@ class ActorCritic(nn.Module):
         )
         relation_count = obs.relation_valid.sum(1, keepdim=True)
         shared_context = encoded_relations.sum(1) / relation_count.clamp_min(1)
-        frame_context = self.continuation.frame_context(obs, encoded_relations)
+        frame_context = self.continuation.frame_context(
+            obs, encoded_relations, frame_programs
+        )
         if self.recent_events is not None:
             assert definitions is not None and obs.events is not None
             shared_context = (
