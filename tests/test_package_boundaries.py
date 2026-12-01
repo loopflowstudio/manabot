@@ -571,6 +571,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
+    "manabot/tactics/run.py": {"score_worker"},
     "manabot/verify/competency.py": {"_micro_worker"},
     "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},

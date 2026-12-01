@@ -22,6 +22,7 @@ from manabot.tactics.position import (
     read_position,
 )
 from manabot.tactics.proof import prove
+from manabot.tactics.run import score_suites
 from manabot.tactics.validation import Validation, review, validate
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -230,6 +231,17 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     )
     assert failure_report["overall"] is None
     assert "2 position(s) failed" in (out / "report.md").read_text()
+
+    # One worker serves both solvers: a checkpoint that fails to open fails
+    # only its own jobs, and the same child then scores the next solver.
+    broken, heuristic = score_suites(
+        load_suite(root), (unreadable, "heuristic"), workers=1
+    )
+    assert all(row.failed for row in broken.positions)
+    assert broken.backend == "torch"
+    assert heuristic.backend is None
+    assert [row.failed for row in heuristic.positions] == [None, None]
+    assert heuristic.overall is not None and heuristic.overall.trials == 2
 
     path.write_text(position.model_copy(update={"note": "Changed."}).model_dump_json())
     with pytest.raises(ValueError, match="stale admission digest"):

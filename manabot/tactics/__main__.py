@@ -2,16 +2,12 @@
 
 import argparse
 import json
-from multiprocessing.connection import Connection
 from pathlib import Path
 import sys
 
-from manabot.backends import local_cpu_backend
-from manabot.policy.protocol import BackendPolicy
 from manabot.tactics.admission import (
     SUITE_ROOT,
     Admission,
-    SuitePosition,
     load_suite,
     make_admission,
     position_files,
@@ -20,34 +16,8 @@ from manabot.tactics.admission import (
 )
 from manabot.tactics.calibration import calibrate, write_calibration
 from manabot.tactics.position import read_position
-from manabot.tactics.run import (
-    SolverSpec,
-    error_message,
-    position_result,
-    score_entry,
-    score_suite,
-    write_results,
-)
-from manabot.tactics.score import Baseline
+from manabot.tactics.run import SolverSpec, score_suites, write_results
 from manabot.tactics.validation import Validation, review, validate, validation_error
-
-
-def score_worker(
-    connection: Connection, entries: tuple[SuitePosition, ...], solver: SolverSpec
-) -> None:
-    player: Baseline | BackendPolicy
-    if isinstance(solver, Path):
-        try:
-            backend = local_cpu_backend("torch")
-            player, _space = backend.load_policy(solver)
-        except Exception as error:
-            for entry in entries:
-                connection.send(position_result(entry, failed=error_message(error)))
-            return
-    else:
-        player = solver
-    for entry in entries:
-        connection.send(score_entry(entry, player))
 
 
 def validate_paths(
@@ -157,6 +127,12 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
 
     for command in (score_parser, calibrate_parser):
         command.add_argument(
+            "--backend",
+            choices=("torch", "mlx"),
+            default="torch",
+            help="CPU float32 backend that opens checkpoints (default %(default)s)",
+        )
+        command.add_argument(
             "--subset",
             choices=("all", "tla", "tla-launch"),
             default="all",
@@ -178,11 +154,15 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             )
         suite = load_suite(root, args.subset)
         if args.command == "calibrate":
-            calibration = calibrate(suite, args.checkpoints, workers=args.workers)
+            calibration = calibrate(
+                suite, args.checkpoints, workers=args.workers, backend=args.backend
+            )
             report = write_calibration(args.out, calibration)
             incomplete = calibration.verdict == "incomplete"
         else:
-            result = score_suite(suite, args.solver, workers=args.workers)
+            (result,) = score_suites(
+                suite, (args.solver,), workers=args.workers, backend=args.backend
+            )
             report = write_results(args.out, result)
             incomplete = bool(result.failures)
         print(report, end="")

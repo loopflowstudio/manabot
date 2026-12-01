@@ -9,12 +9,13 @@ from typing import Annotated, Literal
 from pydantic import Field, NonNegativeInt, StringConstraints, TypeAdapter
 
 from manabot.infra.identity import StrictModel
+from manabot.policy.protocol import BackendName
 from manabot.tactics.admission import Suite
 from manabot.tactics.run import (
     SuiteResult,
     format_rate,
     result_payload,
-    score_suite,
+    score_suites,
     write_report,
 )
 
@@ -108,14 +109,23 @@ class CalibrationResult:
         return "pass"
 
 
-def calibrate(suite: Suite, cohort_path: Path, *, workers: int) -> CalibrationResult:
-    """Score one checkpoint at a time, using the worker budget for its positions."""
+def calibrate(
+    suite: Suite,
+    cohort_path: Path,
+    *,
+    workers: int,
+    backend: BackendName = "torch",
+) -> CalibrationResult:
+    """Score every checkpoint on one worker pool, in cohort order."""
+    cohort = read_cohort(cohort_path)
+    scores = score_suites(
+        suite,
+        tuple(cohort_path.parent / row.checkpoint for row in cohort),
+        workers=workers,
+        backend=backend,
+    )
     rows = tuple(
-        CheckpointScore(
-            row,
-            score_suite(suite, cohort_path.parent / row.checkpoint, workers=workers),
-        )
-        for row in read_cohort(cohort_path)
+        CheckpointScore(row, score) for row, score in zip(cohort, scores, strict=True)
     )
     groups = tuple(
         group_agreement(name, tuple(group))

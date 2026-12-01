@@ -975,7 +975,7 @@ Fast training feedback and competency diagnosis. Use paired tournaments for rele
 
 100 positions · subset `all` · suite `<sha256>`
 
-Solver `checkpoint:path/to/policy.safetensors` · closed decklists · refuting villain · CPU
+Solver `checkpoint:path/to/policy.safetensors` · closed decklists · refuting villain · CPU (torch)
 Checkpoint SHA-256 `<sha256>`
 
 | Category | Solved | Rate |
@@ -992,8 +992,11 @@ baseline with the same command. `random` plays 32 seeded trials per position
 and reports solved trials over all trials; the other solvers play once.
 `flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
 per decision under `UniformDeckBelief`) and is far slower than the others.
-`--workers` defaults to `4` (CPU `ChildProcess` workers, each loading the
-checkpoint once and choosing greedily by argmax over legal actions).
+`--workers` defaults to `4` CPU `ChildProcess` workers. Each takes the next
+unscored position when it finishes one, loads a checkpoint once, and chooses
+greedily by argmax over legal actions. `--backend {torch,mlx}` (default
+`torch`) chooses the float32 CPU backend that opens checkpoints; the report
+header names it after `CPU`.
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
   against a villain that never gives the game away:
@@ -1184,7 +1187,9 @@ JSON file's directory. Labels must be unique. Each model group needs unique
 updates, including update 0 and at least one later update.
 
 `calibrate` loads the admissions once (filtered by `--subset`, default `all`)
-and scores each checkpoint with the same CPU scorer and villain as `score`. `--workers` defaults to four. It writes `results.json` with checkpoint
+and scores each checkpoint with the same CPU scorer and villain as `score`.
+One pool of `--workers` children (default four) scores every checkpoint in
+cohort order, and `--backend` works as for `score`. It writes `results.json` with checkpoint
 digests and action-level scores and `report.md` with the comparison. Spearman
 rank correlation uses average ranks for ties and is computed within each group.
 A group passes at ρ ≥ 0.8 when update 0 scores strictly below every later

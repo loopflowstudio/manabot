@@ -816,8 +816,8 @@ world. The cross-package contracts are in the
 5. **`manabot.verify`**: micro-format behavioral probes, LLM game runner, and
    the run-provenance store
 6. **`manabot.tactics`**: verified tactical competency suite, admission
-   pipeline, and checkpoint scoring (Torch-free except the CLI checkpoint
-   composition root; internal, not published API)
+   pipeline, and checkpoint scoring (Torch-free except the score worker,
+   which opens checkpoints with the chosen backend; internal, not published API)
 7. **`manabot.infra`**: shared configuration, runtime setup, provenance and profiling
 8. **`manabot.belief`**: canonical world distributions, viewer history,
    exact-world inference, and the `ManabotPlayer` lifecycle
