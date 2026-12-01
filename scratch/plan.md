@@ -145,3 +145,13 @@ no MLX; use `--extra mlx`.
   all-parameter finiteness check (covers leaves absent from the gradient
   tree). No longer blocked: #659 (MTG-526) merged at `c20901af4` and is in
   this branch. Out of MTG-555's scope; file as its own Task.
+
+## Sync onto main (2026-11-30)
+
+Main moved MLX `Adam` into `manabot/backends/mlx/optimizer.py` (adding `eps`
+and `weight_decay` for the hand predictor) and split `adam_state`/`load_adam`
+into `capture_adam`/`restore_adam`. The compiled flat-state `Adam` and
+`adam_step` now live in `optimizer.py` with those options (scalar arguments,
+weight decay applied before the step as in main); `state.py` reads and assigns
+the flat dict. 42 passed: compiled Adam, portable Adam, MLX continuation, hand
+prediction.
