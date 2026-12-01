@@ -1,67 +1,64 @@
-<h1>MTG-535 QA: the tactics CLI as its users run it</h1>
-<p>I drove <code>python -m manabot.tactics</code> (score, validate, calibrate) from the shell against the retained <code>tla_trophies_colab</code> checkpoints, the checked-in suite and hand-broken candidate positions. I found and fixed two bugs and one stale test.</p>
+<h1>MTG-539 QA: the ingestion CLI as its users run it</h1>
+<p>I ran <code>python -m manabot.tactics.ingest</code> from the shell after the compress commits: the 6 MB cached 17Lands run, the coverage and mixed sources, a first-time fetch with no cache, offline <code>verify</code> on every emitted file, wrong input, reruns and an interrupted run. The output is unchanged from pass 9. The one fix is the usage line.</p>
 
-<h2>1. Score a checkpoint (main job)</h2>
-<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/qa-tactics/score-a
-| **Overall** | **16/36** | **44.4%** |
-real 6.68</pre>
-<p>The family table matches the docs. Two more runs produced byte-identical <code>results.json</code>: one through <code>--solver checkpoint:&lt;path&gt; --workers 1</code>, the other overwriting the first run's <code>--out</code>. <code>--solver heuristic</code> scored 16/36 and <code>--solver random</code> scored 0/36, each in about 1 s. I traced the random 0/36: scoring uses solver seed = deal seed, and the admission ladder's 32-seed trials only solved with seeds ≥ the deal count. The ladder reproduces exactly (e.g. <code>dont_pay_life_to_attack</code> solved at seeds 2, 3, 8, 18, 19, 20).</p>
+<h2>1. Main job: 6 MB cached TLA run</h2>
+<pre>$ uv run python -m manabot.tactics.ingest run --source 17lands --set TLA --rank mythic \
+    --max-bytes 6000000 --cache-dir .runs/tactics-ingest-cache --out .runs/mtg539-qa.LhCulz/tla
+Funnel
+  games read              921
+  turning points          109
+  reconstructed            34
+  replay consistent        12
+  verified                  8
+…
+real 166.43   user 114.91</pre>
+<p>All eight <code>positions/*.json</code>, <code>candidates.jsonl</code> and <code>gaps.json</code> are byte-identical to the pass 9 run in <code>.runs/mtg539-library.xPe0Ac/tla</code>. The compress commits did not change any output.</p>
 
-<h2>2. Wrong input to score</h2>
-<p>Missing flags, both sources, an unknown solver, <code>--workers 0</code>/<code>-2</code> and an <code>--out</code> that is a file all fail with a clear message.</p>
-<lf-component name="before-after">
-<div slot="before"><p>A missing checkpoint started four workers and wrote a full report with 36 identical lines:</p><pre>**36 position(s) failed**
-- `blocking/block_to_preserve_life` — FileNotFoundError: … 'nope.safetensors'
-- … ×35</pre></div>
-<div slot="after"><pre>python -m manabot.tactics score: error: argument --checkpoint: no checkpoint file at nope.safetensors
-exit=2   (no output directory written)</pre></div>
-</lf-component>
-<p>A file that exists but is not a checkpoint still gets the per-position <code>failed</code> report and exits 1, as the docs describe. The usage line now reads <code>python -m manabot.tactics</code> rather than <code>__main__.py</code>.</p>
-<lf-diff path="manabot/tactics/__main__.py"></lf-diff>
-
-<h2>3. Validate: the checked-in suite and broken candidates</h2>
-<p>Whole-suite <code>validate</code> accepted all 36 positions in 135 s. One position takes about 3 s. I also edited copies of <code>burn_the_blocker</code>, and each came back with the right verdict:</p>
+<h2>2. Offline verify of each emitted position</h2>
 <table>
-<tr><th>Candidate</th><th>Verdict</th></tr>
-<tr><td>unknown hand card</td><td>abandon <code>build_error</code></td></tr>
-<tr><td>target the tapped creature</td><td>abandon <code>win_failed</code></td></tr>
-<tr><td>cast a Mountain</td><td>abandon <code>illegal_choice</code> (lists offers)</td></tr>
-<tr><td>two villain flyers, bare target</td><td>abandon <code>ambiguous_choice</code></td></tr>
-<tr><td>trap equal to the win</td><td>modify <code>trap_wins</code> with the line</td></tr>
-<tr><td>extra field, bad family, no traps, bad JSON</td><td>abandon <code>build_error</code></td></tr>
-<tr><td><code>--admit</code> outside the suite tree</td><td>abandon; <code>admitted.json</code> unchanged</td></tr>
+<tr><th>Position</th><th>Verdict</th><th>Wall s</th></tr>
+<tr><td>tla_0fd353e6197f1788_t6</td><td>accept (1 deal)</td><td>5.2</td></tr>
+<tr><td>tla_4ff5667293092119_t6</td><td>accept (1 deal)</td><td>2.5</td></tr>
+<tr><td>tla_61bf358b656e4ff5_t7</td><td>accept (1 deal)</td><td>11.2</td></tr>
+<tr><td>tla_9e1b14d4da8ec7a1_t10</td><td>accept (1 deal)</td><td>2.4</td></tr>
+<tr><td>tla_a1d7587bc439f21e_t6</td><td>accept (8 deals)</td><td>354 (87 s user; load average 77)</td></tr>
+<tr><td>tla_c85210e95c82a7b6_t6</td><td>accept (1 deal)</td><td>22.0</td></tr>
+<tr><td>tla_e8edb245bc9b9e4f_t6</td><td>accept (8 deals)</td><td>75.4</td></tr>
+<tr><td>tla_fe825bf413d3f152_t9</td><td>not run: known Flat MC mana-payment OOM (deferred engine Task)</td><td>–</td></tr>
 </table>
+<p>Verdict text matches pass 9 line for line. The wall times are high because the host was shared at a load average of about 77, but user CPU is close to pass 9's.</p>
+
+<h2>3. Other sources and a first visit</h2>
+<pre>$ … run --source coverage --out …/coverage        # stored Claude replies, no model call
+  games read 17   turning points 7   verified 0   real 0.74
+$ … run --source mixed --max-bytes 650000 --out …/mixed
+  games read 112  turning points 12  verified 1 (tla_fe825bf413d3f152_t9)   real 10.47
+$ … run --source 17lands --max-bytes 300000 --cache-dir &lt;empty dir&gt; --out …/fresh
+  games read 23   turning points 0   real 2.00   (fetched replay prefix, cards.csv, abilities.csv)</pre>
+<p>Both cached sources match the report. A first-time fetch works, but a small prefix shows only an empty funnel. A user who tries a small sample first gets nothing to inspect.</p>
+
+<h2>4. Wrong input, reruns and interruption</h2>
 <lf-component name="before-after">
-<div slot="before"><p>A 7-card hero deck (5 Mountain, 1 Demonstration, 1 Flyer) was <b>accepted</b>, even though the docs say decks must be full TLA decklists and the ladder's flat-MC belief assumes TLA Limited.</p></div>
-<div slot="after"><pre>abandon ['hero deck: Limited requires at least 40 main-deck cards']</pre><p>Non-TLA cards (e.g. Shivan Dragon) fail with "not legal in this format". All 36 suite positions and both test fixtures pass the check, so the admitted digests are unchanged.</p></div>
+<div slot="before"><pre>usage: __main__.py run [-h] --source {17lands,coverage,mixed} …
+__main__.py run: error: the following arguments are required: --out</pre></div>
+<div slot="after"><pre>python -m manabot.tactics.ingest verify: error: the following arguments are required: path</pre></div>
 </lf-component>
-<lf-diff path="manabot/tactics/play.py"></lf-diff>
-<lf-diff path="manabot/tactics/validation.py"></lf-diff>
+<lf-diff path="manabot/tactics/ingest/__main__.py"></lf-diff>
+<table>
+<tr><th>Input</th><th>Result</th></tr>
+<tr><td><code>--source nope</code></td><td>argparse choice error, exit 2</td></tr>
+<tr><td><code>--set ZZZ</code> (run and verify)</td><td><code>unknown booster set "zzz"</code>, exit 1</td></tr>
+<tr><td><code>--max-bytes 0</code></td><td><code>--max-bytes must be positive</code>, exit 1</td></tr>
+<tr><td>missing position file</td><td><code>[Errno 2] No such file…</code>, exit 1</td></tr>
+<tr><td>non-JSON file</td><td>pydantic <code>json_invalid</code>, exit 1</td></tr>
+<tr><td>rerun into a finished <code>--out</code></td><td><code>already holds data; choose a fresh output directory</code>, nothing changed</td></tr>
+<tr><td>run killed after about 2 minutes</td><td>no output directory left; a rerun into the same path starts clean</td></tr>
+<tr><td>pre-pass-6 file containing <code>limited_set</code></td><td><code>extra_forbidden</code>, exit 1; the format was never published</td></tr>
+</table>
 
-<h2>4. Calibrate</h2>
-<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --out .runs/qa-tactics/cal
-| w160l8 | 0.731 | yes | below prediction |
-| w64 | 0.233 | yes | refuted |
-real 59.47</pre>
-<p>This reproduces the committed report.</p>
-
-<h2>5. What it leaves behind</h2>
-<p>After score, validate and calibrate, no <code>manabot.tactics</code> or worker processes remained. A w64 score finished (about 5 s) before my SIGINT landed, so I did not observe an interrupted run.</p>
-
-<h2>Also fixed</h2>
-<p><code>tests/test_package_boundaries.py::test_mixed_cli_does_not_make_library_functions_backend_roots</code> failed on this branch. It used <code>competency.py</code>'s <code>main</code> as its example entry point, and the branch had removed that entry. It now uses <code>decision_profile.py</code>.</p>
-<lf-diff path="tests/test_package_boundaries.py"></lf-diff>
-
-<h2>Outcome</h2>
+<h2>What works, what wasn't reached, what's still wrong</h2>
 <ul>
-<li><b>Works:</b> score (6.7 s, deterministic), baselines, validate verdicts, admission guard, calibrate.</li>
-<li><b>Not reached:</b> a fresh-machine R2 fetch of the checkpoints; I used the local cache. I also could not interrupt a run mid-flight because runs finish too quickly.</li>
-<li><b>Still rough, worst first:</b>
-<ol>
-<li>The calibration still refutes rank agreement (the open review decision from the plan). This QA pass does not change it.</li>
-<li><code>illegal_choice</code>/<code>ambiguous_choice</code> list the offered actions only as a Python repr inside <code>message</code>. An authoring agent would have to parse <code>PlayedAction(...)</code> text. They should be a structured field.</li>
-<li>Pydantic build errors carry the "For further information visit errors.pydantic.dev" trailer into the verdict JSON.</li>
-<li><code>--solver random</code> uses one seed per deal, so it shows 0/36 rather than the ladder's rate. That is correct, but it could be misread as "random never solves".</li>
-<li>The per-position table repeats the family both in the key and in its own column.</li>
-</ol></li>
+<li>Works: the main run, all three sources, offline verify of seven of eight positions, the error paths, and rerun/interrupt behavior.</li>
+<li>Not run: offline verify of <code>tla_fe825bf413d3f152_t9</code>, because the native mana-payment search grows without bound. It is recorded in the plan as a deferred engine Task. A live Claude call for coverage was also not run; the stored replies covered that path.</li>
+<li>Still wrong, worst first: (1) that Flat MC OOM, which <code>ingest verify</code> reaches on an emitted file; (2) a small first-visit sample emits an empty funnel without saying how many bytes yield positions. A hint here is a behavior change for review, not a QA fix.</li>
 </ul>

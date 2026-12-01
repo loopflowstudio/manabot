@@ -125,7 +125,9 @@ def verify(path: Path, set_code: str | None = None) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="python -m manabot.tactics.ingest", description=__doc__
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("run")
     ingest.add_argument(
