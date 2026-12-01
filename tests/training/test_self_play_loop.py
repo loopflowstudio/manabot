@@ -32,9 +32,12 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state.backend import SelfPlayBackend
+from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
+from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
+from tests.training.game_error_fixtures import replay_receipt
 
 SEED = 197
 
@@ -103,6 +106,53 @@ def test_one_seat_exact_quota_keeps_recent_events() -> None:
         }
     )
     assert settings.model.recent_events
+
+
+def test_self_play_ledger_replay_checks_the_recorded_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    base = gray_ogre_self_play(horizon=2)
+    policy = GameErrorPolicy(recover_capacity=True, warmup=50, window=50)
+    settings = base.model_copy(
+        update={
+            "device": "cpu",
+            "games_per_stream": 1,
+            "observation": base.observation.model_copy(
+                update={"max_permanents_per_player": 11}
+            ),
+            "game_errors": policy,
+        }
+    )
+    with recording(
+        experiment="test",
+        run="ledger",
+        seed=SEED,
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    ) as run:
+        self_play(settings, run, updates=1)
+
+    path = out / "game-attempts/0000.jsonl"
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    identities = runtime_identities()
+    outcome_lines: dict[str, int] = {}
+    for line, entry in enumerate(entries, start=1):
+        outcome = entry["attempt"]["outcome"]
+        outcome_lines[outcome] = line
+        assert entry["context"] == {"out": str(out), "seed": SEED, "update": 0}
+        if outcome == "completed":
+            assert "identities" not in entry
+        else:
+            assert entry["identities"] == identities
+    assert outcome_lines.keys() == {"completed", "resource_limit"}
+
+    replay = replay_receipt(path, outcome_lines["resource_limit"])
+    assert replay["status"] == "failed"
+    assert replay["matches_binding"] is True
+    assert replay["at_retained_failure"] is True
+    assert replay["matches_error"] is True
 
 
 @pytest.mark.parametrize(
