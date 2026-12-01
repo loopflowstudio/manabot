@@ -132,38 +132,7 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 ### Slice 4 — DONE `d203e0bd1`: `Condition::AttachedMatches` (layers + statics), `CardPredicate::exiled_with_source_name` (answered only by cast triggers, which now carry their `AbilitySet` through `collect_occurrences`/`trigger_condition_fires`), `EffectValue::DistinctKeywords { of, listed }`, `CounterKind::Bloodline`, and `RemoveAllCounters { from, kind: Option<CounterKind> }` in place of a new `RemoveCountersOfKind` variant; `token.vampire_1_1_wb_lifelink`; Gift of Fangs, Circle of Confinement, Odric, Edgar // Coffin (8 tests).
 - Findings for later slices: (a) `Keywords` now deserializes (needed inside `EffectValue`). (b) Opponent casts in tests need a one-color exact pool, or generic payment stops at a spend choice. (c) Not covered by a test: Edgar returning under its owner after being stolen, and Circle's linked set for a granted (acquired) copy of its trigger.
 
-### Slice 5 — Blood Token Generators & Sacrifice Payoffs (Pure Composition Cohort 1) — 18 cards
-- **Primitive:** None — composes entirely from existing types + `token.blood`.
-- **Cards (`managym/cards/src/vow.rs`):**
-  12. `Syphon Essence` (`vow #84`, `435a2d31-ac2c-45aa-8369-6c2d6fbba4e4`)
-  13. `Blood Fountain` (`vow #95`, `dd03651e-ada0-41dc-8722-0eba476943e3`)
-  14. `Bloodcrazed Socialite` (`vow #96`, `8b12c378-1103-4a50-88fa-cf5a2deef463`)
-  15. `Bloodvial Purveyor` (`vow #98`, `4889c58b-8b84-42af-a56c-e886655aa997`)
-  16. `Gluttonous Guest` (`vow #114`, `18c07288-1c71-4e71-bdf5-910eb583a1d8`)
-  17. `Grisly Ritual` (`vow #116`, `53cdf2ab-3acd-49bd-8273-84c1cfc92883`)
-  18. `Pointed Discussion` (`vow #126`, `076deb63-f7e2-498f-a66a-8a190370a3b3`)
-  19. `Vampire's Kiss` (`vow #136`, `974bf8cc-4259-48cc-8e7f-1580bb010d3f`)
-  20. `Voldaren Bloodcaster // Bloodbat Summoner` (`vow #137`, `ca5297a5-bcaa-41fd-a397-e44dc4e00ba3`)
-  21. `Belligerent Guest` (`vow #144`, `1bb844c4-f41c-4411-a80a-c19e1d97b272`)
-  22. `Blood Hypnotist` (`vow #145`, `d85e0477-9176-4a3e-badc-f1c1c734e59c`)
-  23. `Blood Petal Celebrant` (`vow #146`, `0c3a4927-f06c-424d-92a9-b40cf8e3e209`)
-  24. `Bloody Betrayal` (`vow #147`, `8970a5d6-dcab-415a-851b-20e228ef7d16`)
-  25. `Falkenrath Celebrants` (`vow #156`, `4c3c5778-4760-4a8c-8d8d-693e29a0a74b`)
-  26. `Lacerate Flesh` (`vow #166`, `c7e0c0dc-2d35-4e5a-81da-dd5f35b8e579`)
-  27. `Olivia's Attendants` (`vow #172`, `d9702fa3-9323-4e2f-92c9-6c31df198af2`)
-  28. `Sanguine Statuette` (`vow #177`, `706fafd4-443f-4e16-972e-86c16f22670a`)
-  29. `Vampires' Vengeance` (`vow #180`, `20d2d886-13a2-44f1-966a-ec674622fd01`)
-- **Focused test filter:**
-  `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::)'`.
-- **Constructed interactions:**
-  - `Gluttonous Guest` + `Blood Hypnotist` + `Sanguine Statuette` + `Bloodcrazed Socialite`: sacrificing a Blood token (via its own activation or Socialite's attack trigger) triggers Guest (+1 life), Hypnotist (once per turn: target can't block), and Statuette (optional 3/3 Vampire artifact creature with haste until EOT); sacrificing a second Blood token that turn triggers Guest and Statuette again, NOT Hypnotist.
-  - `Voldaren Bloodcaster // Bloodbat Summoner`: nontoken creature dying (or Bloodcaster itself even if a token copy) creates a Blood token; token creature dying does not; creating the 5th Blood token (including creating 2 simultaneously from `Vampire's Kiss` to cross from 4 to 6) transforms once (CR 701.28f stops double-flip); `Bloodbat Summoner` beginning-of-combat indefinitely turns a Blood token into a 2/2 black Bat Artifact Creature — Blood Bat with flying and haste (persists across turns!).
-  - `Bloodvial Purveyor`: opponent casting a spell gives the opponent a Blood token (`ForPlayer(TriggeringPlayer)`); Purveyor attacking pumps `+1/+0` per opponent Blood token.
-  - `Olivia's Attendants`: ping deals 1 -> 1 Blood token; combat damage split across two blockers triggers ONCE for total damage dealt (`SourceDealsDamage` -> 6 Blood tokens).
-  - `Lacerate Flesh`: 4 damage to a 2/2 creates 2 Blood tokens; 4 damage to a 4/4 creates 0; 4 damage to a 3/3 with 2 marked damage creates 3.
-  - `Blood Petal Celebrant`: first strike while attacking, not while blocking; creates Blood on death.
-- **Surfaces changed:** `managym/cards/src/vow.rs`, `managym/cards/tests/cards/vow.rs`. No engine/observation/Python changes.
-- **Obsolete symbols deleted:** None (pure card additions).
+### Slice 5 — DONE (see commit): 18 Blood makers and sacrifice payoffs composed from existing types (Syphon Essence … Vampires' Vengeance), 13 tests. Findings: multi-target returns use `ObjectSelector::Targets` (not `Target`); conformance compares fixture `keywords` with printed keywords, so a card that only *mentions* keywords (Odric) gets `[]` in its fixture row. Assumptions in `scratch/questions.md`.
 
 ### Slice 6 — Remaining Vampire/Blood Payoffs & DFCs (Pure Composition Cohort 2) + Branch-Wide Verification — 16 cards
 - **Primitive:** None — composes entirely from existing types + `token.blood` + `token.insect_1_1_g`.

@@ -3,8 +3,8 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, Effect, EffectValue, LibraryEnd, ObjectProperty, ObjectSelector,
-        Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
@@ -33,6 +33,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         circle_of_confinement(),
         odric_blood_cursed(),
         edgar_charmed_groom(),
+        syphon_essence(),
+        blood_fountain(),
+        bloodcrazed_socialite(),
+        bloodvial_purveyor(),
+        gluttonous_guest(),
+        grisly_ritual(),
+        pointed_discussion(),
+        vampires_kiss(),
+        voldaren_bloodcaster(),
+        belligerent_guest(),
+        blood_hypnotist(),
+        blood_petal_celebrant(),
+        bloody_betrayal(),
+        falkenrath_celebrants(),
+        lacerate_flesh(),
+        olivias_attendants(),
+        sanguine_statuette(),
+        vampires_vengeance(),
     ]
 }
 
@@ -722,5 +740,654 @@ fn edgar_charmed_groom() -> CardDefinition {
             text_box: back_text.into(),
             ..Default::default()
         })),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Blood makers and sacrifice payoffs
+// ---------------------------------------------------------------------------
+
+/// Reminder text a card prints after "create a Blood token".
+const BLOOD_REMINDER: &str =
+    "(It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+/// Reminder text a card prints after "create two Blood tokens".
+const BLOODS_REMINDER: &str =
+    "(They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
+
+fn create_bloods(count: impl Into<EffectValue>) -> Effect {
+    Effect::create_tokens("token.blood", count)
+}
+
+/// "Whenever you sacrifice a Blood token": only its controller can sacrifice
+/// a permanent (CR 701.21a), matched as it last existed.
+fn you_sacrifice_blood() -> TriggerCondition {
+    TriggerCondition::Sacrificed {
+        subject: TriggerSubject::you_control(blood_token()),
+    }
+}
+
+fn syphon_essence() -> CardDefinition {
+    let text_box = format!(
+        "Counter target creature or planeswalker spell. Create a Blood token. {BLOOD_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.syphon_essence",
+        scryfall_id: "435a2d31-ac2c-45aa-8369-6c2d6fbba4e4",
+        printed: PrintedCharacteristics {
+            name: "Syphon Essence".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::CounterSpell {
+                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
+                        predicate: CardPredicate::creature_or_planeswalker(),
+                    }),
+                    exile: false,
+                },
+                create_blood(),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blood_fountain() -> CardDefinition {
+    let text_box = format!(
+        "When this artifact enters, create a Blood token. {BLOOD_REMINDER}\n{{3}}{{B}}, {{T}}, Sacrifice this artifact: Return up to two target creature cards from your graveyard to your hand."
+    );
+    let creature_cards = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate::creature(),
+    };
+    CardDefinition {
+        key: "vow.blood_fountain",
+        scryfall_id: "dd03651e-ada0-41dc-8722-0eba476943e3",
+        printed: PrintedCharacteristics {
+            name: "Blood Fountain".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![create_blood()])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{B}"),
+                tap_source: true,
+                sacrifice_source: true,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, creature_cards.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
+                        creature_cards,
+                    ))],
+                }],
+                ..Default::default()
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloodcrazed_socialite() -> CardDefinition {
+    let text_box = format!(
+        "Menace\nWhen this creature enters, create a Blood token. {BLOOD_REMINDER}\nWhenever this creature attacks, you may sacrifice a Blood token. If you do, it gets +2/+2 until end of turn."
+    );
+    CardDefinition {
+        key: "vow.bloodcrazed_socialite",
+        scryfall_id: "8b12c378-1103-4a50-88fa-cf5a2deef463",
+        printed: PrintedCharacteristics {
+            name: "Bloodcrazed Socialite".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![
+                Ability::enters(vec![create_blood()]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![
+                        Effect::may_sacrifice(blood_token(), false),
+                        Effect::if_you_do(vec![Effect::until_end_of_turn(
+                            ObjectSelector::This,
+                            Modification::pump(2, 2),
+                        )]),
+                    ],
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloodvial_purveyor() -> CardDefinition {
+    let text_box = format!(
+        "Flying, trample\nWhenever an opponent casts a spell, that player creates a Blood token. {BLOOD_REMINDER}\nWhenever this creature attacks, it gets +1/+0 until end of turn for each Blood token defending player controls."
+    );
+    // The game has two players, so the defending player is the attacking
+    // player's opponent (CR 506.2).
+    let defenders_blood = EffectValue::Objects {
+        of: Box::new(ObjectSelector::each(Scope::OpponentsControl, blood_token())),
+        predicate: None,
+        in_zone: None,
+    };
+    CardDefinition {
+        key: "vow.bloodvial_purveyor",
+        scryfall_id: "4889c58b-8b84-42af-a56c-e886655aa997",
+        printed: PrintedCharacteristics {
+            name: "Bloodvial Purveyor".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(5),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
+                    intervening_if: None,
+                    effects: vec![Effect::ForPlayer {
+                        player: PlayerSelector::TriggeringPlayer,
+                        effects: vec![create_blood()],
+                    }],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::ModifyPt {
+                            power: defenders_blood,
+                            toughness: EffectValue::Fixed(0),
+                        },
+                    )],
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gluttonous_guest() -> CardDefinition {
+    let text_box = format!(
+        "When this creature enters, create a Blood token. {BLOOD_REMINDER}\nWhenever you sacrifice a Blood token, you gain 1 life."
+    );
+    CardDefinition {
+        key: "vow.gluttonous_guest",
+        scryfall_id: "18c07288-1c71-4e71-bdf5-910eb583a1d8",
+        printed: PrintedCharacteristics {
+            name: "Gluttonous Guest".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![create_blood()]),
+                Ability::Triggered {
+                    condition: you_sacrifice_blood(),
+                    intervening_if: None,
+                    effects: vec![Effect::gain_life(1)],
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn grisly_ritual() -> CardDefinition {
+    let text_box = format!(
+        "Destroy target creature or planeswalker. Create two Blood tokens. {BLOODS_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.grisly_ritual",
+        scryfall_id: "53cdf2ab-3acd-49bd-8273-84c1cfc92883",
+        printed: PrintedCharacteristics {
+            name: "Grisly Ritual".into(),
+            mana_cost: Some(ManaCost::parse("{5}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
+                    predicate: CardPredicate::creature_or_planeswalker(),
+                })),
+                create_bloods(2),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pointed_discussion() -> CardDefinition {
+    let text_box =
+        format!("You draw two cards, lose 2 life, then create a Blood token. {BLOOD_REMINDER}");
+    CardDefinition {
+        key: "vow.pointed_discussion",
+        scryfall_id: "076deb63-f7e2-498f-a66a-8a190370a3b3",
+        printed: PrintedCharacteristics {
+            name: "Pointed Discussion".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::DrawCards { count: 2.into() },
+                Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(2),
+                },
+                create_blood(),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vampires_kiss() -> CardDefinition {
+    let text_box = format!(
+        "Target player loses 2 life and you gain 2 life. Create two Blood tokens. {BLOODS_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.vampires_kiss",
+        scryfall_id: "974bf8cc-4259-48cc-8e7f-1580bb010d3f",
+        printed: PrintedCharacteristics {
+            name: "Vampire's Kiss".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                    amount: EffectValue::Fixed(2),
+                },
+                Effect::gain_life(2),
+                create_bloods(2),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn voldaren_bloodcaster() -> CardDefinition {
+    let text_box = format!(
+        "Flying\nWhenever this creature or another nontoken creature you control dies, create a Blood token. {BLOOD_REMINDER}\nWhenever you create a Blood token, if you control five or more Blood tokens, transform this creature."
+    );
+    let back_text = "Flying\nAt the beginning of combat on your turn, up to one target Blood token you control becomes a 2/2 black Bat creature with flying and haste in addition to its other types.";
+    let your_blood = TargetSpec::PermanentYouControl {
+        predicate: blood_token(),
+    };
+    let becomes = |modification| {
+        Effect::indefinitely(ObjectSelector::Target(your_blood.clone()), modification)
+    };
+    CardDefinition {
+        key: "vow.voldaren_bloodcaster",
+        scryfall_id: "ca5297a5-bcaa-41fd-a397-e44dc4e00ba3",
+        printed: PrintedCharacteristics {
+            name: "Voldaren Bloodcaster".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                // "This creature or another nontoken creature": the source
+                // counts even as a token copy, so it is its own event.
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    effects: vec![create_blood()],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::another_you_control(CardPredicate {
+                            token: Some(false),
+                            ..CardPredicate::creature()
+                        }),
+                    },
+                    intervening_if: None,
+                    effects: vec![create_blood()],
+                },
+                // A token is created only by entering the battlefield
+                // (CR 111.1), so "you create" is a Blood token entering
+                // under your control. A second creation that resolves after
+                // the flip leaves it alone (CR 701.27f).
+                Ability::Triggered {
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::you_control(blood_token()),
+                    },
+                    intervening_if: Some(Condition::ControlsAtLeast {
+                        distinct_names: false,
+                        count: 5,
+                        predicate: blood_token(),
+                    }),
+                    effects: vec![Effect::TransformSource],
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Bloodbat Summoner".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Wizard".into()],
+            power: Some(3),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, your_blood.clone()),
+                    effects: vec![
+                        becomes(Modification::BecomeCreature),
+                        becomes(Modification::AddSubtypes(vec!["Bat".into()])),
+                        becomes(Modification::base_pt(Some(2), Some(2))),
+                        becomes(Modification::SetColors(Colors::from_iter([Color::Black]))),
+                        becomes(Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Flying,
+                            Keyword::Haste,
+                        ]))),
+                    ],
+                }],
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn belligerent_guest() -> CardDefinition {
+    let text_box = format!(
+        "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever this creature deals combat damage to a player, create a Blood token. {BLOOD_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.belligerent_guest",
+        scryfall_id: "1bb844c4-f41c-4411-a80a-c19e1d97b272",
+        printed: PrintedCharacteristics {
+            name: "Belligerent Guest".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                effects: vec![create_blood()],
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blood_hypnotist() -> CardDefinition {
+    let text_box = "This creature can't block.\nWhenever you sacrifice one or more Blood tokens, target creature can't block this turn. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "vow.blood_hypnotist",
+        scryfall_id: "d85e0477-9176-4a3e-badc-f1c1c734e59c",
+        printed: PrintedCharacteristics {
+            name: "Blood Hypnotist".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::default()),
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(you_sacrifice_blood()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::CantBlock,
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blood_petal_celebrant() -> CardDefinition {
+    let text_box = format!(
+        "This creature has first strike as long as it's attacking.\nWhen this creature dies, create a Blood token. {BLOOD_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.blood_petal_celebrant",
+        scryfall_id: "0c3a4927-f06c-424d-92a9-b40cf8e3e209",
+        printed: PrintedCharacteristics {
+            name: "Blood Petal Celebrant".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(2),
+            toughness: Some(1),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::SourceMatches(CardPredicate {
+                    attacking: true,
+                    ..Default::default()
+                })),
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::FirstStrike,
+                ]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![create_blood()],
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloody_betrayal() -> CardDefinition {
+    let text_box = format!(
+        "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token. {BLOOD_REMINDER}"
+    );
+    let stolen = || ObjectSelector::Target(TargetSpec::Creature);
+    CardDefinition {
+        key: "vow.bloody_betrayal",
+        scryfall_id: "8970a5d6-dcab-415a-851b-20e228ef7d16",
+        printed: PrintedCharacteristics {
+            name: "Bloody Betrayal".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::GainControl {
+                    player: PlayerSelector::You,
+                    what: stolen(),
+                    duration: EffectDuration::EndOfTurn,
+                },
+                Effect::untap(stolen()),
+                Effect::until_end_of_turn(
+                    stolen(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ),
+                create_blood(),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn falkenrath_celebrants() -> CardDefinition {
+    let text_box = format!(
+        "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, create two Blood tokens. {BLOODS_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.falkenrath_celebrants",
+        scryfall_id: "4c3c5778-4760-4a8c-8d8d-693e29a0a74b",
+        printed: PrintedCharacteristics {
+            name: "Falkenrath Celebrants".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::enters(vec![create_bloods(2)])],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lacerate_flesh() -> CardDefinition {
+    let text_box = format!(
+        "Lacerate Flesh deals 4 damage to target creature. Create a number of Blood tokens equal to the amount of excess damage dealt to that creature this way. {BLOODS_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.lacerate_flesh",
+        scryfall_id: "c7e0c0dc-2d35-4e5a-81da-dd5f35b8e579",
+        printed: PrintedCharacteristics {
+            name: "Lacerate Flesh".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::Creature)),
+                // Excess is measured as the damage is dealt (CR 120.4a).
+                create_bloods(EffectValue::ExcessDamage),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn olivias_attendants() -> CardDefinition {
+    let text_box = format!(
+        "Menace\nWhenever this creature deals damage, create that many Blood tokens. {BLOODS_REMINDER}\n{{2}}{{R}}: This creature deals 1 damage to any target."
+    );
+    CardDefinition {
+        key: "vow.olivias_attendants",
+        scryfall_id: "d9702fa3-9323-4e2f-92c9-6c31df198af2",
+        printed: PrintedCharacteristics {
+            name: "Olivia's Attendants".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::SourceDealsDamage,
+                intervening_if: None,
+                effects: vec![create_bloods(EffectValue::TriggerDamage)],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{R}"),
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                )],
+                ..Default::default()
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sanguine_statuette() -> CardDefinition {
+    let text_box = format!(
+        "When this artifact enters, create a Blood token. {BLOOD_REMINDER}\nWhenever you sacrifice a Blood token, you may have this artifact become a 3/3 Vampire artifact creature with haste until end of turn."
+    );
+    let becomes =
+        |modification| Effect::until_end_of_turn(ObjectSelector::ExactSource, modification);
+    CardDefinition {
+        key: "vow.sanguine_statuette",
+        scryfall_id: "706fafd4-443f-4e16-972e-86c16f22670a",
+        printed: PrintedCharacteristics {
+            name: "Sanguine Statuette".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![
+                Ability::enters(vec![create_blood()]),
+                Ability::Triggered {
+                    condition: you_sacrifice_blood(),
+                    intervening_if: None,
+                    effects: vec![Effect::Modal {
+                        modes: vec![
+                            vec![
+                                becomes(Modification::BecomeCreature),
+                                becomes(Modification::AddSubtypes(vec!["Vampire".into()])),
+                                becomes(Modification::base_pt(Some(3), Some(3))),
+                                becomes(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
+                            ],
+                            vec![],
+                        ],
+                    }],
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vampires_vengeance() -> CardDefinition {
+    let text_box = format!(
+        "Vampires' Vengeance deals 2 damage to each non-Vampire creature. Create a Blood token. {BLOOD_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.vampires_vengeance",
+        scryfall_id: "20d2d886-13a2-44f1-966a-ec674622fd01",
+        printed: PrintedCharacteristics {
+            name: "Vampires' Vengeance".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::deal_damage(
+                    2,
+                    ObjectSelector::each(
+                        Scope::Battlefield,
+                        CardPredicate {
+                            not_subtypes: vec!["Vampire".into()],
+                            ..CardPredicate::creature()
+                        },
+                    ),
+                ),
+                create_blood(),
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

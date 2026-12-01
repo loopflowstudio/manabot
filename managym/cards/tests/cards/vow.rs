@@ -933,3 +933,370 @@ fn edgar_markovs_coffin_makes_vampires_and_transforms_on_the_third_counter() {
         "only the bloodline counters are removed"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Blood makers and sacrifice payoffs
+// ---------------------------------------------------------------------------
+
+/// Resolve the stack, choosing `target` whenever it is offered.
+fn settle_targeting(s: &mut Scenario, target: Target) {
+    for _ in 0..50 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(target), "{target:?} offered");
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
+        {
+            return;
+        } else {
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+    }
+    panic!("resolution did not settle")
+}
+
+/// Player 0 sacrifices `token` through its own ability, discarding a fresh
+/// Llanowar Elves, and leaves the triggers waiting.
+fn sacrifice_blood(s: &mut Scenario, token: PermanentId) {
+    let discard = crate::support::game::force_new_card_in_hand(s, 0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "C");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(s, token, 0);
+    select_card(s, discard);
+}
+
+#[test]
+fn syphon_essence_counters_a_creature_spell_but_not_an_instant() {
+    let mut s = five_color_setup(&["Syphon Essence", "Gray Ogre", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "RRR");
+    let ogre = crate::support::play::cast(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    crate::support::play::target_opponent(&mut s);
+    s.set_player_mana_pool(0, "UUU");
+    crate::support::play::cast(&mut s, "Syphon Essence");
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s).len(),
+        1,
+        "the creature spell, never the instant"
+    );
+    s.step_action(0);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(blood_count(&s, 0), 1);
+    s.assert_life(1, 17);
+}
+
+fn resolve_top_and_settle(s: &mut Scenario) {
+    crate::support::play::resolve_top(s);
+    settle(s);
+}
+
+/// Each sacrificed Blood token feeds Gluttonous Guest; Blood Hypnotist's
+/// "one or more" trigger fires only for the turn's first.
+#[test]
+fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
+    let mut s = five_color_setup(&[
+        "Gluttonous Guest",
+        "Blood Hypnotist",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    crate::support::play::enter_and_settle(&mut s, "Gluttonous Guest");
+    s.force_permanent_on_battlefield(0, "Blood Hypnotist");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let first = crate::support::inspect::permanent_named(&s, "Blood");
+    let second = blood(&mut s, 0);
+    settle(&mut s);
+
+    sacrifice_blood(&mut s, first);
+    settle_targeting(&mut s, Target::Permanent(ogre));
+    s.assert_life(0, 21);
+    assert!(s.game().cant_block(ogre));
+
+    sacrifice_blood(&mut s, second);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "no second Hypnotist target"
+    );
+    settle(&mut s);
+    s.assert_life(0, 22);
+    assert!(!s.game().cant_block(giant));
+}
+
+#[test]
+fn sanguine_statuette_may_become_a_hasty_vampire_when_blood_is_sacrificed() {
+    let mut s = five_color_setup(&["Sanguine Statuette", "Llanowar Elves"]);
+    crate::support::play::enter_and_settle(&mut s, "Sanguine Statuette");
+    let statuette = crate::support::inspect::permanent_named(&s, "Sanguine Statuette");
+    let token = crate::support::inspect::permanent_named(&s, "Blood");
+    sacrifice_blood(&mut s, token);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+
+    let mut declined = crate::support::play::fork_stepping(&s, 1);
+    settle(&mut declined);
+    assert!(!declined.game().characteristics(statuette).is_creature());
+
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let view = s.game().characteristics(statuette);
+    assert_eq!((view.power, view.toughness), (3, 3));
+    assert!(view.has_subtype("Vampire"));
+    assert!(
+        crate::support::inspect::keywords(&s, statuette).has(managym::state::card::Keyword::Haste)
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !s.game().characteristics(statuette).is_creature(),
+        "only until end of turn"
+    );
+}
+
+#[test]
+fn bloodcrazed_socialite_grows_by_sacrificing_blood_as_it_attacks() {
+    let mut s = five_color_setup(&["Bloodcrazed Socialite"]);
+    crate::support::play::enter_and_settle(&mut s, "Bloodcrazed Socialite");
+    let socialite = crate::support::inspect::permanent_named(&s, "Bloodcrazed Socialite");
+
+    let mut kept = s.clone();
+    attack_and_settle(&mut kept, &[socialite], None);
+    let declined = kept.game().characteristics(socialite);
+    assert_eq!(blood_count(&kept, 0), 1, "the sacrifice is optional");
+    assert_eq!((declined.power, declined.toughness), (3, 3));
+
+    clear_summoning_sickness(&mut s, socialite);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, socialite);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 0);
+    let view = s.game().characteristics(socialite);
+    assert_eq!((view.power, view.toughness), (5, 5));
+}
+
+#[test]
+fn bloodvial_purveyor_feeds_casters_and_feasts_on_their_blood() {
+    let mut s = five_color_setup(&["Bloodvial Purveyor", "Gray Ogre"]);
+    let purveyor = s.force_permanent_on_battlefield(0, "Bloodvial Purveyor");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "RRR");
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    crate::support::play::cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 1), 1, "that player creates the Blood");
+    assert_eq!(blood_count(&s, 0), 0);
+
+    blood(&mut s, 1);
+    blood(&mut s, 0);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purveyor], None);
+    let view = s.game().characteristics(purveyor);
+    assert_eq!(
+        (view.power, view.toughness),
+        (7, 6),
+        "the defender's two Blood, not ours"
+    );
+}
+
+/// Bloodcaster bleeds for nontoken deaths, and creating the fifth Blood
+/// token flips it once even when two tokens arrive together.
+#[test]
+fn voldaren_bloodcaster_bleeds_for_nontoken_deaths_and_flips_at_five_blood() {
+    let mut s = five_color_setup(&[
+        "Voldaren Bloodcaster",
+        "Gray Ogre",
+        "Vampire's Kiss",
+        "Lightning Bolt",
+    ]);
+    let caster = s.force_permanent_on_battlefield(0, "Voldaren Bloodcaster");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1, "a nontoken creature died");
+
+    let token = s
+        .game_mut()
+        .create_token("token.vampire_1_1_wb_lifelink", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    crate::support::play::bolt(&mut s, token);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1, "a token creature died");
+
+    for _ in 0..3 {
+        blood(&mut s, 0);
+        settle(&mut s);
+    }
+    assert_eq!(blood_count(&s, 0), 4);
+    assert_eq!(
+        s.game().characteristics(caster).name,
+        "Voldaren Bloodcaster"
+    );
+    s.set_player_mana_pool(0, "BB");
+    crate::support::play::cast(&mut s, "Vampire's Kiss");
+    crate::support::play::target_opponent(&mut s);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 6);
+    assert_eq!(
+        s.game().characteristics(caster).name,
+        "Bloodbat Summoner",
+        "two triggers flip it once (CR 701.27f)"
+    );
+}
+
+#[test]
+fn bloodbat_summoner_turns_a_blood_token_into_a_lasting_bat() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Voldaren Bloodcaster"]);
+    let summoner = s.force_permanent_on_battlefield(0, "Voldaren Bloodcaster");
+    s.game_mut().transform_permanent(summoner);
+    let token = blood(&mut s, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle_targeting(&mut s, Target::Permanent(token));
+    let view = s.game().characteristics(token);
+    assert_eq!((view.power, view.toughness), (2, 2));
+    assert!(view.has_subtype("Bat"));
+    assert!(view.has_subtype("Blood"));
+    let keywords = crate::support::inspect::keywords(&s, token);
+    assert!(keywords.has(Keyword::Flying) && keywords.has(Keyword::Haste));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        s.game().characteristics(token).is_creature(),
+        "no duration: it stays a Bat"
+    );
+}
+
+#[test]
+fn lacerate_flesh_makes_blood_from_excess_damage() {
+    for (victim, damage, expected) in [
+        ("Gray Ogre", 0, 2),
+        ("Craw Wurm", 0, 0),
+        ("Hill Giant", 2, 3),
+    ] {
+        let mut s = five_color_setup(&["Lacerate Flesh", victim]);
+        let creature = s.force_permanent_on_battlefield(1, victim);
+        s.game_mut().state.permanents[creature]
+            .as_mut()
+            .unwrap()
+            .damage = damage;
+        s.set_player_mana_pool(0, "RRRRR");
+        crate::support::play::cast(&mut s, "Lacerate Flesh");
+        assert!(s.choose_target(Target::Permanent(creature)));
+        resolve_top_and_settle(&mut s);
+        assert_eq!(
+            blood_count(&s, 0),
+            expected,
+            "{victim} with {damage} damage"
+        );
+    }
+}
+
+#[test]
+fn olivias_attendants_bleed_for_each_point_of_damage() {
+    let mut s = five_color_setup(&["Olivia's Attendants"]);
+    let attendants = s.force_permanent_on_battlefield(0, "Olivia's Attendants");
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, attendants, 0);
+    crate::support::play::target_opponent(&mut s);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1);
+
+    attack_and_settle(&mut s, &[attendants], None);
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    s.assert_life(1, 13);
+    assert_eq!(blood_count(&s, 0), 7);
+}
+
+#[test]
+fn blood_petal_celebrant_strikes_first_only_while_attacking() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Blood Petal Celebrant", "Lightning Bolt"]);
+    let celebrant = s.force_permanent_on_battlefield(0, "Blood Petal Celebrant");
+    assert!(!crate::support::inspect::keywords(&s, celebrant).has(Keyword::FirstStrike));
+    let mut attacking = s.clone();
+    attack_and_settle(&mut attacking, &[celebrant], None);
+    assert!(crate::support::inspect::keywords(&attacking, celebrant).has(Keyword::FirstStrike));
+
+    crate::support::play::bolt(&mut s, celebrant);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn blood_fountain_returns_up_to_two_creature_cards() {
+    let mut s = five_color_setup(&[
+        "Blood Fountain",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    crate::support::play::enter_and_settle(&mut s, "Blood Fountain");
+    assert_eq!(blood_count(&s, 0), 1);
+    let fountain = crate::support::inspect::permanent_named(&s, "Blood Fountain");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "BBBB");
+    activate(&mut s, fountain, 0);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(!offered.contains(&Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Hand));
+    assert!(s
+        .battlefield_permanents_named(0, "Blood Fountain")
+        .is_empty());
+}
+
+#[test]
+fn vampires_vengeance_spares_vampires() {
+    let mut s = five_color_setup(&["Vampires' Vengeance", "Gray Ogre", "Restless Bloodseeker"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let seeker = s.force_permanent_on_battlefield(1, "Restless Bloodseeker");
+    s.set_player_mana_pool(0, "RRR");
+    crate::support::play::cast(&mut s, "Vampires' Vengeance");
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.permanents[seeker].as_ref().unwrap().damage,
+        0
+    );
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn pointed_discussion_and_vampires_kiss_trade_life_for_cards_and_blood() {
+    let mut s = five_color_setup(&["Pointed Discussion", "Vampire's Kiss"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "BBB");
+    crate::support::play::cast(&mut s, "Pointed Discussion");
+    resolve_top_and_settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+    s.assert_life(0, 18);
+    assert_eq!(blood_count(&s, 0), 1);
+
+    s.set_player_mana_pool(0, "BB");
+    crate::support::play::cast(&mut s, "Vampire's Kiss");
+    crate::support::play::target_opponent(&mut s);
+    resolve_top_and_settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
+    assert_eq!(blood_count(&s, 0), 3);
+}
