@@ -341,14 +341,7 @@ Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
 - **Drop:** `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename).
 - **Unanswered (`q1`, `q2`):** keep current defaults for Yuriko's `AloneAtDefender` vs. planeswalker attackers and published `managym.Keywords.split_second` unless steered otherwise.
 
-### Pass 10 — Pre-delivery gaps (`f1`), open keywords & `bench_states` drift (`f4`)
-
-- Fix `flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura` panic at `proposed_event.rs:1769` ("event requiring a choice needs a retained caller") so quiet state-edit moves defer an unattached Aura cleanly.
-  Preserve the `ProposedEvent` global entry batch and its CR 303.4f–g attachment choice, which ignores hexproof and shroud.
-- Add missing LLM-text labels in `manabot/semantic/text_observation.py` for all native decision codes up to `MAX_DECISION_CODE` (`40..=44`) and for `PlayerTurnHistory.was_dealt_noncombat_damage`.
-- Update `tests/model/test_input_scales.py` for the appended player column (24 → 25) and snapshot the 28 missing FRA cards into `managym/tests/fixtures/scryfall_cards.json` (`uv run scripts/refresh_card_fixture.py`).
-- Declare `Keyword::FACT_KEYWORDS` beside `keywords!` and iterate it in the encoder (`agent/observation.rs`, `agent/observation_encoder.rs`) instead of hand-paired `KeywordData` bools / `keyword_names`.
-- Fix the two `bench_states` debug self-tests (`Lathril` and `Convoke`).
+### Pass 10 — Complete in `7a26c4024`. The Aura panic was the test fixture entering Pacifism through the immediate batch (CR 303.4f needs a caller); it now places it quietly. LLM labels for codes 42–44 and the noncombat-damage field, 27 Scryfall rows (Tarmogoyf's `1+*` reads as a CDA), `Keyword::FACT_KEYWORDS` with a const split check, and input width 25 landed. Both `bench_states` self-tests pass unchanged after the main merge. Checks: lib keyword/state-edit filters, conformance, `bench_states` examples, 126 text/input-scale Python tests.
 
 ### Pass 11 — Unified costs and activation restrictions (`f2` / F15)
 
