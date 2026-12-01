@@ -342,6 +342,16 @@ impl StaticSources {
     }
 }
 
+fn is_nonmana_lock(ability: &StaticAbility) -> bool {
+    matches!(
+        ability,
+        StaticAbility::Prohibit {
+            what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
+            ..
+        }
+    )
+}
+
 #[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<Modification>; 2],
@@ -355,6 +365,9 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     pub(super) has_combat_rules: bool,
     pub(super) has_entry_trigger_suppression: bool,
+    /// Some functioning static forbids casting spells and activating
+    /// nonmana abilities (CR 101.2); its condition is read when asked.
+    pub(super) has_nonmana_lock: bool,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -489,6 +502,7 @@ impl Game {
             let mut dynamic_activations = false;
             let mut has_combat_rules = false;
             let mut has_entry_trigger_suppression = false;
+            let mut has_nonmana_lock = false;
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -570,6 +584,7 @@ impl Game {
                         has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
                         has_entry_trigger_suppression |=
                             matches!(ability, StaticAbility::SuppressEntersTriggers(_));
+                        has_nonmana_lock |= is_nonmana_lock(ability);
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -604,6 +619,7 @@ impl Game {
                     has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
                     has_entry_trigger_suppression |=
                         matches!(ability, StaticAbility::SuppressEntersTriggers(_));
+                    has_nonmana_lock |= is_nonmana_lock(ability);
                     apply_play_static(
                         ability,
                         object,
@@ -662,6 +678,7 @@ impl Game {
                 static_sources,
                 has_combat_rules,
                 has_entry_trigger_suppression,
+                has_nonmana_lock,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,

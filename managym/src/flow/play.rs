@@ -373,6 +373,9 @@ impl Game {
         }) {
             return true;
         }
+        if !self.layer_board().has_nonmana_lock {
+            return false;
+        }
         self.try_for_each_functioning_static(None, |source, rule| {
             if matches!(rule, StaticAbility::Prohibit {
                 who, what: ProhibitedAction::CastOrActivateNonmana, condition,
