@@ -434,7 +434,11 @@ class ProgramJoins[A]:
 
 @dataclass(frozen=True)
 class FactPrograms[A]:
-    """The program subset of a fact table, absent as a whole when none is live."""
+    """Live program tokens and their occurrence schedule.
+
+    Native preparation uses program roles to distinguish a frame's source
+    program and execution under explicit joins.
+    """
 
     rows: A  # [T] flat fact row of each program token
     numbers: A  # [T] signed integers; log1p stays in the backend

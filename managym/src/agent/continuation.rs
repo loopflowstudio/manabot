@@ -41,8 +41,7 @@ const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
 mod asks {
     pub(super) const DECISION: u8 = 1;
-    pub(super) const SPELL_MODE: u8 = 2;
-    pub(super) const TRIGGER_MODE: u8 = 3;
+    pub(super) const PRINTED_MODE: u8 = 2;
 }
 
 /// Stable continuation frame kinds used by the viewer projection.
@@ -146,8 +145,14 @@ pub struct ContinuationFrame {
     /// Complete originating program when no catalog join can identify it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<(u16, i32)>,
+    /// Zero-based token positions of targeting clauses, in clause order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub program_clause_positions: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program_description: Option<String>,
+    /// The printed coordinates cannot recover this frame's program, which can be empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads_own_program: bool,
     /// Effect execution tokens, a separate ordered occurrence from the source program.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution: Vec<(u16, i32)>,
@@ -195,7 +200,7 @@ pub struct ContinuationFrame {
     /// ordering class (1 ordinary, 2 ability-triggered). Kind 9: placement
     /// group plus one. Kind 10: delayed event code. Zero otherwise.
     pub decision: u8,
-    /// 0 inactive, 1 asking, 2 asking for a spell mode, 3 for a triggered mode.
+    /// 0 inactive, 1 asking, 2 asking for a printed mode of this frame.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub asks: u8,
     pub parent: Option<usize>,
@@ -275,10 +280,11 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
 
 /// A rules program as a frame shows it: its learning tokens and text, or
 /// nothing for no instructions.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ProgramProjection {
-    pub(crate) tokens: Vec<(u16, i32)>,
-    pub(crate) description: Option<String>,
+    tokens: Vec<(u16, i32)>,
+    clause_positions: Vec<usize>,
+    description: Option<String>,
 }
 
 impl ProgramProjection {
@@ -286,27 +292,38 @@ impl ProgramProjection {
         if effects.is_empty() {
             return Self {
                 tokens: Vec::new(),
+                clause_positions: Vec::new(),
                 description: None,
             };
         }
+        let mut writer = crate::cards::tokens::TokenWriter::new(
+            crate::cards::content_pack::default_content_pack(),
+        );
+        let clause_positions = writer
+            .append_effect_program(effects)
+            .expect("rules program tokens");
         Self {
-            tokens: crate::cards::tokens::rules_tokens(
-                &effects,
-                crate::cards::content_pack::default_content_pack(),
-            )
-            .expect("rules program tokens"),
+            tokens: writer.into_rules_tokens(),
+            clause_positions,
             description: Some(super::ability_description::effects_description(effects)),
         }
     }
 }
 
 impl ContinuationFrame {
-    fn program(&mut self, effects: &[crate::state::ability::Effect]) {
+    fn own_program(&mut self, effects: &[crate::state::ability::Effect]) {
+        self.set_program(ProgramProjection::of(effects));
+    }
+
+    fn set_program(&mut self, program: ProgramProjection) {
         let ProgramProjection {
             tokens,
+            clause_positions,
             description,
-        } = ProgramProjection::of(effects);
+        } = program;
+        self.reads_own_program = true;
         self.program = tokens;
+        self.program_clause_positions = clause_positions;
         self.program_description = description;
     }
     fn cost(&mut self, cost: &ManaCost) {
@@ -658,9 +675,7 @@ impl Game {
             until_next_turn: trigger.expiry == DelayedExpiry::UntilYourNextTurn,
             ..ContinuationFrame::default()
         };
-        let program = trigger.effects.projection();
-        frame.program = program.tokens.clone();
-        frame.program_description = program.description.clone();
+        frame.set_program(trigger.effects.projection().clone());
         frame
     }
 
@@ -695,7 +710,9 @@ impl Game {
             let mut announcement = self.announcement_frame(pending, viewer);
             if can_ask && suspended.is_none() {
                 announcement.asks = match pending {
-                    PendingChoice::SpellMode { .. } => asks::SPELL_MODE,
+                    PendingChoice::SpellMode { .. } if announcement.source.definition.is_some() => {
+                        asks::PRINTED_MODE
+                    }
                     _ => asks::DECISION,
                 };
             }
@@ -756,11 +773,7 @@ impl Game {
                         crate::flow::trigger::TriggerOrderingClass::AbilityTriggered => 2,
                     },
                     ability: Some(trigger.ability_index),
-                    asks: match (can_ask && placing, decision) {
-                        (true, ActionSpaceKind::Modal) => asks::TRIGGER_MODE,
-                        (true, ActionSpaceKind::ChooseTarget) => asks::DECISION,
-                        _ => 0,
-                    },
+                    reads_own_program: trigger.inline_effects.is_some(),
                     kicked: trigger.kicked,
                     x: trigger.x,
                     triggering_amount: trigger.triggering_amount,
@@ -782,7 +795,19 @@ impl Game {
                     ..ContinuationFrame::default()
                 };
                 if let Some(effects) = self.pending_trigger_program(trigger) {
-                    frame.program(&effects);
+                    frame.own_program(&effects);
+                }
+                if can_ask && placing {
+                    if self.pending_mode_rule(trigger).is_some() {
+                        frame.asks = if frame.reads_own_program || frame.source.definition.is_none()
+                        {
+                            asks::DECISION
+                        } else {
+                            asks::PRINTED_MODE
+                        };
+                    } else if decision == ActionSpaceKind::ChooseTarget {
+                        frame.asks = asks::DECISION;
+                    }
                 }
                 frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
                 super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
@@ -834,7 +859,7 @@ impl Game {
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program {
-                    frame.program(&ability.effects);
+                    frame.own_program(&ability.effects);
                 }
                 frame.source = self.visible_reference(ability.source_object(), viewer);
                 frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
@@ -845,8 +870,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
+                frame.reads_own_program = ability.inline_effects.is_some();
                 if let Some(effects) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    frame.program(&effects);
+                    frame.own_program(&effects);
                 }
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
@@ -1093,7 +1119,9 @@ impl Game {
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
         };
-        frame.program(&effect.program);
+        if !effect.program.is_empty() {
+            frame.own_program(&effect.program);
+        }
         super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
     }
@@ -1443,6 +1471,7 @@ fn relation_rows(
         header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
         header[relation::DIVISION] = i64::from(frame.division_remaining);
         header[relation::ASKS] = i64::from(frame.asks);
+        header[relation::READS_OWN_PROGRAM] = i64::from(frame.reads_own_program);
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,

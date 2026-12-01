@@ -290,7 +290,7 @@ this decision.**
   contexts. A program whose frame exceeds relation capacity raises
   `managym.ObservationCapacity`.
 - **Reference joins inside execution programs.** At each `effect_execution`
-  reference token (`facts.is_reference`), preparation follows the 1-based slot
+  reference token (`facts.program_role` = 4), preparation follows the 1-based slot
   to the frame's kind-10 relation row. The program GRU receives the joined
   object's embedding or the available card-definition embedding for a departed
   object. The slot integer and the relation `ordinal` read zero. Swapping slot
@@ -302,11 +302,10 @@ this decision.**
   propagates from parent to child along host-indexed `relation::PARENT` edges
   through a residual MLP per nesting depth (zero device work when frames are
   unnested). Cyclic, self-referential, conflicting or out-of-range parent edges
-  raise `ValueError` during `prepare`. Each decision reads the propagated
-  context of the frame asking for it (`relations.asks`) as shared context for
-  all live objects. Decisions with no asking frame, including priority,
-  combat declarations, opening choices and captures predating `asks`, use the
-  mean across relation rows.
+  raise `ValueError` during `prepare`. All live objects receive the mean
+  across relation rows plus the propagated context of the frame asking for
+  the decision (`relations.asks`). Priority, combat declarations, opening
+  choices and captures predating `asks` use the mean alone.
 - **Ability and mode selectors.** Action, stack and relation rows still pass
   `ability`, `mode` and `active_clause` as integer selectors into the
   whole-card `SemanticCardEncoder` vector; `explicit_joins` does not yet
@@ -787,7 +786,7 @@ dtypes).
 | `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 256 × 54 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 512 × 15 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -1017,8 +1016,9 @@ game or a life-gain deck can exceed that.
 A fresh model reads a few columns according to their role in a structured row
 (`PLACED_READINGS` in `manabot/policy/readings.py`). The `valid` flags of actions,
 relations, facts and effects read `mask`: a mask already carries them, so no projection
-receives them. The structural columns `facts.is_reference` and
-`relations.asks` read `gather` and contribute zero numeric input width.
+receives them. The structural columns `facts.program_role`, `relations.asks`
+and `relations.reads_own_program` read `gather` and contribute zero numeric
+input width.
 A fact's `kind` and detail words read `lookup`; its id words
 read `fact_id`, a token row for named kinds and the ordinal / 128 for frame
 and ability indexes (zeroed for continuation programs under `explicit_joins`); its `duration` reads `duration`, four flags for until end
@@ -1064,22 +1064,27 @@ A warm start keeps the policy's readings but builds the requested
 
 ### Relations and facts
 
-The 53-column relation table has validity at column 31 and `asks` at column
-52. Each row in the asking continuation frame carries 1 for a general
-decision, 2 for a spell mode or 3 for a triggered ability's mode. Zero means
-the frame is inactive. Only the acting viewer receives private continuation.
+The 54-column relation table has validity at column 31, `asks` at column 52
+and `reads_own_program` at column 53. Each row in the asking continuation
+frame carries 1 for a general decision or 2 for a printed mode of that frame.
+Zero means the frame is inactive. `reads_own_program` marks a printed join
+miss, including an "up to" trigger that chose zero modes and has an empty
+program. Only the acting viewer receives private continuation.
 Transport IDs are joins to the card catalog and object table,
 never numeric features. At `Decision::ManaChoice` the frame's source is the
 mana ability's source; a triggered mana ability's type choice (Heartbeat of
 Spring) names that ability's source, with the permanent tapped for mana as
 its context.
 
-The 13-column fact table has `is_reference` at column 12. It identifies
-`effect_execution` tokens in continuation-program facts (kind 14) whose
-integer payload names a kind-10 reference slot. On `managym.ContinuationFrame`,
-`effect_execution_reference_positions` records the zero-based token positions
-of those one-based slots. The field is omitted from JSON when empty and
-defaults to an empty list when reading earlier v8 captures.
+The 13-column fact table has `program_role` at column 12. In continuation
+program facts (kind 14), 1 marks a source program token, 2 marks a targeting
+clause start in the source program, 3 marks an execution token, and 4 marks
+an execution reference whose integer payload names a kind-10 slot. Other
+facts carry 0. Preparation groups source and execution occurrences by frame
+and role. On `managym.ContinuationFrame`, `program_clause_positions` and
+`effect_execution_reference_positions` record zero-based token positions.
+Both lists are omitted from JSON when empty and default to empty for earlier
+v8 captures. `reads_own_program` is omitted when false.
 
 Waiting delayed abilities (frame kind 10) carry event codes independently of
 frequency and expiry. Relation row kind 9 carries frequency in column 28 (1

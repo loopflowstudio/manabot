@@ -312,7 +312,7 @@ impl Batch<'_> {
                         parents.push(parent);
                         match asks.integer(record) {
                             0 => {}
-                            1..=3 if asking < 0 => asking = start as i64 + i64::from(frame_id) - 1,
+                            1..=2 if asking < 0 => asking = start as i64 + i64::from(frame_id) - 1,
                             _ => {
                                 return Err("invalid or multiple asking continuation frames".into())
                             }

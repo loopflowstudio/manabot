@@ -1070,7 +1070,8 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let frames = game.continuation_frames(PlayerId(0));
     let asking: Vec<_> = frames.iter().filter(|frame| frame.asks != 0).collect();
     assert_eq!(asking.len(), 1);
-    assert_eq!((asking[0].kind, asking[0].asks), (8, 3));
+    assert_eq!((asking[0].kind, asking[0].asks), (8, 1));
+    assert!(asking[0].reads_own_program);
     assert!(game
         .continuation_frames(PlayerId(1))
         .iter()

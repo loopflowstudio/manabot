@@ -34,6 +34,7 @@ use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
+        continuation::ContinuationFrame,
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
         policy_history::HistoryReference,
@@ -14130,6 +14131,14 @@ fn bumi_chooses_up_to_one_mode_per_lesson_in_your_graveyard() {
             .as_deref()
             .unwrap()
             .ends_with("no modes chosen"));
+        let frame = obs.continuation.last().expect("Bumi's enter trigger frame");
+        assert_eq!(frame.kind, 3);
+        assert!(
+            frame.reads_own_program,
+            "zero modes still miss the printed rule"
+        );
+        assert!(frame.program.is_empty());
+        assert!(frame.program_clause_positions.is_empty());
     }
     settle(&mut s);
     assert_eq!(counters(&s, bumi), 0);
@@ -14170,21 +14179,68 @@ fn bumi_chooses_up_to_one_mode_per_lesson_in_your_graveyard() {
 /// modes it will run rather than the whole modal rule (CR 700.2b).
 #[test]
 fn bumi_two_chosen_modes_project_as_the_program_while_targeting() {
-    let mut s = five_color_setup(&["Bumi, King of Three Trials", "Yip Yip!", "Price of Freedom"]);
-    plant_in_graveyard(&mut s, 0, "Yip Yip!");
-    plant_in_graveyard(&mut s, 0, "Price of Freedom");
-    let forest = s.force_permanent_on_battlefield(0, "Forest");
-    enter_battlefield(&mut s, "Bumi, King of Three Trials");
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 1);
-    choose_mode(&mut s, 2);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    let frames = s.game().continuation_frames(PlayerId(0));
-    let frame = frames
-        .iter()
-        .find(|frame| frame.kind == 8)
-        .expect("the placing trigger's frame");
-    assert_eq!(frame.mode, None, "two modes are not one catalog mode");
+    fn placing(modes: [usize; 2]) -> (Scenario, PermanentId, ContinuationFrame) {
+        let mut s =
+            five_color_setup(&["Bumi, King of Three Trials", "Yip Yip!", "Price of Freedom"]);
+        plant_in_graveyard(&mut s, 0, "Yip Yip!");
+        plant_in_graveyard(&mut s, 0, "Price of Freedom");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        enter_battlefield(&mut s, "Bumi, King of Three Trials");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        for mode in modes {
+            let frame = s
+                .game()
+                .continuation_frames(PlayerId(0))
+                .into_iter()
+                .find(|frame| frame.kind == 8)
+                .expect("the placing trigger's mode choice");
+            assert_eq!(frame.asks, 2);
+            assert!(!frame.reads_own_program);
+            choose_mode(&mut s, mode);
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        let frame = s
+            .game()
+            .continuation_frames(PlayerId(0))
+            .into_iter()
+            .find(|frame| frame.kind == 8)
+            .expect("the placing trigger's target choice");
+        assert_eq!(frame.asks, 1);
+        assert!(frame.reads_own_program);
+        assert_eq!(frame.mode, None);
+        assert_eq!(frame.active_clause, Some(0));
+        (s, forest, frame)
+    }
+
+    let (mut player_target, _, scry) = placing([0, 1]);
+    let (mut land_target, forest, earthbend) = placing([0, 2]);
+    assert_eq!(scry.source.definition, earthbend.source.definition);
+    assert_eq!(scry.ability, earthbend.ability);
+    assert_eq!(scry.spell_profile, earthbend.spell_profile);
+    assert_ne!(scry.program, earthbend.program);
+    assert_eq!(scry.program_clause_positions.len(), 1);
+    assert_eq!(earthbend.program_clause_positions.len(), 1);
+    for frame in [&scry, &earthbend] {
+        assert_eq!(
+            frame.program[frame.program_clause_positions[0]],
+            (TokenKind::Variant as u16, name_value("Effect::TargetClause")),
+        );
+    }
+    assert!(scry
+        .program_description
+        .as_deref()
+        .unwrap()
+        .contains("Scry 3"));
+    assert!(earthbend
+        .program_description
+        .as_deref()
+        .unwrap()
+        .contains("arthbend"));
+    assert!(player_target.choose_target(Target::Player(PlayerId(0))));
+    assert!(land_target.choose_target(Target::Permanent(forest)));
+
+    let (mut s, forest, frame) = placing([1, 2]);
+    assert_eq!(frame.program_clause_positions.len(), 2);
     let program = frame
         .program_description
         .as_deref()

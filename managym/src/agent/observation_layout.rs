@@ -671,8 +671,15 @@ columns! { fact {
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
-    12: IS_REFERENCE => ("is_reference", ValueLayout::FLAG),
+    12: PROGRAM_ROLE => ("program_role", ValueLayout::new(ValueKind::Category { size: 4 }, "Continuation token role: 1 source program, 2 clause start, 3 execution, 4 execution reference slot", "0..4; 0 outside continuation programs")),
 } }
+
+pub(crate) mod fact_program_role {
+    pub(crate) const SOURCE: i32 = 1;
+    pub(crate) const CLAUSE_START: i32 = 2;
+    pub(crate) const EXECUTION: i32 = 3;
+    pub(crate) const REFERENCE_SLOT: i32 = 4;
+}
 
 columns! { effect {
     0: MODIFICATION_HIGH => ("modification_high", ValueLayout::new(ValueKind::Id, "One unsigned 16-bit half of a signed i32 token value; combine high << 16 | low, then interpret as i32", "0..65535")),
@@ -759,7 +766,8 @@ columns! { relation {
     49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
-    52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 3 }, "0 inactive, 1 asking, 2 spell mode, 3 triggered mode", "0..3")),
+    52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 2 }, "0 inactive, 1 asking, 2 asking for a printed mode of this frame", "0..2")),
+    53: READS_OWN_PROGRAM => ("reads_own_program", ValueLayout::FLAG),
 } }
 
 #[derive(Clone, Debug)]
@@ -902,7 +910,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::EffectProgram => ("effect_program", "Rules program: id: Modification token (a copy exception, with duration, timestamp and source_definition as its provenance), PooledMana (a player's pooled mana with a spend effect or combat expiry, one program per class and expiry, no provenance), Ward (a permanent's ward price that is not a mana value, no provenance), or StaticAbility::HexproofFrom / StaticAbility::Protection (a permanent's source quality, no provenance); detail: signed i32 catalog token value; value: TokenKind; value_2: zero-based ordinal"),
         FactKind::EffectiveColor => ("effective_color", "id: Color token (Colorless for empty colors); value: 1"),
         FactKind::KeywordCounterTimestamp => ("keyword_counter_timestamp", "id: CounterKind token; timestamp: counter timestamp rank"),
-        FactKind::ContinuationProgram => ("continuation_program", "object: controller; id: frame index + 1; detail: signed i32 catalog token value; value: TokenKind; value_2: zero-based ordinal. Source program then effect execution are separate occurrences, each resetting ordinal to 0"),
+        FactKind::ContinuationProgram => ("continuation_program", "object: controller; id: frame index + 1; detail: signed i32 catalog token value; value: TokenKind; value_2: zero-based ordinal within the source program or effect execution; program_role identifies the occurrence and join positions"),
     }
 }
 
@@ -1190,7 +1198,7 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 53),
+                ("relations", super::super::continuation::RELATION_DIM, 54),
                 ("facts", FACT_DIM, 13),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),

@@ -3,8 +3,8 @@
 //! `InputRows` for engine tests).
 
 use super::observation_layout::{
-    action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
-    ObservationLayoutConfig,
+    action, card, decklist, event, fact, fact_program_role, name, permanent, player, relation,
+    stack, turn_state, ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
 use Cell::{Integer, Scalar, Word};
@@ -924,7 +924,7 @@ struct Fact {
     detail: i32,
     values: [i64; 2],
     effect: Option<(i64, i32, Option<i32>)>,
-    is_reference: bool,
+    program_role: i32,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
@@ -940,7 +940,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
-            is_reference: false,
+            program_role: 0,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1097,14 +1097,21 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     }
     for (index, frame) in obs.continuation.iter().enumerate() {
         let controller = frame_controller(frame);
-        for (program, references) in [
-            (frame.program.as_slice(), &[][..]),
+        for (program, positions, role, marked_role) in [
+            (
+                frame.program.as_slice(),
+                frame.program_clause_positions.as_slice(),
+                fact_program_role::SOURCE,
+                fact_program_role::CLAUSE_START,
+            ),
             (
                 frame.effect_execution.as_slice(),
                 frame.effect_execution_reference_positions.as_slice(),
+                fact_program_role::EXECUTION,
+                fact_program_role::REFERENCE_SLOT,
             ),
         ] {
-            let mut references = references.iter().peekable();
+            let mut positions = positions.iter().copied().peekable();
             for (ordinal, &(kind, value)) in program.iter().enumerate() {
                 out.push(Fact {
                     object: controller,
@@ -1113,9 +1120,11 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
-                    is_reference: references
-                        .next_if(|&&position| position == ordinal)
-                        .is_some(),
+                    program_role: if positions.next_if_eq(&ordinal).is_some() {
+                        marked_role
+                    } else {
+                        role
+                    },
                 });
             }
         }
@@ -1127,7 +1136,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
-                is_reference: false,
+                program_role: 0,
             });
         }
     }
@@ -1142,7 +1151,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [0; 2],
             effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
-            is_reference: false,
+            program_role: 0,
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1157,7 +1166,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: 0,
                 values: [0; 2],
                 effect: Some((0, timestamp, None)),
-                is_reference: false,
+                program_role: 0,
             });
         }
     }
@@ -1171,7 +1180,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
-                is_reference: false,
+                program_role: 0,
             });
         }
     }
@@ -1194,7 +1203,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                         ordinal as i64,
                     ],
                     effect: None,
-                    is_reference: false,
+                    program_role: 0,
                 });
             }
         }
@@ -1211,7 +1220,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
-                    is_reference: false,
+                    program_role: 0,
                 });
             }
         }
@@ -1347,7 +1356,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
-                is_reference: false,
+                program_role: 0,
             });
         }
     };
@@ -1412,7 +1421,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
-            is_reference: false,
+            program_role: 0,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1423,7 +1432,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             detail,
             values,
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
-            is_reference: false,
+            program_role: 0,
         });
     }
 }
@@ -1484,7 +1493,7 @@ fn encode_facts(
             row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
         }
         row[fact::VALID] = Integer(1);
-        row[fact::IS_REFERENCE] = Integer(i64::from(fact.is_reference));
+        row[fact::PROGRAM_ROLE] = Integer(i64::from(fact.program_role));
         out.write(Table::Facts, 0, slot, &row)?;
     }
     Ok(())

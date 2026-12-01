@@ -321,6 +321,25 @@ impl<'p> TokenWriter<'p> {
         value.serialize(self)
     }
 
+    /// Write the usual effect-list tokens and record the starts of its clauses
+    /// in target-selection order. Inner effects belong to the outer clause.
+    pub(crate) fn append_effect_program(
+        &mut self,
+        effects: &[Effect],
+    ) -> Result<Vec<usize>, ContentError> {
+        let mut clauses = crate::state::ability::effect_target_clause_indexes(effects).peekable();
+        let mut positions = Vec::new();
+        self.open("[");
+        for (index, effect) in effects.iter().enumerate() {
+            if clauses.next_if_eq(&index).is_some() {
+                positions.push(self.tokens.len());
+            }
+            self.append_rules(effect)?;
+        }
+        self.close("[", None);
+        Ok(positions)
+    }
+
     fn field_value<T: ?Sized + Serialize>(
         &mut self,
         field: StringField,

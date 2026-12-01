@@ -1,5 +1,8 @@
 use super::{bucket, Batch, Prepared};
-use crate::agent::{continuation::EXECUTION_REFERENCE, observation_encoder::FactKind};
+use crate::agent::{
+    continuation::EXECUTION_REFERENCE, observation_encoder::FactKind,
+    observation_layout::fact_program_role,
+};
 use crate::cards::tokens::TokenKind;
 use crate::policy_input::readings::FactReading;
 use std::collections::{BTreeMap, BTreeSet};
@@ -145,7 +148,7 @@ impl Batch<'_> {
             "value_2",
         ]
         .map(|name| schema.field(name));
-        let is_reference = config.explicit_joins.then(|| schema.field("is_reference"));
+        let program_role = config.explicit_joins.then(|| schema.field("program_role"));
         let frame_cap = self.capacity("relations");
         let mut live = 0;
         let mut program_tokens = Vec::new();
@@ -153,6 +156,7 @@ impl Batch<'_> {
         let mut reference_tokens = Vec::new();
         let mut length = 0;
         for row in 0..self.rows {
+            let mut previous_occurrence = None;
             let mut execution = config
                 .explicit_joins
                 .then(|| ExecutionReferences::read(self, row))
@@ -170,7 +174,18 @@ impl Batch<'_> {
                 let program = vocabulary.programs.contains(&k);
                 let continuation =
                     config.explicit_joins && k == FactKind::ContinuationProgram as i32;
-                let reference = is_reference.is_some_and(|field| field.integer(record) != 0);
+                let role = program_role.map_or(0, |field| field.integer(record));
+                let occurrence = match (continuation, role) {
+                    (true, fact_program_role::SOURCE | fact_program_role::CLAUSE_START) => {
+                        Some((word, fact_program_role::SOURCE))
+                    }
+                    (true, fact_program_role::EXECUTION | fact_program_role::REFERENCE_SLOT) => {
+                        Some((word, fact_program_role::EXECUTION))
+                    }
+                    (false, 0) => None,
+                    _ => return Err("invalid continuation program role".into()),
+                };
+                let reference = role == fact_program_role::REFERENCE_SLOT;
                 let restriction = k == vocabulary.restriction;
                 let named_detail =
                     restriction || (vocabulary.named_details.contains(&k) && detail != 0);
@@ -273,13 +288,14 @@ impl Batch<'_> {
                         };
                         reference_tokens.push((token, object, slot.object > 0, definition));
                     }
-                } else if reference {
-                    return Err(
-                        "effect execution reference is outside a continuation program".into(),
-                    );
                 }
                 if program {
-                    if ordinal.integer(record) == 0 {
+                    let starts = if occurrence.is_some() {
+                        occurrence != previous_occurrence
+                    } else {
+                        ordinal.integer(record) == 0
+                    };
+                    if starts {
                         if length > 0 {
                             out.fact_lengths.push(length);
                             length = 0;
@@ -298,6 +314,7 @@ impl Batch<'_> {
                         },
                     ));
                 }
+                previous_occurrence = occurrence;
             }
             if execution.is_some_and(|execution| execution.slots.values().any(|slot| !slot.marked))
             {

@@ -1144,10 +1144,10 @@ class MLXActorCritic(nn.Module):
             )
         if batch.decision_frames is not None:
             asking = mx.array(batch.decision_frames)
-            shared = mx.where(
+            shared = shared + mx.where(
                 (asking >= 0)[:, None],
                 _take(frame_context, mx.maximum(asking, 0)),
-                shared,
+                0.0,
             )
         present = relation_count > 0
         if self.config.recent_events:

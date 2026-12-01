@@ -285,7 +285,11 @@ impl PolicyInput {
         if self.projection.explicit_joins() {
             let layout = batch.layout(py);
             let layout = layout.borrow(py);
-            for (table, column) in [("facts", "is_reference"), ("relations", "asks")] {
+            for (table, column) in [
+                ("facts", "program_role"),
+                ("relations", "asks"),
+                ("relations", "reads_own_program"),
+            ] {
                 if !layout.supplies_column(table, column) {
                     return Err(PyValueError::new_err(format!(
                         "explicit_joins requires packed column {table}.{column}"

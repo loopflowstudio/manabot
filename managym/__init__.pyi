@@ -1484,7 +1484,9 @@ class ContinuationFrame:
     effect_execution_description: str | None
     effect_execution_summary: list[str]
     program: list[tuple[int, int]]
+    program_clause_positions: list[int]
     program_description: str | None
+    reads_own_program: bool
     remembered: list[VisibleReference]
     inherited_from: VisibleReference | None
     attackers: str | None
@@ -1492,6 +1494,7 @@ class ContinuationFrame:
     source_transforms: int
     kind: int
     decision: int
+    # 0 inactive, 1 asking, 2 asking for a printed mode.
     asks: int
     parent: int | None
     controller: int

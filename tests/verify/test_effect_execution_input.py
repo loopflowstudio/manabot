@@ -102,11 +102,9 @@ def test_real_fetch_search_encodes_its_pending_selection_frame() -> None:
     assert selection[_relation("can_decline")] == 1
     assert (rows[:, _relation("decision")] == SELECTION_OBLIGATION).sum() == 2
     assert encoded["actions_valid"].sum() == len(observation.action_space.actions)
-    is_reference = managym.observation_layout()["facts"]["columns"]["is_reference"][
-        "index"
-    ]
+    role = managym.observation_layout()["facts"]["columns"]["program_role"]["index"]
     assert (
-        encoded["facts"][:, is_reference].sum()
+        (encoded["facts"][:, role] == 4).sum()
         == sum(len(frame.effect_execution_reference_positions) for frame in frames)
         > 0
     )
@@ -152,8 +150,9 @@ def test_format_one_archive_retains_saved_columns() -> None:
     assert space.layout.accepts_layout(old.layout)
     assert old.layout != space.layout
     for table, column, width in (
-        ("facts", "is_reference", 12),
+        ("facts", "program_role", 12),
         ("relations", "asks", 52),
+        ("relations", "reads_own_program", 52),
     ):
         assert old.layout.shapes[table][-1] == width
         assert not old.layout.supplies_column(table, column)
@@ -168,7 +167,7 @@ def test_format_one_archive_retains_saved_columns() -> None:
     with pytest.raises(ValueError, match="coordinate or layout"):
         fresh.gather([(old, 0)])
     joined = ActorCritic(space, ModelConfig(hidden_dim=16))
-    with pytest.raises(ValueError, match=r"packed column facts\.is_reference"):
+    with pytest.raises(ValueError, match=r"packed column facts\.program_role"):
         joined.prepare(old)
     with torch.no_grad():
         model = ActorCritic(space, ModelConfig(hidden_dim=16, world=None))
@@ -189,8 +188,12 @@ def _evidence_observation(record: ExecutionEvidence) -> managym.Observation:
     )
 
 
-def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
+def test_effect_execution_pairs_reach_actual_model_and_text(
+    request: pytest.FixtureRequest,
+) -> None:
+    threads = torch.get_num_threads()
     torch.set_num_threads(1)
+    request.addfinalizer(lambda: torch.set_num_threads(threads))
     torch.manual_seed(241)
     space = ObservationSpace(
         ObservationConfig(max_permanents_per_player=40, max_relations=64)
@@ -214,14 +217,18 @@ def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
                 ("facts", 12, record.facts),
                 ("relations", 49, record.relations),
             ):
-                # Recorded rows predate appended columns, which read zero here.
-                native = np.zeros_like(tensors[name])
-                native[: len(expected) // width, :width] = np.asarray(expected).reshape(
+                # Compare the recorded columns and validate appended metadata separately.
+                native = np.zeros_like(tensors[name][:, :width])
+                native[: len(expected) // width] = np.asarray(expected).reshape(
                     -1, width
                 )
                 np.testing.assert_array_equal(
-                    tensors[name], native, err_msg=f"{record.case}: {name}"
+                    tensors[name][:, :width], native, err_msg=f"{record.case}: {name}"
                 )
+            fact_columns = managym.observation_layout()["facts"]["columns"]
+            roles = tensors["facts"][:, fact_columns["program_role"]["index"]]
+            assert set(roles) <= {0, 1, 3}
+            assert not tensors["relations"][:, 49:].any()
             observations.append(obs)
             text = render_decision(capture_json).text
             assert "effect execution:" in text

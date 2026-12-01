@@ -49,7 +49,7 @@ const FIRST_WRITER_COLUMNS: &[(&str, usize)] = &[
     ("effect_members", 2),
     ("effects", 18),
     ("events", 7), // Public policy history has 12 columns.
-    ("facts", 12),
+    ("facts", 12), // Before program_role.
     ("known_hand", 2),
     ("known_library", 2),
     ("name_candidates", 4),
@@ -57,7 +57,7 @@ const FIRST_WRITER_COLUMNS: &[(&str, usize)] = &[
     ("opponent_permanents", 62),
     ("opponent_player", 76),
     ("player_turn_state", 16),
-    ("relations", 52),
+    ("relations", 52), // Before asks and reads_own_program.
     ("semantic_cards", 0),
     ("stack", 48),
 ];

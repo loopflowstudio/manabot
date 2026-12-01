@@ -24,6 +24,13 @@ from tests.model.prepared_routes import device_input
 INTEGER = 4
 
 
+@pytest.fixture(autouse=True)
+def limit_torch_threads(request: pytest.FixtureRequest) -> None:
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    request.addfinalizer(lambda: torch.set_num_threads(threads))
+
+
 @pytest.fixture
 def fetch_choice() -> managym.Observation:
     env = priority_root((), ("Fabled Passage", "Mountain"))
@@ -57,6 +64,7 @@ def _program_choice(
     for frame in frames:
         for field in (
             "program",
+            "program_clause_positions",
             "effect_execution",
             "effect_execution_references",
             "effect_execution_reference_positions",
@@ -88,7 +96,6 @@ def _program_choice(
 
 
 def _model(*, bucketed_shapes: bool = False) -> ActorCritic:
-    torch.set_num_threads(1)
     torch.manual_seed(609)
     model = ActorCritic(
         ObservationSpace(),
@@ -164,6 +171,46 @@ def test_frame_programs_join_live_objects_and_departed_definitions(
         _program_choice(fetch_choice, departed="fdn.goblin_surprise")
     )
     assert not torch.allclose(context[:, 0], departed_context[:, 0])
+
+
+def test_continuation_occurrences_follow_program_roles(
+    fetch_choice: managym.Observation,
+) -> None:
+    model = _model()
+    obs = _program_choice(fetch_choice)
+    frames = json.loads(obs.continuation_json())
+    frames[0]["program"].append([INTEGER, 11])
+    frames[0]["program_clause_positions"] = [1]
+    obs = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    space = model.observation_space
+    facts = observation_arrays(space, obs)["facts"][None]
+    columns = managym.observation_layout()["facts"]["columns"]
+    role, ordinal, valid = (
+        columns[key]["index"] for key in ("program_role", "value_2", "valid")
+    )
+    live_program = facts[0, :, role] != 0
+    assert facts[0, live_program, role].tolist() == [1, 2, 3, 4, 4, 1]
+    packed = encode_policy_batch(space, [obs])
+    programs = model.prepare(packed).facts.programs
+    assert programs is not None
+    assert programs.schedule.lengths == (2, 3, 1)
+    # The host groups by frame and occurrence role even if a packed producer
+    # does not reset ordinal at the two occurrence boundaries.
+    facts[0, live_program, ordinal] = np.arange(6)
+    altered = packed_batch(
+        packed, {"facts": pack_rows(space, "facts", facts, facts[..., valid] == 1)}
+    )
+    prepared = model.prepare(altered).facts.programs
+    assert prepared is not None
+    assert prepared.schedule.lengths == programs.schedule.lengths
+    np.testing.assert_array_equal(prepared.schedule.gather, programs.schedule.gather)
+    frames[0]["program_clause_positions"] = [2]
+    with pytest.raises(ValueError, match="invalid continuation frame relationship"):
+        managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
 
 
 def test_fresh_model_admits_native_execution_and_rejects_missing_positions(
@@ -250,7 +297,16 @@ def test_asking_frame_reads_its_parent_chain(fetch_choice: managym.Observation) 
         ([1], [2]),
     ]
     state = model._gather_object_embeddings(batch)
-    torch.testing.assert_close(state.shared_context, state.frame_context[:, 2])
+    frames = json.loads(obs.continuation_json())
+    frames[2].pop("asks")
+    historical = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    with torch.no_grad():
+        mean = model._gather_object_embeddings(
+            device_input(model, historical)
+        ).shared_context
+    torch.testing.assert_close(state.shared_context, mean + state.frame_context[:, 2])
     projection = model.continuation.parent_projection
     assert projection is not None
     (gradient,) = torch.autograd.grad(
@@ -276,6 +332,42 @@ def test_asking_frame_reads_its_parent_chain(fetch_choice: managym.Observation) 
         state.frame_context[:, :2], reparented_state.frame_context[:, :2]
     )
     assert not torch.allclose(state.shared_context, reparented_state.shared_context)
+
+
+def test_asking_decision_reads_non_ancestor_stack_target(
+    fetch_choice: managym.Observation,
+) -> None:
+    model = _model()
+    obs = _program_choice(fetch_choice, nested=True)
+    frames = json.loads(obs.continuation_json())
+    spell = dict(frames[0], kind=1, parent=None)
+    for field in (
+        "program",
+        "program_clause_positions",
+        "effect_execution",
+        "effect_execution_references",
+        "effect_execution_reference_positions",
+    ):
+        spell.pop(field, None)
+    frames.append(spell)
+    states = []
+    for player in (0, 1):
+        spell["targets"] = [
+            {
+                "clause": 0,
+                "reference": {"object": None, "definition": None, "player": player},
+            }
+        ]
+        targeting = managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
+        with torch.no_grad():
+            states.append(
+                model._gather_object_embeddings(device_input(model, targeting))
+            )
+    first, second = states
+    torch.testing.assert_close(first.frame_context[:, 2], second.frame_context[:, 2])
+    assert not torch.allclose(first.shared_context, second.shared_context)
 
 
 def test_asking_frame_fallback_and_prepared_batching(

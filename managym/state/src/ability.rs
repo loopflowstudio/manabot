@@ -3526,25 +3526,36 @@ pub fn chosen_trigger_effects<'a>(
     }
 }
 
+/// Effect positions that introduce targeting clauses, in clause order.
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
-pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
-    let clauses: Vec<_> = effects
+pub fn effect_target_clause_indexes(effects: &[Effect]) -> impl Iterator<Item = usize> + '_ {
+    let mut explicit = effects
         .iter()
-        .filter_map(|effect| match effect {
-            Effect::TargetClause { requirement, .. } => Some(requirement.clone()),
-            _ => None,
+        .enumerate()
+        .filter_map(|(index, effect)| {
+            matches!(effect, Effect::TargetClause { .. }).then_some(index)
         })
-        .collect();
-    if clauses.is_empty() {
+        .peekable();
+    let implicit = if explicit.peek().is_none() {
         effects
             .iter()
-            .find_map(Effect::target_spec)
-            .map(|spec| vec![TargetRequirement::one(spec.clone())])
-            .unwrap_or_default()
+            .position(|effect| effect.target_spec().is_some())
     } else {
-        clauses
-    }
+        None
+    };
+    explicit.chain(implicit)
+}
+
+pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
+    effect_target_clause_indexes(effects)
+        .map(|index| match &effects[index] {
+            Effect::TargetClause { requirement, .. } => requirement.clone(),
+            effect => {
+                TargetRequirement::one(effect.target_spec().expect("targeting effect").clone())
+            }
+        })
+        .collect()
 }
 
 pub fn bind_effect_clauses(effects: Vec<Effect>) -> Vec<Effect> {

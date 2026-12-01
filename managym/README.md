@@ -935,11 +935,16 @@ trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
 name/value facts. `ContinuationFrame.effect_execution_reference_positions`
 marks the zero-based token positions whose payload names a one-based,
-viewer-safe reference slot. The corresponding fact rows set `is_reference`.
+viewer-safe reference slot. The corresponding fact rows carry
+`program_role` 4. The same column distinguishes the source program (1, with
+2 marking each `ContinuationFrame.program_clause_positions` entry) from
+execution (3, with the reference positions marked 4). Other fact kinds carry 0.
 The frame's kind-10 relation row supplies the slot's object or card-definition
 join. A frame with no retained work emits no occurrence. `ContinuationFrame.asks`
 and `relations.asks` mark the frame asking the acting viewer for a decision
-(0 inactive, 1 general decision, 2 spell mode, 3 triggered mode).
+(0 inactive, 1 general decision, 2 printed mode of this frame).
+`ContinuationFrame.reads_own_program` and its relation column mark when the
+printed coordinates cannot identify the program, even if it is empty.
 Academy's pending-resolution summary
 and LLM text are rendered by the same walk only through `describe_effect_execution`
 (decision context and capture), never by a policy observation.

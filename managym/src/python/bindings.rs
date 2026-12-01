@@ -5256,6 +5256,15 @@ fn parse_continuation_frames_json(
                     .iter()
                     .any(|t| t.legal_at_resolution_start.is_some()))
             || frame.decision > crate::agent::continuation::MAX_DECISION_CODE
+            || frame.asks > 2
+            || frame
+                .program_clause_positions
+                .last()
+                .is_some_and(|&position| position >= frame.program.len())
+            || frame
+                .program_clause_positions
+                .windows(2)
+                .any(|pair| pair[0] >= pair[1])
             || frame.parent.is_some_and(|parent| parent >= index)
     }) {
         return Err(PyValueError::new_err(

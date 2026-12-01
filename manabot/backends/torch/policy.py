@@ -1158,10 +1158,10 @@ class ActorCritic(nn.Module):
             obs, encoded_relations, frame_programs
         )
         if (asking := obs.decision_frames) is not None:
-            shared_context = torch.where(
+            shared_context = shared_context + torch.where(
                 (asking >= 0).unsqueeze(-1),
                 frame_context.flatten(0, 1)[asking.clamp_min(0)],
-                shared_context,
+                0.0,
             )
         if self.recent_events is not None:
             assert definitions is not None and obs.events is not None

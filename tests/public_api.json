@@ -1724,7 +1724,13 @@
           "program": {
             "kind": "attribute"
           },
+          "program_clause_positions": {
+            "kind": "attribute"
+          },
           "program_description": {
+            "kind": "attribute"
+          },
+          "reads_own_program": {
             "kind": "attribute"
           },
           "remembered": {
