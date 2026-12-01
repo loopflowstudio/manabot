@@ -39,6 +39,7 @@ from experiments import (
     belief,
     collection_overlap,
     elemental,
+    g4_kickstart_scale,
     llm_claude,
     mana_taps,
     opponent_memory,
@@ -131,6 +132,16 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             "w160l8-ks-0.2-f200": 1,
         },
     ),
+    (
+        g4_kickstart_scale,
+        (),
+        {
+            "w384l8-ks-e1": 1,
+            "w384l8-ks-e2": 1,
+            "w512l8-ks-e1": 1,
+            "w768l8-ks-e1": 1,
+        },
+    ),
     (tla_trial_template, (), {"epochs-2": 2}),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
@@ -164,6 +175,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "elemental",
         "etude_execution",
+        "g4_kickstart_scale",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
