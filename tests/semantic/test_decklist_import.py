@@ -7,7 +7,6 @@ records in configurations, the sim CLI and checkpoint execution.
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 import torch
 from typer.testing import CliRunner
@@ -177,9 +176,11 @@ class _RecordingModel(ModelPlayer):
         self.actions = 0
         self.errors: list[Exception] = []
 
-    def get_action(self, obs: dict[str, np.ndarray]) -> int:
+    def get_action(
+        self, obs: managym.Observation, *, space: ObservationSpace | None = None
+    ) -> int:
         try:
-            action = super().get_action(obs)
+            action = super().get_action(obs, space=space)
         except Exception as error:
             self.errors.append(error)
             raise
