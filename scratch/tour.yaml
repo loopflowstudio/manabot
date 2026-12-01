@@ -1,23 +1,25 @@
-at: 74b9cf53ba31ad8091d4cd480de594551815a4a2
+at: 9eb66675d432bd6e7536e642765d3b7968f417c1
 first:
   - path: managym/README.md
-    why: Mode choices, target clauses and intervening conditions
+    why: When controllers choose modes and targets
   - path: managym/state/src/ability.rs
-    why: Trigger rule exposes chosen effects and targeting requirements
+    why: TriggerRule selects effects and identifies required context
   - path: managym/src/flow/trigger.rs
-    why: Captured condition and pending snapshot serialization
+    why: Pending mode choices and captured conditions
   - path: managym/state/src/stack_object.rs
-    why: Stack keeps the captured condition and chosen modes
+    why: Chosen modes and conditions survive placement
   - path: managym/src/flow/triggers.rs
-    why: Acquired rules, placement choices and pending program projection
+    why: Printed and granted triggers choose modes before targets
   - path: managym/src/flow/resolution.rs
-    why: Shared stack frame binds clauses before executing effects
+    why: Bind clauses and recheck the condition before resolution
   - path: managym/src/agent/ability_description.rs
-    why: Stack text describes chosen modes and their condition
+    why: Describe the event and selected modes
+  - path: managym/src/agent/effect_execution.rs
+    why: Project the context each ability reads
   - path: managym/cards/tests/cards/tla.rs
-    why: Koh inherits Fire Nation Engineer and modal triggers
+    why: Koh inherits modal abilities and restricted target clauses
   - path: managym/tests/rules/cr_603_triggers.rs
-    why: Delayed targets, condition checks and the catalog invariant
+    why: Granted and delayed triggers exercise both placement invariants
   - path: managym/cards/tests/cards/fra.rs
-    why: Face Yourself shows the condition through suspended resolution
+    why: A suspended sacrifice retains its projected condition
 hide: []
