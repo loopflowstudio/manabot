@@ -59,51 +59,61 @@ pub struct PublicFactLog {
 - `cdc5c33c0` — concept review of the built stream (`scratch/concept-review.html`).
 - `bc1fb85e2` — commitment boards, shared pass groups, explicit choice columns, reveal groups, and group closure.
 
-## Concept Review of the Built Stream (`cdc5c33c0`) — decisions taken headless
+## Concept reviews
 
-The review found the record right and the reading wrong: boards are cut at
-every fact (367/game, only 216.5 read by a group), and a pass on the board of
-the commitment it answers becomes its own `PassRun` (109.5 of 205.5 per
-game). Each question below took the review's recommended answer; all are
-reversible while the export is private. **Marked for ship-review.**
+- `cdc5c33c0` review: all five recommendations built in `bc1fb85e2` (pass
+  joins its commitment's group; boards cut only before/at commitments and at
+  passes, both mid-resolution guards removed; `choice` + `amount2` columns;
+  reveal is a `Choice` group; `PublicFactLog`/`group_*` names). Marked for
+  ship-review: the reading of the lock "both passers share one PassRun entry"
+  as satisfied by the commitment's group carrying the passers (alternative
+  passed over: raise the budget to 340/666).
+- `587fed994` review (fresh): the past lines up; the **present** does not.
+  Because consequences cut no board, a read after a resolution ends on a
+  board with the spell still on the stack, and a finished game never shows its
+  final position: on three seeded games played to lethal, the last board was
+  the blockers' commit board, the tail `DeclareBlockers` group stayed
+  `closed=False`, and `PublicBoard.winner` / exported `won` can never be set.
+  Decisions taken headless (reversible while the export is private; **marked
+  for ship-review**):
+  1. **1a — a read ends on "now".** `_public_groups` builds the current
+     `Observation::public(game)`, appends it to the log only when
+     `same_pass_position` differs from the last cut board, and exports its
+     row under a separate key (no `board_ids` entry or a sentinel, so two
+     reads cannot be joined on it). A finished game marks its tail group
+     closed. Passed over: a game-end fact (fixes only the end), cutting a
+     board at every published decision (forced decisions and trigger
+     placement are exceptions), deleting `winner` (a seat-neutral reader has
+     no viewer observation to fall back on).
+  2. **2a — `PublicFactKind::TriggerPlaced { actor, ability }`** beside
+     `SpellCast`/`Activated`; `TriggerPlaced` leaves `PublicChoice`; the stack
+     family follows the fact kind; the `choice` column is zero on every stack
+     group. `Revealed` stays as is.
+  3. Question 3 (delta = open tail vs. "since I last acted") stays open for
+     PR 3; `last_decision_cursor` kept until then. Five in-flight markers on
+     `PublicFactLog`: no change.
 
-1. **Pass joins the group already carrying its board (1a).** Drop the
-   `prior.kind == PassRun` condition in `groups_since`; non-pass groups fill
-   `passers` and pass descriptors. Measured on the census: 340 → 230.5
-   median, 665.7 → 471.6 p99 groups (max 527 vs 512 budget, one game in 64).
-   This reads Jack Heart's lock "both passers share one PassRun entry"
-   as still holding: passers still share one entry, which is now the
-   commitment's group. Alternative passed over: raise the budget to 340/666,
-   which prices every later PR for repeated boards.
-2. **Cut boards only at commitments (before and at commit) and passes (2a).**
-   Consequence facts keep order and content but own no board; a commitment
-   captures its before board at its start (payments already do via
-   `start_public_payment`; land plays and declarations must too). Then try
-   removing the two guards it made necessary — the dangling-effect filter in
-   `shared_effects.rs` (`f32a90d33`) and `conceals_exiled` read from
-   `Observation::public` (`observation.rs:1218`). If a guard is still needed
-   at a decision-boundary cut, the defect is in the viewer observation too
-   and is fixed at that shared authority. The `f32a90d33` departure fixture
-   asserts the fact and the next cut instead of a board at the move.
-3. **Choice gets its own header column (3a).** Add a `choice` column and a
-   second amount column (bottomed / milled) instead of packing them into
-   `flags`; family `ResolveChoice` → `Choice`; `TriggerPlaced` moves to the
-   stack family (cast/activate/trigger placement), where its roles match.
-4. **Public reveal becomes a `Choice` (`Revealed`) group (4a)** with the
-   definition in the existing definition column, so "revealed a Lesson and
-   took it" reaches the packed reading. Other consequences show on the next
-   board.
-5. **Rename before PR 2 reads keys (5a).** `PublicSteps` → `PublicFactLog`,
-   module `public_steps.rs` → `public_facts.rs`, `step_header/roles/positions`
-   → `group_header/roles/positions`, `PublicStepSlice` → `PublicGroupSlice`,
-   hooks `_enable_public_facts` / `_public_groups`; census and tests follow.
-6. **Export which groups are closed (assumed rule).** Grouping depends on
-   where a slice ends; for `latent_plus_delta` the latent consumes only
-   groups a later fact has closed and the open tail is the delta. Export a
-   per-group `closed` flag. Open for PR 3 to confirm.
+## Next pass (pass 3): the present and trigger placement
 
-Kept as built: `Observation::public` reusing viewer builders with
-`viewer: None` (review: drop).
+Deliver in one pass, in `managym/src/agent/public_facts.rs`, the Python
+hook in `managym/src/python/observation_batch.rs`, `tests/belief/test_public_facts.py`
+and the census script:
+
+- "now" board on every read and closed tail at game over (1a above).
+- Test: a lethal combat read (whole game, `since=0`) ends on a board with the
+  game over and the right `won` for each viewer, and the tail group is
+  `closed`; a read after a resolution shows the resolved permanent, not the
+  spell on the stack; capture-off digests unchanged.
+- `TriggerPlaced` fact kind (2a); renumber `PublicChoice`; update the
+  exported-id test and census family counts.
+- Re-run the focused native/python stream tests in debug and the census
+  (group counts should not move; one extra exported board per read).
+- Docs: if `docs/belief-and-memory.md` Track 2 describes the slice's
+  boards, add the "now" row and the closed tail.
+
+What it teaches: whether the stream is complete enough for PR 2 to replay
+whole games offline with a correct final position. After it, the remaining
+work is the release check (ship-review), not another concept pass.
 
 ## PR 1 Verification
 
@@ -192,6 +202,13 @@ measurement is recorded at `6b13eb8a7`.
   received SIGTERM after the direct API check passed. Its isolated retry passed.
 
 ## Deferred Findings
+
+- **Each pass builds a full board to learn nothing moved** (`record_public_pass`,
+  `public_facts.rs:447`). Census: 656 pass descriptors vs 219 stored boards
+  per game; capture on 859.8 vs off 142.2 µs/step. Fix: reuse the last board
+  id when no `TrackedState` revision advanced, after confirming every field
+  `same_pass_position` compares has a counter; re-run census timing. Due
+  before PR 3 turns capture on during collection; not needed for PR 2.
 
 - **Typed Python reader** for the packed groups (named columns, one dataclass per slice; today a dict of positional tuples) — PR 2's first slice. It also meets: enabling capture after reset silently starts mid-game with no marker; no vector path (PR 3's).
 - **PR message wording:** the title's "fix decision_memory viewer-safety leak" is documented and bypassed, not fixed, per the patch-clean lock.

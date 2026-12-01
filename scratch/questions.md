@@ -70,3 +70,9 @@
 - Stack placement uses one family for casts, activations and triggers. The
   group header stores a revealed printing as a one-based definition key,
   since a revealed card can still have no object row.
+
+# Present-and-end review (`587fed994`), answered headless with recommendations
+
+- Q1 1a: a read appends/exports the current public board as "now"; a finished game closes its tail group.
+- Q2 2a: `TriggerPlaced` becomes its own fact kind before PR 2 reads the ids.
+- Q3 still open for PR 3 (delta = open tail group vs. everything since the viewer last acted); `last_decision_cursor` stays until then.
