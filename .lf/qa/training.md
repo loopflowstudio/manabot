@@ -471,3 +471,7 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   of the run's config identity, so switching backends on `--resume` refuses
   with `run_identity_conflict`. An open match must refuse with "hand_belief
   co-training requires closed-decklist games".
+- `uv run etude …` rebuilds and replaces `managym/_managym.*.so` when the
+  engine source is newer than the installed build (MTG-548: an 8-minute
+  one-update `local.py` run under load ~90, most of it the rebuild). After
+  building the extension yourself, call `.venv/bin/etude` directly.

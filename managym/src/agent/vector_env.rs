@@ -1732,12 +1732,12 @@ mod tests {
         }
         let observation = vector.envs[0].scenario_refresh().unwrap();
         assert_eq!(observation.action_space.actions.len(), 71);
-        let config = ObservationEncoderConfig {
-            max_actions: 64,
-            max_cards_per_player: 128,
+        let mut config = ObservationEncoderConfig {
             action_overflow: ActionOverflow::FirstLegal,
-            ..ObservationEncoderConfig::default()
+            ..Default::default()
         };
+        config.layout.limits.actions = 64;
+        config.layout.limits.cards_per_player = 128;
         let encoded = InputRows::read(&observation, &config).unwrap();
         assert_eq!(encoded.count("actions"), 64);
         assert_eq!(
