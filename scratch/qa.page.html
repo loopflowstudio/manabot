@@ -1,0 +1,83 @@
+<h1>QA: the public fact stream (MTG-558 PR 1)</h1>
+
+<p>This change has two kinds of users. A belief researcher (PR 2) turns on
+capture and reads viewer-relative groups through the private
+<code>managym._managym._public_groups</code>. Everyone else plays games with
+capture off and should see no difference. I built a debug extension at
+<code>a022c2a8e</code>, extracted it under <code>.runs/qa/head-pkg</code>, and
+drove both surfaces from Python. Drivers live in <code>.runs/qa/</code>
+(ignored).</p>
+
+<h2>1. Researcher: read the delta at every decision</h2>
+<p>I played three TLA frontier matchups (deck pairs 0v1, 4v5 and 6v7) to
+completion with <code>skip_trivial</code> on, as every real runner does. At
+every decision I read the acting viewer's suffix from that viewer's last
+cursor. Each read returned contiguous fact ids from <code>since</code> to
+<code>cursor</code>, and <code>now</code> was the last board row. At the end,
+both viewers' full reads had identical raw facts. <code>game_over</code> and
+<code>won</code> agreed with <code>winner_index()</code> for each seat, and
+every group was closed.</p>
+<pre>researcher 0v1 seed 11  steps=142 reads=142 facts=850  groups=185 boards=178 winner=1 default_since=845
+researcher 4v5 seed 12  steps=105 reads=105 facts=678  groups=149 boards=126 winner=1 default_since=671
+researcher 6v7 seed 13  steps=286 reads=286 facts=1354 groups=313 boards=308 winner=1 default_since=1345</pre>
+
+<h2>2. The leak this Task names: forced-decision timing</h2>
+<p>I played the same seeded game twice, once with <code>skip_trivial=False</code>
+and once with it on. Without skipping, the driver stepped index 0 on every
+one-action decision and drew from the RNG only on real choices. For each
+viewer, the two runs exported identical facts, headers, positions, roles,
+passes, lands played and all 22 board tables:</p>
+<pre>skip_trivial 0v1 seed 21  same_end=True  trivial decisions=474,  identical export
+skip_trivial 2v3 seed 22  same_end=True  trivial decisions=1059, identical export</pre>
+<p><code>state_digest()</code> differs between those paired games even when
+the play matches, so the driver compared the end state through
+<code>is_game_over()</code> and <code>winner_index()</code>.</p>
+
+<h2>3. Hidden cards stay out of the export</h2>
+<p>I used closed-decklist games whose second deck differed by one swapped
+card, and replayed one action trace on both. When the replay completed, both
+viewers' exports were byte-identical (seed 53 at 40, 80 and 160 steps; seed 54
+at 40). In the other pairs, the swapped card reached a hand and changed the
+legal-action count, so those games diverged and were not compared.</p>
+
+<h2>4. Capture off: play is unchanged</h2>
+<p>I built the merge base <code>d81596f73</code> as its own debug extension.
+On both engines, I played 48 seeded random games: 20 Elemental, 4 Allies v
+Lessons and 24 frontier games. Each run hashed every decision's
+<code>obs.toJSON()</code> and the final digest. All 48 hashes matched, and
+neither engine raised an error.</p>
+
+<h2>5. Wrong input and lifecycle</h2>
+<pre>enable before reset: PyAgentError: env must be reset
+read without enable: PyAgentError: public facts are not enabled for this game
+double enable: ok
+viewer 2:          ValueError: viewer must be seat 0 or 1
+since past end:    ValueError: public fact cursor is past the end of the stream
+viewer -1:         OverflowError: can't convert negative int to unsigned
+tiny layout:       ObservationCapacity: observation capacity exceeded: decklist definitions 33 &gt; 2
+clone_env:         original unchanged after the clone plays on; clone read -&gt; PyAgentError: public facts are not enabled
+snapshot().restore(): capture dropped; re-enabling starts at cursor 0 on the current board (original at 477)</pre>
+<p>The belief tests (<code>tests/belief/test_public_facts.py</code> and
+<code>test_deck_hypothesis.py</code>, including the pass-regression test)
+passed on the debug build. The two MLX tests were skipped.</p>
+
+<h2>What works, what I couldn't reach, what is still wrong</h2>
+<ul>
+<li><b>Works:</b> incremental and full reads on real decks; viewer-safe
+history under forced-decision timing and hidden-card swaps; capture-off play
+identical to the merge base; clear errors for misuse.</li>
+<li><b>Not reached:</b> no vector-env or search-rollout path exists yet (PR 3).
+I did not repeat the timing census or the release Engine Budget. CI runs
+the budget, and the plan records the census.</li>
+<li><b>Still wrong, worst first:</b> (1) a restored snapshot or clone silently
+loses capture, and re-enabling starts a new stream mid-game with no marker.
+The plan already defers this to the typed reader. A PR 2 collector that
+forks games must re-enable capture and must not treat cursor 0 as the start
+of the game. (2) The legacy decision-memory pass leak is bypassed, not
+fixed, under the patch-clean lock. The PR message must say so. (3)
+<code>viewer=-1</code> raises <code>OverflowError</code> rather than the
+<code>ValueError</code> used for <code>viewer=2</code>. This is cosmetic on a
+private function.</li>
+</ul>
+<p>Nothing needed fixing. I added the steps for driving this surface to
+<code>.lf/qa/engine.md</code>.</p>

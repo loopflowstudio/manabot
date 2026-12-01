@@ -320,3 +320,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
+
+- Public fact stream (`managym._managym._enable_public_facts` /
+  `_public_groups`, private): extract the debug wheel into its own
+  `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
+  the checkout's Python modules load beside that extension. Enable after
+  `env.reset`; `clone_env()` and `snapshot().restore()` drop capture, and
+  re-enabling starts a fresh stream at the current board (no marker). Two
+  checks reach the viewer-safety claim through the real surface: play the
+  same seeded game with `skip_trivial=True` and `False`, stepping index 0 on
+  every one-action decision and drawing the RNG only on the others; the two
+  exports for each viewer (facts, headers, roles, passes and every board
+  table) must be identical. `state_digest()` differs between those two
+  games even when the play matches, so compare the end state with
+  `is_game_over()`/`winner_index()`. For hidden cards, replay one action
+  trace on closed-decklist games whose second deck differs by one card;
+  compare only pairs whose replay completed (a swapped card in hand changes
+  action counts). Facts carry ids, not names, so a name search in the facts
+  JSON does not detect a reveal.
