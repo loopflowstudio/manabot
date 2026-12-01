@@ -1392,6 +1392,9 @@ game.permanent_matches_rules_predicate(permanent, predicate);
 - When a source exists (`Some(PredicateSource)`), a missing entry choice (such
   as a copy that did not run `AsEntersChoose`) or an empty name (a face-down
   permanent, CR 708.2a) legitimately evaluates `source_relation` to `false`.
+- In a resolution frame, pass `frame.source()` so a departed source can
+  supply its last known name. A suspended choice uses the same source for
+  its offers and its submission.
 - Sourceless `*_rules_predicate` verbs assert `!predicate.reads_source()` in
   debug builds before any short-circuiting, including inside `any_of` and
   `none_of`. In release builds, a source-relative predicate evaluated without a
