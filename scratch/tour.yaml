@@ -1,4 +1,4 @@
-at: e5b4026eedd77377446a31124b2961e67ffd4e75
+at: f32a90d3359ca7344edb9650624e689143f802d2
 first:
   - path: docs/belief-and-memory.md
     why: Public history and its relationship to legacy memory
@@ -6,8 +6,12 @@ first:
     why: Immutable facts, grouping, payment roles, and packed joins
   - path: managym/src/agent/observation.rs
     why: Common-knowledge board and viewer rebasing
+  - path: managym/src/agent/shared_effects.rs
+    why: Live effect joins at zone-move checkpoints
   - path: managym/src/flow/payment.rs
     why: Payment boundaries shared by manual and automatic spending
+  - path: managym/src/flow/mana.rs
+    why: Priority mana production and its pre-cost checkpoint
   - path: managym/src/flow/retarget.rs
     why: Final target bindings before resolution continues
   - path: managym/src/flow/tick.rs
@@ -17,5 +21,7 @@ first:
   - path: tests/belief/test_public_steps.py
     why: First checkpoint and viewer-relative packed export
   - path: scratch/plan.md
-    why: Twenty-action audit and remaining verification
+    why: Twenty-action audit and measurement results
+  - path: scratch/public_step_census.py
+    why: Replay the frontier census on the private export
 hide: []

@@ -64,34 +64,80 @@ pub struct PublicStepLog {
   passed and two MLX tests skipped because `mlx.core` was unavailable. The
   API subprocess passed with the checkout on `PYTHONPATH`; this local
   environment has no installed `manabot` package.
+- `c5b97f5d8` — Bound sacrificed priority mana sources to their pre-production
+  rows. Added positive controls for trigger order, retargeting, off-board
+  activation, manifest reveal, land entry replacements, public modal choices
+  and naming. Hidden activation sources omit the printing, row and ability
+  index.
+- `f32a90d33` — Reproduced the first frontier export failure in a native
+  departure fixture. Public checkpoints omit continuous effects without a
+  live target or required source, including at the move event before rules
+  cleanup. All 26 focused native stream tests passed on this revision.
 
-## Passes Remaining for PR 1
+## PR 1 Verification
 
-1. **Close the rules-site audit.** Add direct positive controls for committed
-   trigger order and retargeting, off-board activation, and turning a manifest
-   face up. Verify land replacements and the selection and modal cases in the
-   table. A priority mana activation that sacrifices its source still needs a
-   packed pre-production row for that source. Its current raw `Subject` binding
-   resolves to zero after the sacrifice.
-2. **TLA census and contracts.** Run ≥40 games on `tla_frontier` pairs plus
-   the seed-14, 600-step curated game in
-   `tests/semantic/test_text_observation.py` (`test_curated_long_game_decision_memory_preserves_distinct_snapshots`).
-   Record median, p90, p99 and maximum facts, unique
-   boards, groups by family, pass descriptors and roles. Measure packed
-   bytes and construction plus encoding time per step. Compare
-   `bench_steps` with recording off and on, and verify Engine Budget
-   digests with capture off. Repeat the private export and contract checks
-   for any further native change. Target median ≤250 groups/game and p99 ≤512.
+The [census](public_step_census.py) replayed all 16 frozen `tla_frontier`
+deals with two seeded uniform legal-action runs in each deck seating and
+open decklists. All 64 games finished within the 2,000-step cap. Action
+traces and final native state digests matched with capture on and off, in
+all 64 games and in the seed-14 fixture. The release build packed every
+referenced board. Every exported step role had a nonzero join.
+
+**The group-count budget failed.** The 64 frontier games produced 340
+median and 665.7 p99 groups, against targets of 250 and 512. Pass runs
+accounted for 205.5 median groups. The 600-step curated fixture separately
+reached 723 groups. Carry the measured sequence lengths into review before
+using the original context-size assumptions for the offline predictor.
+
+| Export metric | Frontier median | p90 | p99 | Maximum | Curated seed 14 |
+|---|---:|---:|---:|---:|---:|
+| External steps | 186 | 317.9 | 423.9 | 434 | 600 |
+| Raw facts | 1,089.5 | 1,510.1 | 1,955.9 | 1,988 | 2,263 |
+| Distinct board IDs | 367 | 566.6 | 787.8 | 813 | 958 |
+| Total groups | 340 | 481 | 665.7 | 735 | 723 |
+| PlayLand | 17 | 25 | 28.5 | 31 | 24 |
+| CastOrActivate | 37 | 70.7 | 126.1 | 162 | 106 |
+| DeclareAttackers | 27 | 35 | 42 | 42 | 44 |
+| DeclareBlockers | 27 | 35 | 42 | 42 | 44 |
+| ResolveChoice | 22 | 36.7 | 47.9 | 51 | 97 |
+| PassRun | 205.5 | 282.7 | 391.2 | 424 | 408 |
+| Pass descriptors | 656 | 870.1 | 1,143.9 | 1,217 | 1,226 |
+| Step roles | 235 | 367.6 | 524.2 | 528 | 614 |
+| Widest role group | 8 | 10 | 12.7 | 14 | 6 |
+| Packed board bytes/game | 1,848,034 | 3,337,034 | 5,550,200 | 6,269,298 | 5,957,898 |
+| Packed board bytes/step | 9,721 | 11,167 | 13,073 | 14,445 | 9,930 |
+| Capture off, µs/step | 323.2 | 1,195.6 | 1,870.7 | 2,106.9 | 1,166.0 |
+| Capture on, µs/step | 1,208.5 | 1,934.5 | 3,011.8 | 3,460.1 | 1,350.7 |
+| Full export, µs per played step | 374.1 | 1,397.7 | 2,127.9 | 2,336.1 | 914.6 |
+| Capture plus export overhead, µs/step | 1,436.6 | 2,873.4 | 3,936.3 | 5,301.7 | 1,099.2 |
+
+Packed sizes include live board table values and offsets. Timings are local
+scalar Python calls on a shared M4 Max. Full export includes grouping,
+rebasing, packing and building the raw fact payload. The overhead row uses
+the paired elapsed-time difference plus export time, divided by the number
+of played steps. The curated run retained legacy decision memory in both arms.
+
+The stock 512-game `bench_steps` workload on `c5b97f5d8` finished 119,453
+steps in both release runs on an Apple M4 Max. Capture off took 3.324 s
+(35,939 steps/s). Capture on took 7.749 s (15,415 steps/s), about 37 µs more
+per step. Both digests matched `managym/perf/baseline.json` at
+`9897414478134187774`. The capture-on arm used a temporary fixture hook
+after reset. These are local timings, with the CI performance comparison
+left to Engine Budget.
+The three capture-off `bench_search` digests on `c5b97f5d8` also matched
+the baseline
+(seeds 1–3: `16432375288198849020`, `12945150739141146268`,
+`200128212830785895`).
 
 ### Native Action audit
 
 | Native action | Public outcome or private substep |
 |---|---|
 | `ChooseTrigger` | `AbilityTriggered` yields a `TriggerPlaced` group with stack subject and targets. |
-| `PlayLand` | The tagged land's arrival binds the one land play. Check replacement outcomes. |
+| `PlayLand` | The tagged land's arrival binds the one land play after entry replacements. Uncharted Haven's chosen color and tapped state are present on its commit board. |
 | `CastSpell` | `SpellCast` binds the stack spell, targets and cost after payment. |
-| `ActivateAbility` | Stack activation carries the source and targets. Priority mana choice records completed production, including the selected pool. |
-| `ActivateCardAbility` | Stack activation and publicly visible costs. Verify source metadata is empty when an off-battlefield source stays hidden. |
+| `ActivateAbility` | Stack activation carries the source and targets. Priority mana choice records completed production, including the selected pool. A sacrificed priority source uses a `CostRemoved` join to the before board. |
+| `ActivateCardAbility` | Stack activation and publicly visible costs. Cycling exposes its discarded source; an activation whose source stays in hand exposes none of the source coordinates or catalog metadata. |
 | `Foretell` | Commits exile count and payment roles; two hidden cards produce identical raw facts and packed rows. |
 | `TurnFaceUp` | One special-action group binds the now-visible permanent and payment roles. |
 | `PassPriority` | Both engine paths call the shared pass rules hook. |
@@ -101,20 +147,21 @@ pub struct PublicStepLog {
 | `ScryCard` | A completed scry gives counts. Ordering and selections are private. |
 | `LearnTakeLesson` | Public reveal gives the printing. The sideboard offer set is private. |
 | `LearnDiscard` | Committed discard and draw carry their respective visibility. |
-| `SelectCard` | Search and surveil have completion facts. Bottoming and reordering carry no card identity. Audit remaining public selection outcomes at their rule boundaries. |
+| `SelectCard` | Search and surveil have operation facts. Revealed selections emit a public reveal or move; combat, counters, temporary effects and payments carry their committed outcomes. Private selection, bottoming and reordering carry no card identity. |
 | `Decline` | Public outcomes come from the enclosing rule, including empty search and combat. A declinable private offer carries no independent fact. |
 | `PayCost` | Announced spends bind through the operation. Resolution payments bind their receipt and scoped taps; previously floated mana remains attribution. |
-| `ChooseMode` | Opening choices and the selected spell/trigger modes are public. Audit standalone public modal outcomes without using the index of a private-dependent menu. |
+| `ChooseMode` | Opening choices and selected spell/trigger modes are public. Fixed public resolution menus record the rules ordinal. Naming records only the final vocabulary row. Dynamic menus use the committed effects, and entry choices use the arriving permanent's row. |
 | `WaterbendTap` | Announced and resolution payments bind actual tap transitions. |
 | `TapForMana` | Fixed and modal priority production commit after output. Announced payment taps join the operation. |
 
-## Done When
+## Contract Checks
 
-- `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 public_steps` passes in debug covering all invariance, positive-control, rollback, cursor, and 20-action tests above.
-- TLA census numbers (groups by kind, unique boards, packed bytes/step, µs/step, enabled vs. disabled stepping) recorded in `scratch/plan.md`.
-- `uv run python scripts/public_api.py check` passes with zero public API changes.
-- `uv run python -m pytest tests/belief/test_deck_hypothesis.py tests/test_public_api_contract.py tests/model/test_pinned_pilot.py -q` passes after rebuilding the extension.
-- Engine Budget digests unchanged (recording off by default).
+- All 26 focused public-stream tests passed in the debug profile.
+- The rebuilt CPython 3.13 extension matched the public API snapshot.
+  The packed export, belief, public API and pinned pilot tests had 24
+  passes across the run and the API subprocess retry. Two MLX checks
+  skipped because `mlx.core` was unavailable. The first API test subprocess
+  received SIGTERM after the direct API check passed. Its isolated retry passed.
 
 ## Deferred Findings
 

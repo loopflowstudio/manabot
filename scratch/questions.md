@@ -44,3 +44,13 @@
 - The face-down move marker covers the interval before a play grant exists.
   An intervening life event in that interval captured a hidden printing
   through the grant lookup alone. Track concealment by exact exile appearance.
+- The census uses seeded uniform legal choices on each frozen frontier deal
+  and both seatings. Counts describe that workload. The curated seed-14
+  game retains the fixture's legacy capture setting in both timing arms.
+- A fixed public modal menu uses its rules ordinal. A declared card name uses
+  its one-based row in the installed naming vocabulary. Dynamic menus are
+  read through the public effects that commit their selections.
+- Frontier replay reached a departure checkpoint before continuous-effect
+  cleanup. Public effect memberships require current stack or battlefield
+  joins. Last-known information can explain a departure but cannot supply a
+  live join on the commit board.
