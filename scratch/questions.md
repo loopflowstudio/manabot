@@ -1,0 +1,32 @@
+# MTG-585 assumptions and follow-ups
+
+## Machine `sccache.json` inventory for `manabot`
+
+- Observed on 2026-12-01: `~/.cargo/config.toml` points at Loopflow's pinned `sccache` (`ca81ec2a2566efc623692741440d99c710268841`) with `SCCACHE_CONF=/Users/jack/.cache/loopflow/sccache.json`, but `~/.cache/loopflow/sccache.json` currently lists only `/Users/jack/src/loopflow*` worktrees and zero `/Users/jack/src/manabot*` worktrees (`manabot` also has no `post-checkout` hook yet).
+- Assumption for MTG-585: `scripts/bench_card_rebuild.py` uses a private `SCCACHE_CONF` / `SCCACHE_DIR` / `SCCACHE_SERVER_UDS` listing its cohort worktrees (matching `~/src/loopflow/scripts/benchmarks/crate-rebuild/`) rather than mutating `~/.cache/loopflow/sccache.json`. Registering `manabot` worktrees globally and adding target seeding belongs to a follow-up build-speed Task (mirroring LOO-922).
+
+## Design choices marked for review in `scratch/plan.md`
+
+Concept review 2026-12-01 recommendations taken headless (see plan "Design"):
+1. `CardSets` in `managym-state`, single `#[no_mangle] managym_card_sets` in `managym-cards` (no build.rs/`#[used]` pins; Linux link unproven until first ubuntu CI run, fallback `-Wl,-u`).
+2. Engine package manifest at `managym/src/Cargo.toml`, `lib.rs` unchanged (fallback: `managym/engine/` with `#[path]` mounts).
+3. Top crate root at `managym/extension.rs` (name chosen headless).
+4. Pass 3 compares three incremental arms (off / whole profile / cards+top only), decided after the data.
+
+## Comparison base after sync
+
+Pass 2 compares against `bde0e6578`, the synced Task base. The earlier
+`9187912ab` predates ten Foundations Special Guest implementations and their
+tests. The synced base keeps those workload changes in both measurement arms.
+
+## Extension target in source distributions
+
+Maturin archived `extension.rs` but stripped the `[lib]` table from the staged
+manifest. Cargo then selected the engine's `src/lib.rs` for the top crate.
+Keeping the same Cargo definition as an inline table preserved the extension
+target through `uv build --sdist` and `cargo check --locked` on the unpacked
+archive. [Maturin's target pruning](https://github.com/PyO3/maturin/blob/v1.14.1/src/source_distribution/cargo_toml_rewrite.rs#L606-L685)
+
+The old test-directory exclusion also dropped two `managym/src/` files. Wheel
+exclusions now target the integration test directories, and release validation
+checks that every engine Rust source in the source distribution is in each wheel.

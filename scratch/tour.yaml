@@ -1,0 +1,23 @@
+at: ff859b1591d1fe4b2b85287270c9b0944633f58a
+first:
+  - path: managym/cards/tests/cards/README.md
+    why: The directed card edit and test loop
+  - path: managym/Cargo.toml
+    why: Workspace members and feature forwarding
+  - path: managym/src/Cargo.toml
+    why: Engine dependencies and the test-only card dependency
+  - path: managym/state/src/card.rs
+    why: The shared CardSets type
+  - path: managym/cards/src/lib.rs
+    why: Supplies catalog and printing functions at link time
+  - path: managym/src/cards/content_pack.rs
+    why: Binds the provider and assembles the engine's catalog
+  - path: managym/extension.rs
+    why: Links both crates and re-exports the engine
+  - path: scripts/release/validate.py
+    why: Checks engine source retention across release artifacts
+  - path: tests/infra/test_release.py
+    why: Covers source staging and version alignment
+hide:
+  - path: managym/Cargo.lock
+    why: Cargo records the new local crate dependency graph
