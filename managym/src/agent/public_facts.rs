@@ -90,12 +90,18 @@ pub struct PublicBoard {
 }
 
 impl PublicBoard {
-    fn capture(game: &Game) -> Self {
+    pub(crate) fn capture(game: &Game) -> Self {
         Self {
             observation: Observation::public(game),
             lands_played: game.state.turn.lands_played,
             winner: game.winner_index(),
         }
+    }
+
+    fn for_viewer(&self, viewer: PlayerId) -> Observation {
+        let mut observation = self.observation.public_for_viewer(viewer);
+        observation.won = self.winner == Some(viewer.0);
+        observation
     }
 
     /// An anonymous public object has a row but no definition.
@@ -189,7 +195,6 @@ pub(crate) enum PublicChoice {
     TurnedFaceUp,
     ManaProduced,
     CostPaid,
-    TriggerPlaced,
     TargetsChosen,
     ModeChosen,
     CardNamed,
@@ -213,6 +218,10 @@ pub(crate) enum PublicFactKind {
         ability: PublicId,
         x: i32,
         mana: u32,
+    },
+    TriggerPlaced {
+        actor: PlayerId,
+        ability: PublicId,
     },
     AttackersDeclared {
         actor: PlayerId,
@@ -372,10 +381,7 @@ impl PublicFactLog {
                 PublicFactKind::LandPlayed { .. } => PublicGroupKind::PlayLand,
                 PublicFactKind::SpellCast { .. }
                 | PublicFactKind::Activated { .. }
-                | PublicFactKind::Choice {
-                    choice: PublicChoice::TriggerPlaced,
-                    ..
-                } => PublicGroupKind::Stack,
+                | PublicFactKind::TriggerPlaced { .. } => PublicGroupKind::Stack,
                 PublicFactKind::AttackersDeclared { .. } => PublicGroupKind::DeclareAttackers,
                 PublicFactKind::BlockersDeclared { .. } => PublicGroupKind::DeclareBlockers,
                 PublicFactKind::Choice { .. } | PublicFactKind::Revealed { .. } => {
@@ -1024,11 +1030,9 @@ impl Game {
                     .targets();
                 let roles = self.public_target_roles(Some(*ability), targets);
                 self.record_public_commit(
-                    PublicFactKind::Choice {
+                    PublicFactKind::TriggerPlaced {
                         actor: *controller,
-                        choice: PublicChoice::TriggerPlaced,
-                        amount: 0,
-                        amount2: 0,
+                        ability: *ability,
                     },
                     before,
                     roles,
@@ -1114,6 +1118,7 @@ type PublicGroupHeader = (i32, usize, u8, i32, i32, u32, u32, i64, u32, u32, boo
 
 #[derive(Debug)]
 pub(crate) struct PublicGroupSlice {
+    /// IDs for journaled rows. A current row appended at read time has no ID.
     pub(crate) board_ids: Vec<u32>,
     pub(crate) boards: Vec<Observation>,
     pub(crate) lands_played: Vec<u32>,
@@ -1127,6 +1132,25 @@ pub(crate) struct PublicGroupSlice {
     pub(crate) role_definitions: Vec<u32>,
     pub(crate) pass_offsets: Vec<usize>,
     pub(crate) passes: Vec<(i32, usize)>,
+}
+
+#[cfg(feature = "python")]
+impl PublicGroupSlice {
+    /// Finish the read at the current public position without recording a cut.
+    /// Pass grouping ignores step changes, but the current row preserves them.
+    pub(crate) fn include_now(&mut self, board: &PublicBoard, viewer: PlayerId) -> usize {
+        let observation = board.for_viewer(viewer);
+        if let Some(tail) = self.group_header.last_mut() {
+            tail.10 |= observation.game_over;
+        }
+        if self.boards.last() != Some(&observation)
+            || self.lands_played.last() != Some(&board.lands_played)
+        {
+            self.boards.push(observation);
+            self.lands_played.push(board.lands_played);
+        }
+        self.boards.len() - 1
+    }
 }
 
 impl PublicFactLog {
@@ -1167,11 +1191,9 @@ impl PublicFactLog {
         if let Some(&first) = needed.first() {
             for (id, board) in (first..).zip(self.boards_since(first)) {
                 if needed.contains(&id) {
-                    let mut observation = board.observation.public_for_viewer(viewer);
-                    observation.won = board.winner == Some(viewer.0);
                     indices.insert(id, slice.boards.len());
                     slice.board_ids.push(id);
-                    slice.boards.push(observation);
+                    slice.boards.push(board.for_viewer(viewer));
                     slice.lands_played.push(board.lands_played);
                 }
             }
@@ -1188,6 +1210,7 @@ impl PublicFactLog {
             let (actor, choice, amount, amount2, definition) = match fact.kind {
                 PublicFactKind::Passed(pass) => (pass.actor, 0, 0, 0, 0),
                 PublicFactKind::LandPlayed { actor }
+                | PublicFactKind::TriggerPlaced { actor, .. }
                 | PublicFactKind::AttackersDeclared { actor }
                 | PublicFactKind::BlockersDeclared { actor } => (actor, 0, 0, 0, 0),
                 PublicFactKind::SpellCast { actor, x, mana, .. }
@@ -1380,16 +1403,11 @@ mod tests {
             .iter()
             .filter_map(|group| {
                 let fact = group.fact;
-                if !matches!(
-                    fact.kind,
-                    PublicFactKind::Choice {
-                        choice: PublicChoice::TriggerPlaced,
-                        ..
-                    }
-                ) {
+                let PublicFactKind::TriggerPlaced { actor, ability } = fact.kind else {
                     return None;
-                }
+                };
                 assert_eq!(group.kind, PublicGroupKind::Stack);
+                assert_eq!(actor, player);
                 let before = log
                     .boards_since(fact.boards.unwrap().before)
                     .next()
@@ -1402,11 +1420,18 @@ mod tests {
                     .stack_objects;
                 assert_eq!(before.observation.stack_objects.len() + 1, stack.len());
                 let subject = fact.roles[0].object.0 as i32;
+                assert_eq!(ability.0 as i32, subject);
                 assert_eq!(stack[0].stack_object_id, subject);
                 stack[0].source_permanent_id
             })
             .collect();
         assert_eq!(ordered, [offered_sources[1], offered_sources[0]]);
+        let slice = log.slice(0, player, Default::default()).unwrap();
+        assert_eq!(slice.group_header.len(), 2);
+        assert!(slice
+            .group_header
+            .iter()
+            .all(|header| { header.0 == PublicGroupKind::Stack as i32 && header.6 == 0 }));
     }
 
     #[test]

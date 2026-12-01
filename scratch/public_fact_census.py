@@ -110,18 +110,26 @@ def measure(
         since=0,
     )
     export_elapsed = perf_counter() - started
+    boards = result["boards"]
+    assert result["now"] == boards.batch_size - 1
+    assert boards.batch_size - len(result["board_ids"]) in (0, 1)
+    finished = env.is_game_over()
+    assert result["game_over"] == finished
+    assert result["won"] == (env.winner_index() == 0)
+    headers = result["group_header"]
+    assert not finished or all(header[-1] for header in headers)
+    assert all(header[6] == 0 for header in headers if header[0] == 2)
     size = sum(
-        len(offsets) + len(values)
-        for _, offsets, values in result["boards"].tables().values()
+        len(offsets) + len(values) for _, offsets, values in boards.tables().values()
     )
-    groups = Counter(header[0] for header in result["group_header"])
+    groups = Counter(header[0] for header in headers)
     offsets = result["role_offsets"]
     return {
         "steps": len(actions),
-        "finished": int(env.is_game_over()),
+        "finished": int(finished),
         "facts": result["cursor"],
         "stored_boards": result["board_ids"][-1] + 1,
-        "exported_boards": len(result["board_ids"]),
+        "exported_boards": boards.batch_size,
         "groups": sum(groups.values()),
         **{name: groups[kind] for kind, name in enumerate(GROUPS, 1)},
         "passes": len(result["passes"]),

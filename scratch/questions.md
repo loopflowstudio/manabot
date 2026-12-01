@@ -76,3 +76,7 @@
 - Q1 1a: a read appends/exports the current public board as "now"; a finished game closes its tail group.
 - Q2 2a: `TriggerPlaced` becomes its own fact kind before PR 2 reads the ids.
 - Q3 still open for PR 3 (delta = open tail group vs. everything since the viewer last acted); `last_decision_cursor` stays until then.
+- The `now` row reuses a checkpoint only on exact public-board equality.
+  Pass grouping can combine positions across steps, while `now` needs the
+  current step. Rows appended for a read have no journal identity. The v11
+  layout omits outcome flags, so the read supplies `game_over` and `won`.

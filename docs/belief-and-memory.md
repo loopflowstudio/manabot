@@ -118,16 +118,20 @@ engine handles automatically. The internal reader attaches passes to the
 preceding commitment when they share its board. Other consecutive passes
 on one board form a pass run. Both forms keep the passers in step and seat
 order. A later group or turn boundary closes the preceding group. The open
-tail can take more passes. Turn boundaries keep land-play totals
-attributable to the correct turn.
+tail can take more passes until the game ends. Turn boundaries keep land-play
+totals attributable to the correct turn.
 
 1. **Public checkpoints.** Capture the boards before and at each commitment,
    including stack placement and completed combat declarations. Priority
    passes share a board with their group. Consequences such as damage and
    zone moves keep their place in the raw log. Keep private hands, library
    order and face-down identities out of checkpoints. Read live rows
-   through the v11 observation encoder. A cursor slice with no groups
-   includes the latest committed board. Payment roles bind actual taps.
+   through the v11 observation encoder. Every slice identifies the current
+   public board as `now`, including a resolution's result or the final position.
+   The reader reuses a matching last checkpoint or appends a row for that
+   read without issuing a checkpoint ID. A finished game closes its tail
+   group and reports the outcome for the requesting seat. Payment roles bind
+   actual taps.
    Removed sources, including a mana source sacrificed at priority, join
    the board from before payment.
    The receipt also names sources whose mana was already floating. Public

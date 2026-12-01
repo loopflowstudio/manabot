@@ -459,6 +459,8 @@ fn _enable_public_facts(env: &PyEnv) -> PyResult<()> {
 /// Read a cursor suffix. Groups carry viewer-relative actors and the raw
 /// facts retain absolute seats. To extend an open group, read again from its
 /// first fact. A slice starting inside that group describes only the suffix.
+/// `now` is the current board's batch row. It has no journal ID when appended
+/// for this read. `game_over` and `won` describe that row outside the v11 layout.
 #[pyfunction]
 #[pyo3(signature = (env, layout, viewer, since=None))]
 fn _public_groups<'py>(
@@ -475,7 +477,7 @@ fn _public_groups<'py>(
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    let log = env.public_facts().map_err(map_agent_err)?;
+    let (log, current) = env.public_facts().map_err(map_agent_err)?;
     let since = since.unwrap_or(log.last_decision_cursor[viewer]);
     let next = log.cursor();
     if since > next {
@@ -484,13 +486,11 @@ fn _public_groups<'py>(
         ));
     }
     let config = config(&layout.borrow(py), "error")?;
-    let slice = log
-        .slice(
-            since,
-            crate::state::game_object::PlayerId(viewer),
-            config.layout.limits,
-        )
+    let viewer = crate::state::game_object::PlayerId(viewer);
+    let mut slice = log
+        .slice(since, viewer, config.layout.limits)
         .map_err(map_encode_err)?;
+    let now = slice.include_now(&current, viewer);
     let facts = serde_json::to_vec(&log.facts_since(since).collect::<Vec<_>>())
         .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
     drop(env);
@@ -498,6 +498,9 @@ fn _public_groups<'py>(
     let result = pyo3::types::PyDict::new_bound(py);
     result.set_item("since", since)?;
     result.set_item("cursor", next)?;
+    result.set_item("now", now)?;
+    result.set_item("game_over", slice.boards[now].game_over)?;
+    result.set_item("won", slice.boards[now].won)?;
     result.set_item("facts", PyBytes::new_bound(py, &facts))?;
     result.set_item("board_ids", slice.board_ids)?;
     result.set_item("lands_played", slice.lands_played)?;
