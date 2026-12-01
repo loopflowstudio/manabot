@@ -1,237 +1,171 @@
-# MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
+# MTG-612 Plan — Derive unnamed token names under CR 111.4
 
-**Status (2026-12-01).** Passes 1–3 are implemented. Pass 4 refreshes the downstream fixtures and verifies the expanded catalog.
+Stacked on MTG-588 (`1dad494496695a723e6ef3d4b3c3e332cb752994`), which authored `Dwarven Reinforcements`, `token.dwarf_berserker`, `Minsc, Beloved Ranger`, `token.boo`, `Disa the Restless`, `token.tarmogoyf`, the `cr_examples.jsonl` ledger, and the ignored test `cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name`.
 
-## User-visible outcome
+## 1. Cohort Audit (64 Catalog Tokens)
 
-Engine developers, rules authors, and players get:
+Checked directly against `managym/state/src/card.rs`, `managym/cards/src/tokens.rs`, `managym/src/cards/content_pack.rs`, `managym/src/agent/record_vocabulary.rs`, `managym/src/cards/token_renames.rs`, and `tests/fixtures/pinned_pilot/v11/pilot.safetensors`. Nothing in this task is blocked on another Task.
 
-1. **One committed CR-example ledger** (`managym/tests/fixtures/cr_examples.jsonl`) covering all 278 worked examples from the Comprehensive Rules effective 2026-11-06, with a guard test (`managym/tests/rules/cr_examples_ledger.rs`) that fails if any `tested` or `bug` row names a missing or mis-marked test, or if any example in a reviewed section is left `unreviewed`. No rules text is vendored into the repository.
-2. **Executable rules tests for the core sections** (Parts 1, 4, 5, 601–608, and 704): 46 targeted scenarios across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs` exercising the exact scenarios Wizards wrote, never weakened to pass. Any first-run failure is fixed if small and general, or left `#[ignore]` with a filed bug Task named beside it.
-3. **27 newly playable real cards and 4 new tokens** in the world catalog (available in `managym`, Python, and Academy) so the core scenarios with complete supported mechanics use their actual card definitions.
-4. **One report** (`scratch/report.md` and final summary) giving counts per status, every example that failed on first run with its fix or bug Task, and every missing keyword mechanic / major subsystem with the ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (proposed only — neither implemented nor filed here).
+- **Explicitly named tokens — 9 (keep exact name, no `" Token"` suffix):**
+  - `token.ajanis_pridemate` (`"Ajani's Pridemate"`, subtypes `["Cat", "Soldier"]`, `fra.ajani_resolute`: *"named Ajani's Pridemate"*)
+  - `token.ballistic_boulder` (`"Ballistic Boulder"`, subtypes `["Construct"]`, `tla.fire_navy_trebuchet`: *"named Ballistic Boulder"*)
+  - `token.boo` (`"Boo"`, subtypes `["Hamster"]`, `afr.minsc_beloved_ranger`: *"create Boo, a legendary 1/1..."*, CR 111.4 #2)
+  - `token.cadet` (`"Cadet"`, subtypes `["Wizard", "Soldier"]`, `fra.ajani_unrelenting` / `fra.peer_review`: *"named Cadet"*)
+  - `token.komas_coil` (`"Koma's Coil"`, subtypes `["Serpent"]`, `fdn.koma_world_eater`: *"named Koma's Coil"*)
+  - `token.marit_lage` (`"Marit Lage"`, subtypes `["Avatar"]`, `csp.dark_depths`: *"create Marit Lage, a legendary 20/20..."*)
+  - `token.scion_of_the_deep` (`"Scion of the Deep"`, subtypes `["Octopus"]`, `fdn.kiora_the_rising_tide`: *"create Scion of the Deep, a legendary 8/8..."*)
+  - `token.tarmogoyf` (`"Tarmogoyf"`, subtypes `["Lhurgoyf"]`, `m3c.disa_the_restless`, CR 111.10 predefined card-copy token)
+  - `token.zeppelin` (`"Zeppelin"`, subtypes `["Vehicle"]`, `j22.lita_mechanical_engineer`: *"named Zeppelin"*, unprinted `scryfall_id: None`)
 
-## Direction and decisions
+- **Unnamed tokens — 55 across 41 distinct old names (derive `<subtypes joined by " "> Token` under CR 111.4):**
+  - **5 multi-subtype names** (absent from `subtypes()`, so both `RecordNamespace::Name` and `TokenKind::Text` move):
+    - `Cat Beast` → `Cat Beast Token` (`token.cat_beast_2_2_w`)
+    - `Dwarf Berserker` → `Dwarf Berserker Token` (`token.dwarf_berserker`, CR 111.4 #1)
+    - `Elf Warrior` → `Elf Warrior Token` (`token.elf_warrior`, `token.elf_warrior_1_1_g`)
+    - `Human Soldier` → `Human Soldier Token` (`token.human_soldier`)
+    - `Phyrexian Goblin` → `Phyrexian Goblin Token` (`token.phyrexian_goblin_1_1_r`)
+  - **36 single-subtype names** (all 36 remain in `PROGRAM_VOCABULARY` as `TokenKind::Text` via `subtypes()`, so only `RecordNamespace::Name` moves):
+    - `Ally` (`token.ally`), `Bat` (`token.bat`), `Bear` (`token.bear`), `Beast` (`token.beast_3_3_g`, `token.beast_4_4_g`, `token.beast_4_4_g_trample`), `Cat` (`token.cat_1_1_w`, `token.cat_2_2_w`, `token.cat_1_1_w_lifelink`), `Clue` (`token.clue`, CR 111.10f), `Dog` (`token.dog_1_1_w`), `Dragon` (`token.dragon`, `token.dragon_4_4_r_flying`, `token.dragon_5_5_r_flying`), `Drake` (`token.drake`), `Elemental` (`token.blue_red_elemental`), `Elf` (`token.elf`), `Faerie` (`token.faerie_1_1_u_flying`), `Fish` (`token.fish`), `Food` (`token.food`, CR 111.10b), `Fractal` (`token.fractal`), `Goblin` (`token.goblin_1_1_r`), `Heartwood` (`token.heartwood`), `Human` (`token.human`), `Illusion` (`token.illusion_1_1_u`), `Inkling` (`token.inkling`), `Insect` (`token.insect_1_1_bg_flying`), `Jace` (`token.jace`, *"create a blue Jace planeswalker token"*), `Knight` (`token.knight_3_3_w`), `Leviathan` (`token.leviathan_8_8_u_hexproof`), `Monk` (`token.monk`), `Ninja` (`token.ninja_2_1_u`), `Powerstone` (`token.powerstone`, CR 111.10g), `Rabbit` (`token.rabbit`), `Raccoon` (`token.raccoon_3_3_g`), `Rat` (`token.rat`, `token.black_rat`), `Saproling` (`token.saproling`), `Soldier` (`token.soldier`, `token.soldier_1_1_w`, `token.white_soldier`), `Spirit` (`token.spirit`, `token.plain_spirit`, `token.flying_spirit`, `token.red_white_spirit`), `Treasure` (`token.treasure`, CR 111.10a), `Villain` (`token.villain`), `Zombie` (`token.zombie`, `token.zombie_2_2_b`).
+  - Verified zero overlap between these 41 old names and any registered card name or any `CardPredicate::named` / `Modification::SetName` literal. (`Effect::empower_jace` matches by `CardType::Planeswalker` + `subtype: "Jace"` + `token: true`, never by name.)
 
-Settled direction from `scratch/design.md` and Jack Heart's comments:
+## 2. Primitive Design & Comprehensive Rules Ownership
 
-- Jack Heart (2026-12-01, Task conversation):
-  > ok, so i guess we would be defniing the missing cards, that would make sense. we can do it in this task.
-- Jack Heart (2026-12-01, steer `9181f96a-9228-40e8-a9dd-8ca36c69d79e`):
-  > Direction recorded in scratch/design.md (read it in full): define the cards rules examples name; cards needing a whole new keyword mechanic stay "needs" rows naming the mechanic. In the report, list those mechanics with the ledger rows each unlocks and propose groups of about three per follow-on Task. Do not file those Tasks or build those mechanics here.
+- **CR 111.4 authority (`managym/state/src/card.rs`):**
+  - Add pure helper `default_token_name(subtypes: &[String]) -> String`: returns `"Token"` when `subtypes` is empty, otherwise `format!("{} Token", subtypes.join(" "))`.
+  - Add `TokenDefinition::new(key: &'static str, scryfall_id: Option<&'static str>, mut printed: PrintedCharacteristics) -> Self`: when `printed.name.is_empty()`, derives `printed.name = default_token_name(&printed.subtypes)`; when non-empty, preserves the explicit name verbatim.
+  - Enforce the same normalization in `ObjectDefinition::token(token: &TokenDefinition)` so direct struct literals with empty `printed.name` cannot bypass CR 111.4.
+  - Because the derived name lives in `ObjectDefinition.printed.name` once at catalog construction:
+    - Token instantiation (`Object::from_definition`), characteristics (`Game::characteristics`), copyable values (`Object::token_with_copiable_values`), and LKI all read one canonical name with zero per-step runtime cost.
+    - Copying a non-token card (`Grizzly Bears` / `Gray Ogre`) copies `printed.name` verbatim (`"Gray Ogre"`, never `"Gray Ogre Token"`, CR 111.4 #3); copying an unnamed token (`Dwarf Berserker Token`) copies `"Dwarf Berserker Token"` (CR 707.2).
+    - Layer 1 `Modification::SetName` does not alter `subtypes`, and Layer 4 `AddSubtypes` / `SetCreatureTypes` / `AllCreatureTypes` do not alter `name` (CR 111.4 second sentence).
+- **Authoring ergonomics (`managym/cards/src/tokens.rs`):**
+  - Split `face(...)` into:
+    - `face(types, subtypes, text_box)` — no `name` parameter; sets `name: String::new()` so `TokenDefinition::new` derives the CR 111.4 name automatically.
+    - `named_face(name, types, subtypes, text_box)` — used only by the 8 named token helpers (plus `token.tarmogoyf`, which passes `super::fut::tarmogoyf_printed()`).
+- **Wire, observation, public API, and Scryfall identity:**
+  - **No new struct fields, wire keys, or `managym/__init__.pyi` / `tests/public_api.json` changes** (patch-clean `main`, frozen input version v11 unchanged).
+  - **Scryfall printing identity:** `TokenDefinition.scryfall_id`, `PoolDefinition.scryfall_id`, and `managym/academy/card_art.py` remain keyed to Scryfall UUIDs (`<scryfall_id>-art.jpg`, `<scryfall_id>-full.jpg`, `<scryfall_id>.json`). `card_art.printings()` indexes `art_slug(row["registry_name"])` → `row["scryfall_id"]`, so `"Ally Token"` resolves via `"ally-token"` to the same Scryfall id `f842c52a-04b6-4625-ba58-45b043ada340`. Update `managym/cards/tests/cards/check_scryfall.py` to compare Scryfall's printed token header (`card["name"]`) against `" ".join(subtypes)` for unnamed tokens and `name` for explicitly named tokens.
+  - **English prose descriptions (`ContentPack::token_name`):** `ContentPack::token_name(key)` is used exclusively by `action.rs` (`"Create a {} token"`), `ability_description.rs` (`"Create {count} {} token(s)"`), and `effect_execution.rs` (`"Pending: create {count} {} tokens."`). Strip a trailing `" Token"` suffix there (`token.name.strip_suffix(" Token").unwrap_or(&token.name)`) so descriptions read `"Create 1 Clue token"` and `"Create 2 Dwarf Berserker tokens"` instead of stuttering `"Clue Token token"`, keeping `tests/academy/test_trigger_order.py` and `academy/ui/e2e/trigger-order.spec.ts` faithful.
+- **Learning tokens, `token_renames.rs`, and pinned-pilot checkpoints:**
+  - `catalog_tokens()` is unaffected in token content (`name` is in `IDENTITY_FIELDS`, and `CreateToken` emits `TokenKind::DefinitionRef` via unchanged `token.*` keys). `CardDefId` ordering shifts where `<X> Token` sorts differently from `<X>` (e.g., `Cat Token` vs `Cat-Gator`), which `bind_catalog` already remaps by `definition_keys`.
+  - `name_candidates()` (`naming_vocabulary.json`) excludes tokens (`ObjectKind::Card` only), so `naming_catalog` is unchanged.
+  - `record_vocabulary.rs` registers `out.content_name(&definition.name)` as `(RecordNamespace::Name, name)` and `(TokenKind::Text, name)`. Direct inspection of `tests/fixtures/pinned_pilot/v11/pilot.safetensors` confirmed it holds 13 renamed `RecordNamespace::Name` keys (`Ally`, `Bear`, `Clue`, `Dragon`, `Elf Warrior`, `Food`, `Human`, `Human Soldier`, `Monk`, `Powerstone`, `Soldier`, `Spirit`, `Treasure`) and 0 removed `TokenKind::Text` keys (while 0.3.x checkpoints also hold the remaining 28 `RecordNamespace::Name` keys and the 5 multi-subtype `TokenKind::Text` keys).
+  - In `managym/src/cards/token_renames.rs`:
+    - Add all 41 `("name", old, Some("<old> Token"))` entries to `RECORDS`.
+    - Add the 5 multi-subtype `(Text, old, Some("<old> Token"))` entries to `TOKENS`.
+    - Keep pre-0.3.0 synthetic `"execution/6/<old>"` retirements independent of live `content_names()` by also retiring `execution/6/<old>` for each renamed `"name"` entry (so pre-0.3.0 checkpoints never fail on a removed `execution/6/Ally` key).
+  - `tests/model/test_pinned_pilot.py` is expected to pass with zero probability drift and no re-recording of `game.json`.
+- **Academy frozen packs vs live fixtures:**
+  - Do **not** edit immutable `managym/academy/packs/*/v2/manifest.json` (`manifest_sha256` stays pinned for study receipts and `-w17*.json`).
+  - Add a `' Token'` suffix fallback in `academy/ui/src/lib/curated-pack.ts` (`resolveTreatment`) so live `"Ally Token"` / `"Clue Token"` frames keep their curated pack treatment without changing any frozen manifest hash.
+  - Refresh the 5 live `-opening-v1.json` Academy fixtures via `uv run --extra dev python scripts/refresh_academy_fixtures.py` (verified: no offer label in those fixtures names an unnamed token).
 
-### Choices made for review (headless kickoff; reversible assumptions also in `scratch/questions.md`)
+## 3. Mechanism-Ordered Implementation Slices
 
-1. **Ledger path**: `managym/tests/fixtures/cr_examples.jsonl`. MTG-229 has no committed index yet; placing it beside the existing engine test fixtures lets Rust tests read it with `CARGO_MANIFEST_DIR` and lets MTG-229 extend it later. *Passed over*: `docs/` markdown table (harder to parse cleanly and duplicates structure).
-2. **Status taxonomy (5 statuses)** — revised by concept review findings 2–3 (see below):
-   - `tested` — `test` (`rules::<mod>::<fn>` or `cards::<set>::<fn>`), verified present and not `#[ignore]`. Several rows may name one test (Wall of Tears covers three).
-   - `bug` — names only `test`; the guard requires that test to carry `#[ignore = "MTG-<n>: …"]` and reads the bug id from there. The id has one owner: the test attribute.
-   - `needs` — a list of fixed mechanic slugs (`["morph"]`, `["multi-kicker","regeneration"]`); the follow-on Tasks group by slug. A list rather than repeated rows keeps `(rule, n)` unique (review suggested repeated rows; passed over for that reason).
-   - `out-of-scope` — names `reason` (multiplayer, tournament procedure, casual/Unfinity formats the engine does not model).
-   - `unreviewed` — what is true of the example (nobody has written its test yet), not which Task will. The guard holds a list of reviewed sections (100–123, 400, 500–510, 601–608, 704) and forbids `unreviewed` inside them; Tasks 2 and 3 extend that list. No Task number in code.
-   - The guard states the rules edition (effective 2026-11-06) beside the count 278, so a count mismatch after a rules update explains itself.
-3. **Stickers (`123.6b #1`, `123.6c #1–#3`) and `Blatant Thievery` (`608.2f #1`)**: marked `out-of-scope` (Unfinity/casual stickers outside modeled competitive formats; Blatant Thievery requires 2+ opponents to exercise simultaneous multi-target control gain). `101.4 #1` (APNAP simultaneous sacrifice) works in 2-player and is **tested**, not excluded.
-4. **Full-card fidelity gate**: every newly authored card must match its full Scryfall Oracle text (`managym/tests/conformance_tests.rs`). If a card has *any* ability needing a whole new keyword mechanic — e.g. `Heart-Piercer Manticore` (Embalm), `Spitting Image` (Retrace), `Plague Spores` (Regeneration), `Stormscape Battlemage` (multi-kicker + Regeneration), `Absolver Thrull` (Haunt), `Dermoplasm` (Morph), `Young Wolf` (Undying) — it stays a `needs` row rather than authoring a half-implemented card.
-5. **No content-hash or refresh script (Vision D)** in this Task.
+### Slice 1 — CR 111.4 derivation, token catalog, descriptions, Scryfall check, and ledger activation (~40 min)
 
-### Concept review (`scratch/concept-review.html`, 2026-12-01) — recommended answers taken headless, for review
-
-Nobody answered the review's questions; each recommended direction is taken and listed here so `ship-review` surfaces it.
-
-1. **Static abilities carry actor and predicate as fields** (review Q1 → a). The design review chose shared statics with these fields:
-   - `StaticAbility::CantPlayLands { who: Actor }` (deferred with Worms of the Earth)
-   - `StaticAbility::CantEnterBattlefield(CardPredicate)` (deferred with Worms of the Earth)
-   - `StaticAbility::CantCast { who: Actor, spells: CardPredicate }` (Void Winnower)
-   - Void Winnower's block clause as `StaticAbility::Restriction(StaticRestriction { scope: StaticScope::OpponentsControl(pred), kind: Restriction::CantBlock, unless: None })` — new `StaticScope::OpponentsControl` and `Restriction::CantBlock`, read by the existing blocker solver.
-   - Search Party Captain as existing `StaticAbility::CostsLess { amount: EffectValue::CreaturesAttackedThisTurn, .. }` — one new `EffectValue`.
-   - `LoyaltyAbilitiesCostAdditional(i32)` and `RevealLibraryTop` unchanged.
-   - First Pass 3 check: every reader of `StaticScope` (`managym/state/src/card.rs:354`) handles an opponent scope without a hot-path cost.
-   - *Passed over*: the plan's seven variants (each costs an observability row, token and template, and renaming after ship needs `token_renames.rs`). Also passed over: converting existing `OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped` — token renames, own change.
-2. **CR 111.4 token names are a separate outcome** (review Q2 → a). About fifty token names would change and they feed the naming vocabulary checkpoints record. Here: write the 111.4 #1 test faithfully, `#[ignore = "MTG-<n>: …"]`, file the bug Task (derive unnamed token names from subtypes + "Token"; only named tokens store a name). No rename attempt in Pass 2. *Passed over*: renaming here.
-3. **Ledger shape** (review Q3 → a): single bug-id owner, `unreviewed`, reviewed-section list, rules date — folded into the taxonomy above.
-4. **`LayerCount::CardsInHand`** is added for Maro as planned; unifying `LayerCount` with `EffectValue` is deferred (see Deferred findings).
-5. **Triggers get subjects**: `TriggerCondition::Blocks { subject }` and `BecomesBlocked { subject }`, shaped like `Attacks`.
-6. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
-
-## Done when
-
-Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, observable choices, real consumers) and the Task brief:
-
-- `managym/tests/fixtures/cr_examples.jsonl` lists all 278 worked examples from the 2026-11-06 Comprehensive Rules in CR order with zero vendored rules text, and every one of the 83 in-scope examples is classified as `tested`, `bug`, `needs`, or `out-of-scope` (zero `unreviewed` in scope).
-- The ledger guard test passes and catches missing tests, wrong `#[ignore]` state, duplicate `(rule, n)`, or `unreviewed` rows inside the reviewed sections.
-- All 46 targeted in-scope examples have faithful tests; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task (`status: "bug"`).
-- Every newly authored card passes Scryfall shell conformance (`conformance_tests`), offline Scryfall/printing checks (`cards::scryfall`), and observability guards (`cards::observability`).
-- Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), Academy opening fixtures, and semantic conformance receipts agree with zero regressions in `test_pinned_pilot.py` and `scripts/public_api.py check`.
-- The final report records counts per status, every first-run failure with fix or bug Task, and the missing-mechanics table grouped into ~3 mechanics per proposed follow-on Task.
-
-## Acceptance check
-
-```bash
-# 1. Ledger guard + all rules tests + card shell conformance + card tests (debug, 2 jobs, 2 threads)
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test conformance_tests --test semantic_conformance_tests \
-  -p managym-cards --test cards --test-threads 2
-
-# 2. Focused ledger guard demo
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(cr_examples)' --test-threads 2
-
-# 3. Formatting and lint across all three workspace crates
-cargo fmt --manifest-path managym/Cargo.toml --all -- --check
-CARGO_BUILD_JOBS=2 cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings
-
-# 4. Python extension + cross-consumer checks (after rebuilding cp313 extension)
-uv run --no-sync python scripts/public_api.py check
-uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py tests/academy/test_play_demo.py -q
-```
-
-Expected result: all commands exit 0; the ledger guard verifies all 278 rows (all 83 in-scope resolved, 0 missing test names); `conformance_tests`, `scryfall`, `observability`, `semantic_conformance_tests`, `test_pinned_pilot.py`, and `public_api.py check` pass.
-
-## Source of truth
-
-- **CR example index**: `managym/tests/fixtures/cr_examples.jsonl` — one JSON object per line, sorted in CR order:
-  ```json
-  {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"blocked attacker divides combat damage freely among blockers"}
-  {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"+1/+1 and -1/-1 counters cancel only after SBA checks death LKI"}
-  {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer (simultaneous control gain across multiple opponents)","summary":"Blatant Thievery gains control of each opponent's target simultaneously"}
+- **Files:**
+  - `managym/state/src/card.rs`: add `default_token_name`, `TokenDefinition::new`, and empty-name fallback in `ObjectDefinition::token`.
+  - `managym/cards/src/tokens.rs`: split `face` (unnamed, no `name` parameter) and `named_face` (explicitly named); update all 64 token definitions (55 unnamed → `face`, 8 named → `named_face`, `token.tarmogoyf` unchanged).
+  - `managym/src/cards/content_pack.rs`: have `ContentPack::token_name` strip trailing `" Token"` for prose descriptions (`"Create 1 Clue token"`, `"Create 2 Dwarf Berserker tokens"`).
+  - `managym/cards/tests/cards/check_scryfall.py`: compare Scryfall's printed token header against bare subtypes for unnamed tokens and `name` for explicitly named tokens.
+  - `managym/cards/tests/cards/scryfall.rs`: add offline catalog guard verifying all 55 unnamed tokens derive `default_token_name(&subtypes)`, all 9 named tokens keep explicit names, and `default_token_name(&[]) == "Token"`.
+  - `managym/cards/tests/cards/khm.rs`: remove `#[ignore = "MTG-612: ..."]` on `cr_111_4_dwarven_reinforcements_unnamed_token_name`.
+  - `managym/tests/fixtures/cr_examples.jsonl`: change rule `111.4` n=`1` from `"status":"bug"` to `"status":"tested"`.
+  - `managym/README.md`: update the illustrative CR ledger `bug` example (lines 439, 474) so docs don't cite the fixed test as ignored.
+  - `managym/tests/rules/` (new `cr_111_tokens.rs` or in `cr_111_4` tests): add constructed interaction tests covering:
+    1. Unnamed multi-subtype token (`Dwarven Reinforcements` → `"Dwarf Berserker Token"`, subtypes `["Dwarf", "Berserker"]`) and single-subtype/predefined tokens (`Ally Token`, `Clue Token`, `Food Token`, `Treasure Token`, `Jace Token`).
+    2. Explicitly named tokens (`Minsc, Beloved Ranger` → `"Boo"`, `Disa the Restless` → `"Tarmogoyf"`, `Fire Navy Trebuchet` → `"Ballistic Boulder"`).
+    3. Token copy of a card (`Gray Ogre` copy → `"Gray Ogre"`, not `"Gray Ogre Token"`) and token copy of an unnamed token (`Dwarf Berserker Token` copy → `"Dwarf Berserker Token"`, not `"Dwarf Berserker Token Token"`).
+    4. Post-entry independence (CR 111.4): adding/setting creature types on a `Dwarf Berserker Token` leaves its name `"Dwarf Berserker Token"`, and `Modification::SetName` on it leaves its subtypes `["Dwarf", "Berserker"]`.
+    5. Same-name permanent matching (`Maelstrom Pulse` / `CardPredicate::named`) matches two `Dwarf Berserker Token`s and distinguishes a token named `"<X> Token"` from any card named `"<X>"`.
+    6. Replay / fork equivalence and viewer privacy unchanged across token creation and naming.
+- **Focused checks:**
+  ```bash
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 \
+    -p managym-cards --test cards -E 'test(khm::cr_111_4) | test(afr::cr_111_4) | test(m3c::) | test(scryfall::)'
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 \
+    --test rules_tests -E 'test(cr_examples) | test(cr_111)'
   ```
-  Rules source: Wizards Comprehensive Rules effective 2026-11-06 (`MagicCompRules 20261106.txt`, downloaded to `/tmp/` during authoring, never committed). Verified parse: 278 `Example:` lines, 0 mid-line occurrences, 0 multi-paragraph continuations; 83 in MTG-588 scope (Parts 1: 34, 4: 1, 5: 8, 601–608: 37, 704: 3) and 195 outside MTG-588 scope (Parts 8–9: 44 `out-of-scope`; Parts 2, 3, 609–616, 700–703/705+: 151, split between `out-of-scope` where applicable and `unreviewed`).
-- **Card & token definitions**: `managym/cards/src/<first_printing_set>.rs` and `managym/cards/src/tokens.rs`, exposed only through `managym_cards::catalog()` and `token_catalog()`.
-- **Rules & card tests**: `managym/tests/rules/cr_<section>_*.rs` (for generic examples and multi-card rules scenarios) and `managym/cards/tests/cards/<set>.rs` (for single-card examples and card behavior witnesses).
 
-## De-risking findings (verified against the codebase)
+### Slice 2 — Learning-token renames (`token_renames.rs`) and Rust test suite alignment (~45 min)
 
-1. **Exact 83-example bijection** (verified by script against `MagicCompRules 20261106.txt` and `managym/tests/fixtures/scryfall_cards.json`):
-   - **22 existing-card or generic tests**: `101.4#1`, `107.1b#1`, `107.4e#1`, `113.2a#1`, `113.6m#1` (`Reassembling Skeleton`), `118.12#1` (`Standstill`), `120.5#1` (`Lightning Bolt`), `510.1c#1` (`Elvish Regrower` + `Vampire Spawn` + `Helpful Hunter`), `601.2c#1`, `602.1a#1`, `603.2c#1`, `603.2e#1`, `603.2g#1`, `603.6b#1`, `603.7a#1`, `603.7a#2`, `603.7c#1`, `603.8#1`, `603.10a#1`, `605.2#1`, `605.4a#1`, `608.2d#1`.
-   - **10 `tested` with 12 new real cards + 4 tokens using today's rules types**:
-     - `107.1b#2`: `Viridian Joiner` (`mrd.rs`) — `Effect::AddMana { amount: EffectValue::SourcePower }` already exists (`managym/state/src/ability.rs:1055`, `managym/src/flow/layers.rs:563`).
-     - `107.1b#3`: `Chameleon Colossus` (`mor.rs`) — `Keyword::Changeling`, `StaticAbility::Protection(Color::Black)`, `Modification::ModifyPt` with `SourcePower` already exist.
-     - `111.3#1`: `Jade Mage` (`m12.rs`) + `token.saproling`.
-     - `111.4#1`: `Dwarven Reinforcements` (`khm.rs`) + `token.dwarf_berserker` (`StaticAbility::Foretell` already exists at `managym/state/src/card.rs:1431`).
-     - `111.4#2`: `Minsc, Beloved Ranger` (`afr.rs`) + `token.boo` (`SetBasePt { X, X }`, `AddSubtypes`, `sorcery_timing` already exist).
-     - `111.11#1`: `Disa the Restless` (`m3c.rs`, new set module) + `Tarmogoyf` (`fut.rs`) + `token.tarmogoyf` (`LayerValue::GraveyardCardTypes` already exists at `managym/state/src/card.rs:1246`; `token.ajanis_pridemate` in `managym/cards/src/tokens.rs:85` establishes the exact pattern for predefined named card tokens). Note: Disa's first trigger ("put into your graveyard from anywhere other than the battlefield") needs a tiny `not_from_zone` or `exclude_zone: ZoneType::Battlefield` check beside `TriggerCondition::FromZone` (`managym/src/flow/triggers.rs:2218`).
-     - `601.2h#1`: `Altar's Reap` (`isd.rs`) + `Thunderscape Familiar` (`pls.rs`).
-     - `603.4#1`: `Felidar Sovereign` (`zen.rs`).
-     - `607.4#1`: `Paradise Plume` (`tsp.rs`) — `AsEntersChoose(Color)`, `CardPredicate { chosen_color: true }`, and `AddOneColorManaValue { chosen_color: true }` all exist (`managym/src/flow/mana/tests/manual_payment.rs:1019–1030`).
-     - `608.2b#1`: `Sorin's Thirst` (`m12.rs`).
-   - **16 originally proposed examples with shared primitives**. Pass 3 classified two as `needs` after the Worms of the Earth dependency surfaced:
-     - `101.2#1` + `608.3e#1`: `StaticAbility::PlayersCantPlayLands` (in `Game::can_play_land`, `managym/src/flow/play.rs:181`) and `StaticAbility::LandsCantEnterBattlefield` (in `proposed_event.rs` / `resolution.rs` per CR 608.3e), printed by `Worms of the Earth` (`drk.rs`), paired with `Dryad Arbor` (`fut.rs`, using existing `color_override` at `managym/state/src/card.rs:2306`) and existing `Clone`.
-     - `111.12#1`: `Mimic Vat` (`som.rs`) — `ObjectSelector::ExiledWithSource`, `Effect::MayExileTriggeringWithSource`, `Effect::CreateTokenCopy` over arbitrary selectors (`managym/src/flow/resolution.rs:2414`), and `CreateDelayedTrigger` already exist; only needs returning prior `ExiledWithSource` cards to their owners' graveyards on imprint.
-     - `113.12#1`: `Muraganda Petroglyphs` (`fut.rs`) + `Runeclaw Bear` (`m10.rs`) — needs `CardPredicate.no_abilities` (reads layered `Characteristics` in layer 7c).
-     - `115.1a#1`: generic cycling trigger — `ActivatedAbilityDefinition.discard_source` already exists (`managym/state/src/card.rs:1088`); needs `KeywordAction::Cycle` emitted on cycling activation so a triggered ability can fire when cycled.
-     - `115.7e#1`: `Arc Trail` (`som.rs`, uses existing `TargetRelation::DistinctFromEarlier` at `managym/state/src/ability.rs:2384`) + `Redirect` (`m11.rs`) + `Runeclaw Bear` + existing `Llanowar Elves` — `Game::next_retarget` ALREADY implements `may_keep: bool` and coupled swap completion (`managym/src/flow/retarget.rs:8–16, 256`); just expose `may_keep: bool` (`skip_serializing_if = "Not::not"`) on `Effect::ChangeTarget`.
-     - `508.2a#1`, `509.3f#1`, `608.2k#1` (`Wall of Tears`, `sth.rs`): `TurnStep::EndOfCombat` (appended to `TurnStep` at `managym/state/src/ability.rs:813`) + `TriggerCondition::Blocks` and `TriggerCondition::BecomesBlocked`.
-     - `509.1c#1`: `Restriction::BlocksEachCombat` wired into the existing coupled blocker solver (`managym/src/flow/block_requirements.rs`).
-     - `601.3a#1`: `Void Winnower` (`bfz.rs`) + `Rolling Thunder` (`tmp.rs`, `TargetRequirement { max: ANY_NUMBER, division: Some(EffectValue::X) }` already exists at `managym/src/flow/target_authority_tests.rs:1509–1516`) — needs `CardPredicate.even_mana_value` + `StaticAbility::OpponentsCantCast(CardPredicate)` (with CR 601.3a X-spell legality check) + `StaticAbility::OpponentsCantBlock(CardPredicate)`.
-     - `601.3e#2`: `Garruk's Horde` (`m12.rs`) + `Melek, Izzet Paragon` (`dgm.rs`) + `Giant Killer // Chop Down` (`eld.rs`) — `CastFromLibraryTop` already evaluates Adventure inset faces (`managym/src/flow/play.rs:366–375`), `InsetSpell::Adventure` and `CopyTriggeringObject` already exist; only needs `StaticAbility::RevealLibraryTop` (public top card, mirroring 4-line `LookAtLibraryTop` at `managym/src/flow/statics.rs:512, 660`).
-     - `606.5#1`: `Carth the Lion` (`mh2.rs`) — needs `StaticAbility::LoyaltyAbilitiesCostAdditional(i32)` checked in loyalty legality & payment; its look-at-top-7 ability uses existing `Effect::LookAndSelect`.
-     - `608.2i#1`: `Search Party Captain` (`mid.rs`) + existing `Bear Cub` — needs `StaticAbility::CostsLessPerCreatureAttackedThisTurn` reading existing `TurnState.attacks_this_turn` (`managym/src/flow/turn.rs:416–430`).
-     - `608.2j#1`: generic — needs `CardPredicate.not_colors: Vec<Color>` (mirrors `not_card_types` / `not_subtypes` in `managym/state/src/predicate.rs:82, 105`).
-     - `704.4#1`: `Maro` (`mir.rs`) — needs `LayerCount::CardsInHand` (mirrors existing `EffectValue::CardsInHand` at `managym/state/src/ability.rs:1109`).
-   - **30 `needs`** (whole keyword mechanics or major subsystems, NOT built here; grouped into ~3 per follow-on Task in the report):
-     - Keyword mechanics: `phyrexian mana` (`107.4f#1`), `flip cards` (`110.5c#1`), `retrace` (`111.4#3`), `haunt` (`113.6k#1`), `morph` (`118.12#2`, `601.3e#1`), `wither` (`120.4d#1`), `shadow` (`509.1b#1`), `bestow` (`601.3b#1`), `embalm` (`603.12#1`), `regeneration` (`608.2b#2`, plus `607.2i#1`), `multi-kicker` (`607.2i#1`), `undying` (`704.8#1`).
-     - Major subsystems: `stack-continuous-effects` (`112.4#1`), `dynamic/board-dependent mana abilities` (`106.5#1`, `106.6#1`, `106.7#1` — payment search/direct cross-check contract in `managym/src/flow/mana/`), `draw replacement & non-mana cumulative upkeep` (`118.11#1`), `damage prevention shields & life-floor replacement` (`120.4d#2`), `game-loss replacement` (`400.6#1`, `704.7#1`), `additional upkeep steps` (`500.10#1`), `coupled attacker restrictions & requirements` (`508.1c#1`, `508.1d#1` — `combat_actions.rs:112` checks only single-creature `must_attack`, no coupled attacker solver exists), `multi-mode / kicked-mode spells` (`601.4#1`), `first-draw reveal static & linked reveal trigger` (`603.11#1`), `temporary ability-copying & linked exile pools` (`607.5#1`), `become-copy effects & per-ability-set entry choices` (`607.5a#1`, `607.5a#2`), `arbitrary-count targeting & resolution target ordering` (`608.2f#2`).
-   - **5 `out-of-scope`**: `123.6b#1`, `123.6c#1–#3` (stickers); `608.2f#1` (Blatant Thievery, multiplayer).
+- **Files:**
+  - `managym/src/cards/token_renames.rs`:
+    - Add all 41 `("name", old, Some("<old> Token"))` renames to `RECORDS`.
+    - Add the 5 multi-subtype `(Text, old, Some("<old> Token"))` renames to `TOKENS`.
+    - Ensure `record_renames()` retains pre-0.3.0 `"execution/6/<old>"` retirements for all renamed `"name"` entries independently of live `content_names()`.
+    - Extend `token_renames::tests` to assert that `"Ally"` → `"Ally Token"` (record name), `"Elf Warrior"` → `"Elf Warrior Token"` (both record name and text token), and `"execution/6/Ally"` (retired pre-0.3.0 synthetic record) resolve cleanly.
+  - Update Rust tests querying unnamed tokens by bare old name (`"Ally"` → `"Ally Token"`, `"Clue"` → `"Clue Token"`, `"Food"` → `"Food Token"`, `"Treasure"` → `"Treasure Token"`, `"Spirit"` → `"Spirit Token"`, `"Jace"` → `"Jace Token"`, etc.):
+    - Engine unit/integration tests: `managym/src/cards/pool.rs`, `managym/src/format/limited.rs`, `managym/src/agent/env/state_edit_tests.rs`, `managym/src/flow/state_edit/tests.rs`, `managym/src/flow/resolution_tests.rs`, `managym/tests/content_pack_tests.rs`, `managym/tests/rules/engine_events.rs`, `managym/tests/rules/presentation_events.rs`.
+    - Card tests across the ~42 set files in `managym/cards/tests/cards/` (bulk in `tla.rs`, `fdn.rs`, `fra.rs`, `tle.rs`, `blb.rs`, `roe.rs`, `afr.rs`, `rix.rs`, `nec.rs`, `fin.rs`, etc.).
+- **Focused checks:**
+  ```bash
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --lib -E 'test(token_renames) | test(record_vocabulary) | test(pool::) | test(limited::) | test(state_edit)'
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --test content_pack_tests --test conformance_tests
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
+  CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2
+  ```
 
-2. **Observability guard constraint** (`managym/cards/tests/cards/observability.rs:3109`): every new `StaticAbility` or `AdditionalCost` variant MUST be printed by a real registered card and have a named directed behavior test in `managym/cards/tests/cards/<set>.rs`. The added variants are printed by `Carth the Lion`, `Garruk's Horde` and `Melek`, and `Void Winnower`.
+### Slice 3 — Native extension rebuild, checkpoint/pilot verification, Academy UI/fixtures & Python tests (~35 min)
 
-3. **CR 111.4 unnamed token naming**: `managym/cards/src/tokens.rs` names unnamed tokens without `" Token"` (Scryfall's printed token name), whereas CR 111.4 #1 (`Dwarven Reinforcements`) requires `"Dwarf Berserker Token"`. Decided: `bug` row, ignored test, filed bug Task (concept review decision 2).
+- **Steps & files:**
+  - Rebuild the native extension (`uv run --extra play maturin develop --manifest-path managym/Cargo.toml --features python` or atomic `.so` rebuild per `AGENTS.md`).
+  - `academy/ui/src/lib/curated-pack.ts` + `academy/ui/src/lib/curated-pack.test.ts`: add `' Token'` fallback in `resolveTreatment` so live `"Ally Token"` / `"Clue Token"` frames retain curated pack treatments while frozen `v2/manifest.json` stays untouched.
+  - Refresh the 5 live `-opening-v1.json` Academy fixtures:
+    `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
+  - Update Python tests asserting bare old token names:
+    - `tests/env/test_game_state_edits.py`
+    - `tests/env/test_hypothesize_decklist.py`
+    - `tests/training/test_format_legality.py`
+    - `tests/semantic/test_current_content.py`
+    - `tests/semantic/test_learning_projection.py`
+    - `tests/verify/test_native_observation_contract.py`
+    - `tests/academy/test_card_faces.py`
+    - `tests/academy/test_decision_surface.py`
+    - `tests/academy/test_explained_changes.py`
+    - `tests/academy/test_loyalty.py`
+    - `tests/academy/test_merchant_payment_recovery.py`
+    - (And check `tests/model/test_checkpoint_binding.py`: add a regression assertion that a checkpoint with old unnamed token keys `"Ally"` and `"Elf Warrior"` rebinds onto `"Ally Token"` and `"Elf Warrior Token"` with identical weights!)
+- **Focused checks:**
+  ```bash
+  uv run python scripts/public_api.py check
+  uv run --extra dev pytest \
+    tests/model/test_pinned_pilot.py \
+    tests/model/test_checkpoint_binding.py \
+    tests/model/test_record_vocabulary.py \
+    tests/model/test_effect_vocabulary.py \
+    tests/model/test_admission.py \
+    tests/model/test_record_coverage.py \
+    tests/test_public_api_contract.py \
+    tests/env/test_game_state_edits.py \
+    tests/env/test_hypothesize_decklist.py \
+    tests/training/test_format_legality.py \
+    tests/semantic/test_current_content.py \
+    tests/semantic/test_learning_projection.py \
+    tests/verify/test_native_observation_contract.py \
+    tests/academy/test_card_faces.py \
+    tests/academy/test_card_art.py \
+    tests/academy/test_curated_pack.py \
+    tests/academy/test_learn_setup.py \
+    tests/academy/test_choice_navigation.py \
+    tests/academy/test_trigger_order.py \
+    tests/academy/test_decision_surface.py \
+    tests/academy/test_explained_changes.py \
+    tests/academy/test_loyalty.py \
+    tests/academy/test_merchant_payment_recovery.py -q
+  npm --prefix academy/ui test -- --run src/lib/curated-pack.test.ts
+  ```
 
-4. **Downstream fixtures shifted by new cards**: adding 27 cards shifts name-ordered `CardDefId`s in `default_content_pack()`. Verified from recent card PRs (`ac2b7d6bb`, `5ea45c0b6`) that we must refresh:
-   - `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`)
-   - `managym/cards/src/reprints.tsv` and `managym/cards/src/boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`)
-   - Academy opening fixtures (`scripts/refresh_academy_fixtures.py`)
-   - Active semantic conformance receipts (`conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json` + `conformance/authored-match-parity-w17-v2/` + `conformance/authored_match_parity.py`)
-   - Verify `tests/model/test_pinned_pilot.py` (binds by key; must pass without re-recording unless a token/column changes) and `scripts/public_api.py check`.
+## 4. Surface Impact, Invariants & Stress States (`card-perf`)
 
-## Affected surfaces and consumers
+- **Native:** `managym_state::card::{default_token_name, TokenDefinition::new, ObjectDefinition::token}`, `managym_cards::tokens`, `ContentPack::token_name`, `token_renames.rs`.
+- **Python / Public API:** No schema or signature change (`managym/__init__.pyi` and `tests/public_api.json` unchanged). `managym.token_definitions()`, `managym.content_pool("world")`, and `managym.card_definitions_json()` report CR 111.4 names on unnamed tokens.
+- **LLM text & action descriptions:** `CreateToken` prose keeps `"Create 1 Clue token"` / `"Create 2 Dwarf Berserker tokens"` via `ContentPack::token_name`. On-battlefield permanent labels and action targets show CR 111.4 names (`"Tap Food Token to pay"`, `"Target Ally Token"`, `"Dwarf Berserker Token"`).
+- **Learning tokens & checkpoints:** Frozen v11 input version unchanged; `catalog_tokens` unchanged in token content; `name_candidates` unchanged; `record_vocabulary` updates 41 `RecordNamespace::Name` entries and 5 multi-subtype `TokenKind::Text` entries, all classified with successors in `token_renames.rs` plus pre-0.3.0 `execution/6/<old>` retirements.
+- **Replay, forks, viewer privacy, complete offers:** Token name derivation is deterministic at catalog load and stored in `PrintedCharacteristics`; offers, replay digests, fork isolation, and viewer privacy invariants are preserved.
+- **Stress states for `card-perf`:** Token name derivation runs once at catalog startup (zero per-step cost). Run `duplicate-tokens` (many copies of unnamed tokens on board across `actions`, `characteristics`, `observe`, `clone`) and `collector-food` (Food token trigger/payment board) via `bench_states` before and after to confirm zero regression.
 
-- `managym/README.md` (`### Comprehensive Rules example ledger`) and `managym/cards/tests/cards/README.md` (user/contributor docs for the ledger and test-path contract, written ahead of implementation)
-- `managym/tests/fixtures/cr_examples.jsonl` (new source of truth for CR examples)
-- `managym/tests/rules/` (`cr_examples_ledger.rs` guard + `cr_<section>_*.rs` test modules registered in `mod.rs`)
-- `managym/state/src/` (`ability.rs`, `card.rs`, `predicate.rs`) and `managym/src/flow/` (`play.rs`, `statics.rs`, `triggers.rs`, `resolution.rs`, `proposed_event.rs`, `block_requirements.rs`, `combat_actions.rs`, `layers.rs`) + `managym/src/agent/` (`ability_description.rs`, `observation.rs`, `observation_encoder.rs`, `record_vocabulary.rs`) for the small Pass 3 primitives
-- `managym/cards/src/` (1 new set module `m3c.rs`, 22 existing set modules, `tokens.rs`, `lib.rs`, `reprints.tsv`, `boosters.tsv`)
-- `managym/cards/tests/` (`cards.rs`, `cards/<set>.rs`, `cards/observability.rs`)
-- `managym/tests/fixtures/scryfall_cards.json`
-- `managym/academy/fixtures/*-opening-v1.json`
-- `conformance/semantic-kernel-w17-v6/` and `conformance/authored_match_parity.py`
-- Python extension (`managym/_managym.*.so`), verified via `test_pinned_pilot.py`, `test_play_demo.py`, and `scripts/public_api.py check`
+## 5. Obsolete Symbols Removed
 
-## Absent and error states
-
-- **Ledger guard (`cr_examples_ledger.rs`)**: fails with the exact `(rule, n)` and reason if:
-  - any line is malformed JSON or missing `rule`, `n`, `status`, or `summary`;
-  - `(rule, n)` is duplicated, out of CR order, or total count != 278;
-  - any summary starts with `"Example:"` or looks like vendored CR text;
-  - any `tested` row lacks `test`, points to a missing file/function, or points to an `#[ignore]`d test;
-  - any `bug` row lacks `test`, or its test is missing or lacks `#[ignore = "MTG-<digits>: …"]`;
-  - any `needs` row lacks a nonempty slug list, or any `out-of-scope` row lacks `reason`;
-  - any `unreviewed` row falls inside the guard's reviewed-section list;
-  - the count differs from 278, with a message naming the rules edition (effective 2026-11-06).
-- **Card definitions**: missing Scryfall fixture row fails `conformance_tests`; duplicate/malformed Scryfall UUID or unsorted `reprints.tsv`/`boosters.tsv` fails `cards::scryfall`; unmapped rules-type variant fails `cards::observability` at compile time or test time.
-- **RevealLibraryTop**: when library is empty, exposes nothing; when non-empty, both viewers observe the top card and hidden-world samplers pin that known top card instead of resampling it.
-
-## Operational boundary
-
-- **Build & test limits**: always validate in debug with `CARGO_BUILD_JOBS=2` and `--test-threads 2`. Every new test must complete in < 1s (well under CI's 5-minute nextest timeout).
-- **Offline CI**: all tests and the ledger guard run completely offline; Scryfall bulk data (`/tmp/default-cards.jsonl.gz`) and the Wizards CR text (`/tmp/MagicCompRules_20261106.txt`) stay strictly in `/tmp/` and are never committed or read by tests.
-- **Memory/perf ceilings**: keep `Game`/`GameState` within existing inline `size_of` assertions in `managym/src/flow/game.rs`; no hot-path regressions on boards without the new static abilities.
-
-## Security and privacy
-
-- No auth, credentials, secrets, telemetry, or untrusted input paths change; `lf security-review` is not required.
-- Viewer-safety invariant: `StaticAbility::RevealLibraryTop` reveals only the top card of the controller's library (matching printed text "Play with the top card of your library revealed"), keeping all deeper library cards and hidden hands private; verified by `cards::observability` viewer-safety checks.
-
-## Exclusions
-
-- **Missing keyword mechanics and major subsystems (30 rows in `needs`)**: neither implemented nor filed as Tasks here; documented in the report with unlocked rows and proposed groups of ~3 per follow-on Task.
-- **Serial Tasks 2 & 3 sections** (Parts 2, 3, 609–616, 700–703/705+): listed in the ledger (as `unreviewed`, or `out-of-scope` for multiplayer/casual/procedure) but tests are not written in MTG-588.
-- **Content hashes and CR refresh tooling** (Vision D): excluded.
-- **Engine Budget baseline re-recording**: not planned unless a benchmark digest legitimately moves from catalog-id shifts (checked in Pass 4).
-
-## What goes
-
-- Nothing is removed; all existing tests, frozen conformance corpora (`semantic-kernel-w17-v2`), existing token definitions/names, and published API contracts survive intact.
-
-## Passes
-
-### Pass 1 — Ledger, guard, and 22 scenarios shipped in `8f51a9ad1` (21 pass, one tracked bug)
-
-CR 603.8 #1 exposed a missed state trigger during discard then draw.
-[MTG-611](https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038)
-tracks the ignored test. The state-trigger contrast in CR 704.4 #1 must stay
-in the Maro scenario and may reproduce the same bug.
-
-### Pass 2 — Added 12 cards and four tokens in `548bf3144` (nine examples pass, CR 111.4 #1 tracked by MTG-612)
-
-The Scryfall bulk file is at `/tmp/default-cards.jsonl.gz`. The sixteen
-remaining cards' debut-set records are in `/tmp/mtg588-pass3-printings.json`,
-keyed by Scryfall name. Pass 2 first-run findings are in `scratch/report.md`.
-
-### Pass 3 — Shared primitives, 15 cards and 14 scenarios in `e23030794`
-
-CR 704.4 #1 reproduced MTG-611. The Maro survival check passes independently.
-CR 101.2 #1 and CR 608.3e #1 need both land prohibitions and the ordered
-optional upkeep payment for a complete Worms of the Earth. Pass 4's report
-should include those two dependencies. Seven existing typecycling abilities
-now identify their cycling activations in the token catalog, so run the
-pinned-pilot check before recording any new evidence.
-
-### Pass 4 — Catalog/fixture refresh, cross-consumer verification, and final report
-
-*Brings all consumers into agreement with the expanded catalog and produces the complete report.*
-
-- Rebuild the CPython 3.13 extension atomically (`maturin build --release`, atomic replace in `managym/`).
-- Refresh `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`), `reprints.tsv` + `boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy opening fixtures (`scripts/refresh_academy_fixtures.py`), and active semantic conformance receipts (`conformance/semantic-kernel-w17-v6/` + `conformance/authored_match_parity.py`).
-- Run the full acceptance check (`rules_tests`, `conformance_tests`, `semantic_conformance_tests`, `cards`, `cargo fmt --all --check`, `cargo clippy`, `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_play_demo.py`).
-- Write `scratch/report.md` (and include in the PR/final summary):
-  1. Counts per status across all 278 rows and across the 83 in-scope rows.
-  2. Every example that failed on first run, with its fix or filed bug Task.
-  3. Every missing mechanic in `needs` with the exact ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (no follow-on Tasks filed).
-
-## Deferred findings
-
-- **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
-- **Unify `LayerCount` and `EffectValue`** (finding 5): one enum for "a number read from the game"; needs a review of which values are safe inside layer evaluation.
-- **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
-- **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
+- Remove the `name: &str` parameter from `managym/cards/src/tokens.rs`'s unnamed `face(...)` helper (replaced by `face(types, subtypes, text_box)` for unnamed tokens and `named_face(name, types, subtypes, text_box)` for explicitly named tokens). No other symbols are retired; no invented deletions.

@@ -1,36 +1,18 @@
-# MTG-588 assumptions and questions
+# MTG-612 assumptions and decisions
 
-Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in `scratch/plan.md`:
+Recorded during headless `card-batch` planning (2026-12-01). All reversible; defaults taken in `scratch/plan.md`:
 
-1. **Ledger status for Task 2 & Task 3 sections (Parts 2, 3, 609–616, 700–703/705+):**
-   Marked `unreviewed` (renamed from `pending` per concept review) (with clear multiplayer/casual/procedure rows marked `out-of-scope`) rather than `needs`, so MTG-588 does not conflate deferred sections with verified missing engine mechanics. Guard test forbids `unreviewed` inside its reviewed-section list.
-2. **Stickers (`123.6b #1`, `123.6c #1–#3`) and `Blatant Thievery` (`608.2f #1`):**
-   Marked `out-of-scope` (Unfinity/casual stickers outside modeled competitive formats; Blatant Thievery requires 2+ opponents to exercise simultaneous multi-target control gain). `101.4 #1` (APNAP simultaneous sacrifice) applies in 2-player and is tested rather than excluded.
-3. **Full-card fidelity gate on missing cards:**
-   Cards that have any ability needing a whole new keyword mechanic (e.g. `Heart-Piercer Manticore` for Embalm, `Spitting Image` for Retrace, `Plague Spores` for Regeneration, `Stormscape Battlemage` for multi-kicker + Regeneration) stay `needs` rows instead of being authored with omitted abilities.
-4. **CR 111.4 unnamed token naming (`Dwarven Reinforcements`):**
-   Settled headless per concept review: ignored test + filed bug Task here; the rename (~50 tokens, naming vocabulary) is its own outcome.
-5. **No content-hash or refresh script (Vision D):**
-   Deferred out of MTG-588 per `scratch/design.md`.
-6. **Concept review questions 1–3 (2026-12-01)** were unanswered; recommended answers (a) taken for all three — see plan "Concept review" section. Reversible until cards and tokens ship.
+1. **`token.jace` and `token.heartwood` are unnamed tokens under CR 111.4.**
+   `fra.rs` creates `token.jace` with *"create a blue Jace planeswalker token"* (subtype `Jace`, no explicit *"named Jace"* clause) and `token.heartwood` with *"Create a Heartwood token"* (predefined artifact subtype `Heartwood`, analogous to Treasure/Food/Clue under CR 111.10). Both derive `"Jace Token"` and `"Heartwood Token"`. Only the 9 tokens whose creating text specifies a name or copies a named card (`Ajani's Pridemate`, `Ballistic Boulder`, `Boo`, `Cadet`, `Koma's Coil`, `Marit Lage`, `Scion of the Deep`, `Tarmogoyf`, `Zeppelin`) keep explicit names.
 
-7. **CR 112.4 #1.** This example needs a stack continuous-effect model.
-   The spell path reads colors from the spell's characteristics and the
-   battlefield path applies color modifications to live permanents. No
-   existing effect changes a spell's color and carries it into its successor
-   appearance. The row records `stack-continuous-effects` as a missing
-   subsystem, leaving the other Pass 1 examples independent of it.
+2. **`ContentPack::token_name` strips trailing `" Token"` for prose descriptions.**
+   Its only three callers format `"Create {count} {} token(s)"`, `"Create a {} token"`, and `"Pending: create {count} {} tokens."`. Stripping `" Token"` avoids stuttering `"Create 1 Clue Token token"` while keeping `Object::name`, `ObjectDefinition::printed.name`, `registry_name`, and on-board labels faithful to CR 111.4 (`"Clue Token"`).
 
-8. **Pass 2 printing selection.** Use the regular printing when a card has
-   showcase or etched variants in its debut set. Use the earliest paper
-   token with the same characteristics, including the 2001 Magic Player
-   Rewards Saproling.
+3. **Frozen Academy `v2/manifest.json` packs stay immutable.**
+   Modifying `managym/academy/packs/*/v2/manifest.json` would invalidate `manifest_sha256` pinned by frozen study receipts and `-w17*.json` evidence. Instead, `academy/ui/src/lib/curated-pack.ts` (`resolveTreatment`) falls back to stripping trailing `' Token'`, while `card_art.py` and `card_faces.py` resolve `"Ally Token"` directly from the live catalog (`scryfall_id` cache keys are unchanged).
 
-9. **Worms of the Earth.** Keep CR 101.2 #1 and CR 608.3e #1 classified as
-   needing land prohibitions and ordered optional payment. The land clauses
-   in the plan cover the examples but leave the upkeep ability incomplete.
-   The engine needs a choice in upkeep order that can accept two selected
-   land sacrifices, accept damage or pass to the next player. Dryad Arbor
-   has a complete definition and a separate land-play and mana test.
-10. **Color exclusion.** Store a compact mask and serialize the excluded color
-    names. A vector widened the inline `Game` past its existing size limit.
+4. **No new wire field on `TokenDefinition` / `PoolDefinition`.**
+   Deriving `printed.name` when empty in `TokenDefinition::new` / `ObjectDefinition::token` keeps `managym/__init__.pyi` and `tests/public_api.json` patch-clean, with zero runtime overhead. `check_scryfall.py` derives the Scryfall printed token title from `token_definitions()` subtypes for unnamed tokens.
+
+5. **Pre-0.3.0 synthetic `execution/6/<old>` retirements stay covered.**
+   Because the 41 old unnamed token names leave live `content_names()`, `token_renames::record_renames()` also emits retired `("token", "execution/6/<old>", None)` entries for renamed `"name"` records so pre-0.3.0 checkpoints remain loadable.
