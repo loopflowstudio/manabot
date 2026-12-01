@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::flow::payment::TapPayment;
+use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::payment::Toward;
 use std::borrow::Cow;
 
@@ -107,6 +108,42 @@ fn coupling(
 }
 
 impl<'a> CoupledPayment<'a> {
+    /// Can equivalent sources share the boolean answer for an ordinary mana cost?
+    /// Tapping can change hexproof without changing supply if the mana abilities
+    /// only tap for fixed alternatives and nothing else can change their terms.
+    pub(super) fn interchangeable_activation_taps(&self, obligations: &[Obligation]) -> bool {
+        let game = self.game;
+        if game.state.suspended_decision.is_some()
+            || !obligations.iter().all(|owed| {
+                matches!(
+                    owed,
+                    Obligation::Pay {
+                        taps: Taps::None,
+                        ..
+                    }
+                )
+            })
+            || !game.state.effects.is_empty()
+            || game.functioning_command_objects(None).next().is_some()
+        {
+            return false;
+        }
+        // Inspect the copiable rules on both sides, including abilities currently
+        // unavailable. A tap could enable one that the payment model cannot see.
+        let hexproof = Keywords::of(&[Keyword::Hexproof]);
+        game.state.permanents.iter().flatten().all(|permanent| {
+            let object = &game.state[permanent.object];
+            object.triggered_mana_abilities.is_empty()
+                && object.statics.iter().all(|ability| {
+                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+                })
+                && object.activated_abilities.iter().all(|ability| {
+                    !ability.is_mana_ability()
+                        || ability.is_simple_mana_tap() && !profile::ability_reads_board(ability)
+                })
+        })
+    }
+
     pub(super) fn new(
         game: &'a Game,
         player: PlayerId,

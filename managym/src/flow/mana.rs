@@ -3858,8 +3858,11 @@ impl Game {
         if active_sources.next().is_none() {
             return Vec::new();
         }
-        let dedup = base.coupled.is_none() && active_sources.next().is_some();
         let pending_obligations = self.payment_obligations_for(player, base);
+        let dedup = active_sources.next().is_some()
+            && base.coupled.as_ref().is_none_or(|coupled| {
+                coupled.interchangeable_activation_taps(&pending_obligations)
+            });
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
             base.activation_payable(source_index, pos, &pool, &pending_obligations)
@@ -3875,7 +3878,10 @@ impl Game {
             {
                 continue;
             }
-            let Some(cache) = cache.as_mut() else {
+            let Some(cache) = cache
+                .as_mut()
+                .filter(|_| source.abilities.len() <= u64::BITS as usize)
+            else {
                 for (pos, ability) in source.abilities.iter().enumerate() {
                     if (include_simple_taps || !ability.automatic)
                         && check_ability(source_index, pos)
