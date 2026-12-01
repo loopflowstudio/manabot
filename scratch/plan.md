@@ -11,112 +11,122 @@ MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MT
   - Line 84 — `CR 603.8 #1` (`status: "bug"` -> `"tested"`): `rules::cr_603_trigger_examples::cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` (un-ignore `#[ignore = "MTG-611: ..."]`)
   - Line 188 — `CR 704.4 #1` (`status: "bug"` -> `"tested"`): `rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers` (un-ignore `#[ignore = "MTG-611: ..."]`)
 
-## Primitive Design (CR 603.8 & CR 608.2n)
+## Rules owned
 
-### Direct Rules Ownership
+CR 603.8 (state trigger fires once, rearms when its occurrence leaves the
+stack), CR 608.2n (an ability stays on the stack until resolution ends),
+CR 121.2 (draws one at a time), CR 610.3 (linked return is a later one-shot
+effect), CR 603.4 (intervening if), CR 704.4.
 
-- **CR 603.8**: A state trigger fires as soon as the game state matches its condition and waits to go onto the stack at the next available opportunity (stabilization before priority). It does not trigger again until that occurrence has resolved, been countered, or otherwise left the stack.
-- **CR 608.2n**: An ability remains on the stack until the final part of its resolution, when it is removed from the stack and ceases to exist.
-- **CR 121.2**: Multi-card draws occur one card at a time; a state trigger watching an intermediate hand count can fire between individual draws.
+## Done
 
-### Representation & Suppression (Zero New `GameState` / Wire Fields)
+- Passes 1–3 (`56b1e1304`, `6762850e2`, `c68e70a7a`): mid-resolution check in
+  `run_payment_frame` by revision diff, per-card draw check, frame-chain
+  suppression, `has_state_triggers` fast path, SearchNamed/LookAndSelect
+  per-pick checks, ledger rows 603.8 #1 and 704.4 #1 `tested`. Focused debug
+  nextest 26/26. These outcomes must survive: Dark Depths → Marit Lage, Tome's
+  fourth counter stacks above Scry, countering Tome with four counters
+  rearms it, Maro survives with the life gain waiting.
 
-`resolve_top_of_stack` (`managym/src/flow/resolution.rs`) pops `StackObject::TriggeredAbility` before `resolve_triggered_ability` constructs the `EffectFrame`, which already carries the printed trigger's exact identity (`source_identity: Some(triggered.source_identity)`, `ability: Some(triggered.ability_index)` only when `triggered.inline_effects.is_none()`, and `acquired: triggered.acquired`).
+## Concept review (`scratch/concept-review.html`, reviewed `c68e70a7a`)
 
-Rather than keeping `TriggeredAbility` on `state.stack_objects` (which would shift `Observation.stack_objects`, `continuation_frames`, frozen pilots, and `CastDuringResolution` stack-top semantics) or adding a duplicate tracking field to `GameState`, derive suppression directly from the resolving frame chain:
+The checkpoint is wrong: revision sampling and UI-sized picks don't match
+completed rules actions. Reproduced counterexamples (temporary debug drivers):
 
-1. Add zero-allocation helpers in `managym/src/flow/decision.rs`:
-   - `EffectFrame::is_resolving_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool`
-     - Returns `true` if `self.ability == Some(ability_index) && self.source_ref() == source && self.acquired.is_none()`, else recurses into `self.completion.is_resolving_printed_trigger(source, ability_index)`.
-   - `FrameCompletion::is_resolving_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool`
-     - Exhaustive `match` mirroring `SuspendedResolution::continuation()`: recurses through `Frame(parent)`, `Event { frame: parent, .. }`, `Decision(caller)`, `DiscardDuringResolution(caller)`, `ManaOutput(output)` (`&output.caller`), and `StateBased { next }`; returns `false` for leaf completions (`Priority`, `Continue`, `EndTurn`, `TurnFaceUp`, `Spell`, `Paid`, `Activated`, `DiscardPayment`).
-2. Update `Game::state_trigger_waiting(&self, source: Option<ObjectId>, ability_index: usize, active_frame: Option<&EffectFrame>) -> bool` (`managym/src/flow/triggers.rs`) to check:
-   - `self.unplaced_triggers()` (`pending_triggers` + `trigger_placement`)
-   - `self.state.stack_objects` (waiting on stack)
-   - `active_frame`, `self.state.suspended_decision`, and `self.state.cast_caller` via `is_resolving_printed_trigger`.
+1. **Sozin split search** — selecting the first of two Gray Ogres queues an
+   exactly-one-card trigger before the second pick; opponent ends at 21,
+   expected 20. LookAndSelect putting three cards into an empty hand stacks a
+   watch-for-two trigger; expected zero.
+2. **Rearm at stack departure** — countering an empty-hand trigger with an
+   ability that then draws leaves zero triggers; expected one.
+   `counter_ability` removes via `stack_objects_mut`, which bumps no revision,
+   so `run_payment_frame` skips the check.
+3. **Resolving ability as a target** — "you may cast a spell from hand, then
+   draw" with only an ability-counter in hand: no cast offer, because
+   `resolve_top_of_stack` pops the ability before `legal_targets_for_spec`.
+4. **Mana activations in a payment** — two Sunbaked Canyons paying {R}{R}
+   at 20 life with a watch-for-19 gain-4: ends 18, expected 22. Refutes
+   `scratch/questions.md` #11.
+5. **Linked return** — Day of Judgment with a linked return of a second Ogre:
+   no zero-creatures trigger. The follow-up `continue` at decision.rs ~1570
+   precedes detection. Same boundary in `proposed_event.rs::advance_immediate_batch`.
+6. **Effective ability** — granted empty-hand ability on Sol Ring: 0, expected
+   1. Printed ability with false intervening-if: 1, expected 0. Tome beside
+   Katara: one occurrence, expected two. `check_state_triggers_in` walks
+   printed abilities and builds `PendingTrigger` itself.
+7. **Copies** (source trace) — `retarget.rs::copy_stack_object` keeps source
+   and printed index, so a copy suppresses the original after it is countered.
+8. **Draw loop / perf** — per-card `zones.rs::draw` calls lose the
+   empty-library early exit; cold `trigger_index` builds the board to find
+   zero candidates; `indexed_sources` snapshots before the waiting check.
+   No release timings exist.
+9. **Pending trigger not projected at a decision** — at Scry the controller's
+   continuation lacks waiting-trigger kind 7; `append_private_frames` skips
+   the pre-placement queue. (Deferred, below.)
+10. **Cleanup** — delete `returns_to_printed_trigger` /
+    `resolves_printed_trigger` once the ability stays on the stack; the
+    two-trigger test (`cr_603_trigger_examples.rs` ~506) must assert source
+    and occurrence identity; revert formatting-only churn in `agent/env.rs`,
+    `agent/heuristic/choices.rs`, `flow/mana/autotapper.rs`,
+    `python/vector_env_bindings.rs`, FDN/FRA/RNA/USG card tests,
+    `learn_setup_tests.rs`, `decision_group.rs`, `structured_attacker_offers.rs`.
 
-Note: `Effect::EndTheTurn` replaces `*frame` with a fresh `FrameCompletion::EndTurn` frame (clearing `ability`), matching CR 725.1b (abilities on the stack cease to exist).
+Review questions 1–3 got no answer; headless, the recommended answers are
+taken (all "yes"). **For ship-review:** keeping the resolving triggered ability
+in `stack_objects` through resolution (as spells already are) adds a stack row
+to observations at decisions inside ability resolution. Alternative passed
+over: frame-chain suppression, which cannot supply the legal target in (3) or
+rearm in (2). If `tests/model/test_pinned_pilot.py` moves, record the break
+with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
 
-### Mid-Resolution Detection & Fast Path
+## Remaining passes
 
-Expose `Game::check_state_triggers_in(&mut self, active_frame: Option<&EffectFrame>)` (with `check_state_triggers(&mut self)` delegating to `self.check_state_triggers_in(None)`):
+### Pass 4 — the stack owns the occurrence; detection at completed actions
 
-1. **Zero-cost fast path when no state triggers exist (`may_have_state_triggers`)**:
-   - Store `has_state_triggers: bool` on `TriggerIndex` (set in `build_trigger_index`).
-   - In `may_have_state_triggers(&self)`:
-     - Check `self.derived.borrow_mut().at(self.state.revisions()).trigger_index.as_ref()`: when cached, return `index.has_state_triggers` in O(1). Because `DerivedCache::invalidate` preserves `trigger_index` across pure `hand`, `life`, `counters`, and `tapped` changes when no static board read depends on them, this stays O(1) across repeated mid-resolution state changes.
-     - When `trigger_index` is uncached, scan live battlefield permanents (`self.state.permanents.iter().flatten()`) and command-zone objects (`ZoneType::Command`) for any `Ability::Triggered` whose `condition.leaf()` is `TriggerCondition::NoCounters { .. } | TriggerCondition::State(_)` — without building `LayerBoard` or `TriggerIndex` (mirroring `refresh_control_with` in `statics.rs`).
-     - In `build_trigger_index`, `debug_assert!(!has_state_triggers || self.has_printed_or_granted_state_triggers())` or verify the invariant directly on printed state triggers so the pre-check cannot miss a source `check_state_triggers` would evaluate.
-2. **Lean evaluation when state triggers are present**:
-   - Return early if `!self.may_have_state_triggers()`.
-   - Call `self.refresh_control()` so control-changing continuous effects (`Modification::Control`) are current before checking conditions.
-   - Iterate `self.trigger_index()` entries matching `EventKinds::STATE_TRIGGER` directly instead of eagerly snapshotting every permanent through `indexed_sources`:
-     - Skip permanently lost-ability sources (`self.characteristics(permanent_id).abilities_lost`).
-     - Check `!self.state_trigger_waiting(object, ability_index, active_frame)` *before* evaluating `condition_holds` and *before* calling `self.snapshot_current_permanent(entry.object)`.
-     - Only snapshot `ObjectLki` when a state trigger actually fires.
-3. **Committed state-change checkpoints**:
-   - `run_payment_frame` (`managym/src/flow/decision.rs`):
-     - Around `advance_event_batch`: capture `let before = self.state.revisions();`; on `BatchProgress::Complete`, after `bind_event_results`, if `self.state.revisions() != before`, call `self.check_state_triggers_in(Some(&frame))` before enqueueing `followups`, starting the next `Decision::Discard`, or advancing to the next instruction in `frame.queue`.
-     - Around `execute_frame_effect`: capture `let before = self.state.revisions();`; if `frame.batch.is_none() && self.state.revisions() != before`, call `self.check_state_triggers_in(Some(&frame))` *before* parking any returned `Some(decision)` into `suspended_decision` (covers direct mutations such as `RemoveAllCounters`, `RemoveCounters`, `Tap`, `Untap`, `ApplyContinuous`, `DrawCards`, `AttachSourceTo`, `CreateEmblem`).
-     - In `FrameCompletion::Paid`: after `commit_spell_payment`, if `self.state.cast_caller_mut().take()` returns `Some(caller)`, call `self.check_state_triggers_in(Some(&caller.frame))` before resuming `caller` (catches casting a spell from hand during resolution while suppressing `caller` if it is a resolving state trigger).
-   - `Effect::DrawCards` (`managym/src/flow/resolution.rs`):
-     - When `count > 1 && self.may_have_state_triggers()`, draw one card at a time (`self.draw_cards(frame.controller, 1)`) and call `self.check_state_triggers_in(Some(frame))` after each card (CR 121.2). For `count == 1`, `run_payment_frame`'s post-effect check handles it; when `!self.may_have_state_triggers()`, preserve the existing `self.draw_cards(frame.controller, count)` call.
-   - Direct mid-decision / payment mutations outside `run_payment_frame`:
-     - `Decision::SearchNamed` (`managym/src/flow/decision.rs`): call `self.check_state_triggers_in(Some(&suspended.frame))` after `self.move_object(*object_id, ZoneType::Exile)`.
-     - `Decision::LookAndSelect` (`managym/src/flow/decision.rs`): call `self.check_state_triggers_in(Some(&suspended.frame))` after moving a card directly to hand (`reveal_object_to_hand` / `move_object(..., ZoneType::Hand)`).
-     - `complete_mana_upfront` (`managym/src/flow/mana.rs`): call `self.check_state_triggers_in(Some(&output.caller))` after committing tap / life costs before `complete_mana_output` or `run_frame(costs)`.
-     - `apply_mana_cost_tap` (`managym/src/flow/mana.rs`) and direct tap / exile / life cost commits in `managym/src/flow/payment.rs`: call `self.check_state_triggers_in(None)` (which inspects `suspended_decision` and `cast_caller`).
+Sync first: origin/main has `8dac75d0f` (inherited trigger modes and targets
+before they stack) and `e9565f7ba` (resolution payment changes); reuse their
+capture and placement APIs.
 
-## Build Order & Slices
+- `resolve_top_of_stack` keeps `StackObject::TriggeredAbility` on the stack;
+  its frame refers back by stack id; completion removes that id (also when a
+  spell was cast above it). EndTheTurn still clears it (CR 725.1b).
+- `state_trigger_waiting` reads unplaced triggers and `stack_objects` only;
+  delete the frame-chain helpers and their `active_frame` plumbing if unused.
+- Detection boundaries (replace the revision diff): after each completed event
+  batch and before its follow-ups/linked returns (`run_payment_frame`,
+  `advance_immediate_batch`), after each direct-effect instruction, after
+  each draw inside the existing `zones.rs` draw loop (restore early exit),
+  after each mana activation and direct tap/life cost commit (with the caller
+  still on the stack), and at stack departure (`counter_ability`, any removal).
+- Tests (rules binary): cases 2, 3 (cast and decline branches, fork at the
+  cast offer), 4, 5; two-trigger test asserts identities; existing 603.8 /
+  704.4 / Tome / Dark Depths cases stay green. Revert churn (10).
+- Teaches: whether stack retention disturbs observation/continuation tests
+  and the pinned pilot.
 
-### Slice 1: Mid-resolution CR 603.8 detection, resolving-frame suppression, and ledger closure (~30–45 min)
+### Pass 5 — simultaneous selections, effective abilities, copies, cost
 
-- **Files**:
-  - `managym/src/flow/decision.rs` — `EffectFrame::is_resolving_printed_trigger`, `FrameCompletion::is_resolving_printed_trigger`, `run_payment_frame` checkpoints, `FrameCompletion::Paid` checkpoint, `SearchNamed` & `LookAndSelect` checkpoints.
-  - `managym/src/flow/triggers.rs` — `TriggerIndex::has_state_triggers`, `may_have_state_triggers`, `check_state_triggers_in`, updated `state_trigger_waiting`.
-  - `managym/src/flow/resolution.rs` — per-draw check in `Effect::DrawCards` when `count > 1 && self.may_have_state_triggers()`.
-  - `managym/src/flow/mana.rs` & `managym/src/flow/payment.rs` — mid-cost state-trigger checks.
-  - `managym/tests/rules/cr_603_trigger_examples.rs` — un-ignore `cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` and add constructed interaction tests below.
-  - `managym/tests/rules/cr_704_sba.rs` — un-ignore `cr_704_4_maro_survives_but_transient_empty_hand_triggers`.
-  - `managym/tests/fixtures/cr_examples.jsonl` — update lines 84 (`603.8 #1`) and 188 (`704.4 #1`) from `"status":"bug"` to `"status":"tested"`.
-- **Focused `cargo test` / `cargo nextest` filters**:
-  - `cd managym && cargo nextest run -E 'binary(rules_tests) & (test(cr_603_8) | test(cr_704_4) | test(cr_examples_ledger))'`
-  - `cd managym && cargo nextest run -E 'binary(cards) & (test(mazemind_tome) | test(dark_depths) | test(state_trigger))'`
-  - Full `rules_tests` binary + `cargo clippy --all-targets -- -D warnings` after slice completion.
-- **Constructed interactions to verify**:
-  1. `cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness` (CR 603.8 #1): playing last land triggers once while on stack; spell with `DiscardHand` then `DrawCards(CardsThisWay)` triggers during discard and enters stack once spell finishes.
-  2. `cr_704_4_maro_survives_but_transient_empty_hand_triggers` (CR 704.4 #1): Maro survives discard-then-draw while empty-hand state trigger detects transient emptiness and gains 1 life.
-  3. **Suppression across multi-instruction resolution**: empty-hand state trigger with `[GainLife(1), DrawCards(1)]` does NOT re-trigger after `GainLife` commits while hand is still empty; ends with 1 card in hand, 21 life, empty stack.
-  4. **Suppression across suspended decisions & child frames**: empty-hand state trigger with `[May(Pay {1} -> GainLife(1)), DrawCards(1)]` (and/or `Scry 1` / `ChooseObject` / `CastDuringResolution`) stays suppressed across suspension, child frame / mana payment costs, and resumption — while a *distinct* state trigger on another permanent (e.g. Dark Depths losing its last ice counter during that cost/instruction) *does* fire.
-  5. **Rearming after resolution finishes**: if a state trigger's condition still holds after its frame completes (`a_state_trigger_loop_draws_while_its_condition_stays_true`, plus a non-looping rearm case where the second resolution satisfies the condition), it rearms once the frame exits.
-  6. **Direct non-batch transient state change & CR 121.2 multi-draw**:
-     - Spell executing `[RemoveAllCounters(Dark Depths), PutCounters(Dark Depths, Ice, 1)]` triggers Dark Depths's `NoCounters` state trigger during resolution.
-     - Spell executing `DrawCards(3)` from an empty hand triggers a state trigger watching `CardsInHand == 1` once.
-  7. **Clone / fork / replay determinism**: cloning `Game` at a suspended decision inside a resolving state trigger preserves suppression identically in both branches (both branches keep `suspended_decision` / `cast_caller` intact, and neither branch leaks private info or drops legal offers).
-- **Surfaces changed**:
-  - Native Rust engine flow (`managym/src/flow/`) and Rust tests/ledger only.
-  - No changes to `managym/state/`, `managym/cards/`, `GameState` fields/hashing, `Observation`, `continuation_frames`, LLM text, learning tokens, Python API (`managym/__init__.pyi`), or frozen input versions (`tests/public_api.json`, `tests/model/test_pinned_pilot.py`).
-  - Offers stay complete; replay, forks, and viewer privacy hold.
-- **Obsolete symbols deleted**:
-  - None (pure rules bug fix).
+- SearchNamed and LookAndSelect collect picks (persisted with remaining
+  candidates in the selection record so a restore offers the same next pick)
+  and move once; battlefield destination and early stop included. Check
+  multi-card discard with per-card selection. Sozin fork is acceptance.
+- Route state triggers through `firing_triggers`' path: printed and granted
+  origin, intervening-if, wrappers, once-per-turn, multiplicity (Katara).
+- Occurrence identity: copies don't suppress the original; a face change
+  with a different state ability at the same index is a different ability.
+- Filter candidates before snapshot; avoid cold board build when no candidate
+  exists; release bench of empty board and 4/8/16 waiting Tomes
+  (`bench_states`).
 
-## Stress States for `card-perf`
+## Deferred findings
 
-1. **Zero-state-trigger regression guard** (existing `bench_states` shapes at sizes 4, 8, 16):
-   - `triggers`, `collector-food`, `fumigate-panda`, `venom-team`, `blast-discard`, `diverse-statics`, `mixed`
-   - Expected invariant: `may_have_state_triggers()` short-circuits without building `LayerBoard` or `TriggerIndex`, so `boards` rebuilds and `trigger_indexes` counts in `step:resolve`, `step:choice`, and `triggers` do not increase over base.
-2. **State-trigger-heavy board during multi-instruction resolution**:
-   - N copies (4, 8, 16) of `Mazemind Tome` (below threshold and at threshold waiting) or `Dark Depths` on the battlefield while a multi-instruction spell/ability resolves (e.g. discard-then-draw or counter removal + re-addition).
-   - Expected invariant: `check_state_triggers_in` checks `state_trigger_waiting` before `condition_holds` and only calls `snapshot_current_permanent` for newly firing sources, avoiding quadratic snapshot allocations across N waiting/non-firing state triggers.
+- **Waiting triggers at decisions are not projected** (review 9).
+  Pre-existing for event triggers queued during resolution. Needs
+  `agent/continuation.rs::append_private_frames` to emit viewer-eligible
+  pending occurrences once as kind 7, verified across native, v11, LLM text
+  and Academy with private source/target visibility. Separate Task.
 
-## Progress
+## Checks left to CI
 
-- Pass 1 (`56b1e1304`): loop-top check in `run_payment_frame`, per-card draw
-  check, frame-chain suppression, `has_state_triggers` fast path, ledger rows
-  603.8 #1 and 704.4 #1 `tested`, two new tests.
-- Pass 2 (`6762850e2`): SearchNamed/LookAndSelect checkpoints; test
-  `cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms`.
-  Mana/cost commits get no separate check (scratch/questions.md #11).
-- Pass 3: focused debug nextest filter passed 26/26 (cr_603, cr_704_4,
-  ledger, state_trigger). Nothing remains to build; clippy and Engine Budget
-  are left to CI.
+Clippy, full Rust debug suite, Engine Budget, Python pilot and Academy
+fixture suites.

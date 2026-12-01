@@ -42,3 +42,10 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     payment. The resolving frame's next instruction checks the committed state.
     Only a condition that becomes true and false again within one payment
     would be missed; no card in the catalog does that.
+    **Superseded by the concept review:** the Sunbaked Canyon probe misses
+    exactly this (ends 18, expected 22). Pass 4 checks after each activation.
+
+12. **Concept review questions 1–3** unanswered; recommended "yes" taken for
+    all: completed actions own detection with the resolving ability kept on
+    the stack; simultaneous picks commit together; occurrence identity comes
+    from the retained stack entry.
