@@ -24,10 +24,17 @@ Record every finding with narrowest reproductions and file/symbol targets on
    — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
    `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
    [Forge](https://github.com/Card-Forge/forge) and
-   [XMage](https://github.com/magefree/mage) solve the same rules problem, and
-   surface adoptable techniques that fit `managym`'s single-authority,
-   RL/search, sequential-offer and append-only v11 constraints (skip parser, IR
-   or storage rewrites).
+   [XMage](https://github.com/magefree/mage) solve the same rules problem.
+   Look for rules edge cases, interactions and scaling traps that card text
+   can miss. Check whether a clearer split of module responsibilities would
+   make primitives easier to compose and give each rule a single authority.
+   Require each borrowed pattern to fit Manabot's RL and self-play throughput,
+   fast exact search forks, compact inline `Game` and `ManaCost` layouts,
+   complete sequential offers with low branching under `skip_trivial`, and
+   learnable append-only v11 observations (skip parser, IR or storage rewrites).
+   Read the other engines' regression and edge-case tests for missed
+   interactions. Cite the source scenario and describe the expected rules
+   outcome for a directed test using managym's Rust fixtures.
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.

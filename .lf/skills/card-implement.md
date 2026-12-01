@@ -20,6 +20,12 @@ inputs untouched, and retire removed enum/record tokens in
 `managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
 stays at zero drift.
 
+**Write directed regression tests.** Read the relevant regression and edge-case
+tests in [Phase](https://github.com/phase-rs/phase),
+[Forge](https://github.com/Card-Forge/forge) and [XMage](https://github.com/magefree/mage),
+starting with the cases referenced in the plan. Recreate applicable interactions
+with managym's Rust fixtures and assert the rules outcome that exposes the bug.
+
 **Update ledgers and defer branch-wide refreshes.** Update the set ledger
 (`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards
 waiting on another Task's authority pending rather than adding shortcuts. Run

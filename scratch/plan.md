@@ -72,6 +72,11 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
   - Pack `PlayerTurnHistory`'s boolean turn flags (`scried`, `surveilled`, `searched_library`, `warped`, etc.) into a compact bitflag byte (like `PermanentDamageHistory`), narrow counts where lossless (`u16` if safe across serialization/overflow), and/or box cold sub-structs so `size_of::<Game>()` has comfortable margin below 5248 (and `GameState <= 4096`, `TrackedState <= 4136`) on both 64-bit x86_64 Linux and aarch64 macOS without raising ceilings.
 - **3. Audit MTG-542's trigger indexing & discard/blocker triggers against `phase-rs` (`crates/engine/src/game/trigger_index.rs`, `triggers.rs`), Forge, and XMage:**
   - Verify exhaustive event-kind / trigger classification (no silent wildcard `_` drops), live-zone / hand-only gating (`CardMoved.visible`, `trigger_functions_in_hand`), and zero unnecessary scans on non-discard / non-blocker events. Document any adoptable finding or deliberate divergence in `scratch/questions.md`.
+  - Read Phase, Forge and XMage regression and edge-case tests for
+    turn-history rollover and committed outcomes, discard batching and
+    source visibility, and completed block declarations. Record the
+    relevant source scenarios and write directed Rust tests using managym's
+    fixtures that fail when the corresponding rule regresses.
 - **4. Refresh branch-wide contracts after the pass:**
   - `uv run python scripts/public_api.py check`, `tests/model/test_pinned_pilot.py`, `tests/model/test_record_coverage.py`, `tests/env/test_named_observation_layout.py`, `tests/semantic/test_text_observation.py`, `scripts/refresh_academy_fixtures.py` (if digests move), `scratch/tour.yaml`, and focused Rust tests (`fra::`, `observability::`, `trigger`, `turn`, and `cargo check --manifest-path managym/Cargo.toml --lib` to verify the non-test `size_of::<Game>()` compile-time assert!).
 - **Out of scope for Slice 11 (separate Tasks):**
