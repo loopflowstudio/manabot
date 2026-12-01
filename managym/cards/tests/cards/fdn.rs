@@ -8581,7 +8581,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     let source = s.force_permanent_on_battlefield(0, "Hill Giant");
     let object = card_of(&s, source);
     let return_creature = |min_mana_value| {
-        Effect::return_to_battlefield(
+        Effect::put_onto_battlefield(
             ObjectSelector::Target(TargetSpec::GraveyardCardYouOwnWithinSourcePower {
                 predicate: CardPredicate {
                     min_mana_value,

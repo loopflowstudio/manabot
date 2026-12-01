@@ -142,10 +142,7 @@ fn circuitous_route() -> CardDefinition {
                     ..Default::default()
                 },
                 EffectValue::Fixed(2),
-                vec![Effect::return_to_battlefield(
-                    ObjectSelector::Selected,
-                    true,
-                )],
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
             text_box: text_box.into(),
             ..Default::default()

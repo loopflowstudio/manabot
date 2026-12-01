@@ -447,11 +447,28 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   default-numerics parity with `main`, run `local.py --config '{"updates":1}'`
   from a merge-base worktree (copy `managym/_managym.*.so` in when the branch
   leaves Rust untouched; `PYTHONPATH=$PWD ../../../.venv/bin/etude train`) and
-  compare tensor bytes. MLX on `device: "mps"` differs about 1e-7 between two
-  identical runs; use `device: "cpu"` for bit-identity. Cross-read switched
+  compare tensor bytes. MLX on `device: "mps"` differs between two identical
+  runs (up to about 2e-6 in 110 of 142 local tensors after one update); use
+  `device: "cpu"` for bit-identity. For an MLX optimizer change, check on CPU
+  that fresh `--until updates=3`, `updates=1` then `--resume` (in the branch,
+  and from a merge-base-written save), and a Torch→MLX switched run (17
+  `run/adam_steps_aligned` lagged leaves) all match the merge base byte for
+  byte; `git worktree add --detach .runs/qa/base <merge-base>` and run from
+  that directory. The venv has no `safetensors` package: compare files with
+  `mlx.core.load` under `uv run --extra mlx`. Cross-read switched
   checkpoints by encoding about 60 random-play `managym.Env` observations of
   `Match(selected_match())` with `encode_policy_batch` and evaluating on
   `resolve("torch")` and `resolve("mlx", precision="float32")`.
+- Peak VRAM (`coordinates/vram_peak_bytes`): run `local.py` on MLX
+  (`--config '{"backend":"mlx","device":"mps"}' --until updates=2`, ~14 s), on
+  CPU and on Torch `{"device":"mps"}` under separate `--experiment` names (one
+  `ETUDE_HOME` refuses a changed backend with `run_identity_conflict`). MLX
+  logged ~349–358 MB per update; CPU and Torch MPS omit the key. Then
+  `--resume --until updates=3` the MLX run and run the guard snippet from
+  `docs/training.md#peak-vram`. Render each experiment with `etude report`;
+  in the 1400-wide screenshot the Process memory/Peak VRAM row starts near
+  y=1800. CPU pages list the key in the "not logged by these runs" footer.
+  CUDA needs a rented GPU.
 - Report screenshots without `academy/ui/node_modules`: Playwright's cached
   `~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome
   for Testing.app/.../Google Chrome for Testing --headless=new
@@ -459,6 +476,18 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   file://<report.html>`, then crop with `sips -c`. Etude's log-scale charts
   show "Nothing recorded for this selection" for a key whose only values are
   0.0, so read zero module norms from the run, not the page.
+- Hand-belief co-training (`SelfPlay.hand_belief`): no shipped recipe sets it.
+  Copy `manabot/recipes/local.py` into `.runs/` and `model_copy` the baseline
+  settings with `transitions: 64`, the match's `decklists: "closed"`,
+  `run_settings.record_games: 1.0` and `HandBeliefTraining(warmup_games=1,
+  max_games_per_update=4)`; three updates take about 16 s on CPU and 48 s on
+  MLX/MPS. Read `hand_belief/*` with `etude.train.read.read(...).points(m,
+  clock="updates")`; `out/hands/<update>.safetensors` load in both backends'
+  `hand_prediction.load_hand_predictor`. `--resume --until updates=N` keeps
+  `hand_belief/buffer_games` growing from the saved buffer. `backend` is part
+  of the run's config identity, so switching backends on `--resume` refuses
+  with `run_identity_conflict`. An open match must refuse with "hand_belief
+  co-training requires closed-decklist games".
 - `uv run etude …` rebuilds and replaces `managym/_managym.*.so` when the
   engine source is newer than the installed build (MTG-548: an 8-minute
   one-update `local.py` run under load ~90, most of it the rebuild). After

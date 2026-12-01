@@ -135,8 +135,43 @@ fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
 }
 
 #[test]
+fn fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
+    let fdn = cards_printed_in("fdn").unwrap();
+    let spg = cards_printed_in("spg").unwrap();
+    let pool = cards_in_booster("fdn").unwrap();
+    let mut bonus = BTreeSet::new();
+    for line in include_str!("../fixtures/fdn-spg-bonus-sheet.jsonl").lines() {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        let name = row["card_name"].as_str().unwrap();
+        let card = catalog()
+            .iter()
+            .find(|card| card.printed.name == name)
+            .unwrap();
+        assert!(spg.contains(card.key), "{name} has no SPG printing");
+        assert!(bonus.insert(card.key), "duplicate Special Guest {name}");
+    }
+    assert_eq!(bonus.len(), 10);
+    assert_eq!(
+        pool.difference(fdn).copied().collect::<BTreeSet<_>>(),
+        bonus
+    );
+    assert_eq!(pool.intersection(fdn).count(), 276);
+    assert_eq!(pool.len(), 286);
+    for name in ["Aggressive Mammoth", "Arcanis the Omnipotent"] {
+        let card = catalog()
+            .iter()
+            .find(|card| card.printed.name == name)
+            .unwrap();
+        assert!(fdn.contains(card.key), "{name} has no FDN printing");
+        assert!(!pool.contains(card.key), "{name} is outside Play Boosters");
+    }
+}
+
+#[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in ["acr", "plst", "tle", "fra", "sos", "hob", "msh", "tmt"] {
+    for set in [
+        "acr", "plst", "spg", "tle", "fra", "sos", "hob", "msh", "tmt",
+    ] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"
