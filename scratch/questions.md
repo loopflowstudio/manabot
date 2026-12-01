@@ -26,3 +26,14 @@
   mana origins for attribution and the payment's actual tap transitions for
   reconstructing availability at the start of the payment. An object removed
   as a cost also needs its pre-removal public state for that reconstruction.
+
+- The packed reader uses the v11 encoder's configured one-based object
+  coordinates. CostRemoved joins the pre-payment board and has a parallel
+  definition key. Raw facts retain absolute seat order.
+- Ambient rules consequences retain cursors and board references in the
+  raw stream. The six-family reader creates groups for public commitments
+  and pass runs. Board cuts compare material state across steps, and each
+  fact retains the step when it occurred.
+- The planned 32-role limit is an export capacity. It raises a capacity
+  error on a wider declaration, while the native journal keeps all roles.
+  Include the maximum role count in the TLA census.

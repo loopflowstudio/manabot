@@ -1,19 +1,19 @@
-at: d60073412e16d1a1f2e08263a14cbeea14fd9262
+at: 1819a4c9a8448d60bf44ae840ea0f8ddffd54455
 first:
-  - path: scratch/plan.md
-    why: Completed native slice and remaining rules coverage
-  - path: managym/src/agent/observation.rs
-    why: Common-knowledge projection in absolute seats
-  - path: managym/src/agent/public_steps.rs
-    why: Immutable facts, board cuts, pass grouping and tests
-  - path: managym/src/flow/tick.rs
-    why: Shared path for explicit and automatic passes
-  - path: managym/src/flow/zones.rs
-    why: Rules hook for spell and search commits
   - path: docs/belief-and-memory.md
-    why: Deck predictor's current priority-pass behavior
-  - path: manabot/belief/deck_gameplay.py
-    why: Suppression of dispatch-dependent passes
-  - path: tests/belief/test_deck_hypothesis.py
-    why: Paired game with automatic and explicit passes
+    why: Public history and its relationship to legacy memory
+  - path: managym/src/agent/public_steps.rs
+    why: Immutable facts, grouping, payment roles, and packed joins
+  - path: managym/src/agent/observation.rs
+    why: Common-knowledge board and viewer rebasing
+  - path: managym/src/flow/payment.rs
+    why: Payment boundaries shared by manual and automatic spending
+  - path: managym/src/flow/tick.rs
+    why: Priority transfers and complete combat declarations
+  - path: managym/src/python/observation_batch.rs
+    why: Private packed reader and cursor contract
+  - path: tests/belief/test_public_steps.py
+    why: Scalar game and byte-level Python export
+  - path: scratch/plan.md
+    why: Twenty-action audit and remaining verification
 hide: []

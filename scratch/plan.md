@@ -54,18 +54,51 @@ pub struct PublicStepLog {
 - `ee375a617` — `PublicEventLog` no longer records passes; regression in `tests/belief/test_deck_hypothesis.py`; Track 2 note in `docs/belief-and-memory.md`. Public API check matched.
 - `d60073412` — Native absolute-seat boards and the opt-in journal capture both priority-pass paths, spell commits and Shared Roots. Five focused stream tests and three existing observation regressions passed.
 
+- `1819a4c9a` — Six group families, commit roles, payment tap/float attribution, exhaustive event classification, and private v11 packed export. Ten native stream tests and seven encoder regressions passed.
+
 ## Passes Remaining for PR 1
 
-1. **Commit bindings, exhaustive rules coverage, and packed export.**
-   Extend `managym/src/agent/public_steps.rs` from the first three fact kinds to the exhaustive event classification and six group families. Wire land, activation, costs, opening, combat and public choices at their rules sites. Audit that the board before each fact names the preceding public state, including in batches, and that the after board comes from the relevant commit. Derive `step_header` and ragged `step_roles` using the observation encoder's joins. Bind paid mana sources and actual tap transitions separately where they differ (see `scratch/questions.md`). Expose the viewer-rebased packed slice through private `setattr` hooks on `managym._managym`.
-   Tests in this pass:
-   - Extend the native Shared Roots, hidden-hand and dispatch pairs to compare packed bytes and roles. Extend the sampled-board check to emitted steps from sampled games.
-   - **Payment invariance + positive control:** manual vs. automatic payment with identical public spend produces identical `Paid` tags; tapping Blue instead of Red produces *different* `Paid` tags / commit boards.
-   - **Combat & target positive controls:** changing a public target or swapping two blockers' assigned attackers changes `step_roles`.
-   - **Private-choice invariance:** differing scry order, mulligan bottoming, and face-down permanent identities yield identical public outputs.
-   - **20-`Action` audit test**, mid-payment rollback vs. never-started, and `PassRun` split tests for material public changes and turn boundaries.
-2. **TLA census + docs + contract checks.**
-   Run census on ≥40 TLA games (`tla_frontier` deck pairs) + long TLA fixture: report median/p90/p99/max facts, unique cut boards, derived groups by family (target median ≤ 250 groups/game, p99 ≤ 512), pass-run descriptor counts, packed host bytes/step, native construct+encode µs/step, and `bench_steps` disabled vs. enabled overhead. Record findings in this plan. Update Track 2 in `docs/belief-and-memory.md` to the 4-PR design and decision-memory caveat. Verify `uv run python scripts/public_api.py check`, `tests/test_public_api_contract.py`, `tests/model/test_pinned_pilot.py`, and `tests/belief/test_deck_hypothesis.py`.
+1. **Close the rules-site audit and edge cases.** The table below covers all
+   20 native `Action` variants. Add executable coverage for the remaining
+   outcomes and preserve an initial board on an empty packed suffix. Verify
+   the reader rejects or represents more than 32 roles explicitly. Test a
+   rollback after the first actual payment tap, a cost-removed object, and
+   pass splits on a material change and across turns.
+2. **TLA census and contracts.** Run ≥40 games on `tla_frontier` pairs plus
+   the seed-14, 600-step curated game in
+   `tests/semantic/test_text_observation.py` (`test_curated_long_game_decision_memory_preserves_distinct_snapshots`).
+   Record median, p90, p99 and maximum facts, unique
+   boards, groups by family, pass descriptors and roles. Measure packed
+   bytes and construction plus encoding time per step. Compare
+   `bench_steps` with recording off and on, and verify Engine Budget
+   digests with capture off. Run the public API snapshot, pinned pilot and
+   belief regressions on the matching extension. Target median ≤250
+   groups/game and p99 ≤512.
+
+### Native Action audit
+
+| Native action | Public outcome or private substep |
+|---|---|
+| `ChooseTrigger` | Stack placement yields `AbilityTriggered`; the chosen stack order is public. |
+| `PlayLand` | The tagged land's arrival binds the one land play. Check replacement outcomes. |
+| `CastSpell` | `SpellCast` binds the stack spell, targets and cost after payment. |
+| `ActivateAbility` | Stack activation carries the source and targets. The priority mana-choice path still needs its committed production hook. |
+| `ActivateCardAbility` | Stack activation and publicly visible costs. Verify source metadata is empty when an off-battlefield source stays hidden. |
+| `Foretell` | Public exile count and cost, with no card identity. Verify literal packed parity at the grant boundary and group with other special actions. |
+| `TurnFaceUp` | Commit binds the now-visible permanent. Group with other special actions. |
+| `PassPriority` | Both engine paths call the shared pass rules hook. |
+| `DeclareAttacker` | Complete attack/defender pairs, including an empty declaration. |
+| `DeclareBlocker` | Complete blocker/blocked pairs, including an empty declaration. |
+| `ChooseTarget` | Cast, activation or trigger placement owns announcement targets. Check resolution retargets with no later event. |
+| `ScryCard` | A completed scry gives counts. Ordering and selections are private. |
+| `LearnTakeLesson` | Public reveal gives the printing. The sideboard offer set is private. |
+| `LearnDiscard` | Committed discard and draw carry their respective visibility. |
+| `SelectCard` | Search and surveil have completion facts. Bottoming and reordering carry no card identity. Audit remaining public selection outcomes at their rule boundaries. |
+| `Decline` | Public outcomes come from the enclosing rule, including empty search and combat. A declinable private offer carries no independent fact. |
+| `PayCost` | Announced spends bind through the operation. Resolution payments record the result and amount and still need source roles. |
+| `ChooseMode` | Opening choices and the selected spell/trigger modes are public. Audit standalone public modal outcomes without using the index of a private-dependent menu. |
+| `WaterbendTap` | Track announced payment taps. Resolution payment still needs scoped source roles. |
+| `TapForMana` | Fixed priority production has its own commit; announced payment taps join the operation. |
 
 ## Done When
 
