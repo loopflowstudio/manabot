@@ -460,7 +460,6 @@ fn wolfkin_outcast() -> CardDefinition {
                 condition: Some(Condition::ControlsAtLeast {
                     count: 1,
                     distinct_names: false,
-                    another: false,
                     predicate: wolf_or_werewolf(),
                 }),
             }],
@@ -1099,14 +1098,14 @@ fn end_step_transform(condition: Condition) -> Ability {
     }
 }
 
-/// "if you control another Wolf or Werewolf".
+/// "if you control another Wolf or Werewolf": the source is left out by
+/// identity, whatever its own creature types (CR 109.4).
 fn another_wolf_or_werewolf() -> Condition {
-    Condition::ControlsAtLeast {
-        distinct_names: false,
-        another: true,
-        count: 1,
-        predicate: wolf_or_werewolf(),
-    }
+    Condition::compare(
+        ObjectSelector::each_other_you_control(wolf_or_werewolf()).count(),
+        CompareOp::Ge,
+        1,
+    )
 }
 
 /// "{cost}: This creature gains [keyword] until end of turn."
@@ -1342,7 +1341,6 @@ fn ascendant_packleader() -> CardDefinition {
                 count: 1.into(),
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: mana_value_four(CardPredicate::permanent()),
                 }),

@@ -436,13 +436,10 @@ pub enum Condition {
         count: usize,
     },
     /// "if you control `count` or more [predicate] permanents" (`count` 1:
-    /// "if you control a [predicate]"); `another` leaves out the source
-    /// itself, whatever its characteristics (CR 109.4: "another").
+    /// "if you control a [predicate]").
     ControlsAtLeast {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        another: bool,
         count: usize,
         predicate: CardPredicate,
     },
@@ -3265,7 +3262,6 @@ impl Effect {
             Self::If {
                 condition: Condition::not(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: jace.clone(),
                 }),

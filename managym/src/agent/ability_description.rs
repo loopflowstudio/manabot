@@ -603,22 +603,18 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::ControlsAtLeast {
             distinct_names: false,
-            another,
             count: 1,
             predicate,
         } => format!(
-            "you control {} {}",
-            if *another { "another" } else { "a" },
+            "you control a {}",
             predicate_description(predicate, "permanent")
         ),
         Condition::ControlsAtLeast {
             count,
             predicate,
             distinct_names,
-            another,
         } => format!(
-            "you control {count} or more {}{}s{}",
-            if *another { "other " } else { "" },
+            "you control {count} or more {}s{}",
             predicate_description(predicate, "permanent"),
             if *distinct_names {
                 " with different names"
@@ -2159,7 +2155,6 @@ mod tests {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
             distinct_names: true,
-            another: false,
         };
         assert_eq!(
             condition_text("permanent", &condition),

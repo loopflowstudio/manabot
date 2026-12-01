@@ -1130,7 +1130,6 @@ fn effect_witnesses() -> Vec<Effect> {
             face_down: true,
             condition: Some(Condition::ControlsAtLeast {
                 distinct_names: false,
-                another: false,
                 count: 1,
                 predicate: CardPredicate::subtype("Wizard"),
             }),
@@ -1580,7 +1579,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AnyGraveyardAtLeast { count: 20 },
         Condition::ControlsAtLeast {
             distinct_names: false,
-            another: false,
             count: 1,
             predicate: CardPredicate::creature(),
         },

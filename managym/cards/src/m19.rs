@@ -50,7 +50,6 @@ fn leonin_vanguard() -> CardDefinition {
                     count: 3,
                     predicate: CardPredicate::creature(),
                     distinct_names: false,
-                    another: false,
                 }),
                 effects: vec![
                     Effect::until_end_of_turn(
@@ -406,7 +405,6 @@ fn kargan_dragonrider() -> CardDefinition {
                 StaticScope::This,
                 Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: CardPredicate::subtype("Dragon"),
                 }),

@@ -2573,7 +2573,6 @@ fn wrath_of_the_bloodmane() -> CardDefinition {
                 amount: 1.into(),
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: CardPredicate {
                         supertype: Some("Legendary".into()),
@@ -3224,7 +3223,6 @@ fn mind_meanderer() -> CardDefinition {
                 scope: StaticScope::This,
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Planeswalker),
@@ -3305,7 +3303,6 @@ fn face_yourself() -> CardDefinition {
                         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                         intervening_if: Some(Condition::not(Condition::ControlsAtLeast {
                             distinct_names: false,
-                            another: false,
                             count: 1,
                             predicate: CardPredicate::card_type(CardType::Planeswalker),
                         })),

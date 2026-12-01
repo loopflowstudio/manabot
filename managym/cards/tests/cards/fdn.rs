@@ -2835,7 +2835,6 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::ControlsAtLeast {
                 distinct_names: false,
-                another: false,
                 count: 2,
                 predicate: CardPredicate::creature(),
             }),

@@ -2314,13 +2314,10 @@ impl Eval<'_, '_, '_> {
                 count,
                 predicate,
                 distinct_names,
-                another,
             } => {
                 let controller = self.controller_of(source);
                 let matching = self.live.iter().copied().filter(|&id| {
-                    !(*another && Some(id) == source.permanent)
-                        && self.controller(id) == controller
-                        && self.matches(id, predicate, Some(source))
+                    self.controller(id) == controller && self.matches(id, predicate, Some(source))
                 });
                 super::statics::controlled_threshold(matching, *count, *distinct_names, |id| {
                     self.view(id).name.as_str()

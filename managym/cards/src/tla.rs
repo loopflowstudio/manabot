@@ -3189,7 +3189,6 @@ fn earth_rumble_wrestlers() -> CardDefinition {
         Some(Condition::AnyOf(vec![
             Condition::ControlsAtLeast {
                 distinct_names: false,
-                another: false,
                 count: 1,
                 predicate: CardPredicate {
                     card_type: Some(CardType::Land),
@@ -7206,7 +7205,6 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 subtypes: Vec::new(),
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 8,
                     predicate: CardPredicate {
                         namesake: true,
@@ -7609,7 +7607,6 @@ fn raucous_audience() -> CardDefinition {
                 effects: vec![Effect::If {
                     condition: Condition::ControlsAtLeast {
                         distinct_names: false,
-                        another: false,
                         count: 1,
                         predicate: CardPredicate {
                             min_power: Some(4),

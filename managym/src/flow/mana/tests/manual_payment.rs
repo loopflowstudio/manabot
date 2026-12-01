@@ -477,7 +477,6 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
             condition: Condition::ControlsAtLeast {
                 count: 1,
                 distinct_names: false,
-                another: false,
                 predicate: powerful,
             },
             then: vec![Effect::add_mana(Mana::parse("GG"))],
@@ -1037,7 +1036,6 @@ fn mana_counter_cost_can_require_replacement_order() {
         condition: Condition::ControlsAtLeast {
             count: 1,
             distinct_names: false,
-            another: false,
             predicate: CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
@@ -1452,7 +1450,6 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
         condition: Some(Condition::ControlsAtLeast {
             count: 1,
             distinct_names: false,
-            another: false,
             predicate: CardPredicate::card_type(CardType::Artifact),
         }),
         tap_source: true,

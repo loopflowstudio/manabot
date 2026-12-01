@@ -78,7 +78,6 @@ fn beorn_the_fierce() -> CardDefinition {
                         Effect::If {
                             condition: Condition::ControlsAtLeast {
                                 distinct_names: false,
-                                another: false,
                                 count: 3,
                                 predicate: CardPredicate::subtype("Bear"),
                             },
@@ -782,7 +781,6 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 face_down: true,
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
-                    another: false,
                     count: 1,
                     predicate: CardPredicate::subtype("Wizard"),
                 }),

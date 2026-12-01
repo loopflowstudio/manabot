@@ -43,7 +43,6 @@ fn mazes_end() -> CardDefinition {
                                 count: 10,
                                 predicate: CardPredicate::subtype("Gate"),
                                 distinct_names: true,
-                                another: false,
                             },
                             then: vec![Effect::WinGame],
                             otherwise: vec![],
