@@ -95,10 +95,7 @@ fn evolving_wilds() -> CardDefinition {
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 )],
                 ..Default::default()
             }],

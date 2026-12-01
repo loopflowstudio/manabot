@@ -101,3 +101,88 @@ fn foundations_5d_macabre_waltz() {
         assert_eq!(zone_of(&branch, land), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn condemn_puts_an_equipped_attacker_in_its_owners_library_and_pays_its_controller() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library, move_to_hand, set_counters},
+        inspect::{card_of, library, now, permanent, permanent_of, zone_of},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Condemn",
+        "Hill Giant",
+        "Bear Cub",
+        "Insurrection",
+        "Embercleave",
+        "Unsummon",
+    ]);
+    let stolen = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let creature = card_of(&s, stolen);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let condemn = move_from_library(&mut s, 1, "Condemn", ZoneType::Hand);
+    let unsummon = move_to_hand(&mut s, "Unsummon");
+    s.set_player_mana_pool(0, "5RRR");
+    cast(&mut s, "Insurrection");
+    settle(&mut s);
+    assert_eq!(permanent(&s, stolen).controller, PlayerId(0));
+    set_counters(&mut s, stolen, CounterKind::PlusOnePlusOne, 1);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, stolen);
+    s.set_player_mana_pool(0, "3RR");
+    let equipment = cast(&mut s, "Embercleave");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    settle(&mut s);
+    let equipment = permanent_of(&s, equipment).unwrap();
+    assert_eq!(s.game().characteristics(stolen).pt(), (5, 5));
+
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    cast_card(&mut s, condemn);
+    assert_eq!(offered_targets(&s), [Target::Permanent(stolen)]);
+    assert!(s.choose_target(Target::Permanent(stolen)));
+
+    let mut bounced = s.clone();
+    bounced.set_player_mana_pool(0, "U");
+    cast_card(&mut bounced, unsummon);
+    assert!(bounced.choose_target(Target::Permanent(stolen)));
+    settle(&mut bounced);
+    assert_eq!(zone_of(&bounced, creature), Some(ZoneType::Hand));
+    assert_eq!((bounced.life(0), bounced.life(1)), (20, 20));
+
+    settle(&mut s);
+    assert_eq!(library(&s, 1)[0], now(&s, creature));
+    assert_eq!((s.life(0), s.life(1)), (25, 20));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+}
+
+#[test]
+fn condemn_can_target_paradise_druid_as_soon_as_it_attacks() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::keywords,
+        play::{cast_card, castable},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_unfunded_setup(&["Condemn", "Paradise Druid"]);
+    let druid = s.force_permanent_on_battlefield(0, "Paradise Druid");
+    let condemn = move_from_library(&mut s, 1, "Condemn", ZoneType::Hand);
+    clear_summoning_sickness(&mut s, druid);
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    assert!(keywords(&s, druid).has(Keyword::Hexproof));
+    assert!(!castable(&mut s, condemn));
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, druid);
+    assert!(!keywords(&s, druid).has(Keyword::Hexproof));
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    cast_card(&mut s, condemn);
+    assert_eq!(offered_targets(&s), [Target::Permanent(druid)]);
+}
