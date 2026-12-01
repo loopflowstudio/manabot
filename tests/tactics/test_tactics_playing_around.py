@@ -1,13 +1,19 @@
 """Multi-world `playing_around` positions: one hero line across hidden hands."""
 
+import json
+from pathlib import Path
+
 import pytest
 
+from manabot.tactics import validation
+from manabot.tactics.__main__ import main
 from manabot.tactics.admission import SUITE_ROOT, position_digest, read_index
 from manabot.tactics.choices import HERO, VILLAIN, resolve_choice
 from manabot.tactics.play import (
     Play,
     build_worlds,
     commit,
+    format_card_names,
     hero_view_key,
     matchup,
     play_line,
@@ -48,23 +54,23 @@ def codes(position: Position) -> list[str]:
     return [failure.code for failure in prove(position, 0).failures]
 
 
-def test_villain_hand_belongs_to_playing_around_only() -> None:
+def test_villain_hidden_cards_belong_to_playing_around_only() -> None:
     position = read_position(PAY)
     record = position.model_dump()
     with pytest.raises(ValueError, match="playing_around"):
-        Position.model_validate({**record, "villain_hand": None})
+        Position.model_validate({**record, "villain_hidden_cards": None})
     with pytest.raises(ValueError, match="greater than 0"):
-        Position.model_validate({**record, "villain_hand": 0})
+        Position.model_validate({**record, "villain_hidden_cards": 0})
     public = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
     with pytest.raises(ValueError, match="playing_around"):
-        Position.model_validate({**public.model_dump(), "villain_hand": 1})
+        Position.model_validate({**public.model_dump(), "villain_hidden_cards": 1})
     # Unset hands leave the public positions' admitted digests unchanged.
     admitted = read_index(SUITE_ROOT / "admitted.json").positions[public.key]
     assert position_digest(public) == admitted.digest
 
 
 def test_worlds_use_every_distinct_hand_from_copies_left_after_setup() -> None:
-    position = read_position(PAY).model_copy(update={"villain_hand": 2})
+    position = read_position(PAY).model_copy(update={"villain_hidden_cards": 2})
     assert position.worlds == (("Island", "Island"), ("Island", QUENCH[0]))
     worlds = build_worlds(position, 0, matchup(position))
     assert [world.env.hand_snapshot(VILLAIN).cards for world in worlds] == [
@@ -137,6 +143,53 @@ def test_checked_in_positions_prove_dominance_and_name_the_refuting_hand() -> No
     assert verdict.decision == "accept"
 
 
+def test_admission_rejects_a_trap_favored_by_an_unlisted_card(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repaired = read_position(
+        SUITE_ROOT / "positions/playing_around/leave_quench_for_the_sweeper.json"
+    )
+    # At four life, the winning line needs both attackers. Heartless Act
+    # leaves it short, while deploying the Otter-Penguin replaces the damage.
+    vulnerable = repaired.model_copy(
+        update={
+            "setup": repaired.setup.model_copy(
+                update={
+                    "villain": repaired.setup.villain.model_copy(update={"life": 4})
+                }
+            )
+        }
+    )
+    card = "Heartless Act"
+    assert card in format_card_names(tla=True)
+    assert card not in vulnerable.decks.villain
+
+    def probe_cards(*, tla: bool) -> tuple[str, ...]:
+        assert tla
+        return (card,)
+
+    monkeypatch.setattr(validation, "format_card_names", probe_cards)
+    source = tmp_path / "positions" / f"{vulnerable.key}.json"
+    source.parent.mkdir(parents=True)
+    source.write_text(vulnerable.model_dump_json())
+
+    assert main(["validate", str(source)], root=tmp_path) == 0
+    assert json.loads(capsys.readouterr().out)["decision"] == "accept"
+    assert main(["validate", str(source), "--admit"], root=tmp_path) == 1
+    rejected = json.loads(capsys.readouterr().out)
+    assert rejected["decision"] == "modify"
+    (reason,) = rejected["reasons"]
+    assert (reason["code"], reason["card"], reason["hand"], reason["trap"]) == (
+        "trap_favored_by_unlisted_card",
+        card,
+        [card],
+        0,
+    )
+    assert reason["line"][0]["subjects"] == ["hero/Otter-Penguin"]
+    assert not (tmp_path / "admitted.json").exists()
+    assert review(validate(repaired, admit=True)).decision == "accept"
+
+
 def test_the_trap_as_the_win_fails_in_the_counter_world() -> None:
     position = read_position(PAY).model_copy(
         update={
@@ -190,7 +243,7 @@ def test_opposite_removal_trap_wins_separately_but_loses_the_shared_strategy() -
                     "battlefield": [{"name": "Mountain"}, {"name": "Swamp"}],
                 },
             },
-            "villain_hand": 1,
+            "villain_hidden_cards": 1,
             "win": [STRIKE, FACE],
             "allow_prefixes": [[Pass()]],
             "traps": [[{"kind": "cast", "card": "Cunning Maneuver"}]],
@@ -301,7 +354,7 @@ def test_report_adds_the_lost_hand_column_for_hidden_cards() -> None:
         "playing_around",
         "heuristic_solvable",
         (DealResult(0, False, (), (QUENCH,)),),
-        villain_hand=1,
+        villain_hidden_cards=1,
     )
     public = PositionResult(
         "lethal/burn_the_blocker",
@@ -327,7 +380,11 @@ def test_report_adds_the_lost_hand_column_for_hidden_cards() -> None:
 
     assert "Lost hand" not in report((public,))
     with_hidden_hand = PositionResult(
-        public.position, public.category, public.band, public.deals, villain_hand=1
+        public.position,
+        public.category,
+        public.band,
+        public.deals,
+        villain_hidden_cards=1,
     )
     assert "Lost hand" in report((with_hidden_hand,))
     text = report((public, hidden))

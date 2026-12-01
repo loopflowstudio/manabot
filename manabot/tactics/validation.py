@@ -1,5 +1,6 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
+from dataclasses import replace
 from typing import Literal
 
 from pydantic import PositiveInt
@@ -10,10 +11,18 @@ from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladde
 from manabot.tactics.play import (
     OpeningMainSkipped,
     deck_issues,
+    format_card_names,
     matchup,
 )
 from manabot.tactics.position import Hand, Position, remaining_cards
-from manabot.tactics.proof import NODE_LIMIT, NodeLimit, Proof, ProofCode, prove
+from manabot.tactics.proof import (
+    NODE_LIMIT,
+    NodeLimit,
+    Proof,
+    ProofCode,
+    prove,
+    unlisted_card_failure,
+)
 import managym
 
 ReasonCode = (
@@ -49,6 +58,7 @@ class Reason(StrictModel):
     line: tuple[PlayedAction, ...] = ()
     trap: int | None = None
     hand: Hand | None = None
+    card: str | None = None
     message: str | None = None
     rate: SolveCount | None = None
 
@@ -111,7 +121,9 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
     return tuple(errors)
 
 
-def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
+def validate(
+    position: Position, *, admit: bool = False, node_limit: int = NODE_LIMIT
+) -> Validation:
     if errors := construction_errors(position):
         return Validation(errors=errors)
     try:
@@ -132,6 +144,21 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
             )
         if proof.failures:
             return Validation(proof=proof, skipped_openings=tuple(skipped))
+        if admit and position.villain_hidden_cards is not None:
+            cards = format_card_names(tla=not deck_issues(position, tla=True))
+            try:
+                failure = unlisted_card_failure(position, proof, cards, node_limit)
+            except (ValueError, managym.AgentError) as error:
+                return Validation(
+                    proof=proof,
+                    skipped_openings=tuple(skipped),
+                    errors=(validation_error(error, seed),),
+                )
+            if failure is not None:
+                return Validation(
+                    proof=replace(proof, failures=(failure,)),
+                    skipped_openings=tuple(skipped),
+                )
         try:
             ladder = run_ladder(position, setup, seed, node_limit=node_limit)
         except NodeLimit:
@@ -173,6 +200,7 @@ def review(
                 line=failure.line,
                 trap=failure.trap,
                 hand=failure.hand,
+                card=failure.card,
             )
             for failure in proof.failures
         )

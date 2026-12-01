@@ -45,12 +45,27 @@ def suite_format(*, tla: bool) -> managym.format.Limited:
     limited = managym.format.Limited
     if tla:
         return limited.of_boosters(["tla"])
-    return limited(
-        [
-            row["registry_name"]
-            for row in managym.content_pool("world")["definitions"]
-            if row["eligibility"] == "eligible"
-        ]
+    return limited(eligible_card_names())
+
+
+@cache
+def eligible_card_names() -> tuple[str, ...]:
+    return tuple(
+        row["registry_name"]
+        for row in managym.content_pool("world")["definitions"]
+        if row["eligibility"] == "eligible"
+    )
+
+
+@cache
+def format_card_names(*, tla: bool) -> tuple[str, ...]:
+    if not tla:
+        return eligible_card_names()
+    legal = suite_format(tla=True).cards
+    return tuple(
+        row["registry_name"]
+        for row in managym.content_pool("world")["definitions"]
+        if legal[row["card_def_id"]]
     )
 
 
@@ -87,15 +102,15 @@ def build_worlds(
     The prelude runs once with villain's hand empty and every hand's cards
     parked on the bottom of villain's library, so the worlds share card ids
     and history and differ only in the cards dealt at the tested decision.
-    A public-information position has one world, the root itself.
+    Without a hidden-card count there is one world, the root itself.
     """
     root = build_position(position, seed, setup)
-    if position.villain_hand is None:
+    if position.villain_hidden_cards is None:
         return (root,)
     hands = position.worlds
     if len(hands) < 2:
         raise PositionError(
-            f"{position.key}: villain_hand needs at least two possible hands"
+            f"{position.key}: villain_hidden_cards needs at least two possible hands"
         )
     worlds: list[Play] = []
     for hand in hands:
@@ -131,7 +146,7 @@ def build_position(
         (VILLAIN, position.setup.villain),
     ):
         env.scenario_clear_hand(seat)
-        if seat == VILLAIN and position.villain_hand is not None:
+        if seat == VILLAIN and position.villain_hidden_cards is not None:
             # Park every hidden hand's cards under the library for the forks.
             for name, count in position.villain_reserve().items():
                 for _ in range(count):

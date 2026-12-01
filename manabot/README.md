@@ -989,8 +989,11 @@ in every cell; it is not yet a frozen anchor comparison.
 
 The tactics suite scores 115 win-or-lose positions with closed decklists against
 a refuting villain across eleven categories. Each position has a proof against
-every legal reply. On `playing_around`, one strategy must force a win across all
-possible hidden opponent hands derived from the position's deck and hand size.
+every legal reply. In ten categories, any unseen opponent cards are basic lands
+whose identities the solver is never shown. On `playing_around`, one strategy
+must force a win across the hidden hands derived from the position's deck and
+`villain_hidden_cards` count. Admission probes each card in the format absent
+from the deck and rejects a card that breaks the win while a trap can beat it.
 Use `--subset tla` for the 91 TLA-legal positions, including all
 ten `playing_around` puzzles. Use `--subset tla-launch` to reproduce the frozen
 40-position calibration roster. [Tactics suite](../docs/evaluation.md#tactics-suite)

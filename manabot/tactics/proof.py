@@ -10,11 +10,18 @@ one hero view at a hero decision, and the hero must win all of them with one
 action index, against every villain reply in every world (`refute`).
 """
 
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from manabot.tactics.choices import HERO, PlayedAction, PositionError, resolve_choice
+from manabot.tactics.choices import (
+    HERO,
+    ChoiceError,
+    PlayedAction,
+    PositionError,
+    resolve_choice,
+)
 from manabot.tactics.play import (
     Play,
     build_worlds,
@@ -25,7 +32,7 @@ from manabot.tactics.play import (
     play_line,
     solved,
 )
-from manabot.tactics.position import Hand, Line, Position
+from manabot.tactics.position import Hand, Line, Position, remaining_cards
 import managym
 from managym import ActionEnum as ActionType
 
@@ -35,6 +42,7 @@ ProofCode = Literal[
     "prefix_loses",
     "trap_wins",
     "trap_never_wins",
+    "trap_favored_by_unlisted_card",
     "unintended_line",
     "worlds_distinguishable",
     "adversary_incomplete",
@@ -48,6 +56,8 @@ class ProofFailure:
     trap: int | None = None
     hand: Hand | None = None
     """`playing_around`: the villain hand of the world the line was played in."""
+    card: str | None = None
+    """The unlisted format card used in an admission probe."""
 
 
 @dataclass(frozen=True)
@@ -493,6 +503,92 @@ def belief_cook(
     return None
 
 
+def win_window_loses(
+    roots: tuple[Member, ...], position: Position, window: Line, search: Search
+) -> bool:
+    """Test the win prefix while the hero still faces the authored decisions."""
+    current = roots
+    for choice in window:
+        reference = current[0].play
+        view = hero_view_key(reference.obs)
+        index = resolve_choice(reference.obs, choice)
+        current = tuple(
+            Member(member.world, commit(member.play.fork(), index))
+            for member in current
+            if member.play.obs.agent.player_index == HERO
+            and not finished(member.play, position)
+            and hero_view_key(member.play.obs) == view
+        )
+        # Once a reply exposes a different decision, the preceding search
+        # already required that the hero can win there by adapting.
+        if refute(current, position, search) is not None:
+            return True
+    return False
+
+
+def unlisted_card_failure(
+    position: Position,
+    proof: Proof,
+    cards: Sequence[str],
+    node_limit: int,
+) -> ProofFailure | None:
+    """Find a trap that beats a single off-deck card that breaks the win proof.
+
+    One library basic becomes the candidate card. Test the win in the
+    widened belief and the trap with the new hand known.
+    Each candidate gets its own search budget, separate from the stored proof.
+    """
+    deck = position.decks.villain
+    filler = remaining_cards(deck, position.setup.villain) - Counter(
+        position.villain_reserve()
+    )
+    (basic,) = filler
+    window = position.win[: len(tested_prefix(proof.win, position.tactic_steps))]
+    reference_hand = position.worlds[0]
+    for card in sorted(set(cards).difference(deck)):
+        widened_deck = {**deck, basic: deck[basic] - 1, card: 1}
+        widened = position.model_copy(
+            update={
+                "decks": position.decks.model_copy(update={"villain": widened_deck})
+            }
+        )
+        hands = widened.worlds
+        plays = build_worlds(widened, proof.seed, matchup(widened))
+        # Anchor the window to the original reference hand even if replacing
+        # a basic changes the ordering of the derived worlds.
+        reference = hands.index(reference_hand)
+        roots = tuple(
+            Member(i, plays[i])
+            for i in (reference, *range(reference), *range(reference + 1, len(hands)))
+        )
+        search = Search(node_limit)
+        try:
+            if not win_window_loses(roots, widened, window, search):
+                continue
+            for member in roots:
+                hand = hands[member.world]
+                if card not in hand:
+                    continue
+                for i, trap in enumerate(position.traps):
+                    try:
+                        (after,) = replay_window((member,), widened, trap)[-1]
+                    except (ChoiceError, WorldsDistinguishable):
+                        # The trap must be playable through its tested steps.
+                        continue
+                    outcome = adversary(after.play, widened, search)
+                    if outcome.won:
+                        return ProofFailure(
+                            "trap_favored_by_unlisted_card",
+                            outcome.line,
+                            trap=i,
+                            hand=hand,
+                            card=card,
+                        )
+        except NodeLimit:
+            return ProofFailure("adversary_incomplete", card=card)
+    return None
+
+
 def prove_worlds(
     position: Position, seed: int, setup: managym.GameSetup, node_limit: int
 ) -> Proof:
@@ -610,7 +706,7 @@ def prove(
     node_limit: int = NODE_LIMIT,
 ) -> Proof:
     setup = setup if setup is not None else matchup(position)
-    if position.villain_hand is not None:
+    if position.villain_hidden_cards is not None:
         return prove_worlds(position, seed, setup, node_limit)
     (root,) = build_worlds(position, seed, setup)
     win = play_line(root.fork(), position, position.win)

@@ -1,4 +1,4 @@
-"""Score win-or-lose tactics against every legal reply and every possible hidden hand."""
+"""Score win-or-lose tactics against a refuting villain with closed decklists."""
 
 import argparse
 import json
@@ -40,7 +40,7 @@ def validate_paths(
             position = read_position(path)
             if admit:
                 require_position_path(root, path, position)
-            validation = validate(position)
+            validation = validate(position, admit=admit)
         except (OSError, ValueError) as error:
             validation = Validation(errors=(validation_error(error),))
         verdict = review(validation, attempt=attempt, max_attempts=max_attempts)
@@ -102,6 +102,8 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
         help="Prove the win, allowed prefixes and trap losses, then run the ladder",
         description=(
             "Prove a game win by the deadline against every legal reply. "
+            "Outside playing_around, any unseen villain cards are basic lands "
+            "whose identities the solver is never shown. "
             "For playing_around, derive the possible hidden hands from the deck and "
             "prove one strategy across all hands. Each trap must win with at least "
             "one hand known and fail when the hand is hidden."
@@ -110,14 +112,20 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)
     validate_parser.add_argument("--max-attempts", type=positive_int, default=3)
-    validate_parser.add_argument("--admit", action="store_true")
+    validate_parser.add_argument(
+        "--admit",
+        action="store_true",
+        help="Check unlisted format cards on playing_around and record accepted positions",
+    )
 
     score_parser = commands.add_parser(
         "score",
         help="Score the suite against a refuting villain",
         description=(
-            "Score game wins against a refuting villain. A playing_around position "
-            "is solved only when hero wins in every possible hidden-hand world."
+            "Score game wins against a refuting villain. Outside playing_around, any "
+            "unseen villain cards are basic lands whose identities the solver is never "
+            "shown. A playing_around position is solved only when hero wins in every "
+            "world derived from the authored deck."
         ),
     )
     source = score_parser.add_mutually_exclusive_group(required=True)

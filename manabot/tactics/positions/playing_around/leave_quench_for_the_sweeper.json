@@ -1,7 +1,7 @@
 {
   "name": "leave_quench_for_the_sweeper",
   "category": "playing_around",
-  "note": "Keep both Islands untapped for It'll Quench Ya! through the opponent's turn. Deploying Otter-Penguin with those Islands lets Ruinous Waterbending destroy the creatures before their lethal attack.",
+  "note": "Keep both Islands untapped for It'll Quench Ya! through the opponent's turn. Either attacker can deal lethal on its own, but deploying Otter-Penguin lets Ruinous Waterbending destroy all of them.",
   "decks": {
     "hero": {
       "Avatar Enthusiasts": 1,
@@ -39,7 +39,7 @@
       ]
     },
     "villain": {
-      "life": 4,
+      "life": 2,
       "battlefield": [
         {
           "name": "Swamp"
@@ -53,7 +53,7 @@
       ]
     }
   },
-  "villain_hand": 1,
+  "villain_hidden_cards": 1,
   "tactic_steps": 1,
   "win": [
     {

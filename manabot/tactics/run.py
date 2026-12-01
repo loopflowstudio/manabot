@@ -35,7 +35,7 @@ class PositionResult:
     band: Band
     deals: tuple[DealResult, ...] = ()
     failed: str | None = None
-    villain_hand: int | None = None
+    villain_hidden_cards: int | None = None
 
     @property
     def solved(self) -> int:
@@ -92,7 +92,7 @@ def position_result(
         entry.admission.band,
         deals,
         failed,
-        villain_hand=position.villain_hand,
+        villain_hidden_cards=position.villain_hidden_cards,
     )
 
 
@@ -294,6 +294,9 @@ def render_report(result: SuiteResult) -> str:
         "Fast training feedback and competency diagnosis. "
         "Use paired tournaments for release and promotion decisions.",
         "",
+        "Outside `playing_around`, any unseen villain cards are basic lands "
+        "whose identities the solver is never shown.",
+        "",
         f"{len(result.positions)} positions · subset `{result.subset}` · suite `{result.identity}`",
         "",
         f"Solver `{result.solver}` · closed decklists · refuting villain · CPU"
@@ -326,7 +329,7 @@ def render_report(result: SuiteResult) -> str:
             lines.append(
                 f"| {band} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
-    hidden = any(row.villain_hand is not None for row in result.positions)
+    hidden = any(row.villain_hidden_cards is not None for row in result.positions)
     if hidden:
         lines.extend(
             (

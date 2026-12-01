@@ -44,7 +44,7 @@
       ]
     }
   },
-  "villain_hand": 1,
+  "villain_hidden_cards": 1,
   "tactic_steps": 1,
   "win": [
     {

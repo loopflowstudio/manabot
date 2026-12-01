@@ -152,7 +152,7 @@ class Position(StrictModel):
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
     win_by: PositiveInt
     """The last turn on which the hero's game win counts; play stops after it."""
-    villain_hand: PositiveInt | None = None
+    villain_hidden_cards: PositiveInt | None = None
     """`playing_around` only: the number of hidden cards dealt at the tested root."""
 
     @property
@@ -165,28 +165,32 @@ class Position(StrictModel):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
-        if (self.villain_hand is not None) != (self.category == "playing_around"):
+        if (self.villain_hidden_cards is not None) != (
+            self.category == "playing_around"
+        ):
             raise ValueError(
-                "villain_hand is required on playing_around and only there"
+                "villain_hidden_cards is required on playing_around and only there"
             )
         return self
 
     @property
     def worlds(self) -> tuple[Hand, ...]:
-        """The villain hand dealt in each world; public positions have one, empty."""
-        if self.villain_hand is None:
+        """The villain hand dealt in each world, empty in the single-world categories."""
+        if self.villain_hidden_cards is None:
             return ((),)
         return tuple(
-            possible_hands(list(self.villain_reserve().items()), self.villain_hand)
+            possible_hands(
+                list(self.villain_reserve().items()), self.villain_hidden_cards
+            )
         )
 
     def villain_reserve(self) -> dict[str, int]:
         """Copies to reserve for any root hand, with the most plentiful card first."""
-        if self.villain_hand is None:
+        if self.villain_hidden_cards is None:
             return {}
         remaining = remaining_cards(self.decks.villain, self.setup.villain)
         return {
-            name: min(count, self.villain_hand)
+            name: min(count, self.villain_hidden_cards)
             for name, count in sorted(
                 remaining.items(), key=lambda item: (-item[1], item[0])
             )

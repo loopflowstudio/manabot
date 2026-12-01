@@ -82,10 +82,10 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
 
 
 def position_digest(position: Position) -> str:
-    """Hash the position file's content; omit the hand count on public positions."""
+    """Hash the position file's content, omitting an unset hidden-card count."""
     record = position.model_dump(mode="json")
-    if position.villain_hand is None:
-        del record["villain_hand"]
+    if position.villain_hidden_cards is None:
+        del record["villain_hidden_cards"]
     return canonical_sha256(
         {
             "position": record,
