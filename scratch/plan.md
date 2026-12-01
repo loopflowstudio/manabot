@@ -45,13 +45,13 @@ competency diagnosis, not a substitute for paired tournaments.
 6. Up to ~100 new card definitions, each in its first printing's set file with a
    directed test, only where the catalog needs them.
 
-## What exists (HEAD `bcb50f598`)
+## What exists (HEAD `b6a5565b1`)
 
 105 admitted positions, 10 categories ≥10 each, two-sided proof, 10 new
 cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295, `w160l8`
-0.667). Passes 8–9 made the proof and scoring sound per the `bcb50f598`
-review; the `71a82d726` review (below) found the villain still replays
-`win`'s cooperative moves, so Done-when 3–4 numbers hold after pass 10.
+0.667; scored before the pass-10 villain, rescoring deferred). Passes 8–10
+made proof and scoring sound; Done-when 1–3, 5, 6 hold, 4 holds as frozen
+evidence.
 
 ## Design changes
 
@@ -169,45 +169,14 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `71a82d726` (`scratch/concept-review.html`)
+## Concept review at `b6a5565b1` (`scratch/concept-review.html`)
 
-The `bcb50f598` review (R1–R6) is settled by passes 8–9 and F1–F3 by pass 10; its schema, subset,
-ladder and evidence fixes check out. Recommended options taken (headless,
-reversible until merge):
-
-- **F1 (Q1a) Scoring villain replays a cooperative witness.** `score_deal()`
-  seeds `plans` with `position.win` (`score.py:96`), but `prove()` never
-  requires `win`'s villain moves to threaten; 24/105 `win` lines have villain
-  decline an attack or block. Measured: passive hero solves
-  `combat_tricks/leave_two_for_the_double_hit` (villain declines the block);
-  `w160l8` u2000 falsely solves `race/vigilant_flyer_pays_for_a_clock`
-  (villain spares Momo) — the 41→42 in the calibration report. `proof.py:205`
-  also caches unproved `passive_rollout` lines in the same bypass list.
-  Fix: delete `Moves`, `path()`, `plans` and the per-deal `win` replay;
-  `villain_reply(play, position, search)` = proved refutation if lost (the
-  `Search.table` makes it O(1)), else first reply a passive hero cannot beat,
-  else `managym.Heuristic()`. Review measured: holding-up regressions still
-  lose for passive hero; heuristic 54/105 unchanged; random stays ≤ 0.20
-  everywhere, four counts change (`leave_two_for_the_double_hit` 2→0,
-  `hold_flash_for_both_attackers` 1→0, `only_vigilant_bodies_go_twice` 0→2,
-  `remove_the_lord_before_damage` 2→3); `w160l8` u2000 42→41.
-  Passed over (1b): keep `plans=[win]` and rewrite 24 `win` files.
-- **F2 (Q2a) Inference scope per position.** `score_checkpoint()` enters
-  `policy.inference_scope()` per position; each entry re-caches the card
-  programs (0.90 s for `w160l8`) and exit clears them. One scope per checkpoint
-  scored 105 positions single-thread in 9.44 s (vs 31.7–41.7 s on 4 workers).
-  Fix: `score_worker()` holds one scope per opened checkpoint (`ExitStack`,
-  closed on switch/exit) and passes it to `score_checkpoint()`; standalone
-  calls open their own. Replace raw `logits[0].argmax()` with finite-legal
-  validation (as `eval/agents.py:289-293`) so NaN marks the position `failed`.
-  Drop stale `manabot/tactics/__main__.py` from `_BACKEND_ROOTS`
-  (`tests/test_package_boundaries.py:561`).
-- **F3 (Q3a) Prefixes checked only at the end.** `prove()` checks
-  `adversary(...).won` after every hero decision on `win.line`
-  (`proof.py:287-298`) but only at the endpoint of `allow_prefixes`
-  (`300-304`); a losing first hero move rescued by a cooperative villain reply
-  would pass and also escape `cook()`. Fix: one helper for both, regression
-  test with a mixed-seat prefix whose first hero move loses.
+No in-scope findings: F1–F3 from the `71a82d726` review verified fixed in
+pass 10 (plan-free `villain_reply`, one inference scope per checkpoint with
+fail-closed `legal_argmax`, shared `first_losing_step` for `win` and
+`allow_prefixes`; 105 positions re-prove in CI, 110,689 nodes). The only
+unaligned concept is unjournaled `scenario_*` setup (Academy replay), already
+a deferred engine Task below. Implementation is complete; next is ship-review.
 
 ## Next passes
 
@@ -248,27 +217,7 @@ build by `scenario_*` then `edit_game_state`, typed one-decision `Choice`,
 heuristic and closed flat MC recorded, `ChildProcess` workers, technical
 failures `failed`, no traces, no training-loop hook, no GPU.
 
-## User-facing docs (drafted before pass 1)
+## User-facing docs
 
-Edited paths:
-- `docs/evaluation.md` (`#beyond-win-rate`, `#tactics-suite`)
-- `manabot/README.md` (tactics suite cross-reference)
-
-Design questions exposed while writing the docs:
-- **Selecting the launch subset on the CLI:** `--subset tla` uses the proven
-  roster in `admitted.json` and checks that its decks pass TLA Limited. `all`
-  remains the default for the complete suite.
-- **Deck legality and flat-MC belief format outside TLA:** Full-suite positions
-  built with non-TLA cards cannot require TLA set Limited decks
-  (`suite_format()`). Should `validate` require ≥40 catalog cards plus uniform
-  basic-land filler beyond setup (treating TLA Limited legality as the subset
-  predicate), and what `Format` should `UniformDeckBelief` use for flat MC in
-  the validation ladder on non-TLA positions?
-- **Replaying `win` and `tactic_steps` across villain decisions:** With
-  `villain.script`/`villain.then` removed, how should `validate` replay `win`
-  (and `allow_prefixes` / `traps`) when villain receives a decision before
-  `tactic_steps` hero choices finish (e.g., combat tricks cast after villain
-  declares blockers)? Options: `win` lists both seats' choices along one
-  principal variation (like `prelude`), villain steps in fixed action order
-  during `win` replay, or `tactic_steps` only spans consecutive hero choices
-  before a villain branch.
+`docs/evaluation.md` (`#beyond-win-rate`, `#tactics-suite`) and
+`manabot/README.md`, updated in `9c7a78912`.
