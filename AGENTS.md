@@ -774,8 +774,12 @@ The default pack registers every definition in name order (`cards/content_pack.r
 Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
 per set under the single `tests/cards.rs` target of the cards crate (the top
 `managym` crate is its dev-dependency, so editing a card rebuilds `managym-cards`,
-`managym` and `tests/cards.rs` without recompiling `managym-engine`). Both test targets mount the engine's `tests/support/` (`game.rs` builds, `play.rs` acts, `inspect.rs` reads), each
-primitive defined once. `five_color_setup` decks hold four copies of each listed
+`managym` and `tests/cards.rs` without recompiling `managym-engine`).
+[Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+
+Both test targets mount the engine's `tests/support/` (`game.rs` builds,
+`play.rs` acts, `inspect.rs` reads), each primitive defined once.
+`five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads
 the layered characteristics, including static grants. `force_permanent_on_battlefield` places

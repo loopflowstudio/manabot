@@ -11,10 +11,10 @@ the 66.4k-line `tests/cards.rs`; the engine's own 576 unit tests still rebuild
 after a card edit because they play real cards through the dev-dependency.
 Splitting `tests/cards.rs` is the next Task.
 
-`[profile.test]` incremental settings follow the Pass 3 measurement;
-`[profile.dev]` stays `incremental = false` (cacheable). Before/after times are
-committed in `docs/benchmarks/card-rebuild.{md,json}`; no unmeasured speedup is
-claimed.
+The test profile enables incremental compilation for `managym-cards` and
+`managym`. The dev profile keeps `incremental = false` for sccache. The
+before/after times and profile comparison are in
+`docs/benchmarks/card-rebuild.{md,json}`.
 
 Kept unchanged (Task brief): wheel layout (`managym/src/**/*.rs` and
 `managym/Cargo.lock` at their paths), `scripts/release/prepare.py`, the Engine
@@ -92,33 +92,14 @@ Six engine call sites move to `CardSets`: `cards/content_pack.rs`
 
 Pass 1 (`6e7e7e897`, `ff859b159`) inverted the graph. A real Ancestral Recall text edit passed its directed test with the engine library fresh.
 
-Pass 2 (`ec9a568f9`) ran three alternating cohorts of `bde0e6578` vs. `ff859b159` with `scripts/bench_card_rebuild.py`. The candidate engine hit sccache in all three fresh targets and stayed Cargo-fresh after all six repeat test and warmed dev build edits. The paired receipt is in `docs/benchmarks/card-rebuild.json`.
+Pass 2 (`ec9a568f9`, `9a0902f18`) ran three alternating cohorts of `bde0e6578` vs. `ff859b159`. The engine was a cache hit in all three fresh split targets and stayed Cargo-fresh after all six repeat test and warmed dev build edits.
 
-### Pass 3 — incremental arms, decide, receipts and docs (next)
-
-Use the paired candidate with incremental off as context for the new timings.
-The repeat test's median was 30.22 s, including about 18.4 s for
-`managym-cards` and 11.1 s for `tests/cards.rs`. Capture load again for all
-three arms. The paired run's one-minute load ranged from 45.53 to 216.21 on
-the 16-logical-CPU Mac. The existing JSON's `paired` object retains workspace
-Cargo units, named cache outcomes and whole-command counters. Add the
-incremental measurements alongside it.
-
-Three arms on the candidate [review Q4a]: (a) off; (b) whole `[profile.test]
-incremental = true`; (c) `[profile.test] incremental = false` with
-`[profile.test.package.managym-cards]` and `[profile.test.package.managym]`
-`incremental = true`. Samples per arm: fresh-worktree edit 1, repeat edits 2
-and 3, `target/debug` size, **plus a fresh worktree running the card test with
-no card edit** (cost of a cold cards compile under incremental). Decide from
-the table after the data — no pre-set two-median rule. Commit
-`docs/benchmarks/card-rebuild.{json,md}` (medians, ranges, per-crate timings,
-sccache attribution, load, commands, SHAs). Reconcile the upfront docs below
-with the chosen `[profile.test]` incremental setting and link the benchmark
-report.
+Pass 3 (`acb932d4f` benchmark driver) compared three incremental scopes in 12 timed runs. The final manifest's directed test passed on macOS and Cargo reused the engine library. The report records the default, startup and disk costs, and raw receipts.
 
 ## Docs written upfront (`write-docs`)
 
-Read and keep in sync during implementation and Pass 3:
+The final manifest and benchmark are reflected in these guides.
+
 - `managym/cards/tests/cards/README.md` — directed card-edit test command,
   expected `Compiling` output, what stays fresh vs. still rebuilds
 - `managym/README.md` — four-crate architecture (`managym-state`,

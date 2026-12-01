@@ -105,12 +105,17 @@ thin top crate `managym` (`managym/extension.rs`). The only workspace library
 dependency of `managym-engine` is `managym-state`. The engine resolves card
 sets through `managym_card_sets()` at link time, so editing a card keeps
 `managym-engine` fresh in the same worktree and cacheable via `sccache` in a
-fresh worktree (`[profile.dev]` keeps
-`incremental = false`). A card edit still compiles `managym-cards`, `managym`
-and `tests/cards.rs`; running the full suite also rebuilds `managym-engine`'s
-own unit tests because they play real cards through its dev-dependency on
-`managym-cards`. Rebuilding the Python extension after a card edit compiles
-`managym-cards` and relinks `managym` with the existing engine library.
+fresh, registered worktree with a warm cache. A card edit still compiles
+`managym-cards`, `managym` and `tests/cards.rs`. The full suite also rebuilds
+`managym-engine`'s unit tests because they play real cards through its
+dev-dependency on `managym-cards`. Rebuilding the Python extension after a
+card edit compiles `managym-cards` and relinks `managym` with the existing
+engine library.
+
+The test profile enables incremental compilation for `managym-cards`
+(including `tests/cards.rs`) and `managym`. The dev profile is non-incremental
+so ordinary builds can use `sccache`.
+[Card rebuild measurements](benchmarks/card-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not

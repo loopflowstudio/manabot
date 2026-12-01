@@ -39,3 +39,9 @@ set from the test, so each measured worktree also runs an untimed build
 before its third edit. That times rebuilding a card in an existing dev
 target. Each cohort uses its own three text changes, shared by the two arms,
 so the previous cohort's edited artifacts do not make a later edit a hit.
+
+## Test profile default
+
+The default assumes card authors run successive edits in the same target.
+The directed Ancestral Recall measurements cover one edited string on macOS.
+Ubuntu linkage and the cost across the full debug suite remain for CI.

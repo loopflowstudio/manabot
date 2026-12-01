@@ -14,11 +14,9 @@ license = "MIT"
 members = ["src", "state", "cards"]
 default-members = [".", "src", "state", "cards"]
 
-# Agent worktrees build this crate once or twice, then disappear. Keep file and
-# line debugging without retaining a full incremental compiler graph per clone.
-# opt-level 1 keeps debug assertions and overflow checks (both stay on in dev
-# and test) while running the debug suite about 3x faster; `test` inherits it,
-# so local `cargo test`, CI and `maturin develop` share one debug engine.
+# Keep ordinary builds cacheable in short-lived worktrees. Both dev and test
+# keep file and line debugging, debug assertions and overflow checks. Test
+# inherits opt-level 1, which runs the debug suite about 3x faster.
 [profile.dev]
 opt-level = 1
 debug = 1
@@ -27,6 +25,13 @@ incremental = false
 [profile.test]
 debug = 1
 incremental = false
+
+# Reuse code between card edits and keep the engine cacheable across worktrees.
+[profile.test.package.managym-cards]
+incremental = true
+
+[profile.test.package.managym]
+incremental = true
 
 [features]
 default = ["mimalloc"]

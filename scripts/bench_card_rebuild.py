@@ -51,6 +51,7 @@ TEST = [
 BUILD = ["cargo", "build", *CARGO_FLAGS]
 ENGINE = "managym_engine"
 CARDS = "managym_cards"
+WORKSPACE_CRATES = {"managym", "managym_state", ENGINE, CARDS}
 TEST_PROFILES = {
     "off": (
         "profile.test.incremental=false",
@@ -309,7 +310,8 @@ def measure(
         load_after = os.getloadavg()
         results: dict[str, list[str]] = {}
         for crate, outcome in CACHE_RESULT.findall(log.read().decode(errors="replace")):
-            results.setdefault(crate, []).append(outcome)
+            if crate in WORKSPACE_CRATES:
+                results.setdefault(crate, []).append(outcome)
     after = cache_counters(cache)
     delta = {
         key: value - before.get(key, 0)
@@ -333,7 +335,7 @@ def measure(
         delta,
         results,
         local_artifacts(tree, stdout),
-        units,
+        [unit for unit in units if unit["name"].replace("-", "_") in WORKSPACE_CRATES],
     )
 
 

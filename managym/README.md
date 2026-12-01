@@ -391,11 +391,17 @@ cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --
 ```
 
 Only `managym-cards`, the thin `managym` crate (`extension.rs`) and
-`tests/cards.rs` compile; `managym-engine` stays fresh in the same worktree
-(and is an `sccache` hit in a fresh worktree). Running the full workspace suite
-still rebuilds `managym-engine`'s unit tests because they exercise real cards
-through its dev-dependency on `managym-cards`. See
-[card tests](cards/tests/cards/README.md) for filtering and coverage.
+`tests/cards.rs` recompile after the edit. The `managym-engine` library stays
+fresh in the same worktree and hits `sccache` in a fresh, registered worktree
+with a warm cache. Running the full workspace suite still rebuilds
+`managym-engine`'s unit tests because they exercise real cards through its
+dev-dependency on `managym-cards`.
+[Card test filtering and coverage](cards/tests/cards/README.md)
+
+The test profile uses incremental compilation for the cards crate, its
+test binary and the top crate. The non-incremental dev profile stays
+cacheable across worktrees.
+[Card rebuild measurements](../docs/benchmarks/card-rebuild.md)
 
 **CI runs `cargo test` in debug — validate in debug before landing.** The
 engine guards its invariants with `debug_assert!`, which compiles out of

@@ -33,6 +33,10 @@ test binary (use `... --test cards tla::` to filter to one set, or
 the full workspace suite also rebuilds `managym-engine`'s own unit tests,
 because they play real cards through its dev-dependency on `managym-cards`.
 
+The test profile compiles the cards crate, its test binary and the top crate
+incrementally so repeat edits reuse compiler work in the same target directory.
+[Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
+
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).
 - Engine rules that are not about one card — injected abilities, fixture cards
