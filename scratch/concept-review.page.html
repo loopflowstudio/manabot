@@ -1,41 +1,51 @@
-<h1>Concept review: MTG-558 public stream, as built</h1>
+<h1>Concept review: MTG-558 public stream, after regrouping</h1>
 
-<p><strong>Area taken:</strong> the native public history as it stands at <code>6b13eb8a7</code> against
-<code>9187912ab</code>: what the engine records (<code>PublicFact</code>), the boards it keeps
-(<code>PublicBoard</code>), the grouped reading it exports (<code>step_header</code>,
-<code>step_roles</code>), and the reader PR 2 will build on it. The earlier page reviewed the plan
-before any native code; its findings 1 to 4 are built. This page reviews the result as someone meeting
-it for the first time, with the census numbers and the missed sequence budget in hand.</p>
+<p><strong>Area taken:</strong> the native public history as it stands at <code>36763fa52</code>:
+what the engine records (<code>PublicFact</code>), the boards it keeps (<code>PublicBoard</code>), the
+grouped reading it exports (<code>group_header</code>, <code>group_roles</code>,
+<code>group_positions</code>) and how a reader walks it across decisions and to the end of a game.
+The previous page reviewed the stream at <code>cdc5c33c0</code>; its five recommendations are built
+in <code>bc1fb85e2</code>. This page checks that result and looks for what the new reading leaves
+out.</p>
 
-<p><strong>Answer:</strong> the record is right and the reading is not yet. Facts are immutable, come
-from rules sites and partition cleanly by id. What does not line up is the <em>position</em>. A player
-knows a position as a moment someone could act: a commitment, or a chance declined. The code cuts a
-board at every fact, including states in the middle of a resolution that nobody is ever shown, and
-makes a separate group for a pass even when it happens on the board of the commitment it answers.
-Both cost something measurable: 41% of packed boards are read by no group, and 32% of groups repeat a
-board the previous group already carried. Fixing the second brings the sequence back inside the
-250 / 512 budget without dropping a pass.</p>
+<p><strong>Answer:</strong> the past now lines up. A group is something a player did plus the passes
+that answered it, a board is a moment someone could act, and the numbers fit the budget (231.5
+median, 472.56 p99 groups; 219 boards). What does not line up is the <em>present</em>. With boards
+cut only at commitments and passes, whatever happened after the last one has no board until someone
+acts again, so a read after a resolution ends on a board with the spell still on the stack, and a
+finished game never shows its final position or its winner. That is this work: it is the
+board-cut rule from the last page, not yet applied to the end of the read.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Seat 1 has four lands, taps two and casts a creature with an enter trigger. Seat 0 has no response.</p>
+<p>Seat 1 casts a creature with an enter trigger; seat 0 has no response. Later seat 1 attacks for
+lethal.</p>
 
 <ul>
-  <li><strong>Normal.</strong> A person tells it as three things: cast with two up, no response; trigger,
-  no response; then both passed on the new board. The export tells it as five groups
-  (<code>CastOrActivate</code>, <code>PassRun</code>, <code>ResolveChoice</code>, <code>PassRun</code>,
-  <code>PassRun</code>) over about nine stored boards: one per untap, move, damage and life fact as
-  well as the three a reader uses. The first two pass runs carry exactly the board of the group
-  before them.</li>
-  <li><strong>Failure.</strong> The creature later dies with an until-end-of-turn effect on it. The
-  move fact cuts a board before cleanup removes the effect, so the board holds an effect joined to an
-  object that is gone and the packed export fails. <code>f32a90d33</code> fixed this by filtering such
-  effects out of public boards. The same shape produced the concealed-exile tracking in
-  <code>e5b4026ee</code>. Both are boards cut at a state no player is ever shown.</li>
-  <li><strong>Recovery.</strong> Seat 0 reads at its decision while seat 1's pass run is open, then reads
-  again. Fact ids make both slices exact. The grouping is relative to the slice, though: two reads give
-  two <code>PassRun</code> groups where one whole-game read gives one. That is fine for a reader that
-  knows it, and it is the thing PR 3 has to hold fixed between offline training and play (question 6).</li>
+  <li><strong>Normal.</strong> Three groups, as a person would tell it: <code>Stack</code> (cast, both
+  passed), <code>Stack</code> (trigger placed, both passed), <code>PassRun</code> (both passed on the
+  new board). Each has a before board, a commit board, <code>Paid</code> roles and the ordered pass
+  descriptors. This was five groups over about nine boards.</li>
+  <li><strong>Failure.</strong> Blockers are declared, damage is dealt, seat 0 is at zero. Measured on
+  three seeded games played to the end (Mountains and 3/3s, uniform legal actions, whole-game read
+  with <code>since=0</code>):
+<pre><code>seed 1  game_over True  facts 909   groups 181  boards 148
+  last group (DeclareBlockers, turn 29, closed=False)  facts 902..904
+  after it:  905 DamageDealt 3, 906 LifeChanged -3, 907 DamageDealt 3, 908 LifeChanged -3
+seed 2  game_over True  facts 1203  groups 226  boards 185
+  last group (DeclareBlockers, turn 36, closed=False)  facts 1188..1190, then 12 consequence facts
+seed 3  game_over True  facts 1007  groups 199  boards 155
+  last group (DeclareBlockers, turn 33, closed=False)  facts 1000..1002, then 4 consequence facts</code></pre>
+  The last board in every stream is the blockers' commit board. No board has the game over, the last
+  group is never closed, and <code>PublicBoard.winner</code> (and the <code>won</code> it sets on
+  export) can no longer be anything but empty: a game ends on a consequence, and consequences cut no
+  board.</li>
+  <li><strong>Recovery.</strong> Seat 0 reads at its decision, acts, and reads again. The default
+  cursor is the engine's <code>last_decision_cursor[viewer]</code>, taken before the viewer's own
+  action. If that action was a pass answering a cast it already read, the second read starts inside
+  the cast's group and reports a lone <code>PassRun</code>. The export comment gives the other rule
+  (read again from the open group's first fact), and <code>closed</code> tells a reader which groups
+  are final. Both work; they define "what is new" differently (question 3).</li>
 </ul>
 
 <h2>Domain concepts against code concepts</h2>
@@ -52,46 +62,46 @@ board the previous group already carried. Fixing the second brings the sequence 
       <td></td>
     </tr>
     <tr>
-      <td>A player passed</td>
-      <td><code>Game::pass_priority</code>, the one caller of <code>on_pass</code>, records <code>Passed</code></td>
+      <td>A thing a player did, and who let it stand</td>
+      <td><code>PublicGroup</code>; <code>group_header</code>, <code>group_roles</code>, pass descriptors</td>
       <td><strong>Yes</strong></td>
-      <td>Academy's "passed" line and legacy decision memory still record at dispatch (finding 7).</td>
+      <td>Built since the last page. A lone <code>PassRun</code> now means a new board nobody acted on.</td>
+    </tr>
+    <tr>
+      <td>A past position: the board when someone could act</td>
+      <td><code>PublicBoard</code>, cut before and at a commitment and at a pass</td>
+      <td><strong>Yes</strong></td>
+      <td>Built since the last page. Both guards for mid-resolution boards are gone.</td>
+    </tr>
+    <tr>
+      <td>The position now</td>
+      <td>Nothing. A slice ends on the last cut board; an empty slice returns <code>boards.len - 1</code></td>
+      <td><strong>No</strong></td>
+      <td>A concept the person has and the code lacks. After any resolution the newest board is older than the game.</td>
+    </tr>
+    <tr>
+      <td>The game ended; who won</td>
+      <td><code>PublicBoard.winner</code>, compared in <code>same_pass_position</code>, exported as <code>won</code></td>
+      <td><strong>No</strong></td>
+      <td>A field no path can set. The tail group of a finished game stays open.</td>
     </tr>
     <tr>
       <td>What I have not seen yet</td>
-      <td><code>last_decision_cursor[viewer]</code>, slice <code>[since, len)</code></td>
-      <td><strong>Yes</strong></td>
-      <td></td>
-    </tr>
-    <tr>
-      <td>A position: the board when someone could act</td>
-      <td><code>PublicBoard</code>, captured for every fact; stored when it differs from the last</td>
-      <td><strong>No</strong></td>
-      <td>A concept the code has and the person never sees: boards between the parts of one resolution or one untap step. 367 stored per game, 216.5 read by a group.</td>
-    </tr>
-    <tr>
-      <td>"No response"</td>
-      <td>A separate <code>PassRun</code> group with its own header and board reference</td>
-      <td><strong>No</strong></td>
-      <td>One idea told twice. 109.5 of 205.5 pass runs per game sit on the previous group's commit board.</td>
-    </tr>
-    <tr>
-      <td>A thing a player did</td>
-      <td><code>PublicGroup</code> in Rust; <code>step_header</code>, <code>step_roles</code>, <code>step_positions</code> in the export; the log is <code>PublicSteps</code></td>
-      <td><strong>No</strong></td>
-      <td>One idea under two names, and "step" already means the turn step (<code>first_step</code> inside <code>step_header</code>) and an <code>env.step</code> (the census's "external steps").</td>
-    </tr>
-    <tr>
-      <td>Kept a hand; put a trigger on the stack; scried</td>
-      <td><code>PublicFactKind::Choice</code>, family <code>ResolveChoice</code>; which one is in the low byte of <code>flags</code></td>
-      <td><strong>No</strong></td>
-      <td>One name for thirteen ideas. Three quarters of the family is a trigger going on the stack, which is not a resolution choice.</td>
-    </tr>
-    <tr>
-      <td>What happened as a result: damage, a death, a reveal</td>
-      <td><code>PublicFactKind::Changed</code>, exported as JSON in absolute seats with raw ids; no group</td>
+      <td><code>last_decision_cursor[viewer]</code> as the default <code>since</code>; "first fact of the open group" in the export comment; <code>closed</code></td>
       <td>Partly</td>
-      <td>Most results show on the next board. A reveal into hand shows on none, and it is the most direct evidence a hand predictor gets.</td>
+      <td>One idea with two rules. Only the default has an owner in the code, and it is the one that splits a group.</td>
+    </tr>
+    <tr>
+      <td>Put something on the stack</td>
+      <td><code>SpellCast</code> and <code>Activated</code> fact kinds; a trigger is <code>Choice { TriggerPlaced }</code>, grouped as <code>Stack</code></td>
+      <td>Partly</td>
+      <td>One idea under two fact kinds. The header's <code>choice</code> column is 10 for a trigger and 0 for a cast or an activation.</td>
+    </tr>
+    <tr>
+      <td>Revealed a card</td>
+      <td><code>PublicFactKind::Revealed</code>, and <code>PublicChoice::Revealed</code> used only as its header id</td>
+      <td>Partly</td>
+      <td>The mirror image: a fact kind that is not a <code>Choice</code> borrowing a choice id.</td>
     </tr>
     <tr>
       <td>What paid for it</td>
@@ -100,241 +110,177 @@ board the previous group already carried. Fixing the second brings the sequence 
       <td></td>
     </tr>
     <tr>
-      <td>The public board itself</td>
-      <td><code>Observation::public</code>: an <code>Observation</code> whose <code>agent</code> is seat 0, built by the viewer builders with <code>viewer: None</code></td>
-      <td>Partly</td>
-      <td>One type for two ideas. Acceptable while it stays inside <code>PublicBoard</code> (finding 6).</td>
+      <td>A player passed</td>
+      <td><code>Game::pass_priority</code>, the one caller of <code>on_pass</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Each pass builds a full board to learn whether the position moved (finding 4).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: a position is where someone could act</h2>
+<h2>The biggest mismatch: the read stops before now</h2>
 
-<p>Measured on the census workload (64 seeded games on the frozen frontier deals, read through
-<code>_public_steps</code>; nothing rebuilt or changed):</p>
+<p>A board is cut in one place, and only a commitment or a pass reaches it:</p>
+<lf-file path="managym/src/agent/public_facts.rs" lines="316-349"></lf-file>
 
-<table>
-  <thead><tr><th>Per game</th><th>Median</th><th>p90</th><th>p99</th><th>Max</th><th>Budget</th></tr></thead>
-  <tbody>
-    <tr><td>Groups today</td><td>340</td><td>481</td><td>665.7</td><td>735</td><td>250 / 512</td></tr>
-    <tr><td>Pass runs on the previous group's commit board</td><td>109.5</td><td>150.2</td><td>194.1</td><td>208</td><td></td></tr>
-    <tr><td>Groups with those passes carried by that group</td><td>230.5</td><td>331.7</td><td>471.6</td><td>527</td><td>250 / 512</td></tr>
-    <tr><td>Boards stored and packed</td><td>367</td><td>566.6</td><td>787.8</td><td>813</td><td></td></tr>
-    <tr><td>Boards a group reads</td><td>216.5</td><td>329.9</td><td>479.3</td><td>548</td><td></td></tr>
-    <tr><td>Consequence facts (each captures a board)</td><td>287.5</td><td>417.6</td><td>527.6</td><td>583</td><td></td></tr>
-  </tbody>
-</table>
+<p>The slice packs the boards its groups name, and with no groups, the last one cut:</p>
+<lf-file path="managym/src/agent/public_facts.rs" lines="1142-1176"></lf-file>
 
-<p>107 of the consequence facts in an average game are single permanents untapping, each one a full
-<code>Observation::public</code> and usually a stored board.</p>
-
-<p>Every fact captures a board:</p>
-<lf-file path="managym/src/agent/public_steps.rs" lines="400-409"></lf-file>
-
-<p>and a pass joins a run only when the group before it is already a pass run:</p>
-<lf-file path="managym/src/agent/public_steps.rs" lines="349-363"></lf-file>
+<p>So the newest board in any read is the last moment someone acted. Everything a resolution, a
+combat damage step or a cleanup did afterwards is in the raw facts and on no board. In the middle of
+a game the next commitment's before board or the next pass picks it up. At a read it is missing, and
+at the end of a game it is missing for good.</p>
 
 <lf-component name="before-after">
   <slot name="before">
     <p><strong>As built</strong></p>
-    <pre><code>// boards: one capture per fact, kept when it differs
-record_public_fact -> PublicBoard::capture(self)
+    <pre><code>blockers declared (board 147)   DeclareBlockers, closed=False
+DamageDealt 3, LifeChanged -3   facts, no board
+DamageDealt 3, LifeChanged -3   facts, no board
+-- game over --
 
-// groups: a pass extends only a PassRun
-if prior.kind == PassRun
-    &amp;&amp; prior.fact.board_after == fact.board_after
-
-cast X (board 7)            CastOrActivate
-both pass (board 7)         PassRun
-trigger placed (board 9)    ResolveChoice
-both pass (board 9)         PassRun
-both pass (board 12)        PassRun</code></pre>
+boards in the read:  ..., 147
+winner on any board: never
+last group closed:   never</code></pre>
     <ul>
-      <li>340 groups, 367 boards per game.</li>
-      <li>Boards exist for states inside a resolution; two fixes so far keep them encodable.</li>
+      <li>A reader at a decision after a resolution sees the spell still on the stack.</li>
+      <li><code>winner</code>, <code>won</code> and the <code>game_over</code> comparison are dead.</li>
     </ul>
   </slot>
   <slot name="after">
     <p><strong>Recommended (proposed)</strong></p>
-    <pre><code>// boards: cut at a commitment (before and at commit)
-// and at a pass; a consequence fact cuts none
+    <pre><code>// a read ends on the current public position
+_public_groups: capture Observation::public(game) now;
+  append it when it differs from the last cut board;
+  return its slice row as "now"
 
-// groups: a pass extends whatever group already
-// carries its board
-if prior.fact.board_after == fact.board_after
+blockers declared (board 147)   DeclareBlockers, closed=True
+DamageDealt 3, LifeChanged -3   facts, no board
+now (game over, winner seat 1)  board, not a group
 
-cast X (board 3), then both passed    CastOrActivate
-trigger (board 4), then both passed   Choice
-both pass (board 5)                   PassRun</code></pre>
+// a finished game closes its tail group</code></pre>
     <ul>
-      <li>230.5 groups (p99 471.6), about 217 boards per game.</li>
-      <li>A standalone <code>PassRun</code> now means one thing: a new board on which nobody acted.</li>
+      <li>One rule covers the read after a resolution and the end of the game.</li>
+      <li>The log is not written by a read; the "now" board is built from the game, like any observation.</li>
     </ul>
   </slot>
 </lf-component>
 
-<p><strong>What survives.</strong> Every pass keeps its fact, its id, its step and its seat; the
-ordered descriptors and the <code>passers</code> bitmask already exist on every group and are simply
-zero on non-pass groups today. The locked split rule is unchanged: a run still ends on a public
-change or a turn boundary. "Passed with two up at my end step" keeps its own board, because that
-board differs from the one before it. Before and commit boards for a cast, with <code>Paid</code>
-roles, are untouched.</p>
+<p><strong>What survives.</strong> Facts, ids, groups, roles and every stored board are unchanged, so
+the census numbers stand. Boards are still cut only where someone could act: a read happens at a
+decision, which is such a moment, so the "now" board is coherent for the same reason a viewer
+observation is, and neither removed guard comes back.</p>
 
-<p><strong>What changes on purpose.</strong> The response to a commitment is read on the commitment.
-Consequence facts keep their order and content in the journal but no longer own boards, so the net
-effect of a resolution is the difference between a commit board and the next cut. A commitment must
-then capture its own before board at its start; payments already do
-(<code>start_public_payment</code>), and land plays and declarations would.</p>
+<p><strong>What changes on purpose.</strong> A slice gains one board that no group names, and a key
+saying which row it is. A group in a finished game reports <code>closed</code>. PR 3's search-root
+latent then has the root's real public board, where today it would have the board before the last
+resolution.</p>
 
-<p><strong>Passed over.</strong> Raising the budget to the measured 340 / 666: it prices every later
-PR for rows that repeat a board. Dropping passes in steps where nothing can happen: that reads private
-legality, which is the leak this Task exists to remove.</p>
+<p><strong>Passed over.</strong> Recording a game-end fact that cuts a board: it fixes the finished
+game and leaves every other read stale. Cutting a board whenever a decision is published: every
+commitment's before board would then already exist and the five in-flight markers on
+<code>PublicFactLog</code> could shrink, but forced decisions are skipped without being published and
+trigger placement has no decision, so the rule has two exceptions before it starts. Deleting
+<code>winner</code> and leaving the present to the viewer's own observation: right for a policy seat,
+wrong for a seat-neutral reader, which has no viewer observation to fall back on.</p>
 
 <p><strong>Counterexamples kept.</strong></p>
 <ul>
-  <li>The maximum is still 527 against a 512 budget. One game in 64.</li>
-  <li>Choices made during a resolution (scry, a public mode, a "pay unless" cost, a retarget) still cut
-  boards mid-resolution. They are at decision boundaries, where a viewer observation is also built, so
-  the state must already be coherent there. If the dangling effect join or the concealment gap can
-  occur at one, it is a defect in the viewer observation too and belongs at that shared authority.
-  Removing the two guards is a test, not an assumption: delete them and run the 26 stream tests and
-  the census.</li>
-  <li>A read that ends between a commitment and its passes sees the passes later as a standalone
-  <code>PassRun</code>. Same as a split run today (question 6).</li>
-  <li>The departure fixture from <code>f32a90d33</code> asserts a checkpoint at the move. It would
-  assert the fact and the next cut instead.</li>
+  <li>A whole-game read made before the game ends and one made after differ by the last board. Same
+  kind of difference as the open tail group; <code>closed</code> and the "now" key make it visible.</li>
+  <li>A reader that stores slices must not treat "now" as a stored board id: it has none. Give it no
+  entry in <code>board_ids</code>, or a sentinel, so two reads cannot be joined on it.</li>
 </ul>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="A pass joins the group that already carries its board" recommendation="Fix here">
-  <p>This work: the plan names the budget miss as the thing to carry into review. Remove the
-  <code>prior.kind == PassRun</code> condition in <code>groups_since</code>; non-pass groups then fill
-  the <code>passers</code> and pass-descriptor columns they already have. 340 → 230.5 median,
-  665.7 → 471.6 p99. Turns on a choice Jack Heart locked ("both passers share one <code>PassRun</code>
-  entry"), so it is question 1. Cheap to change now, expensive once PR 2 has trained on the
-  vocabulary.</p>
+<lf-component name="decision" id="f1" title="A read ends on the current public position; a finished game closes its tail" recommendation="Fix here">
+  <p>This work. The last page's rule ("cut boards where someone could act") removed consequence
+  boards and with them the only boards a game's end or a resolution's result ever had. Finishing the
+  rule means the read supplies the present. Build the current <code>Observation::public</code> in
+  <code>_public_groups</code>, append it when <code>same_pass_position</code> says it differs from
+  the last cut board, export its row, and mark the tail group closed when the game is over. Then
+  <code>winner</code> is live again, with a test that a lethal combat's read ends on a board with the
+  game over and the right <code>won</code> for each viewer.</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="84-98"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Cut boards at commitments and passes, not at consequences" recommendation="Fix here">
-  <p>This work. A model that keeps boards for states nobody is shown is the cause of two of this
-  branch's fixes and of rules truth living in an opt-in recorder:</p>
-  <lf-diff path="managym/src/agent/shared_effects.rs" lines="100-121"></lf-diff>
-  <lf-file path="managym/src/agent/observation.rs" lines="1218-1235"></lf-file>
-  <p><code>Observation::public</code> asks the log whether an exiled card is concealed. The public
-  board of a game should not depend on a recorder's private set. With boards cut only where someone
-  could act, about 150 boards per game and their packing go away, capture stops building an
-  observation for each untap, and both guards can be tested for removal. The in-flight fields on
-  <code>PublicSteps</code> (<code>payment</code>, <code>priority_mana</code>, <code>land_play</code>,
-  <code>surveil</code>) stay: they mark where a commitment starts, which is exactly where a before
-  board is wanted. <code>land_play</code> duplicates <code>PresentationSink.land_play</code>; one tag
-  on the move would serve both, and is not required here.</p>
+<lf-component name="decision" id="f2" title="One fact kind for 'put on the stack'; the family follows the fact kind" recommendation="Fix here">
+  <p>This work, small, and cheap only until PR 2 trains on the ids. Moving trigger placement to the
+  stack family was done in the reader, by matching one choice inside <code>Choice</code>:</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="373-383"></lf-file>
+  <p>So a trigger is a <code>Choice</code> fact in a <code>Stack</code> group, and the header says
+  <code>choice = 10</code> for it and <code>0</code> for a cast or an activation. Recommended:
+  <code>PublicFactKind::TriggerPlaced { actor, ability }</code> beside <code>SpellCast</code> and
+  <code>Activated</code>, <code>TriggerPlaced</code> leaves <code>PublicChoice</code>, and the
+  <code>choice</code> column is zero on every stack group (the subject's stack row already says
+  spell or ability). <code>Revealed</code> is the same wrinkle the other way round and can stay: it
+  needs a definition no other choice carries. Renumbering <code>PublicChoice</code> changes exported
+  ids, which is free today.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="One name for the grouped unit, and not 'step'" recommendation="Fix here">
-  <p>This work, and nearly free while the export is private. "Step" is the turn step in the same
-  tuple (<code>first_step</code>, <code>last_step</code>), the environment step in the census, and the
-  stream unit in <code>step_header</code>, <code>step_roles</code>, <code>step_positions</code>,
-  <code>PublicStepSlice</code> and <code>PublicSteps</code>. Rust already calls the unit a group.</p>
-  <lf-file path="managym/src/agent/public_steps.rs" lines="1033-1048"></lf-file>
-  <p>Recommended: the log is <code>PublicFactLog</code> (it holds facts, and the docs already call it
-  the public fact log), the unit is a group everywhere (<code>group_header</code>,
-  <code>group_roles</code>, <code>group_positions</code>, <code>PublicGroupSlice</code>), the module is
-  <code>public_facts.rs</code>, and the Python hooks are <code>_enable_public_facts</code> and
-  <code>_public_groups</code>. Passed over: "move" and "play", both taken by zone moves and by playing
-  cards.</p>
+<lf-component name="decision" id="f3" title="Two rules for 'what is new', one owner" recommendation="Drop">
+  <p>No change now; question 3. <code>last_decision_cursor</code> lives on the log, is written on
+  every step and is the default <code>since</code>. The export comment tells a reader that wants whole
+  groups to ignore it and read from the open group's first fact. If PR 3 takes the second rule (the
+  latent consumes closed groups, the open tail is the delta), the first has no reader and the field,
+  its write in <code>tick.rs</code> and its test go. If PR 3 wants "everything since I last acted",
+  it stays and the default slice should begin at the group containing the cursor. Either way it is
+  PR 3's decision and nothing shipped depends on it.</p>
+  <lf-diff path="managym/src/flow/tick.rs" lines="53-63"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="'Choice' is thirteen things and the header hides which" recommendation="Fix here">
-  <p>This work. The six-way <code>kind</code> is what a reader will embed, and the fifth family is not
-  one thing:</p>
-  <lf-file path="managym/src/agent/public_steps.rs" lines="179-195"></lf-file>
-  <lf-file path="managym/src/agent/public_steps.rs" lines="1109-1114"></lf-file>
-  <p>On the census workload the family is 16.7 trigger placements, 2.0 keeps, 1.5 scries, 1.2 mode
-  choices, 1.1 searches and 0.5 mana productions per game. The <code>flags</code> column holds the
-  choice id in its low byte and a second count (cards bottomed, cards milled) above it; it never holds
-  a flag. Recommended: give the header a <code>choice</code> column and a second amount column, name
-  the family <code>Choice</code> as the fact does, and move <code>TriggerPlaced</code> to the family
-  for things put on the stack, where its subject and target roles already match a cast. Question 3.</p>
+<lf-component name="decision" id="f4" title="A pass builds a whole board to learn that nothing moved" recommendation="File Task">
+  <p>Separate outcome, due before PR 3 turns capture on during collection. Census medians: 656 pass
+  descriptors per game against 219 stored boards, and capture costs 859.8 µs per step against 142.2
+  with it off. Every pass calls <code>PublicBoard::capture</code> and then compares the result with
+  the last board; about two thirds are thrown away, and passes are roughly 70% of all captures (656
+  of about 930, counting two per commitment).</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="447-458"></lf-file>
+  <p>What it would take: remember the state revisions at the last cut and reuse that board id when
+  none has advanced. <code>TrackedState</code> already counts writes; the work is confirming every
+  field <code>same_pass_position</code> compares is covered by a counter (a typed accessor that
+  advances none would make this wrong), then re-running the census timing. Not needed for PR 2,
+  which replays offline.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="A public reveal reaches no board and no group" recommendation="Fix here">
-  <p>This work, by the plan's own rule that no public outcome is dropped: the fact is recorded, and the
-  packed reading drops it. <code>CardRevealed</code> is a <code>Changed</code> fact with a definition;
-  the card then sits in a hand that <code>Observation::public</code> shows only as a count, and
-  <code>known_hand</code> is rightly kept out of the public board. So "revealed a Lesson and took it"
-  exists only in the JSON payload, in absolute seats, with ids that do not join packed rows. The
-  recommendation is one more <code>Choice</code> (<code>Revealed</code>, definition in the existing
-  definition column) so the reading PR 2 trains on carries it. The other consequences (damage, deaths,
-  draws, counters) do show on the next board and need nothing. Question 4.</p>
+<lf-component name="decision" id="f5" title="Five in-flight markers for one idea" recommendation="Drop">
+  <p>No change. <code>payment</code>, <code>priority_mana</code>, <code>land_play</code>,
+  <code>declaration_before</code> and <code>surveil</code> each hold "a commitment has begun; here is
+  its before board". One <code>Option</code> of an enum would say that once, but payments nest inside
+  land plays and resolutions, the rollback test covers the fields as they are, and no reader sees
+  them. Revisit if a sixth appears.</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="289-301"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Observation::public reuses the viewer type and builders" recommendation="Drop">
-  <p>No change. The top-level struct is an explicit allowlist; the rows are the viewer builders called
-  with <code>viewer: None</code>, so a private row field added later is public unless its author
-  handles <code>None</code>. The <code>Option&lt;PlayerId&gt;</code> parameter forces that question at
-  each viewer-dependent call, and the hidden-hand pair tests catch a miss. A separate
-  <code>PublicObservation</code> type would duplicate the v11 encoder path for no reader. Worth
-  revisiting only if a second consumer reads public boards outside <code>PublicBoard</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="The Task title's second half is not in this PR" recommendation="Drop">
-  <p>No change to the code; a change to what the PR says. The title reads "fix
-  <code>decision_memory</code> viewer-safety leak". The locked decision keeps legacy decision memory
-  untouched until <code>0.(Y+1).0</code>, and the doc now says so. The PR message should say the leak
-  is documented and bypassed, not fixed. The plan also defers Academy's dispatch-dependent "passed"
-  line to a bug Task and records no Task id for it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="The Python reading is a dict of positional tuples, scalar only" recommendation="File Task">
-  <p>Separate outcome, and PR 2's first slice. <code>_public_steps</code> returns thirteen keys;
-  <code>step_header</code> is an eight-integer tuple whose order lives in a Rust comment. PR 2 needs a
-  typed reader (named columns, one dataclass per slice) before a model reads it. Two more things that
-  reader will meet: <code>_enable_public_steps</code> works only after reset and silently starts from
-  the current board, so enabling late yields a partial history with no marker; and there is no vector
-  path, which is fine for offline replay in PR 2 and is PR 3's to add.</p>
+<lf-component name="decision" id="f6" title="Carried from the last page, unchanged" recommendation="File Task">
+  <p>Separate outcomes, already in the plan's deferred list. The Python reading is still a dict of
+  positional tuples, now with an eleven-column header whose order lives in a Rust comment; the typed
+  reader is PR 2's first slice. The Task title says "fix <code>decision_memory</code> viewer-safety
+  leak" and the PR documents and bypasses it; the PR message should say so. Academy's
+  dispatch-dependent "passed" line is named as a bug Task and has no Task id yet.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Response passes">
-  <p>1. A pass on the board of the commitment before it: carried by that group, or its own
-  <code>PassRun</code>?</p>
-  <button data-value="a">1a. Carried by the group; standalone PassRun only on a new board (recommended; 230.5 median, 471.6 p99)</button>
-  <button data-value="b">1b. Keep as built and raise the budget to the measured 340 / 666</button>
+<div data-choice="q1" data-label="1. The present">
+  <p>1. Should a read end on the current public position?</p>
+  <button data-value="a">1a. Yes: the export appends a "now" board and a finished game closes its tail group (recommended)</button>
+  <button data-value="b">1b. Only a game-end fact with a final board; other reads stay as built</button>
+  <button data-value="c">1c. No: delete <code>winner</code> and <code>won</code>; a reader takes the present from its own observation</button>
 </div>
 
-<div data-choice="q2" data-label="2. Where boards are cut">
-  <p>2. Cut boards only at commitments and passes?</p>
-  <button data-value="a">2a. Yes, in this PR, and test removing the two guards (recommended)</button>
-  <button data-value="b">2b. Yes, as a follow-up Task before PR 3 needs capture speed</button>
-  <button data-value="c">2c. No: keep a board per consequence</button>
+<div data-choice="q2" data-label="2. Trigger placement">
+  <p>2. Make trigger placement its own fact kind?</p>
+  <button data-value="a">2a. Yes, before PR 2 reads the ids (recommended)</button>
+  <button data-value="b">2b. Leave it as a Choice the reader regroups</button>
 </div>
 
-<div data-choice="q3" data-label="3. The Choice family">
-  <p>3. What happens to <code>ResolveChoice</code>?</p>
-  <button data-value="a">3a. Separate choice column, rename the family Choice, move TriggerPlaced to the stack family (recommended)</button>
-  <button data-value="b">3b. Separate choice column and rename only; six families keep their members</button>
-  <button data-value="c">3c. Leave as built; PR 2 unpacks the low byte</button>
-</div>
-
-<div data-choice="q4" data-label="4. Reveals">
-  <p>4. Should a public reveal be a group in the packed reading?</p>
-  <button data-value="a">4a. Yes, here (recommended)</button>
-  <button data-value="b">4b. PR 2 reads it from the JSON facts</button>
-</div>
-
-<div data-choice="q5" data-label="5. Names">
-  <p>5. Rename before PR 2 reads the keys?</p>
-  <button data-value="a">5a. PublicFactLog, group_header / group_roles / group_positions (recommended)</button>
-  <button data-value="b">5b. Keep "step" in the export; rename only the Rust log type</button>
-  <button data-value="c">5c. Leave all names</button>
-</div>
-
-<div data-question="q6" data-label="6. Closed groups for PR 3">
-  <p>6. Grouping depends on where a slice ends, so a whole-game read and a read at each decision
-  group the same facts differently. For <code>latent_plus_delta</code>, is the intended rule that the
-  latent consumes only groups a later fact has closed and the open tail is the delta? If so the reader
-  should say which groups in a slice are closed, and that belongs in this PR's export.</p>
+<div data-question="q3" data-label="3. What counts as new for PR 3">
+  <p>3. For <code>latent_plus_delta</code>, is the delta the open tail group (the latent has consumed
+  every closed group), or everything since the viewer last acted? The first makes
+  <code>last_decision_cursor</code> unused and it should be deleted; the second keeps it and the
+  default slice should start at the group containing it. Carried from the last page's question 6,
+  where the first was assumed.</p>
   <textarea></textarea>
 </div>
