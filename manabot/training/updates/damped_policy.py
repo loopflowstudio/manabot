@@ -41,7 +41,6 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
-    BehaviorLogRatioAccumulator,
     CheckSet,
     MinibatchReadback,
     OptimizerHealth,
@@ -270,7 +269,7 @@ def update_damped_iteration(
         )
         return diagnostics
     # Rows each minibatch trains: the actor's under actor_critic scope, else all.
-    track_behavior_ratio = bootstrap_agent is None or bootstrap_agent is learner.agent
+    used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
     batch_actions_host = batch.actions.reshape(-1)
     training_rows = np.flatnonzero(trained)
     normalized = batch_weights(
@@ -304,10 +303,8 @@ def update_damped_iteration(
                 execution_rows = learner.execution_rows or len(logical_rows)
                 split = len(logical_rows) > execution_rows
                 actor_count = int(actor_rows[logical_rows].sum())
-                first_step_ratio = (
-                    BehaviorLogRatioAccumulator()
-                    if track_behavior_ratio and health["optimizer_steps"] == 0
-                    else None
+                track_behavior_ratio = (
+                    used_learner_weights and health["optimizer_steps"] == 0
                 )
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, device
@@ -462,13 +459,11 @@ def update_damped_iteration(
                         checks.append(
                             partial(check_finite_objective, rl.constant(loss))
                         )
-                        if first_step_ratio is not None:
-                            health.update(
-                                first_step_ratio.record(
-                                    to_host(logs),
-                                    rows.log_probabilities,
-                                    batch_actions_host[rows_host],
-                                )
+                        if track_behavior_ratio:
+                            readback.add_behavior(
+                                logs,
+                                rows.log_probabilities,
+                                batch_actions_host[rows_host],
                             )
                         action_log_ratio = rl.action_logs(
                             logs, minibatch_actions
@@ -557,7 +552,7 @@ def update_damped_iteration(
                                 learning.max_grad_norm,
                                 recorder=observer,
                                 accumulated=split,
-                                validate=readback.finish,
+                                validate=partial(readback.finish, health=health),
                                 learning_rate=(
                                     rate
                                     if diagnostics["optimizer_exposures"] == 0

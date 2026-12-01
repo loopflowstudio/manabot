@@ -1021,8 +1021,9 @@ def test_behavior_log_ratio_masks_padding_and_matches_split_chunks() -> None:
     assert whole["behavior_log_ratio_selected_abs_max"] == pytest.approx(0.1, abs=1e-6)
 
     acc = BehaviorLogRatioAccumulator()
-    acc.record(logs[:2], behavior[:2], actions[:2])
-    split = acc.record(logs[2:], behavior[2:], actions[2:])
+    acc.add(logs[:2], behavior[:2], actions[:2])
+    acc.add(logs[2:], behavior[2:], actions[2:])
+    split = acc.summary()
     assert split == pytest.approx(whole, abs=1e-7)
 
 
@@ -1243,7 +1244,7 @@ def test_packed_minibatch_rows_and_optional_max_log_ratio_guard() -> None:
     with pytest.raises(NumericalError, match="log_ratio_abs_max_exceeded") as caught:
         update_damped_iteration(
             torch_backend,
-            Learner(perturbed, DEVICE, minibatch_rows=2),
+            Learner(perturbed, DEVICE, minibatch_rows=2, execution_rows=1),
             batch,
             guarded_cfg,
             1,

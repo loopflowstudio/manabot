@@ -247,24 +247,22 @@ class BehaviorLogRatioAccumulator:
         self._legal: list[NDArray[np.floating]] = []
         self._selected: list[NDArray[np.floating]] = []
 
-    def record(
+    def add(
         self,
         logs: NDArray[np.floating],
         behavior_logs: NDArray[np.floating],
         actions: NDArray[np.integer],
-    ) -> BehaviorLogRatio:
+    ) -> None:
         legal_diffs, selected_diffs = _behavior_log_ratio_diffs(
             logs, behavior_logs, actions
         )
         self._legal.append(legal_diffs)
         self._selected.append(selected_diffs)
-        legal = self._legal[0] if len(self._legal) == 1 else np.concatenate(self._legal)
-        selected = (
-            self._selected[0]
-            if len(self._selected) == 1
-            else np.concatenate(self._selected)
+
+    def summary(self) -> BehaviorLogRatio:
+        return _summarize_behavior_log_ratio(
+            np.concatenate(self._legal), np.concatenate(self._selected)
         )
-        return _summarize_behavior_log_ratio(legal, selected)
 
 
 def batch_health(
@@ -376,6 +374,8 @@ def check_finite_objective(loss: Array, *, check: Require[Array]) -> None:
 class MinibatchReadback:
     """One logical optimizer step's checks and diagnostic scalars.
 
+    The first step can also read policy logs for the behavior drift summary.
+    Its summary is attached before any failed checks are replayed.
     Replays only the first failing chunk's checks, over its original outputs.
     The evidence callable prepares its observation again only on failure.
     """
@@ -386,6 +386,7 @@ class MinibatchReadback:
             tuple[Array, Sequence[CheckSet], Callable[[], Mapping[str, Array]]]
         ] = []
         self._metrics: list[tuple[Array, str, float]] = []
+        self._behavior: list[tuple[Array, np.ndarray, np.ndarray]] = []
         self.totals: dict[str, float] = {}
 
     def add(
@@ -403,10 +404,27 @@ class MinibatchReadback:
             for name, value in group.items():
                 self._metrics.append((self.backend.rl.constant(value), name, weight))
 
-    def finish(self) -> None:
+    def add_behavior(
+        self, logs: Array, behavior_logs: np.ndarray, actions: np.ndarray
+    ) -> None:
+        self._behavior.append((logs, behavior_logs, actions))
+
+    def finish(self, *, health: NumericalHealth) -> None:
         scalars = [flag for flag, _, _ in self._chunks]
         scalars.extend(value for value, _, _ in self._metrics)
-        values = iter(self.backend.arrays.read_scalars(scalars))
+        diagnostics = self.backend.arrays.read_diagnostics(
+            scalars + [logs for logs, _, _ in self._behavior]
+        )
+        if self._behavior:
+            behavior = BehaviorLogRatioAccumulator()
+            start = len(scalars)
+            for _, behavior_logs, actions in self._behavior:
+                end = start + behavior_logs.size
+                logs = diagnostics[start:end].astype(behavior_logs.dtype, copy=False)
+                behavior.add(logs.reshape(behavior_logs.shape), behavior_logs, actions)
+                start = end
+            health.update(behavior.summary())
+        values = iter(diagnostics[: len(scalars)])
         rl = self.backend.rl
         for _, checks, evidence in self._chunks:
             if not next(values):
