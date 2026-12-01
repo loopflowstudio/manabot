@@ -83,26 +83,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
 
-For a card-only change, type-check while authoring with the single check
-command, then run the test root(s) mounting the changed set test files in one
-Cargo invocation from `managym/` (one Cargo build at a time, with
-`CARGO_BUILD_JOBS=2`):
+For a card edit, run these from `managym/`.
 
 ```bash
 cargo check -p managym-cards
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-Pass every affected `--test <root>` flag in one `cargo test` build for
-multi-set changes; run directed filters in `rules_tests`, `conformance_tests`
-or `scenario_tests` only when the edit also touched `managym/state/` or
-`managym/src/`, and leave the full debug workspace suite to CI. The test
-profile enables incremental compilation only on `managym-cards` (the small
-aggregator and its split test binaries); every set crate, tokens, shared
-printed objects, `managym-test-support`, `managym-state`, `managym-engine` and
-the top `managym` crate stay non-incremental so untouched crates hit shared
-`sccache` across fresh worktrees, including the engine library used when
-relinking the Python extension.
+Pass every affected `--test <root>` in one invocation. Add directed rules,
+conformance or scenario tests when `state/` or `src/` changes. CI runs the
+full debug suite. Only `managym-cards` and its test binaries build
+incrementally in the test profile. Other crates can reuse `sccache` entries
+across worktrees.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Rebuild measurements](benchmarks/card-rebuild.md)
 

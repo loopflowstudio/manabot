@@ -6,6 +6,36 @@ import pytest
 from scripts import bench_card_rebuild as bench
 
 
+def test_workspace_sample_records_the_target_it_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = bench.Cache(tmp_path / "sccache", {}, tmp_path / "cache.log")
+    cache.log.touch()
+    monkeypatch.setattr(bench, "cache_counters", lambda cache: {})
+    run = bench.run
+
+    def build_workspace(
+        command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> str:
+        if command != bench.SUITE:
+            return run(command, cwd=cwd, env=env)
+        assert env is not None
+        target = Path(env["CARGO_TARGET_DIR"])
+        assert target == tmp_path / "workspace-target"
+        (target / "debug/incremental/catalog-hash").mkdir(parents=True)
+        timing = target / "cargo-timings/cargo-timing.html"
+        timing.parent.mkdir()
+        timing.write_text("const UNIT_DATA = [];")
+        return ""
+
+    monkeypatch.setattr(bench, "run", build_workspace)
+    sample = bench.measure(
+        cache, tmp_path, 0, "candidate", "workspace_test_build", bench.SUITE
+    )
+    assert sample.debug_target is not None
+    assert sample.debug_target.incremental_targets == ["catalog"]
+
+
 def test_edit_always_starts_from_committed_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

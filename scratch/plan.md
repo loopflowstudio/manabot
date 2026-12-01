@@ -258,3 +258,12 @@ edit path in MTG-587. List the measured cold workspace build increase
 (100.51 → 122.72 s, +22%) and the Ubuntu Rust Tests job duration against
 the eight-minute budget as costs to accept. The job duration is pending
 the first PR CI run. Speed tuning belongs to MTG-587.
+
+## Compress verification
+
+The catalog guard caught a second LEA mount in the same test root. Its focused
+test passed on the committed layout. The benchmark driver matched the commands,
+edits, test counts and crate-cache expectations in all 69 recorded trials.
+A one-crate Cargo workspace produced a nonempty debug-size sample from the
+workspace build and left the directed target cold. Seven benchmark tests passed,
+and all repository Loopflow graphs resolved.

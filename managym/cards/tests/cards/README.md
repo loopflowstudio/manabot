@@ -1,36 +1,19 @@
 # Card tests
 
-Directed behavior tests for individual cards, in the `managym-cards` crate
-beside the sets. This folder mirrors `managym/cards/src/`: `tla.rs` holds
-tests about cards filed in `src/tla.rs`, `lea.rs` those in `src/lea.rs`, and
-so on.
-
-While editing a card in `managym/cards/src/<set>.rs`, type-check with the one
-check command (the same for every set, without linking), then run the directed
-test for the root that mounts that set's test file (from the repository root;
-drop `--manifest-path managym/Cargo.toml` inside `managym/`):
+A card's behavior tests live in the file named for its first printing.
+For example, `tests/cards/lea.rs` exercises cards defined in `src/lea.rs`.
+From the repository root, type-check the catalog and run the card's test.
+Inside `managym/`, omit `--manifest-path managym/Cargo.toml`.
 
 ```sh
 cargo check --manifest-path managym/Cargo.toml -p managym-cards
 CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-```text
-     Running tests/h_l.rs (...)
-
-running 1 test
-test lea::ancestral_recall_draws_three ... ok
-```
-
-`cargo check -p managym-cards` rechecks only the edited set's compilation unit
-and the small `managym-cards` aggregator. The directed `cargo test` builds and
-links only that edited set, `managym-cards`, the thin `managym` crate and the
-targeted test binary. In the same target directory Cargo keeps `managym-engine`,
-`managym-test-support`, tokens and all untouched sets fresh; in a fresh
-worktree registered with a warm `sccache`, every untouched crate is a cache
-hit. The test profile keeps incremental compilation only on `managym-cards`
-(the aggregator and its split test binaries); every other crate stays
-non-incremental so untouched crates remain cacheable across worktrees.
+After a card edit in a warm target, the check recompiles its set crate
+and the catalog. The directed test also rebuilds the thin `managym` crate
+and the selected test binary. Untouched sets, tokens, engine and test support
+stay fresh locally and can hit a warm shared cache in a new worktree.
 [Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
 
 ## Test roots
@@ -56,9 +39,8 @@ CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-card
 
 With nextest: `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test h_l -E 'test(lea::)'`.
 
-For a change across several sets, pass every affected test root in one
-invocation so Cargo compiles and links shared units once, keeping one Cargo
-build at a time:
+Run one Cargo build at a time. For a change across several sets, pass all
+affected roots together so Cargo builds shared dependencies once.
 
 ```sh
 CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test fra --test h_l --test catalog

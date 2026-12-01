@@ -26,90 +26,89 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, token_catalog};
 use serde_json::Value;
 
-fn directory_paths(dir: &Path) -> Vec<PathBuf> {
-    let mut paths: Vec<_> = fs::read_dir(dir)
+fn entries(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(&dir)
         .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
         .map(|entry| entry.unwrap().path())
-        .collect();
-    paths.sort();
-    paths
 }
 
-fn rust_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
-    directory_paths(dir)
-        .into_iter()
-        .filter(|path| path.is_file() && path.extension() == Some(OsStr::new("rs")))
+fn rust_files(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
+    entries(dir).filter(|path| path.extension() == Some(OsStr::new("rs")) && path.is_file())
 }
 
-fn has_line(source: &str, line: &str) -> bool {
-    source.lines().any(|candidate| candidate.trim() == line)
+fn stem(path: &Path) -> &str {
+    path.file_stem().unwrap().to_str().unwrap()
+}
+
+fn mounted_modules<'a>(source: &'a str, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+    source.lines().filter_map(move |line| {
+        line.trim()
+            .strip_prefix("#[path = \"")?
+            .strip_prefix(prefix)?
+            .strip_suffix(".rs\"]")
+    })
 }
 
 #[test]
 fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let catalog = fs::read_to_string(root.join("src/lib.rs")).unwrap();
-    let set_crates: Vec<_> = directory_paths(&root.join("sets"))
-        .into_iter()
-        .filter(|path| path.is_dir())
-        .map(|path| (path.file_name().unwrap().to_str().unwrap().to_owned(), path))
-        .filter(|(name, _)| has_line(&catalog, &format!("managym_cards_{name}::cards,")))
-        .map(|(name, path)| (name, fs::read_to_string(path.join("src/lib.rs")).unwrap()))
-        .collect();
-
-    // Follow both calls: a mounted module can still be missing from its
-    // crate's collection, and a crate can be missing from the catalog.
     let mut set_owners = BTreeMap::new();
-    for path in rust_files(&root.join("src")) {
-        let set = path.file_stem().unwrap().to_str().unwrap();
-        if matches!(set, "lib" | "printings" | "tokens" | "emblems") {
-            continue;
+    for dir in entries(root.join("sets")).filter(|dir| dir.is_dir()) {
+        let owner = stem(&dir);
+        let registration = format!("managym_cards_{owner}::cards,");
+        assert!(
+            catalog.lines().any(|line| line.trim() == registration),
+            "sets/{owner} is missing from the catalog"
+        );
+        let source = fs::read_to_string(dir.join("src/lib.rs")).unwrap();
+        for set in mounted_modules(&source, "../../../src/") {
+            // A mounted set contributes nothing until the crate calls its cards().
+            let call = format!("{set}::cards()");
+            assert!(
+                source
+                    .lines()
+                    .any(|line| line.trim().trim_end_matches(',') == call),
+                "sets/{owner} does not collect src/{set}.rs"
+            );
+            if let Some(other) = set_owners.insert(set.to_owned(), owner.to_owned()) {
+                panic!("src/{set}.rs is registered by both sets/{owner} and sets/{other}");
+            }
         }
-        let mount = format!(r#"#[path = "../../../src/{set}.rs"]"#);
-        let mut owners = set_crates
-            .iter()
-            .filter(|(_, source)| {
-                has_line(source, &mount)
-                    && (has_line(source, &format!("{set}::cards(),"))
-                        || has_line(source, &format!("{set}::cards()")))
-            })
-            .map(|(name, _)| name.as_str());
-        let owner = owners
-            .next()
-            .unwrap_or_else(|| panic!("src/{set}.rs is missing from the catalog"));
-        if let Some(other) = owners.next() {
-            panic!("src/{set}.rs is registered by both sets/{owner} and sets/{other}");
+    }
+    for path in rust_files(root.join("src")) {
+        let set = stem(&path);
+        if !matches!(set, "lib" | "printings" | "tokens" | "emblems") {
+            assert!(
+                set_owners.contains_key(set),
+                "src/{set}.rs is missing from the catalog"
+            );
         }
-        set_owners.insert(set.to_owned(), owner);
     }
 
-    let test_roots: Vec<_> = rust_files(&root.join("tests"))
-        .map(|path| {
-            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-            (name, fs::read_to_string(path).unwrap())
-        })
-        .collect();
-    for path in rust_files(&root.join("tests/cards")) {
-        let file = path.file_name().unwrap().to_str().unwrap();
-        let set = path.file_stem().unwrap().to_str().unwrap();
-        let expected_root = match set {
+    let mut test_owners = BTreeMap::new();
+    for path in rust_files(root.join("tests")) {
+        let owner = stem(&path);
+        let source = fs::read_to_string(&path).unwrap();
+        for module in mounted_modules(&source, "cards/") {
+            if let Some(other) = test_owners.insert(module.to_owned(), owner.to_owned()) {
+                panic!("tests/cards/{module}.rs mounted twice in tests/{other}.rs and tests/{owner}.rs");
+            }
+        }
+    }
+    for path in rust_files(root.join("tests/cards")) {
+        let set = stem(&path);
+        let expected = match set {
             "definitions" | "scryfall" => "catalog",
             "observability" => "observability",
             _ => set_owners
                 .get(set)
-                .copied()
-                .unwrap_or_else(|| panic!("tests/cards/{file} has no matching set file")),
+                .unwrap_or_else(|| panic!("tests/cards/{set}.rs has no matching set file")),
         };
-        let mount = format!(r#"#[path = "cards/{file}"]"#);
-        let mounted_roots: Vec<_> = test_roots
-            .iter()
-            .filter(|(_, source)| has_line(source, &mount))
-            .map(|(name, _)| name.as_str())
-            .collect();
         assert_eq!(
-            mounted_roots,
-            [expected_root],
-            "tests/cards/{file} must be mounted exactly once by tests/{expected_root}.rs"
+            test_owners.get(set).map(String::as_str),
+            Some(expected),
+            "tests/cards/{set}.rs must be mounted by tests/{expected}.rs"
         );
     }
 }

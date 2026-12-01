@@ -27,3 +27,5 @@ Headless kickoff — reversible choices taken and recorded for review:
 14. Test-root rule fixed as "the root named after the set crate that compiles the set file", checked by the catalog guard (review Q1 a).
 15. The 1 MB `docs/benchmarks/card-rebuild-per-set.json` stays committed beside the MTG-585 receipt (review Q2 a); alternative: publish to the artifact store.
 16. `enters_prepared` move to `managym-state` waits for FRA PRs #670/#673 (review Q3 a); only a doc comment now.
+
+17. This pass keeps the measured crate layout and uses the existing 69-trial receipt to check the benchmark refactor. A one-crate Cargo workspace exercises the repaired size measurement.

@@ -214,13 +214,11 @@ are in the [README](../README.md#contracts-the-code-enforces).
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
-4. **`cards/`**: the `managym-cards` registration crate and its split card
-   sub-crates (per-set and alphabetical-bucket crates mounting `cards/src/<set>.rs`
-   in place, plus separate crates for tokens/emblems and shared printed objects)
-   and split card test targets under `cards/tests/`; `managym-cards` exports
-   the single link-time `managym_card_sets() -> CardSets` provider. In
-   `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that provider to
-   register definitions and serve set and booster printing lookups.
+4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
+   `sets/` compile them in place, individually or in alphabetical groups.
+   `managym-cards` collects the sets, tokens and emblems into its link-time
+   `managym_card_sets() -> CardSets` provider. The engine's `ContentPack`
+   reads the definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
@@ -258,12 +256,9 @@ decklist data separate from card behavior; see
 Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
 Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
-`managym-engine` has no compile-time library dependency on `managym-cards`
-(only a dev-dependency for its unit tests); `managym-test-support`
-(`tests/support/`) depends only on `managym-engine`, so card edits never
-recompile shared scenario helpers; `managym-cards` dev-depends on `managym`
-and `managym-test-support` for its split card behavior tests. `cargo test` in
-this directory runs the whole workspace.
+The engine uses the catalog as a dev-dependency for its unit tests. Card tests
+link `managym` and share `managym-test-support` with rules tests. The support
+crate depends only on the engine, so card edits leave it fresh.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
@@ -399,20 +394,15 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-For a card edit, type-check while authoring with `cargo check -p managym-cards`
-and run the test root(s) mounting the edited set test files from this directory
-(one Cargo build at a time, with `CARGO_BUILD_JOBS=2`):
+For a card edit, run these from `managym/`.
 
 ```bash
 cargo check -p managym-cards
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-`managym-engine`, `managym-test-support`, tokens and untouched sets stay fresh
-between card edits in the same target directory (and hit shared `sccache` in
-fresh worktrees). Pass all affected `--test <root>` flags in one invocation,
-run directed filters in engine/rules targets only when `state/` or `src/`
-changed, and leave the full debug workspace suite to CI.
+Pass all affected `--test <root>` flags to one invocation. Add directed
+engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 [Card test roots, filtering and rebuild behavior](cards/tests/cards/README.md)
 
 **CI runs the Rust suite in debug.** The engine guards its invariants with
