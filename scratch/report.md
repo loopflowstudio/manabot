@@ -56,3 +56,39 @@ the nine active new examples, Disa's graveyard trigger, the ledger guard,
 Scryfall conformance and printing checks, and the trigger and token
 observability guards. The Python rebuild, downstream fixture refreshes and
 full acceptance remain scheduled for Pass 4.
+
+## Pass 3 first runs
+
+| Check | First failure and disposition |
+| --- | --- |
+| 111.12 #1 | Mimic Vat moved the new imprint to exile, but checked the discard-specific binding before returning the old imprint. It now checks the move binding and schedules an end-step trigger only when a token was created. |
+| 601.3a #1 | The fixture expected X of 1 and 3. Its pool could also pay X of 5 by spending green mana on generic cost. The test now checks all three odd values. |
+| 704.4 #1 | Maro survived and had 7 toughness after the draw. The transient empty hand failed to queue a state trigger. The full scenario is ignored under the same [MTG-611](https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038) as CR 603.8 #1, and Maro's survival has an active check. |
+| Dryad Arbor | The definition had the Forest subtype but no intrinsic mana registration. It now declares the same green mana output as Forest. |
+| Trigger observability | The runtime catalog lacked symbols for the generic block and cycle triggers. The runtime vocabulary now supplies them. |
+
+Worms of the Earth's upkeep ability requires an ordered optional payment that
+can offer two land sacrifices, damage or passing. The two examples that
+depend on Worms, CR 101.2 #1 and CR 608.3e #1, remain `needs` for that choice
+and the land prohibitions. Dryad Arbor has a complete definition and a
+directed land-play test.
+
+Hand-size changes have their own layer-cache revision. The existing inline
+`Game` limit required moving diagnostic card identities to an optional
+shared allocation. The capture regression check passed with that storage.
+
+| Scope | Tested | Bug | Needs | Out of scope | Unreviewed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All 278 examples | 43 | 3 | 32 | 56 | 144 |
+| 83 examples in the core sections | 43 | 3 | 32 | 5 | 0 |
+
+Pass 3 adds 15 real cards and brings the Task total to 27. The Scryfall
+shell fixture includes all 27. Printing tables, the Python extension,
+Academy openings and active conformance receipts are scheduled for Pass 4.
+
+The final debug nextest integration run passed all 22 selected checks,
+including the 13 active new examples, ledger, Scryfall conformance and
+observability. Carth's test also checks that losing planeswalker type leaves
+the printed loyalty cost in effect. The earlier focused run passed both
+blocker-solver comparisons and the capture regression check. Formatting
+passed for the changed Rust files.

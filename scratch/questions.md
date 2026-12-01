@@ -25,3 +25,12 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
    showcase or etched variants in its debut set. Use the earliest paper
    token with the same characteristics, including the 2001 Magic Player
    Rewards Saproling.
+
+9. **Worms of the Earth.** Keep CR 101.2 #1 and CR 608.3e #1 classified as
+   needing land prohibitions and ordered optional payment. The land clauses
+   in the plan cover the examples but leave the upkeep ability incomplete.
+   The engine needs a choice in upkeep order that can accept two selected
+   land sacrifices, accept damage or pass to the next player. Dryad Arbor
+   has a complete definition and a separate land-play and mana test.
+10. **Color exclusion.** Store a compact mask and serialize the excluded color
+    names. A vector widened the inline `Game` past its existing size limit.

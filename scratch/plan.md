@@ -1,14 +1,14 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1 and 2 are committed. Pass 3 adds the shared primitives and the remaining card examples.
+**Status (2026-12-01).** Passes 1–3 are implemented. Pass 4 refreshes the downstream fixtures and verifies the expanded catalog.
 
 ## User-visible outcome
 
 Engine developers, rules authors, and players get:
 
 1. **One committed CR-example ledger** (`managym/tests/fixtures/cr_examples.jsonl`) covering all 278 worked examples from the Comprehensive Rules effective 2026-11-06, with a guard test (`managym/tests/rules/cr_examples_ledger.rs`) that fails if any `tested` or `bug` row names a missing or mis-marked test, or if any example in a reviewed section is left `unreviewed`. No rules text is vendored into the repository.
-2. **Executable rules tests for the core sections** (Parts 1, 4, 5, 601–608, and 704): 48 targeted tests across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs` exercising the exact scenarios Wizards wrote, never weakened to pass. Any first-run failure is fixed if small and general, or left `#[ignore]` with a filed bug Task named beside it.
-3. **28 newly playable real cards and 4 new tokens** in the world catalog (available in `managym`, Python, and Academy) so every card-named example that does not require a whole new keyword mechanic runs with its real `CardDefinition`.
+2. **Executable rules tests for the core sections** (Parts 1, 4, 5, 601–608, and 704): 46 targeted scenarios across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs` exercising the exact scenarios Wizards wrote, never weakened to pass. Any first-run failure is fixed if small and general, or left `#[ignore]` with a filed bug Task named beside it.
+3. **27 newly playable real cards and 4 new tokens** in the world catalog (available in `managym`, Python, and Academy) so the core scenarios with complete supported mechanics use their actual card definitions.
 4. **One report** (`scratch/report.md` and final summary) giving counts per status, every example that failed on first run with its fix or bug Task, and every missing keyword mechanic / major subsystem with the ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (proposed only — neither implemented nor filed here).
 
 ## Direction and decisions
@@ -38,9 +38,9 @@ Settled direction from `scratch/design.md` and Jack Heart's comments:
 
 Nobody answered the review's questions; each recommended direction is taken and listed here so `ship-review` surfaces it.
 
-1. **Static abilities carry actor and predicate as fields** (review Q1 → a). Pass 3 adds, instead of seven actor-and-verb variants:
-   - `StaticAbility::CantPlayLands { who: Actor }` (Worms of the Earth)
-   - `StaticAbility::CantEnterBattlefield(CardPredicate)` (Worms of the Earth)
+1. **Static abilities carry actor and predicate as fields** (review Q1 → a). The design review chose shared statics with these fields:
+   - `StaticAbility::CantPlayLands { who: Actor }` (deferred with Worms of the Earth)
+   - `StaticAbility::CantEnterBattlefield(CardPredicate)` (deferred with Worms of the Earth)
    - `StaticAbility::CantCast { who: Actor, spells: CardPredicate }` (Void Winnower)
    - Void Winnower's block clause as `StaticAbility::Restriction(StaticRestriction { scope: StaticScope::OpponentsControl(pred), kind: Restriction::CantBlock, unless: None })` — new `StaticScope::OpponentsControl` and `Restriction::CantBlock`, read by the existing blocker solver.
    - Search Party Captain as existing `StaticAbility::CostsLess { amount: EffectValue::CreaturesAttackedThisTurn, .. }` — one new `EffectValue`.
@@ -59,7 +59,7 @@ Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, o
 
 - `managym/tests/fixtures/cr_examples.jsonl` lists all 278 worked examples from the 2026-11-06 Comprehensive Rules in CR order with zero vendored rules text, and every one of the 83 in-scope examples is classified as `tested`, `bug`, `needs`, or `out-of-scope` (zero `unreviewed` in scope).
 - The ledger guard test passes and catches missing tests, wrong `#[ignore]` state, duplicate `(rule, n)`, or `unreviewed` rows inside the reviewed sections.
-- All 48 targeted in-scope examples have faithful tests (22 existing-card/generic + 26 using the 28 newly authored real cards and 4 tokens); each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task (`status: "bug"`).
+- All 46 targeted in-scope examples have faithful tests; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task (`status: "bug"`).
 - Every newly authored card passes Scryfall shell conformance (`conformance_tests`), offline Scryfall/printing checks (`cards::scryfall`), and observability guards (`cards::observability`).
 - Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), Academy opening fixtures, and semantic conformance receipts agree with zero regressions in `test_pinned_pilot.py` and `scripts/public_api.py check`.
 - The final report records counts per status, every first-run failure with fix or bug Task, and the missing-mechanics table grouped into ~3 mechanics per proposed follow-on Task.
@@ -114,7 +114,7 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
      - `603.4#1`: `Felidar Sovereign` (`zen.rs`).
      - `607.4#1`: `Paradise Plume` (`tsp.rs`) — `AsEntersChoose(Color)`, `CardPredicate { chosen_color: true }`, and `AddOneColorManaValue { chosen_color: true }` all exist (`managym/src/flow/mana/tests/manual_payment.rs:1019–1030`).
      - `608.2b#1`: `Sorin's Thirst` (`m12.rs`).
-   - **16 `tested` with small shared primitives + 16 additional new real cards**:
+   - **16 originally proposed examples with shared primitives**. Pass 3 classified two as `needs` after the Worms of the Earth dependency surfaced:
      - `101.2#1` + `608.3e#1`: `StaticAbility::PlayersCantPlayLands` (in `Game::can_play_land`, `managym/src/flow/play.rs:181`) and `StaticAbility::LandsCantEnterBattlefield` (in `proposed_event.rs` / `resolution.rs` per CR 608.3e), printed by `Worms of the Earth` (`drk.rs`), paired with `Dryad Arbor` (`fut.rs`, using existing `color_override` at `managym/state/src/card.rs:2306`) and existing `Clone`.
      - `111.12#1`: `Mimic Vat` (`som.rs`) — `ObjectSelector::ExiledWithSource`, `Effect::MayExileTriggeringWithSource`, `Effect::CreateTokenCopy` over arbitrary selectors (`managym/src/flow/resolution.rs:2414`), and `CreateDelayedTrigger` already exist; only needs returning prior `ExiledWithSource` cards to their owners' graveyards on imprint.
      - `113.12#1`: `Muraganda Petroglyphs` (`fut.rs`) + `Runeclaw Bear` (`m10.rs`) — needs `CardPredicate.no_abilities` (reads layered `Characteristics` in layer 7c).
@@ -133,11 +133,11 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
      - Major subsystems: `stack-continuous-effects` (`112.4#1`), `dynamic/board-dependent mana abilities` (`106.5#1`, `106.6#1`, `106.7#1` — payment search/direct cross-check contract in `managym/src/flow/mana/`), `draw replacement & non-mana cumulative upkeep` (`118.11#1`), `damage prevention shields & life-floor replacement` (`120.4d#2`), `game-loss replacement` (`400.6#1`, `704.7#1`), `additional upkeep steps` (`500.10#1`), `coupled attacker restrictions & requirements` (`508.1c#1`, `508.1d#1` — `combat_actions.rs:112` checks only single-creature `must_attack`, no coupled attacker solver exists), `multi-mode / kicked-mode spells` (`601.4#1`), `first-draw reveal static & linked reveal trigger` (`603.11#1`), `temporary ability-copying & linked exile pools` (`607.5#1`), `become-copy effects & per-ability-set entry choices` (`607.5a#1`, `607.5a#2`), `arbitrary-count targeting & resolution target ordering` (`608.2f#2`).
    - **5 `out-of-scope`**: `123.6b#1`, `123.6c#1–#3` (stickers); `608.2f#1` (Blatant Thievery, multiplayer).
 
-2. **Observability guard constraint** (`managym/cards/tests/cards/observability.rs:3109`): every new `StaticAbility` or `AdditionalCost` variant MUST be printed by a real registered card and have a named directed behavior test in `managym/cards/tests/cards/<set>.rs`. Every `StaticAbility` added in Pass 3 is printed by one of our newly authored real cards (`Worms of the Earth`, `Search Party Captain`, `Carth the Lion`, `Garruk's Horde`/`Melek`, `Void Winnower`).
+2. **Observability guard constraint** (`managym/cards/tests/cards/observability.rs:3109`): every new `StaticAbility` or `AdditionalCost` variant MUST be printed by a real registered card and have a named directed behavior test in `managym/cards/tests/cards/<set>.rs`. The added variants are printed by `Carth the Lion`, `Garruk's Horde` and `Melek`, and `Void Winnower`.
 
 3. **CR 111.4 unnamed token naming**: `managym/cards/src/tokens.rs` names unnamed tokens without `" Token"` (Scryfall's printed token name), whereas CR 111.4 #1 (`Dwarven Reinforcements`) requires `"Dwarf Berserker Token"`. Decided: `bug` row, ignored test, filed bug Task (concept review decision 2).
 
-4. **Downstream fixtures shifted by new cards**: adding 28 cards shifts name-ordered `CardDefId`s in `default_content_pack()`. Verified from recent card PRs (`ac2b7d6bb`, `5ea45c0b6`) that we must refresh:
+4. **Downstream fixtures shifted by new cards**: adding 27 cards shifts name-ordered `CardDefId`s in `default_content_pack()`. Verified from recent card PRs (`ac2b7d6bb`, `5ea45c0b6`) that we must refresh:
    - `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`)
    - `managym/cards/src/reprints.tsv` and `managym/cards/src/boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`)
    - Academy opening fixtures (`scripts/refresh_academy_fixtures.py`)
@@ -208,21 +208,14 @@ The Scryfall bulk file is at `/tmp/default-cards.jsonl.gz`. The sixteen
 remaining cards' debut-set records are in `/tmp/mtg588-pass3-printings.json`,
 keyed by Scryfall name. Pass 2 first-run findings are in `scratch/report.md`.
 
-### Pass 3 — Small shared primitives + 16 remaining real cards (16 examples)
+### Pass 3 — Shared primitives, 15 cards and 14 scenarios in `e23030794`
 
-*Adds the small, general, reusable rules primitives with full observability and tests the remaining 16 in-scope examples.*
-
-- Add the small shared primitives in `managym-state`, `managym`, and `observability.rs`:
-  - `CardPredicate`: `not_colors`, `no_abilities`, `even_mana_value`
-  - `LayerCount::CardsInHand`
-  - `Effect::ChangeTarget.may_keep`
-  - `TurnStep::EndOfCombat`, `TriggerCondition::Blocks { subject }`, `TriggerCondition::BecomesBlocked { subject }`, `KeywordAction::Cycle`
-  - `Restriction::BlocksEachCombat` and `Restriction::CantBlock` (wired into `block_requirements.rs`), `StaticScope::OpponentsControl(CardPredicate)`
-  - `EffectValue::CreaturesAttackedThisTurn` (read by existing `StaticAbility::CostsLess`)
-  - `StaticAbility`: `CantPlayLands { who }`, `CantEnterBattlefield(CardPredicate)`, `CantCast { who, spells }`, `LoyaltyAbilitiesCostAdditional(i32)`, `RevealLibraryTop` (concept review decision 1)
-  - Mimic Vat imprint-swap helper (`ExiledWithSource` prior-card return to graveyard)
-- Author the 16 remaining real cards in their first-printing set files (`som`, `fut`, `m10`, `m11`, `bfz`, `tmp`, `m12`, `dgm`, `eld`, `mh2`, `mid`, `sth`, `drk`, `mir`).
-- Write and run all 16 CR example tests (`101.2#1`, `111.12#1`, `113.12#1`, `115.1a#1`, `115.7e#1`, `508.2a#1`, `509.1c#1`, `509.3f#1`, `601.3a#1`, `601.3e#2`, `606.5#1`, `608.2i#1`, `608.2j#1`, `608.2k#1`, `608.3e#1`, `704.4#1`) plus observability and card tests. Record every first-run failure and fix or file bug Tasks.
+CR 704.4 #1 reproduced MTG-611. The Maro survival check passes independently.
+CR 101.2 #1 and CR 608.3e #1 need both land prohibitions and the ordered
+optional upkeep payment for a complete Worms of the Earth. Pass 4's report
+should include those two dependencies. Seven existing typecycling abilities
+now identify their cycling activations in the token catalog, so run the
+pinned-pilot check before recording any new evidence.
 
 ### Pass 4 — Catalog/fixture refresh, cross-consumer verification, and final report
 
@@ -241,4 +234,4 @@ keyed by Scryfall name. Pass 2 first-run findings are in `scratch/report.md`.
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
 - **Unify `LayerCount` and `EffectValue`** (finding 5): one enum for "a number read from the game"; needs a review of which values are safe inside layer evaluation.
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
-- **Missing mechanics** (30 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
+- **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
