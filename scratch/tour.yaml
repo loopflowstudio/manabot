@@ -1,0 +1,35 @@
+at: c480d1c33e6dc1d7d1f1203b9e36a0431404339e
+first:
+  - path: managym/cards/tests/cards/README.md
+    why: Run one card test and see what rebuilds
+  - path: docs/benchmarks/card-rebuild.md
+    why: Rebuild timings and the incremental profile tradeoff
+  - path: managym/Cargo.toml
+    why: Crate graph and selective incremental test builds
+  - path: managym/src/Cargo.toml
+    why: Engine dependencies for ordinary builds and unit tests
+  - path: managym/state/src/card.rs
+    why: CardSets contract shared by engine and provider
+  - path: managym/cards/src/lib.rs
+    why: Supplies catalogs, meld results and printing lookups
+  - path: managym/extension.rs
+    why: Links the provider and re-exports the engine
+  - path: managym/src/cards/content_pack.rs
+    why: Registers definitions in stable order
+  - path: managym/src/cards/setups.rs
+    why: Resolves eligible card keys to deck names
+  - path: managym/src/python/deck_bindings.rs
+    why: Uses printing lookups for Constructed and Limited
+  - path: scripts/bench_card_rebuild.py
+    why: Measures crate layouts and incremental profiles across worktrees
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Checks edits, cache attribution and incremental targets
+  - path: scripts/release/validate.py
+    why: Checks engine source retention in release wheels
+  - path: tests/infra/test_release.py
+    why: Covers source staging and version alignment
+  - path: docs/benchmarks/card-rebuild.json
+    why: Recorded commands, timings and cache evidence
+hide:
+  - path: managym/Cargo.lock
+    why: Cargo records the workspace dependency graph

@@ -189,7 +189,7 @@ fn vanille() -> CardDefinition {
     }
 }
 
-/// The single face shown by the two melded cards (CR 713).
+/// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
 pub fn ragnarok() -> managym_state::card::ObjectDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
     let destroy = TargetSpec::Permanent {

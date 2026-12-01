@@ -1,7 +1,5 @@
 # Standard card milestone research — 2026-11-04
 
-The [December coverage roadmap](../coverage-2026-12/roadmap.md) is the current plan.
-
 Status: all 20 set reviews completed; milestone sequence proposed. Jack Heart requested full support for any Standard
 deck, prioritizing post-rotation cards; increasing engine composability and
 modularity; and improving or preserving both search and ordinary runtime speed.

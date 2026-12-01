@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     agent::action::Action,
+    cards::content_pack::default_content_pack,
     decision::Command,
     flow::{event::GameEvent, game::Game, turn::StepKind},
     state::{
@@ -7807,7 +7808,10 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             game.scenario_force_battlefield(seat, "Gray Ogre", true)
                 .unwrap();
         }
-        for emblem in managym_cards::emblem_catalog() {
+        for emblem in default_content_pack()
+            .definitions()
+            .filter(|definition| definition.kind == ObjectKind::Emblem)
+        {
             for _ in 0..4 {
                 game.create_emblem(emblem.key, seat);
             }

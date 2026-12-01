@@ -73,15 +73,27 @@ Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
-**Rust managym workspace** (`managym/Cargo.toml`, `managym/src/**`,
-`managym/state/**`, `managym/cards/**`):
+**Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
+`managym/src/**`, `managym/state/**`, `managym/cards/**`):
 
 ```bash
 cd managym
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
+
+For a card-only change, run the directed test from `managym/`:
+
+```bash
+cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+The test profile compiles the cards and top crates incrementally. The dev
+profile keeps ordinary builds cacheable across worktrees, including the engine
+library used when relinking the Python extension.
+[Card test workflow](../managym/cards/tests/cards/README.md) ·
+[Rebuild measurements](benchmarks/card-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
@@ -952,8 +964,9 @@ unless `--allow-break --reason "<why>"` is passed explicitly.
 
 ### Build and verify
 
-Before publishing a release PR, update both Python project versions, all three
-Rust crate versions and the exact `managym` dependency together. Refresh
+Before publishing a release PR, update both Python project versions, all four
+Rust crate versions (`managym`, `managym-engine`, `managym-state`,
+`managym-cards`) and the exact `managym` dependency together. Refresh
 `uv.lock` with `uv lock` and `managym/Cargo.lock` with
 `cargo metadata --manifest-path managym/Cargo.toml --format-version 1`, then run
 the release metadata check and `tests/infra/test_release.py` command below.

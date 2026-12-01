@@ -1,0 +1,59 @@
+<h1>MTG-585 QA: editing a card without recompiling the engine</h1>
+
+<p>Run as a card author on this Mac (2 Cargo jobs), in this worktree's existing
+target, at <code>ad63f7d5d</code>. Every edit was reverted; the tree holds only
+documentation and notes.</p>
+
+<h2>1. Directed test after a behavior edit</h2>
+<p>Changed Ancestral Recall from <code>Fixed(3)</code> to <code>Fixed(2)</code> and ran the README command with <code>-v</code>.</p>
+<pre>   Dirty managym-cards v0.3.1: the file `cards/src/lea.rs` has changed
+   Compiling managym-cards v0.3.1
+       Fresh managym-engine v0.3.1
+   Compiling managym v0.3.1
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.71s
+thread 'lea::ancestral_recall_draws_three' panicked at cards/tests/../../tests/support/inspect.rs:104:9:
+assertion `left == right` failed: unexpected zone size for player 0 in Hand
+  left: 8
+ right: 9</pre>
+<p>The test caught the edit in 2.7 s with the engine Fresh. Printed Cargo lines match the README.
+After the revert, <code>cargo test -p managym-cards --test cards lea::</code> from <code>managym/</code> passed 11 tests in 2.6 s, and the README's nextest set filter passed the same 11.</p>
+
+<h2>2. A compile error in a card</h2>
+<pre>error[E0308]: mismatched types
+    --> cards/src/lea.rs:55:43</pre>
+<p>The diagnostic names the card line. Only <code>managym-cards</code> compiled.</p>
+
+<h2>3. Edit cost by set file</h2>
+<p>One string edit to each set's first card, each after an unedited build in the same target, timed with <code>--timings</code>:</p>
+<table>
+<tr><th>Set file</th><th>Lines</th><th><code>managym-cards</code> library, s</th></tr>
+<tr><td>lea.rs</td><td>577</td><td>1.0</td></tr>
+<tr><td>sos.rs</td><td>1,235</td><td>1.9</td></tr>
+<tr><td>fra.rs</td><td>3,317</td><td>3.4</td></tr>
+<tr><td>fdn.rs</td><td>5,088</td><td>5.5</td></tr>
+<tr><td>tla.rs</td><td>11,585</td><td>17.8</td></tr>
+</table>
+<p>The engine stayed fresh in every case. A TLA edit took 19.4 s end to end, close to the old non-incremental 18.4 s cards compile. The benchmark doc reported only the Ancestral Recall repeat (about 1 s). The table is now in it:</p>
+<lf-diff path="docs/benchmarks/card-rebuild.md"></lf-diff>
+
+<h2>4. Python extension after a card edit</h2>
+<p>Built a debug wheel (<code>maturin build</code> without <code>--release</code>): 92 s. Changed Recall to draw two and to read "draws two cards", then rebuilt it: 20 s, with only <code>managym-cards</code> and <code>managym</code> compiling. Unzipped both wheels into separate directories and played Island/Recall mirrors (seed 7), casting only onto an empty stack:</p>
+<pre>loaded .runs/qa/wheels-x/managym/__init__.py
+cards drawn per Recall resolution: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3] n = 13
+loaded .runs/qa/wheels-edit-x/managym/__init__.py
+cards drawn per Recall resolution: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2] n = 18</pre>
+<p>In the edited extension, <code>card_definitions_json()</code> also returned the edited text, <code>'Target player draws two cards.'</code>.</p>
+
+<h2>What I changed</h2>
+<ul>
+<li><code>docs/benchmarks/card-rebuild.md</code>: per-set edit cost table.</li>
+<li><code>.lf/qa/engine.md</code>: how to measure a card edit honestly (Fresh lines, <code>--timings</code>, revert and cache traps) and how to see an edit reach play from two debug wheels.</li>
+<li><code>scratch/questions.md</code>: splitting <code>tla.rs</code>/<code>fdn.rs</code> into modules is a separate Task.</li>
+</ul>
+
+<h2>Still open</h2>
+<ol>
+<li>A TLA card edit still spends about 18 s in <code>managym-cards</code>. TLA is the set most edited. Splitting the file would change the one-set-file layout, so it is out of scope here.</li>
+<li>I did not test a fresh worktree. Nothing registers <code>manabot</code> worktrees with the shared sccache yet, so a new worktree still compiles the engine once. That registration is already listed as an exclusion.</li>
+<li>The Linux link of <code>managym_card_sets</code> is unproven until the first ubuntu CI run.</li>
+</ol>
