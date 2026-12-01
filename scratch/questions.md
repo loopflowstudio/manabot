@@ -1,36 +1,18 @@
-# MTG-588 assumptions and questions
+# MTG-589 assumptions and questions
 
 Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in `scratch/plan.md`:
 
-1. **Ledger status for Task 2 & Task 3 sections (Parts 2, 3, 609–616, 700–703/705+):**
-   Marked `unreviewed` (renamed from `pending` per concept review) (with clear multiplayer/casual/procedure rows marked `out-of-scope`) rather than `needs`, so MTG-588 does not conflate deferred sections with verified missing engine mechanics. Guard test forbids `unreviewed` inside its reviewed-section list.
-2. **Stickers (`123.6b #1`, `123.6c #1–#3`) and `Blatant Thievery` (`608.2f #1`):**
-   Marked `out-of-scope` (Unfinity/casual stickers outside modeled competitive formats; Blatant Thievery requires 2+ opponents to exercise simultaneous multi-target control gain). `101.4 #1` (APNAP simultaneous sacrifice) applies in 2-player and is tested rather than excluded.
-3. **Full-card fidelity gate on missing cards:**
-   Cards that have any ability needing a whole new keyword mechanic (e.g. `Heart-Piercer Manticore` for Embalm, `Spitting Image` for Retrace, `Plague Spores` for Regeneration, `Stormscape Battlemage` for multi-kicker + Regeneration) stay `needs` rows instead of being authored with omitted abilities.
-4. **CR 111.4 unnamed token naming (`Dwarven Reinforcements`):**
-   Settled headless per concept review: ignored test + filed bug Task here; the rename (~50 tokens, naming vocabulary) is its own outcome.
-5. **No content-hash or refresh script (Vision D):**
-   Deferred out of MTG-588 per `scratch/design.md`.
-6. **Concept review questions 1–3 (2026-12-01)** were unanswered; recommended answers (a) taken for all three — see plan "Concept review" section. Reversible until cards and tokens ship.
-
-7. **CR 112.4 #1.** This example needs a stack continuous-effect model.
-   The spell path reads colors from the spell's characteristics and the
-   battlefield path applies color modifications to live permanents. No
-   existing effect changes a spell's color and carries it into its successor
-   appearance. The row records `stack-continuous-effects` as a missing
-   subsystem, leaving the other Pass 1 examples independent of it.
-
-8. **Pass 2 printing selection.** Use the regular printing when a card has
-   showcase or etched variants in its debut set. Use the earliest paper
-   token with the same characteristics, including the 2001 Magic Player
-   Rewards Saproling.
-
-9. **Worms of the Earth.** Keep CR 101.2 #1 and CR 608.3e #1 classified as
-   needing land prohibitions and ordered optional payment. The land clauses
-   in the plan cover the examples but leave the upkeep ability incomplete.
-   The engine needs a choice in upkeep order that can accept two selected
-   land sacrifices, accept damage or pass to the next player. Dryad Arbor
-   has a complete definition and a separate land-play and mana test.
-10. **Color exclusion.** Store a compact mask and serialize the excluded color
-    names. A vector widened the inline `Game` past its existing size limit.
+1. **Zero `unreviewed` enforcement in `cr_examples_ledger.rs`:**
+   Once Pass 3 resolves the last of the 144 unreviewed rows, `cr_examples_ledger_is_valid` rejects `Status::Unreviewed` anywhere in the 278-entry ledger (rather than maintaining a partial section allowlist). Task 3 covers set release notes / rulings, not additional CR examples.
+2. **Full-card fidelity gate carried forward from MTG-588:**
+   Cards with any ability needing an unimplemented keyword mechanic or major subsystem (`Guile`, `Wheel of Sun and Moon`, `Yixlid Jailer`, `Ashiok, Wicked Manipulator`, `Sutured Ghoul`, `Duplicant`, `Cytoshape`, `Vesuvan Doppelganger`) stay `needs` rows rather than authoring partial cards.
+3. **Indefinite `Effect::BecomeCopy` in Pass 3; temporary copy effects stay `needs`:**
+   Exposing `Effect::BecomeCopy` over existing `Object::become_copy_of` unlocks 5 CR examples (`201.5b #3`, `202.3b #3`, `707.4 #1`, `707.9a #1`, `707.11 #1`). Temporary duration copy effects (`701.27d #2` Cytoshape) require Layer 1 continuous effect records and stay `needs: ["temporary-copy-effects"]`.
+4. **Innistrad Werewolf last-turn spell tracking in Pass 3:**
+   Adding last-turn spell counts to `TurnState` + `TriggerCondition::Transforms` unlocks 5 DFC examples (`202.3b #1`, `202.3b #2`, `701.27c #1`, `701.27d #1`, `707.8a #1`).
+5. **Generic `701.12a #1` (exchange control) stays `needs: ["exchange-control"]`:**
+   No card is named by CR 701.12a #1 and `cards::observability` requires every `Effect` variant to be printed by a registered card; avoided inventing an unrequested card just to satisfy observability.
+6. **Pass 3 risk-held fallback:**
+   Any Pass 3 primitive that turns out to require a deeper subsystem (such as `Altered Ego` chained `EntersAsCopy`, `Arbiter of the Ideal` pre-ETB continuous grant, or `Elvish Refueler` mana-ability exhaust timing) may cleanly move to a `needs` row without blocking the rest of the ledger.
+7. **Regular non-promo first printings:**
+   Same rule as MTG-588: select the earliest English paper non-promo, non-showcase, non-etched printing for each card's set module and Scryfall UUID (cached in `/tmp/mtg589-debut-printings.json`).
