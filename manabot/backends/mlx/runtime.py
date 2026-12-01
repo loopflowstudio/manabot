@@ -157,6 +157,10 @@ class Runtime:
                     pretrained.set_precision(effective)
                 pretrained.live_tokens = live_tokens
                 pretrained.bucketed_shapes = bucketed_shapes
+                # Keep the writer's learned arrays and readings, and bind new
+                # observations and checkpoints to the run's row budgets.
+                pretrained._static.space = space
+                pretrained._static.admission_spec = None
                 return pretrained
             # The published table binds the writer's reading widths and vocabulary.
             dims, tables = pretrained.dims, pretrained._static.tables

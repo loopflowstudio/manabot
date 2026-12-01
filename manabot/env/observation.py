@@ -250,6 +250,24 @@ class ObservationSpace(gym.spaces.Space):
         )
 
 
+def reads(
+    policy: ObservationSpace, rows: ObservationSpace, *, seat_mana: bool = True
+) -> bool:
+    """Whether a policy can read another space's layout and decision contract."""
+    reader, producer = policy.config, rows.config
+    return (
+        policy.layout.accepts_layout(rows.layout)
+        and reader.max_actions == producer.max_actions
+        and reader.action_overflow == producer.action_overflow
+        and reader.decision_memory_include_own == producer.decision_memory_include_own
+        and (
+            not seat_mana
+            or (reader.mana_payment, reader.mana_floats)
+            == (producer.mana_payment, producer.mana_floats)
+        )
+    )
+
+
 def step_buffers(n: int) -> dict[str, np.ndarray]:
     """Per-stream outcomes the native vector writes beside its observation rows."""
     return {

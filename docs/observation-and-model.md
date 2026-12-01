@@ -832,8 +832,8 @@ table and breaks no existing checkpoint:
   `0 MB` extra relative to `max_facts=512`; minibatches with `513–1,024` facts
   (such as the `599`-fact FDN trophy census peak) bucket to `1,024` at `3.36 GB`
   saved `bf16` tensors (`0 MB` extra for headroom above `1,024`); and a
-  `1,025–2,048`-fact minibatch buckets to `2,048` at about `4.9 GB`, within the
-  `11 GiB` per-process VRAM budget on a 2-slot Colab L4.
+  `1,025–2,048`-fact minibatch buckets to `2,048`, with an estimated `4.9 GB`
+  of saved tensors against the `11 GiB` per-process VRAM budget on a 2-slot Colab L4.
 - **Unbucketed padded forwards:** each additional `512` fact slots adds
   `13.76 MB` to host `Prepared` and roughly `750 MB` of `bf16` saved tensors at
   `B=256`. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
@@ -841,10 +841,9 @@ table and breaks no existing checkpoint:
 
 `stack_objects` is an object stride (like `permanents_per_player`), so its
 default stays `32` to preserve object coordinates and checkpoint compatibility
-with existing cohorts. Any position past `32` stack objects (or past any
-configured limit) raises typed `managym.ObservationCapacity` naming the field,
-count and capacity; nothing truncates. A new cohort or offline probe that needs
-deeper stacks sets an explicit `ObservationConfig(max_stack_objects=128)` (or
+with existing cohorts. Exceeding the stack or fact limit raises typed
+`managym.ObservationCapacity` naming the field, count and capacity. A new cohort
+or offline probe that needs deeper stacks sets `ObservationConfig(max_stack_objects=128)` (or
 `managym.ObservationLimits(stack_objects=128)`).
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly

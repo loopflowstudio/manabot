@@ -22,7 +22,7 @@ from pathlib import Path
 import time
 from time import monotonic
 import traceback
-from typing import Any, Literal, NamedTuple
+from typing import Any
 from uuid import uuid4
 
 from etude.errors import RetryRequested
@@ -32,7 +32,7 @@ import numpy as np
 
 from manabot.env.failures import PolicyActionCutoffs
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace, reads, step_buffers
 from manabot.eval.agents import (
     CheckpointInputs,
     CodeSeat,
@@ -136,25 +136,6 @@ class SlotState[M: Match]:
         return sum(self.decision_counts.values())
 
 
-class VectorLayout(NamedTuple):
-    """The native layout and settings bound once for all slots."""
-
-    shapes: dict[str, tuple[int, ...]]
-    action_overflow: Literal["error", "first-legal"]
-    decision_memory: bool
-    include_own: bool
-
-
-def vector_layout_key(space: ObservationSpace) -> VectorLayout:
-    config = space.config
-    return VectorLayout(
-        space.shapes,
-        config.action_overflow,
-        config.max_decision_records > 0,
-        config.decision_memory_include_own,
-    )
-
-
 def admit_active_match[M: Match](
     match: M,
     spec: PairingSpec,
@@ -186,10 +167,18 @@ def admit_active_match[M: Match](
     # Pairing admission requires a checkpoint in the candidate seat.
     space = inputs["candidate"].space
     opponent = inputs.get("opponent")
-    if opponent is not None and vector_layout_key(opponent.space) != vector_layout_key(
-        space
-    ):
-        raise ValueError("players have different vector observation layouts")
+    if opponent is not None:
+        if not reads(opponent.space, space, seat_mana=False):
+            raise ValueError("players have different vector observation layouts")
+        if opponent.space.layout != space.layout:
+            # The shared encoder needs room for both seats. Fixed strides and
+            # action capacity already agree, so only row budgets can grow.
+            opposite = opponent.space.layout.limits.as_dict()
+            limits = {
+                f"max_{name}": max(count, opposite[name])
+                for name, count in space.layout.limits.as_dict().items()
+            }
+            space = ObservationSpace(space.config.model_copy(update=limits))
 
     plan = build_cell_plan(
         key=admitted.request.key,
@@ -343,14 +332,14 @@ def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
 def open_vector(
     num_envs: int, space: ObservationSpace
 ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
-    layout = vector_layout_key(space)
+    config = space.config
     vector = RecordedVectorEnv(
         num_envs=num_envs,
         seed=0,
         skip_trivial=True,
         player_policies=("agent", "agent"),
-        decision_memory=layout.decision_memory,
-        decision_memory_include_own=layout.include_own,
+        decision_memory=config.max_decision_records > 0,
+        decision_memory_include_own=config.decision_memory_include_own,
         record_fraction=1.0,
         record_in_memory=True,
         decision_events=True,
@@ -359,7 +348,7 @@ def open_vector(
     state_buffers = step_buffers(num_envs)
     vector.set_observation_layout(
         state_buffers,
-        layout.action_overflow,
+        config.action_overflow,
         layout=space.layout,
     )
     return vector, state_buffers
@@ -588,17 +577,18 @@ def play_pairings[M: Match](
 
     def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg[M]]:
         """Fill a new vector from the oldest held layout or backfill its slots."""
-        layout = vector_layout_key(space) if space is not None else None
         selected: list[PendingLeg[M]] = []
 
         def select(match: ActiveMatch[M], queue: deque[PendingLeg[M]]) -> bool:
-            nonlocal layout
+            nonlocal space
             if not queue:
                 return True
-            key = vector_layout_key(match.space)
-            if layout is None:
-                layout = key
-            if key != layout:
+            if space is None:
+                space = match.space
+            # Keep each deal's recorded encoder layout when sharing a vector.
+            if match.space.layout != space.layout or not reads(
+                match.space, space, seat_mana=False
+            ):
                 return False
             while queue and len(selected) < limit:
                 selected.append(queue.popleft())

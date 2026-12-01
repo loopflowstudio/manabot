@@ -54,9 +54,9 @@ ledger names the current `RECIPE_VERSION` and every control run ID in
   `ObservationCapacity` stops (peak 599 facts) at `0` extra bytes in CSR
   `ObservationBatch`, `0 MB` extra on bucketed `live_tokens=True` minibatches
   below `513` facts, `3.36 GB` saved `bf16` tensors at bucket `1,024` (`513–1,024`
-  facts, paying `0 MB` for headroom up to `2,048`), and `~4.9 GB` at
-  `1,025–2,048`, inside the `11 GiB` 2-slot L4 VRAM cap. Object strides
-  (`max_stack_objects=32`, `max_permanents_per_player=96`) stay unchanged on
+  facts, paying `0 MB` for headroom up to `2,048`), and an estimated `4.9 GB`
+  of saved tensors at `1,025–2,048` against the `11 GiB` 2-slot L4 VRAM cap.
+  Object strides (`max_stack_objects=32`, `max_permanents_per_player=96`) stay unchanged on
   `tla-v2`; stack and permanent `ObservationCapacity` stops (11 and 65 in the
   census) remain until the `tla-v3` cohort cut.
 
