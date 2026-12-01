@@ -4699,7 +4699,8 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
     let measure = |game: &Game| {
         use crate::agent::observation::Observation;
         use crate::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            observation_encoder::ObservationEncoderConfig, observation_limits::ObservationLimits,
+            observation_rows::InputRows,
         };
         let obs = Observation::for_player(game, player);
         let mut config = ObservationEncoderConfig::default();
@@ -4707,7 +4708,11 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         let encoded = InputRows::read(&obs, &config).unwrap();
         let facts = encoded.count("facts");
         let relations = encoded.count("relations");
-        serde_json::json!({"facts":facts,"relations":relations,"default_overflow":facts > 512})
+        serde_json::json!({
+            "facts": facts,
+            "relations": relations,
+            "default_overflow": facts > ObservationLimits::default().facts,
+        })
     };
     let mut occupancy = vec![measure(&game)];
     let root = crate::search_state::witness(&game);

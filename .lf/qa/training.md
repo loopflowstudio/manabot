@@ -519,3 +519,20 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   engine source is newer than the installed build (MTG-548: an 8-minute
   one-update `local.py` run under load ~90, most of it the rebuild). After
   building the extension yourself, call `.venv/bin/etude` directly.
+- Row budgets and checkpoint generations (`max_facts` and other `RowLimit`
+  sizes, MTG-584): train a parent with a `.runs/` recipe that `model_copy`s
+  `observation.max_facts=512` into `settings(config)` (about 15 s,
+  `--until updates=1`), then a child at the default with `pretrained` and
+  `teacher` set to it and a `Kickstart(policy_weight=1, fade_updates=4)`;
+  `teacher_policy_kl` near 1e-6 at update 1 shows the teacher ran on the
+  widened rows. Changing a stride (`max_stack_objects`) or `max_actions` must
+  refuse before training with `pretrained policy has another observation
+  config (<field>)` (or `teacher policy ...`). For the real trophy journey,
+  `tla_trophy.settings` needs `experiments/data/mtg409/pools-v2/corpus.json`
+  (`doppler run -p manabot -c prd -- uv run --extra artifacts python -m
+  manabot.data fetch <path>`) and the standing `tla-v2` teacher; sibling
+  checkouts' `.runs/` often hold it as `00002000-raw.safetensors` (27,688,498
+  bytes; check `sha256` against `cohort(RECIPE_VERSION).teacher`). Its 8-head
+  model refuses as a warm start into the 5x32 recipe by design; use it as
+  teacher only with `tla_trophy.smoke_config` values (`device: cpu`,
+  `streams: 2`, `rows: 64`), about 2.5 min for one update.
