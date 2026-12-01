@@ -4467,7 +4467,9 @@ fn permanent_value(s: &Scenario, viewer: usize, id: PermanentId, column: usize) 
 fn object_index(s: &Scenario, viewer: usize, id: PermanentId) -> usize {
     let defaults = ObservationEncoderConfig::default();
     let (side, row) = permanent_row_of(s, viewer, id);
-    2 + 2 * defaults.max_cards_per_player + side * defaults.max_permanents_per_player + row
+    2 + 2 * defaults.layout.limits.cards_per_player
+        + side * defaults.layout.limits.permanents_per_player
+        + row
 }
 
 /// Two states that differ exactly at `column` of `id`.

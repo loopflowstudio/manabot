@@ -270,9 +270,9 @@ before admission: complete equal payloads share one header and typed detail
 slice, with one explicit membership per original record. Controller, exact
 source appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
-The native encoder writes bounded arrays of 128 × 18, 4096 × 3 and 2048 × 2
-for every caller; every capacity fails explicitly with
-`managym.ObservationCapacity`. Local facts exclude
+The native encoder writes bounded arrays sized by `ObservationLimits`
+(128 × 18, 4096 × 3 and 2048 × 2 by default); every capacity fails explicitly
+with `managym.ObservationCapacity`. Local facts exclude
 active effects.
 Projection never mutates or semantically coalesces the engine’s records.
 
@@ -784,7 +784,10 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
-The policy input has configurable fact capacity (512 by default). It keeps
+All fourteen policy-input row capacities are configured through
+`managym.ObservationLimits` (256 permanents per player, 256 relations, 512
+facts, 512 actions and 128 shared effects by default; see
+[observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
 resolution-start eligibility in native current stack/continuation relations, and
 widens player and card rows for cast permissions, the hand-only lock, restricted

@@ -34,7 +34,8 @@ def test_memberships_share_gradients_preserve_multiplicity_and_ignore_padding() 
     torch.manual_seed(7)
     env = shared_effect_root(1)
     obs = env.observation_for_player(env.current_agent_index())
-    values = _batch(observation_arrays(ObservationSpace(ObservationConfig()), obs))
+    space = ObservationSpace(ObservationConfig(max_permanents_per_player=40))
+    values = _batch(observation_arrays(space, obs))
     encoder = SharedEffectEncoder(8, numeric=8)
     objects = torch.randn(1, 202, 8)
     headers, details, members = (
@@ -137,9 +138,8 @@ def test_shared_memberships_are_object_joins_under_permutation() -> None:
     torch.manual_seed(11)
     env = shared_effect_root(1)
     observation = env.observation_for_player(env.current_agent_index())
-    values = _batch(
-        observation_arrays(ObservationSpace(ObservationConfig()), observation)
-    )
+    space = ObservationSpace(ObservationConfig(max_permanents_per_player=40))
+    values = _batch(observation_arrays(space, observation))
     encoder = SharedEffectEncoder(8, numeric=8)
     objects = torch.randn(1, 202, 8, requires_grad=True)
     expected = encoder(
@@ -182,9 +182,10 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
     torch.set_num_threads(1)
     torch.manual_seed(42)
     env = shared_effect_root(7)
+    space = ObservationSpace(ObservationConfig(max_permanents_per_player=40))
     values = _batch(
         observation_arrays(
-            ObservationSpace(ObservationConfig()),
+            space,
             env.observation_for_player(env.current_agent_index()),
         )
     )

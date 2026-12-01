@@ -1935,18 +1935,19 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     result
 }
 fn config(obs: &Observation) -> ObservationEncoderConfig {
-    ObservationEncoderConfig {
-        max_cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
-        max_permanents_per_player: obs
-            .agent_permanents
-            .len()
-            .max(obs.opponent_permanents.len())
-            .max(40),
-        max_actions: obs.action_space.actions.len().max(512),
-        max_facts: 4096,
-        max_events: obs.recent_events.len().max(32),
-        ..Default::default()
-    }
+    let mut config = ObservationEncoderConfig::default();
+    let limits = &mut config.layout.limits;
+    limits.cards_per_player = obs.agent_cards.len().max(obs.opponent_cards.len()).max(60);
+    // Keep the benchmark corpus in its original object coordinates.
+    limits.permanents_per_player = obs
+        .agent_permanents
+        .len()
+        .max(obs.opponent_permanents.len())
+        .max(40);
+    limits.actions = obs.action_space.actions.len().max(512);
+    limits.facts = 4096;
+    limits.events = obs.recent_events.len().max(32);
+    config
 }
 fn surface(env: &mut Env) -> Value {
     json!({"actions": actions(env), "state": env.state_digest().unwrap()})
@@ -1992,7 +1993,7 @@ fn run(
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
     let config = config(&obs);
-    let arrays = configured_arrays(&config).unwrap();
+    let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
         if !layers.is_empty()
             && !layers
