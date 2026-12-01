@@ -30,7 +30,7 @@ from manabot.training.rollout.collection import (
 from manabot.training.rollout.selection_data import SelectionGameSpec
 import managym
 from managym.decision import Command
-from managym.recording import ScalarCapture, read_record
+from managym.recording import ScalarCapture, read_record, runtime_identities
 
 
 def _model() -> ActorCritic:
@@ -65,7 +65,10 @@ def _bounded(path: Path) -> dict[str, Any]:
     assert result.returncode == 0, result.stderr
     assert path.read_bytes() == before
     assert path.stat().st_mode & 0o777 == 0o600
-    return json.loads(result.stdout)
+    replay = json.loads(result.stdout)
+    assert replay["matches_runtime"] is True
+    assert replay["native_sha256"] == runtime_identities()["engine_extension_sha256"]
+    return replay
 
 
 def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:

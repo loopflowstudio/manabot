@@ -27,7 +27,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import canonical_sha256
 from manabot.policy.spans import BatchRow
 from manabot.sim import match as simulation
 from manabot.sim.evaluation_records import stored_game
@@ -41,6 +41,7 @@ from manabot.training.rollout.collection import (
     live_observations,
     open_collector,
 )
+from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLedger,
@@ -284,6 +285,21 @@ def _tolerant_collector(
         numerics=TorchCollectionSession(device="cpu", seed=0, precision="float32"),
     )
     return collector
+
+
+def test_ledger_keeps_the_identities_bound_at_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identities = {"engine_extension_sha256": "loaded native bytes"}
+    monkeypatch.setattr(game_errors, "runtime_identities", lambda: identities)
+    ledger, state = open_ledger(tmp_path / "attempts.jsonl", GameErrorPolicy())
+    identities["engine_extension_sha256"] = "rebuilt native bytes"
+
+    append_attempt(ledger, state, attempt(True), {})
+
+    assert json.loads(ledger.path.read_bytes())["identities"] == {
+        "engine_extension_sha256": "loaded native bytes"
+    }
 
 
 @pytest.mark.parametrize("threshold", [0.1, 0.25])
@@ -539,16 +555,7 @@ def test_original_failure_is_immutable_and_cli_replays(
         row.frame_json = row.error_class = row.error = None
     elif variant == "prefix":
         row.actions.append(0)
-    state = append_attempt(
-        ledger,
-        state,
-        row,
-        {
-            "identities": {
-                "engine_extension_sha256": file_sha256(Path(managym._managym.__file__)),
-            }
-        },
-    )
+    state = append_attempt(ledger, state, row, {})
     original = ledger.path.read_bytes()
     allowance = state.model_dump()
     result = subprocess.run(
@@ -568,6 +575,7 @@ def test_original_failure_is_immutable_and_cli_replays(
     )
     assert result.returncode == 0, result.stderr
     replay = json.loads(result.stdout)
+    assert replay["matches_runtime"] is True
     assert replay["original_outcome"] == row.outcome
     assert replay["status"] == (
         "binding_mismatch" if variant == "wrong_frame" else "failed"

@@ -403,9 +403,7 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   with `GameErrorPolicy(recover_capacity=True, threshold=0.95, window=50,
   warmup=50)`. For the benchmark CLI, run `uv run python
   scripts/bench_training_update.py --streams 4 --updates 2 --batch-closure
-  exact-quota --transitions 16`. Note `manabot.training.state.game_errors` CLI
-  expects `context["identities"]`, which `self_play`'s default ledger does not
-  write; verify failure receipts directly with `replay_attempt(GameAttempt.model_validate(entry["attempt"]))`.
+  exact-quota --transitions 16`.
 - Native vector threads (`SelfPlay.workers`, `VectorEnv(threads=)`): copy
   `manabot/recipes/local.py` into `.runs/` with `workers`, `streams` (8) and
   a `model_copy` override dict (for `batch_closure`/`learning_seats`), train

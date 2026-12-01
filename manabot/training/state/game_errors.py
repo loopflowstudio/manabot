@@ -5,7 +5,8 @@ after one more settled attempt. A ledger is an append-only JSONL file named by
 `GameErrorLedger`: `open_ledger` reads earlier attempts' ledgers into a state
 and creates this attempt's file, and `append_attempt` fsyncs a receipt before
 counting it, independently of saved learner state, so an interrupted update
-cannot erase its error allowance. Games cut off by the run itself (allocation
+cannot erase its error allowance. Non-completed receipts identify the engine
+build bound when the ledger opened. Games cut off by the run itself (allocation
 deadline, wall allowance, cancellation) are retained as abandoned attempts; they
 are not game errors and never enter the error window. The replay CLI executes
 only retained actions; it never samples a policy, trains, submits a job or
@@ -28,14 +29,14 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig, ObservationConfig
 import managym
-from managym.recording import Intervention, read_record
+from managym.recording import Intervention, read_record, runtime_identities
 from managym.replay import (
     ReplayAgreement,
     apply_boundary,
+    check_replay_runtime,
     interventions_by_offset,
     matches_retained_error,
     replay_failure_inputs,
-    require_replay_runtime,
     run_bounded_replay,
 )
 
@@ -210,13 +211,14 @@ def settle(
 
 @dataclass(frozen=True)
 class GameErrorLedger:
-    """One attempt's append-only receipt file and the policy it records.
+    """One run attempt's append-only receipts, bound to its policy and build.
 
     These paths are private trusted training artifacts.
     """
 
     path: Path
     policy: GameErrorPolicy
+    identities: Mapping[str, object]
 
 
 # Persists one settled game and returns the state that counts it.
@@ -242,9 +244,10 @@ def open_ledger(
                 state = settle(
                     state, GameAttempt.model_validate(entry["attempt"]), policy
                 )
+    ledger = GameErrorLedger(path, policy, dict(runtime_identities()))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600, exist_ok=False)
-    return GameErrorLedger(path, policy), state
+    return ledger, state
 
 
 def append_attempt(
@@ -254,12 +257,14 @@ def append_attempt(
     context: Mapping[str, object],
 ) -> GameErrorState:
     """Fsync `attempt`'s receipt, then return the state that counts it."""
-    entry = {
+    entry: dict[str, object] = {
         "schema": 1,
         "policy": ledger.policy.model_dump(mode="json"),
         "attempt": attempt.model_dump(mode="json"),
         "context": dict(context),
     }
+    if attempt.outcome != "completed":
+        entry["identities"] = ledger.identities
     # Retain the original prefix before updating counters or resetting native
     # state. A crash after this fsync still counts on restart.
     with ledger.path.open("a") as stream:
@@ -409,15 +414,15 @@ def main() -> None:
         attempt = GameAttempt.model_validate(entry["attempt"])
         if attempt.outcome == "completed":
             parser.error("select a failed attempt")
-    identities = evidence.identities if evidence else entry["context"]["identities"]
-    try:
-        native = require_replay_runtime(
-            identities,
-            allow_changed_runtime=args.allow_changed_runtime,
-            require_source=evidence is not None,
-        )
-    except ValueError as error:
-        parser.error(str(error))
+    identities = (
+        evidence.identities if evidence is not None else entry.get("identities")
+    )
+    if identities is not None and not isinstance(identities, Mapping):
+        parser.error("recorded runtime identities must be an object")
+    check = check_replay_runtime(identities, require_source=True)
+    if check.reason is not None and not args.allow_changed_runtime:
+        parser.error(check.reason)
+    runtime = {"native_sha256": check.native_sha256, "matches_runtime": check.matches}
     if evidence is not None:
         print(
             json.dumps(
@@ -425,17 +430,14 @@ def main() -> None:
                     "status": "replayed",
                     "results": replay_failure_inputs(evidence),
                     "original_outcome": evidence.execution_outcome,
+                    **runtime,
                 }
             )
         )
         return
     start = time.perf_counter()
     result = replay_attempt(attempt)
-    print(
-        json.dumps(
-            {**result, "seconds": time.perf_counter() - start, "native_sha256": native}
-        )
-    )
+    print(json.dumps({**result, "seconds": time.perf_counter() - start, **runtime}))
 
 
 if __name__ == "__main__":

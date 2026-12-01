@@ -447,34 +447,63 @@ def run_bounded_replay(module: str, seconds: float) -> Never:
     raise SystemExit(result.returncode)
 
 
+@dataclass(frozen=True)
+class RuntimeCheck:
+    """Build agreement is unknown when the receipt has no identities."""
+
+    native_sha256: str
+    matches: bool | None
+    reason: str | None
+
+
+def check_replay_runtime(
+    identities: Mapping[str, object] | None,
+    *,
+    require_source: bool = False,
+) -> RuntimeCheck:
+    """Compare native bytes and, on request, the engine recording source."""
+    native = hashlib.sha256(Path(managym._managym.__file__).read_bytes()).hexdigest()
+    if not identities:
+        return RuntimeCheck(
+            native,
+            None,
+            "recorded runtime identities are missing; explicit --allow-changed-runtime required",
+        )
+    if native != identities.get("engine_extension_sha256"):
+        return RuntimeCheck(
+            native,
+            False,
+            "native bytes differ; explicit --allow-changed-runtime required",
+        )
+    if (
+        require_source
+        and identities.get("engine_recording_source_sha256")
+        != runtime_identities()["engine_recording_source_sha256"]
+    ):
+        return RuntimeCheck(
+            native,
+            False,
+            "engine source differs or record uses a legacy source digest; "
+            "use the original revision or pass --allow-changed-runtime",
+        )
+    return RuntimeCheck(native, True, None)
+
+
 def require_replay_runtime(
-    identities: Mapping[str, object],
+    identities: Mapping[str, object] | None,
     *,
     allow_changed_runtime: bool,
     require_source: bool = False,
 ) -> str:
     """Admit native bytes and require automatic capture's source digest on request.
 
-    Historical arena and tolerance receipts retain other source identities;
-    their replay contract only checks native bytes. Return the current native
-    digest for diagnostic output.
+    Historical arena traces only require matching native bytes. Return the
+    current native digest for diagnostic output.
     """
-    native = hashlib.sha256(Path(managym._managym.__file__).read_bytes()).hexdigest()
-    if not allow_changed_runtime:
-        if native != identities.get("engine_extension_sha256"):
-            raise ValueError(
-                "native bytes differ; explicit --allow-changed-runtime required"
-            )
-        if (
-            require_source
-            and identities.get("engine_recording_source_sha256")
-            != runtime_identities()["engine_recording_source_sha256"]
-        ):
-            raise ValueError(
-                "engine source differs or record uses a legacy source digest; "
-                "use the original revision or pass --allow-changed-runtime"
-            )
-    return native
+    check = check_replay_runtime(identities, require_source=require_source)
+    if check.reason is not None and not allow_changed_runtime:
+        raise ValueError(check.reason)
+    return check.native_sha256
 
 
 def _inputs_at_boundary(
