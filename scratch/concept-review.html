@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-558 public stream, after regrouping</title>
+<title>Concept review: MTG-558 public stream, with the present in it</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,54 +848,45 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-558 public stream, after regrouping</h1>
+<h1>Concept review: MTG-558 public stream, with the present in it</h1>
 
-<p><strong>Area taken:</strong> the native public history as it stands at <code>36763fa52</code>:
-what the engine records (<code>PublicFact</code>), the boards it keeps (<code>PublicBoard</code>), the
-grouped reading it exports (<code>group_header</code>, <code>group_roles</code>,
-<code>group_positions</code>) and how a reader walks it across decisions and to the end of a game.
-The previous page reviewed the stream at <code>cdc5c33c0</code>; its five recommendations are built
-in <code>bc1fb85e2</code>. This page checks that result and looks for what the new reading leaves
-out.</p>
+<p><strong>Area taken:</strong> the native public history as it stands at <code>bdac53a05</code>: what
+the engine records (<code>PublicFact</code>), the boards it keeps (<code>PublicBoard</code>), the
+grouped reading (<code>group_header</code>, <code>group_roles</code>, <code>group_positions</code>) and
+the read a caller makes at a decision or after the game. The previous page reviewed
+<code>36763fa52</code>; its two recommendations (a current board on every read with a closed tail at
+game over, and <code>TriggerPlaced</code> as its own fact kind) are built in <code>78e7a140a</code>.
+This page checks that result against the whole branch.</p>
 
-<p><strong>Answer:</strong> the past now lines up. A group is something a player did plus the passes
-that answered it, a board is a moment someone could act, and the numbers fit the budget (231.5
-median, 472.56 p99 groups; 219 boards). What does not line up is the <em>present</em>. With boards
-cut only at commitments and passes, whatever happened after the last one has no board until someone
-acts again, so a read after a resolution ends on a board with the spell still on the stack, and a
-finished game never shows its final position or its winner. That is this work: it is the
-board-cut rule from the last page, not yet applied to the end of the read.</p>
+<p><strong>Answer:</strong> the concepts a person has now all exist: what happened, what a player
+did and who let it stand, the position then, the position now, who won. The trigger fix is complete.
+What does not line up is <em>who owns the read</em>. "Read the stream up to now" is one action for a
+caller and four pieces in the code, three of them compiled only for Python, so the Rust reading that
+Torch and MLX are meant to share still answers the way it did before this pass: no current board and
+an open tail on a finished game. That is this work, and it is small. Two leftovers from the earlier
+design go with it.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Seat 1 casts a creature with an enter trigger; seat 0 has no response. Later seat 1 attacks for
-lethal.</p>
+<p>Seat 1 casts a creature; seat 0 has no response. Later seat 1 attacks for lethal.</p>
 
 <ul>
-  <li><strong>Normal.</strong> Three groups, as a person would tell it: <code>Stack</code> (cast, both
-  passed), <code>Stack</code> (trigger placed, both passed), <code>PassRun</code> (both passed on the
-  new board). Each has a before board, a commit board, <code>Paid</code> roles and the ordered pass
-  descriptors. This was five groups over about nine boards.</li>
-  <li><strong>Failure.</strong> Blockers are declared, damage is dealt, seat 0 is at zero. Measured on
-  three seeded games played to the end (Mountains and 3/3s, uniform legal actions, whole-game read
-  with <code>since=0</code>):
-<pre><code>seed 1  game_over True  facts 909   groups 181  boards 148
-  last group (DeclareBlockers, turn 29, closed=False)  facts 902..904
-  after it:  905 DamageDealt 3, 906 LifeChanged -3, 907 DamageDealt 3, 908 LifeChanged -3
-seed 2  game_over True  facts 1203  groups 226  boards 185
-  last group (DeclareBlockers, turn 36, closed=False)  facts 1188..1190, then 12 consequence facts
-seed 3  game_over True  facts 1007  groups 199  boards 155
-  last group (DeclareBlockers, turn 33, closed=False)  facts 1000..1002, then 4 consequence facts</code></pre>
-  The last board in every stream is the blockers' commit board. No board has the game over, the last
-  group is never closed, and <code>PublicBoard.winner</code> (and the <code>won</code> it sets on
-  export) can no longer be anything but empty: a game ends on a consequence, and consequences cut no
-  board.</li>
-  <li><strong>Recovery.</strong> Seat 0 reads at its decision, acts, and reads again. The default
-  cursor is the engine's <code>last_decision_cursor[viewer]</code>, taken before the viewer's own
-  action. If that action was a pass answering a cast it already read, the second read starts inside
-  the cast's group and reports a lone <code>PassRun</code>. The export comment gives the other rule
-  (read again from the open group's first fact), and <code>closed</code> tells a reader which groups
-  are final. Both work; they define "what is new" differently (question 3).</li>
+  <li><strong>Normal.</strong> After the cast, the read's last row is the cast's commit board and
+  <code>now</code> points at it, with its journal id. After both pass and the creature resolves, the
+  same two checkpoints come back and a third row is appended with the stack empty and four permanents.
+  <code>tests/belief/test_public_facts.py</code> pins both.</li>
+  <li><strong>Failure.</strong> Lethal damage. For both viewers the read reports
+  <code>game_over</code>, the right <code>won</code>, the loser at zero life on the last row and the
+  blockers' group closed. The census replay closed all 64 frontier games. The gap from the last page
+  is shut for a Python caller.</li>
+  <li><strong>Recovery.</strong> A second kind of caller, which the plan names: a Rust reader of the
+  grouping (the search-root latent in PR 3, or any test written beside the log). It calls
+  <code>PublicFactLog::slice</code> or <code>groups_since</code>, the only reads compiled without the
+  Python feature, and gets the earlier contract. Four Rust tests read through <code>slice</code>
+  today; none can reach the current board or the closed tail.</li>
+  <li><strong>Empty read.</strong> A read from the cursor with nothing new returns two boards: the
+  last checkpoint, which no group names, then the appended current row. The checkpoint is there
+  because an empty slice used to need something to stand for the present.</li>
 </ul>
 
 <h2>Domain concepts against code concepts</h2>
@@ -913,247 +904,208 @@ seed 3  game_over True  facts 1007  groups 199  boards 155
     </tr>
     <tr>
       <td>A thing a player did, and who let it stand</td>
-      <td><code>PublicGroup</code>; <code>group_header</code>, <code>group_roles</code>, pass descriptors</td>
-      <td><strong>Yes</strong></td>
-      <td>Built since the last page. A lone <code>PassRun</code> now means a new board nobody acted on.</td>
-    </tr>
-    <tr>
-      <td>A past position: the board when someone could act</td>
-      <td><code>PublicBoard</code>, cut before and at a commitment and at a pass</td>
-      <td><strong>Yes</strong></td>
-      <td>Built since the last page. Both guards for mid-resolution boards are gone.</td>
-    </tr>
-    <tr>
-      <td>The position now</td>
-      <td>Nothing. A slice ends on the last cut board; an empty slice returns <code>boards.len - 1</code></td>
-      <td><strong>No</strong></td>
-      <td>A concept the person has and the code lacks. After any resolution the newest board is older than the game.</td>
-    </tr>
-    <tr>
-      <td>The game ended; who won</td>
-      <td><code>PublicBoard.winner</code>, compared in <code>same_pass_position</code>, exported as <code>won</code></td>
-      <td><strong>No</strong></td>
-      <td>A field no path can set. The tail group of a finished game stays open.</td>
-    </tr>
-    <tr>
-      <td>What I have not seen yet</td>
-      <td><code>last_decision_cursor[viewer]</code> as the default <code>since</code>; "first fact of the open group" in the export comment; <code>closed</code></td>
-      <td>Partly</td>
-      <td>One idea with two rules. Only the default has an owner in the code, and it is the one that splits a group.</td>
-    </tr>
-    <tr>
-      <td>Put something on the stack</td>
-      <td><code>SpellCast</code> and <code>Activated</code> fact kinds; a trigger is <code>Choice { TriggerPlaced }</code>, grouped as <code>Stack</code></td>
-      <td>Partly</td>
-      <td>One idea under two fact kinds. The header's <code>choice</code> column is 10 for a trigger and 0 for a cast or an activation.</td>
-    </tr>
-    <tr>
-      <td>Revealed a card</td>
-      <td><code>PublicFactKind::Revealed</code>, and <code>PublicChoice::Revealed</code> used only as its header id</td>
-      <td>Partly</td>
-      <td>The mirror image: a fact kind that is not a <code>Choice</code> borrowing a choice id.</td>
-    </tr>
-    <tr>
-      <td>What paid for it</td>
-      <td><code>Paid</code> and <code>CostRemoved</code> roles joined to commit and before boards</td>
+      <td><code>PublicGroup</code>; header, roles, pass descriptors</td>
       <td><strong>Yes</strong></td>
       <td></td>
     </tr>
     <tr>
-      <td>A player passed</td>
-      <td><code>Game::pass_priority</code>, the one caller of <code>on_pass</code></td>
+      <td>Put something on the stack</td>
+      <td><code>SpellCast</code>, <code>Activated</code>, <code>TriggerPlaced</code>; all three group as <code>Stack</code> with <code>choice = 0</code></td>
       <td><strong>Yes</strong></td>
-      <td>Each pass builds a full board to learn whether the position moved (finding 4).</td>
+      <td>Built since the last page.</td>
+    </tr>
+    <tr>
+      <td>A past position</td>
+      <td><code>PublicBoard</code>, cut before and at a commitment and at a pass</td>
+      <td><strong>Yes</strong></td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>The position now</td>
+      <td>A board captured by <code>Env::public_facts</code>, appended by <code>PublicGroupSlice::include_now</code>, indexed by the dict key <code>now</code></td>
+      <td>Partly</td>
+      <td>Right content, no single owner. <code>now</code> is always the last row, so the key says nothing the batch size does not; what a reader cannot get elsewhere is whether that row is a checkpoint, and that is spelled <code>now &lt; len(board_ids)</code>.</td>
+    </tr>
+    <tr>
+      <td>Read the stream up to now</td>
+      <td><code>Env::public_facts</code> (returns a log and a board), <code>PublicFactLog::slice</code>, <code>include_now</code>, and the PyO3 function that calls them in order</td>
+      <td><strong>No</strong></td>
+      <td>An action with no single owner. The pieces that finish the read are <code>#[cfg(feature = "python")]</code>.</td>
+    </tr>
+    <tr>
+      <td>The game ended; who won</td>
+      <td><code>PublicBoard.winner</code>; <code>tail.10 |= game_over</code> in <code>include_now</code>; dict keys <code>game_over</code>, <code>won</code></td>
+      <td>Partly</td>
+      <td>True on the Python read. <code>closed</code> has two writers: <code>groups_since</code> from facts, and the read from the live game. Stored boards carry a <code>winner</code> that can only be empty, and <code>same_pass_position</code> compares it.</td>
+    </tr>
+    <tr>
+      <td>Nothing new since I looked</td>
+      <td>An empty slice packs <code>boards.len - 1</code>, then the current row</td>
+      <td>Partly</td>
+      <td>A stand-in for the present that outlived the present's arrival.</td>
+    </tr>
+    <tr>
+      <td>What I have not seen yet</td>
+      <td><code>last_decision_cursor[viewer]</code> as the default <code>since</code>; "first fact of the open group" in the export comment</td>
+      <td>Partly</td>
+      <td>Unchanged; PR 3 decides (question 2).</td>
+    </tr>
+    <tr>
+      <td>What paid for it</td>
+      <td><code>Paid</code> and <code>CostRemoved</code> roles</td>
+      <td><strong>Yes</strong></td>
+      <td></td>
     </tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: the read stops before now</h2>
+<h2>The biggest mismatch: the read has no owner</h2>
 
-<p>A board is cut in one place, and only a commitment or a pass reaches it:</p>
-<div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:316-349</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>    fn cut_board(&amp;mut self, board: Arc&lt;PublicBoard&gt;) -&gt; u32 {</td></tr>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>        if self</td></tr>
-<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>            .boards</td></tr>
-<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>            .last()</td></tr>
-<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>            .is_some_and(|last| last.same_pass_position(&amp;board))</td></tr>
-<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>            self.boards.len - 1</td></tr>
-<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="324"><td class="lf-ln lf-ln-single">324</td><td>            self.boards.push(board)</td></tr>
-<tr class="lf-code-row" data-line="325"><td class="lf-ln lf-ln-single">325</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="326"><td class="lf-ln lf-ln-single">326</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="327"><td class="lf-ln lf-ln-single">327</td><td></td></tr>
-<tr class="lf-code-row" data-line="328"><td class="lf-ln lf-ln-single">328</td><td>    fn commit(</td></tr>
-<tr class="lf-code-row" data-line="329"><td class="lf-ln lf-ln-single">329</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="330"><td class="lf-ln lf-ln-single">330</td><td>        kind: PublicFactKind,</td></tr>
-<tr class="lf-code-row" data-line="331"><td class="lf-ln lf-ln-single">331</td><td>        board: PublicBoard,</td></tr>
-<tr class="lf-code-row" data-line="332"><td class="lf-ln lf-ln-single">332</td><td>        before: Option&lt;Arc&lt;PublicBoard&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="333"><td class="lf-ln lf-ln-single">333</td><td>        roles: Vec&lt;RoleBinding&gt;,</td></tr>
-<tr class="lf-code-row" data-line="334"><td class="lf-ln lf-ln-single">334</td><td>        mana_sources: Vec&lt;PublicId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="335"><td class="lf-ln lf-ln-single">335</td><td>    ) {</td></tr>
-<tr class="lf-code-row" data-line="336"><td class="lf-ln lf-ln-single">336</td><td>        let step = board.observation.turn.step;</td></tr>
-<tr class="lf-code-row" data-line="337"><td class="lf-ln lf-ln-single">337</td><td>        let before = before.map(|board| self.cut_board(board));</td></tr>
-<tr class="lf-code-row" data-line="338"><td class="lf-ln lf-ln-single">338</td><td>        let after = self.cut_board(Arc::new(board));</td></tr>
-<tr class="lf-code-row" data-line="339"><td class="lf-ln lf-ln-single">339</td><td>        self.facts.push(PublicFact {</td></tr>
-<tr class="lf-code-row" data-line="340"><td class="lf-ln lf-ln-single">340</td><td>            id: self.cursor(),</td></tr>
-<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>            boards: Some(PublicFactBoards {</td></tr>
-<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td>                before: before.unwrap_or(after),</td></tr>
-<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>                after,</td></tr>
-<tr class="lf-code-row" data-line="344"><td class="lf-ln lf-ln-single">344</td><td>            }),</td></tr>
-<tr class="lf-code-row" data-line="345"><td class="lf-ln lf-ln-single">345</td><td>            step,</td></tr>
-<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>            kind,</td></tr>
-<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>            roles,</td></tr>
-<tr class="lf-code-row" data-line="348"><td class="lf-ln lf-ln-single">348</td><td>            mana_sources,</td></tr>
-<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>        });</td></tr>
+<p>The accessor named for the log returns the log and a freshly captured board:</p>
+<div class="lf-codeblock" data-path="managym/src/agent/env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/env.rs:1737-1748</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1737"><td class="lf-ln lf-ln-single">1737</td><td>    #[cfg(feature = &quot;python&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1738"><td class="lf-ln lf-ln-single">1738</td><td>    pub(crate) fn public_facts(&amp;self) -&gt; Result&lt;(&amp;PublicFactLog, PublicBoard), AgentError&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1739"><td class="lf-ln lf-ln-single">1739</td><td>        let game = self</td></tr>
+<tr class="lf-code-row" data-line="1740"><td class="lf-ln lf-ln-single">1740</td><td>            .game</td></tr>
+<tr class="lf-code-row" data-line="1741"><td class="lf-ln lf-ln-single">1741</td><td>            .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="1742"><td class="lf-ln lf-ln-single">1742</td><td>            .ok_or_else(|| AgentError(&quot;env must be reset&quot;.into()))?;</td></tr>
+<tr class="lf-code-row" data-line="1743"><td class="lf-ln lf-ln-single">1743</td><td>        let log = game</td></tr>
+<tr class="lf-code-row" data-line="1744"><td class="lf-ln lf-ln-single">1744</td><td>            .public_facts</td></tr>
+<tr class="lf-code-row" data-line="1745"><td class="lf-ln lf-ln-single">1745</td><td>            .as_deref()</td></tr>
+<tr class="lf-code-row" data-line="1746"><td class="lf-ln lf-ln-single">1746</td><td>            .ok_or_else(|| AgentError(&quot;public facts are not enabled for this game&quot;.into()))?;</td></tr>
+<tr class="lf-code-row" data-line="1747"><td class="lf-ln lf-ln-single">1747</td><td>        Ok((log, PublicBoard::capture(game)))</td></tr>
+<tr class="lf-code-row" data-line="1748"><td class="lf-ln lf-ln-single">1748</td><td>    }</td></tr>
 </tbody></table></div></div>
 
-<p>The slice packs the boards its groups name, and with no groups, the last one cut:</p>
-<div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:1142-1176</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td></td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>        let groups = self.groups_since(since);</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>        let mut needed: BTreeSet&lt;_&gt; = groups</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>            .flat_map(|group| {</td></tr>
-<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>                let boards = group.fact.boards.expect(&quot;group has a checkpoint&quot;);</td></tr>
-<tr class="lf-code-row" data-line="1148"><td class="lf-ln lf-ln-single">1148</td><td>                [boards.before, boards.after]</td></tr>
-<tr class="lf-code-row" data-line="1149"><td class="lf-ln lf-ln-single">1149</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="1150"><td class="lf-ln lf-ln-single">1150</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="1151"><td class="lf-ln lf-ln-single">1151</td><td>        if needed.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="1152"><td class="lf-ln lf-ln-single">1152</td><td>            needed.insert(self.boards.len - 1);</td></tr>
-<tr class="lf-code-row" data-line="1153"><td class="lf-ln lf-ln-single">1153</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1154"><td class="lf-ln lf-ln-single">1154</td><td>        let mut indices = BTreeMap::new();</td></tr>
-<tr class="lf-code-row" data-line="1155"><td class="lf-ln lf-ln-single">1155</td><td>        let mut slice = PublicGroupSlice {</td></tr>
-<tr class="lf-code-row" data-line="1156"><td class="lf-ln lf-ln-single">1156</td><td>            board_ids: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1157"><td class="lf-ln lf-ln-single">1157</td><td>            boards: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1158"><td class="lf-ln lf-ln-single">1158</td><td>            lands_played: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1159"><td class="lf-ln lf-ln-single">1159</td><td>            group_header: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1160"><td class="lf-ln lf-ln-single">1160</td><td>            group_positions: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1161"><td class="lf-ln lf-ln-single">1161</td><td>            role_offsets: vec![0],</td></tr>
-<tr class="lf-code-row" data-line="1162"><td class="lf-ln lf-ln-single">1162</td><td>            group_roles: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1163"><td class="lf-ln lf-ln-single">1163</td><td>            role_definitions: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1164"><td class="lf-ln lf-ln-single">1164</td><td>            pass_offsets: vec![0],</td></tr>
-<tr class="lf-code-row" data-line="1165"><td class="lf-ln lf-ln-single">1165</td><td>            passes: Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="1166"><td class="lf-ln lf-ln-single">1166</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="1167"><td class="lf-ln lf-ln-single">1167</td><td>        if let Some(&amp;first) = needed.first() {</td></tr>
-<tr class="lf-code-row" data-line="1168"><td class="lf-ln lf-ln-single">1168</td><td>            for (id, board) in (first..).zip(self.boards_since(first)) {</td></tr>
-<tr class="lf-code-row" data-line="1169"><td class="lf-ln lf-ln-single">1169</td><td>                if needed.contains(&amp;id) {</td></tr>
-<tr class="lf-code-row" data-line="1170"><td class="lf-ln lf-ln-single">1170</td><td>                    let mut observation = board.observation.public_for_viewer(viewer);</td></tr>
-<tr class="lf-code-row" data-line="1171"><td class="lf-ln lf-ln-single">1171</td><td>                    observation.won = board.winner == Some(viewer.0);</td></tr>
-<tr class="lf-code-row" data-line="1172"><td class="lf-ln lf-ln-single">1172</td><td>                    indices.insert(id, slice.boards.len());</td></tr>
-<tr class="lf-code-row" data-line="1173"><td class="lf-ln lf-ln-single">1173</td><td>                    slice.board_ids.push(id);</td></tr>
-<tr class="lf-code-row" data-line="1174"><td class="lf-ln lf-ln-single">1174</td><td>                    slice.boards.push(observation);</td></tr>
-<tr class="lf-code-row" data-line="1175"><td class="lf-ln lf-ln-single">1175</td><td>                    slice.lands_played.push(board.lands_played);</td></tr>
-<tr class="lf-code-row" data-line="1176"><td class="lf-ln lf-ln-single">1176</td><td>                }</td></tr>
+<p>The slice is built by the log, then patched by a method that exists only in Python builds. The
+patch does two unrelated things: it closes the tail group and it appends the row.</p>
+<div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:1137-1154</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1137"><td class="lf-ln lf-ln-single">1137</td><td>#[cfg(feature = &quot;python&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1138"><td class="lf-ln lf-ln-single">1138</td><td>impl PublicGroupSlice {</td></tr>
+<tr class="lf-code-row" data-line="1139"><td class="lf-ln lf-ln-single">1139</td><td>    /// Finish the read at the current public position without recording a cut.</td></tr>
+<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>    /// Pass grouping ignores step changes, but the current row preserves them.</td></tr>
+<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>    pub(crate) fn include_now(&amp;mut self, board: &amp;PublicBoard, viewer: PlayerId) -&gt; usize {</td></tr>
+<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>        let observation = board.for_viewer(viewer);</td></tr>
+<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>        if let Some(tail) = self.group_header.last_mut() {</td></tr>
+<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>            tail.10 |= observation.game_over;</td></tr>
+<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>        if self.boards.last() != Some(&amp;observation)</td></tr>
+<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>            || self.lands_played.last() != Some(&amp;board.lands_played)</td></tr>
+<tr class="lf-code-row" data-line="1148"><td class="lf-ln lf-ln-single">1148</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="1149"><td class="lf-ln lf-ln-single">1149</td><td>            self.boards.push(observation);</td></tr>
+<tr class="lf-code-row" data-line="1150"><td class="lf-ln lf-ln-single">1150</td><td>            self.lands_played.push(board.lands_played);</td></tr>
+<tr class="lf-code-row" data-line="1151"><td class="lf-ln lf-ln-single">1151</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1152"><td class="lf-ln lf-ln-single">1152</td><td>        self.boards.len() - 1</td></tr>
+<tr class="lf-code-row" data-line="1153"><td class="lf-ln lf-ln-single">1153</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1154"><td class="lf-ln lf-ln-single">1154</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<p>So the newest board in any read is the last moment someone acted. Everything a resolution, a
-combat damage step or a cleanup did afterwards is in the raw facts and on no board. In the middle of
-a game the next commitment's before board or the next pass picks it up. At a read it is missing, and
-at the end of a game it is missing for good.</p>
+<p>The binding composes them and reads the outcome back out of the row it just appended:</p>
+<div class="lf-codeblock" data-path="managym/src/python/observation_batch.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch.rs:480-503</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="480"><td class="lf-ln lf-ln-single">480</td><td>    let (log, current) = env.public_facts().map_err(map_agent_err)?;</td></tr>
+<tr class="lf-code-row" data-line="481"><td class="lf-ln lf-ln-single">481</td><td>    let since = since.unwrap_or(log.last_decision_cursor[viewer]);</td></tr>
+<tr class="lf-code-row" data-line="482"><td class="lf-ln lf-ln-single">482</td><td>    let next = log.cursor();</td></tr>
+<tr class="lf-code-row" data-line="483"><td class="lf-ln lf-ln-single">483</td><td>    if since &gt; next {</td></tr>
+<tr class="lf-code-row" data-line="484"><td class="lf-ln lf-ln-single">484</td><td>        return Err(PyValueError::new_err(</td></tr>
+<tr class="lf-code-row" data-line="485"><td class="lf-ln lf-ln-single">485</td><td>            &quot;public fact cursor is past the end of the stream&quot;,</td></tr>
+<tr class="lf-code-row" data-line="486"><td class="lf-ln lf-ln-single">486</td><td>        ));</td></tr>
+<tr class="lf-code-row" data-line="487"><td class="lf-ln lf-ln-single">487</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="488"><td class="lf-ln lf-ln-single">488</td><td>    let config = config(&amp;layout.borrow(py), &quot;error&quot;)?;</td></tr>
+<tr class="lf-code-row" data-line="489"><td class="lf-ln lf-ln-single">489</td><td>    let viewer = crate::state::game_object::PlayerId(viewer);</td></tr>
+<tr class="lf-code-row" data-line="490"><td class="lf-ln lf-ln-single">490</td><td>    let mut slice = log</td></tr>
+<tr class="lf-code-row" data-line="491"><td class="lf-ln lf-ln-single">491</td><td>        .slice(since, viewer, config.layout.limits)</td></tr>
+<tr class="lf-code-row" data-line="492"><td class="lf-ln lf-ln-single">492</td><td>        .map_err(map_encode_err)?;</td></tr>
+<tr class="lf-code-row" data-line="493"><td class="lf-ln lf-ln-single">493</td><td>    let now = slice.include_now(&amp;current, viewer);</td></tr>
+<tr class="lf-code-row" data-line="494"><td class="lf-ln lf-ln-single">494</td><td>    let facts = serde_json::to_vec(&amp;log.facts_since(since).collect::&lt;Vec&lt;_&gt;&gt;())</td></tr>
+<tr class="lf-code-row" data-line="495"><td class="lf-ln lf-ln-single">495</td><td>        .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;</td></tr>
+<tr class="lf-code-row" data-line="496"><td class="lf-ln lf-ln-single">496</td><td>    drop(env);</td></tr>
+<tr class="lf-code-row" data-line="497"><td class="lf-ln lf-ln-single">497</td><td></td></tr>
+<tr class="lf-code-row" data-line="498"><td class="lf-ln lf-ln-single">498</td><td>    let result = pyo3::types::PyDict::new_bound(py);</td></tr>
+<tr class="lf-code-row" data-line="499"><td class="lf-ln lf-ln-single">499</td><td>    result.set_item(&quot;since&quot;, since)?;</td></tr>
+<tr class="lf-code-row" data-line="500"><td class="lf-ln lf-ln-single">500</td><td>    result.set_item(&quot;cursor&quot;, next)?;</td></tr>
+<tr class="lf-code-row" data-line="501"><td class="lf-ln lf-ln-single">501</td><td>    result.set_item(&quot;now&quot;, now)?;</td></tr>
+<tr class="lf-code-row" data-line="502"><td class="lf-ln lf-ln-single">502</td><td>    result.set_item(&quot;game_over&quot;, slice.boards[now].game_over)?;</td></tr>
+<tr class="lf-code-row" data-line="503"><td class="lf-ln lf-ln-single">503</td><td>    result.set_item(&quot;won&quot;, slice.boards[now].won)?;</td></tr>
+</tbody></table></div></div>
+
+<p>The plan's reason for grouping in Rust is that every backend reads one identical grouping. As
+built, the grouping a Rust caller can reach and the one Python receives differ on exactly the two
+things this pass added.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
     <p><strong>As built</strong></p>
-    <pre><code>blockers declared (board 147)   DeclareBlockers, closed=False
-DamageDealt 3, LifeChanged -3   facts, no board
-DamageDealt 3, LifeChanged -3   facts, no board
--- game over --
+    <pre><code>Env::public_facts() -> (&amp;PublicFactLog, PublicBoard)   // python only
+PublicFactLog::slice(since, viewer, limits)             // no now, tail open
+PublicGroupSlice::include_now(&amp;board, viewer) -> usize  // python only
+_public_groups: now, game_over, won read from the row
 
-boards in the read:  ..., 147
-winner on any board: never
-last group closed:   never</code></pre>
-    <ul>
-      <li>A reader at a decision after a resolution sees the spell still on the stack.</li>
-      <li><code>winner</code>, <code>won</code> and the <code>game_over</code> comparison are dead.</li>
-    </ul>
+empty read:  boards = [last checkpoint, now]
+finished game through slice():  closed = false</code></pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
     <p><strong>Recommended (proposed)</strong></p>
-    <pre><code>// a read ends on the current public position
-_public_groups: capture Observation::public(game) now;
-  append it when it differs from the last cut board;
-  return its slice row as "now"
+    <pre><code>// the one read, compiled always
+impl Game {
+    fn public_groups(&amp;self, since, viewer, limits)
+        -> Result&lt;PublicGroupSlice, ..&gt;
+}
+// PublicGroupSlice ends on the current position:
+//   boards.last() is now; board_ids is shorter by one
+//   when that row is not a checkpoint
+//   game_over, won are fields of the slice
+// PublicFactLog::slice becomes private to it
 
-blockers declared (board 147)   DeclareBlockers, closed=True
-DamageDealt 3, LifeChanged -3   facts, no board
-now (game over, winner seat 1)  board, not a group
-
-// a finished game closes its tail group</code></pre>
-    <ul>
-      <li>One rule covers the read after a resolution and the end of the game.</li>
-      <li>The log is not written by a read; the "now" board is built from the game, like any observation.</li>
-    </ul>
+empty read:  boards = [now]
+finished game, any caller:  closed = true</code></pre>
   
   </div>
 </div>
 
 
-<p><strong>What survives.</strong> Facts, ids, groups, roles and every stored board are unchanged, so
-the census numbers stand. Boards are still cut only where someone could act: a read happens at a
-decision, which is such a moment, so the "now" board is coherent for the same reason a viewer
-observation is, and neither removed guard comes back.</p>
+<p><strong>What survives.</strong> Facts, ids, groups, roles, stored boards and the census numbers.
+The Python dict keeps its keys; <code>now</code> can stay as a convenience that equals the last row.
+Reuse of a matching checkpoint stays, so a read straight after a commitment still ends on that
+group's commit board.</p>
 
-<p><strong>What changes on purpose.</strong> A slice gains one board that no group names, and a key
-saying which row it is. A group in a finished game reports <code>closed</code>. PR 3's search-root
-latent then has the root's real public board, where today it would have the board before the last
-resolution.</p>
-
-<p><strong>Passed over.</strong> Recording a game-end fact that cuts a board: it fixes the finished
-game and leaves every other read stale. Cutting a board whenever a decision is published: every
-commitment's before board would then already exist and the five in-flight markers on
-<code>PublicFactLog</code> could shrink, but forced decisions are skipped without being published and
-trigger placement has no decision, so the rule has two exceptions before it starts. Deleting
-<code>winner</code> and leaving the present to the viewer's own observation: right for a policy seat,
-wrong for a seat-neutral reader, which has no viewer observation to fall back on.</p>
+<p><strong>What changes on purpose.</strong> <code>Env::public_facts</code> and
+<code>include_now</code> go. The Rust tests that call <code>log.slice</code> move to the one read, and
+the lethal-combat and resolved-permanent checks can be stated in Rust beside the grouping they
+exercise. An empty read is one board. <code>PublicBoard.winner</code> leaves the stored board and its
+comparison: the outcome is read from the game once, at the read.</p>
 
 <p><strong>Counterexamples kept.</strong></p>
 <ul>
-  <li>A whole-game read made before the game ends and one made after differ by the last board. Same
-  kind of difference as the open tail group; <code>closed</code> and the "now" key make it visible.</li>
-  <li>A reader that stores slices must not treat "now" as a stored board id: it has none. Give it no
-  entry in <code>board_ids</code>, or a sentinel, so two reads cannot be joined on it.</li>
+  <li>A fork made with <code>fork_with_public_facts</code> reads its own present: the function takes
+  the game, so a search root gets the root's board and not the parent's. As built this needs the
+  caller to capture the right game's board and hand it in.</li>
+  <li>An empty read loses the id of the last checkpoint. A reader that wanted it to skip re-embedding
+  already holds it from the read that produced the cursor.</li>
+  <li>Closure at game over still comes from the live game, so a log without its game cannot tell a
+  finished game from an interrupted one. See finding 3.</li>
 </ul>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">A read ends on the current public position; a finished game closes its tail</span>
+    <span class="lf-decision-title">One Rust function owns the read to now</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. The last page's rule ("cut boards where someone could act") removed consequence
-  boards and with them the only boards a game's end or a resolution's result ever had. Finishing the
-  rule means the read supplies the present. Build the current <code>Observation::public</code> in
-  <code>_public_groups</code>, append it when <code>same_pass_position</code> says it differs from
-  the last cut board, export its row, and mark the tail group closed when the game is over. Then
-  <code>winner</code> is live again, with a test that a lethal combat's read ends on a board with the
-  game over and the right <code>won</code> for each viewer.</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:84-98</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>/// outside the existing policy layout.</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>pub struct PublicBoard {</td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    pub(crate) observation: Observation,</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    pub(crate) lands_played: u32,</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    winner: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td></td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>impl PublicBoard {</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>    fn capture(game: &amp;Game) -&gt; Self {</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        Self {</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>            observation: Observation::public(game),</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>            lands_played: game.state.turn.lands_played,</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>            winner: game.winner_index(),</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        }</td></tr>
-</tbody></table></div></div>
+  <p>This work. It finishes the last page's rule on the surface the plan promises to every backend.
+  Move capture, slice, tail closure and the current row into one function on <code>Game</code>
+  without the Python gate; put <code>game_over</code> and <code>won</code> on
+  <code>PublicGroupSlice</code>; make <code>_public_groups</code> a translation of that struct. Port
+  the two Python end-of-read checks to Rust (they are cheaper there and need no wheel) and keep one
+  Python test for the dict.</p>
 </div>
-  <div data-choice="f1" data-label="A read ends on the current public position; a finished game closes its tail">
+  <div data-choice="f1" data-label="One Rust function owns the read to now">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1163,35 +1115,69 @@ wrong for a seat-neutral reader, which has no viewer observation to fall back on
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">One fact kind for &#39;put on the stack&#39;; the family follows the fact kind</span>
+    <span class="lf-decision-title">Two leftovers from before the present existed</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work, small, and cheap only until PR 2 trains on the ids. Moving trigger placement to the
-  stack family was done in the reader, by matching one choice inside <code>Choice</code>:</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:373-383</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>                PublicFactKind::SpellCast { .. }</td></tr>
-<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>                | PublicFactKind::Activated { .. }</td></tr>
-<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>                | PublicFactKind::Choice {</td></tr>
-<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>                    choice: PublicChoice::TriggerPlaced,</td></tr>
-<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>                    ..</td></tr>
-<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>                } =&gt; PublicGroupKind::Stack,</td></tr>
-<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>                PublicFactKind::AttackersDeclared { .. } =&gt; PublicGroupKind::DeclareAttackers,</td></tr>
-<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>                PublicFactKind::BlockersDeclared { .. } =&gt; PublicGroupKind::DeclareBlockers,</td></tr>
-<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>                PublicFactKind::Choice { .. } | PublicFactKind::Revealed { .. } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>                    PublicGroupKind::Choice</td></tr>
-<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>                }</td></tr>
+  <p>This work, a few lines each, done with finding 1.</p>
+  <ul>
+    <li>The empty-slice fallback. It packs a checkpoint no group references:</li>
+  </ul>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:1167-1177</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1167"><td class="lf-ln lf-ln-single">1167</td><td>        let groups = self.groups_since(since);</td></tr>
+<tr class="lf-code-row" data-line="1168"><td class="lf-ln lf-ln-single">1168</td><td>        let mut needed: BTreeSet&lt;_&gt; = groups</td></tr>
+<tr class="lf-code-row" data-line="1169"><td class="lf-ln lf-ln-single">1169</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="1170"><td class="lf-ln lf-ln-single">1170</td><td>            .flat_map(|group| {</td></tr>
+<tr class="lf-code-row" data-line="1171"><td class="lf-ln lf-ln-single">1171</td><td>                let boards = group.fact.boards.expect(&quot;group has a checkpoint&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1172"><td class="lf-ln lf-ln-single">1172</td><td>                [boards.before, boards.after]</td></tr>
+<tr class="lf-code-row" data-line="1173"><td class="lf-ln lf-ln-single">1173</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="1174"><td class="lf-ln lf-ln-single">1174</td><td>            .collect();</td></tr>
+<tr class="lf-code-row" data-line="1175"><td class="lf-ln lf-ln-single">1175</td><td>        if needed.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="1176"><td class="lf-ln lf-ln-single">1176</td><td>            needed.insert(self.boards.len - 1);</td></tr>
+<tr class="lf-code-row" data-line="1177"><td class="lf-ln lf-ln-single">1177</td><td>        }</td></tr>
 </tbody></table></div></div>
-  <p>So a trigger is a <code>Choice</code> fact in a <code>Stack</code> group, and the header says
-  <code>choice = 10</code> for it and <code>0</code> for a cast or an activation. Recommended:
-  <code>PublicFactKind::TriggerPlaced { actor, ability }</code> beside <code>SpellCast</code> and
-  <code>Activated</code>, <code>TriggerPlaced</code> leaves <code>PublicChoice</code>, and the
-  <code>choice</code> column is zero on every stack group (the subject's stack row already says
-  spell or ability). <code>Revealed</code> is the same wrinkle the other way round and can stay: it
-  needs a definition no other choice carries. Renumbering <code>PublicChoice</code> changes exported
-  ids, which is free today.</p>
+  <ul>
+    <li><code>winner</code> on the stored board. A board is cut at a commitment or a pass, neither of
+    which can happen in a finished game, so every stored value is empty and the first two comparisons
+    below are always true. Only the read-time capture ever sets it.</li>
+  </ul>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:83-105</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>/// One public board with only its live rows. Lands played is a turn total</td></tr>
+<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>/// outside the existing policy layout.</td></tr>
+<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>pub struct PublicBoard {</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    pub(crate) observation: Observation,</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    pub(crate) lands_played: u32,</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    winner: Option&lt;usize&gt;,</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td></td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>impl PublicBoard {</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>    pub(crate) fn capture(game: &amp;Game) -&gt; Self {</td></tr>
+<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        Self {</td></tr>
+<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>            observation: Observation::public(game),</td></tr>
+<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>            lands_played: game.state.turn.lands_played,</td></tr>
+<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>            winner: game.winner_index(),</td></tr>
+<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td></td></tr>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>    fn for_viewer(&amp;self, viewer: PlayerId) -&gt; Observation {</td></tr>
+<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>        let mut observation = self.observation.public_for_viewer(viewer);</td></tr>
+<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>        observation.won = self.winner == Some(viewer.0);</td></tr>
+<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>        observation</td></tr>
+<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>    }</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:126-133</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    fn same_pass_position(&amp;self, other: &amp;Self) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>        let a = &amp;self.observation;</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>        let b = &amp;other.observation;</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        // Phase and step travel on the pass descriptors. Everything here is</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        // public at priority, including the untapped sources and land plays.</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>        self.winner == other.winner</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>            &amp;&amp; a.game_over == b.game_over</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>            &amp;&amp; a.turn.turn_number == b.turn.turn_number</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="One fact kind for &#39;put on the stack&#39;; the family follows the fact kind">
+  <div data-choice="f2" data-label="Two leftovers from before the present existed">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1201,35 +1187,24 @@ wrong for a seat-neutral reader, which has no viewer observation to fall back on
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Two rules for &#39;what is new&#39;, one owner</span>
+    <span class="lf-decision-title">The end of the game is not a fact</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>No change now; question 3. <code>last_decision_cursor</code> lives on the log, is written on
-  every step and is the default <code>since</code>. The export comment tells a reader that wants whole
-  groups to ignore it and read from the open group's first fact. If PR 3 takes the second rule (the
-  latent consumes closed groups, the open tail is the delta), the first has no reader and the field,
-  its write in <code>tick.rs</code> and its test go. If PR 3 wants "everything since I last acted",
-  it stays and the default slice should begin at the group containing the cursor. Either way it is
-  PR 3's decision and nothing shipped depends on it.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/tick.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/tick.rs:53-63</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -53,7 +53,13 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="53" data-line="53"><td class="lf-ln lf-ln-old">53</td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign"> </td><td>        let action = &amp;space.actions[index];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="54" data-line="54"><td class="lf-ln lf-ln-old">54</td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign"> </td><td>        let pending_memory = crate::agent::decision_memory::capture(self, space, action);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="55" data-line="55"><td class="lf-ln lf-ln-old">55</td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign"> </td><td>        let exposure = self.exposure_choice(space, index);</td></tr>
-<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>        let public_cursor = self.public_facts.as_ref().map(|log| log.cursor());</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="57"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td>        self.execute_action(action)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>        if let (Some(cursor), Some(log), Some(viewer)) =</td></tr>
-<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>            (public_cursor, &amp;mut self.public_facts, space.player)</td></tr>
-<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>            log.last_decision_cursor[viewer.0] = cursor;</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="57" data-line="63"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign"> </td><td>        crate::agent::decision_memory::commit(self, pending_memory);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="64"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign"> </td><td>        if let Some(choice) = exposure {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="65"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>            self.commit_capture_choice(choice);</td></tr>
-</tbody></table></div></div>
+  <p>No change now; question 1. The log records every public rules outcome except the last one. The
+  engine finishes a game at four sites (<code>flow/sba.rs</code> three times, the mandatory-loop draw
+  in <code>flow/tick.rs</code>) and none emits an event, so closure and outcome are read from the live
+  game. A <code>PublicFactKind::GameEnded</code> with the outcome, recorded at those sites and closing
+  the tail in <code>groups_since</code> the way <code>TurnStarted</code> does, would make
+  <code>closed</code> a function of the facts alone and let the raw fact payload stand without its
+  game.</p>
+  <p>Passed over for this PR because every reader planned through PR 4 holds a live game (PR 2
+  replays seed-and-action journals), and because it can be added later without moving anything: fact
+  kinds serialize by name and it adds no group family. Do it when a reader of a stored log appears.
+  It must be a public fact kind and not a new <code>GameEvent</code>, which would move recorded event
+  streams.</p>
 </div>
-  <div data-choice="f3" data-label="Two rules for &#39;what is new&#39;, one owner">
+  <div data-choice="f3" data-label="The end of the game is not a fact">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1243,30 +1218,24 @@ wrong for a seat-neutral reader, which has no viewer observation to fall back on
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Separate outcome, due before PR 3 turns capture on during collection. Census medians: 656 pass
-  descriptors per game against 219 stored boards, and capture costs 859.8 µs per step against 142.2
-  with it off. Every pass calls <code>PublicBoard::capture</code> and then compares the result with
-  the last board; about two thirds are thrown away, and passes are roughly 70% of all captures (656
-  of about 930, counting two per commitment).</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:447-458</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="447"><td class="lf-ln lf-ln-single">447</td><td>    pub(crate) fn record_public_pass(&amp;mut self, actor: PlayerId) {</td></tr>
-<tr class="lf-code-row" data-line="448"><td class="lf-ln lf-ln-single">448</td><td>        let board = PublicBoard::capture(self);</td></tr>
-<tr class="lf-code-row" data-line="449"><td class="lf-ln lf-ln-single">449</td><td>        let step = board.observation.turn.step;</td></tr>
-<tr class="lf-code-row" data-line="450"><td class="lf-ln lf-ln-single">450</td><td>        self.public_facts.as_mut().expect(&quot;capture enabled&quot;).commit(</td></tr>
-<tr class="lf-code-row" data-line="451"><td class="lf-ln lf-ln-single">451</td><td>            PublicFactKind::Passed(PublicPass { actor, step }),</td></tr>
-<tr class="lf-code-row" data-line="452"><td class="lf-ln lf-ln-single">452</td><td>            board,</td></tr>
-<tr class="lf-code-row" data-line="453"><td class="lf-ln lf-ln-single">453</td><td>            None,</td></tr>
-<tr class="lf-code-row" data-line="454"><td class="lf-ln lf-ln-single">454</td><td>            Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="455"><td class="lf-ln lf-ln-single">455</td><td>            Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="456"><td class="lf-ln lf-ln-single">456</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="457"><td class="lf-ln lf-ln-single">457</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="458"><td class="lf-ln lf-ln-single">458</td><td></td></tr>
+  <p>Separate outcome, carried from the last page and in the plan's deferred list; due before PR 3
+  turns capture on during collection. This pass adds one more full capture and one full
+  <code>Observation</code> comparison per read, which is the same cost shape: per-decision reads in
+  PR 3 will pay a capture to learn the present equals the last checkpoint. The revision-counter fix
+  proposed for passes serves both; size them together.</p>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:453-463</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="453"><td class="lf-ln lf-ln-single">453</td><td>    pub(crate) fn record_public_pass(&amp;mut self, actor: PlayerId) {</td></tr>
+<tr class="lf-code-row" data-line="454"><td class="lf-ln lf-ln-single">454</td><td>        let board = PublicBoard::capture(self);</td></tr>
+<tr class="lf-code-row" data-line="455"><td class="lf-ln lf-ln-single">455</td><td>        let step = board.observation.turn.step;</td></tr>
+<tr class="lf-code-row" data-line="456"><td class="lf-ln lf-ln-single">456</td><td>        self.public_facts.as_mut().expect(&quot;capture enabled&quot;).commit(</td></tr>
+<tr class="lf-code-row" data-line="457"><td class="lf-ln lf-ln-single">457</td><td>            PublicFactKind::Passed(PublicPass { actor, step }),</td></tr>
+<tr class="lf-code-row" data-line="458"><td class="lf-ln lf-ln-single">458</td><td>            board,</td></tr>
+<tr class="lf-code-row" data-line="459"><td class="lf-ln lf-ln-single">459</td><td>            None,</td></tr>
+<tr class="lf-code-row" data-line="460"><td class="lf-ln lf-ln-single">460</td><td>            Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="461"><td class="lf-ln lf-ln-single">461</td><td>            Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="462"><td class="lf-ln lf-ln-single">462</td><td>        );</td></tr>
+<tr class="lf-code-row" data-line="463"><td class="lf-ln lf-ln-single">463</td><td>    }</td></tr>
 </tbody></table></div></div>
-  <p>What it would take: remember the state revisions at the last cut and reuse that board id when
-  none has advanced. <code>TrackedState</code> already counts writes; the work is confirming every
-  field <code>same_pass_position</code> compares is covered by a counter (a typed accessor that
-  advances none would make this wrong), then re-running the census timing. Not needed for PR 2,
-  which replays offline.</p>
 </div>
   <div data-choice="f4" data-label="A pass builds a whole board to learn that nothing moved">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1278,52 +1247,18 @@ wrong for a seat-neutral reader, which has no viewer observation to fall back on
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Five in-flight markers for one idea</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>No change. <code>payment</code>, <code>priority_mana</code>, <code>land_play</code>,
-  <code>declaration_before</code> and <code>surveil</code> each hold "a commitment has begun; here is
-  its before board". One <code>Option</code> of an enum would say that once, but payments nest inside
-  land plays and resolutions, the rollback test covers the fields as they are, and no reader sees
-  them. Revisit if a sixth appears.</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:289-301</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td>#[derive(Clone, Debug, Default)]</td></tr>
-<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>pub(crate) struct PublicFactLog {</td></tr>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>    identity: Arc&lt;()&gt;,</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    facts: Journal&lt;PublicFact&gt;,</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>    boards: Journal&lt;Arc&lt;PublicBoard&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>    pub(crate) last_decision_cursor: [u32; 2],</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>    payment: Option&lt;PublicPayment&gt;,</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>    priority_mana: Option&lt;(ObjectId, PublicPayment)&gt;,</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>    taps: Journal&lt;ObjectId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>    land_play: Option&lt;(PlayerId, ObjectId, Arc&lt;PublicBoard&gt;)&gt;,</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>    declaration_before: Option&lt;Arc&lt;PublicBoard&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>    surveil: [Vec&lt;(u32, u32)&gt;; 2],</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>}</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f5" data-label="Five in-flight markers for one idea">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Carried from the last page, unchanged</span>
+    <span class="lf-decision-title">Carried, unchanged</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Separate outcomes, already in the plan's deferred list. The Python reading is still a dict of
-  positional tuples, now with an eleven-column header whose order lives in a Rust comment; the typed
-  reader is PR 2's first slice. The Task title says "fix <code>decision_memory</code> viewer-safety
-  leak" and the PR documents and bypasses it; the PR message should say so. Academy's
-  dispatch-dependent "passed" line is named as a bug Task and has no Task id yet.</p>
+  <p>Separate outcomes already in the plan. The Python reading is a dict of positional tuples with an
+  eleven-column header whose order lives in a Rust comment, now read as <code>header[-1]</code> and
+  <code>header.10</code>; the typed reader is PR 2's first slice and finding 1 gives it a struct to
+  mirror. The Task title says "fix <code>decision_memory</code> viewer-safety leak" and the PR
+  documents and bypasses it. Academy's dispatch-dependent "passed" line still has no Task id. The
+  five in-flight markers on <code>PublicFactLog</code> stay as they are.</p>
 </div>
-  <div data-choice="f6" data-label="Carried from the last page, unchanged">
+  <div data-choice="f5" data-label="Carried, unchanged">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1333,29 +1268,22 @@ wrong for a seat-neutral reader, which has no viewer observation to fall back on
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. The present">
-  <p>1. Should a read end on the current public position?</p>
-  <button data-value="a">1a. Yes: the export appends a "now" board and a finished game closes its tail group (recommended)</button>
-  <button data-value="b">1b. Only a game-end fact with a final board; other reads stay as built</button>
-  <button data-value="c">1c. No: delete <code>winner</code> and <code>won</code>; a reader takes the present from its own observation</button>
+<div data-choice="q1" data-label="1. End of game">
+  <p>1. Should the end of the game be a fact in the log?</p>
+  <button data-value="a">1a. Not in this PR: the read takes it from the game; add <code>GameEnded</code> when a reader has a log without a game (recommended)</button>
+  <button data-value="b">1b. Yes, now: record it at the four finishing sites and close the tail from it</button>
 </div>
 
-<div data-choice="q2" data-label="2. Trigger placement">
-  <p>2. Make trigger placement its own fact kind?</p>
-  <button data-value="a">2a. Yes, before PR 2 reads the ids (recommended)</button>
-  <button data-value="b">2b. Leave it as a Choice the reader regroups</button>
-</div>
-
-<div data-question="q3" data-label="3. What counts as new for PR 3">
-  <p>3. For <code>latent_plus_delta</code>, is the delta the open tail group (the latent has consumed
+<div data-question="q2" data-label="2. What counts as new for PR 3">
+  <p>2. For <code>latent_plus_delta</code>, is the delta the open tail group (the latent has consumed
   every closed group), or everything since the viewer last acted? The first makes
-  <code>last_decision_cursor</code> unused and it should be deleted; the second keeps it and the
-  default slice should start at the group containing it. Carried from the last page's question 6,
-  where the first was assumed.</p>
+  <code>last_decision_cursor</code> and its write in <code>flow/tick.rs</code> unused; the second
+  keeps them and the default slice should start at the group containing the cursor. Carried from the
+  last two pages; nothing shipped depends on it.</p>
   <textarea></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-558"},"directory":"/Users/jack/src/manabot.mtg-558-build-public-between","base":"bde0e6578ef07e21241a0027cce7d5231b9076c8","head":"36763fa52","path":"scratch/concept-review.html","build_id":"45ad0af26d733e6f","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-558"},"directory":"/Users/jack/src/manabot.mtg-558-build-public-between","base":"2234d2bb9b5120c1bae58bfaaa00cef2ae739950","head":"bdac53a05","path":"scratch/concept-review.html","build_id":"372d282d1d162c23","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
