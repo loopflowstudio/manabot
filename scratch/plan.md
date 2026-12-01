@@ -62,7 +62,7 @@ Checked directly against `managym/state/src/card.rs`, `managym/cards/src/tokens.
 
 ## 3. Mechanism-Ordered Implementation Slices
 
-### Slices 1–2 — done (pass 1)
+### Slices 1–2 — done (pass 1, b4fca3f07)
 
 Built: `default_token_name` (CR 111.4) used by `tokens.rs::face`, `named_face` for the 8 named tokens; prose `ContentPack::token_name` strips " Token"; `check_scryfall.py`; catalog guard `scryfall::unnamed_tokens_are_named_for_their_subtypes`; 111.4 #1 active and `tested`; `token_renames.rs` (41 name records, 5 multi-subtype text tokens, `execution/6/<old>` retirements); Rust tests renamed to `"<X> Token"` (offer labels now read "Sacrifice Food Token (forage)"); `assert_creature_tokens` takes the creature types; curated-pack `' Token'` fallback + vitest (not run: no node_modules). Deck entry "Ally" is now `unknown`, "Ally Token" `unsupported`.
 
