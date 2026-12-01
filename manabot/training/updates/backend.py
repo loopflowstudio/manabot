@@ -24,7 +24,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from manabot.infra.profiler import Profiler
-from manabot.policy.admission import PreparationPolicy
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import PolicyObservation
 from manabot.training.rollout.actions import ActionRows, ActionValidator
@@ -166,7 +165,7 @@ class PolicyConfig(Protocol):
     def value_kind(self) -> str: ...
 
 
-class Policy(PreparationPolicy, Protocol):
+class Policy(Protocol):
     """The trainable policy: the training forward as the backend's arrays,
     logits [B,A] and the critic's raw output ([B,1], or [B,3] outcome logits)."""
 

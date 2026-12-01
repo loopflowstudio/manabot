@@ -18,13 +18,11 @@ policy forward (`Learner.loss`), which is how a functional framework takes a
 gradient.
 """
 
-from dataclasses import replace
 from functools import partial
 
 import numpy as np
 
 from manabot.env.observation import ACTION_TYPE_DIM
-from manabot.policy.admission import shared_preparation_binding
 from manabot.policy.prepare import reference_distribution
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
@@ -67,11 +65,7 @@ def _teacher_targets(
     teacher: Policy,
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
-    student_obs: Observations,
     valid: Array,
-    behavior_logs: Array,
-    actor_positions: np.ndarray | None,
-    shared_binding: str | None,
     checks: list[CheckSet],
     *,
     categorical: bool,
@@ -81,59 +75,28 @@ def _teacher_targets(
     """Frozen teacher log-policy and value targets for one execution chunk."""
     rl, float32 = backend.rl, backend.arrays.float32
     with learner.profiler.track("Teacher forward"), backend.learner.no_grad():
-        positions = slice(None)
-        if actor_positions is not None:
-            if not len(actor_positions):
-                # The actor weight of every row is zero. The behavior policy
-                # supplies a normalized placeholder for the masked KL.
-                return behavior_logs, None
-            positions = backend.arrays.from_numpy(actor_positions, learner.device)
-            rows_host = rows_host[actor_positions]
-        if shared_binding is not None and actor_positions is None:
-            teacher_obs, teacher_valid = student_obs, valid
-        else:
-            teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
-            teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
-            expected = valid[positions]
-            width = min(expected.shape[1], teacher_valid.shape[1])
+        teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
+        teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
 
-            def check_mask(check: Require[Array]) -> None:
-                evidence = dict(teacher_valid=teacher_valid, valid=expected)
-                check(
-                    teacher_valid[:, :width] == expected[:, :width],
-                    "teacher_legal_mask_mismatch",
-                    **evidence,
-                )
-                for mask in (teacher_valid, expected):
-                    if mask.shape[1] > width:
-                        check(
-                            ~mask[:, width:], "teacher_legal_mask_mismatch", **evidence
-                        )
+        def check_mask(check: Require[Array]) -> None:
+            check(
+                teacher_valid == valid,
+                "teacher_legal_mask_mismatch",
+                teacher_valid=teacher_valid,
+                valid=valid,
+            )
 
-            checks.append(check_mask)
-        if shared_binding is not None and teacher_obs.binding != shared_binding:
-            teacher_obs = replace(teacher_obs, binding=shared_binding)
+        checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = float32(raw_logits), float32(raw_values)
         teacher_logs = (
-            rl.constant(rl.policy_logs(raw_logits, teacher_valid, check_numerics=False))
+            rl.constant(rl.policy_logs(raw_logits, valid, check_numerics=False))
             if policy_weight > 0.0
             else None
         )
         if teacher_logs is not None:
-            checks.append(
-                partial(rl.check_policy, raw_logits, teacher_valid, teacher_logs)
-            )
-            width = min(teacher_valid.shape[1], valid.shape[1])
-            teacher_logs = teacher_logs[:, :width]
-            if actor_positions is not None or width < valid.shape[1]:
-                # Keep student coordinates and the existing loss denominators.
-                # Only actor rows enter the policy loss. Extra columns here
-                # are padding, as checked above. Copy before assigning.
-                aligned = behavior_logs * 1.0
-                aligned[positions, :width] = teacher_logs
-                teacher_logs = aligned
+            checks.append(partial(rl.check_policy, raw_logits, valid, teacher_logs))
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -312,31 +275,17 @@ def update_damped_iteration(
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
-    shared_binding = (
-        shared_preparation_binding(learner.agent, teacher)
-        if teacher_active and teacher is not None
-        else None
-    )
-    policy_only = teacher_value_weight == 0 and not actor_critic
     teacher_admitted = (
         backend.rollout.AdmittedRollout(teacher, batch)
-        if teacher_active and teacher is not None and shared_binding is None
+        if teacher_active and teacher is not None
         else None
     )
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
         if teacher_admitted is not None:
-            teacher_rows = (
-                training_rows[actor_rows[training_rows]]
-                if policy_only
-                else training_rows
-            )
-            teacher_admitted.admit_rows(teacher_rows, chunk_rows)
-        # Epochs revisit identical chunks in order. Keep only detached targets,
-        # never Prepared observations, masks, or validation closures.
-        cached: dict[int, tuple[Array | None, Array | None]] = {}
-        for epoch in range(learning.epochs):
+            teacher_admitted.admit_rows(training_rows, chunk_rows)
+        for _ in range(learning.epochs):
             if packed_minibatches:
                 batches = [
                     training_rows[start : start + width]
@@ -390,38 +339,20 @@ def update_damped_iteration(
                         teacher_logs: Array | None = None
                         teacher_value_targets: Array | None = None
                         checks: list[CheckSet] = []
-                        if teacher_active:
+                        if teacher_admitted is not None:
                             assert teacher is not None
-                            first_row = int(rows_host[0])
-                            if epoch:
-                                teacher_logs, teacher_value_targets = cached[first_row]
-                            else:
-                                actor_positions = (
-                                    np.flatnonzero(actor_selected)
-                                    if policy_only and not actor_selected.all()
-                                    else None
-                                )
-                                teacher_logs, teacher_value_targets = _teacher_targets(
-                                    backend,
-                                    learner,
-                                    teacher,
-                                    teacher_admitted or admitted,
-                                    rows_host,
-                                    obs,
-                                    valid,
-                                    behavior_logs,
-                                    actor_positions,
-                                    shared_binding,
-                                    checks,
-                                    categorical=categorical,
-                                    policy_weight=teacher_policy_weight,
-                                    value_weight=teacher_value_weight,
-                                )
-                                if learning.epochs > 1:
-                                    cached[first_row] = (
-                                        teacher_logs,
-                                        teacher_value_targets,
-                                    )
+                            teacher_logs, teacher_value_targets = _teacher_targets(
+                                backend,
+                                learner,
+                                teacher,
+                                teacher_admitted,
+                                rows_host,
+                                valid,
+                                checks,
+                                categorical=categorical,
+                                policy_weight=teacher_policy_weight,
+                                value_weight=teacher_value_weight,
+                            )
 
                         def _objective(
                             obs: Observations = obs,
