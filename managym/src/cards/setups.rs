@@ -15,7 +15,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::ContentError;
+use super::{content_pack::card_sets, ContentError};
 use crate::state::{card::CardDefinition, player::PlayerConfig};
 
 const SETUPS: &str = include_str!("../../../content/semantic/current/setups.json");
@@ -85,7 +85,7 @@ pub fn authored_setups() -> Result<&'static [AuthoredSetup], ContentError> {
         .get_or_init(|| {
             let sources: BTreeMap<String, SetupSource> = serde_json::from_str(SETUPS)
                 .map_err(|error| ContentError(format!("setups.json: {error}")))?;
-            let by_key = managym_cards::catalog()
+            let by_key = (card_sets().cards)()
                 .iter()
                 .map(|definition| (definition.key, definition))
                 .collect();

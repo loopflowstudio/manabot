@@ -4,8 +4,8 @@
 //! Each card is one function returning the engine's own [`CardDefinition`]
 //! (a key, a Scryfall id and its `PrintedCharacteristics`, written in the
 //! `managym-state` rules types), listed in its set module's
-//! `cards()`; [`catalog`] gathers every set and is the only way the engine
-//! reaches them. New behavior is a new `Effect` (or other rules-type) variant,
+//! `cards()`; [`managym_card_sets`] supplies the catalogs to the engine at
+//! link time. New behavior is a new `Effect` (or other rules-type) variant,
 //! never card-specific logic. Tokens are not cards: each is a
 //! [`TokenDefinition`] in `tokens.rs`, reached through [`token_catalog`] by
 //! its `token.*` key. Defined cards are supported; known rules bugs are
@@ -42,18 +42,17 @@ mod dka;
 mod dmu;
 mod dom;
 mod drk;
+mod dsk;
+mod dst;
 mod dtk;
 mod ecl;
 mod eld;
+mod emblems;
 mod emn;
 mod eoe;
 mod eve;
 mod fdn;
 mod fin;
-pub use fin::ragnarok;
-mod dsk;
-mod dst;
-mod emblems;
 mod fra;
 mod frf;
 mod fut;
@@ -159,9 +158,21 @@ use std::sync::OnceLock;
 pub use printings::{cards_in_booster, cards_printed_in};
 
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, InsetSpell, PrintedCharacteristics, ReplacementEffect,
-    TokenDefinition,
+    CardDefinition, CardSets, CardType, CardTypes, InsetSpell, PrintedCharacteristics,
+    ReplacementEffect, TokenDefinition,
 };
+
+#[no_mangle]
+pub fn managym_card_sets() -> CardSets {
+    CardSets {
+        cards: catalog,
+        tokens: token_catalog,
+        emblems: emblem_catalog,
+        ragnarok: fin::ragnarok,
+        cards_printed_in,
+        cards_in_booster,
+    }
+}
 
 fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics {
     PrintedCharacteristics {

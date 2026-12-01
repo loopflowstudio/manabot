@@ -14,13 +14,16 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+#[cfg(test)]
+use managym_cards as _;
+
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
 use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        CardDefId, CardDefinition, CastOption, EmblemDefinition, ObjectDefinition,
+        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, ObjectDefinition,
         PrintedCharacteristics, SpellProfile, TokenDefinition,
     },
     game_object::{
@@ -59,6 +62,16 @@ pub struct ContentPack {
 }
 
 static DEFAULT_CONTENT_PACK: OnceLock<ContentPack> = OnceLock::new();
+
+extern "Rust" {
+    fn managym_card_sets() -> CardSets;
+}
+
+pub(crate) fn card_sets() -> CardSets {
+    // SAFETY: managym-cards supplies this symbol with the same Rust ABI and
+    // CardSets type from managym-state. The final binary links that provider.
+    unsafe { managym_card_sets() }
+}
 
 /// The process-wide catalog every match, authored setup and search fork reads.
 pub fn default_content_pack() -> &'static ContentPack {
@@ -195,12 +208,13 @@ impl Default for ContentPack {
             fixtures::kelp_hollow(),
             fixtures::thornwood_arbor(),
         ];
-        let mut rows = managym_cards::catalog()
+        let sets = card_sets();
+        let mut rows = (sets.cards)()
             .iter()
             .chain(&fixtures)
             .map(Row::Card)
-            .chain(managym_cards::token_catalog().iter().map(Row::Token))
-            .chain(managym_cards::emblem_catalog().iter().map(Row::Emblem))
+            .chain((sets.tokens)().iter().map(Row::Token))
+            .chain((sets.emblems)().iter().map(Row::Emblem))
             .collect::<Vec<_>>();
         rows.sort_by(|left, right| (left.name(), left.key()).cmp(&(right.name(), right.key())));
         let mut out = Self {
@@ -227,7 +241,7 @@ impl Default for ContentPack {
                 }),
             }
         }
-        out.register(managym_cards::ragnarok());
+        out.register((sets.ragnarok)());
         out
     }
 }

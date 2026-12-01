@@ -23,10 +23,11 @@ test lea::ancestral_recall_draws_three ... ok
 ```
 
 `managym-engine` (`managym/src/`) is not listed under `Compiling`: it stays
-fresh in the same worktree — and hits `sccache` in a fresh worktree — because
-the engine depends only on `managym-state` and resolves the card sets at link
-time through `managym_card_sets()`. A card edit still compiles `managym-cards`,
-the thin `managym` facade crate (`managym/extension.rs`), and the `tests/cards.rs`
+fresh in the same worktree and hits `sccache` in a warm, registered worktree.
+The engine's only workspace library dependency is `managym-state`. It resolves
+the card sets through `managym_card_sets()` at link time. A card edit still
+compiles `managym-cards`, the thin `managym` facade crate
+(`managym/extension.rs`), and the `tests/cards.rs`
 test binary (use `... --test cards tla::` to filter to one set, or
 `cargo nextest run -p managym-cards --test cards -E 'test(tla::)'`). Running
 the full workspace suite also rebuilds `managym-engine`'s own unit tests,

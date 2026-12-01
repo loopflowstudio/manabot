@@ -101,15 +101,16 @@ test lea::ancestral_recall_draws_three ... ok
 
 The workspace is four crates: `managym-state` (`managym/state/`),
 `managym-cards` (`managym/cards/`), `managym-engine` (`managym/src/`), and the
-thin top crate `managym` (`managym/extension.rs`). Because `managym-engine`
-depends only on `managym-state` and resolves the card sets at link time through
-`managym_card_sets()`, editing a card keeps `managym-engine` fresh in the same
-worktree and cacheable via `sccache` in a fresh worktree (`[profile.dev]` keeps
+thin top crate `managym` (`managym/extension.rs`). The only workspace library
+dependency of `managym-engine` is `managym-state`. The engine resolves card
+sets through `managym_card_sets()` at link time, so editing a card keeps
+`managym-engine` fresh in the same worktree and cacheable via `sccache` in a
+fresh worktree (`[profile.dev]` keeps
 `incremental = false`). A card edit still compiles `managym-cards`, `managym`
 and `tests/cards.rs`; running the full suite also rebuilds `managym-engine`'s
 own unit tests because they play real cards through its dev-dependency on
-`managym-cards`. Rebuilding the Python extension after a card edit likewise
-skips recompiling `managym-engine` and relinks only `managym`.
+`managym-cards`. Rebuilding the Python extension after a card edit compiles
+`managym-cards` and relinks `managym` with the existing engine library.
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not

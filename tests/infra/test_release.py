@@ -51,10 +51,20 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     engine_config = tomllib.loads((engine / "pyproject.toml").read_text())
     assert engine_config["tool"]["maturin"]["module-name"] == "managym._managym"
     assert engine_config["tool"]["maturin"]["python-source"] == "."
-    assert (engine / "managym/src/lib.rs").is_file()
-    for crate in ("state", "cards"):
-        assert (engine / "managym" / crate / "Cargo.toml").is_file()
-        assert (engine / "managym" / crate / "src/lib.rs").is_file()
+    for name in (
+        "Cargo.toml",
+        "extension.rs",
+        "src/Cargo.toml",
+        "src/lib.rs",
+        "src/bin/semantic_conformance.rs",
+        "state/Cargo.toml",
+        "state/src/lib.rs",
+        "cards/Cargo.toml",
+        "cards/src/lib.rs",
+    ):
+        assert (engine / "managym" / name).read_bytes() == (
+            ROOT / "managym" / name
+        ).read_bytes()
     assert (engine / "managym/decision.py").is_file()
     assert (engine / "content/semantic/current/setups.json").is_file()
     assert not (stage / "manabot/managym/decision.py").exists()
@@ -95,7 +105,7 @@ def test_release_requires_matching_tag_and_notes(
     )
     (tmp_path / "managym/Cargo.toml").write_text('[package]\nversion = "9.9.9"\n')
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "9.9.9"\n')
-    for crate in ("state", "cards"):
+    for crate in ("src", "state", "cards"):
         path = tmp_path / "managym" / crate / "Cargo.toml"
         path.parent.mkdir()
         path.write_text('[package]\nversion = "9.9.9"\n')
@@ -367,6 +377,7 @@ def test_incomplete_github_release_fails(
     [
         "managym/pyproject.toml",
         "managym/Cargo.toml",
+        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
     ],
@@ -378,6 +389,7 @@ def test_each_package_version_must_match(
         "pyproject.toml",
         "managym/pyproject.toml",
         "managym/Cargo.toml",
+        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
     ):

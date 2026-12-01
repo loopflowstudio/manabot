@@ -7,7 +7,6 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use managym_cards::{cards_in_booster, cards_printed_in};
 use pyo3::{
     buffer::{Element, PyBuffer},
     exceptions::{PyTypeError, PyValueError},
@@ -19,6 +18,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use super::bindings::PyPlayerConfig;
 use crate::{
     cards::{
+        content_pack::card_sets,
         deck_admission::{check_decks as native_check_decks, DeckIssue, DEVELOPMENT_RULESET},
         decklist::{
             admit_decklists as native_admit_decklists, parse_decklist, read_decklist, DeckEntry,
@@ -624,8 +624,9 @@ impl Limited {
     /// Set-level Limited over the supported cards in these booster pools.
     #[staticmethod]
     fn of_boosters(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let cards = format_card_names(&set_codes(sets)?, true, cards_in_booster, |set| {
-            if cards_printed_in(set).is_some() {
+        let card_sets = card_sets();
+        let cards = format_card_names(&set_codes(sets)?, true, card_sets.cards_in_booster, |set| {
+            if (card_sets.cards_printed_in)(set).is_some() {
                 format!("no booster index for {set:?}. Use Limited(cards) with a card list")
             } else {
                 format!("unknown booster set {set:?}")
@@ -777,6 +778,7 @@ impl Constructed {
         #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
+        let cards_printed_in = card_sets().cards_printed_in;
         let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, |set| {
             format!("unknown set {set:?}")
         })

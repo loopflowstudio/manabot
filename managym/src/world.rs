@@ -17,11 +17,12 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use managym_cards::cards_printed_in;
-
 #[cfg(feature = "python")]
 use crate::cards::ContentError;
-use crate::cards::{content_pack::default_content_pack, world_pool, Eligibility, PoolDefinition};
+use crate::cards::{
+    content_pack::{card_sets, default_content_pack},
+    world_pool, Eligibility, PoolDefinition,
+};
 
 /// The public name of the world pool ([`world_pool`]) and of a deck submitted
 /// to the world for admission (`PlayerConfig::submitted`); frozen evidence
@@ -70,6 +71,7 @@ pub fn unsupported_cards<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<St
 /// This world's descriptor rows for cards printed in `sets`, including
 /// reprints, sorted by name. Unknown set codes contribute no cards.
 pub fn set_cards(sets: &[&str]) -> Vec<PoolDefinition> {
+    let cards_printed_in = card_sets().cards_printed_in;
     definitions_in_sets(sets.iter().filter_map(|set| cards_printed_in(set)))
         .cloned()
         .collect()
