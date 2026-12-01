@@ -289,6 +289,12 @@ the previous extension. Supplying the reflexive effect-list tokens directly
 from the native card catalog made the archive and saved-policy round-trip
 pass on that extension. The live position reaches clauses 0 and 1 in turn,
 then keeps both targets on the stacked trigger.
+Ruff and the public API snapshot check passed. The focused debug build was
+still compiling after 15 minutes on the shared host and was stopped. Run
+`cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards earth_rumble_earthbends_then_your_creature_fights_theirs`,
+then rebuild the dev extension for
+`tests/model/test_explicit_joins.py::test_saved_policy_reads_archived_inline_trigger`
+and `tests/model/test_pinned_pilot.py::test_recorded_game`.
 
 ## Pass 4 counterexample (keep as regression)
 
