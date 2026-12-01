@@ -138,6 +138,12 @@ Directed tests:
 1. **Built in `64e4383ed`.** The catalog records kind and fixture status at registration. Pool admission, state edits, naming, conformance, and the three Python card-maintenance readers use those fields.
 2. **Built in `89ca4132d`.** Hidden foretell candidates and two Rust test deck builders use the world eligibility mask. Academy gives front-face artwork precedence for names shared with tokens.
 
+No implementation remains (realign, decision pass 2): both concept-review
+findings in scope (1: deck-card readers; 2: card-art sort, question 3a) are
+built; `DeckEvidence::read`'s `ObjectKind::Card` (`known_decklist.rs:155`)
+asks card versus token and stays. Deferred to CI: workspace Clippy and the
+Rust debug suite.
+
 ## Validation
 
 - All 43 focused Rust tests passed across pool admission, state edits, naming,
