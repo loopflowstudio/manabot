@@ -323,9 +323,8 @@ full `RL` surface (`UpdateBackend`), including scalar and categorical WDL critic
 terms (`categorical_lambda_returns`, `categorical_value_loss`,
 `outcome_probabilities`, `expected_outcome`) and PPO standardization
 (`standardized_advantages`). `manabot.backends.mlx.learner.Learner`
-differentiates whatever loss closure an update hands it, clips the global
-gradient norm and applies compiled Adam (eps 1e-5, bias correction;
-`Adam(compiled=True)` by default). Both maintained
+differentiates the loss closure an update hands it, clips the global gradient
+norm and applies bias-corrected Adam with epsilon 1e-5. Both maintained
 updates run on MLX. PPO prefetches one host batch ahead in `AdmittedRows`.
 
 ```python
@@ -378,12 +377,14 @@ VJP: autograd never traces the per-step slices, whose whole-input zero
 cotangents would make the backward quadratic in the number of steps.
 
 `Adam` compiles each leaf's moment update and parameter step into one fused
-kernel, tracing once per parameter-tree structure (a resumed run with lagged
-leaves adds one structure; learning-rate changes do not retrace). On CPU,
-compiled and eager steps match bit for bit; on Metal, fused rounding can differ
-by a float32 ULP while moments and step counts stay identical. For eager parity
-checks or debugging, replace the optimizer before setting the learning rate,
-loading saved state, or stepping:
+kernel by default. MLX reuses the trace for the same gradient paths, moment
+layout, and array shapes and dtypes. A restore with lagged leaves can add a
+trace. The optimizer passes the learning rate as a float32 array, so rate
+changes reuse the trace. The parity tests require exact agreement on CPU and
+exact moments and step counts on Metal. Metal weights use `rtol=1e-6` and
+`atol=1e-7` to allow for fused rounding. For eager parity checks or debugging,
+replace the optimizer before setting the learning rate, loading saved state,
+or stepping.
 
 ```python
 from manabot.backends.mlx.learner import Adam, Learner
