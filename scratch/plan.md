@@ -129,26 +129,8 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 ### Slice 3 — DONE `83b3beb27`: `GameEvent::PermanentTransformed` + `TriggerCondition::Transforms`, `AttackSize::Exact`, `DamageRecipientFilter::Permanent` (live or LKI; binds the damaged permanent as `Triggering`), `TargetRequirement::max_mana_value` in `target_fits_clause`; Alluring Suitor // Deadly Dancer, Vampire Slayer, Dominating Vampire (7 tests).
 - Findings for later slices: (a) `Game::transform_permanent` called directly from a test followed by `scenario_refresh_priority` does not process events; transform through a real action (attack, activation) when a test needs the transform trigger. (b) `five_color_setup` floats 4 of each color, so assert mana deltas or reset the pool. (c) `DamageRecipientFilter` lost `Copy` (it now boxes a `TriggerSubject`).
 
-### Slice 4 — Attached Condition, Linked-Exile Predicate, Distinct Keywords & Kind-Scoped Counter Removal — 4 cards
-- **Primitives:**
-  - `Condition::AttachedMatches(CardPredicate)` in `layers.rs` (with CR 613.8 read-layer tracking) & `statics.rs`.
-  - `CardPredicate::exiled_with_source_name` in `predicate.rs`, `statics.rs`, `triggers.rs`, `layers.rs` (CR 607.2a/607.5/201.2a).
-  - `EffectValue::DistinctKeywords { of, from }` in `ability.rs`, `resolution.rs`, `layers.rs`.
-  - `CounterKind::Bloodline` (`permanent.rs`) + `Effect::RemoveCountersOfKind { from, kind, amount }` (`ability.rs`, `resolution.rs`).
-- **Cards (`managym/cards/src/vow.rs`):**
-  8. `Gift of Fangs` (`vow #113`, `a864375f-99c3-4c68-9440-bc25ff6d0dc0`)
-  9. `Circle of Confinement` (`vow #7`, `13031fb6-9d5a-4add-9a86-28b2a9373fd2`)
-  10. `Odric, Blood-Cursed` (`vow #243`, `81a79f5f-a65a-4b43-b58c-cdfa09cc7855`)
-  11. `Edgar, Charmed Groom // Edgar Markov's Coffin` (`vow #236`, `63ba8eef-b834-4031-b0a1-0f8505d53813`)
-- **Focused test filter:**
-  `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::gift_of_fangs) | test(vow::circle_of_confinement) | test(vow::odric_blood_cursed) | test(vow::edgar_charmed_groom)'`.
-- **Constructed interactions:**
-  - `Gift of Fangs`: gives `+2/+2` to a Vampire (and dynamically flips from `-2/-2` to `+2/+2` if a Layer 4 effect grants Vampire or `AllCreatureTypes`, and back if removed); gives `-2/-2` to a non-Vampire (killing a 2/2).
-  - `Circle of Confinement`: exiles opponent's MV ≤ 3 creature until Circle leaves (returns it immediately when Circle leaves); while exiled, opponent casting another Vampire with the same name gains controller 2 life (even if Circle is destroyed in response to the cast trigger); casting a different-named Vampire or a non-Vampire with the same name (or a face-down spell) does not trigger; exiling a token does not match future casts.
-  - `Odric, Blood-Cursed`: counts each of the 12 listed keywords at most once across all creatures you control (including granted/counter keywords; ignores unlisted keywords like `Flash`/`Defender`/`Changeling`; 2 creatures with flying = 1 Blood token, not 2).
-  - `Edgar, Charmed Groom // Edgar Markov's Coffin`: buffs other Vampires you control `+1/+1` (not himself); when Edgar dies, returns transformed under owner's control (even if stolen by opponent!); upkeep creates `1/1 WB Vampire with lifelink` and adds a bloodline counter; on 3rd (or ≥ 3 via counter doubling) bloodline counter, removes ALL bloodline counters while preserving any non-bloodline counter (e.g. stun counter) and transforms back to Edgar.
-- **Surfaces changed:** Native (`state/src/predicate.rs`, `state/src/ability.rs`, `state/src/permanent.rs`, `flow/layers.rs`, `flow/statics.rs`, `flow/triggers.rs`, `flow/resolution.rs`, `cards/src/vow.rs`), LLM text (`agent/ability_description.rs`), learning tokens (`cards/tests/cards/observability.rs`). No v11/Python schema changes.
-- **Obsolete symbols deleted:** None (pure additions).
+### Slice 4 — DONE `d203e0bd1`: `Condition::AttachedMatches` (layers + statics), `CardPredicate::exiled_with_source_name` (answered only by cast triggers, which now carry their `AbilitySet` through `collect_occurrences`/`trigger_condition_fires`), `EffectValue::DistinctKeywords { of, listed }`, `CounterKind::Bloodline`, and `RemoveAllCounters { from, kind: Option<CounterKind> }` in place of a new `RemoveCountersOfKind` variant; `token.vampire_1_1_wb_lifelink`; Gift of Fangs, Circle of Confinement, Odric, Edgar // Coffin (8 tests).
+- Findings for later slices: (a) `Keywords` now deserializes (needed inside `EffectValue`). (b) Opponent casts in tests need a one-color exact pool, or generic payment stops at a spend choice. (c) Not covered by a test: Edgar returning under its owner after being stolen, and Circle's linked set for a granted (acquired) copy of its trigger.
 
 ### Slice 5 — Blood Token Generators & Sacrifice Payoffs (Pure Composition Cohort 1) — 18 cards
 - **Primitive:** None — composes entirely from existing types + `token.blood`.
