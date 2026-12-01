@@ -26,7 +26,7 @@ import numpy as np
 from manabot.backends.jax.arrays import to_numpy
 from manabot.policy import returns
 
-type _PendingCheck = tuple[jax.Array, Callable[[], None]]
+type _PendingCheck = tuple[Callable[[], jax.Array], Callable[[], None]]
 _DEFERRED_CHECKS: ContextVar[list[_PendingCheck] | None] = ContextVar(
     "_DEFERRED_CHECKS", default=None
 )
@@ -34,7 +34,13 @@ _DEFERRED_CHECKS: ContextVar[list[_PendingCheck] | None] = ContextVar(
 
 @contextmanager
 def deferred_checks() -> Iterator[None]:
-    """Batch `require()` checks into one device-to-host transfer on scope exit."""
+    """Defer concrete `@jax.jit` invariant checks until after `value_and_grad` exits.
+
+    Calling a `@jax.jit` function on concrete (`_primal`) arrays inside an
+    un-JITted `jax.value_and_grad` misses JAX's cache on every transient
+    `JVPTrace`. Recording thunks and invoking them here after the trace closes
+    keeps JIT cache sizes constant and batches all checks into one host sync.
+    """
     pending: list[_PendingCheck] = []
     token = _DEFERRED_CHECKS.set(pending)
     try:
@@ -43,7 +49,8 @@ def deferred_checks() -> Iterator[None]:
         _DEFERRED_CHECKS.reset(token)
     if not pending:
         return
-    results = np.asarray(jnp.stack([item[0] for item in pending]))
+    flags = [compute_flag() for compute_flag, _ in pending]
+    results = np.asarray(jnp.stack(flags))
     if not bool(results.all()):
         for passed, (_, on_fail) in zip(results, pending, strict=True):
             if not bool(passed):
@@ -91,14 +98,14 @@ def require(condition: jax.Array, invariant: str, **tensors: jax.Array) -> None:
     cond = _primal(condition)
     pending = _DEFERRED_CHECKS.get()
     if pending is not None:
-        captured = dict(tensors)
+        captured = {k: _primal(v) for k, v in tensors.items()}
 
         def _raise() -> None:
             raise NumericalError(
                 invariant, {**captured, "failed": jnp.logical_not(cond)}
             )
 
-        pending.append((_all_bucketed(cond), _raise))
+        pending.append((lambda c=cond: _all_bucketed(c), _raise))
         return
     if not bool(_all_bucketed(cond)):
         raise NumericalError(
@@ -195,6 +202,8 @@ def policy_logs(logits: jax.Array, valid: jax.Array) -> jax.Array:
     logits = logits.astype(jnp.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
+    l_p_raw = _primal(logits)
+    v_p_raw = _primal(valid)
     if logits.ndim == 2:
         b = logits.shape[0]
         b_pad = _rl_bucket(b)
@@ -203,49 +212,62 @@ def policy_logs(logits: jax.Array, valid: jax.Array) -> jax.Array:
         eff_valid = pad_valid.at[b:, 0].set(True) if b_pad > b else pad_valid
         logs_pad = _policy_logs_math_jit(pad_logits, eff_valid)
         logs = logs_pad[:b]
-        flags = _policy_logs_flags_jit(
-            _primal(pad_logits),
-            _primal(pad_valid),
-            _primal(logs_pad),
-            jnp.asarray(b, dtype=jnp.int32),
-        )
+        lp_pad, vp_pad, op_pad = _primal(pad_logits), _primal(pad_valid), _primal(logs_pad)
+
+        def _compute_flags() -> jax.Array:
+            return jnp.all(
+                _policy_logs_flags_jit(
+                    lp_pad, vp_pad, op_pad, jnp.asarray(b, dtype=jnp.int32)
+                )
+            )
     else:
         logs = _policy_logs_math_jit(logits, valid)
-        l_p = _primal(logits).reshape(-1, logits.shape[-1])
-        v_p = _primal(valid).reshape(-1, valid.shape[-1])
-        o_p = _primal(logs).reshape(-1, logs.shape[-1])
-        b = l_p.shape[0]
-        b_pad = _rl_bucket(b)
-        flags = _policy_logs_flags_jit(
-            _pad_b(l_p, b_pad, fill=0.0),
-            _pad_b(v_p, b_pad, fill=False),
-            _pad_b(o_p, b_pad, fill=0.0),
-            jnp.asarray(b, dtype=jnp.int32),
-        )
+        o_p_raw = _primal(logs)
+
+        def _compute_flags() -> jax.Array:
+            l_2d = l_p_raw.reshape(-1, l_p_raw.shape[-1])
+            v_2d = v_p_raw.reshape(-1, v_p_raw.shape[-1])
+            o_2d = o_p_raw.reshape(-1, o_p_raw.shape[-1])
+            b_rows = l_2d.shape[0]
+            bp = _rl_bucket(b_rows)
+            return jnp.all(
+                _policy_logs_flags_jit(
+                    _pad_b(l_2d, bp, fill=0.0),
+                    _pad_b(v_2d, bp, fill=False),
+                    _pad_b(o_2d, bp, fill=0.0),
+                    jnp.asarray(b_rows, dtype=jnp.int32),
+                )
+            )
+
+    o_p_captured = _primal(logs)
 
     def _raise_granular() -> None:
-        l_p, v_p, o_p = _primal(logits), _primal(valid), _primal(logs)
-        illegal = jnp.logical_not(v_p)
-        require(jnp.any(v_p, axis=-1), "empty_legal_support", logits=l_p, valid=v_p)
+        illegal = jnp.logical_not(v_p_raw)
         require(
-            jnp.isfinite(l_p) | illegal,
-            "nonfinite_legal_logits",
-            logits=l_p,
-            valid=v_p,
+            jnp.any(v_p_raw, axis=-1),
+            "empty_legal_support",
+            logits=l_p_raw,
+            valid=v_p_raw,
         )
         require(
-            jnp.isfinite(o_p) | illegal,
+            jnp.isfinite(l_p_raw) | illegal,
+            "nonfinite_legal_logits",
+            logits=l_p_raw,
+            valid=v_p_raw,
+        )
+        require(
+            jnp.isfinite(o_p_captured) | illegal,
             "nonfinite_legal_logs",
-            logs=o_p,
-            logits=l_p,
-            valid=v_p,
+            logs=o_p_captured,
+            logits=l_p_raw,
+            valid=v_p_raw,
         )
 
     pending = _DEFERRED_CHECKS.get()
     if pending is not None:
-        pending.append((jnp.all(flags), _raise_granular))
+        pending.append((_compute_flags, _raise_granular))
         return logs
-    if not bool(np.asarray(flags).all()):
+    if not bool(_compute_flags()):
         _raise_granular()
     return logs
 
@@ -312,24 +334,24 @@ def check_probabilities(
             **tensors,
         )
 
+    def _compute_flags() -> jax.Array:
+        p_2d = p_primal.reshape(-1, p_primal.shape[-1])
+        v_2d = v_primal.reshape(-1, v_primal.shape[-1])
+        b = p_2d.shape[0]
+        b_pad = _rl_bucket(b)
+        flags = _check_probabilities_jit(
+            _pad_b(p_2d, b_pad, fill=0.0),
+            _pad_b(v_2d, b_pad, fill=False),
+            jnp.asarray(b, dtype=jnp.int32),
+        )
+        return jnp.all(flags if positive else flags.at[3].set(True))
+
     pending = _DEFERRED_CHECKS.get()
-    p_2d = p_primal.reshape(-1, p_primal.shape[-1])
-    v_2d = v_primal.reshape(-1, v_primal.shape[-1])
-    b = p_2d.shape[0]
-    b_pad = _rl_bucket(b)
-    flags = _check_probabilities_jit(
-        _pad_b(p_2d, b_pad, fill=0.0),
-        _pad_b(v_2d, b_pad, fill=False),
-        jnp.asarray(b, dtype=jnp.int32),
-    )
     if pending is not None:
-        mask_ok = flags if positive else flags.at[3].set(True)
-        pending.append((jnp.all(mask_ok), _raise_granular))
+        pending.append((_compute_flags, _raise_granular))
         return
-    ok = np.asarray(flags)
-    if bool(ok.all()) or (not positive and bool(np.delete(ok, 3).all())):
-        return
-    _raise_granular()
+    if not bool(_compute_flags()):
+        _raise_granular()
 
 
 @jax.jit
@@ -392,22 +414,24 @@ def check_logs(logs: jax.Array, valid: jax.Array) -> None:
             valid=v_primal,
         )
 
+    def _compute_flags() -> jax.Array:
+        l_2d = l_primal.reshape(-1, l_primal.shape[-1])
+        v_2d = v_primal.reshape(-1, v_primal.shape[-1])
+        b = l_2d.shape[0]
+        b_pad = _rl_bucket(b)
+        flags = _check_logs_jit(
+            _pad_b(l_2d, b_pad, fill=-jnp.inf),
+            _pad_b(v_2d, b_pad, fill=False),
+            jnp.asarray(b, dtype=jnp.int32),
+        )
+        return jnp.all(flags)
+
     pending = _DEFERRED_CHECKS.get()
-    l_2d = l_primal.reshape(-1, l_primal.shape[-1])
-    v_2d = v_primal.reshape(-1, v_primal.shape[-1])
-    b = l_2d.shape[0]
-    b_pad = _rl_bucket(b)
-    flags = _check_logs_jit(
-        _pad_b(l_2d, b_pad, fill=-jnp.inf),
-        _pad_b(v_2d, b_pad, fill=False),
-        jnp.asarray(b, dtype=jnp.int32),
-    )
     if pending is not None:
-        pending.append((jnp.all(flags), _raise_granular))
+        pending.append((_compute_flags, _raise_granular))
         return
-    if bool(np.asarray(flags).all()):
-        return
-    _raise_granular()
+    if not bool(_compute_flags()):
+        _raise_granular()
 
 
 # -- Returns -------------------------------------------------------------------

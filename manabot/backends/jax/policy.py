@@ -23,7 +23,7 @@ the forward is decomposed into independent `@jax.jit`-compiled stages:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from types import TracebackType
@@ -1818,6 +1818,82 @@ def _coarse_bucket(n: int, *, minimum: int, step_factor: int = 4) -> int:
 # -- policy class --------------------------------------------------------------
 
 
+_STAGE_PREFIXES: dict[str, tuple[str, ...]] = {
+    "programs": (
+        "semantic_cards.token_embedding.",
+        "semantic_cards.encoder.",
+    ),
+    "objects": (
+        "player_embedding.",
+        "card_embedding.",
+        "perm_embedding.",
+        "stack_embedding.",
+        "card_definitions.",
+        "name_candidates.",
+        "semantic_cards.hand_norm.",
+        "semantic_cards.library_",
+        "semantic_cards.decklist_",
+        "stream_norms.player.",
+        "stream_norms.card.",
+        "stream_norms.permanent.",
+        "stream_norms.stack.",
+        "stream_norms.definition.",
+        "belief_",
+        "link_to_target.",
+        "link_from_target.",
+        "stack_source.",
+    ),
+    "facts_base": (
+        "facts.ident.",
+        "facts.detail.",
+        "facts.source.",
+        "facts.kind.",
+        "facts.numeric.",
+        "semantic_cards.token_embedding.",
+    ),
+    "fact_programs": (
+        "facts.program_numeric.",
+        "facts.program_sequence.",
+    ),
+    "scatter_facts": ("facts.output.",),
+    "effects": (
+        "shared_effects.",
+        "semantic_cards.token_embedding.",
+    ),
+    "relations": (
+        "continuation.",
+        "recent_events.",
+        "stream_norms.context.",
+    ),
+    "attend": (
+        "attention.",
+        "extra_attention.",
+        "final_norm.",
+        "value_token",
+    ),
+    "heads": (
+        "value_head.",
+        "value_readout.",
+        "action_embedding.",
+        "action_layer.",
+        "name_candidates.",
+        "focus_film.",
+        "policy_film.",
+        "policy_head.",
+    ),
+}
+
+
+def _build_stage_keys(names: Iterable[str]) -> dict[str, tuple[str, ...]]:
+    all_names = tuple(names)
+    return {
+        stage: tuple(
+            k for k in all_names if any(k.startswith(pfx) for pfx in prefixes)
+        )
+        for stage, prefixes in _STAGE_PREFIXES.items()
+    }
+
+
 @dataclass
 class _Static:
     """Per-model constants, precomputed catalog schedule and inference caches."""
@@ -1829,6 +1905,7 @@ class _Static:
     full_prog_restore: jax.Array | None
     full_prog_rows: jax.Array | None
     full_prog_real_s: int
+    stage_keys: dict[str, tuple[str, ...]]
     tables: Tables
     space: ObservationSpace
     cache: dict[str, jax.Array] = field(default_factory=dict)
@@ -1920,6 +1997,7 @@ class JAXActorCritic:
             full_prog_restore=full_prog_restore,
             full_prog_rows=full_prog_rows,
             full_prog_real_s=full_prog_real_s,
+            stage_keys=_build_stage_keys(self.params.keys()),
             tables=tables,
             space=space,
         )
@@ -1976,6 +2054,11 @@ class JAXActorCritic:
     def _active_params(self) -> dict[str, jax.Array]:
         return self._traced_params if self._traced_params is not None else self.params
 
+    def _stage_params(
+        self, active: dict[str, jax.Array], stage: str
+    ) -> dict[str, jax.Array]:
+        return {k: active[k] for k in self._static.stage_keys[stage]}
+
     def to(self, device: str | jax.Device) -> "JAXActorCritic":
         target = jax_device(device)
         if target == self._device:
@@ -2023,6 +2106,7 @@ class JAXActorCritic:
             full_prog_restore=st.full_prog_restore,
             full_prog_rows=st.full_prog_rows,
             full_prog_real_s=st.full_prog_real_s,
+            stage_keys=st.stage_keys,
             tables=st.tables,
             space=st.space,
         )
@@ -2242,7 +2326,7 @@ class JAXActorCritic:
                 assert self._static.full_prog_restore is not None
                 assert self._static.full_prog_rows is not None
                 return _encode_programs_banded_jit(
-                    self._active_params(),
+                    self._stage_params(self._active_params(), "programs"),
                     self._static.full_prog_gather_bands,
                     self._static.full_prog_valid_bands,
                     self._static.full_prog_restore,
@@ -2263,7 +2347,7 @@ class JAXActorCritic:
                 programs.tokens, programs.schedule.sizes, bucketed=self.bucketed_shapes
             )
             return _encode_programs_jit(
-                self._active_params(),
+                self._stage_params(self._active_params(), "programs"),
                 jax.device_put(sched.gather_grid, self._device),
                 jax.device_put(sched.valid_grid, self._device),
                 jax.device_put(programs.schedule.restore.astype(np.int32), self._device),
@@ -2458,7 +2542,7 @@ class JAXActorCritic:
         f32, i32, b_arr, obj_schema = _pack_flat(obj_host, self._device)
         has_named = bool(self.config.definition_names and len(st.named_rows) > 0)
         objects, definitions, public_programs = _encode_objects_jit(
-            active,
+            self._stage_params(active, "objects"),
             programs,
             st.named_rows if has_named else None,
             st.named_names if has_named else None,
@@ -2528,7 +2612,7 @@ class JAXActorCritic:
 
         ff32, fi32, fb, f_schema = _pack_flat(fact_host, self._device)
         f_hidden, f_linked, f_targets = _encode_facts_base_jit(
-            active,
+            self._stage_params(active, "facts_base"),
             definitions,
             ff32,
             fi32,
@@ -2585,7 +2669,7 @@ class JAXActorCritic:
                 ).reshape(-1)
             fpf32, fpi32, fpb, fp_schema = _pack_flat(fp_host, self._device)
             f_hidden = _encode_fact_programs_jit(
-                active,
+                self._stage_params(active, "fact_programs"),
                 f_hidden,
                 fpf32,
                 fpi32,
@@ -2595,7 +2679,7 @@ class JAXActorCritic:
                 matmul_mode=matmul_mode,
             )
         objects = _scatter_facts_jit(
-            active,
+            self._stage_params(active, "scatter_facts"),
             objects,
             f_hidden,
             f_linked,
@@ -2654,7 +2738,7 @@ class JAXActorCritic:
             }
             ef32, ei32, eb, e_schema = _pack_flat(eff_host, self._device)
             objects = _encode_effects_jit(
-                active,
+                self._stage_params(active, "effects"),
                 objects,
                 definitions,
                 ef32,
@@ -2708,7 +2792,7 @@ class JAXActorCritic:
 
         rf32, ri32, rb, r_schema = _pack_flat(rel_host, self._device)
         objects, shared, frame_context, validity = _encode_relations_jit(
-            active,
+            self._stage_params(active, "relations"),
             objects,
             definitions,
             rf32,
@@ -2778,7 +2862,7 @@ class JAXActorCritic:
                     km_pad[:b_real, :, :, :longest_real] = km
                     km = km_pad
                 encoded = _attend_live_jit(
-                    active,
+                    self._stage_params(active, "attend"),
                     objects,
                     validity,
                     is_agent_dev,
@@ -2808,7 +2892,7 @@ class JAXActorCritic:
                     )
                     cols_out_dev = jax.device_put(cols_out, self._device)
                 encoded = _attend_dense_jit(
-                    active,
+                    self._stage_params(active, "attend"),
                     objects,
                     validity,
                     is_agent_dev,
@@ -2862,7 +2946,7 @@ class JAXActorCritic:
 
         hf32, hi32, hb, h_schema = _pack_flat(head_host, self._device)
         logits, values = _policy_critic_heads_jit(
-            active,
+            self._stage_params(active, "heads"),
             encoded,
             validity,
             shared,
