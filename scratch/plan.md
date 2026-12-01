@@ -6,9 +6,97 @@ The frozen teacher dominates the retained CUDA learner profile. Actor-only
 teacher forwarding reduced the work but changed the teacher targets on the
 same rollout and diverged in training. The candidate fails the behavior gate
 and was removed from the learner in `e6d137308`. Prepared sharing and
-multi-epoch caching were inactive in this experiment and remain unqualified.
+multi-epoch caching were inactive in the actor-only experiment. The cache
+comparison below tests reuse independently.
 
-## Performance review and next pass
+## Frozen-target cache comparison
+
+The candidate uses the first row in each stable execution chunk to look up
+detached teacher log-policy and optional value targets on later epochs of the
+same update. The first epoch runs the dense, separately admitted frozen
+teacher and the existing legality and numerical checks. The cache stores no
+prepared rows or teacher activations. It holds one float32 row of masked
+action log-probabilities when policy distillation is active, plus a scalar
+or three-outcome target when value distillation is active. The
+one-epoch and inactive-teacher paths allocate no cache.
+
+The two-epoch workload uses the retained adapter with the profiled e2 run's
+actor-and-critic filter, two Torch threads and six producers. Both arms use
+the prior CUDA pin `9187912abdf70ab362b119a8ee2c5ef0067d0d84`, whose
+`damped_policy.py` matched the current Task base byte for byte. The only
+candidate change to that source tree is `epochs/cache.patch`, SHA-256
+`f1abef391c136daa816b50ae52b9e9298461f29de9d432920eea4f5418bdd4ae`.
+The ABBA attempts use one dedicated RunPod L4, seed 40902, the pinned inputs
+and capacities below, and two updates per fresh run. Update 1 warms the path.
+
+The rental is `exp73-layout-gpu-c7aebfeefba0` (`--hours 2 --max-usd 4`).
+The host receipt records GPU UUID `GPU-2d251d47-948e-5f2d-8934-70c358d46191`,
+driver 595.112.07, writer `bf676c022eae`, AMD EPYC 7542, CPython 3.13.7 and
+Torch 2.15.0+cu132. Linux reported 128 allowed CPUs and a cgroup quota of
+1,360,000 µs per 100,000 µs period. The shared native extension SHA-256 is
+`cc982cc16d5af02100be6deb259955ee68c9e4be9d2fdf4a04ce0eea4dd9b893`.
+The settings SHA-256 was
+`8561e6f67d948200c815689743aef3a5112632052b1e1c61ea35af56ff027fa1`
+for all four attempts. The lock and input file hashes match the previous comparison.
+Host records, raw logs, summaries and the adapted runner are under
+`.runs/mtg-575/epochs/`.
+Etude recorded the rental deleted at 20:27 UTC with an estimated cost of
+$0.49. RunPod confirmed deletion with HTTP 404.
+
+To reproduce the cache comparison, use `epochs/l4-setup.sh` with the
+retained base pack and input files, then run `epochs/l4-run.sh` in
+`base-1 candidate-1 candidate-2 base-2` order on that host. The reader saves
+the sealed timings and the behavior and parameter digests. Run
+`epochs/verify_targets.py` from the candidate source with the same inputs
+and shared environment after timing. It compares both learners on a single
+collected rollout and records each epoch's used teacher targets.
+
+| Sealed u2 metric | Base 1 | Cache 1 | Cache 2 | Base 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Collection + learner | 200.75 s | 177.87 s | 178.39 s | 200.83 s |
+| Collection | 33.31 s | 36.26 s | 44.09 s | 32.69 s |
+| Learner | 167.43 s | 141.61 s | 134.30 s | 168.14 s |
+| Teacher forward | 70.03 s | 37.60 s | 35.69 s | 69.79 s |
+| Teacher rows / calls | 27,802 / 436 | 14,596 / 229 | 14,207 / 222 | 28,520 / 446 |
+| Actor and critic exposures per head | 27,802 | 29,192 | 28,414 | 28,520 |
+| Optimizer steps | 436 | 458 | 444 | 446 |
+| Collection rows / calls | 55,601 / 550 | 58,379 / 609 | 56,828 / 828 | 57,039 / 550 |
+| Games / idle stream steps | 258 / 85,199 | 258 / 97,525 | 257 / 155,140 | 257 / 83,761 |
+| Peak CUDA allocated / reserved | 3.167 / 3.566 GiB | 3.353 / 3.570 GiB | 3.215 / 3.570 GiB | 3.349 / 3.566 GiB |
+| End-of-update process RSS | 3.213 GiB | 3.253 GiB | 3.217 GiB | 3.227 GiB |
+
+Both warmup controls forwarded 29,026 rows in 454 calls. Both warmup
+cache attempts forwarded 14,513 rows in 227 calls. All four collected
+58,052 warmup decisions in 1,026 calls. The cache arms again forwarded
+exactly one epoch of the teacher in u2. Every u2 receipt had a different
+cumulative sampled-choice digest, game-outcome digest, raw weights, EMA and
+Adam state. The control repeat alone differed by 1,438 u2 decisions and ten
+optimizer steps. Its maximum absolute saved differences were 0.02547 in the
+raw weights and 0.00003210 in the EMA. The ordinary runs failed the matched
+behavior gate. Their timing difference cannot establish an equivalent-work speedup.
+
+The untimed fixed-rollout probe used 58,052 collected decisions and 14,513
+retained rows. Both learners took 454 optimizer steps. The legal teacher
+log-probabilities matched exactly on all 227 chunks in both epochs
+(SHA-256 `a54990c1dc34e6df65a5d9a9bcbd5ca36d9c5371ec9a8c79f75cdc7fa0965524`).
+Caching cut teacher calls from 454 to 227 and rows from 29,026 to 14,513.
+Raw student parameters and both Adam moments still differed. The fixed
+rollout had one learner per arm, so its optimizer-state difference has no
+same-rollout repeat control. The ordinary uncached repeat shows that this
+CUDA setup can diverge before a cache is introduced.
+
+The cache, its docs and its tests were removed after the behavior gate
+failed. The runnable delta with tests is retained as
+`.runs/mtg-575/epochs/cache-with-tests.patch`. The stable teacher targets
+isolate the saved-state discrepancy downstream of the targets. A repeatable
+CUDA learner comparison is needed before this cache can be qualified.
+
+The small functional teacher fixtures passed on Torch CPU and MLX CPU,
+including exact student weights and Adam state against two uncached passes
+with fixed rollout targets and a first-epoch teacher numerical incident. The
+public API snapshot matched. Full-size MLX verification remains deferred.
+
+## Actor-only performance review and cache direction
 
 Keep the dense teacher forward. On the same L4, the two sealed u2 receipts
 give 5.22 / 4.81 s in native stepping and 1.18 / 1.23 s in observation
@@ -22,23 +110,12 @@ Reconsidering the changed targets as a learning method would require
 matched multi-seed training and held-out paired-deal evaluation at equal
 updates and equal time, followed by a human adoption decision.
 
-**Iterate on frozen targets across epochs.** At u2–u6 the existing
+**Frozen targets across epochs.** At u2–u6 the existing
 `w384l8-ks-e2@40902` rows show 65.72–89.49 s/update in teacher forward
 (median 75.45 s, within a median 151.47 s learner). The loop visits the
-same execution chunks in the same order each epoch. Use
-`manabot/training/updates/damped_policy.py` to isolate reuse of detached
-first-epoch targets within one update. Preserve dense batch composition,
-precision, independent teacher admission and all first-epoch checks.
-Keep the one-epoch path free of cache storage. Prepared sharing needs a
-separate pair with matching saved input contracts.
-
-Compare caching on and off in the same two-epoch workload on one CUDA host.
-Use the adapter and receipt reader listed below. Check exact teacher target
-digests on identical chunks, one teacher pass for two learner epochs,
-unchanged optimizer steps, sampled actions, game outcomes and saved state.
-Record peak memory and interleaved post-warmup learner and update times.
-Keep model-size claims at w384l8. Full-size MLX parity and throughput
-remain deferred. The prior MLX candidate has only a warmup.
+same execution chunks in the same order each epoch. That profile motivated
+the cache above. Prepared sharing needs a separate pair with matching saved
+input contracts. The prior MLX candidate has only a warmup.
 
 On 2026-12-01, both listed Colab L4s were occupied by
 `l4_depth_stabilizers`. Etude rented a dedicated RunPod L4
@@ -229,14 +306,12 @@ targets. The candidate remains reproducible from the retained patch.
   and teacher differ in saved columns and readings across ten buffers
   including `actions` and `player_turn_state`, despite matching v11
   capacities. Shared preparation therefore cannot remove work for this pair.
-- Multi-epoch reuse has a separate open measurement question. Matched
+- The separate epoch profiles motivated the cache comparison above. Matched
   post-warmup ordinals u2–u6 from
   `.runs/mtg-575/historical/w384l8-ks-e{1,2}@40902/epoch-rows.json`
   on `colab-g4-s4-2f2d27bcc897` (`3e8074acbd2d`) show 39.92 s for
   12,184 actor exposures at one epoch and 75.45 s for 23,442 at two.
-  These filtered-critic arms trained on separate rollouts. An epoch cache
-  needs its own matched two-epoch test with the same teacher row selection
-  in both arms and bounded peak memory.
+  These filtered-critic arms trained on separate rollouts.
 
 The earlier focused float32 fixtures covered empty, mixed and all-actor
 chunks, positive teacher value weight, saved inputs, padding beyond legal
@@ -257,7 +332,7 @@ public API check on this Mac. After the revert, 13 focused fixtures passed
 and the public API check matched the snapshot. The two CUDA-only fixture
 variants are deferred to CI. These are functional checks.
 
-## Reproduction commands
+## Actor-only reproduction commands
 
 On the prepared CUDA host, stage the recipe, receipt reader, inputs and
 patch under the absolute `data` directory. Set `data` to that directory and
