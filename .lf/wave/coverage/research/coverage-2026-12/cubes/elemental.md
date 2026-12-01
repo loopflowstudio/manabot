@@ -33,7 +33,7 @@ cumulative abilities in one shared implementation from TMT. The Elder
 Dragon War needs a read-ahead entry witness against the current Saga rules.
 Jace, the Mind Sculptor, The Wandering Emperor and Vivien, Monsters'
 Advocate use native loyalty with distinct library, timing and delayed-cast
-obligations. [Class rules](https://magic.wizards.com/en/news/feature/adventures-in-the-forgotten-realms-mechanics-2021-07-02) · [Saga entry rules](https://magic.wizards.com/en/news/announcements/secrets-of-strixhaven-update-bulletin)
+obligations. [Class rules](https://magic.wizards.com/en/news/feature/adventures-forgotten-realms-mechanics-2021-07-02) · [Saga entry rules](https://magic.wizards.com/en/news/announcements/secrets-of-strixhaven-update-bulletin)
 
 ## Candidate PRs
 
