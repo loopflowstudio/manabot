@@ -732,10 +732,13 @@ remaining obligations, board resources and continuation. Ordinary boards use
 the pure solver and its shared `PaymentCache`.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
-They produce the same mana, so checking one activation establishes affordability
-for the others. If a mana ability needs a creature with hexproof, tapping the
-last untapped Druid can disable that ability. The engine then checks each
-activation on its own game fork.
+The engine tests one Druid's activation by reserving its tap and checking
+its possible outputs against the remaining mana sources. Grim Tutor costs
+three mana, so three additional identical Druids cover every payment those
+copies could make. The result applies to each Druid. The native game still
+chooses the executable payment order. If another mana ability needs a
+creature with hexproof, tapping the last untapped Druid can disable it.
+The engine then checks each activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer

@@ -178,20 +178,34 @@ of 73 cast-step samples were also in activation affordability. The stacks
 included trigger-index construction and payment-source reconstruction. The
 earlier color-cache gain holds, but payment still scales superlinearly.
 
-**Iterate on the Druid affordability check.** In
-`managym/src/flow/mana.rs` and `managym/src/flow/mana/coupled.rs`, test
-answering the boolean question with the existing arithmetic payment model
-when the board proves that tapping changes only hexproof and every source's
-output and eligibility stay fixed. Compare against the native answer in
-debug, keep dependent boards on the native search, and preserve the native
-path that chooses an executable witness. Recheck both Druid checkpoints and
-the Waterskin control through size 32, including the ordered offers, full
-observations, first witnesses and the keyword-dependent test in
-`managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Recheck
-Bloom Tender with its Treasure and five-color requirement separately. Its
-dynamic output and sacrifice require their own evidence before sharing any
-feasibility result. Broad trigger-index and game-clone changes remain with
-`engine-performance`.
+### Druid arithmetic affordability (slice 8)
+
+When every mana ability on the board is a simple tap that reads nothing,
+and nothing but hexproof changes on tap, the activation offer check now
+reserves the chosen permanent's tap and runs the pure solver over the other
+sources, keeping at most one identical source per remaining mana value pip.
+Debug builds assert the answer equals the native fork search; the native
+search still chooses the executable payment. Release `bench_states`, setup
+subtracted, M4 Max, base `e08946ca0`:
+
+| Millions of instructions | 4 | 8 | 16 | 32 | 16 to 32 |
+|---|---:|---:|---:|---:|---:|
+| Druid, base | 10.48 | 15.79 | 40.15 | 121.16 | 3.02× |
+| Druid, candidate | 4.68 | 3.02 | 8.08 | 10.22 | 1.27× |
+| Waterskin control, candidate vs base | -5.4% | +4.0% | -5.4% | +4.8% | noise |
+| Bloom Tender, candidate vs base | +2.4% | +1.6% | +8.2% | -1.6% | noise |
+
+All 20 full observations and all 12 run digests matched base. Work counters
+changed only on Druid cast checkpoints (native boards 6–34 replaced by a
+constant 16 solver calls and 11 states) with identical witness digests.
+`bench_steps` used 0.94% fewer instructions and `bench_search` 1.62% fewer
+than the slice-7 engine, with identical game, search and score digests. The
+41 debug manual-payment tests pass, including a new Druid with an extra blue
+tap ability whose reserved tap blocks paying `{B}{B}` from itself.
+
+Bloom Tender still grows 3.07× from 16 to 32 sources (79M instructions at
+32). Its dynamic output and Treasure sacrifice stay on the native search;
+sharing feasibility there needs its own evidence and is left for review.
 
 ---
 

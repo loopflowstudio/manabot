@@ -514,6 +514,37 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
 }
 
 #[test]
+fn independent_druid_tap_reserves_its_other_mana_ability() {
+    let mut game = payment_game(
+        546,
+        [("Paradise Druid", 2), ("Gray Ogre", 1), ("Forest", 37)],
+    );
+    game.keep_opening_hands();
+    let first = put(&mut game, "Paradise Druid");
+    let second = put(&mut game, "Paradise Druid");
+    let object = game.live_permanent(first).object;
+    game.state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            tap_source: true,
+            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            ..Default::default()
+        });
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("BB"));
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    assert!(!offer(&game, &activate(first, 1)));
+    for druid in [first, second] {
+        step_action(&mut game, activate(druid, 0)).unwrap();
+        choose_mana(&mut game, "B");
+    }
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
 fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
     for needs_hexproof in [false, true] {
         let mut game = payment_game(

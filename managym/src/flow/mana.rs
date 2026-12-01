@@ -3859,13 +3859,32 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
+        let independent_pips = base
+            .coupled
+            .as_ref()
+            .and_then(|coupled| coupled.independent_tap_pips(&pending_obligations));
         let dedup = active_sources.next().is_some()
-            && base.coupled.as_ref().is_none_or(|coupled| {
-                coupled.interchangeable_activation_taps(&pending_obligations)
-            });
+            && (base.coupled.is_none() || independent_pips.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            base.activation_payable(source_index, pos, &pool, &pending_obligations)
+            let exact = || base.activation_payable(source_index, pos, &pool, &pending_obligations);
+            if let Some(pips) = independent_pips {
+                let payable = base.independent_tap_payable(
+                    source_index,
+                    pos,
+                    &pool,
+                    &pending_obligations,
+                    pips,
+                );
+                debug_assert_eq!(
+                    payable,
+                    exact(),
+                    "independent tap differs from native payment"
+                );
+                payable
+            } else {
+                exact()
+            }
         };
         let mut cache =
             dedup.then(|| SourceClassCache::<u64, u64>::new(base, &pending_obligations, &[]));
