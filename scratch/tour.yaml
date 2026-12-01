@@ -1,24 +1,22 @@
-at: f1a613bd57de4d70918caa00b8701753d124f414
+at: 997c3f367ba9992e3f8ef1e49c5f13e28e729343
 first:
   - path: manabot/recipes/tla_trophy.md
-    why: Census evidence, fact memory cost, and retained strides
+    why: Census outcomes and the trophy cohort's budgets
   - path: docs/observation-and-model.md
-    why: How checkpoints and live batches share row limits
-  - path: docs/training.md
-    why: Warm starts across fact budgets
-  - path: docs/evaluation.md
-    why: When deals share one vector encoder
+    why: Checkpoint compatibility and fact memory costs
   - path: managym/src/agent/observation_limits.rs
-    why: Native default and capacity roles
+    why: Native row budgets and object strides
+  - path: manabot/recipes/tla_trophy.py
+    why: Capacities selected for trophy training
   - path: manabot/env/observation.py
-    why: Shared admission and field-specific errors
+    why: Field-specific reasons a checkpoint cannot read a layout
   - path: manabot/training/loops/self_play.py
-    why: Checkpoint admission for warm starts and teachers
+    why: Shared admission for pretrained policies and teachers
   - path: manabot/backends/mlx/runtime.py
-    why: Fresh MLX learner inherits weights and readings
+    why: Fresh learner with published weights and readings
   - path: manabot/eval/vector.py
-    why: Seated row budgets and replay metadata
+    why: Per-deal encoder sizing and shared vector slots
   - path: tests/model/test_fdn_capacity.py
-    why: Exact FDN replays, archive round trips, and scoring
+    why: Retained failures, archive round trips and policy scores
   - path: tests/eval/test_vector_eval.py
-    why: Mixed checkpoints and per-seat settings in real vector play
+    why: Mixed-budget checkpoint play and recorded seat settings
