@@ -1162,15 +1162,38 @@ rather than by position.
 A `CardDefId` is the definition's position in the installed catalog, sorted by
 definition key. Adding a card renumbers every definition after it, so IDs are
 stable only within one installed build. Do not key a saved embedding table or
-dataset by raw IDs. Join each ID to a stable identity for the installed build:
-`managym.content_pool("world")["definitions"]` maps every `card_def_id` to its
-`registry_name`, definition `key` and `scryfall_id` (back faces have a name but
-no key). Join on `key`: a printed name does not identify a definition, since
-two tokens may share one and a token may share a card's. For card features
-rather than identities, `managym.catalog_tokens()` gives each definition's
-tokenized rules text, rows by `CardDefId`, with the same `keys` and
-`registry_names` beside them, so the tokens describe cards a model has not
-seen.
+dataset by raw IDs.
+
+Inspect the catalog through `managym.content_pool("world")["definitions"]`
+(each row is a `PoolDefinition`, also returned by `managym.set_cards`):
+
+```python
+import managym
+
+defs = managym.content_pool("world")["definitions"]
+printed_cards = [d for d in defs if d["kind"] == "card" and not d["fixture"]]
+
+def summary(name: str) -> tuple[str, bool, str]:
+    row = next(d for d in defs if d["registry_name"] == name)
+    return (row["kind"], row["fixture"], row["eligibility"])
+
+summary("Lightning Bolt")               # ('card', False, 'eligible')
+summary("Ragnarok, Divine Deliverance") # ('meld_result', False, 'unsupported')
+summary("Tidal Haven")                  # ('back_face', True, 'unsupported')
+```
+
+Each row maps `card_def_id` to its `registry_name`, definition `key`,
+`scryfall_id`, recorded `kind` (`"card"`, `"back_face"`, `"meld_result"`,
+`"token"`, or `"emblem"`), `fixture` flag (`True` for both faces of a rules-test
+fixture not in any set file), `eligibility` (`"eligible"` or `"unsupported"`),
+and `reason`. Read `kind` and `fixture` directly instead of inferring them from
+`key` or `scryfall_id`: only non-fixture `"card"` rows are `"eligible"` for deck
+entry, even if a meld result or rules fixture carries a key. Join definitions on
+`key` when present: a printed name does not identify a definition, since two
+tokens may share one and a token may share a card's. For card features rather
+than identities, `managym.catalog_tokens()` gives each definition's tokenized
+rules text, rows by `CardDefId`, with the same `keys` and `registry_names`
+beside them, so the tokens describe cards a model has not seen.
 
 ### Program-token vocabulary
 
@@ -2026,9 +2049,10 @@ A deck is a managym value: `managym.Deck` holds main and sideboard counts, and
 `managym.Decklist` one submitted file with its source, filename, entries and
 line issues. Parsing, name resolution and admission all run natively against
 the installed world, so Academy and manabot share one importer, and a deck
-needs only a world: defined non-token cards are supported, tokens and rules
-fixtures are not, and set restrictions such as TLA-only are filters for
-choosing decks (`managym.set_cards`), never admission. Construction is the
+needs only a world: defined front-face cards (`kind == "card"`,
+`fixture == False`) are supported, while back faces, meld results, tokens,
+emblems and rules fixtures are not, and set restrictions such as TLA-only are
+filters for choosing decks (`managym.set_cards`), never admission. Construction is the
 `development-v1` ruleset: a nonempty main deck, positive counts, at most 1,000
 cards per player, no tournament size or copy limits, and no legality claim.
 

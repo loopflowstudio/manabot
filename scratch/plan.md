@@ -140,6 +140,14 @@ Directed tests:
    scripts, add the directed tests, run the acceptance check and the baseline
    comparison. Teaches whether any reader besides those listed still infers.
 
+## Docs
+
+Updated before implementation (read these alongside the code during implementation):
+
+- `docs/engine.md` (`Card definition IDs` and `Decks`)
+- `managym/README.md` (`Architecture`)
+- `content/semantic/README.md` (`Support is definition` and `The catalog and identity`)
+
 ## Deferred findings
 
 - **Fixture back faces leak into the name vocabulary.** `Tidal Haven` and

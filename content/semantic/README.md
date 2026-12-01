@@ -28,7 +28,8 @@ extension. `current/setups.json` is ordinary deck/sideboard data naming cards by
 key.
 
 **Support is definition.** The world supports a card for deck entry when its set
-file defines it as a non-token card. Tokens, rules fixtures and unknown cards
+file defines it as a front-face card (`kind == "card"`, `fixture == False`).
+Back faces, meld results, tokens, emblems, rules fixtures and unknown cards
 are rejected. Known rules bugs are tracked as Tasks without revoking
 playability; playable does not mean bug-free. Rules tests are ordinary tests;
 they never gate support. See the [TLA notes](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/tla/README.md) for
@@ -36,19 +37,23 @@ the open TLA work.
 
 ## The catalog and identity
 
-A world has one card list. The catalog registers every set-file definition,
-every token definition and the rules fixtures in `managym/src/cards/fixtures.rs`
-(Crossroads of Destiny), in name order, each double-faced card's back face right after its front; every
-match runs on it. Its identity is its `content_digest`, which is the world
-identity's card digest. Authored setups are decklists over it
+A world has one card list. The catalog registers every set-file card (with each
+double-faced card's back face right after its front), every token and emblem
+definition, the rules fixtures in `managym/src/cards/fixtures.rs` (such as
+Crossroads of Destiny) and every meld result (registered at the end), in name
+order; every match runs on it. Its identity is its `content_digest`, which is
+the world identity's card digest. Authored setups are decklists over it
 ([`cards/setups.rs`](../../managym/src/cards/setups.rs)), named by preset or
 by the `pack_key` frozen evidence records; they are not packs.
-Each row is an `ObjectDefinition`: identity, printed characteristics and token
-status. Token rows have native IDs and learning rows so created tokens can be
-observed, but are never eligible for deck entry.
-`managym.content_pool("world")` exposes the world pool's native IDs, keys and
-eligibility without starting a game. `managym.set_cards(["tla", "lea"])`
-selects cards with a printing in the chosen sets, including reprints.
+Each catalog row pairs an `ObjectDefinition` with its recorded `DefinitionKind`
+(`Card`, `BackFace`, `MeldResult`, `Token`, `Emblem`) and `fixture` flag.
+Non-card rows (tokens, emblems, back faces, meld results) and rules fixtures
+have native IDs and learning rows so they can be observed, but are never
+eligible for deck entry.
+`managym.content_pool("world")` exposes the world pool's native IDs, keys,
+`kind`, `fixture` flag and eligibility without starting a game.
+`managym.set_cards(["tla", "lea"])` selects cards with a printing in the chosen
+sets, including reprints.
 
 ## Learning projection
 
