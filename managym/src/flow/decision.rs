@@ -2242,7 +2242,9 @@ impl Game {
                 focus: source_focus,
             },
             Decision::ExileLinked { player, up_to, .. } => {
-                let cards = self.card_objects(self.linked_exile_candidates(&suspended.decision));
+                let cards = self.card_objects(
+                    self.linked_exile_candidates(&suspended.decision, suspended.frame.source()),
+                );
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -2393,7 +2395,7 @@ impl Game {
                         self.object_matches_in_context(
                             **object_id,
                             predicate,
-                            suspended.frame.source_ref(),
+                            suspended.frame.source(),
                             None,
                         )
                     })
@@ -3281,7 +3283,7 @@ impl Game {
                     && self.object_matches_in_context(
                         *object_id,
                         predicate,
-                        suspended.frame.source_ref(),
+                        suspended.frame.source(),
                         None,
                     );
                 if !selectable {
@@ -3311,12 +3313,7 @@ impl Game {
                 };
 
                 let more_selectable = looked.iter().any(|c| {
-                    self.object_matches_in_context(
-                        *c,
-                        predicate,
-                        suspended.frame.source_ref(),
-                        None,
-                    )
+                    self.object_matches_in_context(*c, predicate, suspended.frame.source(), None)
                 });
                 let next = if *selected >= *max_select || !more_selectable {
                     self.library_order_decision(
@@ -3344,12 +3341,7 @@ impl Game {
                 Action::Decline { .. },
             ) => {
                 let any_selectable = looked.iter().any(|c| {
-                    self.object_matches_in_context(
-                        *c,
-                        predicate,
-                        suspended.frame.source_ref(),
-                        None,
-                    )
+                    self.object_matches_in_context(*c, predicate, suspended.frame.source(), None)
                 });
                 if *selected < *min_select && any_selectable {
                     let err = AgentError("selection is not optional yet".to_string());
@@ -3521,7 +3513,7 @@ impl Game {
                     grant: *grant,
                 };
                 if !self
-                    .linked_exile_candidates(&suspended.decision)
+                    .linked_exile_candidates(&suspended.decision, suspended.frame.source())
                     .iter()
                     .any(|card| self.state.object_of(*card) == *object_id)
                 {
@@ -3930,12 +3922,15 @@ impl Game {
 
     /// The cards an `ExileLinked` decision may exile: matching graveyard
     /// cards, or the cards of matching nontoken permanents `owner` controls.
-    pub(crate) fn linked_exile_candidates(&self, decision: &Decision) -> Vec<CardId> {
+    pub(crate) fn linked_exile_candidates(
+        &self,
+        decision: &Decision,
+        source: Option<ObjectId>,
+    ) -> Vec<CardId> {
         let Decision::ExileLinked {
             owner,
             zone,
             predicate,
-            source,
             ..
         } = decision
         else {
@@ -3945,7 +3940,7 @@ impl Game {
             ZoneType::Battlefield => self
                 .battlefield_permanents(*owner)
                 .into_iter()
-                .filter(|id| self.permanent_matches_in_context(*id, predicate, *source))
+                .filter(|id| self.permanent_matches_in_context(*id, predicate, source))
                 .filter_map(|id| self.state.permanents[id].as_ref().map(|p| p.object))
                 .filter_map(|object| self.state.card_of(object))
                 .collect(),
@@ -3956,7 +3951,7 @@ impl Game {
                     self.object_matches_in_context(
                         self.state.object_of(*card),
                         predicate,
-                        *source,
+                        source,
                         None,
                     )
                 })

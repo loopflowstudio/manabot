@@ -7860,3 +7860,46 @@ fn namesake_predicate_uses_source_across_zones_and_in_effect_values() {
     let amount = EffectValue::BattlefieldMatching { predicate };
     assert_eq!(game.effect_value(&amount, &frame), 1);
 }
+
+#[test]
+fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
+    use crate::flow::decision::EffectFrame;
+
+    let player = PlayerId(1);
+    let (mut game, source, _) = fixture(PlayerId(0));
+    let source = game.permanent_object(source).unwrap();
+    game.move_object(source, ZoneType::Graveyard);
+
+    let mut frame = EffectFrame::new(
+        player,
+        vec![Effect::LookAndSelect {
+            look: 40.into(),
+            min_select: 1,
+            max_select: 1,
+            predicate: CardPredicate::namesake(),
+            max_mana_value: None,
+            reveal: false,
+            to_battlefield: false,
+            random_order: true,
+        }],
+    );
+    frame.bind_source(Some(source), None);
+    game.run_frame(frame);
+
+    let space = game.suspended_decision_action_space().unwrap();
+    assert!(!space.actions.is_empty());
+    for action in &space.actions {
+        let Action::SelectCard { object, .. } = *action else {
+            panic!("expected a namesake choice, got {action:?}");
+        };
+        assert_eq!(game.state[object].name, "Gray Ogre");
+    }
+    let action = space.actions[0].clone();
+    let Action::SelectCard { object, .. } = action else {
+        unreachable!()
+    };
+    game.publish_action_space(space);
+    checked_command(&mut game, action);
+    let moved = game.state.now(object);
+    assert_eq!(game.state.zones.zone_of(moved), Some(ZoneType::Hand));
+}

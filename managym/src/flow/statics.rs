@@ -1844,6 +1844,7 @@ impl Game {
     ) -> bool {
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
+        let predicate_source = || frame.and_then(EffectFrame::source).or(source);
         match condition {
             Condition::OwnsMeldPair { partner } => source.is_some_and(|object| {
                 self.meld_partners(controller, object, partner)
@@ -1999,7 +2000,7 @@ impl Game {
                 .and_then(|frame| self.present_primary_target(frame))
                 .is_some_and(|target| {
                     matches!(target, Target::Permanent(id)
-                        if self.permanent_matches_in_context(id, predicate, source))
+                        if self.permanent_matches_in_context(id, predicate, predicate_source()))
                 }),
             // A departed source answers from its last known information
             // (CR 603.10a; Nine-Lives Familiar's intervening-if).
@@ -2011,7 +2012,7 @@ impl Game {
                         .map(|lki| lki.counters.get(*kind))
                 })
                 .is_some_and(|n| n >= *count),
-            Condition::SourceMatches(predicate) => source.is_some_and(|object| {
+            Condition::SourceMatches(predicate) => predicate_source().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, object)
             }),
             Condition::SourceUnprepared => {
@@ -2031,8 +2032,8 @@ impl Game {
                 matches!(triggering, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(
                     id,
-                    |_| self.permanent_matches_in_context(id, predicate, source),
-                    |lki| self.with_predicate_source(source, predicate, None, |source| {
+                    |_| self.permanent_matches_in_context(id, predicate, predicate_source()),
+                    |lki| self.with_predicate_source(predicate_source(), predicate, None, |source| {
                         super::layers::matches_departure(lki, predicate, source)
                     }),
                 ).unwrap_or(false))
@@ -2052,7 +2053,7 @@ impl Game {
             }
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame.this_way.iter().any(|object| {
-                    self.recorded_object_matches_in_context(*object, predicate, source)
+                    self.recorded_object_matches_in_context(*object, predicate, predicate_source())
                 })
             }),
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
@@ -2081,7 +2082,12 @@ impl Game {
                 // CR 400.7j: the exiled object the targeted card became.
                 self.state.zones.successor(object).is_some_and(|exiled| {
                     self.state.zones.zone_of(exiled) == Some(ZoneType::Exile)
-                        && self.object_matches_in_context(exiled, predicate, source, None)
+                        && self.object_matches_in_context(
+                            exiled,
+                            predicate,
+                            predicate_source(),
+                            None,
+                        )
                 })
             }
             Condition::TargetDealtDamageThisTurn => {

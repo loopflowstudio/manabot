@@ -568,7 +568,7 @@ impl Game {
                                 self.recorded_cast_matches_in_context(
                                     **cast,
                                     predicate,
-                                    frame.source_ref(),
+                                    frame.source(),
                                 )
                             })
                             .count() as i32
@@ -1619,7 +1619,7 @@ impl Game {
                         if self.object_matches_in_context(
                             object_id,
                             predicate,
-                            frame.source_ref(),
+                            frame.source(),
                             None,
                         ) {
                             break;
@@ -1667,7 +1667,7 @@ impl Game {
                             && self.object_matches_in_context(
                                 object,
                                 predicate,
-                                frame.source_ref(),
+                                frame.source(),
                                 None,
                             )
                             && max_mv.is_none_or(|limit| {
@@ -2024,7 +2024,10 @@ impl Game {
                     grantee: frame.controller,
                     source: frame.source_ref(),
                 };
-                (!self.linked_exile_candidates(&decision).is_empty()).then_some(decision)
+                (!self
+                    .linked_exile_candidates(&decision, frame.source())
+                    .is_empty())
+                .then_some(decision)
             }
             Effect::CastFromGraveyard {
                 predicate,
@@ -3336,7 +3339,7 @@ impl Game {
                     self.present_primary_target(frame),
                 );
                 let excepted = self.excluded_objects(except.as_ref(), frame);
-                let source = frame.source_ref();
+                let source = frame.source();
                 let exact = exact_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
@@ -3452,7 +3455,7 @@ impl Game {
         self.state.permanents[id]
             .as_ref()
             .is_some_and(|permanent| controlled_by.includes(frame.controller, permanent.controller))
-            && self.permanent_matches_in_context(id, predicate, frame.source_ref())
+            && self.permanent_matches_in_context(id, predicate, frame.source())
     }
 
     /// A battlefield permanent's mana value (CR 202.3): that of its card;
