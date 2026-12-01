@@ -489,21 +489,25 @@ def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("device", ["mps", "gpu"])
 def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
     mx = pytest.importorskip("mlx.core")
-    runtime = resolve("mlx").runtime
+    backend = resolve("mlx")
+    runtime = backend.runtime
     monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
     monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
-
-    def reset() -> None:
-        monkeypatch.setattr(mx, "get_peak_memory", lambda: 0)
-
+    reset = Mock()
     monkeypatch.setattr(mx, "reset_peak_memory", reset)
     assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
     runtime.reset_peak_memory("cpu")
+    reset.assert_not_called()
     gpu = loop.resource_metrics(runtime, device)
     assert gpu["coordinates/vram_peak_bytes"] == 456
     assert gpu["memory/active_mlx_bytes"] == 123
     runtime.reset_peak_memory(device)
-    assert loop.resource_metrics(runtime, device)["coordinates/vram_peak_bytes"] == 123
+    reset.assert_called_once_with()
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 12)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 45)
+    next_window = loop.resource_metrics(backend.runtime, device)
+    assert next_window["coordinates/vram_peak_bytes"] == 123
+    assert next_window["memory/active_mlx_bytes"] == 12
 
 
 def test_self_play_reads_peak_before_resetting_each_update(

@@ -17,6 +17,7 @@ Every canonical parameter maps to MLX arrays or loading fails, naming the key.
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from functools import cached_property
 import importlib
 import json
 from pathlib import Path
@@ -281,7 +282,7 @@ class MLXBackend:
     def learner(self) -> ModuleType:
         return importlib.import_module("manabot.backends.mlx.learner")
 
-    @property
+    @cached_property
     def runtime(self) -> "Runtime":
         from manabot.backends.mlx.runtime import Runtime
 

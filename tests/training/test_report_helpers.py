@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from etude.controller.experiment import read_experiment
 from etude.page import build
 from etude.report import Curve, Matches, Report, Score, Series
 from etude.train.read import read
@@ -168,7 +169,10 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
 ) -> None:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
-    recipe = Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
+    # A pre-read recipe keeps the report compiler from reloading test imports.
+    recipe = read_experiment(
+        Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
+    )
     track = tmp_path / "track"
     with recording(
         experiment="local", run="cpu", clocks=("updates",), directory=track

@@ -34,7 +34,16 @@ The window of an update that kills the process is in no row; the docs say
 "through the last logged update". Three runtime memory methods stay separate
 (shared key vs backend diagnostics).
 
-No implementation work remains.
+Publication review carried MLX's live allocation at reset into the next
+window, including when those buffers are freed before another allocation.
+After syncing with the `tla-v2` promotion, the recipe ledger documents the
+reserved-memory guard under the current cohort and preserves the historical
+live tensor measurements. A fresh MLX smoke recorded 348,999,174 and
+358,256,580 bytes through update 2, then 358,275,758 bytes after resuming to
+update 3. The compiled Perf panels placed Peak VRAM after Process memory.
+The report test pre-reads its recipe so Etude does not evict the test process's
+imports. After that fix, all 55 selected training and report tests and 68
+package-boundary and public API contract tests passed.
 
 ## Deferred findings
 
