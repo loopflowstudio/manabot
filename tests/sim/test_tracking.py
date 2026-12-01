@@ -135,16 +135,28 @@ def test_dashboard_delivery_failure_retries_without_duplicate_rows(
 
 
 def test_simulation_encodes_with_the_models_policy_input() -> None:
-    def model(max_actions: int) -> ModelPlayer:
-        space = ObservationSpace(ObservationConfig(max_actions=max_actions))
+    def model(**fields: object) -> ModelPlayer:
+        space = ObservationSpace(ObservationConfig(**fields))
         agent = SimpleNamespace(observation_space=space, device_type="cpu")
         return ModelPlayer("model", cast(BackendPolicy, agent))
 
-    player = model(64)
+    player = model(max_actions=64, max_facts=512)
     assert sim._shared_observation_config(player, player).max_actions == 64
     assert sim._shared_observation_config(RandomPlayer("r"), RandomPlayer("r")) is None
-    with pytest.raises(ValueError, match="different observation ABIs"):
-        sim._shared_observation_config(player, model(128))
+    # Row budgets differ between checkpoint generations; the environment takes the larger.
+    wider = model(max_actions=64, max_facts=2048)
+    assert sim._shared_observation_config(player, wider).max_facts == 2048
+    assert sim._shared_observation_config(wider, player).max_facts == 2048
+    for field, value in (
+        ("max_actions", 128),
+        ("max_stack_objects", 64),
+        ("mana_payment", "auto"),
+    ):
+        other = model(**{"max_actions": 64, "max_facts": 512, field: value})
+        with pytest.raises(
+            ValueError, match=rf"different observation layouts \({field}\)"
+        ):
+            sim._shared_observation_config(player, other)
 
 
 @pytest.mark.parametrize("fail_game", [False, True])

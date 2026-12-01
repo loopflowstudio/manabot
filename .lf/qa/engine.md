@@ -320,7 +320,6 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
-
 - Public fact stream (`managym._managym._enable_public_facts` /
   `_public_groups`, private): extract the debug wheel into its own
   `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
@@ -338,3 +337,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   compare only pairs whose replay completed (a swapped card in hand changes
   action counts). Facts carry ids, not names, so a name search in the facts
   JSON does not detect a reveal.
+- Card-edit rebuild loop (`managym-cards` vs. `managym-engine`): add `-v` to
+  the directed `cargo test ... -p managym-cards --test cards <filter>` and grep
+  `Fresh managym-engine`; `--timings` writes
+  `managym/target/cargo-timings/*.html`, whose `UNIT_DATA` JSON gives per-unit
+  seconds (delete the directory afterwards). Measure an edit only after an
+  unedited build in the same target: reverting the previous edit is itself an
+  edit, and repeating an earlier edit's exact text reuses its artifacts. Use
+  a fresh string per run. To see an edit reach play, build two debug wheels
+  (`maturin build` without `--release`, `-o .runs/qa/<name>`) before and after,
+  unzip each into its own directory and prepend it to `sys.path` under
+  `python -I`. An all-Island/Ancestral Recall deck with a policy that casts
+  only onto an empty stack and passes otherwise shows the draw count as the
+  drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per resolution.

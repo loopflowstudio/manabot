@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     agent::action::Action,
+    cards::content_pack::default_content_pack,
     decision::Command,
     flow::{event::GameEvent, game::Game, turn::StepKind},
     state::{
@@ -4698,7 +4699,8 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
     let measure = |game: &Game| {
         use crate::agent::observation::Observation;
         use crate::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            observation_encoder::ObservationEncoderConfig, observation_limits::ObservationLimits,
+            observation_rows::InputRows,
         };
         let obs = Observation::for_player(game, player);
         let mut config = ObservationEncoderConfig::default();
@@ -4706,7 +4708,11 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         let encoded = InputRows::read(&obs, &config).unwrap();
         let facts = encoded.count("facts");
         let relations = encoded.count("relations");
-        serde_json::json!({"facts":facts,"relations":relations,"default_overflow":facts > 512})
+        serde_json::json!({
+            "facts": facts,
+            "relations": relations,
+            "default_overflow": facts > ObservationLimits::default().facts,
+        })
     };
     let mut occupancy = vec![measure(&game)];
     let root = crate::search_state::witness(&game);
@@ -7811,7 +7817,10 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             game.scenario_force_battlefield(seat, "Gray Ogre", true)
                 .unwrap();
         }
-        for emblem in managym_cards::emblem_catalog() {
+        for emblem in default_content_pack()
+            .definitions()
+            .filter(|definition| definition.kind == ObjectKind::Emblem)
+        {
             for _ in 0..4 {
                 game.create_emblem(emblem.key, seat);
             }

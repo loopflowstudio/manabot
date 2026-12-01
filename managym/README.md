@@ -215,17 +215,23 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary and game-state
-   types (cards, zones, mana, effects), re-exported here as `managym::state`;
+3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
+   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
 4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
-   and their tests, reached by the engine only through `managym_cards::catalog()` and `token_catalog()`;
-   **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
+   and their tests; exports the single link-time `managym_card_sets() -> CardSets`
+   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
+   provider to register definitions and serve set and booster printing lookups.
+   **`src/cards/`** also holds rules fixtures, authored setups, pool support and
+   learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
+8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
+   `rlib`), binaries, examples and integration tests that re-export `managym-engine`
+   and link `managym-cards`
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -250,13 +256,18 @@ filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow: python → agent → flow → state/infra, and across crates
-`managym` → `managym-cards` → `managym-state`. `cargo test` in this directory
-runs all three (the workspace's default members).
+Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
+Across crates, `managym` depends on both `managym-engine` (`src/`) and
+`managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
+`managym-engine` has no compile-time library dependency on `managym-cards`
+(only a dev-dependency for its unit tests); `managym-cards` dev-depends on
+`managym` for its card behavior tests. `cargo test` in this directory runs all
+four workspace members.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
-by the `pack_key` frozen evidence records). Carry that complete config
+by the `pack_key` frozen evidence records). The setup resolves each card key
+against eligible rows in the world pool. Carry that complete config
 when swapping seats or rebuilding roots: deck and sideboard together identify
 an authored setup. `PlayerConfig::new` intentionally gives custom setups an
 empty sideboard; it does not infer one from card names or a matching main deck.
@@ -373,10 +384,19 @@ not by direct calls to resolution helpers.
 ## Build and test
 
 ```bash
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
+
+For a card edit, run its directed test from this directory:
+
+```bash
+cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+```
+
+The engine library stays fresh between card edits in the same target directory.
+[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
 
 **CI runs `cargo test` in debug — validate in debug before landing.** The
 engine guards its invariants with `debug_assert!`, which compiles out of
@@ -677,6 +697,15 @@ source preference starts from that shared witness. Adding a kind of mana
 source needs no change here unless it should join the direct class, which
 requires a test comparing both paths on that source.
 
+Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
+counts spendable pooled mana and each untapped permanent's larger contribution.
+A creature that taps for two usable mana can contribute two mana or waterbend
+for one. A shortfall rules out the activation only when the rules on both
+seats keep the payer's supply from growing. Ozai's changing keywords,
+Gran-Gran's spell discount and Ty Lee's untap-step restriction preserve that
+ceiling. A mana ability that becomes available after another tap requires an
+ordered search.
+
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
 permanents through ordinary SelectCard decisions; The Cabbage Merchant can
@@ -792,7 +821,7 @@ Neither input creates an executable decision binding.
 
 
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 512
+`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
