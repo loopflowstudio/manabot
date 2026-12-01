@@ -769,6 +769,11 @@ policy. To continue a run with its Adam and EMA, continue the run
 ([recovery](#recovery)). The published model must equal the run's, with one
 exception: a control that keeps the decision log may seed a memory encoder
 ([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
+Its observation space may differ from the run's in row limits (such as a
+`max_facts=512` checkpoint seeding a `max_facts=2048` run), while object
+strides, focus width, policy history, decision-memory settings, action
+capacity/overflow and mana settings must match
+([reader compatibility](observation-and-model.md#observation-limits-and-compatibility)).
 
 ## Experiments
 

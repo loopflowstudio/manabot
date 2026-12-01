@@ -44,6 +44,21 @@ ledger names the current `RECIPE_VERSION` and every control run ID in
 - `tla-v2` medium controls were scored against `native-v4`, matching
   `HEURISTIC_VERSION`, so `tla-v2` trial reports automatically overlay their
   heuristic curves (`50.55% ± 2.93` at `u400`, 160 deals).
+- **2026-12-01 (`max_facts=2048`):** `tla_trophy` sets `max_facts=2048` (up from
+  `512`). Because `facts` is a row limit rather than an object stride, this is
+  not a cohort promotion: `tla-v2` controls and the default kickstart teacher
+  (at `max_facts=512`) remain directly compatible for kickstarting and shared
+  vector head-to-head evaluation (`architecture_identity` still hashes
+  `max_facts`, so new runs record a distinct identity for the same model). In the
+  439,498-game census (`9187912ab`), `max_facts=2048` removes all 19 fact
+  `ObservationCapacity` stops (peak 599 facts) at `0` extra bytes in CSR
+  `ObservationBatch`, `0 MB` extra on bucketed `live_tokens=True` minibatches
+  below `513` facts, `3.36 GB` saved `bf16` tensors at bucket `1,024` (`513–1,024`
+  facts, paying `0 MB` for headroom up to `2,048`), and `~4.9 GB` at
+  `1,025–2,048`, inside the `11 GiB` 2-slot L4 VRAM cap. Object strides
+  (`max_stack_objects=32`, `max_permanents_per_player=96`) stay unchanged on
+  `tla-v2`; stack and permanent `ObservationCapacity` stops (11 and 65 in the
+  census) remain until the `tla-v3` cohort cut.
 
 ## Guard status (`tla-v1`)
 
