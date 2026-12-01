@@ -2814,11 +2814,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     let batch = suspended.frame.batch.as_ref().unwrap();
     assert_eq!(batch.cursor, 0);
     assert_eq!(batch.events[1].applied.len(), 1);
-    let replacement_source = source
-        .state
-        .permanent_of(batch.events[1].applied[0].source)
-        .expect("replacement source remains on the battlefield")
-        .0 as i32;
+    let replacement_source = batch.events[1].applied[0].source;
     assert_eq!(source.state.zones.zone_of(land), Some(ZoneType::Hand));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     let observation = Observation::for_player(&source, viewer);
@@ -2849,7 +2845,9 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
             .contains(&position));
     }
     let reference = execution.effect_execution_references[slot as usize - 1];
-    assert_eq!(reference.object, Some(replacement_source));
+    let expected = source.visible_reference(replacement_source, viewer);
+    assert!(expected.object.is_some());
+    assert_eq!(reference, expected);
     let known = source.known_decklist(viewer).unwrap();
     assert!(known.known_main.is_empty());
     let deck = Deck::new(BTreeMap::from([("Hill Giant".into(), 20)]), BTreeMap::new());
