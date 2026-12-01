@@ -27,7 +27,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import canonical_sha256
 from manabot.policy.spans import BatchRow
 from manabot.sim import match as simulation
 from manabot.sim.evaluation_records import stored_game
@@ -41,6 +41,7 @@ from manabot.training.rollout.collection import (
     live_observations,
     open_collector,
 )
+from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLedger,
@@ -53,13 +54,14 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.updates.ppo import update_iteration
 import managym
-from managym.recording import RecordedVectorEnv, read_record
+from managym.recording import RecordedVectorEnv, read_record, runtime_identities
 from tests.eval.arena_fixture import arena_fixture
 from tests.fixtures.rollout_arrays import trajectory_field
 from tests.fixtures.scripted_decisions import marked_rows
 from tests.training.game_error_fixtures import (
     _bounded_fixture_replay,
     _payment_match,
+    replay_receipt,
 )
 
 
@@ -286,6 +288,85 @@ def _tolerant_collector(
     return collector
 
 
+def test_ledger_keeps_the_identities_bound_at_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identities = {"engine_extension_sha256": "loaded native bytes"}
+    monkeypatch.setattr(game_errors, "runtime_identities", lambda: identities)
+    ledger, state = open_ledger(tmp_path / "attempts.jsonl", GameErrorPolicy())
+    identities["engine_extension_sha256"] = "rebuilt native bytes"
+
+    append_attempt(ledger, state, attempt(True), {})
+
+    assert json.loads(ledger.path.read_bytes())["identities"] == {
+        "engine_extension_sha256": "loaded native bytes"
+    }
+
+
+@pytest.mark.parametrize(
+    ("identity_fields", "reason", "matches"),
+    [
+        ({}, "recorded runtime identities are missing", None),
+        ({"engine_extension_sha256": "other"}, "native bytes differ", False),
+        ({"engine_recording_source_sha256": "other"}, "engine source differs", False),
+    ],
+)
+def test_ledger_cli_requires_opt_in_for_unverified_runtime(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    identity_fields: dict[str, str],
+    reason: str,
+    matches: bool | None,
+) -> None:
+    row = attempt(True)
+    row.actions = [-1]
+    entry: dict[str, object] = {"attempt": row.model_dump(mode="json")}
+    if identity_fields:
+        entry["identities"] = {**runtime_identities(), **identity_fields}
+    path = tmp_path / "recorded.jsonl"
+    original = json.dumps(entry) + "\n"
+    path.write_text(original)
+    argv = ["game_errors", str(path), "--attempt", "1", "--worker"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as refused:
+        game_errors.main()
+    assert refused.value.code == 2
+    error = capsys.readouterr().err
+    assert reason in error and "--allow-changed-runtime" in error
+
+    argv.append("--allow-changed-runtime")
+    game_errors.main()
+    replay = json.loads(capsys.readouterr().out)
+    assert replay["matches_runtime"] is matches
+    assert replay["status"] == "failed"
+    assert path.read_bytes() == original.encode()
+
+
+@pytest.mark.parametrize(
+    ("failed", "reason"),
+    [(False, "select a failed attempt"), (True, "must be an object")],
+)
+def test_ledger_cli_refuses_unreplayable_entry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failed: bool,
+    reason: str,
+) -> None:
+    path = tmp_path / "attempts.jsonl"
+    entry: dict[str, object] = {"attempt": attempt(failed).model_dump(mode="json")}
+    if failed:
+        entry["identities"] = []
+    path.write_text(json.dumps(entry))
+    argv = ["game_errors", str(path), "--attempt", "1", "--worker"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--allow-changed-runtime"])
+    with pytest.raises(SystemExit) as refused:
+        game_errors.main()
+    assert refused.value.code == 2
+    assert reason in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("threshold", [0.1, 0.25])
 def test_strict_threshold_window_and_restart(tmp_path: Path, threshold: float) -> None:
     policy = GameErrorPolicy(threshold=threshold)
@@ -297,8 +378,15 @@ def test_strict_threshold_window_and_restart(tmp_path: Path, threshold: float) -
     assert state.error_rate > threshold  # warmup has not settled
     assert state.replacement_samples == state.discarded_samples == failures * 3
     assert state.replacement_debt == 0
+    # A resumed run can inherit its oldest attempts from before build capture.
+    legacy = tmp_path / "legacy.jsonl"
+    with ledger.path.open() as source, legacy.open("w") as dest:
+        for line in source:
+            entry = json.loads(line)
+            entry.pop("identities", None)
+            dest.write(json.dumps(entry) + "\n")
     restored, restored_state = open_ledger(
-        tmp_path / "second.jsonl", policy, parents=[str(ledger.path)]
+        tmp_path / "second.jsonl", policy, parents=[str(legacy)]
     )
     restored_state = append_attempt(restored, restored_state, attempt(False), {})
     assert restored_state.error_rate == threshold
@@ -314,7 +402,7 @@ def test_strict_threshold_window_and_restart(tmp_path: Path, threshold: float) -
     assert restored_state.error_rate == (failures + 1) / 100
     assert restored_state.stop_reason == "game_error_rate_exceeded"
     _, final_state = open_ledger(
-        tmp_path / "third.jsonl", policy, parents=[str(ledger.path), str(restored.path)]
+        tmp_path / "third.jsonl", policy, parents=[str(legacy), str(restored.path)]
     )
     assert final_state == restored_state
     assert final_state.replacement_debt == (failures + 1) * 3
@@ -539,35 +627,9 @@ def test_original_failure_is_immutable_and_cli_replays(
         row.frame_json = row.error_class = row.error = None
     elif variant == "prefix":
         row.actions.append(0)
-    state = append_attempt(
-        ledger,
-        state,
-        row,
-        {
-            "identities": {
-                "engine_extension_sha256": file_sha256(Path(managym._managym.__file__)),
-            }
-        },
-    )
-    original = ledger.path.read_bytes()
+    state = append_attempt(ledger, state, row, {})
     allowance = state.model_dump()
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "manabot.training.state.game_errors",
-            str(ledger.path),
-            "--attempt",
-            "1",
-            "--seconds",
-            "30",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=40,
-    )
-    assert result.returncode == 0, result.stderr
-    replay = json.loads(result.stdout)
+    replay = replay_receipt(ledger.path)
     assert replay["original_outcome"] == row.outcome
     assert replay["status"] == (
         "binding_mismatch" if variant == "wrong_frame" else "failed"
@@ -581,7 +643,6 @@ def test_original_failure_is_immutable_and_cli_replays(
         if variant in {"missing", "wrong_frame"}
         else variant not in {"different_error", "different_class"}
     )
-    assert ledger.path.read_bytes() == original
     assert state.model_dump() == allowance
     _, inherited_state = open_ledger(
         tmp_path / "child.jsonl", policy, parents=[str(ledger.path)]
