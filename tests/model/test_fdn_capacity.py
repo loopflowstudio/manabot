@@ -136,7 +136,11 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     path = tmp_path / "policy.safetensors"
     setup = Match(attempt.matchup).to_rust()
     save_checkpoint(
-        ActorCritic(saved_space, MODEL), saved_space, path, player_configs=setup
+        ActorCritic(saved_space, MODEL),
+        saved_space,
+        path,
+        player_configs=setup,
+        extra={"value_semantic": "signed_outcome"},
     )
     backend = resolve(backend_name)
     settings = SelfPlay(
@@ -160,6 +164,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     assert published.observation_space.config.max_facts == 512
     assert learner.observation_space.config.max_facts == 2048
     assert learner.readings == published.readings
+    assert published.value_semantic == "signed_outcome"
+    assert learner.value_semantic is None
+    assert getattr(learner, "world_binding", None) is None
 
     batch = encode_policy_batch(space, [replay_position(attempt)])
     np.testing.assert_allclose(score(teacher, batch), score(learner, batch), atol=1e-6)

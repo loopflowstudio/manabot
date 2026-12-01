@@ -172,12 +172,7 @@ class Runtime:
                 live_tokens=live_tokens,
             )
         if pretrained is not None:
-            if same_model:
-                policy.value_semantic = pretrained.value_semantic
-                policy.belief_binding = pretrained.belief_binding
-                if hasattr(pretrained, "world_binding"):
-                    policy.world_binding = pretrained.world_binding
-            else:
+            if not same_model:
                 common = {
                     name: array.shape
                     for name, array in tree_flatten(policy.parameters())
