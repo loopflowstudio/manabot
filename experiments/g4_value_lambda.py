@@ -225,8 +225,24 @@ def train(config: Config) -> None:
         print(f"G4_VL_RUNTIME {json.dumps(summary)}", flush=True)
 
 
+def _select_arms(arms: str | None) -> tuple[Arm, ...]:
+    if arms is None:
+        return ARMS
+    by_name: dict[str, Arm] = {arm.name: arm for arm in ARMS}
+    names = [part.strip() for part in arms.split(",") if part.strip()]
+    if not names:
+        raise ValueError("arms filter must name at least one arm")
+    unknown = [name for name in names if name not in by_name]
+    if unknown:
+        raise ValueError(
+            f"unknown arms {unknown}; choose from {list(by_name)}"
+        )
+    return tuple(by_name[name] for name in names)
+
+
 def training_jobs(
     revision: str | None = None,
+    arms: str | None = None,
     updates: int = UPDATES,
     schedule_steps: int = SCHEDULE_STEPS,
     fade_updates: int = FADE_UPDATES,
@@ -239,6 +255,7 @@ def training_jobs(
     rows: int = 512,
     checkpoint_every: int = CHECKPOINT_EVERY,
 ) -> list[TrainingJob]:
+    selected_arms = _select_arms(arms)
     env = tuple(
         Variable(name=name, value=str(threads))
         for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
@@ -284,7 +301,7 @@ def training_jobs(
             max_usd=Decimal(str(usd_per_run)),
             max_attempts=attempts,
         )
-        for arm in ARMS
+        for arm in selected_arms
     ]
 
 
