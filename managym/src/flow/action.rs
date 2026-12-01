@@ -742,10 +742,11 @@ impl Game {
         let _scan = self.board_scan();
         let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
+        let locked = self.nonmana_priority_locked(player);
         let mut spell_spends = false;
         let mut actions = Vec::new();
         for object in self.priority_candidate_objects(player) {
-            self.priority_actions_for_object(player, object, |action, mana_value, cast| {
+            self.priority_actions_for_object(player, object, locked, |action, mana_value, cast| {
                 if mode == ManaFloats::Usable && !spell_spends {
                     if let Action::CastSpell { object, .. } = action {
                         let spell = cast.spell(&self.state[object]);
@@ -765,7 +766,7 @@ impl Game {
             });
         }
         let mut floats = Vec::new();
-        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats));
+        actions.extend(self.priority_activate_ability_actions(player, mode, locked, &mut floats));
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -836,10 +837,12 @@ impl Game {
             .filter(|_| printing.types.is_creature())
     }
 
+    /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
     fn priority_activate_ability_actions(
         &self,
         player: PlayerId,
         mode: ManaFloats,
+        locked: bool,
         floats: &mut Vec<Action>,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
@@ -866,7 +869,7 @@ impl Game {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
                     || (!ability.is_mana_ability()
-                        && self.nonmana_activation_prohibited(player, permanent.object))
+                        && (locked || self.nonmana_source_prohibited(permanent.object)))
                     || (!ability.announces_x()
                         && !self.activation_targets_available(
                             player,
@@ -1047,10 +1050,13 @@ impl Game {
         actions
     }
 
+    /// `locked` is `nonmana_priority_locked(player)` for this enumeration:
+    /// it removes casts but not land plays.
     fn priority_actions_for_object(
         &self,
         player: PlayerId,
         object: ObjectId,
+        locked: bool,
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -1081,6 +1087,7 @@ impl Game {
                         );
                     }
                 } else if types.is_castable()
+                    && !locked
                     && (self.can_cast_sorceries(player)
                         || self.has_instant_timing(player, object, cast))
                 {
@@ -1102,14 +1109,15 @@ impl Game {
     }
 
     /// Mana charged by a legal cast at the given choices, or None when modes,
-    /// targets or resources prevent it. Timing and zone permission are the caller's.
+    /// targets or resources prevent it. Timing, zone permission and the
+    /// player-wide `nonmana_priority_locked` are the caller's.
     pub(crate) fn castable_mana_value(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<u8> {
-        if self.cast_prohibited(player, object) {
+        if self.cast_source_prohibited(player, object) {
             return None;
         }
         let spell = cast.spell(&self.state[object]);

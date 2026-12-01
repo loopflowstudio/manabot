@@ -1589,9 +1589,12 @@ impl Game {
 
     /// Static prohibitions follow the source's current name in its zone.
     pub(super) fn nonmana_activation_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
-        if self.nonmana_priority_locked(player) {
-            return true;
-        }
+        self.nonmana_priority_locked(player) || self.nonmana_source_prohibited(object)
+    }
+
+    /// The source-specific half of `nonmana_activation_prohibited`, for
+    /// offer scans that answer the player-wide lock once.
+    pub(super) fn nonmana_source_prohibited(&self, object: ObjectId) -> bool {
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }

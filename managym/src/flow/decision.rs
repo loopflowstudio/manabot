@@ -4355,7 +4355,9 @@ impl Game {
         };
         // Casting from exile or a library is casting from outside the hand
         // (Drannith Magistrate).
-        if !matches!(offer, ResolutionCastOffer::Hand { .. }) && self.casts_only_from_hand(*player)
+        if self.nonmana_priority_locked(*player)
+            || (!matches!(offer, ResolutionCastOffer::Hand { .. })
+                && self.casts_only_from_hand(*player))
         {
             return Vec::new();
         }

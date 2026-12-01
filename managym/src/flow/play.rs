@@ -363,6 +363,9 @@ impl Game {
         }
     }
 
+    /// Split second on the stack, or a static "can't cast spells or activate
+    /// nonmana abilities" applying to `player`. It is the same for every
+    /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
         if self.state.stack_objects.iter().any(|item| {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
@@ -382,12 +385,17 @@ impl Game {
     }
 
     pub(super) fn cast_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.nonmana_priority_locked(player)
-            || self.functioning_object_statics(object).any(|ability| {
-                matches!(ability, StaticAbility::Prohibit {
-                    who, what: ProhibitedAction::CastSource, condition,
-                } if who.includes(player, player) && self.check_static_condition(condition, player))
-            })
+        self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object)
+    }
+
+    /// The object's own "can't be cast", without the player-wide lock that
+    /// offer scans answer once.
+    pub(super) fn cast_source_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.functioning_object_statics(object).any(|ability| {
+            matches!(ability, StaticAbility::Prohibit {
+                who, what: ProhibitedAction::CastSource, condition,
+            } if who.includes(player, player) && self.check_static_condition(condition, player))
+        })
     }
 
     /// Whether the cast's route permits its selected face: a library or

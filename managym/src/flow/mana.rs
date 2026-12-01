@@ -6002,6 +6002,9 @@ impl Game {
         // ability (a basic land's mana ability is not one) costs nothing more.
         let _scan = self.board_scan();
         let board = self.layer_board();
+        if self.nonmana_priority_locked(player) {
+            return probe;
+        }
         for (index, source) in model.sources.iter().enumerate() {
             let Some(raw) = board.get(source.permanent) else {
                 continue;
@@ -6013,7 +6016,7 @@ impl Game {
                 continue;
             };
             if self.activations_prohibited(source.permanent)
-                || self.nonmana_activation_prohibited(player, permanent.object)
+                || self.nonmana_source_prohibited(permanent.object)
             {
                 continue;
             }
