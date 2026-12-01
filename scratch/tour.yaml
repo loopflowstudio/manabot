@@ -15,7 +15,7 @@ first:
   - path: managym/src/flow/turn.rs
     why: Current and prior turn history rollover
   - path: managym/src/flow/payment.rs
-    why: Filtered discard activation cost
+    why: Discard activation cost over one card predicate
   - path: managym/src/agent/observation_layout.rs
     why: Appended v11 history columns
   - path: managym/src/agent/observation_encoder.rs
@@ -34,3 +34,11 @@ hide:
     why: Ledger implementation entries
   - path: protocol/experience-v1.schema.json
     why: Schema regenerated from Rust types
+  - path: protocol/canonical-replay-v1.schema.json
+    why: Schema regenerated for the turn-history fields
+  - path: protocol/study-v1.schema.json
+    why: Schema regenerated for the turn-history fields
+  - path: protocol/study-index-v1.schema.json
+    why: Schema regenerated for the turn-history fields
+  - path: protocol/study-recorded-decisions-v1.schema.json
+    why: Schema regenerated for the turn-history fields

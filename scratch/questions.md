@@ -43,3 +43,14 @@ discard cost into `discard_card: Option<Box<CardPredicate>>` breaks the
 pinned pilot, the break is recorded rather than keeping two fields. F3
 (turn-history readers) is deferred to a separate Task; its open choice is
 whether the policy sees the whole previous-turn history or only read fields.
+
+Slice 9 as built: the engine grants no abilities to cards in hand (layers
+read permanents only), so the "granted self-discard trigger" reproduction is
+unreachable. The directed test instead gives a hand Titanbones a
+battlefield-functioning graveyard trigger, which must stay silent when it is
+discarded, and a battlefield watcher for creature discards per card and per
+batch. `CardsDiscarded` now carries its cards so a batch subject can match.
+No `token_renames.rs` entry: `ThisDiscarded` and `discard_filter` never
+reached `main` or a released checkpoint. The activation still owes the
+existing `CostComponent::Discard` when its predicate is any card and
+`DiscardMatching` otherwise, so payment records keep their vocabulary.
