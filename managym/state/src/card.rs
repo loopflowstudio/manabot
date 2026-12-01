@@ -2324,6 +2324,24 @@ impl PrintedCharacteristics {
             .map(|m| m.colors())
             .unwrap_or_default()
     }
+
+    pub fn has_abilities(&self) -> bool {
+        self.keywords != Keywords::default()
+            || !self.abilities.is_empty()
+            || !self.statics.is_empty()
+            || !self.mana_abilities.is_empty()
+            || !self.triggered_mana_abilities.is_empty()
+            || !self.activated_abilities.is_empty()
+            || !self.spell_effects.is_empty()
+            || !self.replacement_effects.is_empty()
+            || self.types.is_land()
+                && self.subtypes.iter().any(|subtype| {
+                    matches!(
+                        subtype.as_str(),
+                        "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
+                    )
+                })
+    }
 }
 
 pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
@@ -2399,25 +2417,5 @@ mod keyword_tests {
             assert!(all.has(keyword));
             assert!(!Keywords::default().has(keyword));
         }
-    }
-}
-
-impl PrintedCharacteristics {
-    pub fn has_abilities(&self) -> bool {
-        self.keywords != Keywords::default()
-            || !self.abilities.is_empty()
-            || !self.statics.is_empty()
-            || !self.mana_abilities.is_empty()
-            || !self.triggered_mana_abilities.is_empty()
-            || !self.activated_abilities.is_empty()
-            || !self.spell_effects.is_empty()
-            || !self.replacement_effects.is_empty()
-            || self.types.is_land()
-                && self.subtypes.iter().any(|subtype| {
-                    matches!(
-                        subtype.as_str(),
-                        "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
-                    )
-                })
     }
 }

@@ -3310,7 +3310,7 @@ impl CharacteristicView<'_> {
                 let mana_value = self.derived.mana_value();
                 p.min_mana_value.is_none_or(|min| mana_value >= min)
                     && p.max_mana_value.is_none_or(|max| mana_value <= max)
-                    && (!p.even_mana_value || mana_value % 2 == 0)
+                    && (!p.even_mana_value || mana_value.is_multiple_of(2))
             })
     }
 }
