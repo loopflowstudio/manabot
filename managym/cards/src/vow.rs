@@ -2,17 +2,17 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, Effect, EffectValue, LibraryEnd, ObjectProperty, ObjectSelector,
-        Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        DamageRecipientFilter, Effect, EffectValue, Except, LibraryEnd, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRelation, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
-        CardTypes, Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
-        StaticScope,
+        CardTypes, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
+        SacrificeCost, StaticAbility, StaticScope,
     },
     effect::{EffectDuration, Modification},
-    mana::{Color, Colors, Mana, ManaCost, ManaExpiry},
+    mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -51,6 +51,22 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         olivias_attendants(),
         sanguine_statuette(),
         vampires_vengeance(),
+        voldaren_epicure(),
+        anje_maid_of_dishonor(),
+        bloodtithe_harvester(),
+        old_rutstein(),
+        blood_servitor(),
+        ceremonial_knife(),
+        voldaren_estate(),
+        welcoming_vampire(),
+        bloodsworn_squire(),
+        henrika_domnathi(),
+        innocent_traveler(),
+        skulking_killer(),
+        markov_retribution(),
+        markov_purifier(),
+        markov_waltzer(),
+        wedding_invitation(),
     ]
 }
 
@@ -1386,6 +1402,699 @@ fn vampires_vengeance() -> CardDefinition {
                 create_blood(),
             ],
             text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A creature with this keyword, for "creatures with flying, deathtouch,
+/// and/or lifelink".
+fn with_keyword(keyword: Keyword) -> CardPredicate {
+    CardPredicate {
+        keyword: Some(keyword),
+        ..Default::default()
+    }
+}
+
+fn voldaren_epicure() -> CardDefinition {
+    let text_box = format!(
+        "When this creature enters, it deals 1 damage to each opponent. Create a Blood token. {BLOOD_REMINDER}"
+    );
+    CardDefinition {
+        key: "vow.voldaren_epicure",
+        scryfall_id: "ae154e64-f626-45fb-bd52-840c1c27b2d3",
+        printed: PrintedCharacteristics {
+            name: "Voldaren Epicure".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![
+                Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::Fixed(1),
+                },
+                create_blood(),
+            ])],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn anje_maid_of_dishonor() -> CardDefinition {
+    let text_box = format!(
+        "Whenever Anje and/or one or more other Vampires you control enter, create a Blood token. This ability triggers only once each turn. {BLOOD_REMINDER}\n{{2}}, Sacrifice another creature or a Blood token: Each opponent loses 2 life and you gain 2 life."
+    );
+    CardDefinition {
+        key: "vow.anje_maid_of_dishonor",
+        scryfall_id: "1bfac4ab-97f1-448c-8554-42ed03eb5656",
+        printed: PrintedCharacteristics {
+            name: "Anje, Maid of Dishonor".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into()],
+            power: Some(4),
+            toughness: Some(5),
+            // Anje is a Vampire, so "Anje and/or other Vampires" is every
+            // Vampire you control; once each turn, however many enter.
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::you_control(vampire()),
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![create_blood()],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                sacrifice: Some(SacrificeCost {
+                    predicate: CardPredicate {
+                        any_of: vec![CardPredicate::creature(), blood_token()],
+                        ..Default::default()
+                    },
+                    another: true,
+                    or_mana: None,
+                    count: 1,
+                }),
+                effects: vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::EachOpponent,
+                        amount: EffectValue::Fixed(2),
+                    },
+                    Effect::gain_life(2),
+                ],
+                ..Default::default()
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloodtithe_harvester() -> CardDefinition {
+    let text_box = format!(
+        "When this creature enters, create a Blood token. {BLOOD_REMINDER}\n{{T}}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery."
+    );
+    let minus_twice_blood = || EffectValue::Scaled {
+        factor: -2,
+        value: Box::new(ObjectSelector::each_you_control(blood_token()).count()),
+    };
+    CardDefinition {
+        key: "vow.bloodtithe_harvester",
+        scryfall_id: "f0192cf7-3391-4720-b9c8-72dec5dde01e",
+        printed: PrintedCharacteristics {
+            name: "Bloodtithe Harvester".into(),
+            mana_cost: Some(ManaCost::parse("{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![create_blood()])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                sacrifice_source: true,
+                sorcery_timing: true,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::ModifyPt {
+                        power: minus_twice_blood(),
+                        toughness: minus_twice_blood(),
+                    },
+                )],
+                ..Default::default()
+            }],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Old Rutstein's mill: one token per kind of card the milled card is, so a
+/// land creature makes a Treasure and an Insect.
+fn rutstein_mill() -> Vec<Effect> {
+    let milled = |predicate: CardPredicate, token: &'static str| Effect::If {
+        condition: Condition::CardsThisWayMatch(predicate),
+        then: vec![Effect::create_tokens(token, 1)],
+        otherwise: vec![],
+    };
+    vec![
+        Effect::MillCards {
+            count: EffectValue::Fixed(1),
+            target: None,
+            player: None,
+        },
+        milled(CardPredicate::card_type(CardType::Land), "token.treasure"),
+        milled(CardPredicate::creature(), "token.insect_1_1_g"),
+        milled(
+            CardPredicate {
+                not_card_types: vec![CardType::Creature, CardType::Land],
+                ..Default::default()
+            },
+            "token.blood",
+        ),
+    ]
+}
+
+fn old_rutstein() -> CardDefinition {
+    let text_box = "When Old Rutstein enters and at the beginning of your upkeep, mill a card. If a land card is milled this way, create a Treasure token. If a creature card is milled this way, create a 1/1 green Insect creature token. If a noncreature, nonland card is milled this way, create a Blood token.";
+    CardDefinition {
+        key: "vow.old_rutstein",
+        scryfall_id: "625b8023-2ef1-4b7b-9e48-4f774fee14e0",
+        printed: PrintedCharacteristics {
+            name: "Old Rutstein".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Peasant".into()],
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(rutstein_mill()),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: None,
+                    effects: rutstein_mill(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blood_servitor() -> CardDefinition {
+    let text_box = format!("When this creature enters, create a Blood token. {BLOOD_REMINDER}");
+    CardDefinition {
+        key: "vow.blood_servitor",
+        scryfall_id: "87845cc2-bf5d-491d-bfa2-b33b034557a4",
+        printed: PrintedCharacteristics {
+            name: "Blood Servitor".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Construct".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![create_blood()])],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ceremonial_knife() -> CardDefinition {
+    let text_box = format!(
+        "Equipped creature gets +1/+0 and has \"Whenever this creature deals combat damage, create a Blood token.\" {BLOOD_REMINDER}\nEquip {{2}} ({{2}}: Attach to target creature you control. Equip only as a sorcery.)"
+    );
+    CardDefinition {
+        key: "vow.ceremonial_knife",
+        scryfall_id: "9ccb4b1e-ef8f-4c5f-8b5b-6148455442f7",
+        printed: PrintedCharacteristics {
+            name: "Ceremonial Knife".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::SourceDealsCombatDamage,
+                        intervening_if: None,
+                        effects: vec![create_blood()],
+                    })),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn voldaren_estate() -> CardDefinition {
+    let text_box = format!(
+        "{{T}}: Add {{C}}.\n{{T}}, Pay 1 life: Add one mana of any color. Spend this mana only to cast a Vampire spell.\n{{5}}, {{T}}: Create a Blood token. This ability costs {{1}} less to activate for each Vampire you control. {BLOOD_REMINDER}"
+    );
+    let vampire_mana = Effect::mana_choice((0..5).map(|slot| {
+        let mut amounts = [0; 6];
+        amounts[slot] = 1;
+        Mana::restricted_to(ManaRestriction::spell(["Vampire"]), amounts)
+    }));
+    CardDefinition {
+        key: "vow.voldaren_estate",
+        scryfall_id: "2577e5fd-903a-44ce-989a-d53d56511ad3",
+        printed: PrintedCharacteristics {
+            name: "Voldaren Estate".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("1"),
+            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    tap_source: true,
+                    life_cost: 1,
+                    effects: vec![vampire_mana],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{5}"),
+                    tap_source: true,
+                    cost_reduction_per: Some(vampire()),
+                    effects: vec![create_blood()],
+                    ..Default::default()
+                },
+            ],
+            text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn welcoming_vampire() -> CardDefinition {
+    let text_box = "Flying\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "vow.welcoming_vampire",
+        scryfall_id: "d8f69cea-823c-482b-a605-8138b3d950e6",
+        printed: PrintedCharacteristics {
+            name: "Welcoming Vampire".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::another_you_control(CardPredicate {
+                            max_power: Some(2),
+                            ..CardPredicate::creature()
+                        }),
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::DrawCards {
+                    count: EffectValue::Fixed(1),
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Bloodsworn Squire's and Knight's "{1}{B}, Discard a card: This creature
+/// gains indestructible until end of turn. Tap it." with `then` after.
+fn bloodsworn_activation(then: Vec<Effect>) -> ActivatedAbilityDefinition {
+    let mut effects = vec![
+        Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        ),
+        Effect::tap(ObjectSelector::This),
+    ];
+    effects.extend(then);
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{B}"),
+        discard_card: true,
+        effects,
+        ..Default::default()
+    }
+}
+
+fn bloodsworn_squire() -> CardDefinition {
+    let text_box = "{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. Then if there are four or more creature cards in your graveyard, transform this creature. (Damage and effects that say \"destroy\" don't destroy it.)";
+    let back_text = "Bloodsworn Knight's power and toughness are each equal to the number of creature cards in your graveyard.\n{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it. (Damage and effects that say \"destroy\" don't destroy it.)";
+    let creature_cards = LayerValue::count(LayerCount::Graveyard {
+        who: Actor::You,
+        predicate: CardPredicate::creature(),
+    });
+    CardDefinition {
+        key: "vow.bloodsworn_squire",
+        scryfall_id: "a7cbdd54-7685-4921-ab60-dc36e647a4c5",
+        printed: PrintedCharacteristics {
+            name: "Bloodsworn Squire".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(3),
+            activated_abilities: vec![bloodsworn_activation(vec![Effect::If {
+                condition: Condition::GraveyardAtLeast {
+                    count: 4,
+                    predicate: CardPredicate::creature(),
+                },
+                then: vec![Effect::TransformSource],
+                otherwise: vec![],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Bloodsworn Knight".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Knight".into()],
+            color_override: Some(Colors::from_iter([Color::Black])),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(creature_cards.clone()),
+                toughness: Some(creature_cards),
+            }])],
+            activated_abilities: vec![bloodsworn_activation(vec![])],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn henrika_domnathi() -> CardDefinition {
+    let text_box = "Flying\nAt the beginning of combat on your turn, choose one that hasn't been chosen —\n• Each player sacrifices a creature of their choice.\n• You draw a card and you lose 1 life.\n• Transform Henrika.";
+    let back_text = "Flying, deathtouch, lifelink\n{1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.";
+    CardDefinition {
+        key: "vow.henrika_domnathi",
+        scryfall_id: "946ca338-5f43-4cff-bd93-1b28449c5fdc",
+        printed: PrintedCharacteristics {
+            name: "Henrika Domnathi".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into()],
+            power: Some(1),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TriggerModes {
+                    min: 0,
+                    up_to: None,
+                    unchosen: true,
+                    modes: vec![
+                        vec![Effect::EachPlayerSacrifices {
+                            predicate: CardPredicate::creature(),
+                            count: 1,
+                        }],
+                        vec![
+                            Effect::DrawCards {
+                                count: EffectValue::Fixed(1),
+                            },
+                            Effect::LoseLife {
+                                player: PlayerSelector::You,
+                                amount: EffectValue::Fixed(1),
+                            },
+                        ],
+                        vec![Effect::TransformSource],
+                    ],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Henrika, Infernal Seer".into(),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(4),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch, Keyword::Lifelink]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}{B}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        any_of: vec![
+                            with_keyword(Keyword::Flying),
+                            with_keyword(Keyword::Deathtouch),
+                            with_keyword(Keyword::Lifelink),
+                        ],
+                        ..CardPredicate::creature()
+                    }),
+                    Modification::pump(1, 0),
+                )],
+                ..Default::default()
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn innocent_traveler() -> CardDefinition {
+    let text_box = "At the beginning of your upkeep, any opponent may sacrifice a creature of their choice. If no one does, transform this creature.";
+    let back_text = "Flying\nThis creature gets +2/+0 as long as an opponent controls a Human.";
+    CardDefinition {
+        key: "vow.innocent_traveler",
+        scryfall_id: "13a5e5fd-a67a-4c0e-97ae-923bdbc1be20",
+        printed: PrintedCharacteristics {
+            name: "Innocent Traveler".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into()],
+            power: Some(1),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![
+                    Effect::ForPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        effects: vec![Effect::may_sacrifice(CardPredicate::creature(), false)],
+                    },
+                    Effect::If {
+                        condition: Condition::Moved,
+                        then: vec![],
+                        otherwise: vec![Effect::TransformSource],
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Malicious Invader".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::compare(
+                    ObjectSelector::each(Scope::OpponentsControl, CardPredicate::subtype("Human"))
+                        .count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                vec![Modification::pump(2, 0)],
+            )],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn skulking_killer() -> CardDefinition {
+    let text_box = "When this creature enters, target creature an opponent controls gets -2/-2 until end of turn if that opponent controls no other creatures.";
+    // The game has two players, so "that opponent" is your opponent.
+    let others = ObjectSelector::Each {
+        of: Scope::OpponentsControl,
+        predicate: CardPredicate::creature(),
+        except: Some(Except::Target),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
+    CardDefinition {
+        key: "vow.skulking_killer",
+        scryfall_id: "497b94b9-c5d7-4e94-87c2-ca1342588d79",
+        printed: PrintedCharacteristics {
+            name: "Skulking Killer".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Assassin".into()],
+            power: Some(4),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::If {
+                condition: Condition::compare(others.count(), CompareOp::Eq, 0),
+                then: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    Modification::pump(-2, -2),
+                )],
+                otherwise: vec![],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn markov_retribution() -> CardDefinition {
+    let text_box = "Choose one or both —\n• Creatures you control get +1/+0 until end of turn.\n• Target Vampire you control deals damage equal to its power to another target creature.";
+    let anthem = Effect::until_end_of_turn(
+        ObjectSelector::each_you_control(CardPredicate::creature()),
+        Modification::pump(1, 0),
+    );
+    let your_vampire = TargetSpec::PermanentYouControl {
+        predicate: CardPredicate {
+            subtype: Some("Vampire".into()),
+            ..CardPredicate::creature()
+        },
+    };
+    let bite = vec![
+        Effect::TargetClause {
+            requirement: TargetRequirement::one(your_vampire.clone()),
+            effects: vec![Effect::Remember {
+                what: ObjectSelector::Target(your_vampire),
+            }],
+        },
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                relation: Some(TargetRelation::DistinctFromEarlier),
+                ..TargetRequirement::one(TargetSpec::Creature)
+            },
+            effects: vec![Effect::If {
+                condition: Condition::compare(ObjectSelector::Remembered.count(), CompareOp::Ge, 1),
+                then: vec![Effect::DealDamage {
+                    amount: ObjectSelector::Remembered
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::Target(TargetSpec::Creature),
+                    by: Some(ObjectSelector::Remembered),
+                }],
+                otherwise: vec![],
+            }],
+        },
+    ];
+    let both = std::iter::once(anthem.clone())
+        .chain(bite.clone())
+        .collect();
+    CardDefinition {
+        key: "vow.markov_retribution",
+        scryfall_id: "48d3840c-db27-4512-bfe3-92249094e5b4",
+        printed: PrintedCharacteristics {
+            name: "Markov Retribution".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Modal {
+                modes: vec![vec![anthem], bite, both],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn markov_purifier() -> CardDefinition {
+    let text_box = "Lifelink\nAt the beginning of your end step, if you gained life this turn, you may pay {2}. If you do, draw a card.";
+    CardDefinition {
+        key: "vow.markov_purifier",
+        scryfall_id: "bb95d34a-0b13-4533-9efc-08381c81e6cd",
+        printed: PrintedCharacteristics {
+            name: "Markov Purifier".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::compare(
+                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                    CompareOp::Gt,
+                    0,
+                )),
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                    if_paid: vec![Effect::DrawCards {
+                        count: EffectValue::Fixed(1),
+                    }],
+                    if_declined: vec![],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn markov_waltzer() -> CardDefinition {
+    let text_box = "Flying, haste\nAt the beginning of combat on your turn, up to two target creatures you control each get +1/+0 until end of turn.";
+    CardDefinition {
+        key: "vow.markov_waltzer",
+        scryfall_id: "c2f45bc0-36ed-44ec-9bc8-31ea7c7fafdb",
+        printed: PrintedCharacteristics {
+            name: "Markov Waltzer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(1),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, TargetSpec::CreatureYouControl),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Targets(TargetSpec::CreatureYouControl),
+                        Modification::pump(1, 0),
+                    )],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wedding_invitation() -> CardDefinition {
+    let text_box = "When this artifact enters, draw a card.\n{T}, Sacrifice this artifact: Target creature can't be blocked this turn. If it's a Vampire, it also gains lifelink until end of turn.";
+    let target = || ObjectSelector::Target(TargetSpec::Creature);
+    CardDefinition {
+        key: "vow.wedding_invitation",
+        scryfall_id: "ddc22ff6-4081-47ce-bc8a-e063f5f4d044",
+        printed: PrintedCharacteristics {
+            name: "Wedding Invitation".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![Effect::DrawCards {
+                count: EffectValue::Fixed(1),
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                sacrifice_source: true,
+                effects: vec![
+                    Effect::until_end_of_turn(target(), Modification::CantBeBlocked),
+                    Effect::If {
+                        condition: Condition::TargetMatches(vampire()),
+                        then: vec![Effect::until_end_of_turn(
+                            target(),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+                        )],
+                        otherwise: vec![],
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

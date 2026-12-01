@@ -1300,3 +1300,473 @@ fn pointed_discussion_and_vampires_kiss_trade_life_for_cards_and_blood() {
     s.assert_life(1, 18);
     assert_eq!(blood_count(&s, 0), 3);
 }
+
+// ---------------------------------------------------------------------------
+// Vampire payoffs and double-faced cards
+// ---------------------------------------------------------------------------
+
+#[test]
+fn voldaren_epicure_pings_each_opponent_and_bleeds() {
+    let mut s = five_color_setup(&["Voldaren Epicure"]);
+    crate::support::play::enter_and_settle(&mut s, "Voldaren Epicure");
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+/// Anje bleeds once a turn for entering Vampires, herself included, and
+/// drains by sacrificing another creature or a Blood token.
+#[test]
+fn anje_bleeds_once_a_turn_and_drains_by_sacrificing_another() {
+    let mut s = five_color_setup(&["Anje, Maid of Dishonor", "Voldaren Epicure", "Gray Ogre"]);
+    crate::support::play::enter_and_settle(&mut s, "Anje, Maid of Dishonor");
+    assert_eq!(blood_count(&s, 0), 1, "Anje's own entry");
+    crate::support::play::enter_and_settle(&mut s, "Voldaren Epicure");
+    assert_eq!(
+        blood_count(&s, 0),
+        2,
+        "Epicure's Blood, not a second Anje trigger"
+    );
+
+    let anje = crate::support::inspect::permanent_named(&s, "Anje, Maid of Dishonor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, anje, 0);
+    let offers = sacrifice_offers(&s);
+    assert!(!offers.contains(&object(&s, anje)), "another creature");
+    assert!(offers.contains(&object(&s, ogre)));
+    assert!(offers.len() >= 3, "creatures and Blood: {offers:?}");
+    let ogre_object = object(&s, ogre);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == ogre_object),
+    );
+    settle(&mut s);
+    s.assert_life(1, 19 - 2);
+    s.assert_life(0, 22);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn bloodtithe_harvester_shrinks_by_twice_your_blood_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Bloodtithe Harvester", "Hill Giant"]);
+    crate::support::play::enter_and_settle(&mut s, "Bloodtithe Harvester");
+    blood(&mut s, 0);
+    let harvester = crate::support::inspect::permanent_named(&s, "Bloodtithe Harvester");
+    clear_summoning_sickness(&mut s, harvester);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, harvester), "only as a sorcery");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, harvester, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.game().state.permanents[harvester].is_none());
+    assert!(
+        s.game().state.permanents[giant].is_none(),
+        "-4/-4 for two Blood"
+    );
+}
+
+/// Old Rutstein enters with `top` on top of its library and mills it.
+fn rutstein_mills(top: &str) -> Scenario {
+    let mut s = five_color_setup(&["Old Rutstein", "Llanowar Elves", "Lightning Bolt"]);
+    pin_top(&mut s, &[top]);
+    crate::support::play::enter_and_settle(&mut s, "Old Rutstein");
+    assert_eq!(
+        s.game().state[library_top(&s, 0)].name == top,
+        false,
+        "{top} was milled"
+    );
+    s
+}
+
+#[test]
+fn old_rutstein_makes_a_token_for_each_kind_of_milled_card() {
+    let land = rutstein_mills("Forest");
+    assert_eq!(land.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(land.battlefield_permanents_named(0, "Insect").len(), 0);
+    assert_eq!(blood_count(&land, 0), 0);
+
+    let creature = rutstein_mills("Llanowar Elves");
+    let insects = creature.battlefield_permanents_named(0, "Insect");
+    assert_eq!(insects.len(), 1);
+    assert_eq!(creature.game().characteristics(insects[0]).pt(), (1, 1));
+    assert_eq!(
+        creature.battlefield_permanents_named(0, "Treasure").len(),
+        0
+    );
+
+    let spell = rutstein_mills("Lightning Bolt");
+    assert_eq!(blood_count(&spell, 0), 1);
+    assert_eq!(spell.battlefield_permanents_named(0, "Insect").len(), 0);
+}
+
+#[test]
+fn old_rutstein_mills_again_each_upkeep() {
+    let mut s = rutstein_mills("Forest");
+    pin_top(&mut s, &["Lightning Bolt"]);
+    next_upkeep(&mut s);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn blood_servitor_bleeds_on_entry() {
+    let mut s = five_color_setup(&["Blood Servitor"]);
+    crate::support::play::enter_and_settle(&mut s, "Blood Servitor");
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn ceremonial_knife_pumps_and_bleeds_on_combat_damage() {
+    let mut s = five_color_setup(&["Ceremonial Knife", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let knife = s.force_permanent_on_battlefield(0, "Ceremonial Knife");
+    activate(&mut s, knife, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+
+    attack_and_settle(&mut s, &[ogre], None);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn voldaren_estate_costs_one_less_per_vampire() {
+    let mut s = five_color_setup(&["Voldaren Estate", "Voldaren Epicure", "Gray Ogre"]);
+    let estate = s.force_permanent_on_battlefield(0, "Voldaren Estate");
+    s.force_permanent_on_battlefield(0, "Voldaren Epicure");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "CCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, estate), "{{5}} less one Vampire is {{4}}");
+    s.set_player_mana_pool(0, "CCCC");
+    activate(&mut s, estate, 1);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
+fn voldaren_estate_pays_life_for_mana_only_vampire_spells_spend() {
+    let mut s = five_color_setup(&["Voldaren Estate", "Voldaren Epicure", "Lightning Bolt"]);
+    let estate = s.force_permanent_on_battlefield(0, "Voldaren Estate");
+    s.set_player_mana_pool(0, "");
+    s.set_player_mana_pool(1, "");
+    activate(&mut s, estate, 0);
+    crate::support::play::choose_mode(&mut s, 3);
+    s.assert_life(0, 19);
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let epicure = crate::support::game::force_new_card_in_hand(&mut s, 0, "Voldaren Epicure");
+    assert!(
+        !crate::support::play::castable(&mut s, bolt),
+        "not a Vampire spell"
+    );
+    assert!(crate::support::play::castable(&mut s, epicure));
+}
+
+#[test]
+fn welcoming_vampire_draws_once_for_small_creatures_entering_together() {
+    let mut s = five_color_setup(&[
+        "Welcoming Vampire",
+        "Savannah Lions",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+
+    move_from_library(&mut s, 0, "Savannah Lions", ZoneType::Battlefield);
+    move_from_library(&mut s, 0, "Llanowar Elves", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
+fn bloodsworn_squire_transforms_once_its_discard_makes_four_creature_cards() {
+    let mut s = five_color_setup(&["Bloodsworn Squire", "Gray Ogre", "Hill Giant"]);
+    let squire = s.force_permanent_on_battlefield(0, "Bloodsworn Squire");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    crate::support::game::clear_hand(&mut s, 0);
+
+    let mut land = s.clone();
+    let forest = crate::support::game::force_new_card_in_hand(&mut land, 0, "Forest");
+    activate(&mut land, squire, 0);
+    select_card(&mut land, forest);
+    settle(&mut land);
+    assert_eq!(
+        land.game().characteristics(squire).name,
+        "Bloodsworn Squire"
+    );
+    assert!(crate::support::inspect::tapped(&land, squire));
+    assert!(crate::support::inspect::keywords(&land, squire)
+        .has(managym::state::card::Keyword::Indestructible));
+
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, squire, 0);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    let knight = s.game().characteristics(squire);
+    assert_eq!(knight.name, "Bloodsworn Knight");
+    assert_eq!(knight.pt(), (4, 4));
+
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().characteristics(squire).pt(),
+        (5, 5),
+        "counts as it changes"
+    );
+}
+
+/// Player 0's next beginning of combat with Henrika's trigger waiting on a
+/// mode.
+fn henrika_combat(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crate::support::play::pass_until(s, ActionSpaceKind::Modal);
+}
+
+#[test]
+fn henrika_never_repeats_a_mode_and_transforms_into_the_seer() {
+    let mut s = five_color_setup(&["Henrika Domnathi", "Gray Ogre", "Falkenrath Forebear"]);
+    let henrika = s.force_permanent_on_battlefield(0, "Henrika Domnathi");
+    henrika_combat(&mut s);
+    assert_eq!(crate::support::inspect::mode_labels(&s).len(), 3);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    s.assert_life(0, 19);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    henrika_combat(&mut s);
+    let modes: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(modes, vec![0, 2], "the draw mode was chosen");
+    crate::support::play::choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(henrika).name,
+        "Henrika, Infernal Seer"
+    );
+
+    let forebear = s.force_permanent_on_battlefield(0, "Falkenrath Forebear");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    activate(&mut s, henrika, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(henrika).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(forebear).pt(), (4, 1), "flying");
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+#[test]
+fn henrika_makes_each_player_sacrifice_a_creature() {
+    let mut s = five_color_setup(&["Henrika Domnathi", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Henrika Domnathi");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    henrika_combat(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s
+        .battlefield_permanents_named(0, "Henrika Domnathi")
+        .is_empty());
+}
+
+/// Innocent Traveler's upkeep with the opponent's `creatures` on the
+/// battlefield, stopped where the opponent may sacrifice one.
+fn traveler_upkeep(creatures: &[&str]) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Innocent Traveler", "Gray Ogre", "Hill Giant"]);
+    let traveler = s.force_permanent_on_battlefield(0, "Innocent Traveler");
+    for name in creatures {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, traveler)
+}
+
+#[test]
+fn innocent_traveler_transforms_unless_an_opponent_sacrifices() {
+    let (mut fed, traveler) = traveler_upkeep(&["Gray Ogre"]);
+    while !fed
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        fed.pass_priority();
+    }
+    choose(&mut fed, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut fed);
+    assert!(fed.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(
+        fed.game().characteristics(traveler).name,
+        "Innocent Traveler"
+    );
+
+    let (mut refused, traveler) = traveler_upkeep(&["Gray Ogre"]);
+    settle(&mut refused);
+    assert_eq!(
+        refused.battlefield_permanents_named(1, "Gray Ogre").len(),
+        1
+    );
+    assert_eq!(
+        refused.game().characteristics(traveler).name,
+        "Malicious Invader"
+    );
+
+    let (mut empty, traveler) = traveler_upkeep(&[]);
+    settle(&mut empty);
+    assert_eq!(
+        empty.game().characteristics(traveler).name,
+        "Malicious Invader"
+    );
+}
+
+#[test]
+fn malicious_invader_grows_while_an_opponent_controls_a_human() {
+    let (mut s, traveler) = traveler_upkeep(&[]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(traveler).pt(), (3, 3));
+    s.force_permanent_on_battlefield(1, "Innocent Traveler");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(traveler).pt(), (5, 3));
+}
+
+fn skulking_killer_enters(theirs: &[&str]) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Skulking Killer", "Gray Ogre", "Llanowar Elves"]);
+    let target = s.force_permanent_on_battlefield(1, theirs[0]);
+    for name in &theirs[1..] {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    crate::support::play::enter_until_target(&mut s, "Skulking Killer");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    (s, target)
+}
+
+#[test]
+fn skulking_killer_shrinks_only_an_opponents_lone_creature() {
+    let (alone, ogre) = skulking_killer_enters(&["Gray Ogre"]);
+    assert!(alone.game().state.permanents[ogre].is_none());
+
+    let (company, ogre) = skulking_killer_enters(&["Gray Ogre", "Llanowar Elves"]);
+    assert_eq!(company.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Markov Retribution with `mode` chosen: Voldaren Epicure bites a Gray Ogre.
+fn retribution(mode: usize) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&["Markov Retribution", "Voldaren Epicure", "Gray Ogre"]);
+    let epicure = s.force_permanent_on_battlefield(0, "Voldaren Epicure");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Markov Retribution");
+    crate::support::play::choose_mode(&mut s, mode);
+    assert!(s.choose_target(Target::Permanent(epicure)));
+    assert!(
+        !crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(epicure)),
+        "another target creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    (s, epicure, ogre)
+}
+
+#[test]
+fn markov_retribution_pumps_before_the_vampire_bites() {
+    let (bite, _, ogre) = retribution(1);
+    assert!(bite.game().state.permanents[ogre].is_some(), "1 damage");
+
+    let (both, epicure, ogre) = retribution(2);
+    assert!(both.game().state.permanents[ogre].is_none(), "2 damage");
+    assert_eq!(both.game().characteristics(epicure).pt(), (2, 1));
+}
+
+#[test]
+fn markov_purifier_may_pay_to_draw_after_gaining_life() {
+    let mut s = five_color_setup(&["Markov Purifier"]);
+    let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purifier], None);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 22);
+    s.set_player_mana_pool(0, "CC");
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| {
+        !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+    });
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
+fn markov_waltzer_pumps_up_to_two_of_your_creatures() {
+    let mut s = five_color_setup(&["Markov Waltzer", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Markov Waltzer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert_eq!(s.game().characteristics(elves).pt(), (2, 1));
+}
+
+#[test]
+fn wedding_invitation_draws_then_frees_a_vampire_with_lifelink() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Wedding Invitation", "Voldaren Epicure", "Gray Ogre"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::enter_and_settle(&mut s, "Wedding Invitation");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    let invitation = crate::support::inspect::permanent_named(&s, "Wedding Invitation");
+    let epicure = s.force_permanent_on_battlefield(0, "Voldaren Epicure");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    let mut human = s.clone();
+    activate(&mut human, invitation, 0);
+    assert!(human.choose_target(Target::Permanent(ogre)));
+    settle(&mut human);
+    assert!(human.game().cant_be_blocked(ogre));
+    assert!(!crate::support::inspect::keywords(&human, ogre).has(Keyword::Lifelink));
+
+    activate(&mut s, invitation, 0);
+    assert!(s.choose_target(Target::Permanent(epicure)));
+    settle(&mut s);
+    assert!(s.game().cant_be_blocked(epicure));
+    assert!(crate::support::inspect::keywords(&s, epicure).has(Keyword::Lifelink));
+}

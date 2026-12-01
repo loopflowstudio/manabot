@@ -131,6 +131,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 [Color::White, Color::Black],
             ),
         ),
+        token(
+            "token.insect_1_1_g",
+            "aa47df37-f246-4f80-a944-008cdf347dad",
+            creature(
+                face("Insect", [CardType::Creature], &["Insect"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
+        ),
     ]
 }
 

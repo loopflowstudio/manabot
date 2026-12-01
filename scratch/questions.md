@@ -12,3 +12,14 @@ Slice 5 choices, each reversible:
 - Bloodcaster's "this creature or another nontoken creature you control dies"
   is two death triggers (`This`, and another nontoken creature), so a token
   copy of Bloodcaster still bleeds.
+
+Slice 6 choices, each reversible:
+
+- Skulking Killer's "if that opponent controls no other creatures" counts
+  creatures your opponents control other than the target; with two players
+  that opponent is the only one.
+- `token.insect_1_1_g` takes the first plain 1/1 green Insect token printing
+  on Scryfall (`p03`, aa47df37…), not VOW's own token printing.
+- Old Rutstein's land-creature case (Treasure and Insect) is covered by the
+  composition (independent `CardsThisWayMatch` checks) but not tested: no land
+  creature card is defined yet.
