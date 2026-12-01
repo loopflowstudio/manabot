@@ -23,3 +23,9 @@ definitions in Slice 8. The native slice tests exercise both tokens directly.
 Slice 6 animates Memory Trap for the Flickering Hound witness, since the
 Hound targets creatures. The witness gives the returned Trap a different
 target so the old and new exile links can be checked independently.
+
+Slice 7 binds Flourishing Grapple's "that permanent" with `Remember` in
+the first clause, so the bite reaches it only while that target is still
+legal. Craterclaw Colossus and Aerid Konstrari count artifacts once, as the
+instruction resolves. A token enchanted by Ferocity of the Hunt leaves no card
+to return.

@@ -53,21 +53,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 6 — Built in `0359fc633`. Added 24 FRA cards, including Last Gasp and Blazing Crescendo in their first-printing modules. All 21 directed scenarios, eight printing checks, and Scryfall conformance passed. The witness animates Memory Trap so Flickering Hound can target it, and Predictive Preparations applies its counter to every chosen legal target. The ledger is 44/93 for existing composition and 40/40 for event history. Slice 7 adds the remaining red and the selected green and multicolor cards.
 
-### Slice 7 — Composing `01_existing_composition` batch 2: remaining R, G, and Multicolor spells/permanents (22 cards)
-- **Cards (`managym/cards/src/fra.rs`):**
-  - **Red (4):** `Craterclaw Colossus`, `Eardrum Rattler`, `Heartstring Puller`, `Skilled Battlecarver`.
-  - **Green (8):** `Bestial Incursion`, `Flourishing Grapple`, `Restore with Empathy`, `Simulacrum Shaper`, `Sureshot Sower`, `Tethermage's Advantage`, `Vinelasher Adept`, `Wrecking Gecko`.
-  - **Multicolor (10):** `Aerid Konstrari`, `Blessed Ghoul`, `Charge the Sanctum`, `Ferocity of the Hunt`, `Frostbite Pyromental`, `Konstrari Charm`, `Stingerquill Charm`, `Stinging Vitriol`, `Theorix Charm`, `Twisted Fates`.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::craterclaw_ fra::eardrum_rattler fra::heartstring_puller fra::skilled_battlecarver fra::bestial_incursion fra::flourishing_grapple fra::restore_with_empathy fra::simulacrum_shaper fra::sureshot_sower fra::tethermages_advantage fra::vinelasher_adept fra::wrecking_gecko fra::aerid_konstrari fra::blessed_ghoul fra::charge_the_sanctum fra::ferocity_of_the_hunt fra::frostbite_pyromental fra::konstrari_charm fra::stingerquill_charm fra::stinging_vitriol fra::theorix_charm fra::twisted_fates`
-- **Constructed interactions:**
-  - `Flourishing Grapple` strips abilities (e.g. indestructible/deathtouch) from an opposing red or white creature/planeswalker BEFORE own creature deals power damage (and handles one target becoming illegal per CR 608.2b).
-  - `Ferocity of the Hunt` on an opponent's creature or own creature → when enchanted creature dies, returns that exact card tapped under its owner's control (tokens cannot return per CR 111.7).
-  - `Aerid Konstrari` activation creates a `Heartwood` token first, then reads updated artifact count (including that Heartwood) for `+X/+0`.
-  - `Stinging Vitriol` targets opponent once, deals 2, reveals hand, controller chooses nonland card to discard (and fires `Tinybones` / `Titanbones` cleanly).
-  - `Twisted Fates` destroys target nonland permanent and puts +1/+1 counters on each creature target player controls across two independent clauses; `Theorix Charm` mode 0 suspends counter-unless-`{2}` payment cleanly.
-- **Surfaces changed:** `managym/cards/src/fra.rs`, `managym/cards/tests/cards/fra.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 7 — Built in `736a51dc1`. Added 22 red, green and multicolor FRA cards; all 24 directed scenarios, eight printing checks and Scryfall conformance passed. The ledger is 66/93 for existing composition and 40/40 for event history. Implicit target inference binds only the first `ObjectSelector::Target` it finds, so a spell with two targets needs explicit `TargetClause`s (Twisted Fates); Slice 8's multi-target cards should use clauses too.
 
 ### Slice 8 — Composing `01_existing_composition` batch 3: Artifacts & Legendary cycle + ledger backfill & branch-wide refresh (21 cards, incl. 1 reprint)
 - **Cards (20 in `fra.rs`, 1 in `dom.rs`):**
