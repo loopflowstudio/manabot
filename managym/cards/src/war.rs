@@ -5,11 +5,11 @@ use managym_state::{
         Scope, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
-        StaticAbility,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     predicate::CardPredicate,
 };
 
@@ -19,7 +19,39 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bolt_bend(),
         finale_of_revelation(),
         mayhem_devil(),
+        paradise_druid(),
     ]
+}
+
+fn paradise_druid() -> CardDefinition {
+    let text_box = "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color.";
+    CardDefinition {
+        key: "war.paradise_druid",
+        scryfall_id: "6ed8d9e7-cdad-450d-8329-fa653d387a63",
+        printed: PrintedCharacteristics {
+            name: "Paradise Druid".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(2),
+            toughness: Some(1),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::not(Condition::SourceTapped)),
+                keywords: Keywords::of(&[Keyword::Hexproof]),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::mana_choice(
+                    ["W", "U", "B", "R", "G"].map(Mana::parse),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn liliana_dreadhorde_general() -> CardDefinition {

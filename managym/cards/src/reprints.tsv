@@ -1,4 +1,4 @@
-# Scryfall Default Cards (default-cards-20261129100625.jsonl.gz)
+# Scryfall Default Cards (default-cards-20261130220636.jsonl.gz)
 aer.druid_of_the_cowl	fdn klr m19 plst
 aer.heroic_intervention	afc cmm klr ltc m21 mar omb paer pip pm21 prm slc sld tle trc who
 afr.deadly_dispute	blc clb clu fca hbg j25 mar msc otc p30a pip plst sld tdc
@@ -53,6 +53,7 @@ csp.flashfreeze	10e fdn m10 m11 m12 mm2 plst
 dft.caradora_heart_of_alacria	pdft
 dgm.mazes_end	fdn ha3 pdgm pio plst prm rvr sld
 dgm.unflinching_courage	bbd c18 fdn mm3 pio plst
+dis.condemn	10e c14 c17 cmr ddl m11 p07 plst prm ps11 rvr scd spg td0 td2 znc
 dis.macabre_waltz	fdn jmp m19 ori plst rvr sir soi
 dis.trygon_predator	c15 c20 c21 dsc ema fdn gk2 mma otc plst tsr
 dka.drogskol_reaver	2x2 fdn
@@ -89,6 +90,7 @@ dtk.seismic_rupture	fdn
 dtk.surrak_the_hunt_caller	cmm fdc fdn pdtk
 eld.bake_into_a_pie	fdn jmp plst
 eld.charming_prince	fdn peld plst
+eld.embercleave	peld plst spg
 eld.epic_downfall	plst tla
 eld.fabled_passage	blb eoc frc m21 msc pblb peld plst pm21 prm pw21 sld soc tle tmc trc
 eld.heraldic_banner	fdc fdn plst scd
@@ -107,6 +109,7 @@ emn.imprisoned_in_the_moon	afc fdn inr m3c moc pemn plst sir sld slz tle voc
 emn.mirrorwing_dragon	inr j25 pemn sir soc tle
 eoe.lumen_class_frigate	peoe
 eoe.the_dominion_bracelet	peoe
+eve.bloom_tender	2x2 ecl pecl plst prm sld spg
 fdn.abyssal_harvester	pfdn
 fdn.alesha_who_laughs_at_fate	pfdn
 fdn.anthem_of_champions	mar pfdn
@@ -211,6 +214,7 @@ fra.vraskas_final_mercy	pfra
 frf.flamewake_phoenix	fdn pfdn pfrf
 frf.humble_defector	a25 c16 c20 c21 cmr ltc otc pio plst prm tle
 frf.valorous_stance	2xm afc cmr cp3 dbl fdc fdn gn3 inr j22 j25 jmp msc otc pip plst prm tle trc vow
+fut.akroma_s_memorial	ha3 m13 plst sld spg tsr
 fut.rites_of_flourishing	blc c16 m12 sld tle znc
 fut.scout_s_warning	tle
 fut.tarmogoyf	fra ha6 mm2 mm3 mma pfra pip plst puma tsr uma
@@ -244,6 +248,7 @@ ice.pyroclasm	10e 7ed 8ed 9ed a25 ddk ddl dkm dsk m10 m11 mm3 olep p06 plst por 
 iko.aegis_turtle	fdn jmp
 iko.bastion_of_remembrance	blc cmm dsc fic j25 pip plst tdc tle
 iko.drannith_magistrate	piko prm tle
+iko.fiend_artisan	piko prm sld spg
 iko.voracious_greatshark	fdn hbg j25 piko prm
 inv.captain_sisay	ha1 mb2 sds sld tle v11
 inv.opt	dom eld fdn j22 j25 ltc m21 otc pdom plst prm sld sta tdc wc01 woc xln
@@ -444,7 +449,9 @@ ori.harbinger_of_the_tides	c17 ddt fdn j22 pori
 ori.joraga_invocation	fdn
 ori.pyromancers_goggles	c21 fdn sld
 ori.skyraker_giant	cmr fdn
+ori.sphinx_s_tutelage	pio plst spg
 p02.bear_cub	fdn j21 plst
+p02.temporal_manipulation	j15 mb2 me2 plst prm puma sld spg uma
 pjou.heroes_bane	c20 fdn ima jou plst prm
 pls.eladamri_s_call	a25 mh1 sld tle
 pm15.reclamation_sage	2xm c14 c18 c20 cma cmr fdn j22 khc ltc m15 m19 plst prm scd sld tsr
@@ -491,6 +498,7 @@ rtr.izzet_guildgate	c13 c15 c18 c19 clu dgm fdn grn mm3 pio plst rvr
 rtr.rakdos_guildgate	c13 c17 c19 clu dgm fdn mm3 pio plst rna rvr
 rtr.rogues_passage	c15 c17 c19 c20 c21 clb cmm cmr cn2 ddm fdc fdn fic hoc lcc ltc mic mkc moc ncc ori otc pio pip plst pw24 sld soc trc uma who znc
 rtr.selesnya_guildgate	c13 c17 clu cma dgm fdn grn mm3 pio plst rvr znc
+s99.grim_tutor	m21 me3 pm21 prm sld spg
 scg.dragon_mage	c15 c16 fdn gn3 j22 m20 plst scd
 scg.fierce_empath	2xm a25 arc cmd cmm ddu fdn m21 plst sld
 shm.rhys_the_redeemed	2xm pana plst tle
@@ -650,6 +658,7 @@ war.bolt_bend	fdn plst tle
 war.finale_of_revelation	fdn m3c mkc otc pwar
 war.liliana_dreadhorde_general	fdn pfdn prm pwar pwcs rvr sld
 war.mayhem_devil	dsc eoc plst rvr sld slp
+war.paradise_druid	afc fdc j22 j25 ltc pwar sld spg woc
 woe.mocking_sprite	fdn
 woe.quick_study	fdn sos
 woe.ruby_daring_tracker	fdn pwcs
@@ -673,6 +682,7 @@ zen.burst_lightning	fdn mm2 p10 plst prm pw26 soa
 zen.day_of_judgment	e02 fdc fdn m11 m12 mb2 p11 pfdn prm pzen sld sta
 zen.expedition_map	2xm fdn j22 lcc m3c mm2 plst prm sld
 zen.gatekeeper_of_malakir	ddk f10 fdn plst prm
+zen.goblin_bushwhacker	plst sld spg
 zen.into_the_roil	c14 c17 c18 cmr ddm fdn ps11 znr
 zen.lotus_cobra	blc ima j25 pgpx pl25 prm pznr sld trc znr
 zen.rampaging_baloths	blc c13 c14 c18 c19 c21 cma cmr e01 eoc fdn ima j22 m3c p09 prm pzen sld znc

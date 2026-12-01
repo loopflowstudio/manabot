@@ -131,10 +131,7 @@ fn field_trip() -> CardDefinition {
                         ..CardPredicate::basic_land()
                     },
                     EffectValue::Fixed(1),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 ),
                 Effect::Learn,
             ],

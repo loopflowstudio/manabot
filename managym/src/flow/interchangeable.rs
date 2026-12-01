@@ -1381,6 +1381,7 @@ impl<'a> ReferenceCensus<'a> {
             EventBinding::None
             | EventBinding::Surveil
             | EventBinding::ThisWay
+            | EventBinding::Milled
             | EventBinding::Discard { .. }
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices

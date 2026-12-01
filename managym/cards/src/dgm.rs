@@ -36,7 +36,7 @@ fn mazes_end() -> CardDefinition {
                         Effect::search_library(
                             CardPredicate::subtype("Gate"),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(ObjectSelector::Selected, false)],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
                         ),
                         Effect::If {
                             condition: Condition::ControlsAtLeast {

@@ -1,0 +1,196 @@
+set	set_name	first_tagged_release	oracle_ids	main	stage_1_adds	stage_2_adds	stage_3_remaining
+TRK	Star Trek	2026-11-13	295	0	295	0	0
+TRC	Star Trek Commander	2026-11-13	49	0	0	0	49
+SDS	Stardates	2026-11-13	10	0	0	0	10
+FRC	Reality Fracture Commander	2026-10-02	12	0	0	0	12
+FRA	Reality Fracture	2026-10-02	268	98	170	0	0
+HOC	The Hobbit Eternal	2026-08-14	25	0	0	1	24
+HOB	The Hobbit	2026-08-14	187	16	171	0	0
+MSH	Marvel Super Heroes	2026-06-26	270	4	266	0	0
+MSC	Marvel Super Heroes Commander	2026-06-26	283	0	0	0	283
+YSOS	Alchemy: Secrets of Strixhaven	2026-05-19	2	0	0	0	2
+SOS	Secrets of Strixhaven	2026-04-24	255	30	225	0	0
+SOC	Secrets of Strixhaven Commander	2026-04-24	10	0	0	0	10
+SOA	Secrets of Strixhaven Mystical Archive	2026-04-24	13	0	0	2	11
+TMT	Teenage Mutant Ninja Turtles	2026-03-06	187	1	186	0	0
+TMC	Teenage Mutant Ninja Turtles Eternal	2026-03-06	22	0	0	1	21
+PZA	Teenage Mutant Ninja Turtles Source Material	2026-03-06	8	0	0	0	8
+YECL	Alchemy: Lorwyn Eclipsed	2026-02-03	3	0	0	0	3
+ECL	Lorwyn Eclipsed	2026-01-23	252	1	251	0	0
+ECC	Lorwyn Eclipsed Commander	2026-01-23	4	0	0	0	4
+TLE	Avatar: The Last Airbender Eternal	2025-11-21	175	69	0	12	94
+TLA	Avatar: The Last Airbender	2025-11-21	277	277	0	0	0
+SPM	Marvel's Spider-Man	2025-09-26	187	1	186	0	0
+MAR	Marvel Universe	2025-09-26	24	0	0	1	23
+OMB	Through the Omenpaths Bonus Sheet	2025-09-23	17	0	0	2	15
+AA4	Arena Anthology 4	2025-09-23	25	0	0	0	25
+AA3	Arena Anthology 3	2025-09-23	21	0	0	8	13
+AA2	Arena Anthology 2	2025-08-19	25	0	0	15	10
+AA1	Arena Anthology 1	2025-08-19	25	0	0	0	25
+EOS	Edge of Eternities: Stellar Sights	2025-08-01	16	0	0	0	16
+EOE	Edge of Eternities	2025-08-01	252	5	247	0	0
+EOC	Edge of Eternities Commander	2025-08-01	4	0	0	0	4
+FIN	Final Fantasy	2025-06-13	304	7	296	1	0
+FIC	Final Fantasy Commander	2025-06-13	20	0	0	0	20
+FCA	Final Fantasy: Through the Ages	2025-06-13	17	0	0	0	17
+PA1	Pioneer Anthology 1	2025-05-05	1	0	0	0	1
+TDM	Tarkir: Dragonstorm	2025-04-11	253	14	238	1	0
+TDC	Tarkir: Dragonstorm Commander	2025-04-11	11	0	0	0	11
+YDFT	Alchemy: Aetherdrift	2025-03-04	2	0	0	0	2
+DRC	Aetherdrift Commander	2025-02-14	4	0	0	0	4
+DFT	Aetherdrift	2025-02-14	256	2	254	0	0
+PIO	Pioneer Masters	2024-12-10	298	2	0	7	289
+J25	Foundations Jumpstart	2024-11-15	201	0	1	4	196
+FDN	Foundations	2024-11-15	229	229	0	0	0
+DSK	Duskmourn: House of Horror	2024-09-27	266	2	0	18	246
+YBLB	Alchemy: Bloomburrow	2024-08-20	1	0	0	0	1
+BLC	Bloomburrow Commander	2024-08-02	9	0	0	1	8
+BLB	Bloomburrow	2024-08-02	260	7	0	17	236
+MH3	Modern Horizons 3	2024-06-14	291	0	0	29	262
+M3C	Modern Horizons 3 Commander	2024-06-14	8	0	0	0	8
+YOTJ	Alchemy: Outlaws of Thunder Junction	2024-05-07	5	0	0	0	5
+OTP	Breaking News	2024-04-19	25	0	0	4	21
+OTJ	Outlaws of Thunder Junction	2024-04-19	260	0	0	11	249
+OTC	Outlaws of Thunder Junction Commander	2024-04-19	4	0	0	0	4
+BIG	The Big Score	2024-04-19	29	0	0	3	26
+YMKM	Alchemy: Murders at Karlov Manor	2024-03-05	2	0	0	0	2
+CLU	Ravnica: Clue Edition	2024-02-23	1	0	0	0	1
+SPG	Special Guests	2024-02-09	53	6	0	9	38
+MKM	Murders at Karlov Manor	2024-02-09	269	2	1	18	248
+YLCI	Alchemy: Ixalan	2023-12-05	1	0	0	0	1
+LCI	The Lost Caverns of Ixalan	2023-11-17	276	3	0	13	260
+LCC	The Lost Caverns of Ixalan Commander	2023-11-17	4	0	0	0	4
+YWOE	Alchemy: Wilds of Eldraine	2023-10-10	2	0	0	0	2
+WOT	Wilds of Eldraine: Enchanting Tales	2023-09-08	31	4	0	1	26
+WOE	Wilds of Eldraine	2023-09-08	268	7	0	37	224
+CMM	Commander Masters	2023-08-04	1	0	0	0	1
+HA7	Historic Anthology 7	2023-07-18	24	1	1	2	20
+EA3	Explorer Anthology 3	2023-07-18	24	0	0	1	23
+LTR	The Lord of the Rings: Tales of Middle-earth	2023-06-23	282	0	0	16	266
+LTC	Tales of Middle-earth Commander	2023-06-23	15	1	0	6	8
+MAT	March of the Machine: The Aftermath	2023-05-12	50	1	0	2	47
+MUL	Multiverse Legends	2023-04-21	18	1	0	1	16
+MOM	March of the Machine	2023-04-21	276	2	1	8	265
+MOC	March of the Machine Commander	2023-04-21	5	0	0	3	2
+SIS	Shadows of the Past	2023-03-21	58	0	0	6	52
+SIR	Shadows over Innistrad Remastered	2023-03-21	227	3	0	4	220
+YONE	Alchemy: Phyrexia	2023-02-28	1	0	0	0	1
+ONE	Phyrexia: All Will Be One	2023-02-10	259	2	1	5	251
+ONC	Phyrexia: All Will Be One Commander	2023-02-10	1	0	0	1	0
+DMR	Dominaria Remastered	2023-01-13	1	0	0	1	0
+YBRO	Alchemy: The Brothers' War	2022-12-13	1	0	0	0	1
+EA2	Explorer Anthology 2	2022-12-13	23	1	0	2	20
+BRR	The Brothers' War Retro Artifacts	2022-11-18	42	4	0	5	33
+BRO	The Brothers' War	2022-11-18	265	8	0	4	253
+UNF	Unfinity	2022-10-07	1	0	0	0	1
+YDMU	Alchemy: Dominaria	2022-10-05	10	1	0	8	1
+DMU	Dominaria United	2022-09-09	256	9	1	7	239
+DMC	Dominaria United Commander	2022-09-09	2	0	0	1	1
+HA6	Historic Anthology 6	2022-07-28	20	0	1	2	17
+EA1	Explorer Anthology 1	2022-07-28	19	2	0	2	15
+HBG	Alchemy Horizons: Baldur's Gate	2022-07-07	111	2	0	3	106
+CLB	Commander Legends: Battle for Baldur's Gate	2022-06-10	1	0	0	0	1
+SNC	Streets of New Capenna	2022-04-29	254	8	0	12	234
+NEO	Kamigawa: Neon Dynasty	2022-02-18	268	2	1	12	253
+YMID	Alchemy: Innistrad	2021-12-09	5	0	0	0	5
+VOW	Innistrad: Crimson Vow	2021-11-19	256	3	7	2	244
+MID	Innistrad: Midnight Hunt	2021-09-24	259	7	5	4	243
+J21	Jumpstart: Historic Horizons	2021-08-26	337	7	2	15	313
+AFR	Adventures in the Forgotten Realms	2021-07-23	257	3	0	9	245
+MH2	Modern Horizons 2	2021-06-18	17	0	0	10	7
+HA5	Historic Anthology 5	2021-05-27	25	0	0	1	24
+STX	Strixhaven: School of Mages	2021-04-23	275	13	0	10	252
+STA	Strixhaven Mystical Archive	2021-04-23	40	4	0	15	21
+C21	Commander 2021	2021-04-23	2	0	0	1	1
+HA4	Historic Anthology 4	2021-03-11	25	2	0	3	20
+KHM	Kaldheim	2021-02-05	288	8	1	5	274
+CMR	Commander Legends	2020-11-20	1	0	0	1	0
+KLR	Kaladesh Remastered	2020-11-12	265	6	2	9	248
+ZNR	Zendikar Rising	2020-09-25	259	11	0	5	243
+ANB	Arena Beginner Set	2020-08-13	19	1	0	0	18
+AKR	Amonkhet Remastered	2020-08-13	284	5	0	1	278
+2XM	Double Masters	2020-08-07	1	0	0	1	0
+JMP	Jumpstart	2020-07-17	301	17	4	4	276
+AJMP	Jumpstart Arena Exclusives	2020-07-17	5	1	0	0	4
+M21	Core Set 2021	2020-07-03	222	15	0	3	204
+HA3	Historic Anthology 3	2020-05-21	26	2	0	0	24
+IKO	Ikoria: Lair of Behemoths	2020-04-24	235	7	0	14	214
+HA2	Historic Anthology 2	2020-03-12	24	2	0	1	21
+THB	Theros Beyond Death	2020-01-24	259	9	0	5	245
+HA1	Historic Anthology 1	2019-11-21	20	4	0	1	15
+ELD	Throne of Eldraine	2019-10-04	275	17	0	26	232
+M20	Core Set 2020	2019-07-12	249	23	0	6	220
+MH1	Modern Horizons	2019-06-14	3	1	0	1	1
+WAR	War of the Spark	2019-05-03	251	6	0	7	238
+RNA	Ravnica Allegiance	2019-01-25	259	10	5	4	240
+UMA	Ultimate Masters	2018-12-07	4	1	0	1	2
+G18	M19 Gift Pack	2018-11-16	5	0	0	0	5
+GRN	Guilds of Ravnica	2018-10-05	255	12	5	2	236
+C18	Commander 2018	2018-08-10	1	0	0	1	0
+XANA	Arena New Player Experience Extras	2018-07-14	4	0	0	0	4
+PANA	MTG Arena Promos	2018-07-14	7	1	0	0	6
+OANA	Arena New Player Experience Cards	2018-07-14	3	1	0	0	2
+ANA	Arena New Player Experience	2018-07-14	6	0	0	4	2
+M19	Core Set 2019	2018-07-13	256	35	1	2	218
+DOM	Dominaria	2018-04-27	257	15	3	4	235
+DDU	Duel Decks: Elves vs. Inventors	2018-04-06	1	0	0	0	1
+RIX	Rivals of Ixalan	2018-01-19	190	12	1	2	175
+IMA	Iconic Masters	2017-11-17	1	0	0	1	0
+XLN	Ixalan	2017-09-29	268	12	2	7	247
+HOU	Hour of Devastation	2017-07-14	2	0	0	1	1
+AKH	Amonkhet	2017-04-28	1	0	0	0	1
+AER	Aether Revolt	2017-01-20	1	0	0	0	1
+C16	Commander 2016	2016-11-11	2	0	0	0	2
+KLD	Kaladesh	2016-09-30	2	0	0	1	1
+SOI	Shadows over Innistrad	2016-04-08	1	0	0	0	1
+OGW	Oath of the Gatewatch	2016-01-22	7	0	0	0	7
+BFZ	Battle for Zendikar	2015-10-02	1	0	0	0	1
+ORI	Magic Origins	2015-07-17	3	0	0	0	3
+DTK	Dragons of Tarkir	2015-03-27	1	0	0	0	1
+GVL	Duel Decks Anthology: Garruk vs. Liliana	2014-12-05	1	0	0	1	0
+KTK	Khans of Tarkir	2014-09-26	246	12	5	9	220
+VMA	Vintage Masters	2014-06-16	5	0	0	4	1
+JOU	Journey into Nyx	2014-05-02	2	0	0	0	2
+C13	Commander 2013	2013-11-01	1	0	0	1	0
+DDL	Duel Decks: Heroes vs. Monsters	2013-09-06	1	0	0	1	0
+M14	Magic 2014	2013-07-19	1	0	0	0	1
+DGM	Dragon's Maze	2013-05-03	1	0	0	0	1
+GTC	Gatecrash	2013-02-01	1	0	0	0	1
+RTR	Return to Ravnica	2012-10-05	1	0	0	1	0
+M13	Magic 2013	2012-07-13	1	0	0	0	1
+DKA	Dark Ascension	2012-02-03	3	0	0	1	2
+ISD	Innistrad	2011-09-30	1	0	0	0	1
+M12	Magic 2012	2011-07-15	2	0	0	1	1
+NPH	New Phyrexia	2011-05-13	1	0	0	0	1
+MBS	Mirrodin Besieged	2011-02-04	2	0	0	1	1
+SOM	Scars of Mirrodin	2010-10-01	4	0	0	1	3
+M11	Magic 2011	2010-07-16	1	0	0	1	0
+WWK	Worldwake	2010-02-05	8	0	0	6	2
+ZEN	Zendikar	2009-10-02	1	0	0	0	1
+ARB	Alara Reborn	2009-04-30	2	0	0	0	2
+ALA	Shards of Alara	2008-10-03	1	0	0	0	1
+EVE	Eventide	2008-07-25	5	0	0	2	3
+SHM	Shadowmoor	2008-05-02	11	0	0	4	7
+MOR	Morningtide	2008-02-01	9	2	0	1	6
+LRW	Lorwyn	2007-10-12	19	0	3	3	13
+FUT	Future Sight	2007-05-04	1	0	0	0	1
+DIS	Dissension	2006-05-05	3	0	1	1	1
+RAV	Ravnica: City of Guilds	2005-10-07	1	0	0	0	1
+SOK	Saviors of Kamigawa	2005-06-03	1	0	0	0	1
+CHK	Champions of Kamigawa	2004-10-01	2	0	0	2	0
+5DN	Fifth Dawn	2004-06-04	1	0	0	0	1
+MRD	Mirrodin	2003-10-02	4	0	0	3	1
+SCG	Scourge	2003-05-26	1	0	0	1	0
+ONS	Onslaught	2002-10-07	2	0	0	0	2
+ODY	Odyssey	2001-10-01	2	1	0	0	1
+APC	Apocalypse	2001-06-04	2	0	0	0	2
+PLS	Planeshift	2001-02-05	1	0	0	1	0
+NEM	Nemesis	2000-02-14	2	0	0	2	0
+ULG	Urza's Legacy	1999-02-15	1	0	0	1	0
+USG	Urza's Saga	1998-10-12	1	0	0	1	0
+P02	Portal Second Age	1998-06-24	1	0	0	0	1
+EXO	Exodus	1998-06-15	1	0	0	1	0
+WTH	Weatherlight	1997-06-09	1	0	0	1	0
+MIR	Mirage	1996-10-08	2	0	0	2	0
+ICE	Ice Age	1995-06-03	1	0	0	1	0
+FEM	Fallen Empires	1994-11-01	1	0	0	1	0

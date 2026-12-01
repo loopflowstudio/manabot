@@ -145,13 +145,16 @@ quarter of its 128-update schedule
 
 The recipes we maintain are the files in `manabot/recipes/` that define
 `train`: `local.py` (a two-update smoke with no evaluation, for checking an
-installation), `baseline.py`, `elemental.py`, and `belief_policy.py` with
-`belief_sampler.py`, which `experiments/belief.py` declares as two jobs
-([starting from another run](#a-recipe-that-starts-from-another-run)). An experiment
-file that defines `train` runs the same way
+installation), `baseline.py`, `elemental.py`, `tla_trophy.py` (the standing TLA
+trophy recipe with `small`/`medium`/`large` presets, frozen controls, and a
+[promotion ledger](../manabot/recipes/tla_trophy.md); see
+[The standing TLA recipe](experiments.md#the-standing-tla-recipe)), and
+`belief_policy.py` with `belief_sampler.py`, which `experiments/belief.py`
+declares as two jobs ([starting from another run](#a-recipe-that-starts-from-another-run)).
+An experiment file that defines `train` runs the same way
 (`uv run etude train experiments/batched_baseline.py`). A recipe's device is a
 config field with the recipe's own default (`cpu` for local and Elemental,
-`cuda` for baseline); nothing selects a device automatically.
+`cuda` for baseline and `tla_trophy`); nothing selects a device automatically.
 
 `manabot train` exits with migration guidance naming the `etude train` command above. Its
 `--out` directories, which kept the learner in one `state.pt`, are not read
@@ -170,8 +173,8 @@ clipping then applies (see `manabot/training/mps.py`). The repository lock
 installs 2.15; with an older Torch, an MPS run stops before training with a
 message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
-automatic operator fallback is enabled. Precision follows the
-[one rule for every GPU backend](#reduced-precision); TF32 is CUDA-only. Belief
+automatic operator fallback is enabled. Precision is declared per recipe
+([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief
 inputs and frozen opponents are unsupported on MPS. Training monitoring and
 search use CPU. Managed Etude evaluation selects its own
 [inference device](evaluation.md#etude-evaluation). On Apple Silicon, the local,
@@ -766,6 +769,8 @@ policy. To continue a run with its Adam and EMA, continue the run
 ([recovery](#recovery)). The published model must equal the run's, with one
 exception: a control that keeps the decision log may seed a memory encoder
 ([starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk)).
+A fresh learner uses the checkpoint's weights and readings with the run's row
+budgets. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 ## Experiments
 
@@ -905,14 +910,14 @@ uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 `coordinates/learner_transitions`, phase seconds under `time/`
 (`time/collection`, `time/learning/minibatches/forward_and_loss`,
-`time/combat_probe`), CUDA high-water marks
-(`memory/peak_allocated_cuda_bytes`, `memory/peak_reserved_cuda_bytes`),
-MPS current tensor/driver allocations (`memory/allocated_mps_bytes`,
-`memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`),
-one-minute host load (`coordinates/host_load_1m`) and
-`selection_groups/<action type>/<terminal distance>/rows`. Device metrics are
-absent on other devices. CUDA peaks cover the process lifetime; MPS allocations
-are current observations, not peaks. Completed self-play
+`time/combat_probe`), CUDA per-update tensor peak
+(`memory/peak_allocated_cuda_bytes`), Torch MPS current tensor/driver
+allocations (`memory/allocated_mps_bytes`,
+`memory/driver_allocated_mps_bytes`), MLX GPU current active allocation
+(`memory/active_mlx_bytes`), process RSS (`coordinates/rss_bytes`), per-update
+peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
+(`coordinates/host_load_1m`) and
+`selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
 and `opponent_deck` (deck identities), `seat` (the native seat of `deck`, 0 on
@@ -968,6 +973,39 @@ PPO value loss is half the squared lambda-target residual; categorical move
 learning records its own. Loss, entropy and KL describe the last optimized
 minibatch. RSS, device allocation and host load are resource observations, not
 learning quality. Throughput is cumulative work over observed elapsed cost.
+
+#### Peak VRAM
+
+Self-play reports show **Peak VRAM** beside **Process memory** for runs that
+record `coordinates/vram_peak_bytes`. Each row covers the interval since the
+previous update's read and reset. The first interval includes startup and
+restore. Work between updates, including checkpoint exports and failed
+attempts retried in the same process, counts toward the next completed update.
+
+- **Torch CUDA** records the allocator's peak reserved bytes. This excludes
+  the CUDA context and can fall between updates when PyTorch releases cached
+  blocks. `memory/peak_allocated_cuda_bytes` tracks the live tensor peak over
+  the same interval. [PyTorch CUDA memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html#memory-management)
+- **MLX GPU** (`mps` or `gpu`) records peak live-array bytes, excluding MLX's
+  buffer cache. CUDA's reserved-byte limit applies only to CUDA runs.
+- **CPU and Torch MPS** omit the coordinate. Torch MPS exposes current
+  allocations only.
+
+Etude charts average updates within buckets and seeds within a job. To check
+the Colab L4 memory guard, take each run’s maximum through its last logged
+update. An empty series yields `None`. [Trial guards](experiments.md#objective-and-guards)
+
+```python
+from etude.train.read import read
+
+run = read(runs_dir, experiment, run_id)
+peak_bytes = max(run.points("coordinates/vram_peak_bytes", "updates").y, default=None)
+```
+
+Older CUDA runs, including the `tla-v1` controls, have no **Peak VRAM** series.
+Their `memory/peak_reserved_cuda_bytes` and `memory/peak_allocated_cuda_bytes`
+both report lifetime peaks. New runs use `coordinates/vram_peak_bytes` for
+reserved memory and keep the allocated key for per-update peaks.
 
 #### Combat probe
 
@@ -1100,6 +1138,8 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `nonfinite_count` | Zero in admitted batches; failures name their invariant. |
 | `actor_rows`, `critic_rows` | Unique selected rows before epoch reuse. Actor-only filtering can leave zero actor rows. |
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
+| `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
+| `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
 | `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
@@ -1110,12 +1150,17 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `clip_fraction` | Ratios outside the clip interval in the last minibatch. |
 | entropy, collection/reference KL, loss | Last optimized minibatch; padding excluded. |
 
-Batch summaries run every update. Gradient counts, per-module norms and
-parameter movement sample the **first optimized minibatch at iteration 1 and
-every 25th iteration**; finiteness checks run on every optimizer step. Missing
-samples are absent, not interpolated. Forced choices and filtering can explain
-zeros; missing gradients or zero parameter movement need investigation. None of
-these measure playing strength.
+Batch summaries run every update. Damped-policy and PPO log behavior drift
+on the first trained minibatch when collection used the learner's weights.
+The four readings are stored before Adam, appear in `incident.json` if the
+first step fails, and are plotted on a log scale in the `ML` panel. Damped-policy
+recipes can also set `max_log_ratio` to reject a step if any sampled action's
+absolute log-ratio exceeds that limit.
+
+Gradient counts, per-module norms and parameter movement sample the **first
+optimized minibatch at iteration 1 and every 25th iteration**. Finiteness
+checks run on every optimizer step. Forced choices and filtering can explain
+zeros. Missing gradients or zero parameter movement need investigation.
 
 Module names follow top-level policy modules such as `policy_head` and
 `semantic_cards`. Object-attention layers are numbered from `attention_0` in
@@ -1167,47 +1212,80 @@ measure optimizer steps in isolation.
 
 ### Reduced precision
 
-A CUDA loop can trade exact float32 arithmetic for tensor-core speed in its
-settings:
+`SelfPlay.precision` states the concrete precision a run trains under
+(`"float32"`, `"tf32"`, or `"bf16"`, defaulting to `"float32"`). There is no
+`"auto"` value on `SelfPlay`, so every run's serialized config and resume check
+records the exact precision used. Recipes call
+`recommended_training_precision(device, model, backend=...)`
+(`manabot.training.learning`) when building settings off-GPU:
 
 ```python
-settings = settings.model_copy(update={"device": "cuda", "precision": "tf32", "bucketed_shapes": True})
+from manabot.infra.config import ModelConfig
+from manabot.training.learning import recommended_training_precision
+
+aligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=5)
+unaligned = ModelConfig(hidden_dim=160, attention_layers=8, num_attention_heads=8)
+
+recommended_training_precision("cuda", aligned)                  # "bf16"
+recommended_training_precision("cuda", unaligned)                # "float32" (20-wide heads)
+recommended_training_precision("mps", aligned, backend="mlx")    # "bf16"
+recommended_training_precision("mps", aligned, backend="torch")  # "float32"
+recommended_training_precision("cpu", aligned, backend="mlx")    # "float32"
+
+settings = settings.model_copy(
+    update={
+        "device": config.device,
+        "precision": recommended_training_precision(
+            config.device, settings.model, backend=config.backend
+        ),
+        "bucketed_shapes": True,
+        "live_tokens": True,
+    }
+)
 ```
 
-`SelfPlay` settings state their precision, defaulting to float32; nothing
-resolves it from the device or the model's width. Saved regimes recorded the
-precision they ran with, and a checkpoint keeps what its run recorded.
+Training precision selection is separate from MLX's unconfigured policy default
+and from managed evaluation:
+
+| Context | Rule |
+| --- | --- |
+| CUDA training (`backend="torch"`, `device="cuda"`) | `"bf16"` when attention is on, `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`), and head width (`hidden_dim // num_attention_heads`) is divisible by 8; else `"float32"`. Never selects `"tf32"`. |
+| MLX training (`backend="mlx"`, `device="mps"`) | `"bf16"` when `hidden_dim >= 160` (`BF16_MIN_HIDDEN_DIM`); else `"float32"`. |
+| Torch MPS and any CPU training | `"float32"`. (`backend="mlx"` with `device="cuda"` raises `ValueError`.) |
+| Managed evaluation | `recommended_eval_precision` ([Evaluation precision](evaluation.md#etude-evaluation)). |
+| Unconfigured MLX policies | `manabot.backends.mlx.arrays.default_precision` (`bfloat16` from width 160). |
 
 | `precision` | What changes |
 | --- | --- |
 | `float32` (default) | Nothing; the process's own TF32 switches are left as they were. |
-| `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. |
+| `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. Always explicit. |
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
-Managed checkpoint evaluations declare their precision. The automatic evaluation
-probe and unconfigured MLX policies use a bfloat16 width floor of 160, with
-an additional head-width check for CUDA evaluation.
-([Evaluation precision](evaluation.md#etude-evaluation))
-
-Self-play TF32 requires CUDA. Self-play BF16 requires CUDA or MPS. The field
+Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
+`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
 is serialized in every `SelfPlay`, so a run's recorded config names the
 precision it trained under. Declare reduced-precision variants as new recipes.
 Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
+Under reduced precision, watch `numerical/behavior_log_ratio_*`
+([metrics](#metrics)) for collection-vs-learner forward drift before the first
+optimizer step.
 
-On an L4 with bucketed shapes, BF16 training was slower than float32 at
-w160l8, 1.66× faster per learner step at w256l8,
-and 2–2.7× faster at w384l8 ([measurement](../experiments/reports/cuda_precision.md)).
-On an M4 Max at w384l8 with 256 streams, a whole update took 261 s in bfloat16
-against 277 s in float32 on MPS, and 208 s against 263 s on MLX ([measurement](../experiments/reports/mps_retest.md)).
+On an L4 with bucketed shapes and padded attention (no live tokens), BF16
+training was slower than float32 at unaligned 8×20 `w160l8`, 1.66× faster per
+learner step at `w256l8`, and 2–2.7× faster at `w384l8`
+([measurement](../experiments/reports/cuda_precision.md)). On an M4 Max at
+`w384l8` with 256 streams, a whole update took 261 s in bfloat16 against 277 s
+in float32 on MPS, and 208 s against 263 s on MLX
+([measurement](../experiments/reports/mps_retest.md)).
 
-In the earlier [learning A/B](../experiments/reports/precision_ladder.md), BF16 seed
-32401 stopped after 140 completed updates with
-`behavior_log_probability_mismatch`, which kept `auto` at float32. Playing
-strength was not scored, and the failure does not establish a strength
-difference. Its cause was independent of precision: a check then compared
-collection's device `exp` of a subnormal legal probability with the host's,
-which the [sampling contract](#sampling-contract) no longer stores or compares
+In the earlier [learning A/B](../experiments/reports/precision_ladder.md), BF16
+seed 32401 stopped after 140 completed updates with
+`behavior_log_probability_mismatch`. Playing strength was not scored, and the
+failure does not establish a strength difference. Its cause was independent of
+precision: a check then compared collection's device `exp` of a subnormal legal
+probability with the host's, which the [sampling contract](#sampling-contract)
+no longer stores or compares
 ([cause and proof](../experiments/reports/bf16_behavior_logs.md)). The A/B
 used bucketed shapes without live-token attention; their combination with
 BF16 has no learning admission from this run. TF32 remains explicit.
@@ -1461,15 +1539,24 @@ failed/incomplete games in their original scheduled slots, never replacing them
 with successful games. Training replacement biases learning toward games that
 fit the declared limits.
 
-Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger: setup, seed,
-stream, seat, full action prefix including the rejected action, native
-pre-command frame, error and identities. Resource-limit receipts also retain
-the observation configuration so replay crosses the same encoding boundary.
-Never publish the ledger as a replay. Replay a receipt by its one-based line:
+Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
+A failure receipt retains the setup, seed, stream, seat, action prefix through
+the rejected action, native pre-command frame and error. Resource-limit
+receipts also retain the observation configuration. When the ledger opens, it
+binds the engine build and writes it in the top-level `identities` object on
+each subsequent non-completed line.
+
+Replay a receipt by its one-based line number. Selecting a completed game
+exits with code 2.
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/game-attempts/0000.jsonl --attempt 1 --seconds 30
 ```
+
+If the native extension or engine recording source differs, or an older line
+has absent, `null` or empty identities, replay exits with code 2. Add
+`--allow-changed-runtime` to replay those inputs. A malformed identities
+value (such as a JSON array) exits with code 2 even with the flag.
 
 After a fix, resume the run or start a new one
 ([recovery](#recovery)). A resumed run keeps its ledgers, so resuming does not
@@ -1493,15 +1580,17 @@ uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --
 uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
 ```
 
-Replay (`managym.replay`) runs in a bounded subprocess. Records require
-matching source and native bytes unless `--allow-changed-runtime` is given; a
-world mismatch is always refused. It reports:
+Failure replay runs in a bounded subprocess. Game records require matching
+engine source and native bytes unless `--allow-changed-runtime` is given.
+Historical arena traces check the native bytes.
 
 | Field | Meaning |
 | --- | --- |
 | `matches_binding` | The retained pre-command frame (and for arena, prefix, offer, Command and state) agrees; `null` if unavailable or not reached. |
 | `at_retained_failure` | Replay reached execution at the retained boundary. |
 | `matches_error` | Observed exception class and message agree, comparing `AgentError` / `NativePanic` with PyO3's `PyAgentError` / `PanicException` and ignoring `; native_failure=` suffixes (`matches_retained_error`). |
+| `matches_runtime` | For `game_errors` ledger and game-record inputs, `true` if native bytes and recording source agree, `false` if either differs, or `null` if the receipt has no identities. |
+| `native_sha256` | For the same inputs, the SHA-256 digest of the running native extension. |
 | `original_outcome` | The retained outcome; interrupted journals stay `execution_outcome_unknown`. |
 
 Only agreement on binding, boundary and error reproduces a known failure.
@@ -1549,7 +1638,7 @@ A run that stops making progress has already left what locates it:
 
 ```sh
 cat ~/.etude/track/demo/out/game-journals/operation.json      # the phase that did not return
-cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it was noticed, and why
+cat ~/.etude/track/demo/out/game-journals/escalations.jsonl   # when it escalated or stood down, and why
 less ~/.etude/track/demo/out/game-journals/stacks.txt         # every thread's stack
 ```
 
@@ -1562,18 +1651,37 @@ No option is needed for these. Training runs
 | `detailed` | Also writes a durable journal of every producer's games, `game-journals/PRODUCER.jsonl`, before and after each native call; marks each batched inference step; and turns on the engine's profiler scopes. |
 | `off` | No marker, watchdog, journal or per-step read. |
 
-The run moves itself from `standard` to `detailed`, and records the reason in
-`escalations.jsonl`, when no operation returns for `stall_seconds` (default
-600) or collection falls below a quarter of its trailing decisions per second. On a
-stall the watchdog first writes each producer's games in progress to its
-`PRODUCER.snapshot.json` and dumps the stacks, then journals later calls to
-`PRODUCER.jsonl`. You can ask for the same at any time:
+A stall lasting `stall_seconds` (default 600), or collection below a quarter
+of its trailing decisions per second, triggers detailed diagnostics. For
+example, a slow collection saves the current games and stacks. The next
+collection runs with per-call journaling. If it returns cleanly within
+`stall_seconds`, training resumes at `standard`. A later non-step phase that
+reports progress can also establish recovery. The watchdog includes the slow
+sample in its trailing rate and skips the journaled window.
+
+Look for the pair of events in `escalations.jsonl`.
+
+```json
+{"automatic": true, "event": "escalate", "operation": "collection", "reason": "collection rate 4.2 below 0.25 of trailing 24.0", "timestamp": 1764612000.0}
+{"automatic": true, "event": "stand_down", "operation": "collection", "reason": "stood down after clean collection", "timestamp": 1764612035.0}
+```
+
+After recovery, per-step markers stop. Each producer stops its watchdog
+journal and profiler on its next native call. The snapshot and journal
+survive collector replacement and remain available if the run hangs or exits
+during recovery. A later escalation refreshes the snapshot and starts a
+fresh journal unless the previous one is still open. Older history rows
+without an `event` field record escalations.
+
+To keep detailed logging for the rest of a running job, create the request
+file. This records an escalation with `"automatic": false`. The watchdog
+continues capturing snapshots and stacks on stalls and slowdowns.
 
 ```sh
 touch ~/.etude/track/demo/out/diagnostics.request     # the watchdog reads it within a second
 ```
 
-or declare a new run detailed from the start:
+To start a run with detailed logging, set `diagnostics` in its config.
 
 ```sh
 uv run etude train manabot/recipes/local.py --experiment journal-demo --config '{"diagnostics": "detailed"}'
@@ -1688,9 +1796,8 @@ larger of the last checkpoint size and 64 KiB. Allow for one oversized record
 and a temporary checkpoint during compaction. Directory entries are synced on
 creation/replacement. Phase-only changes do not serialize action prefixes, but
 fresh decision frames still need serialization and each boundary needs durable
-I/O. This is the cost of the `detailed` level; the `standard` level writes
-only the operation marker. CUDA rates are not yet measured; the comparison is
-[recording cost](../experiments/recording_cost.md).
+I/O. A standard run pays this per-call cost during watchdog escalation.
+CUDA rates are still unmeasured. See [recording cost](../experiments/recording_cost.md).
 
 A deterministic fixture with a 10,000-action prefix and five publications wrote
 32,743 bytes instead of the previous full-snapshot path's 153,601 bytes. Both
@@ -1701,11 +1808,10 @@ throughput.
 
 Retained file count is bounded by the run's maximum simultaneous producers;
 bytes depend on active prefixes and the compaction allowance. Successful games
-supersede earlier inputs; this is not a complete game archive. Final cursors
-remain after close, and immutable failure receipts stay separate. A torn final
-append reports an incomplete tail and projects only complete records; malformed
-complete records
-or sequence gaps fail inspection. An incomplete first checkpoint is rejected.
+supersede earlier inputs while a journal is active. Final cursors remain after
+close. Immutable failure receipts stay separate. A torn final append reports an
+incomplete tail and projects only complete records. Malformed complete records,
+sequence gaps and an incomplete first checkpoint fail inspection.
 A missing return acknowledgment remains pending with unknown outcome.
 
 The run registers the journal directory before training starts and registers

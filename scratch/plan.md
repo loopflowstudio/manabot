@@ -344,21 +344,29 @@ Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
 ### Pass 10 — Pre-delivery gaps (`f1`), open keywords & `bench_states` drift (`f4`)
 
 - Fix `flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura` panic at `proposed_event.rs:1769` ("event requiring a choice needs a retained caller") so quiet state-edit moves defer an unattached Aura cleanly.
+  Preserve the `ProposedEvent` global entry batch and its CR 303.4f–g attachment choice, which ignores hexproof and shroud.
 - Add missing LLM-text labels in `manabot/semantic/text_observation.py` for all native decision codes up to `MAX_DECISION_CODE` (`40..=44`) and for `PlayerTurnHistory.was_dealt_noncombat_damage`.
 - Update `tests/model/test_input_scales.py` for the appended player column (24 → 25) and snapshot the 28 missing FRA cards into `managym/tests/fixtures/scryfall_cards.json` (`uv run scripts/refresh_card_fixture.py`).
 - Declare `Keyword::FACT_KEYWORDS` beside `keywords!` and iterate it in the encoder (`agent/observation.rs`, `agent/observation_encoder.rs`) instead of hand-paired `KeywordData` bools / `keyword_names`.
 - Fix the two `bench_states` debug self-tests (`Lathril` and `Convoke`).
 
-### Pass 11 — Activation-cost flag bag & fused or-pay migration (`f2` / F15)
+### Pass 11 — Unified costs and activation restrictions (`f2` / F15)
 
-- Move `discard_source`, `discard_card`, `tap_cost`, `remove_counters`, `add_counters`, `sacrifice`, `exile_source`, `life_cost`, `exile_grantor`, and `tap_grantor` onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`.
-- Fold `PayLifeOrMana`, `ForageOr`, and `SacrificeCost.or_mana` into `PaymentCost::AnyOf`.
+- Move every activation cost onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`. Migrate `discard_source`, `discard_card`, `tap_cost`, `remove_counters`, `add_counters`, `sacrifice`, `exile_source`, `life_cost`, `exile_grantor`, `tap_grantor`, `mana_cost`, `tap_source`, `sacrifice_source`, `return_source`, `loyalty`, `waterbend`, `crew`, `saddle` and `station`.
+- Use `ObjectSelector` on object costs such as discard, exile, tap and counter removal so one cost can identify its source, a chosen object or its grantor. Keep dynamic counts as `EffectValue` where an instruction reads a quantity from the game.
+- Give timing and use restrictions their own struct on `ActivatedAbilityDefinition`. Move `sorcery_timing`, `once_each_turn`, `once_only`, `exhaust`, `power_up`, `own_turn_only`, `before_attackers` and `condition` into it.
+- Move mandatory spell costs, including `AdditionalCost::Sacrifice`, `PayLifeOrMana`, `ForageOr`, `SacrificeCost.or_mana` and `RequiredWaterbend`, onto the same `PaymentCost` vocabulary with `AnyOf` for alternatives. Keep casting modifiers `Kicker`, `Convoke`, `Improvise`, `Delve`, `Replicate`, `FlashSurcharge` and `ExileFromHandAlternative` distinct.
+- Support MTG-578's Blood tokens directly with one cost list for “{1}, {T}, Discard a card, Sacrifice this token.” `PaymentCost::Sacrifice` supports counts above one and checks feasibility for battlefield, graveyard and hand activations, including Falkenrath Forebear's two Blood tokens.
+- If MTG-588 (PR #684) lands first, migrate its cycling cards' `discard_source` costs too. Keep the separate `cycling` marker and its `KeywordAction::Cycle` and `FrameCompletion::Activated { cycling }` behavior.
 - Migrate ~200 card definitions, add required `managym/src/cards/token_renames.rs` entries, and verify `tests/model/test_pinned_pilot.py`, observability guards, and card suites.
 
 ### Pass 12 — Unify remaining duplicate rules vocabularies (`f3`) & fixture/conformance sync
 
-- Merge `EffectValue` and `LayerValue`/`LayerCount` algebras (retiring `CreatureTypes{max}`, `GraveyardCardTypes`, and `LayerValue::Scaled`).
-- Collapse the 7 cast-free verbs (`CopyAndCast`, `Cascade`, `CastFromHandFree`, `ExileUntilNonlandCastFree`, `ExileEachLibraryTopCastFree`, `CastLibraryTopFree`, `MayCastExiled`) onto one `CastWithoutPaying{what, budget, copy}` (~15 cards).
+- Merge `EffectValue` and `LayerValue`/`LayerCount` into an expression evaluated over a shared read context. Keep `Property { of, property, aggregate }` and composable arithmetic, retiring `CreatureTypes{max}`, `GraveyardCardTypes` and `LayerValue::Scaled`.
+  MTG-542 Slice 11 owns the history readers and is folding them into `EffectValue::TurnHistory { who, count, turn }`. Carry that reader into the unified expression. MTG-542 also owns the shared card-batch and card-review skill updates.
+  Preserve MTG-578 Slice 4's `EffectValue::DistinctKeywords { of, listed }` behavior in the unified expression.
+- Collapse the 7 cast-free verbs (`CopyAndCast`, `Cascade`, `CastFromHandFree`, `ExileUntilNonlandCastFree`, `ExileEachLibraryTopCastFree`, `CastLibraryTopFree`, `MayCastExiled`) onto one `CastWithoutPaying` (~15 cards). Freeze the window's remaining count, total mana value budget, source zones, graveyard replacement and copy policy in one record used by the shared offer and continuation path.
+- Lock dynamic quantities and costs before an intermediate choice or replacement can suspend the instruction (CR 608.2h).
 - Migrate `EachPlayerChoosesToExile`, `EachPlayerKeepsCreatures`, and `EachPlayerSacrifices` onto `EachPlayerMay`, and `SearchDistinctNames{end: OpponentSplits}` onto `SelectCards{distinct_names}` + `OpponentChoosesRevealed`.
 - Add `token_renames.rs` entries, verify `tests/model/test_pinned_pilot.py`, `scripts/public_api.py check`, `tests/semantic/test_text_observation.py`, `match_fixtures`, `search_state_contract`, `semantic_conformance_tests`, and refresh Academy fixtures/contracts so PR #670 CI is green before `card-perf`.
 

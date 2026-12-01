@@ -111,7 +111,7 @@ fn brought_back() -> CardDefinition {
             name: "Brought Back".into(),
             mana_cost: Some(ManaCost::parse("{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::Targets(spec.clone()),
                 true,
             )],

@@ -554,6 +554,15 @@ def has_aligned_head_width(model: ModelConfig) -> bool:
     return head_width % ATTENTION_HEAD_ALIGNMENT == 0
 
 
+def cuda_bf16_model_supported(model: ModelConfig) -> bool:
+    """Whether `model` satisfies CUDA's bfloat16 width and attention-head alignment floor."""
+    return (
+        model.hidden_dim >= BF16_MIN_HIDDEN_DIM
+        and model.attention_on
+        and has_aligned_head_width(model)
+    )
+
+
 def validate_training_model(model: ModelConfig) -> ModelConfig:
     """Check alignment at recipe declaration so frozen models can still load."""
     if model.attention_on and not has_aligned_head_width(model):

@@ -35,7 +35,7 @@ fn grow_from_the_ashes() -> CardDefinition {
         vec![Effect::search_library(
             CardPredicate::basic_land(),
             count.into(),
-            vec![Effect::return_to_battlefield(
+            vec![Effect::put_onto_battlefield(
                 ObjectSelector::Selected,
                 false,
             )],

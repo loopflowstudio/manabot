@@ -80,7 +80,7 @@ def capture_adam(
     step: int,
 ) -> AdamState:
     """Export the optimizer's clocks and moments in the caller's canonical groups."""
-    state = dict(tree_flatten(optimizer.state))
+    state = optimizer.state
     if int(state["step"]) != step:
         raise ValueError("adam/step differs from the optimizer count")
     steps: dict[str, int] = {}
@@ -131,7 +131,7 @@ def restore_adam(
             )
             if count < adam.step:
                 state[f"{leaf}.lag"] = mx.array(adam.step - count, dtype=mx.uint64)
-    optimizer.state = tree_unflatten(state)
+    optimizer.state = state
     return sum(count < adam.step for count in adam.param_steps.values())
 
 

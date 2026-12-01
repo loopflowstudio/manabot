@@ -1,7 +1,8 @@
 """Declared training precisions: admission, TF32 switches and bf16 forwards."""
 
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from typing import Literal, cast
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -47,13 +48,17 @@ def test_only_bf16_autocasts(declared: Precision) -> None:
         assert not torch.is_autocast_enabled("cuda")
 
 
-@pytest.mark.filterwarnings("ignore:CUDA is not available")
-@pytest.mark.filterwarnings("ignore:.*MPS.*:UserWarning")
 @pytest.mark.parametrize("device", ["cuda", "mps"])
-def test_bf16_autocasts_gpu_forwards(device: str) -> None:
-    context = torch_learner.forward_precision("bf16", torch.device(device))
-    assert isinstance(context, torch.autocast)
-    assert (context.device, context.fast_dtype) == (device, torch.bfloat16)
+def test_bf16_configures_gpu_autocast(
+    device: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda: True)
+    context = nullcontext()
+    autocast = Mock(return_value=context)
+    monkeypatch.setattr(torch, "autocast", autocast)
+
+    assert torch_learner.forward_precision("bf16", torch.device(device)) is context
+    autocast.assert_called_once_with(device, dtype=torch.bfloat16)
 
 
 @pytest.mark.parametrize("precision", ["tf32", "bf16", "bfloat16", "fp32"])

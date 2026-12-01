@@ -1,7 +1,13 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
 
-use crate::support::{game::five_color_setup, play::enter_and_settle};
-use managym::state::zone::ZoneType;
+use crate::support::{
+    game::{five_color_setup, Scenario},
+    play::enter_and_settle,
+};
+use managym::state::{
+    game_object::{ObjectId, PlayerId},
+    zone::ZoneType,
+};
 
 #[test]
 fn elemental_bond_draws_for_a_creature_with_power_three_or_more() {
@@ -553,4 +559,217 @@ fn joraga_invocation_requires_crystal_barricade_to_block() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+fn tutelage_opponent_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
+    let player = PlayerId(1);
+    let state = &mut s.game_mut().state;
+    let mut top = Vec::new();
+    for name in names {
+        let object = state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|object| state[*object].name == *name && !top.contains(object))
+            .unwrap_or_else(|| panic!("no remaining library copy of {name}"));
+        top.push(object);
+    }
+    state.players[player.0].known_library.forget_order();
+    for &object in top.iter().rev() {
+        state
+            .zones
+            .reposition(ZoneType::Library, player, object, usize::MAX);
+    }
+    top
+}
+
+#[test]
+fn sphinx_s_tutelage_draw_step_mills_only_while_nonlands_share_a_color() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{cast, settle, target_opponent},
+    };
+    use managym::{flow::turn::StepKind, state::mana::Color};
+
+    for (stop, skip_trivial) in [
+        (["Island", "Counterspell"], false),
+        (["Gray Ogre", "Counterspell"], true),
+        (["Meteor Golem", "Solemn Simulacrum"], false),
+    ] {
+        let top = [
+            "Lightning Bolt",
+            "Burst Lightning",
+            "Trygon Predator",
+            "Dreadwing Scavenger",
+            stop[0],
+            stop[1],
+            "Plains",
+        ];
+        let names = [&["Sphinx's Tutelage"][..], &top].concat();
+        let mut s = five_color_setup(&names);
+        cast(&mut s, "Sphinx's Tutelage");
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let cards = tutelage_opponent_top(&mut s, &top);
+        if stop[0] == "Island" {
+            // A colored land still fails the nonland check (as Dryad Arbor would).
+            s.game_mut().state[cards[4]].color_override = Some([Color::Blue].into());
+        }
+        if skip_trivial {
+            // A land drop guarantees a stop after automatic draw-step decisions.
+            pin_top(&mut s, &["Island"]);
+            s.game_mut().skip_trivial = true;
+            s.advance_to_active_step(0, StepKind::Main);
+        } else {
+            s.advance_to_active_step(0, StepKind::Draw);
+            target_opponent(&mut s);
+            settle(&mut s);
+        }
+        for &card in &cards[..6] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{stop:?}");
+        }
+        assert_eq!(zone_of(&s, cards[6]), Some(ZoneType::Library), "{stop:?}");
+    }
+}
+
+#[test]
+fn sphinx_s_tutelage_finishes_discarding_before_its_draw_trigger() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{activate, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Sphinx's Tutelage", "Gray Ogre", "Progenitus"]);
+    let source = s.force_permanent_on_battlefield(0, "Sphinx's Tutelage");
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let cards = tutelage_opponent_top(&mut s, &["Progenitus", "Gray Ogre", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "5U");
+    activate(&mut s, source, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert!(s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .all(|entry| !matches!(entry, StackObject::TriggeredAbility(_))));
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    select_card(&mut s, discard);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Library));
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+}
+
+#[test]
+fn sphinx_s_tutelage_repeats_after_mill_to_exile_and_resumes_exactly() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, command, pass_until, resolve_top, target_opponent},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind, ActionType},
+            observation::Observation,
+        },
+        state::player::DecklistDisclosure,
+    };
+
+    let mut s = five_color_setup(&[
+        "Sphinx's Tutelage",
+        "Dryad Militant",
+        "Opt",
+        "Lightning Bolt",
+        "Burst Lightning",
+        "Gray Ogre",
+        "Meteor Golem",
+    ]);
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    for player in 0..2 {
+        s.force_permanent_on_battlefield(player, "Dryad Militant");
+    }
+    s.force_permanent_on_battlefield(0, "Sphinx's Tutelage");
+    let cards = tutelage_opponent_top(
+        &mut s,
+        &[
+            "Lightning Bolt",
+            "Burst Lightning",
+            "Mountain",
+            "Gray Ogre",
+            "Meteor Golem",
+        ],
+    );
+    cast(&mut s, "Opt");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::ScryKeep));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    // The caster orders replacement for Opt, then puts Tutelage's trigger on the stack.
+    s.step_action(0);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let before = Observation::for_player(s.game(), PlayerId(0));
+    assert!(before.opponent_cards.is_empty());
+    assert!(before.action_space.actions.is_empty());
+    assert!(cards
+        .iter()
+        .all(|card| zone_of(&s, *card) == Some(ZoneType::Library)));
+    command(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 0, .. })
+    });
+    let (fork, _) = command(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 1, .. })
+    });
+    for branch in [&s, &fork] {
+        let view = Observation::for_player(branch.game(), PlayerId(0));
+        let visible: Vec<_> = view
+            .opponent_cards
+            .iter()
+            .map(|card| (card.characteristics.name.as_str(), card.zone))
+            .collect();
+        for name in ["Lightning Bolt", "Burst Lightning"] {
+            assert!(visible.contains(&(name, ZoneType::Exile)));
+        }
+        for name in ["Mountain", "Gray Ogre"] {
+            assert!(visible.contains(&(name, ZoneType::Graveyard)));
+        }
+        assert_eq!(visible.len(), 4);
+        assert_eq!(zone_of(branch, cards[4]), Some(ZoneType::Library));
+    }
+}
+
+#[test]
+fn sphinx_s_tutelage_stops_at_a_short_library() {
+    use crate::support::{
+        game::deck,
+        play::{activate, resolve_top, settle, target_opponent},
+    };
+    use managym::flow::turn::StepKind;
+
+    for remaining in [0, 1, 2, 3] {
+        let mut s = Scenario::new(
+            deck(&[("Island", 24), ("Sphinx's Tutelage", 4)]),
+            deck(&[("Gray Ogre", 7 + remaining)]),
+            161,
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        s.assert_zone_size(1, ZoneType::Library, remaining);
+        let source = s.force_permanent_on_battlefield(0, "Sphinx's Tutelage");
+        s.set_player_mana_pool(0, "5U");
+        activate(&mut s, source, 0);
+        resolve_top(&mut s);
+        s.step_action(0); // Discard a card from the resolving activation.
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Library, 0);
+        s.assert_zone_size(1, ZoneType::Graveyard, remaining);
+        assert!(!s.game().is_game_over());
+    }
 }

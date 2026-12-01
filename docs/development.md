@@ -702,7 +702,8 @@ measure the last priority pass before resolution and the next decision.
 `collector-food` and `mixed-life-gain` open trigger ordering, `fumigate-panda`
 opens graveyard targeting, `blast-discard` opens the optional discard and
 `venom-team` grants the team deathtouch on the second resolution. `lathril-elves` measures each
-successive tap with 10, 11 and 12 other Elves by default. Combat states put
+successive tap with 10, 11 and 12 other Elves by default. Distinct +1/+1
+counter counts keep each Elf available as a separate choice. Combat states put
 creatures on both sides and measure the pass that resolves damage; payment
 states isolate one player. Every state is constructed; none replays a recorded
 game ([the reported game](#the-reported-game) says why).

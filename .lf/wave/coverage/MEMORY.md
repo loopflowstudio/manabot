@@ -11,11 +11,32 @@ Rules leads with playable curated worlds and real search/Study consumers.
 Conformance, fuzzing, benchmarks, and micro-katas are instruments for observed
 ambiguity or safety-critical invariants, not substitute products.
 
+## VOW next (2026-12-01)
+
+Ryan requested Innistrad: Crimson Vow (VOW) as the next set, a divergence
+from the post-rotation Standard plan (relayed by Jack Heart, 2026-12-01).
+VOW is outside Standard. MTG-576 scoped its closure in MTG-577 through
+MTG-582. FDN SPG (MTG-544) landed on main at `bde0e6578`. FRA closure
+(MTG-542 and MTG-543) was still open at that snapshot.
+
+## Coverage stages and cube order (2026-12-01)
+
+Jack Heart set three stages: (1) full Standard support, then maintaining full
+coverage as sets release; (2) cubes; (3) Arena parity, paper cards only. On
+2026-12-01 he ordered the cubes Elemental > Crucible > Gaelaria. Lists:
+Elemental `cubecobra.com/cube/list/elemental` (Jack Heart), Crucible
+`cubecobra.com/cube/about/auto` (Ryan), Gaelaria `cubecobra.com/cube/list/sealed`
+(Jack Heart). The [December inventory](research/coverage-2026-12/inventory.md)
+pins the exports used to scope the three cubes. The
+[coverage roadmap](research/coverage-2026-12/roadmap.md) records the measured
+gaps and links the card-by-card reviews. MTG-597–599 cover scaling and
+MTG-600–608 cover rules verification. All were filed unstarted on 2026-12-01.
+
 ## Standard direction and catalog naming (2026-11-04)
 
 - Jack Heart selected full post-rotation Standard, shared rules/performance
   foundations first and FDN as the first set closure. The published
-  [roadmap](../../../docs/research/standard-2026-11/milestone.md) at main
+  [roadmap](research/standard-2026-11/milestone.md) at main
   `1546aae3f` supersedes the earlier Allies/Lessons-only expansion boundary;
   its sequence and API sketches remain proposals. The [engine principles](../../../managym/PRINCIPLES.md)
   preserve one authority, observable choices and scoped evidence. Coverage is

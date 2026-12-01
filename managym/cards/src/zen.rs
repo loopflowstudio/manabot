@@ -31,7 +31,40 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lotus_cobra(),
         valakut_the_molten_pinnacle(),
         rite_of_replication(),
+        goblin_bushwhacker(),
     ]
+}
+
+fn goblin_bushwhacker() -> CardDefinition {
+    let text_box = "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.";
+    CardDefinition {
+        key: "zen.goblin_bushwhacker",
+        scryfall_id: "4085a5bf-a71b-4c73-9b39-0dcc328fe11b",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bushwhacker".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warrior".into()],
+            power: Some(1),
+            toughness: Some(1),
+            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::Kicked),
+                effects: Effect::pump_and_grant_until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    1,
+                    0,
+                    Keyword::Haste,
+                ),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn lotus_cobra() -> CardDefinition {

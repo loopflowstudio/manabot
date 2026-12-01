@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::flow::payment::TapPayment;
+use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::payment::Toward;
 use std::borrow::Cow;
 
@@ -45,6 +46,49 @@ enum PaymentCoupling {
 }
 
 impl PaymentModel<'_> {
+    /// Only for independent taps. After the selected ability produces mana,
+    /// paying N pips can need at most N further taps of identical sources:
+    /// any tap that supplies no spent unit can be omitted. Keep every other
+    /// output profile, and reserve the chosen permanent's whole tap.
+    pub(super) fn independent_tap_payable(
+        &self,
+        source_index: usize,
+        ability_pos: usize,
+        pool: &Mana,
+        pending: &[Obligation],
+        mut pips: usize,
+    ) -> bool {
+        let source = &self.sources[source_index];
+        let ability = &source.abilities[ability_pos];
+        if pending.is_empty() {
+            return !ability.outputs.is_empty();
+        }
+        let others = self.sources.iter().filter(|other| {
+            if !other.untapped || other.permanent == source.permanent {
+                return false;
+            }
+            if !source.same_payment_profile(other) {
+                return true;
+            }
+            if pips == 0 {
+                return false;
+            }
+            pips -= 1;
+            true
+        });
+        let remainder = Self {
+            sources: Arc::new(others.cloned().collect()),
+            life: self.life,
+            coupled: None,
+            cache: None,
+        };
+        let mut obligations = Self::activation_obligations(ability);
+        obligations.extend_from_slice(pending);
+        remainder
+            .search(pool.clone(), obligations, SourcePolicy::All)
+            .is_some()
+    }
+
     /// The synchronous prefix uses only simple taps. It is safe when
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
@@ -107,6 +151,40 @@ fn coupling(
 }
 
 impl<'a> CoupledPayment<'a> {
+    /// Count ordinary mana pips only when each tap consumes itself and
+    /// produces one of its current outputs. A hexproof grant can change on
+    /// tap, but no mana ability may read it.
+    pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
+        let game = self.game;
+        if game.state.suspended_decision.is_some()
+            || !game.state.effects.is_empty()
+            || game.functioning_command_objects(None).next().is_some()
+        {
+            return None;
+        }
+        let pips = obligations.iter().try_fold(0, |total, owed| match owed {
+            Obligation::Pay {
+                cost,
+                taps: Taps::None,
+            } => Some(total + usize::from(cost.mana_value)),
+            _ => None,
+        })?;
+        // Inspect the copiable rules on both sides, including abilities currently
+        // unavailable. A tap could enable one that the payment model cannot see.
+        let hexproof = Keywords::of(&[Keyword::Hexproof]);
+        game.state.permanents.iter().flatten().all(|permanent| {
+            let object = &game.state[permanent.object];
+            object.triggered_mana_abilities.is_empty()
+                && object.statics.iter().all(|ability| {
+                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+                })
+                && object.activated_abilities.iter().all(|ability| {
+                    !ability.is_mana_ability()
+                        || ability.is_simple_mana_tap() && !profile::ability_reads_board(ability)
+                })
+        }).then_some(pips)
+    }
+
     pub(super) fn new(
         game: &'a Game,
         player: PlayerId,

@@ -6,10 +6,11 @@ use managym_state::{
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
-        StaticAbility,
+        SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Color, ManaCost},
+    predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -18,7 +19,51 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rites_of_flourishing(),
         scout_s_warning(),
         tarmogoyf(),
+        akroma_s_memorial(),
     ]
+}
+
+fn akroma_s_memorial() -> CardDefinition {
+    let text_box = "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red.";
+    let creatures = StaticScope::YouControl(CardPredicate::creature());
+    CardDefinition {
+        key: "fut.akroma_s_memorial",
+        scryfall_id: "d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc",
+        printed: PrintedCharacteristics {
+            name: "Akroma's Memorial".into(),
+            mana_cost: Some(ManaCost::parse("{7}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: creatures.clone(),
+                    condition: None,
+                    keywords: Keywords::of(&[
+                        Keyword::Flying,
+                        Keyword::FirstStrike,
+                        Keyword::Vigilance,
+                        Keyword::Trample,
+                        Keyword::Haste,
+                    ]),
+                }),
+                StaticAbility::continuous(
+                    creatures,
+                    None,
+                    [Color::Black, Color::Red]
+                        .into_iter()
+                        .map(|color| {
+                            Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                                SourceQuality::Color(color),
+                            )))
+                        })
+                        .collect(),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn scout_s_warning() -> CardDefinition {

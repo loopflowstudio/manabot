@@ -1946,6 +1946,16 @@ impl Game {
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
                     .collect();
             }
+            EventBinding::Milled => {
+                frame.this_way = moved
+                    .filter(|object| {
+                        self.state
+                            .zones
+                            .zone_of(*object)
+                            .is_some_and(ZoneType::is_public)
+                    })
+                    .collect();
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,

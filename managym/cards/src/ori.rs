@@ -23,7 +23,48 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         elemental_bond(),
         pyromancers_goggles(),
         skyraker_giant(),
+        sphinx_s_tutelage(),
     ]
+}
+
+fn sphinx_s_tutelage() -> CardDefinition {
+    CardDefinition {
+        key: "ori.sphinx_s_tutelage",
+        scryfall_id: "4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a",
+        printed: PrintedCharacteristics {
+            name: "Sphinx's Tutelage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::You,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![Effect::RepeatWhile {
+                    effects: vec![Effect::MillCards {
+                        count: EffectValue::Fixed(2),
+                        target: Some(TargetSpec::Opponent),
+                        player: None,
+                    }],
+                    condition: Condition::ObjectsShareColor {
+                        of: Box::new(ObjectSelector::Matching {
+                            of: Box::new(ObjectSelector::CardsThisWay),
+                            predicate: CardPredicate::nonland(),
+                        }),
+                    },
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{U}"),
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
+                ..Default::default()
+            }],
+            text_box: "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn boggart_brute() -> CardDefinition {

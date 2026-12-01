@@ -151,3 +151,165 @@ fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
         (3, 4)
     );
 }
+
+#[test]
+fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_sources() {
+    use crate::support::{
+        game::{move_card, move_from_library},
+        inspect::{card_of, keywords, observed, offered_targets, permanent, permanent_of, zone_of},
+        play::{activate_first, cast, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Akroma's Memorial",
+        "Embercleave",
+        "Untamed Hunger",
+        "Hill Giant",
+        "Swiftfoot Boots",
+        "Lightning Bolt",
+        "Stab",
+        "Unsummon",
+        "Giant Growth",
+        "Fleeting Flight",
+        "Leyline Axe",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let aura = s.force_permanent_on_battlefield(0, "Untamed Hunger");
+    let creature = card_of(&s, giant);
+    let aura_card = card_of(&s, aura);
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(creature);
+
+    let equipment = cast(&mut s, "Embercleave");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_targets(&s), [Target::Permanent(giant)]);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let equipment = permanent_of(&s, equipment).unwrap();
+    assert_eq!(permanent(&s, equipment).attached_to, Some(creature));
+
+    let memorial = cast(&mut s, "Akroma's Memorial");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+    let granted = [
+        Keyword::Flying,
+        Keyword::FirstStrike,
+        Keyword::Vigilance,
+        Keyword::Trample,
+        Keyword::Haste,
+    ];
+    for keyword in granted {
+        assert!(keywords(&s, giant).has(keyword));
+        assert!(!keywords(&s, other).has(keyword));
+        assert!(!keywords(&s, boots).has(keyword));
+    }
+    assert_eq!(observed(&s, giant).protection_from, ["black", "red"]);
+    assert!(observed(&s, other).protection_from.is_empty());
+    assert!(observed(&s, boots).protection_from.is_empty());
+
+    for (name, allowed) in [
+        ("Lightning Bolt", false),
+        ("Stab", false),
+        ("Unsummon", true),
+        ("Giant Growth", true),
+        ("Fleeting Flight", true),
+    ] {
+        let mut opponent = s.clone();
+        let spell = move_from_library(&mut opponent, 1, name, ZoneType::Hand);
+        opponent.pass_priority();
+        cast_card(&mut opponent, spell);
+        let targets = offered_targets(&opponent);
+        assert!(targets.contains(&Target::Permanent(other)));
+        assert_eq!(
+            targets.contains(&Target::Permanent(giant)),
+            allowed,
+            "{name}"
+        );
+    }
+
+    assert!(!offers_ability(&mut s, equipment, 0));
+    let mut with_axe = s.clone();
+    let axe = with_axe.force_permanent_on_battlefield(0, "Leyline Axe");
+    activate_first(&mut with_axe, axe);
+    assert_eq!(offered_targets(&with_axe), [Target::Permanent(giant)]);
+
+    move_card(&mut s, memorial, ZoneType::Graveyard);
+    assert!(observed(&s, giant).protection_from.is_empty());
+    for keyword in granted {
+        assert!(!keywords(&s, giant).has(keyword));
+    }
+}
+
+#[test]
+fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{has_action, permanent},
+        play::{attack_with, attack_with_group, cast, choose, pass_until, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_setup(&[
+        "Akroma's Memorial",
+        "Hill Giant",
+        "Bear Cub",
+        "Vampire Nighthawk",
+        "Shivan Dragon",
+        "Wind Drake",
+        "Pyroclasm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Akroma's Memorial");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let black = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+    let red = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let blue = s.force_permanent_on_battlefield(1, "Wind Drake");
+
+    let mut burn = s.clone();
+    cast(&mut burn, "Pyroclasm");
+    spend_colorless(&mut burn);
+    settle(&mut burn);
+    assert_eq!(permanent(&burn, giant).damage, 0);
+    assert_eq!(permanent(&burn, red).damage, 2);
+
+    let mut attacking = s.clone();
+    attacking.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut attacking, giant);
+    pass_until(&mut attacking, ActionSpaceKind::DeclareBlocker);
+    for (blocker, legal) in [(black, false), (red, false), (blue, true)] {
+        assert_eq!(
+            has_action(&attacking, |a| matches!(a, Action::DeclareBlocker {
+                blocker: id, attacker: Some(target), ..
+            } if *id == blocker && *target == giant)),
+            legal,
+        );
+    }
+
+    s.advance_to_active_step(1, StepKind::Main);
+    for id in [black, red] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[black, red]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    for _ in 0..2 {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker {
+                blocker, attacker: Some(attacker), ..
+            } if (*blocker, *attacker) == (giant, red) || (*blocker, *attacker) == (cub, black))
+        });
+    }
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(permanent(&s, giant).damage, 0);
+    assert_eq!(permanent(&s, cub).damage, 0);
+    assert_eq!(s.life(1), 20, "prevented lifelink damage gains no life");
+}

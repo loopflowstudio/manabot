@@ -45,7 +45,7 @@ fn genesis_wave() -> CardDefinition {
                     min: 0,
                     max: EffectValue::X,
                     effects: vec![
-                        Effect::return_to_battlefield(ObjectSelector::Selected, false),
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
                     ],
                     if_declined: vec![Effect::move_to(

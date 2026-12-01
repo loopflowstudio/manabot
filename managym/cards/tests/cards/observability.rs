@@ -864,6 +864,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Reveal { .. } => "Effect::Reveal",
         Effect::RevealUntil { .. } => "Effect::RevealUntil",
         Effect::If { .. } => "Effect::If",
+        Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
         Effect::CounterSpell { .. } => "Effect::CounterSpell",
         Effect::DrawCards { .. } => "Effect::DrawCards",
@@ -942,6 +943,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CounterAbility { .. } => "Effect::CounterAbility",
         Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
+        Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
         Effect::Remember { .. } => "Effect::Remember",
@@ -949,7 +951,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 111;
+const EFFECT_VARIANTS: usize = 113;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1091,6 +1093,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Repeat {
             count: value(),
             effect: Box::new(Effect::CopyTriggeringObject),
+        },
+        Effect::RepeatWhile {
+            effects: draw(),
+            condition: Condition::Moved,
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
@@ -1325,6 +1331,9 @@ fn effect_witnesses() -> Vec<Effect> {
             chosen_color: false,
             creature_purposes: vec![],
             amount: EffectValue::GreatestSharedCreatureType,
+        },
+        Effect::AddManaPerColor {
+            predicate: creature(),
         },
     ]
 }
@@ -1570,6 +1579,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
         Condition::TriggeringMatches(_) => "Condition::TriggeringMatches",
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
+        Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::Moved => "Condition::Moved",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
@@ -1655,6 +1665,9 @@ fn condition_witnesses() -> Vec<Condition> {
             ..CardPredicate::default()
         }),
         Condition::CardsThisWayMatch(CardPredicate::creature()),
+        Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::Moved,
         Condition::TargetControlledByYou,

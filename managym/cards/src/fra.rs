@@ -1446,7 +1446,7 @@ fn repurposed_enforcer() -> CardDefinition {
 
 fn rewrite_regrets() -> CardDefinition {
     let text_box = "Return target creature or planeswalker card with mana value 6 or less from your graveyard to the battlefield.\nEmpower Jace 2. (Put two loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
-    let mut effects = vec![Effect::return_to_battlefield(
+    let mut effects = vec![Effect::put_onto_battlefield(
         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
             predicate: CardPredicate {
                 card_types_any: vec![CardType::Creature, CardType::Planeswalker],
@@ -2985,7 +2985,7 @@ fn liliana_the_repentant() -> CardDefinition {
                 sorcery_timing: true,
                 mana_cost: ManaCost::parse("{5}{B}"),
                 effects: vec![
-                    Effect::return_to_battlefield(
+                    Effect::put_onto_battlefield(
                         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                             predicate: CardPredicate::creature_or_planeswalker(),
                         }),
@@ -3210,7 +3210,7 @@ fn vindictive_triumph() -> CardDefinition {
                             3,
                         ),
                         then: vec![
-                            Effect::return_to_battlefield(ObjectSelector::Moved, true),
+                            Effect::put_onto_battlefield(ObjectSelector::Moved, true),
                             Effect::at_next_end_step(
                                 ObjectSelector::Moved,
                                 vec![Effect::exile(ObjectSelector::Remembered)],
@@ -3242,7 +3242,7 @@ fn entrust_the_spark() -> CardDefinition {
                 Effect::if_you_do(vec![Effect::search_library(
                     pw,
                     1.into(),
-                    vec![Effect::return_to_battlefield(
+                    vec![Effect::put_onto_battlefield(
                         ObjectSelector::Selected,
                         false,
                     )],
@@ -4390,7 +4390,7 @@ fn hexhaven_invigorator() -> CardDefinition {
                     modes: vec![vec![Effect::search_library(
                         CardPredicate::card_type(CardType::Land),
                         EffectValue::TriggerDamage,
-                        vec![Effect::return_to_battlefield(ObjectSelector::Selected, true)],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )], vec![]],
                 }],
             }],
@@ -4494,7 +4494,7 @@ fn return_to_the_light_realms() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: "Return all nonland permanent cards from your graveyard to the battlefield."
                 .into(),
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::ZoneMatching {
                     zone: ZoneType::Graveyard,
                     owner: Actor::You,
@@ -5076,7 +5076,7 @@ fn sphinxs_approach() -> CardDefinition {
                                     ..CardPredicate::creature()
                                 },
                                 1.into(),
-                                vec![Effect::return_to_battlefield(
+                                vec![Effect::put_onto_battlefield(
                                     ObjectSelector::Selected,
                                     false,
                                 )],
@@ -5424,7 +5424,7 @@ fn primal_witchstalker() -> CardDefinition {
                     condition: Condition::CardsThisWayMatch(CardPredicate::default()),
                     then: vec![Effect::WhenYouDo {
                         x: None,
-                        effects: vec![Effect::return_to_battlefield(
+                        effects: vec![Effect::put_onto_battlefield(
                             ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                                 predicate: CardPredicate::card_type(CardType::Land),
                             }),

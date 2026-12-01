@@ -19,7 +19,7 @@ from manabot.training.state.optimizer import AdamState
 from manabot.training.updates import health
 from manabot.training.updates.backend import Array, Arrays, Observations, UpdateBackend
 from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.training.updates.health import CheckSet, MinibatchReadback
+from manabot.training.updates.health import CheckSet, MinibatchReadback, NumericalHealth
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
@@ -121,13 +121,14 @@ def test_one_readback_keeps_exact_eager_update(
         expected = update(backend, eager, batch, learning)
 
     reads: list[int] = []
-    read_scalars = backend.arrays.read_scalars
+    read_diagnostics = backend.arrays.read_diagnostics
 
-    def record(scalars: list[Array]) -> np.ndarray:
-        reads.append(len(scalars))
-        return read_scalars(scalars)
+    def record(values: list[Array]) -> np.ndarray:
+        assert sum(value.ndim == 2 for value in values) > 1
+        reads.append(len(values))
+        return read_diagnostics(values)
 
-    monkeypatch.setattr(backend.arrays, "read_scalars", record)
+    monkeypatch.setattr(backend.arrays, "read_diagnostics", record)
     actual = update(backend, folded, batch, learning)
     assert actual == expected
     if isinstance(learning, DampedPolicyLearning):
@@ -283,12 +284,12 @@ def test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together(
         init(self, backend)
         torch.cuda.set_sync_debug_mode("error")
 
-    def count_syncs(self: MinibatchReadback) -> None:
+    def count_syncs(self: MinibatchReadback, *, health: NumericalHealth) -> None:
         assert torch.cuda.get_sync_debug_mode() == 2
         with warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
             torch.cuda.set_sync_debug_mode("warn")
-            finish(self)
+            finish(self, health=health)
         # Gradient and parameter finite checks follow the chunk readback.
         torch.cuda.set_sync_debug_mode(previous)
         counts.append(sum("called a synchronizing" in str(w.message) for w in recorded))
