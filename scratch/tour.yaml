@@ -1,16 +1,18 @@
-at: b2a7c0d22e79c06f44c3b076d02f06b31f3c5822
+at: bebefc54c85f424d3c3c8bcd08cfe1cc740ad589
 first:
+  - path: scratch/ship-review.page.html
+    why: Threshold results, delivery decision, and remaining work
   - path: managym/README.md
-    why: When Kuruk's activation can be ruled out
+    why: When the engine can rule out Waterbend
   - path: scratch/plan.md
-    why: Threshold measurements, behavior digests and reproduction limits
+    why: Baseline comparisons, behavior digests, and replay limits
   - path: managym/src/flow/mana.rs
-    why: How much a tap contributes toward payment
+    why: Shared tap arithmetic and the payment entry point
   - path: managym/src/flow/mana/coupled.rs
-    why: Which rules guarantee supply stays fixed
+    why: Which rules keep available supply fixed
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Shortfalls, dual-use taps and newly available mana
+    why: Shortfalls, dual-use taps, and newly available mana
   - path: managym/examples/bench_states.rs
     why: Land drops crossing the twenty-source threshold
   - path: managym/src/benchmark_payments.rs
-    why: Kuruk's transformation and Ty Lee's resolved restriction
+    why: Kuruk’s transformation and Ty Lee’s resolved restriction

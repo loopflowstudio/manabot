@@ -9,3 +9,5 @@ I used that substitution in both retained Kuruk recipes so opposing Ozai remains
 The report names Ty Lee, Chi Blocker but does not identify a target for her optional entry trigger. For decision pass 2 I used a tapped opposing creature in both arms and varied whether Ty Lee's untap restriction was active. The target and effect are assumptions for the comparison.
 
 For the compress pass I applied Kuruk’s transformation and Ty Lee’s restriction after both seats were populated, before refreshing priority. I used the retained fixture digests to check that moving those setup operations preserved the measured positions.
+
+For the headless ship review I advanced on the paired threshold and matching witnesses. I filed successful-payment profiling as MTG-617 and bounded watchdog replay retention as MTG-618. The backlog order and retention policy remain open. No participant response was received in this pass.
