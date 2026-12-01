@@ -42,7 +42,7 @@ pub struct PublicFactLog {
   can change a position at a step boundary without emitting an event. An
   assertion that requires an intervening fact for every material change would
   also require a rules-site fact for mana expiry.
-- Internal Python export via `setattr` on `managym._managym` only: export a `[since, len)` slice as viewer-rebased packed `ObservationBatch` boards + `group_header` + ragged `group_roles` + raw facts. Never archive packed snapshots as frozen evidence (regenerate from seed-and-action replays).
+- Internal Python export via `setattr` on `managym._managym` only: export a `[since, len)` slice as viewer-rebased packed `ObservationBatch` boards + `group_header` + ragged `group_roles` + raw facts. The `now` index points to the current public position. An exact match reuses the last checkpoint. Otherwise the reader appends a row without a journal ID. `game_over` and `won` describe `now`, and a finished game closes the exported tail. Never archive packed snapshots as frozen evidence (regenerate from seed-and-action replays).
 
 ## Full 4-PR Roadmap (Context Only — PR 1 Builds Native Stream + Census + Leak Fix)
 
@@ -58,6 +58,7 @@ pub struct PublicFactLog {
 - `6b13eb8a7` — census (`scratch/public_step_census.py`) and Engine Budget digests below.
 - `cdc5c33c0` — concept review of the built stream (`scratch/concept-review.html`).
 - `bc1fb85e2` — commitment boards, shared pass groups, explicit choice columns, reveal groups, and group closure.
+- `78e7a140a` — current public board and viewer outcome on every read, terminal tail closure, and dedicated trigger placement facts.
 
 ## Concept reviews
 
@@ -68,52 +69,13 @@ pub struct PublicFactLog {
   ship-review: the reading of the lock "both passers share one PassRun entry"
   as satisfied by the commitment's group carrying the passers (alternative
   passed over: raise the budget to 340/666).
-- `587fed994` review (fresh): the past lines up; the **present** does not.
-  Because consequences cut no board, a read after a resolution ends on a
-  board with the spell still on the stack, and a finished game never shows its
-  final position: on three seeded games played to lethal, the last board was
-  the blockers' commit board, the tail `DeclareBlockers` group stayed
-  `closed=False`, and `PublicBoard.winner` / exported `won` can never be set.
-  Decisions taken headless (reversible while the export is private; **marked
-  for ship-review**):
-  1. **1a — a read ends on "now".** `_public_groups` builds the current
-     `Observation::public(game)`, appends it to the log only when
-     `same_pass_position` differs from the last cut board, and exports its
-     row under a separate key (no `board_ids` entry or a sentinel, so two
-     reads cannot be joined on it). A finished game marks its tail group
-     closed. Passed over: a game-end fact (fixes only the end), cutting a
-     board at every published decision (forced decisions and trigger
-     placement are exceptions), deleting `winner` (a seat-neutral reader has
-     no viewer observation to fall back on).
-  2. **2a — `PublicFactKind::TriggerPlaced { actor, ability }`** beside
-     `SpellCast`/`Activated`; `TriggerPlaced` leaves `PublicChoice`; the stack
-     family follows the fact kind; the `choice` column is zero on every stack
-     group. `Revealed` stays as is.
-  3. Question 3 (delta = open tail vs. "since I last acted") stays open for
-     PR 3; `last_decision_cursor` kept until then. Five in-flight markers on
-     `PublicFactLog`: no change.
-
-## Next pass (pass 3): the present and trigger placement
-
-Deliver in one pass, in `managym/src/agent/public_facts.rs`, the Python
-hook in `managym/src/python/observation_batch.rs`, `tests/belief/test_public_facts.py`
-and the census script:
-
-- "now" board on every read and closed tail at game over (1a above).
-- Test: a lethal combat read (whole game, `since=0`) ends on a board with the
-  game over and the right `won` for each viewer, and the tail group is
-  `closed`; a read after a resolution shows the resolved permanent, not the
-  spell on the stack; capture-off digests unchanged.
-- `TriggerPlaced` fact kind (2a); renumber `PublicChoice`; update the
-  exported-id test and census family counts.
-- Re-run the focused native/python stream tests in debug and the census
-  (group counts should not move; one extra exported board per read).
-- Docs: if `docs/belief-and-memory.md` Track 2 describes the slice's
-  boards, add the "now" row and the closed tail.
-
-What it teaches: whether the stream is complete enough for PR 2 to replay
-whole games offline with a correct final position. After it, the remaining
-work is the release check (ship-review), not another concept pass.
+- `587fed994` review: three games played to lethal still ended their reads
+  on the blockers' commit boards with open tail groups. The review also
+  found that a spell could remain on the last exported board after resolving.
+  Pass 3 implements the headless choices for ship-review: a current public
+  board with a closed tail at game over, and `TriggerPlaced` as a stack fact.
+  PR 3 still needs to decide whether the delta is the open tail or everything
+  since the viewer last acted. It can use `last_decision_cursor` for the latter.
 
 ## PR 1 Verification
 
@@ -130,6 +92,13 @@ targets. Deal 21591008, leg 0, reached 528 groups. Median stored boards fell
 from 367 to 219. The curated fixture fell from 723 to 502 groups and from
 958 to 500 boards. The script reports group and board counts for each
 frontier deal and leg in `frontier_counts`.
+
+Pass 3 replayed that census in debug. Every game kept its group counts and
+saved board count, and exported one current row in addition. The 64 frontier
+games finished with closed groups and matching outcomes. Median export size
+was 220 boards. The curated fixture exported 501. All 65 capture-off action
+traces and state digests matched the pre-pass build. The stock release
+throughput check runs in CI.
 
 | Export metric | Frontier median | p90 | p99 | Maximum | Curated seed 14 |
 |---|---:|---:|---:|---:|---:|
@@ -171,7 +140,7 @@ measurement is recorded at `6b13eb8a7`.
 
 | Native action | Public outcome or private substep |
 |---|---|
-| `ChooseTrigger` | `AbilityTriggered` yields a stack group tagged `TriggerPlaced`, with subject and targets. |
+| `ChooseTrigger` | `AbilityTriggered` records a `TriggerPlaced` stack fact with subject and targets. |
 | `PlayLand` | The tagged land's arrival binds the one land play after entry replacements. Uncharted Haven's chosen color and tapped state are present on its commit board. |
 | `CastSpell` | `SpellCast` binds the stack spell, targets and cost after payment. |
 | `ActivateAbility` | Stack activation carries the source and targets. Priority mana choice records completed production, including the selected pool. A sacrificed priority source uses a `CostRemoved` join to the before board. |
@@ -194,6 +163,10 @@ measurement is recorded at `6b13eb8a7`.
 
 ## Contract Checks
 
+- Pass 3 passed 29 focused debug Rust tests and four Python tests on a
+  rebuilt CPython 3.13 debug wheel. The Python checks cover checkpoint reuse,
+  a step change, a creature resolving, lethal combat from both seats, and
+  the deck-predictor pass regression. The public API snapshot matched.
 - All 29 focused debug tests passed with the grouped reader and both early-cut guards removed.
 - The packed export and deck predictor pass regression passed against the rebuilt CPython 3.13 wheel. The public API matched `tests/public_api.json`.
 - The preceding pass ran the packed export, belief, public API and pinned pilot checks with 24
