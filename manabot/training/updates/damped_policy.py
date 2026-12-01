@@ -71,32 +71,64 @@ def _teacher_targets(
     categorical: bool,
     policy_weight: float,
     value_weight: float,
+    actor_positions: np.ndarray | None = None,
+    behavior_logs: Array | None = None,
 ) -> tuple[Array | None, Array | None]:
     """Frozen teacher log-policy and value targets for one execution chunk."""
+    if actor_positions is not None and not actor_positions.size:
+        # A critic-only chunk contributes no teacher policy loss.
+        return behavior_logs, None
     rl, float32 = backend.rl, backend.arrays.float32
     with learner.profiler.track("Teacher forward"), backend.learner.no_grad():
+        positions = slice(None)
+        if actor_positions is not None:
+            positions = backend.arrays.from_numpy(actor_positions, learner.device)
+            rows_host = rows_host[actor_positions]
         teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
         teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
+        expected = valid[positions]
+        width = min(expected.shape[1], teacher_valid.shape[1])
 
         def check_mask(check: Require[Array]) -> None:
+            if actor_positions is None:
+                check(
+                    teacher_valid == valid,
+                    "teacher_legal_mask_mismatch",
+                    teacher_valid=teacher_valid,
+                    valid=valid,
+                )
+                return
+            evidence = dict(teacher_valid=teacher_valid, valid=expected)
             check(
-                teacher_valid == valid,
+                teacher_valid[:, :width] == expected[:, :width],
                 "teacher_legal_mask_mismatch",
-                teacher_valid=teacher_valid,
-                valid=valid,
+                **evidence,
             )
+            # The subset can have a smaller padded action dimension.
+            for mask in (teacher_valid, expected):
+                if mask.shape[1] > width:
+                    check(~mask[:, width:], "teacher_legal_mask_mismatch", **evidence)
 
         checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = float32(raw_logits), float32(raw_values)
         teacher_logs = (
-            rl.constant(rl.policy_logs(raw_logits, valid, check_numerics=False))
+            rl.constant(rl.policy_logs(raw_logits, teacher_valid, check_numerics=False))
             if policy_weight > 0.0
             else None
         )
         if teacher_logs is not None:
-            checks.append(partial(rl.check_policy, raw_logits, valid, teacher_logs))
+            checks.append(
+                partial(rl.check_policy, raw_logits, teacher_valid, teacher_logs)
+            )
+            if actor_positions is not None:
+                assert behavior_logs is not None
+                # Unselected rows have zero actor weight. Behavior logs supply
+                # a legal normalized distribution there for the row-wise KL.
+                aligned = behavior_logs * 1.0
+                aligned[positions, :width] = teacher_logs[:, :width]
+                teacher_logs = aligned
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -280,11 +312,17 @@ def update_damped_iteration(
         if teacher_active and teacher is not None
         else None
     )
+    actor_teacher_only = teacher_value_weight == 0.0 and not actor_critic
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
         if teacher_admitted is not None:
-            teacher_admitted.admit_rows(training_rows, chunk_rows)
+            teacher_rows = (
+                training_rows[actor_rows[training_rows]]
+                if actor_teacher_only
+                else training_rows
+            )
+            teacher_admitted.admit_rows(teacher_rows, chunk_rows)
         for _ in range(learning.epochs):
             if packed_minibatches:
                 batches = [
@@ -341,6 +379,11 @@ def update_damped_iteration(
                         checks: list[CheckSet] = []
                         if teacher_admitted is not None:
                             assert teacher is not None
+                            actor_positions = (
+                                np.flatnonzero(actor_selected)
+                                if actor_teacher_only and not actor_selected.all()
+                                else None
+                            )
                             teacher_logs, teacher_value_targets = _teacher_targets(
                                 backend,
                                 learner,
@@ -352,6 +395,8 @@ def update_damped_iteration(
                                 categorical=categorical,
                                 policy_weight=teacher_policy_weight,
                                 value_weight=teacher_value_weight,
+                                actor_positions=actor_positions,
+                                behavior_logs=behavior_logs,
                             )
 
                         def _objective(

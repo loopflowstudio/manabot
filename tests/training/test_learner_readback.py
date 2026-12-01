@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 import warnings
 
@@ -16,8 +17,16 @@ from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.state.optimizer import AdamState
-from manabot.training.updates import health
-from manabot.training.updates.backend import Array, Arrays, Observations, UpdateBackend
+from manabot.training.updates import damped_policy, health
+from manabot.training.updates.backend import (
+    AdmittedRollout,
+    Array,
+    Arrays,
+    Learner,
+    Observations,
+    Policy,
+    UpdateBackend,
+)
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.health import CheckSet, MinibatchReadback, NumericalHealth
 from manabot.training.updates.ppo import update_iteration
@@ -227,6 +236,96 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
     retried = learner.parameters()
     for key, value in retry.parameters().items():
         np.testing.assert_allclose(retried[key], value, rtol=0, atol=1e-7, err_msg=key)
+
+
+@pytest.mark.parametrize("value_weight", [0.0, 0.4])
+def test_teacher_forwards_only_rows_that_use_its_targets(
+    cpu_backend: TorchBackend | MLXBackend,
+    captured: tuple[PolicyCheckpoint, RolloutBatch],
+    value_weight: float,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = cpu_backend
+    weights, batch = captured
+    size = batch.actions.size
+    _, student = backend.load(weights, minibatch_rows=size, execution_rows=2)
+    _, control = backend.load(weights, minibatch_rows=size, execution_rows=2)
+    teacher, _ = backend.load(weights)
+    teacher.eval()
+    forward = teacher.forward_distribution
+    forwarded: list[int] = []
+
+    def record_forward(obs: Observations) -> tuple[Array, Array]:
+        forwarded.append(obs.batch)
+        logits, values = forward(obs)
+        return -logits, values + 0.5
+
+    monkeypatch.setattr(teacher, "forward_distribution", record_forward)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        filter_scope="actor",
+        kickstart=Kickstart(
+            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+        ),
+    )
+    admitted = backend.rollout.AdmittedRollout(student.agent, batch)
+    targets = compute_batch_targets(backend, student, admitted, learning, None)
+    # Exercise all-actor, mixed, and critic-only execution chunks.
+    assert size >= 6
+    mask = np.arange(size).reshape(batch.actions.shape) < 3
+    targets = replace(targets, selected=backend.arrays.from_numpy(mask, student.device))
+    actual = update_damped_iteration(
+        backend, student, batch, learning, 1, teacher=teacher, targets=targets
+    )
+    assert sum(forwarded) == (size if value_weight else 3)
+    if not value_weight:
+        assert forwarded == [2, 1]
+    assert actual["actor_exposures"] == 3
+    assert actual["critic_exposures"] == size
+
+    dense = backend.rollout.AdmittedRollout(teacher, batch)
+    dense.admit_rows(np.arange(size), 2)
+    teacher_targets = damped_policy._teacher_targets
+
+    def dense_targets(
+        backend: UpdateBackend,
+        learner: Learner,
+        teacher: Policy,
+        teacher_admitted: AdmittedRollout,
+        rows_host: np.ndarray,
+        valid: Array,
+        checks: list[CheckSet],
+        *,
+        categorical: bool,
+        policy_weight: float,
+        value_weight: float,
+        actor_positions: np.ndarray | None = None,
+        behavior_logs: Array | None = None,
+    ) -> tuple[Array | None, Array | None]:
+        return teacher_targets(
+            backend,
+            learner,
+            teacher,
+            dense,
+            rows_host,
+            valid,
+            checks,
+            categorical=categorical,
+            policy_weight=policy_weight,
+            value_weight=value_weight,
+        )
+
+    monkeypatch.setattr(damped_policy, "_teacher_targets", dense_targets)
+    expected = update_damped_iteration(
+        backend, control, batch, learning, 1, teacher=teacher, targets=targets
+    )
+    for key in ("loss", "policy_loss", "value_loss", "teacher_policy_kl"):
+        assert actual[key] == pytest.approx(expected[key], abs=1e-6)
+    learned = student.parameters()
+    for name, value in control.parameters().items():
+        np.testing.assert_allclose(
+            learned[name], value, rtol=1e-5, atol=2e-6, err_msg=name
+        )
 
 
 def test_rejected_teacher_keeps_its_logits_in_the_incident(
