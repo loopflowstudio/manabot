@@ -237,6 +237,12 @@ Updated in place before implementation (read these when implementing Passes 1–
   guard reported `d_g` as the actual root and `h_l` as the expected root.
   After restoring the mount, all 14 catalog tests passed. Scoped rustfmt
   and `git diff --check` passed.
+- Decision pass 2: main's merged MTG-614 tests (`8dac75d0f`, edits to
+  `tests/cards/fra.rs` and `tla.rs`) type-check under the split `fra` and
+  `tla` roots (`cargo check -p managym-cards --test fra --test tla`). Main
+  has moved one commit since (`59f878a5a`); the next sync picks it up.
+  No implementation work remains; CI's full suite and Rust Tests job
+  duration are the outstanding checks.
 
 ## Review
 
