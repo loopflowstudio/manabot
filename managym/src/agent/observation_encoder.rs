@@ -4,6 +4,7 @@
 
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
+    ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
 use Cell::{Integer, Scalar, Word};
@@ -148,12 +149,8 @@ pub fn policy_action_count(
     capacity: usize,
     overflow: ActionOverflow,
 ) -> Result<usize, ObservationEncodeError> {
-    if count > capacity && matches!(overflow, ActionOverflow::Error) {
-        return Err(ObservationEncodeError::Capacity {
-            field: "actions",
-            capacity,
-            actual: count,
-        });
+    if overflow == ActionOverflow::Error {
+        check_capacity("actions", count, capacity)?;
     }
     Ok(count.min(capacity))
 }
@@ -168,42 +165,10 @@ pub const DECKLIST_DIM: usize = decklist::WIDTH;
 /// Columns in each seat's turn history row.
 pub const TURN_STATE_DIM: usize = turn_state::WIDTH;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ObservationEncoderConfig {
-    pub max_facts: usize,
-    pub max_cards_per_player: usize,
-    pub max_permanents_per_player: usize,
-    /// Stack rows (input v11); overflow is a Capacity error.
-    pub max_stack_objects: usize,
-    pub max_actions: usize,
+    pub layout: ObservationLayoutConfig,
     pub action_overflow: ActionOverflow,
-    pub max_focus_objects: usize,
-    pub max_events: usize,
-    pub max_decision_records: usize,
-    pub max_decision_reference_details: usize,
-    pub max_decision_references: usize,
-    pub max_decision_members: usize,
-    pub policy_history: bool,
-}
-
-impl Default for ObservationEncoderConfig {
-    fn default() -> Self {
-        Self {
-            max_cards_per_player: 60,
-            max_permanents_per_player: 40,
-            max_stack_objects: 32,
-            max_actions: 512,
-            action_overflow: ActionOverflow::Error,
-            max_focus_objects: 2,
-            max_events: 32,
-            max_decision_records: 0,
-            max_decision_reference_details: 0,
-            max_decision_references: 0,
-            max_decision_members: 0,
-            policy_history: false,
-            max_facts: 512,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,53 +218,45 @@ pub fn encode_rows(
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
+    let layout = &config.layout;
+    let limits = layout.limits;
     if obs.historical() {
         return Err(ObservationEncodeError::HistoricalObservation);
     }
     if let Some(state) = unrepresentable_state(obs) {
         return Err(ObservationEncodeError::Unrepresentable(state));
     }
+    let action_count = policy_action_count(
+        obs.action_space.actions.len(),
+        limits.actions,
+        config.action_overflow,
+    )?;
     for (field, actual, capacity) in [
         (
             "agent_cards plus sideboard",
             obs.agent_cards.len() + obs.agent_sideboard.len(),
-            config.max_cards_per_player,
+            limits.cards_per_player,
         ),
         (
             "opponent_cards",
             obs.opponent_cards.len(),
-            config.max_cards_per_player,
+            limits.cards_per_player,
         ),
         (
             "agent_permanents",
             obs.agent_permanents.len(),
-            config.max_permanents_per_player,
+            limits.permanents_per_player,
         ),
         (
             "opponent_permanents",
             obs.opponent_permanents.len(),
-            config.max_permanents_per_player,
+            limits.permanents_per_player,
         ),
-        ("stack", obs.stack_objects.len(), config.max_stack_objects),
-        (
-            "actions",
-            policy_action_count(
-                obs.action_space.actions.len(),
-                config.max_actions,
-                config.action_overflow,
-            )?,
-            config.max_actions,
-        ),
+        ("stack", obs.stack_objects.len(), limits.stack_objects),
     ] {
-        if actual > capacity {
-            return Err(ObservationEncodeError::Capacity {
-                field,
-                capacity,
-                actual,
-            });
-        }
+        check_capacity(field, actual, capacity)?;
     }
-    for action in obs.action_space.actions.iter().take(config.max_actions) {
+    for action in obs.action_space.actions.iter().take(action_count) {
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -330,69 +287,47 @@ pub fn encode_rows(
                 });
             }
         }
-        if action.focus.len() > config.max_focus_objects {
-            return Err(ObservationEncodeError::Capacity {
-                field: "action focus",
-                capacity: config.max_focus_objects,
-                actual: action.focus.len(),
-            });
-        }
+        check_capacity("action focus", action.focus.len(), layout.focus_objects)?;
     }
-    if config.max_decision_records != 0
-        || config.max_decision_reference_details != 0
-        || config.max_decision_references != 0
-        || config.max_decision_members != 0
-    {
-        if [
-            config.max_decision_records,
-            config.max_decision_reference_details,
-            config.max_decision_references,
-            config.max_decision_members,
-        ]
-        .contains(&0)
-        {
+    let memory = limits.decision_memory();
+    if memory.iter().any(|&n| n != 0) {
+        if memory.contains(&0) {
             return Err(ObservationEncodeError::InvalidShared(
                 "decision memory requires v11 and all companion capacities",
             ));
         }
         let log = &obs.decision_memory;
         for (field, actual, capacity) in [
-            ("decision_records", log.len(), config.max_decision_records),
+            ("decision_records", log.len(), limits.decision_records),
             (
                 "decision_references",
                 log.reference_count(),
-                config.max_decision_references,
+                limits.decision_references,
             ),
             (
                 "decision_reference_details",
                 log.detail_count(),
-                config.max_decision_reference_details,
+                limits.decision_reference_details,
             ),
             (
                 "decision_members",
                 log.member_count(),
-                config.max_decision_members,
+                limits.decision_members,
             ),
         ] {
-            if actual > capacity {
-                return Err(ObservationEncodeError::Capacity {
-                    field,
-                    actual,
-                    capacity,
-                });
-            }
+            check_capacity(field, actual, capacity)?;
         }
         super::decision_memory::write(log, out)?;
     }
 
     // Every link addresses the checkpoint's configured object coordinates, even
     // when its destination stores only live rows.
-    let object_capacity = config
-        .max_cards_per_player
-        .saturating_add(config.max_permanents_per_player)
+    let object_capacity = limits
+        .cards_per_player
+        .saturating_add(limits.permanents_per_player)
         .saturating_mul(2)
         .saturating_add(2)
-        .saturating_add(config.max_stack_objects);
+        .saturating_add(limits.stack_objects);
     check_capacity("object coordinates", object_capacity, i32::MAX as usize)?;
     let mut objects = HashMap::with_capacity(
         2 + obs.agent_cards.len()
@@ -402,8 +337,8 @@ pub fn encode_rows(
                 + obs.opponent_permanents.len()
                 + obs.stack_objects.len()),
     );
-    let permanent_start = 2 + 2 * config.max_cards_per_player;
-    let stack_start = permanent_start + 2 * config.max_permanents_per_player;
+    let permanent_start = 2 + 2 * limits.cards_per_player;
+    let stack_start = permanent_start + 2 * limits.permanents_per_player;
     let seats = [
         (
             &obs.agent,
@@ -425,10 +360,10 @@ pub fn encode_rows(
     for (seat, &(player, cards, permanents, ..)) in seats.iter().enumerate() {
         objects.insert(player.id, seat as i32);
         for (i, card) in cards.iter().enumerate() {
-            objects.insert(card.id, (2 + seat * config.max_cards_per_player + i) as i32);
+            objects.insert(card.id, (2 + seat * limits.cards_per_player + i) as i32);
         }
         for (i, permanent) in permanents.iter().enumerate() {
-            let index = (permanent_start + seat * config.max_permanents_per_player + i) as i32;
+            let index = (permanent_start + seat * limits.permanents_per_player + i) as i32;
             objects.insert(permanent.id, index);
             if let Some(id) = permanent.object_id {
                 objects.insert(id, index);
@@ -520,7 +455,7 @@ pub fn encode_rows(
         check_capacity(
             "known hand",
             player.known_hand.len(),
-            config.max_cards_per_player,
+            limits.cards_per_player,
         )?;
         for (i, (definition, count)) in player.known_hand.iter().enumerate() {
             out.write(
@@ -547,11 +482,7 @@ pub fn encode_rows(
             )?;
         }
         let deck = decklist_rows(player);
-        check_capacity(
-            "decklist definitions",
-            deck.len(),
-            config.max_cards_per_player,
-        )?;
+        check_capacity("decklist definitions", deck.len(), limits.cards_per_player)?;
         for (i, row) in deck.iter().enumerate() {
             out.write(Table::Decklists, seat, i, row)?;
         }
@@ -566,23 +497,20 @@ pub fn encode_rows(
         row[stack::SOURCE] = link(object.source_permanent_id);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    encode_facts(obs, &objects, &ranks, config.max_facts, out)?;
-    super::shared_effects::encode(obs, &objects, &ranks, out)?;
+    encode_facts(obs, &objects, &ranks, limits.facts, out)?;
+    super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
         obs.agent.player_index as usize,
         &objects,
+        limits.relations,
         out,
     )?;
 
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
         for &target in &source.damaged_permanents {
-            check_capacity(
-                "damage relations",
-                next + 1,
-                super::continuation::RELATION_ROWS,
-            )?;
+            check_capacity("damage relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
@@ -595,14 +523,14 @@ pub fn encode_rows(
             next += 1;
         }
     }
-    encode_actions(obs, config, out, &objects)?;
-    if config.policy_history {
-        let rows = super::policy_history::encode(obs, config.max_events, &objects);
+    encode_actions(obs, layout, out, &objects)?;
+    if layout.policy_history {
+        let rows = super::policy_history::encode(obs, limits.events, &objects);
         for (i, row) in rows.into_iter().enumerate() {
             out.write(Table::Events, 0, i, &row.map(Integer))?;
         }
     } else {
-        encode_events(&obs.recent_events, config.max_events, out)?;
+        encode_events(&obs.recent_events, limits.events, out)?;
     }
     Ok(())
 }
@@ -1513,13 +1441,7 @@ fn encode_facts(
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
     let facts = facts(obs);
-    if facts.len() > capacity {
-        return Err(ObservationEncodeError::Capacity {
-            field: "facts",
-            capacity,
-            actual: facts.len(),
-        });
-    }
+    check_capacity("facts", facts.len(), capacity)?;
     for (slot, fact) in facts.iter().enumerate() {
         let mut row = [Cell::ZERO; FACT_DIM];
         row[fact::OBJECT] = Integer(
@@ -1548,16 +1470,16 @@ fn encode_facts(
 
 fn encode_actions(
     obs: &Observation,
-    config: &ObservationEncoderConfig,
+    layout: &ObservationLayoutConfig,
     out: &mut impl RowWriter,
     object_to_index: &HashMap<i32, i32>,
 ) -> Result<(), ObservationEncodeError> {
-    let mut focus = vec![Integer(-1); config.max_focus_objects];
+    let mut focus = vec![Integer(-1); layout.focus_objects];
     for (action_index, action) in obs
         .action_space
         .actions
         .iter()
-        .take(config.max_actions)
+        .take(layout.limits.actions)
         .enumerate()
     {
         let mut row = [Cell::ZERO; ACTION_DIM];
@@ -1732,7 +1654,7 @@ mod tests {
             vec![(4, -16_777_217), (4, i32::MIN)];
         obs.recent_events[0].source_id = 16_777_217;
         let config = ObservationEncoderConfig::default();
-        let arrays = configured_arrays(&config).unwrap();
+        let arrays = configured_arrays(&config.layout).unwrap();
         let mut batch = PackedRows::new(&arrays);
         batch.append(&obs, &config).unwrap();
         // Decode by the exported field order, independently of the dense projection.
@@ -1767,22 +1689,17 @@ mod tests {
     fn fact_capacity_rejects_overflow_and_preserves_every_row() {
         let mut obs = sample_observation();
         obs.agent_permanents[0].used_abilities = (0..140).collect();
-        let config = ObservationEncoderConfig::default();
+        let mut config = ObservationEncoderConfig::default();
+        let encoded = encode(&obs, &config).unwrap();
+        config.layout.limits.facts = 128;
         assert!(matches!(
-            encode(
-                &obs,
-                &ObservationEncoderConfig {
-                    max_facts: 128,
-                    ..config
-                }
-            ),
+            encode(&obs, &config),
             Err(ObservationEncodeError::Capacity {
                 field: "facts",
                 capacity: 128,
                 actual: 140,
             })
         ));
-        let encoded = encode(&obs, &config).unwrap();
         assert_eq!(encoded.count("facts"), 140);
         for (index, row) in encoded.rows("facts").into_iter().enumerate() {
             assert_eq!(row[fact::VALID], 1.0);
@@ -1791,14 +1708,8 @@ mod tests {
             assert_eq!(row[fact::TIMESTAMP], 0.0);
             assert_eq!(row[fact::SOURCE_DEFINITION], 0.0);
         }
-        let exact = encode(
-            &obs,
-            &ObservationEncoderConfig {
-                max_facts: 140,
-                ..config
-            },
-        )
-        .unwrap();
+        config.layout.limits.facts = 140;
+        let exact = encode(&obs, &config).unwrap();
         assert_eq!(exact.rows("facts"), encoded.rows("facts"));
     }
 
@@ -2134,19 +2045,11 @@ mod tests {
     #[test]
     fn encode_assigns_deterministic_object_indices_and_focus() {
         let obs = sample_observation();
-        let config = ObservationEncoderConfig {
-            max_cards_per_player: 3,
-            max_permanents_per_player: 2,
-            max_actions: 3,
-            max_focus_objects: 2,
-            max_events: 2,
-            max_decision_records: 0,
-            max_decision_reference_details: 0,
-            max_decision_references: 0,
-            max_decision_members: 0,
-            policy_history: false,
-            ..ObservationEncoderConfig::default()
-        };
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.cards_per_player = 3;
+        config.layout.limits.permanents_per_player = 2;
+        config.layout.limits.actions = 3;
+        config.layout.limits.events = 2;
 
         let encoded = encode(&obs, &config).unwrap();
 
@@ -2250,8 +2153,8 @@ mod tests {
         }
         let config = ObservationEncoderConfig::default();
         let encoded = encode(&obs, &config).unwrap();
-        let permanents = 2.0 + 2.0 * config.max_cards_per_player as f32;
-        let stack_start = permanents + 2.0 * config.max_permanents_per_player as f32;
+        let permanents = 2.0 + 2.0 * config.layout.limits.cards_per_player as f32;
+        let stack_start = permanents + 2.0 * config.layout.limits.permanents_per_player as f32;
         assert_eq!(
             &encoded.row("action_focus", 0)[0..2],
             &[permanents, stack_start]
@@ -2262,7 +2165,7 @@ mod tests {
         );
         assert_eq!(
             encoded.row("action_focus", 2)[0],
-            permanents + config.max_permanents_per_player as f32
+            permanents + config.layout.limits.permanents_per_player as f32
         );
         assert_eq!(encoded.count("stack"), 2);
         let spell_row = encoded.row("stack", 0);
@@ -2334,20 +2237,13 @@ mod tests {
         assert_eq!(row[..ZONE_DIM], [0.0; ZONE_DIM]);
         assert_eq!(row[37], 1.0);
         assert_eq!(row[card::VALID], 1.0);
-        for undersized in [
-            ObservationEncoderConfig {
-                max_actions: 32,
-                ..config
-            },
-            ObservationEncoderConfig {
-                max_cards_per_player: 40,
-                ..config
-            },
-            ObservationEncoderConfig {
-                max_focus_objects: 0,
-                ..config
-            },
-        ] {
+        let mut few_actions = config;
+        few_actions.layout.limits.actions = 32;
+        let mut few_cards = config;
+        few_cards.layout.limits.cards_per_player = 40;
+        let mut no_focus = config;
+        no_focus.layout.focus_objects = 0;
+        for undersized in [few_actions, few_cards, no_focus] {
             assert!(matches!(
                 encode(&obs, &undersized),
                 Err(ObservationEncodeError::Capacity { .. })

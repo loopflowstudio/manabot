@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Literal
+from unittest.mock import Mock, call
 
 from etude.train.read import read
 from etude.train.tracking import Stopped
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import resolve
 from manabot.backends.torch import policy as policy_module
 from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
 from manabot.backends.torch.learner import Learner
@@ -18,8 +20,10 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
+from manabot.model.architecture import architecture_identity
+from manabot.policy.protocol import BackendName
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
@@ -28,9 +32,12 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state.backend import SelfPlayBackend
+from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
+from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
+from tests.training.game_error_fixtures import replay_receipt
 
 SEED = 197
 
@@ -99,6 +106,53 @@ def test_one_seat_exact_quota_keeps_recent_events() -> None:
         }
     )
     assert settings.model.recent_events
+
+
+def test_self_play_ledger_replay_checks_the_recorded_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    base = gray_ogre_self_play(horizon=2)
+    policy = GameErrorPolicy(recover_capacity=True, warmup=50, window=50)
+    settings = base.model_copy(
+        update={
+            "device": "cpu",
+            "games_per_stream": 1,
+            "observation": base.observation.model_copy(
+                update={"max_permanents_per_player": 11}
+            ),
+            "game_errors": policy,
+        }
+    )
+    with recording(
+        experiment="test",
+        run="ledger",
+        seed=SEED,
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    ) as run:
+        self_play(settings, run, updates=1)
+
+    path = out / "game-attempts/0000.jsonl"
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    identities = runtime_identities()
+    outcome_lines: dict[str, int] = {}
+    for line, entry in enumerate(entries, start=1):
+        outcome = entry["attempt"]["outcome"]
+        outcome_lines[outcome] = line
+        assert entry["context"] == {"out": str(out), "seed": SEED, "update": 0}
+        if outcome == "completed":
+            assert "identities" not in entry
+        else:
+            assert entry["identities"] == identities
+    assert outcome_lines.keys() == {"completed", "resource_limit"}
+
+    replay = replay_receipt(path, outcome_lines["resource_limit"])
+    assert replay["status"] == "failed"
+    assert replay["matches_binding"] is True
+    assert replay["at_retained_failure"] is True
+    assert replay["matches_error"] is True
 
 
 @pytest.mark.parametrize(
@@ -459,16 +513,74 @@ def test_live_ppo_requires_a_horizon_but_retained_records_omit_it() -> None:
 
 
 def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime = resolve("torch").runtime
+    reset = Mock()
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 123)
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", lambda: 456)
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", reset)
     monkeypatch.setattr(torch.mps, "current_allocated_memory", lambda: 12)
     monkeypatch.setattr(torch.mps, "driver_allocated_memory", lambda: 45)
-    cuda = loop.resource_metrics("cuda")
+    cuda = loop.resource_metrics(runtime, "cuda")
     assert cuda["memory/peak_allocated_cuda_bytes"] == 123
-    assert cuda["memory/peak_reserved_cuda_bytes"] == 456
-    mps = loop.resource_metrics("mps")
+    assert cuda["coordinates/vram_peak_bytes"] == 456
+    assert "memory/peak_reserved_cuda_bytes" not in cuda
+    mps = loop.resource_metrics(runtime, "mps")
     assert mps["memory/allocated_mps_bytes"] == 12
     assert mps["memory/driver_allocated_mps_bytes"] == 45
+    assert "coordinates/vram_peak_bytes" not in mps
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    runtime.reset_peak_memory("mps")
+    runtime.reset_peak_memory("cpu")
+    reset.assert_not_called()
+    runtime.reset_peak_memory("cuda")
+    reset.assert_called_once_with()
+
+
+@pytest.mark.parametrize("device", ["mps", "gpu"])
+def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
+    mx = pytest.importorskip("mlx.core")
+    backend = resolve("mlx")
+    runtime = backend.runtime
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
+    reset = Mock()
+    monkeypatch.setattr(mx, "reset_peak_memory", reset)
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    runtime.reset_peak_memory("cpu")
+    reset.assert_not_called()
+    gpu = loop.resource_metrics(runtime, device)
+    assert gpu["coordinates/vram_peak_bytes"] == 456
+    assert gpu["memory/active_mlx_bytes"] == 123
+    runtime.reset_peak_memory(device)
+    reset.assert_called_once_with()
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 12)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 45)
+    next_window = loop.resource_metrics(backend.runtime, device)
+    assert next_window["coordinates/vram_peak_bytes"] == 123
+    assert next_window["memory/active_mlx_bytes"] == 12
+
+
+def test_self_play_reads_peak_before_resetting_each_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = resolve("torch")
+    counter = Mock()
+    counter.read.side_effect = [456, 123]
+    monkeypatch.setattr(backend.runtime, "vram_peak_bytes", counter.read)
+    monkeypatch.setattr(backend.runtime, "reset_peak_memory", counter.reset)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    track = tmp_path / "track"
+    with recording(
+        experiment="test", run="vram", clocks=CLOCKS, directory=track
+    ) as run:
+        self_play(gray_ogre_self_play(horizon=2), run, updates=2, backend=backend)
+
+    points = read(track, "test", "vram").points(
+        "coordinates/vram_peak_bytes", "updates"
+    )
+    assert list(points.x) == [1, 2]
+    assert list(points.y) == [456, 123]
+    assert counter.mock_calls == [call.read("cpu"), call.reset("cpu")] * 2
 
 
 def test_damped_forward_floor_records_two_updates(
@@ -498,6 +610,68 @@ def test_damped_forward_floor_records_two_updates(
     measured = data.points("reference_forward_kl", "updates")
     assert list(measured.x) == [1, 2]
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
+    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [0, 0]
+    assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_stabilization_switches_record_one_self_play_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: BackendName
+) -> None:
+    if backend_name == "mlx":
+        pytest.importorskip("mlx.core")
+    backend = resolve(backend_name)
+    default = DampedPolicyLearning(gradient="damped_policy")
+    assert "logit_z_loss" not in default.model_dump()
+    with pytest.raises(ValueError):
+        DampedPolicyLearning(gradient="damped_policy", logit_z_loss=-1)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        logit_z_loss=1e-4,
+        advantage_quantile=0,
+        min_advantage=0,
+    )
+    base = _settings(learning)
+    model = ModelConfig.model_validate(
+        {
+            **base.model.model_dump(),
+            "attention_layers": 2,
+            "attention_qk_norm": True,
+            "attention_qk_norm_scale": 1.5,
+            "attention_exclusive": True,
+        }
+    )
+    settings = base.model_copy(update={"model": model, "bucketed_shapes": True})
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    with recording(
+        experiment="test",
+        run="stabilization",
+        clocks=CLOCKS,
+        seed=SEED,
+        directory=tmp_path / "track",
+    ) as run:
+        checkpoint = self_play(settings, run, updates=1, backend=backend)
+    data = read(tmp_path / "track", "test", "stabilization")
+    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4]
+    (measured,) = data.points("logit_z_loss", "updates").y
+    assert np.isfinite(measured) and measured > 0
+    assert list(data.points("numerical/nonfinite_count", "updates").y) == [0]
+    assert list(data.points("numerical/rejected_steps", "updates").y) == [0]
+    for layer in ("attention_0", "attention_1"):
+        (norm,) = data.points(f"numerical/module_gradient_norm/{layer}", "updates").y
+        assert np.isfinite(norm) and norm > 0
+    policy, space = backend.load_policy(str(checkpoint))
+    assert policy.config == model
+    control = model.model_copy(
+        update={
+            "attention_qk_norm": False,
+            "attention_exclusive": False,
+            "attention_qk_norm_scale": 1.3,
+        }
+    )
+    assert architecture_identity(policy.config, space) != architecture_identity(
+        control, space
+    )
 
 
 def test_combat_probe_cadence_and_training_state(

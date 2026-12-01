@@ -148,6 +148,8 @@ def settings(config: PilotConfig, start: Path | None = None) -> SelfPlay:
         ),
         # Every stage captures the log, so a control's bytes can seed the GRU arm.
         observation=ObservationConfig(
+            max_permanents_per_player=40,
+            max_facts=512,
             max_decision_records=1024,
             max_decision_reference_details=65536,
             max_decision_references=512,

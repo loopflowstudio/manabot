@@ -6,13 +6,13 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
-        payment::{CostComponent, PaymentProgress, TapPayment},
+        payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
     },
     state::{
         ability::{Actor, Condition, Effect, EffectValue, PlayerSelector},
         card::{
             ActivatedAbilityDefinition, AdditionalCost, CardType, DamageRecipient, DamageSource,
-            DamageTransform, Keyword, Keywords, ReplacementEffect, StaticAbility,
+            DamageTransform, Keyword, Keywords, ManaAbility, ReplacementEffect, StaticAbility,
             StaticKeywordGrant, StaticScope, TapCost,
         },
         effect::{EffectDuration, Modification},
@@ -514,6 +514,85 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
 }
 
 #[test]
+fn independent_druid_tap_reserves_its_other_mana_ability() {
+    let mut game = payment_game(
+        546,
+        [("Paradise Druid", 2), ("Gray Ogre", 1), ("Forest", 37)],
+    );
+    game.keep_opening_hands();
+    let first = put(&mut game, "Paradise Druid");
+    let second = put(&mut game, "Paradise Druid");
+    let object = game.live_permanent(first).object;
+    game.state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            tap_source: true,
+            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            ..Default::default()
+        });
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("BB"));
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    assert!(!offer(&game, &activate(first, 1)));
+    for druid in [first, second] {
+        step_action(&mut game, activate(druid, 0)).unwrap();
+        choose_mana(&mut game, "B");
+    }
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
+#[test]
+fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
+    for needs_hexproof in [false, true] {
+        let mut game = payment_game(
+            545,
+            [("Paradise Druid", 1), ("Gray Ogre", 3), ("Forest", 36)],
+        );
+        game.keep_opening_hands();
+        let druid = put(&mut game, "Paradise Druid");
+        let other = put(&mut game, "Gray Ogre");
+        let reader = put(&mut game, "Gray Ogre");
+        let other_object = game.live_permanent(other).object;
+        let druid_object = game.live_permanent(druid).object;
+        game.state[other_object].activated_abilities =
+            game.state[druid_object].activated_abilities.clone();
+        let object = game.live_permanent(reader).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            tap_source: true,
+            condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
+                count: 1,
+                distinct_names: false,
+                predicate: CardPredicate {
+                    keyword: Some(Keyword::Hexproof),
+                    ..Default::default()
+                },
+            }),
+            effects: vec![Effect::add_mana(Mana::parse("CC"))],
+            ..Default::default()
+        }];
+        let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        game.state[spell].mana_cost = Some(ManaCost::parse("2BB"));
+        game.scenario_refresh_priority().unwrap();
+        game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+        // Both any-color sources can go first unless tapping the Druid
+        // switches off the two mana needed from the third creature.
+        assert_eq!(offer(&game, &activate(druid, 0)), !needs_hexproof);
+        step_action(&mut game, activate(other, 0)).unwrap();
+        choose_mana(&mut game, "B");
+        step_action(&mut game, activate(reader, 0)).unwrap();
+        choose_mana(&mut game, "CC");
+        step_action(&mut game, activate(druid, 0)).unwrap();
+        choose_mana(&mut game, "B");
+        finish_payment(&mut game);
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
+
+#[test]
 fn coupled_counted_tap_checks_the_post_tap_board() {
     let mut game = payment_game(
         362,
@@ -724,6 +803,87 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
             usize::from(needs_exile)
         );
     }
+}
+
+fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
+    let permissions = CostPermissionContext::from_help(Help {
+        waterbend: generic,
+        ..Default::default()
+    });
+    game.payable_with_help(
+        PAYER,
+        &Mana::parse(pool),
+        &ManaCost::default().with_generic(generic),
+        permissions,
+    )
+}
+
+fn grant_double_green_tap<V>() -> Modification<V> {
+    Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+        tap_source: true,
+        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        ..Default::default()
+    }))
+}
+
+#[test]
+fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
+    let mut game = payment_game(
+        368,
+        [
+            ("Forest", 38),
+            ("Gran-Gran", 1),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let gran = put(&mut game, "Gran-Gran");
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object].mana_abilities.push(ManaAbility {
+        mana: Mana::parse("GG"),
+    });
+    let affected = game.affected_permanent(gran).unwrap();
+    game.record_continuous(
+        Some(object),
+        Some(object),
+        PAYER,
+        [affected],
+        Modification::DoesntUntap,
+        EffectDuration::WhileYouControlSource,
+    );
+    let states = game.payment_cache.borrow().coupled_states;
+    assert!(!can_waterbend(&game, 5, ""));
+    assert_eq!(game.payment_cache.borrow().coupled_states, states);
+    assert!(can_waterbend(&game, 5, "G"));
+    assert!(game.payment_cache.borrow().coupled_states > states);
+
+    // The untap restriction may coexist with a record that opens new supply.
+    game.apply_continuous(
+        None,
+        PAYER,
+        [game.affected_permanent(forest).unwrap()],
+        grant_double_green_tap(),
+        EffectDuration::Indefinite,
+    );
+    assert!(can_waterbend(&game, 5, ""));
+}
+
+#[test]
+fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
+    let mut game = payment_game(369, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    put(&mut game, "Forest");
+    let ogre = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].statics.push(StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::UnspentManaAtLeast { count: 1 }),
+        vec![grant_double_green_tap()],
+    ));
+    assert!(game.characteristics(ogre).activated_abilities.is_empty());
+    assert!(can_waterbend(&game, 3, ""));
 }
 
 #[test]

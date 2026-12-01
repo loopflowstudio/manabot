@@ -99,30 +99,79 @@ impl Ability {
         }
     }
 
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             effects,
             intervening_if,
-            ..
+            condition,
         } = self;
-        effects.iter().any(|effect| effect.reads(read))
-            || intervening_if.as_ref().is_some_and(|c| c.reads(read))
+        TriggerRule {
+            event: Some(condition),
+            effects,
+            intervening_if: intervening_if.as_ref(),
+        }
+    }
+}
+
+/// The rules a trigger occurrence follows, whichever way it is carried.
+#[derive(Clone, Copy)]
+pub struct TriggerRule<'a> {
+    /// The event condition, when the occurrence refers to a printed ability.
+    pub event: Option<&'a TriggerCondition>,
+    pub effects: &'a [Effect],
+    pub intervening_if: Option<&'a Condition>,
+}
+
+impl<'a> TriggerRule<'a> {
+    pub fn modes(self) -> Option<&'a Effect> {
+        match self.effects {
+            [rule @ Effect::TriggerModes { .. }] => Some(rule),
+            _ => None,
+        }
+    }
+
+    /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
+    pub fn effects_for_modes(
+        self,
+        chosen_modes: Option<&[usize]>,
+    ) -> std::borrow::Cow<'a, [Effect]> {
+        match (self.effects, chosen_modes) {
+            ([Effect::TriggerModes { modes, .. }], Some(chosen_modes)) => modes
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| chosen_modes.contains(index))
+                .flat_map(|(_, effects)| effects.iter().cloned())
+                .collect::<Vec<_>>()
+                .into(),
+            _ => self.effects.into(),
+        }
+    }
+
+    /// Target clauses belong to the program selected at placement.
+    pub fn target_requirements(self, chosen_modes: Option<&[usize]>) -> Vec<TargetRequirement> {
+        effect_target_requirements(&self.effects_for_modes(chosen_modes))
+    }
+
+    /// Show the intervening condition with the program in observation frames.
+    /// Until modes are chosen, show the whole rule.
+    pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
+        let effects = self.effects_for_modes(chosen_modes);
+        match self.intervening_if {
+            Some(condition) => vec![Effect::If {
+                condition: condition.clone(),
+                then: effects.into_owned(),
+                otherwise: Vec::new(),
+            }]
+            .into(),
+            None => effects,
+        }
+    }
+
+    pub fn reads(self, read: ContextRead) -> bool {
+        self.effects.iter().any(|effect| effect.reads(read))
+            || self
+                .intervening_if
+                .is_some_and(|condition| condition.reads(read))
     }
 }
 
@@ -377,10 +426,10 @@ pub enum TriggerCondition {
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
 /// of a specific controller ("you"). Statics, `ActiveIf` and intervening-if
-/// clauses ask it of the game state alone; `Effect::If` asks it as an
+/// clauses ask it of the game state alone; `Effect::If` and `Effect::RepeatWhile` ask it as an
 /// instruction resolves, when the resolution-only questions
 /// ([`Condition::is_resolution_only`]) can also read the resolving spell or
-/// ability. Definitions never use those outside `Effect::If`.
+/// ability.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Condition {
     Compare {
@@ -530,6 +579,11 @@ pub enum Condition {
     /// Resolution only: a card the scope's latest mill, discard or reveal found matches
     /// [predicate] ("When you discard a nonland card this way").
     CardsThisWayMatch(CardPredicate),
+    /// Resolution only: two distinct objects selected by `of` share a color
+    /// (CR 105.2). Colorless is the absence of a color.
+    ObjectsShareColor {
+        of: Box<ObjectSelector>,
+    },
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
@@ -634,7 +688,7 @@ impl CompareOp {
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ContextRead {
+pub enum ContextRead {
     SourcePower,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
@@ -667,6 +721,7 @@ impl Condition {
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
+            Self::ObjectsShareColor { of } => of.reads(read),
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
@@ -677,10 +732,11 @@ impl Condition {
     }
     /// Whether answering reads the asking ability's source permanent or the
     /// permanent that triggered it, so the condition is meaningful only in
-    /// `Effect::If` and intervening-if clauses.
+    /// resolving instructions and intervening-if clauses.
     pub fn reads_source(&self) -> bool {
         match self {
             Condition::Compare { left, right, .. } => left.reads_source() || right.reads_source(),
+            Condition::ObjectsShareColor { of } => of.reads_source(),
             Condition::Kicked
             | Condition::OwnsMeldPair { .. }
             | Condition::SourceCountersAtLeast { .. }
@@ -701,7 +757,7 @@ impl Condition {
     }
 
     /// Whether answering needs a resolving spell or ability, so the
-    /// condition is meaningful only inside `Effect::If`.
+    /// condition is meaningful only while resolving an instruction.
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Condition::Compare { left, right, .. } => {
@@ -713,6 +769,7 @@ impl Condition {
             | Condition::TargetDealtDamageThisTurn
             | Condition::TargetCardExiled(_)
             | Condition::CardsThisWayMatch(_)
+            | Condition::ObjectsShareColor { .. }
             | Condition::TriggeringSpellMatches(_)
             | Condition::Moved
             | Condition::TargetControlledByYou
@@ -1265,8 +1322,9 @@ pub enum ObjectSelector {
     /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
     /// they now exist ("then return it to the battlefield").
     Moved,
-    /// Cards moved by the latest mill or discard in this scope. Later Move
-    /// instructions do not replace this distinct instruction result.
+    /// Cards moved by the latest mill or discard in this scope. Milled cards
+    /// are tracked only to a public zone (CR 701.17c). Later moves do not
+    /// replace this distinct instruction result.
     CardsThisWay,
     /// Exact objects chosen by the enclosing SelectCards operation.
     Selected,
@@ -1672,8 +1730,9 @@ pub enum Effect {
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
-    /// A distinct targeting clause. Effects within it refer to the same
-    /// chosen objects; different clauses may choose the same object.
+    /// A distinct targeting clause at the top level of the placed program,
+    /// after mode selection. Its effects refer to the same chosen objects.
+    /// Different clauses may choose the same object.
     TargetClause {
         requirement: TargetRequirement,
         effects: Vec<Effect>,
@@ -1905,6 +1964,12 @@ pub enum Effect {
         then: Vec<Effect>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         otherwise: Vec<Effect>,
+    },
+    /// Perform `effects` once, then repeat while `condition` holds after
+    /// each pass. All passes share the resolution frame and its targets.
+    RepeatWhile {
+        effects: Vec<Effect>,
+        condition: Condition,
     },
     /// The source deals `amount` damage to each creature, permanent or
     /// player `what` names (a `Target` selector may name a player),
@@ -2204,6 +2269,11 @@ pub enum Effect {
     Simultaneously {
         effects: Vec<Effect>,
     },
+    /// Add one mana of each color among matching permanents the controller
+    /// controls, using their current colors (CR 105.2, 613.1e).
+    AddManaPerColor {
+        predicate: CardPredicate,
+    },
 }
 
 /// How long a player may play cards an effect exiled.
@@ -2392,6 +2462,38 @@ pub enum TargetRelation {
 }
 
 impl ObjectSelector {
+    fn reads_source(&self) -> bool {
+        let excepts_source = |except: &Option<Except>| {
+            matches!(except, Some(Except::This))
+                || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
+        };
+        match self {
+            Self::This | Self::ExactSource | Self::Triggering | Self::Attached => true,
+            Self::Matching { of, predicate } => of.reads_source() || predicate.reads_source(),
+            Self::LibraryTop(count) => count.reads_source(),
+            Self::Each {
+                of,
+                except,
+                predicate,
+                exact_mana_value,
+                max_mana_value,
+            } => {
+                matches!(of, Scope::DamagedBySourceInCombat)
+                    || excepts_source(except)
+                    || predicate.reads_source()
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.reads_source())
+            }
+            Self::Chosen { predicate, except }
+            | Self::ZoneMatching {
+                predicate, except, ..
+            } => excepts_source(except) || predicate.reads_source(),
+            _ => false,
+        }
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Triggering => read == ContextRead::TriggeringObject,
@@ -2513,23 +2615,7 @@ impl Default for Effect {
 }
 
 impl Effect {
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-    /// Reads a source characteristic other than power, which a stacked
-    /// ability keeps as last known information once its source has left.
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         let target_reads_power = match self {
             Self::TargetClause { requirement, .. } => requirement.reads_source_power(),
             _ => self
@@ -2567,7 +2653,11 @@ impl Effect {
                         .iter()
                         .any(|exception| modification_reads(&exception.modification()))
             }
-            Self::If { condition, .. } if condition.reads(read) => true,
+            Self::If { condition, .. } | Self::RepeatWhile { condition, .. }
+                if condition.reads(read) =>
+            {
+                true
+            }
             Self::Repeat { count, .. } if count.reads(read) => true,
             Self::SelectCards {
                 max,
@@ -2624,6 +2714,12 @@ impl Effect {
             || self.any_child_effect(Self::reads_resolution_count)
     }
 
+    /// Modal trigger rules must be bound before executing this program.
+    pub fn contains_trigger_modes(&self) -> bool {
+        matches!(self, Self::TriggerModes { .. })
+            || self.any_child_effect(Self::contains_trigger_modes)
+    }
+
     /// Whether this program can make a permanent a creature.
     pub fn may_become_creature(&self) -> bool {
         match self {
@@ -2658,6 +2754,7 @@ impl Effect {
                 ..
             }
             | Self::ForEachTarget { effects }
+            | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
             | Self::TargetClause { effects, .. }
             | Self::ForPlayer { effects, .. }
@@ -2837,8 +2934,8 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
-            Effect::MayOnceEachTurn { effects: then } => {
-                then.iter().find_map(|effect| effect.target_spec())
+            Effect::MayOnceEachTurn { effects } | Effect::RepeatWhile { effects, .. } => {
+                effects.iter().find_map(Effect::target_spec)
             }
             Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
@@ -2922,6 +3019,7 @@ impl Effect {
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
@@ -3280,9 +3378,9 @@ impl Effect {
         }
     }
 
-    /// "Return [what] to the battlefield [tapped]" under the resolving
+    /// "Put [what] onto the battlefield [tapped]" under the resolving
     /// player's control.
-    pub fn return_to_battlefield(what: ObjectSelector, tapped: bool) -> Self {
+    pub fn put_onto_battlefield(what: ObjectSelector, tapped: bool) -> Self {
         Effect::Move {
             unrevealed: false,
             face_down: false,
@@ -3387,25 +3485,7 @@ impl EffectValue {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Triggering => true,
-                ObjectSelector::Each {
-                    except,
-                    predicate,
-                    exact_mana_value,
-                    max_mana_value,
-                    ..
-                } => {
-                    matches!(except, Some(Except::This))
-                        || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
-                        || predicate.reads_source()
-                        || [exact_mana_value, max_mana_value]
-                            .into_iter()
-                            .flatten()
-                            .any(|v| v.reads_source())
-                }
-                _ => false,
-            },
+            | Self::DistinctManaValues { of } => of.reads_source(),
             _ => false,
         }
     }
@@ -3466,26 +3546,6 @@ impl From<i32> for EffectValue {
     }
 }
 
-/// The effects a printed triggered ability runs once its modes are chosen
-/// (CR 700.2b): a modal rule (`[Effect::TriggerModes]`) runs the chosen
-/// modes in printed order, possibly none under "up to"; any other program
-/// runs as printed.
-pub fn chosen_trigger_effects<'a>(
-    printed: &'a [Effect],
-    chosen_modes: &[usize],
-) -> std::borrow::Cow<'a, [Effect]> {
-    match printed {
-        [Effect::TriggerModes { modes, .. }] => modes
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| chosen_modes.contains(index))
-            .flat_map(|(_, effects)| effects.iter().cloned())
-            .collect::<Vec<_>>()
-            .into(),
-        _ => printed.into(),
-    }
-}
-
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
 pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
@@ -3505,22 +3565,6 @@ pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> 
     } else {
         clauses
     }
-}
-
-pub fn bind_effect_clauses(effects: Vec<Effect>) -> Vec<Effect> {
-    let mut bound = Vec::new();
-    let mut index = 0;
-    for effect in effects {
-        match effect {
-            Effect::TargetClause { effects, .. } => {
-                bound.push(Effect::SelectTargetRequirement { index });
-                index += 1;
-                bound.extend(effects);
-            }
-            effect => bound.push(effect),
-        }
-    }
-    bound
 }
 
 /// Origin of a layer-six ability on its current recipient.

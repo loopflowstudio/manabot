@@ -624,10 +624,18 @@ impl VectorEnv {
 
     pub fn enable_profiler(&mut self) {
         for env in &mut self.envs {
-            if !env.profiler.is_enabled() {
-                env.profiler = crate::infra::profiler::Profiler::new(true, 64);
-            }
+            env.set_profiler_enabled(true);
         }
+    }
+
+    pub fn disable_profiler(&mut self) {
+        for env in &mut self.envs {
+            env.set_profiler_enabled(false);
+        }
+    }
+
+    pub fn profiler_enabled(&self) -> bool {
+        self.envs.iter().any(|env| env.profiler.is_enabled())
     }
 
     /// Select terminal digest retention for the next step.
@@ -1289,6 +1297,21 @@ mod tests {
     }
 
     #[test]
+    fn disabled_profiler_stays_disabled_across_root_replacements() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        assert!(!vector.profiler_enabled());
+
+        vector.enable_profiler();
+        assert!(vector.envs.iter().all(|env| env.profiler.is_enabled()));
+        vector.disable_profiler();
+
+        vector.reset_all(sample_player_configs()).unwrap();
+        load_fresh(&mut vector, 0, None);
+        assert!(!vector.profiler_enabled());
+    }
+
+    #[test]
     fn isolated_construction_error_retains_the_attempted_opening() {
         let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
         let setup: GameSetup = sample_player_configs().into();
@@ -1732,12 +1755,12 @@ mod tests {
         }
         let observation = vector.envs[0].scenario_refresh().unwrap();
         assert_eq!(observation.action_space.actions.len(), 71);
-        let config = ObservationEncoderConfig {
-            max_actions: 64,
-            max_cards_per_player: 128,
+        let mut config = ObservationEncoderConfig {
             action_overflow: ActionOverflow::FirstLegal,
-            ..ObservationEncoderConfig::default()
+            ..Default::default()
         };
+        config.layout.limits.actions = 64;
+        config.layout.limits.cards_per_player = 128;
         let encoded = InputRows::read(&observation, &config).unwrap();
         assert_eq!(encoded.count("actions"), 64);
         assert_eq!(

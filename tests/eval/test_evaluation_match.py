@@ -397,7 +397,13 @@ def test_checkpoint_observation_bounds_survive_selected_replay(tmp_path: Path) -
     key, (random, _) = selected_players()
     space = ObservationSpace(
         ObservationConfig(
-            max_actions=128, max_cards_per_player=96, max_permanents_per_player=64
+            max_actions=128,
+            max_cards_per_player=96,
+            max_permanents_per_player=64,
+            max_relations=64,
+            max_effects=32,
+            max_effect_details=256,
+            max_effect_members=128,
         )
     )
     torch.manual_seed(83)

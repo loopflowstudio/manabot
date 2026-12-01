@@ -19,7 +19,6 @@ import numpy as np
 from manabot.backends.mlx.checkpoint import (
     canonical_from_mlx,
     canonical_groups,
-    mlx_names,
     mlx_parameters,
     policy_arrays as policy_arrays,
     policy_buffers as policy_buffers,
@@ -31,18 +30,13 @@ from manabot.training.state.backend import IncidentCapture, NumericalIncident
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 
 if TYPE_CHECKING:
+    from manabot.backends.mlx.optimizer import Adam
     from manabot.training.rollout.collection import Collector, RolloutBatch
 
 
 def parameter_shapes(agent: MLXActorCritic) -> dict[str, tuple[int, ...]]:
     native = dict(tree_flatten(agent.trainable_parameters()))
-    shapes = {}
-    for name, leaves in canonical_groups(native.keys()).items():
-        shape = native[leaves[0]].shape
-        shapes[name] = (
-            shape if len(leaves) == 1 else (len(leaves) * shape[0], *shape[1:])
-        )
-    return shapes
+    return canonical_shapes(native, canonical_groups(native))
 
 
 def load_policy_arrays(agent: MLXActorCritic, arrays: Mapping[str, np.ndarray]) -> None:
@@ -56,16 +50,44 @@ def load_policy_arrays(agent: MLXActorCritic, arrays: Mapping[str, np.ndarray]) 
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:
-    state = dict(tree_flatten(learner.optimizer.state))
+    native = dict(tree_flatten(learner.agent.trainable_parameters()))
+    return capture_adam(learner.optimizer, native, canonical_groups(native), step=step)
+
+
+def load_adam(learner: Learner, adam: AdamState) -> int:
+    """Retain each leaf's bias-correction clock across dense MLX updates."""
+    native = dict(tree_flatten(learner.agent.trainable_parameters()))
+    return restore_adam(learner.optimizer, native, canonical_groups(native), adam)
+
+
+def canonical_shapes(
+    native: Mapping[str, mx.array], groups: Mapping[str, tuple[str, ...]]
+) -> dict[str, tuple[int, ...]]:
+    shapes = {}
+    for name, leaves in groups.items():
+        shape = native[leaves[0]].shape
+        shapes[name] = (
+            shape if len(leaves) == 1 else (len(leaves) * shape[0], *shape[1:])
+        )
+    return shapes
+
+
+def capture_adam(
+    optimizer: Adam,
+    native: Mapping[str, mx.array],
+    groups: Mapping[str, tuple[str, ...]],
+    *,
+    step: int,
+) -> AdamState:
+    """Export the optimizer's clocks and moments in the caller's canonical groups."""
+    state = optimizer.state
     if int(state["step"]) != step:
         raise ValueError("adam/step differs from the optimizer count")
     steps: dict[str, int] = {}
     first: dict[str, np.ndarray] = {}
     second: dict[str, np.ndarray] = {}
-    shapes = parameter_shapes(learner.agent)
     if step:
-        for name in shapes:
-            leaves = mlx_names(name)
+        for name, leaves in groups.items():
             ages = {step - int(state.get(f"{leaf}.lag", 0)) for leaf in leaves}
             if len(ages) != 1:
                 raise ValueError(f"adam/param_steps/{name}: split projections differ")
@@ -74,23 +96,33 @@ def adam_state(learner: Learner, *, step: int) -> AdamState:
                 for leaf in leaves:
                     first[leaf] = np.asarray(state[f"{leaf}.m"])
                     second[leaf] = np.asarray(state[f"{leaf}.v"])
-    adam = AdamState(step, steps, canonical_from_mlx(first), canonical_from_mlx(second))
-    admit_adam(adam, shapes, step=step)
+    stepped = {name: groups[name] for name, count in steps.items() if count}
+    adam = AdamState(
+        step,
+        steps,
+        canonical_from_mlx(first, groups=stepped),
+        canonical_from_mlx(second, groups=stepped),
+    )
+    admit_adam(adam, canonical_shapes(native, groups), step=step)
     return adam
 
 
-def load_adam(learner: Learner, adam: AdamState) -> int:
-    """Retain each leaf's bias-correction clock across dense MLX updates."""
-    shapes = parameter_shapes(learner.agent)
-    admit_adam(adam, shapes, step=adam.step)
-    native = dict(tree_flatten(learner.agent.trainable_parameters()))
-    first, second = mlx_parameters(adam.exp_avg), mlx_parameters(adam.exp_avg_sq)
+def restore_adam(
+    optimizer: Adam,
+    native: Mapping[str, mx.array],
+    groups: Mapping[str, tuple[str, ...]],
+    adam: AdamState,
+) -> int:
+    """Install validated moments and retain each leaf's bias-correction clock."""
+    admit_adam(adam, canonical_shapes(native, groups), step=adam.step)
+    first = mlx_parameters(adam.exp_avg, groups=groups)
+    second = mlx_parameters(adam.exp_avg_sq, groups=groups)
     state = {
         "step": mx.array(adam.step, dtype=mx.uint64),
-        "learning_rate": learner.optimizer.learning_rate,
+        "learning_rate": optimizer.learning_rate,
     }
     for name, count in adam.param_steps.items():
-        for leaf in mlx_names(name):
+        for leaf in groups[name]:
             state[f"{leaf}.m"] = (
                 mx.array(first[leaf]) if count else mx.zeros_like(native[leaf])
             )
@@ -99,7 +131,7 @@ def load_adam(learner: Learner, adam: AdamState) -> int:
             )
             if count < adam.step:
                 state[f"{leaf}.lag"] = mx.array(adam.step - count, dtype=mx.uint64)
-    learner.optimizer.state = tree_unflatten(state)
+    optimizer.state = state
     return sum(count < adam.step for count in adam.param_steps.values())
 
 
@@ -247,13 +279,10 @@ def capture_incident(
                 "log_probabilities": packed.log_probabilities,
             }.items():
                 retain(f"packed_actions/{name}", value, value)
-        source = batch.observation_selection
-        selected_obs = source.select(rows)
-        for name in source.fields:
-            size = (
-                np.prod(source.space.shapes[name])
-                * np.dtype(source.space.dtypes[name]).itemsize
-            )
+        selected_obs = batch.observation_selection.select(rows)
+        obs_shapes, obs_dtypes = selected_obs.layout.shapes, selected_obs.layout.dtypes
+        for name in selected_obs.fields:
+            size = np.prod(obs_shapes[name]) * np.dtype(obs_dtypes[name]).itemsize
             if len(rows) * size > remaining:
                 shapes[f"observation/{name}"] = {"omitted": "evidence byte budget"}
                 continue

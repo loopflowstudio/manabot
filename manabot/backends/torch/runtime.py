@@ -122,16 +122,22 @@ def load_pretrained(
 
 def memory_metrics(device: str) -> dict[str, int]:
     if device == "cuda":
-        return {
-            "memory/peak_allocated_cuda_bytes": torch.cuda.max_memory_allocated(),
-            "memory/peak_reserved_cuda_bytes": torch.cuda.max_memory_reserved(),
-        }
+        return {"memory/peak_allocated_cuda_bytes": torch.cuda.max_memory_allocated()}
     elif device == "mps":
         return {
             "memory/allocated_mps_bytes": torch.mps.current_allocated_memory(),
             "memory/driver_allocated_mps_bytes": torch.mps.driver_allocated_memory(),
         }
     return {}
+
+
+def vram_peak_bytes(device: str) -> int | None:
+    return torch.cuda.max_memory_reserved() if device == "cuda" else None
+
+
+def reset_peak_memory(device: str) -> None:
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
 
 
 def synchronize(device: str) -> None:

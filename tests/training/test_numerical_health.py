@@ -6,6 +6,7 @@ explicit unavailable CUDA request fails; CPU results never count as CUDA proof.
 
 from collections.abc import Iterator
 import json
+import math
 import os
 from pathlib import Path
 from typing import Literal
@@ -20,7 +21,7 @@ import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.learner import Learner, gradient_step
+from manabot.backends.torch.learner import Learner, gradient_step, set_learning_rate
 from manabot.backends.torch.policy import ActorCritic
 import manabot.backends.torch.rl as rl
 from manabot.backends.torch.rl import (
@@ -41,19 +42,23 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.policy.spans import ObservationSelection
-from manabot.training.learning import DampedPolicyLearning
+from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import (
+    close_collector,
     collect,
     open_collector,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.health import (
+    BehaviorLogRatioAccumulator,
     NumericalHealth,
     OptimizerHealth,
     batch_health,
+    behavior_log_ratio,
 )
-from manabot.training.updates.objective import damped_policy_loss
+from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
+from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import value_scale
 from manabot.verify.text_observation import priority_root
 from tests.model.prepared_routes import device_input
@@ -334,6 +339,7 @@ def test_missing_and_frozen_components_and_unsampled_cadence() -> None:
     assert health["gradient_missing_tensors"] == 1
     assert health["frozen_parameter_tensors"] == 1
     assert health["gradient_norm_after"] <= 0.010001
+    assert health["module_gradient_norm"]["1"] == 0.0
     health = _health()
     gradient_step(
         model(torch.ones((1, 1), device=DEVICE)).square().mean(),
@@ -343,6 +349,88 @@ def test_missing_and_frozen_components_and_unsampled_cadence() -> None:
         recorder=OptimizerHealth(health, 2, backend=torch_backend),
     )
     assert health["sampled_steps"] == 0 and "parameter_delta_l2" not in health
+    assert (
+        "module_gradient_norm" not in health and "module_parameter_norm" not in health
+    )
+
+
+def test_module_norms_show_a_single_attention_layer_collapse() -> None:
+    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+    model = torch.nn.ModuleDict(
+        {
+            "attention": torch.nn.Linear(1, 1, bias=False),
+            "extra_attention": torch.nn.ModuleList(extra_attention),
+            "policy_head": torch.nn.Linear(1, 64, bias=False),
+        }
+    ).to(DEVICE)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.fill_(1)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.0)
+
+    def measure(iteration: int) -> NumericalHealth:
+        health = _health()
+        loss = torch.stack([p.square().sum() for p in model.parameters()]).sum()
+        gradient_step(
+            loss,
+            model,
+            optimizer,
+            0.5,
+            recorder=OptimizerHealth(health, iteration, backend=torch_backend),
+        )
+        return health
+
+    first = measure(1)
+    with torch.no_grad():
+        extra_attention[3].weight.div_(7)
+    later = measure(25)
+    modules = {*(f"attention_{i}" for i in range(8)), "policy_head"}
+    for key, total in (
+        ("module_parameter_norm", math.sqrt(72)),
+        ("module_gradient_norm", first["gradient_norm_before"]),
+    ):
+        assert first[key].keys() == later[key].keys() == modules
+        assert math.hypot(*first[key].values()) == pytest.approx(total)
+        assert later[key]["attention_4"] == pytest.approx(first[key]["attention_4"] / 7)
+        for name in modules - {"attention_4"}:
+            assert later[key][name] == first[key][name]
+        assert math.hypot(*later[key].values()) / total == pytest.approx(1, rel=0.01)
+    assert math.hypot(*later["module_gradient_norm"].values()) == pytest.approx(
+        later["gradient_norm_before"]
+    )
+
+
+def test_max_module_relative_delta_flags_a_single_module_jump() -> None:
+    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+    model = torch.nn.ModuleDict(
+        {
+            "attention": torch.nn.Linear(1, 1, bias=False),
+            "extra_attention": torch.nn.ModuleList(extra_attention),
+            "policy_head": torch.nn.Linear(1, 64, bias=False),
+        }
+    ).to(DEVICE)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.fill_(1.0)
+    # Move only attention_4 by 6/7 in a single step while every other module stays put.
+    optimizer = torch.optim.SGD(model.parameters(), lr=6.0 / 7.0)
+    health = _health()
+    loss = extra_attention[3].weight.sum()
+    gradient_step(
+        loss,
+        model,
+        optimizer,
+        10.0,
+        recorder=OptimizerHealth(health, 1, backend=torch_backend),
+    )
+    assert health["module_parameter_relative_delta_max"] == pytest.approx(6.0 / 7.0)
+    assert health["parameter_relative_delta"] == pytest.approx(
+        (6.0 / 7.0) / math.sqrt(72)
+    )
+    assert (
+        health["module_parameter_relative_delta_max"]
+        > 8 * health["parameter_relative_delta"]
+    )
 
 
 @pytest.mark.parametrize("aggregation", ["value_token", "masked_mean"])
@@ -472,8 +560,10 @@ def test_mask_corruption_is_not_reinterpreted_as_legality(bad: float) -> None:
         legal_mask(_tensor([[1.0, bad]]))
 
 
-def test_nonfinite_learner_logits_use_incident_error() -> None:
+@pytest.mark.parametrize("precompute", [False, True])
+def test_nonfinite_learner_logits_use_incident_error(precompute: bool) -> None:
     valid = torch.tensor([[True, True]], device=DEVICE)
+    logs = policy_logs(_tensor([[0.0, 0.0]]), valid) if precompute else None
     with pytest.raises(NumericalError, match="nonfinite_legal_logits"):
         damped_policy_loss(
             rl,
@@ -486,6 +576,31 @@ def test_nonfinite_learner_logits_use_incident_error() -> None:
             clip=0.2,
             collection_kl=0.1,
             tau=0.1,
+            logs=logs,
+        )
+
+
+def test_precomputed_policy_logs_do_not_skip_sampled_action_check() -> None:
+    logits = _tensor([[0.0, 0.0]])
+    valid = torch.tensor([[True, False]], device=DEVICE)
+    logs = policy_logs(logits, valid)
+    with pytest.raises(ValueError, match="sampled action is not legal"):
+        minibatch_objective(
+            rl,
+            logits,
+            _tensor([[0.0]]),
+            valid,
+            actions=torch.tensor([1], device=DEVICE),
+            advantages=_tensor([[1.0]]).flatten(),
+            value_targets=_tensor([[0.0]]).flatten(),
+            behavior_logs=logs,
+            reference=_tensor([[1.0, 0.0]]),
+            actor_mask=valid[:, 0],
+            categorical=False,
+            clip=0.2,
+            collection_kl=0.1,
+            tau=0.1,
+            logs=logs,
         )
 
 
@@ -505,12 +620,15 @@ def test_nonfinite_gradient_rejects_before_adam() -> None:
             recorder=OptimizerHealth(health, 1, backend=torch_backend),
         )
     assert caught.value.health["rejected_steps"] == 1
+    assert "module_gradient_norm" not in caught.value.health
     assert not optimizer.state
     assert torch.isfinite(model.weight).all()
 
 
 def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     model = torch.nn.Linear(1, 1, bias=False, device=DEVICE)
+    with torch.no_grad():
+        model.weight.fill_(2.0)
     optimizer = torch.optim.SGD(model.parameters(), lr=float("inf"))
     health = _health()
     with pytest.raises(
@@ -527,7 +645,14 @@ def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     assert health["optimizer_steps"] == 0 and health["rejected_steps"] == 1
     assert health["sampled_steps"] == 1
     assert health["gradient_norm_after"] == pytest.approx(0.5, abs=1e-6)
+    assert health["module_gradient_norm"] == {"weight": 1.0}
+    assert health["module_parameter_norm"] == {"weight": 2.0}
     assert "parameter_delta_l2" not in health
+    assert "module_parameter_relative_delta_max" not in health
+    health["module_gradient_norm"]["weight"] = 0.0
+    health["module_parameter_norm"]["weight"] = 0.0
+    assert caught.value.health["module_gradient_norm"] == {"weight": 1.0}
+    assert caught.value.health["module_parameter_norm"] == {"weight": 2.0}
 
 
 def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
@@ -539,13 +664,17 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
     cpu_rng = torch.get_rng_state().clone()
     cuda_rng = torch.cuda.get_rng_state().clone() if DEVICE == "cuda" else None
     for iteration in (1, 2, 25):
+        before = torch.cat(
+            [p.detach().flatten() for p in control.parameters()]
+        ).double()
+        health = _health()
         loss = model(torch.ones((4, 2), device=DEVICE)).square().mean()
         gradient_step(
             loss,
             model,
             optimizer,
             0.5,
-            recorder=OptimizerHealth(_health(), iteration, backend=torch_backend),
+            recorder=OptimizerHealth(health, iteration, backend=torch_backend),
         )
         baseline.zero_grad(set_to_none=True)
         control(torch.ones((4, 2), device=DEVICE)).square().mean().backward()
@@ -553,6 +682,13 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
             control.parameters(), 0.5, error_if_nonfinite=True
         )
         baseline.step()
+        if iteration in (1, 25):
+            after = torch.cat(
+                [p.detach().flatten() for p in control.parameters()]
+            ).double()
+            assert health["parameter_relative_delta"] == pytest.approx(
+                float((after - before).norm() / before.norm()), rel=1e-12
+            )
     for actual, expected in zip(model.parameters(), control.parameters(), strict=True):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close(torch.get_rng_state(), cpu_rng, rtol=0, atol=0)
@@ -560,8 +696,13 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
         torch.testing.assert_close(torch.cuda.get_rng_state(), cuda_rng, rtol=0, atol=0)
 
 
-def run_mlx_updates(
-    root: Path, *, updates: int, resume: bool = False, streams: int = 2
+def run_health_updates(
+    root: Path,
+    *,
+    updates: int,
+    backend_name: Literal["torch", "mlx"] = "mlx",
+    resume: bool = False,
+    streams: int = 2,
 ) -> None:
     from manabot.backends import resolve
     from manabot.training.loops.self_play import CLOCKS, self_play
@@ -582,23 +723,72 @@ def run_mlx_updates(
         patch.dict(os.environ, ETUDE_OUT=str(root / "out")),
         recording(
             experiment="health",
-            run="mlx",
+            run=backend_name,
             seed=19,
             clocks=CLOCKS,
             directory=root / "track",
             resume=resume,
         ) as run,
     ):
-        self_play(settings, run, updates=updates, backend=resolve("mlx"))
+        self_play(settings, run, updates=updates, backend=resolve(backend_name))
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_module_norms_persist_in_sampled_update_metrics(
+    tmp_path: Path, backend_name: Literal["torch", "mlx"]
+) -> None:
+    if backend_name == "mlx":
+        pytest.importorskip("mlx.core")
+    from etude.train.read import read
+
+    from manabot.reports.update_metrics import updates_from_run
+    from manabot.training.panels import ML
+
+    run_health_updates(tmp_path, updates=2, backend_name=backend_name)
+    rows = updates_from_run(read(tmp_path / "track", "health", backend_name))
+    plotted = {key for panel in ML for key in panel.keys}
+    modules: dict[str, set[str]] = {}
+    for measure in ("gradient", "parameter"):
+        prefix = f"numerical/module_{measure}_norm/"
+        norms = {
+            key.removeprefix(prefix): float(value)
+            for key, value in rows[1].items()
+            if key.startswith(prefix)
+        }
+        modules[measure] = set(norms)
+        assert {
+            "policy_head",
+            "value_head",
+            "action_layer",
+            "attention_0",
+            "attention_1",
+        } <= norms.keys()
+        assert all(math.isfinite(value) for value in norms.values())
+        assert not any(key.startswith(prefix) for key in rows[2])
+        assert f"{prefix}policy_head" in plotted and f"{prefix}attention_1" in plotted
+        if measure == "gradient":
+            assert math.hypot(*norms.values()) == pytest.approx(
+                rows[1]["numerical/gradient_norm_before"]
+            )
+        else:
+            assert norms["policy_head"] > 0 and norms["attention_1"] > 0
+    assert modules["gradient"] == modules["parameter"]
+    assert (
+        rows[1]["numerical/module_parameter_relative_delta_max"]
+        >= rows[1]["numerical/parameter_relative_delta"]
+        > 0
+    )
+    assert "numerical/module_parameter_relative_delta_max" not in rows[2]
+    assert "numerical/module_parameter_relative_delta_max" in plotted
 
 
 def test_mlx_health_preserves_draws_and_weights(tmp_path: Path) -> None:
     mx = pytest.importorskip("mlx.core")
     from etude.train.state import read_state
 
-    run_mlx_updates(tmp_path / "sampled", updates=2)
+    run_health_updates(tmp_path / "sampled", updates=2)
     with patch.object(OptimizerHealth, "sampling", return_value=False):
-        run_mlx_updates(tmp_path / "unsampled", updates=2)
+        run_health_updates(tmp_path / "unsampled", updates=2)
     sampled, unsampled = [
         read_state(tmp_path / arm / "out/state") for arm in ("sampled", "unsampled")
     ]
@@ -636,7 +826,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     stop.touch()
     monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))
     with pytest.raises(Stopped):
-        run_mlx_updates(tmp_path, updates=1, streams=17)
+        run_health_updates(tmp_path, updates=1, streams=17)
     stop.unlink()
 
     out = tmp_path / "out"
@@ -663,7 +853,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
             lambda self, rate: set_rate(self, float("inf")),
         )
     with pytest.raises(MLXError, match=invariant) as caught:
-        run_mlx_updates(tmp_path, updates=1, resume=True, streams=17)
+        run_health_updates(tmp_path, updates=1, resume=True, streams=17)
     assert not getattr(caught.value, "__notes__", [])
     (receipt,) = (out / "numerical-incident").glob("*/incident.json")
     info = json.loads(receipt.read_text())
@@ -673,8 +863,22 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     assert health["rejected_steps"] == 1 and health["optimizer_steps"] == 0
     assert health["sampled_steps"] == adam_steps
     assert "parameter_delta_l2" not in health
+    assert "module_parameter_relative_delta_max" not in health
     if adam_steps:
         assert 0 < health["gradient_norm_after"] <= health["gradient_norm_before"]
+        assert (
+            health["module_gradient_norm"].keys()
+            == health["module_parameter_norm"].keys()
+        )
+        assert health["module_parameter_norm"]["attention_0"] > 0
+        assert math.hypot(*health["module_gradient_norm"].values()) == pytest.approx(
+            health["gradient_norm_before"]
+        )
+    else:
+        assert (
+            "module_gradient_norm" not in health
+            and "module_parameter_norm" not in health
+        )
     assert {Path(p) for p in info["last_valid_exports"]} == exports.keys()
     assert {p: p.read_bytes() for p in policies.iterdir()} == exports
     assert pointer.read_bytes() == committed
@@ -707,10 +911,11 @@ def test_mlx_gradient_sample_counts_leaves_and_separates_value_token() -> None:
     import mlx.nn as nn
     from mlx.utils import tree_flatten, tree_map
 
-    from manabot.backends.mlx.learner import gradient_health
+    from manabot.backends.mlx.learner import step_health
 
     model = nn.Module()
     model.value_readout = nn.Linear(1, 1, bias=False)
+    model.value_readout.weight = mx.array([[2.0]])
     for key in ("value_token", "unused", "zero", "tiny", "frozen"):
         setattr(model, key, mx.zeros(1))
     model.freeze(keys="frozen")
@@ -721,20 +926,330 @@ def test_mlx_gradient_sample_counts_leaves_and_separates_value_token() -> None:
         "tiny": mx.array([1e-30]),  # Its float32 square underflows to zero.
     }
     clipped = tree_map(lambda g: 0.5 * g, gradients)
-    sample = gradient_health(
+    sample = step_health(
         gradients,
         clipped,
         model,
         dict(tree_flatten(model.parameters())),
-        mx.array(True),
     )
     assert sample == {
         "gradient_norm_before": 5.0,
         "gradient_norm_after": 2.5,
         "gradient_norm_critic_readout": 3.0,
         "gradient_norm_value_token": 4.0,
+        "module_gradient_norm": {
+            "value_readout": 3.0,
+            "value_token": 4.0,
+            "unused": 0.0,
+            "zero": 0.0,
+            "tiny": 0.0,
+            "frozen": 0.0,
+        },
+        "module_parameter_norm": {
+            "value_readout": 2.0,
+            "value_token": 0.0,
+            "unused": 0.0,
+            "zero": 0.0,
+            "tiny": 0.0,
+            "frozen": 0.0,
+        },
         "gradient_missing_tensors": 1,
         "gradient_zero_tensors": 1,
         "gradient_nonzero_tensors": 3,
         "frozen_parameter_tensors": 1,
     }
+
+
+BEHAVIOR_LOG_RATIO_KEYS = (
+    "behavior_log_ratio_abs_max",
+    "behavior_log_ratio_abs_p99",
+    "behavior_log_ratio_abs_mean",
+    "behavior_log_ratio_selected_abs_max",
+)
+
+
+def _small_rollout(
+    *,
+    seed: int = 213,
+    opponent_mode: Literal["self", "random"] = "self",
+    num_envs: int = 2,
+    transitions: int = 6,
+) -> tuple[ActorCritic, object]:
+    torch.manual_seed(seed)
+    space = ObservationSpace()
+    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).to(
+        DEVICE
+    )
+    collector = open_collector(
+        space,
+        Match(MatchConfig()),
+        Reward(RewardConfig()),
+        num_envs=num_envs,
+        opponent_mode=opponent_mode,
+        learning_seats="one",
+        batch_closure="exact-quota",
+        numerics=TorchCollectionSession(device=DEVICE, seed=0, precision="float32"),
+    )
+    try:
+        batch = collect(collector, agent, transitions)
+    finally:
+        close_collector(collector)
+    return agent, batch
+
+
+def test_behavior_log_ratio_masks_padding_and_matches_split_chunks() -> None:
+    logs = np.array(
+        [
+            [-0.5, -1.0, -np.inf],
+            [-0.2, -1.8, -0.9],
+            [-0.1, -np.inf, -np.inf],
+        ],
+        dtype=np.float32,
+    )
+    behavior = np.array(
+        [
+            [-0.5, -1.2, -np.inf],
+            [-0.7, -1.8, -1.0],
+            [-0.1, -np.inf, -np.inf],
+        ],
+        dtype=np.float32,
+    )
+    actions = np.array([0, 2, 0], dtype=np.int64)
+    whole = behavior_log_ratio(logs, behavior, actions)
+    assert all(np.isfinite(whole[k]) for k in BEHAVIOR_LOG_RATIO_KEYS)
+    assert whole["behavior_log_ratio_abs_max"] == pytest.approx(0.5, abs=1e-6)
+    assert whole["behavior_log_ratio_selected_abs_max"] == pytest.approx(0.1, abs=1e-6)
+
+    acc = BehaviorLogRatioAccumulator()
+    acc.add(logs[:2], behavior[:2], actions[:2])
+    acc.add(logs[2:], behavior[2:], actions[2:])
+    split = acc.summary()
+    assert split == pytest.approx(whole, abs=1e-7)
+
+
+@pytest.mark.parametrize("rule", ["damped", "ppo"])
+def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
+    rule: Literal["damped", "ppo"],
+) -> None:
+    from copy import deepcopy
+
+    agent, batch = _small_rollout(opponent_mode="random")
+    base_state = deepcopy(agent.state_dict())
+
+    def _run(
+        *,
+        bootstrap: ActorCritic | None,
+        epochs: int = 2,
+        execution_rows: int | None = None,
+        empty: bool = False,
+        lr_scale: float = 1.0,
+    ) -> dict[str, object]:
+        model = deepcopy(agent)
+        model.load_state_dict(base_state)
+        trainer = Learner(
+            model,
+            DEVICE,
+            minibatch_rows=2,
+            execution_rows=execution_rows,
+        )
+        boot = model if bootstrap is agent else bootstrap
+        if rule == "damped":
+            cfg = DampedPolicyLearning(
+                gradient="damped_policy",
+                advantage_quantile=0.0,
+                min_advantage=1e9 if empty else 0.0,
+                epochs=epochs,
+                learning_rate_max=1e-3 * lr_scale,
+                learning_rate_scale=0.5 * lr_scale,
+            )
+            return update_damped_iteration(
+                torch_backend, trainer, batch, cfg, 1, bootstrap_agent=boot
+            )
+        cfg_ppo = Learning(
+            horizon=10,
+            filter_kind="quantile",
+            retained_fraction=1.0,
+            min_advantage=1e9 if empty else 0.0,
+            epochs=epochs,
+            minibatches=2,
+        )
+        return update_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            cfg_ppo,
+            0.0,
+            np.random.default_rng(7),
+            iteration=1,
+            bootstrap_agent=boot,
+        )
+
+    # 1. Clean current-self / random on 2 epochs (and split execution chunks):
+    # first-minibatch-only pre-step drift stays near float32 noise even though
+    # later steps and epoch 2 move the weights.
+    clean = _run(bootstrap=agent, epochs=2, execution_rows=2)
+    health = clean["numerical"]
+    assert all(key in health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert health["behavior_log_ratio_abs_max"] < 1e-5
+    assert health["behavior_log_ratio_selected_abs_max"] < 1e-5
+
+    # 2. bootstrap_agent=None also records (direct caller / default current-self).
+    implicit = _run(bootstrap=None, epochs=1)
+    assert all(key in implicit["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert implicit["numerical"]["behavior_log_ratio_abs_max"] < 1e-5
+
+    # 3. ema-self (distinct bootstrap agent) omits all four keys (never zero).
+    ema = deepcopy(agent)
+    ema_out = _run(bootstrap=ema, epochs=1)
+    assert all(key not in ema_out["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+
+    # 4. Zero-trained-row update omits all four keys.
+    skipped = _run(bootstrap=agent, epochs=1, empty=True)
+    assert all(key not in skipped["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+
+    # 5. Perturbed learner weights jump all four drift metrics before step 1.
+    perturbed = deepcopy(agent)
+    with torch.no_grad():
+        for param in perturbed.policy_head.parameters():
+            param.add_(0.75)
+    trainer = Learner(perturbed, DEVICE, minibatch_rows=2)
+    if rule == "damped":
+        drift = update_damped_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            DampedPolicyLearning(
+                gradient="damped_policy", advantage_quantile=0.0, min_advantage=0.0
+            ),
+            1,
+            bootstrap_agent=perturbed,
+        )["numerical"]
+    else:
+        drift = update_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            Learning(
+                horizon=10,
+                filter_kind="quantile",
+                retained_fraction=1.0,
+                min_advantage=0.0,
+                epochs=1,
+                minibatches=2,
+            ),
+            0.0,
+            np.random.default_rng(7),
+            iteration=1,
+            bootstrap_agent=perturbed,
+        )["numerical"]
+    assert drift["behavior_log_ratio_abs_max"] > 1e-2
+    assert drift["behavior_log_ratio_abs_mean"] > 0.0
+    assert (
+        drift["behavior_log_ratio_abs_mean"]
+        <= drift["behavior_log_ratio_abs_p99"]
+        <= drift["behavior_log_ratio_abs_max"]
+    )
+
+
+@pytest.mark.parametrize("rule", ["damped", "ppo"])
+def test_behavior_log_ratio_preserved_on_first_step_numerical_error(
+    rule: Literal["damped", "ppo"],
+) -> None:
+    agent, batch = _small_rollout()
+    trainer = Learner(agent, DEVICE, minibatch_rows=2)
+    # Force nonfinite_parameters_after_step on step 0 via infinite learning rate.
+    with patch(
+        "manabot.backends.torch.learner.set_learning_rate",
+        side_effect=lambda optimizer, _rate: set_learning_rate(optimizer, float("inf")),
+    ):
+        with pytest.raises(
+            NumericalError, match="nonfinite_parameters_after_step"
+        ) as caught:
+            if rule == "damped":
+                update_damped_iteration(
+                    torch_backend,
+                    trainer,
+                    batch,
+                    DampedPolicyLearning(
+                        gradient="damped_policy",
+                        advantage_quantile=0.0,
+                        min_advantage=0.0,
+                    ),
+                    1,
+                    bootstrap_agent=agent,
+                )
+            else:
+                update_iteration(
+                    torch_backend,
+                    trainer,
+                    batch,
+                    Learning(
+                        horizon=10,
+                        filter_kind="quantile",
+                        retained_fraction=1.0,
+                        min_advantage=0.0,
+                        epochs=1,
+                        minibatches=2,
+                    ),
+                    0.0,
+                    np.random.default_rng(7),
+                    iteration=1,
+                    bootstrap_agent=agent,
+                )
+    assert all(key in caught.value.health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert caught.value.health["optimizer_steps"] == 0
+    assert caught.value.health["rejected_steps"] == 1
+
+
+def test_packed_minibatch_rows_and_optional_max_log_ratio_guard() -> None:
+    from copy import deepcopy
+
+    agent, batch = _small_rollout(num_envs=2, transitions=6)
+    default_cfg = DampedPolicyLearning(
+        gradient="damped_policy", advantage_quantile=0.0, min_advantage=0.0
+    )
+    assert "minibatch_rows" not in default_cfg.model_dump()
+    assert "max_log_ratio" not in default_cfg.model_dump()
+
+    packed_cfg = default_cfg.model_copy(update={"minibatch_rows": 6})
+    assert packed_cfg.model_dump()["minibatch_rows"] == 6
+
+    unpacked = update_damped_iteration(
+        torch_backend,
+        Learner(deepcopy(agent), DEVICE, minibatch_rows=2),
+        batch,
+        default_cfg,
+        1,
+    )
+    packed = update_damped_iteration(
+        torch_backend,
+        Learner(deepcopy(agent), DEVICE, minibatch_rows=2),
+        batch,
+        packed_cfg,
+        1,
+    )
+    assert packed["optimizer_exposures"] == unpacked["optimizer_exposures"]
+    assert packed["numerical"]["optimizer_steps"] == ((packed["retained"] + 5) // 6)
+    assert (
+        packed["numerical"]["optimizer_steps"]
+        < unpacked["numerical"]["optimizer_steps"]
+    )
+
+    # Opt-in max_log_ratio rejects a perturbed policy before stepping.
+    perturbed = deepcopy(agent)
+    with torch.no_grad():
+        for param in perturbed.policy_head.parameters():
+            param.add_(1.0)
+    guarded_cfg = default_cfg.model_copy(update={"max_log_ratio": 1e-4})
+    with pytest.raises(NumericalError, match="log_ratio_abs_max_exceeded") as caught:
+        update_damped_iteration(
+            torch_backend,
+            Learner(perturbed, DEVICE, minibatch_rows=2, execution_rows=1),
+            batch,
+            guarded_cfg,
+            1,
+            bootstrap_agent=perturbed,
+        )
+    assert all(key in caught.value.health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert caught.value.health["optimizer_steps"] == 0
+    assert caught.value.health["rejected_steps"] == 1

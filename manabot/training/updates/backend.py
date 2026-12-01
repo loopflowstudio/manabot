@@ -70,7 +70,7 @@ class RL(LossTerms, Protocol):
 
     def entropy(self, logs: Array, valid: Array) -> Array: ...
 
-    def clip_fraction(self, log_ratio: Array, clip: float) -> float: ...
+    def clip_fraction(self, log_ratio: Array, clip: float) -> Array: ...
 
     def selected_magnitudes(
         self, advantages: Array, kind: FilterKind, fraction: float, minimum: float
@@ -107,13 +107,13 @@ class Arrays(Protocol):
 
     def float32(self, array: Array, /) -> Array: ...
 
+    def all_flags(self, flags: list[Array]) -> Array: ...
+
+    def read_diagnostics(self, values: list[Array]) -> np.ndarray: ...
+
 
 class LearnerFile(Protocol):
-    """`backend.learner`: the objective check and constant computation."""
-
-    def check_objective(self, loss: Array) -> None:
-        """Raise `rl.NumericalError` for a detached or nonfinite loss."""
-        ...
+    """`backend.learner`: constant computation."""
 
     def no_grad(self) -> AbstractContextManager[object]:
         """Nothing computed inside records a gradient."""
@@ -213,6 +213,8 @@ class Learner(Protocol):
         *,
         recorder: StepRecorder | None = None,
         accumulated: bool = False,
+        validate: Callable[[], None] | None = None,
+        learning_rate: float | None = None,
     ) -> Array:
         """One clipped optimizer step on `loss`: the pre-clip gradient norm.
         `recorder` is the update's `OptimizerHealth`, which each backend

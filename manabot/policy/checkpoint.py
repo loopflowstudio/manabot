@@ -42,6 +42,7 @@ from manabot.model.architecture import (
 from manabot.model.interface import model_interface, saved_readings, world_fields
 from manabot.model.world import checkpoint_source, validate_policy_input, written_at
 from manabot.policy.binding import BindingReport, bind_catalog, bind_records
+from manabot.policy.catalog import name_buffers
 from manabot.policy.prepare import Layout, Tables
 from manabot.policy.readings import Readings
 
@@ -105,7 +106,7 @@ def pretrained_memory_branch(
 ) -> bool:
     """Admit identical models or a memory encoder over a same-layout control.
 
-    Observation and world equality are checked by published-policy admission.
+    Observation and deck compatibility are checked by published-policy admission.
     Only the three memory settings may differ; disabled history cannot supply
     the reserved vocabulary required by a branch.
     """
@@ -298,8 +299,14 @@ class PolicyCheckpoint:
         return self.parameters["facts.kind.weight"].shape[0] - 1
 
     def tables(self) -> Tables:
+        buffers = self.buffers
+        if "name_candidates.embedding.weight" not in self.parameters:
+            buffers = {
+                **buffers,
+                **name_buffers(buffers.get("semantic_cards.definition_rows")),
+            }
         return Tables.from_buffers(
-            self.buffers, Layout(self.readings), fact_kinds=self.fact_kinds
+            buffers, Layout(self.readings), fact_kinds=self.fact_kinds
         )
 
     def dimensions(self) -> Dimensions:
@@ -308,13 +315,13 @@ class PolicyCheckpoint:
             if self.model.world is not None
             else 0
         )
-        names = self.parameters["name_candidates.embedding.weight"]
+        names = self.parameters.get("name_candidates.embedding.weight")
         return Dimensions.from_layout(
             self.model,
             self.space,
             Layout(self.readings),
             token_rows=token_rows,
-            name_rows=names.shape[0],
+            name_rows=names.shape[0] if names is not None else 0,
             fact_kinds=self.fact_kinds,
         )
 
@@ -476,6 +483,19 @@ def write_container(path: Path, checkpoint: PolicyCheckpoint) -> None:
     write_safetensors(path, arrays, metadata)
 
 
+def read_safetensor_metadata(path: Path) -> dict[str, str]:
+    """Read the string metadata without allocating tensor payloads."""
+    with path.open("rb") as file:
+        (length,) = struct.unpack("<Q", file.read(8))
+        if length > path.stat().st_size - 8:
+            raise ValueError("truncated header")
+        header = json.loads(file.read(length))
+        metadata = header.get("__metadata__", {}) if isinstance(header, dict) else None
+        if not isinstance(metadata, dict):
+            raise ValueError("invalid safetensors metadata")
+        return metadata
+
+
 def read_metadata(path: str | Path) -> dict[str, Any]:
     """Decode a container's JSON metadata without reading its tensor payload.
 
@@ -484,12 +504,7 @@ def read_metadata(path: str | Path) -> dict[str, Any]:
     """
     path = Path(path)
     try:
-        with path.open("rb") as file:
-            (length,) = struct.unpack("<Q", file.read(8))
-            if length > path.stat().st_size - 8:
-                raise ValueError("truncated header")
-            header = json.loads(file.read(length))
-        metadata = header.get("__metadata__", {})
+        metadata = read_safetensor_metadata(path)
         missing = [key for key in _METADATA_KEYS if key not in metadata]
         if missing:
             raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")

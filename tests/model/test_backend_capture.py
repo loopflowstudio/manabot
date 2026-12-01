@@ -66,6 +66,7 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
             min_advantage=0,
             advantage_quantile=0,
             max_grad_norm=0.01,
+            logit_z_loss=0.01 if memory else 0,
         ),
     )
     out = tmp_path / "capture"
@@ -90,6 +91,9 @@ def test_capture_replays_interned_decision_memory(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
     source = make_capture(tmp_path_factory, memory=True)
+    assert all(
+        settings.logit_z_loss == 0.01 for _, _, settings, _ in minibatches(source, None)
+    )
     retained = [obs.memory for obs, *_ in minibatches(source, None)]
     assert all(memory is not None for memory in retained)
     assert any(
@@ -105,6 +109,9 @@ def test_capture_replays_interned_decision_memory(
 
 def test_capture_replays_both_seat_update(captured: Path) -> None:
     out = captured
+    assert all(
+        settings.logit_z_loss == 0 for _, _, settings, _ in minibatches(out, None)
+    )
     meta = json.loads((out / "capture.json").read_text())
     assert meta["calls"] > 0 and meta["minibatches"] > 1
     assert meta["engine"] >= 0

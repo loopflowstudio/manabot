@@ -192,7 +192,8 @@ reconstruction of unrecorded minibatches.
 
 For Ataraxos move updates, each learner timestep is an optimized minibatch across
 selected environments. The loop overwrites `loss`, `policy_loss`, `value_loss`,
-`entropy`, `collection_kl`, `reference_kl` and `reference_forward_kl` each time.
+`entropy`, `collection_kl`, `reference_kl`, `reference_forward_kl` and
+`logit_z_loss` each time.
 The saved values come from the **last optimized timestep minibatch**, evaluated
 before its optimizer step. Positions and legal offers vary by minibatch, so the
 values describe that minibatch alone.
@@ -200,8 +201,11 @@ Empty actor/critic filters skip optimization and retain no loss or entropy.
 
 `policy_loss` is the clipped surrogate **plus** weighted collection/reference
 reverse KL, the weighted forward-KL floor when `reference_forward_kl_coefficient`
-is nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
-nonzero. Kickstarted runs also record `teacher_policy_weight`,
+is nonzero, the weighted policy-logit z-loss when `logit_z_loss_coefficient` is
+nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
+nonzero. `logit_z_loss` records the mean squared legal log-partition using the
+actor loss's row weights, before applying the coefficient. Kickstarted runs
+also record `teacher_policy_weight`,
 `teacher_value_weight`, unweighted `teacher_policy_kl` (nats, on updates where
 `teacher_policy_weight > 0`), and `teacher_value_loss` (when
 `teacher_value_weight > 0`). The report uses the recorded policy loss because the surrogate
@@ -247,10 +251,51 @@ training-seed variability. No significance claim follows from inspecting a peak.
 Numerical diagnostics are read apart from playing strength. Gradient norms,
 rounded legal zeros, skipped steps and measured parameter movement describe
 optimizer behavior, not competence. Missing cadence samples stay unavailable.
-See the [numerical health contract](https://github.com/loopflowstudio/manabot/blob/main/docs/numerical-health.md)
-for units, sampling and failure investigation. A saturated all-win bootstrap may
-also produce a zero-width interval; that is an empirical resampling limitation,
-not certainty of winning future games.
+See [numerical health](training.md#numerical-health) for units, sampling and
+failure investigation. A saturated all-win bootstrap may also produce a
+zero-width interval; that is an empirical resampling limitation, not certainty
+of winning future games.
+
+### Behavior log-ratio
+
+Every damped-policy and PPO update where collection used the learner's own
+weights (`current-self` or `random`) compares the learner's first, pre-step
+forward against the behavior log-probabilities stored during collection:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+for update, row in list(updates.items())[:2]:
+    print(
+        update,
+        row.get("numerical/behavior_log_ratio_abs_max"),
+        row.get("numerical/behavior_log_ratio_selected_abs_max"),
+    )
+```
+
+```text
+1 2.38e-07 1.19e-07
+2 4.77e-07 2.38e-07
+```
+
+The `ML` panel (`manabot.training.panels`) plots all four keys on a log scale
+under **Behavior log-ratio** (in nats):
+
+- `numerical/behavior_log_ratio_abs_max`, `numerical/behavior_log_ratio_abs_p99`
+  and `numerical/behavior_log_ratio_abs_mean` summarize
+  `|log π_learner(a|s) − log π_behavior(a|s)|` over every legal action in the
+  first trained logical minibatch (padding excluded before subtracting).
+- `numerical/behavior_log_ratio_selected_abs_max` is the maximum over the
+  sampled actions in that minibatch, directly comparable with `clip`.
+
+Values stay near floating-point noise when collection and learning run the same
+forward; a jump points to precision, kernel, compile or train/eval-mode drift
+before the first optimizer step. The keys are written into `health` before
+`learner.step` so a first-step `NumericalError` preserves them in
+`incident.json`. They are logged only (no rejection threshold), and stay absent
+— never zero — on `ema-self` runs and updates with no trained rows.
 
 ## Combat probe
 

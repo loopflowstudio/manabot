@@ -627,7 +627,7 @@ impl KeepLimit {
 pub enum Decision {
     OrderEntryChoices {
         player: PlayerId,
-        questions: Vec<super::proposed_event::EntryDecision>,
+        questions: Vec<super::proposed_event::MemberQuestion>,
     },
     ChooseEntryValue {
         player: PlayerId,
@@ -1868,6 +1868,16 @@ impl Game {
                 }
             }
             EventBinding::ThisWay => frame.this_way = moved.collect(),
+            EventBinding::Milled => {
+                frame.this_way = moved
+                    .filter(|object| {
+                        self.state
+                            .zones
+                            .zone_of(*object)
+                            .is_some_and(ZoneType::is_public)
+                    })
+                    .collect();
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,
@@ -2394,7 +2404,7 @@ impl Game {
                 player: Some(*player),
                 focus: questions
                     .iter()
-                    .map(|q| self.state.entry_object(q.object).id)
+                    .map(|q| self.state.entry_object(q.entrant()).id)
                     .collect(),
                 actions: (0..questions.len())
                     .map(|mode| Action::ChooseMode {
@@ -2730,7 +2740,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unknown entering object".into()));
                 }
-                suspended.decision = self.begin_entry_decision(
+                suspended.decision = self.begin_member_question(
                     suspended.frame.batch.as_mut().expect("entry batch"),
                     questions.swap_remove(*mode),
                 );
@@ -3225,12 +3235,17 @@ impl Game {
             (Decision::ManifestDread { player, looked }, Action::SelectCard { object, .. })
                 if looked.contains(object) =>
             {
-                self.manifest(*object, *player);
+                let player = *player;
+                let manifest = self.manifest_batch(*object, player);
                 suspended.frame.batch = Some(self.graveyard_batch(
                     EventBinding::None,
                     looked.iter().copied().filter(|other| other != object),
                 ));
-                self.run_frame(suspended.frame);
+                self.run_frame(EffectFrame {
+                    batch: Some(manifest),
+                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
+                    ..EffectFrame::new(player, Vec::new())
+                });
                 Ok(())
             }
             (

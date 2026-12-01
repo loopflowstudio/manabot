@@ -2,12 +2,13 @@
 
 `capture` runs one update of supplied self-play settings in an Etude run, retaining
 the initial checkpoint, packed observation batches, selected targets and per-minibatch settings.
-The instrumentation observes the production damped update at its checked-loss
+The instrumentation observes the production damped update at its readback
 boundary. Hook frame access is confined here; readers use `backends.parity`.
 Disk serialization is subtracted from the shared engine time, never counted as
 engine work. Captures are execution evidence, not resumable training state.
 """
 
+from collections.abc import Callable, Mapping, Sequence
 import inspect
 import json
 from pathlib import Path
@@ -15,26 +16,29 @@ import platform
 import shutil
 import time
 from typing import Any
+from unittest.mock import patch
 
 from etude.train.tracking import TrainingRun
 import numpy as np
 import torch
 
+from manabot.backends.torch.arrays import to_numpy
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.policy.captured_observations import pack_observation
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import ObservationSelection, PolicyObservation
+from manabot.policy.spans import PolicyObservation
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import self_play as execution
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import Collector, RolloutBatch
-from manabot.training.updates.health import OptimizerHealth
-import managym
+from manabot.training.updates.health import CheckSet, MinibatchReadback
+from manabot.training.updates.objective import Array
 
 
 def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     """Record one real damped update; restore hooks even when execution fails."""
-    if not isinstance(settings.learning, DampedPolicyLearning):
+    learning = settings.learning
+    if not isinstance(learning, DampedPolicyLearning):
         raise ValueError("backend capture requires damped-policy learning")
     out.mkdir(parents=True, exist_ok=False)
     (out / "collection").mkdir()
@@ -50,7 +54,7 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     original_prepare = PolicyInference.prepare
     original_forward = ActorCritic.forward_distribution
     original_collect = execution.collect
-    original_check = OptimizerHealth.check
+    original_add = MinibatchReadback.add
 
     def prepare(
         self: PolicyInference, obs: PolicyObservation
@@ -60,8 +64,6 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
             return original_prepare(self, obs)
         tick = time.perf_counter()
         prepared = original_prepare(self, obs)
-        if not isinstance(obs, (ObservationSelection, managym.ObservationBatch)):
-            raise ValueError("backend capture requires a native observation batch")
         calls.append(
             {
                 "index": len(calls),
@@ -99,28 +101,43 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
             collection_seconds = time.perf_counter() - tick
         return batch
 
-    def check(self: OptimizerHealth, loss: torch.Tensor) -> None:
-        original_check(self, loss)
+    def add(
+        self: MinibatchReadback,
+        checks: Sequence[CheckSet],
+        evidence: Callable[[], Mapping[str, Array]],
+        metrics: dict[str, Array],
+        *,
+        row_metrics: dict[str, Array],
+        row_weight: float,
+    ) -> None:
+        original_add(
+            self,
+            checks,
+            evidence,
+            metrics,
+            row_metrics=row_metrics,
+            row_weight=row_weight,
+        )
         frame = inspect.currentframe()
         assert frame is not None and frame.f_back is not None
         local = frame.f_back.f_locals
         assert frame.f_back.f_code.co_name == "update_damped_iteration"
-        indexes = local["indexes"]
-        learning = local["learning"]
+        loss = metrics["loss"]
+        assert isinstance(loss, torch.Tensor)
         arrays = pack_observation(local["rows"].observation)
         arrays.update(
-            actions=local["minibatch_actions"].detach().cpu().numpy(),
-            advantages=local["advantages"][indexes].detach().cpu().numpy(),
-            value_targets=local["value_targets"][indexes].detach().cpu().numpy(),
-            reference=local["reference"].detach().cpu().numpy(),
-            actor_mask=local["actor_mask"].detach().cpu().numpy(),
-            behavior_logs=local["behavior_logs"].detach().cpu().numpy(),
+            actions=to_numpy(local["minibatch_actions"]),
+            advantages=to_numpy(local["minibatch_advantages"]),
+            value_targets=to_numpy(local["minibatch_targets"]),
+            reference=to_numpy(local["reference"]),
+            actor_mask=to_numpy(local["actor_mask"]),
+            behavior_logs=to_numpy(local["behavior_logs"]),
         )
         np.savez(out / "learner" / f"{len(minibatches):03d}.npz", **arrays)
         minibatches.append(
             {
                 "index": len(minibatches),
-                "B": int(len(indexes)),
+                "B": len(arrays["actions"]),
                 "loss": float(loss.detach()),
                 "iteration": int(local["iteration"]),
                 "learning_rate": float(local["rate"]),
@@ -128,6 +145,7 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
                 "clip": learning.clip,
                 "collection_kl": learning.collection_kl,
                 "reference_forward_kl": learning.reference_forward_kl,
+                **learning.model_dump(include={"logit_z_loss"}),
                 "reference": learning.reference,
                 "max_grad_norm": learning.max_grad_norm,
                 "time": time.perf_counter(),
@@ -135,22 +153,18 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
         )
         del local, frame
 
-    PolicyInference.prepare = prepare  # type: ignore[method-assign]
-    ActorCritic.forward_distribution = forward  # type: ignore[method-assign]
-    execution.collect = collect  # type: ignore[method-assign]
-    OptimizerHealth.check = check  # type: ignore[method-assign]
     started = time.perf_counter()
     meta: dict[str, Any] = {
         "host_before": platform.platform(),
         "torch": torch.__version__,
     }
-    try:
+    with (
+        patch.object(PolicyInference, "prepare", prepare),
+        patch.object(ActorCritic, "forward_distribution", forward),
+        patch.object(execution, "collect", collect),
+        patch.object(MinibatchReadback, "add", add),
+    ):
         execution.self_play(settings, run, updates=1)
-    finally:
-        PolicyInference.prepare = original_prepare  # type: ignore[method-assign]
-        ActorCritic.forward_distribution = original_forward  # type: ignore[method-assign]
-        execution.collect = original_collect  # type: ignore[method-assign]
-        OptimizerHealth.check = original_check  # type: ignore[method-assign]
     initial = run.out / "policies" / "00000000-raw.safetensors"
     if not calls or not minibatches:
         raise RuntimeError("capture did not complete one update")

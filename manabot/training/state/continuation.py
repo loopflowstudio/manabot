@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
+from manabot.belief.hand_training import HAND_CONTINUATION_FILES
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.rollout.collection import (
@@ -40,6 +42,7 @@ DIGESTED_FILES = {
     "counts_sha256": "state.json counts",
     "continuation_sha256": HOST_FILE,
     "sampling_sha256": SAMPLING_FILE,
+    "hand_belief_sha256": "hand belief files",
 }
 
 
@@ -133,7 +136,7 @@ def continuation_header(
     host_digest: str,
     sampling_path: Path,
 ) -> dict[str, str]:
-    return {
+    header = {
         "schema": "canonical-v1",
         "precision": settings.precision,
         "has_ema": json.dumps(has_ema),
@@ -144,6 +147,15 @@ def continuation_header(
         "continuation_sha256": host_digest,
         "sampling_sha256": file_sha256(sampling_path),
     }
+    if settings.hand_belief is not None:
+        digests = {}
+        for name in HAND_CONTINUATION_FILES:
+            path = sampling_path.with_name(name)
+            if not path.is_file():
+                raise ValueError(f"missing {name}")
+            digests[name] = file_sha256(path)
+        header["hand_belief_sha256"] = canonical_json(digests).decode()
+    return header
 
 
 def export_continuation(
@@ -230,6 +242,11 @@ def restore_continuation(
     if counts_digest != canonical_sha256(counts.model_dump(mode="json")):
         raise ValueError("state.json: counts_sha256 differs from the decoded counts")
     expected_files = {name: name for name in (LEARNER_FILE, SAMPLING_FILE, HOST_FILE)}
+    if settings.deck_belief is not None:
+        for name in BELIEF_CONTINUATION_FILES:
+            expected_files[name] = name
+    if settings.hand_belief is not None:
+        expected_files.update({name: name for name in HAND_CONTINUATION_FILES})
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)

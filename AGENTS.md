@@ -57,7 +57,10 @@ the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in
 `__all__`. `managym`'s top-level surface is
 `managym/__init__.pyi`. `Prepared`, `Collector`, `Prefix`, and `MemoryArchive`
 are opaque handles (class identity promised, internal fields free to evolve);
-everything else in `manabot` is internal. `tests/public_api.json` snapshots the
+everything else in `manabot` is internal. Keep exploratory capabilities off
+the published surface (internal modules and classes, not new methods or
+parameters on published ones) until their design settles, so iterating on them
+needs no minor release. `tests/public_api.json` snapshots the
 published surface and `tests/test_public_api_contract.py` plus
 `tests/infra/test_external_consumer.py` enforce it. During a `0.Y.x` cycle,
 `main` stays patch-compatible so `0.Y.(Z+1)` can be cut from `main` at any time:
@@ -134,6 +137,8 @@ it.
   it; untracked files fail admission with `identity_path_without_files`.
 - Package style guides live in `manabot/README.md` and `managym/README.md`.
   Avoid transient comments that denote changes.
+- Register private functions on `managym._managym` with `setattr`. PyO3's
+  `add_function` appends to `__all__`, which the top-level package re-exports.
 - Loopflow discovers repository graphs in `.lf/graphs/`, not legacy `.lf/flows/`.
   Compose builtin graphs; use narrowly named forks for domain review placement.
   Validate changes with `uv run python scripts/check_loopflow_workflows.py`.
@@ -486,7 +491,12 @@ change already touches it; do not rewrite a module only for style. Rust in
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
-  formatting only the root package does not format the `state` and `cards` crates.
+  formatting only the root package does not format the `src` (`managym-engine`),
+  `state` and `cards` crates.
+- Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -657,9 +667,13 @@ Each card is one function in the set file of its first printing under
 are `lea.*`), returning the engine's own `CardDefinition` written in its rules
 types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
-(`managym/state/`) and are re-exported as `managym::state`. The engine reaches
-the sets only through `managym_cards::catalog()` and `token_catalog()`. Keywords are `Keyword`
-variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
+(`managym/state/`) and are re-exported as `managym::state`. `managym-state`
+also defines `CardSets`, and `managym-cards` exports the single link-time
+provider `managym_card_sets() -> CardSets`. The engine's `ContentPack` reads
+that symbol, registers cards, tokens, emblems and meld results, and provides
+set and booster printing lookups. The thin top crate (`managym`,
+`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
 compiler, IR or card JSON. What cards and tokens share (name, cost, types,
@@ -679,8 +693,8 @@ replays each recorded offer and checks its label before writing the new digests.
 
 Tokens are not cards (CR 108.2, 111.1). Each is a `TokenDefinition` (`key`,
 an optional `scryfall_id` and `printed`) in `managym/cards/src/tokens.rs`,
-listed in its `tokens()` and reached through `managym_cards::token_catalog()`,
-keyed `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
+listed in its `tokens()` and registered by `ContentPack` under keys of the
+form `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
 never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one
@@ -701,7 +715,8 @@ without an id.
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
 generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+sheets and fixtures for printing-specific bonus sheets such as TLE Source
+Material and Foundations Special Guests.
 A set with unpopulated flags has no booster index. Keep printing metadata
 outside card definitions and their digests. After adding cards, rebuild the
 extension and run
@@ -755,9 +770,14 @@ or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
 Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
-per set under the single `tests/cards.rs` target of the cards crate (the engine is
-its dev-dependency). Both test targets mount the engine's `tests/support/` (`game.rs` builds, `play.rs` acts, `inspect.rs` reads), each
-primitive defined once. `five_color_setup` decks hold four copies of each listed
+per set under the single `tests/cards.rs` target of the cards crate (the top
+`managym` crate is its dev-dependency, so editing a card rebuilds `managym-cards`,
+`managym` and `tests/cards.rs` without recompiling `managym-engine`).
+[Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+
+Both test targets mount the engine's `tests/support/` (`game.rs` builds,
+`play.rs` acts, `inspect.rs` reads), each primitive defined once.
+`five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads
 the layered characteristics, including static grants. `force_permanent_on_battlefield` places
@@ -996,8 +1016,19 @@ runs. Use an importable top-level synchronous `def play(match)` or
 `def play_batch(matches, emit)`. When seating explicit matches with
 `evaluating(Environment, matches=...)`, give each checkpoint an outside address
 or a fully specified policy reference. For an unseeded policy, pass `seed=None`
-explicitly along with its role. Each worker owns checkpoint loading and
-residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+explicitly along with its role. In a benchmark, a fixed checkpoint pair plays
+its seating once with the declared game count. A `CheckpointSlot` applies its
+seating to every supplied checkpoint and divides the game count across seed
+pairs at each point. With `seeds="every"` and one fixed opponent, set `games`
+from all of the job and role's lines in `ExperimentState.lines` to give each
+held checkpoint one game, even when selecting checkpoints from only some of
+those lines. Etude requires unique seating names within a benchmark.
+To pool fixed pairs in a report, reuse the per-deal names across benchmarks
+and select those names with `Matches(seating=...)`. When tournaments request
+the same pending matches, Etude assigns them to the first declaration and
+writes a tournament record only when there is work for it. Declare the primary
+comparison first. Each worker owns checkpoint loading and residency through
+`manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first

@@ -1,7 +1,7 @@
 """The MLX learner: optimizer state and the guarded update step.
 
-`Learner` bundles an `MLXActorCritic` with its Adam optimizer (eps 1e-5, bias
-correction, the rate set per iteration) and a profiler; the updates in
+`Learner` bundles an `MLXActorCritic` with its compiled Adam optimizer (eps 1e-5,
+bias correction, the rate set per iteration) and a profiler. The updates in
 `manabot.training.updates` step it through `loss` and `step`, as they step the
 torch backend's. It carries no loss of its own: an update hands `loss` its
 minibatch objective as a closure over the policy forward, which MLX
@@ -32,14 +32,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 from manabot.backends.mlx.arrays import all_finite, flat_numpy
+from manabot.backends.mlx.optimizer import Adam
 from manabot.backends.mlx.rl import NumericalError, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
-    CRITIC_READOUT_PREFIXES,
     UNRECORDED_STEP,
     StepRecorder,
     StepSample,
     parameter_movement,
+    pre_step_norms,
 )
 
 if TYPE_CHECKING:
@@ -71,35 +72,6 @@ def update_ema(ema: "MLXActorCritic", agent: "MLXActorCritic", decay: float) -> 
     ema.update(updated)
     ema.clear_cache()
     mx.eval(ema.parameters())
-
-
-class Adam(optim.Optimizer):
-    """Bias-corrected Adam on float32 masters with each leaf's saved update count.
-
-    MLX supplies a dense gradient tree. Each leaf advances with the global
-    clock, so its lag at import stays constant. Fresh leaves share the global
-    clock. The arithmetic follows mlx.optimizers.Adam with bias correction.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.learning_rate = 2.5e-4
-
-    def init_single(self, parameter: mx.array, state: dict[str, mx.array]) -> None:
-        state["m"] = mx.zeros_like(parameter)
-        state["v"] = mx.zeros_like(parameter)
-
-    def apply_single(
-        self, gradient: mx.array, parameter: mx.array, state: dict[str, mx.array]
-    ) -> mx.array:
-        step = self.step if "lag" not in state else self.step - state["lag"]
-        beta1, beta2 = 0.9, 0.999
-        m = beta1 * state["m"] + (1 - beta1) * gradient
-        v = beta2 * state["v"] + (1 - beta2) * mx.square(gradient)
-        state["m"], state["v"] = m, v
-        rate = self.learning_rate / (1 - beta1**step)
-        correction = mx.rsqrt(1 - beta2**step)
-        return parameter - (rate * m) / (mx.sqrt(v) * correction + 1e-5)
 
 
 class Learner:
@@ -175,8 +147,7 @@ class Learner:
         return outputs
 
     def accumulate(self, loss: mx.array, *, first: bool) -> None:
-        """Accumulate chunk gradients without stepping; clip and Adam stay at the logical boundary."""
-        check_objective(loss)
+        """Accumulate chunk gradients and leave clipping and Adam to the logical step."""
         gradients = self._gradients(loss)
         self._pending = None
         if first:
@@ -199,6 +170,8 @@ class Learner:
         *,
         recorder: StepRecorder | None = None,
         accumulated: bool = False,
+        validate: Callable[[], None] | None = None,
+        learning_rate: float | None = None,
     ) -> mx.array:
         """Clip the global gradient norm to `max_grad_norm` and apply Adam;
         return the pre-clip norm.
@@ -220,39 +193,38 @@ class Learner:
             self._pending = None
         recorder = recorder if recorder is not None else UNRECORDED_STEP
         with recorder.rejecting():
-            check_objective(loss)
+            if validate is None:
+                check_objective(loss)
+            else:
+                with recorder.track("Minibatch readback"):
+                    validate()
             with recorder.track("Backward and gradient clipping"):
                 clipped, norm = optim.clip_grad_norm(gradients, max_grad_norm)
-                finite = mx.isfinite(norm)
-                sampling = recorder.sampling()
-                # Adam replaces immutable arrays, so these references preserve
-                # the pre-step weights without copying a second model.
-                before = dict(tree_flatten(self.agent.parameters())) if sampling else {}
-                sample = (
-                    gradient_health(gradients, clipped, self.agent, before, finite)
-                    if sampling
-                    else None
-                )
-                if not bool(finite):
+                if not bool(mx.isfinite(norm)):
                     raise NumericalError(
                         "nonfinite_gradients",
                         {f"gradient/{name}": g for name, g in tree_flatten(gradients)},
                     )
-                if sample is not None:
+                before: dict[str, mx.array] = {}
+                sample: StepSample | None = None
+                if recorder.sampling():
+                    # Adam replaces immutable arrays, so these references preserve
+                    # the pre-step weights without copying a second model.
+                    before = dict(tree_flatten(self.agent.parameters()))
+                    sample = step_health(gradients, clipped, self.agent, before)
                     recorder.record_sample(sample)
             with recorder.track("Optimizer step"):
+                if learning_rate is not None:
+                    self.set_learning_rate(learning_rate)
                 self.optimizer.update(self.agent, clipped)
                 self.agent.clear_cache()
                 updated = self.agent.parameters()
                 parameters = tree_flatten(updated)
                 finite = all_finite(p for _, p in parameters)
                 movement = (
-                    (
-                        squared_sums(p - before[name] for name, p in parameters),
-                        squared_sums(before.values()),
-                    )
-                    if sampling
-                    else ()
+                    squared_sums(p - before[name] for name, p in parameters)
+                    if sample is not None
+                    else None
                 )
                 mx.eval(finite, updated, self.optimizer.state, movement)
                 if not bool(finite):
@@ -260,9 +232,19 @@ class Learner:
                         "nonfinite_parameters_after_step",
                         {f"parameter/{name}": p for name, p in parameters},
                     )
-                if sampling:
-                    delta, scale = (l2_norm(np.asarray(v)) for v in movement)
-                    recorder.record_sample(parameter_movement(delta, scale))
+                if sample is not None and movement is not None:
+                    recorder.record_sample(
+                        parameter_movement(
+                            dict(
+                                zip(
+                                    (name for name, _ in parameters),
+                                    np.asarray(movement).tolist(),
+                                    strict=True,
+                                )
+                            ),
+                            sample["module_parameter_norm"],
+                        )
+                    )
                 recorder.record_step()
         return norm
 
@@ -284,37 +266,33 @@ def l2_norm(squares: NDArray[np.float32]) -> float:
     return float(np.sqrt(squares.sum(dtype=np.float64)))
 
 
-def gradient_health(
+def step_health(
     gradients: dict[str, object],
     clipped: dict[str, object],
     agent: nn.Module,
     parameters: dict[str, mx.array],
-    finite: mx.array,
 ) -> StepSample:
-    """Sample at the clipping check. Only per-leaf scalars reach the host."""
+    """Record pre-step weights and both sides of clipping as per-leaf scalars."""
     grads = dict(tree_flatten(gradients))
     clipped_grads = dict(tree_flatten(clipped))
     trainable = dict(tree_flatten(agent.trainable_parameters()))
     pre = squared_sums(grads.values())
     post = squared_sums(clipped_grads.values())
+    weights = squared_sums(parameters.values())
     # A tiny nonzero gradient can have a float32 square of zero.
     nonzero = mx.stack([mx.any(g != 0) for g in clipped_grads.values()])
-    mx.eval(finite, pre, post, nonzero)
+    mx.eval(pre, post, weights, nonzero)
     squares = np.asarray(pre)
-    critic = [
-        i for i, name in enumerate(grads) if name.startswith(CRITIC_READOUT_PREFIXES)
-    ]
     active = int(np.count_nonzero(np.asarray(nonzero)))
-    sample: StepSample = {
+    return {
+        **pre_step_norms(
+            dict(zip(grads, squares.tolist(), strict=True)),
+            dict(zip(parameters, np.asarray(weights).tolist(), strict=True)),
+        ),
         "gradient_norm_before": l2_norm(squares),
         "gradient_norm_after": l2_norm(np.asarray(post)),
-        "gradient_norm_critic_readout": l2_norm(squares[critic]),
         "gradient_missing_tensors": len(trainable.keys() - grads.keys()),
         "gradient_zero_tensors": len(clipped_grads) - active,
         "gradient_nonzero_tensors": active,
         "frozen_parameter_tensors": len(parameters) - len(trainable),
     }
-    if "value_token" in parameters:
-        token = [i for i, name in enumerate(grads) if name == "value_token"]
-        sample["gradient_norm_value_token"] = l2_norm(squares[token])
-    return sample

@@ -15,8 +15,9 @@ and preserves norms. Three layouts differ:
 Every canonical parameter maps to MLX arrays or loading fails, naming the key.
 """
 
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from functools import cached_property
 import importlib
 import json
 from pathlib import Path
@@ -30,7 +31,7 @@ import numpy as np
 
 from manabot.backends.mlx import arrays, rl
 from manabot.backends.mlx.arrays import flat_numpy, precision_dtype, to_mlx
-from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.policy import MLXActorCritic, ObjectEncoder
 from manabot.belief.encoding import BeliefCheckpointBinding, BeliefEncodingSchema
 from manabot.env.observation import ObservationSpace
 from manabot.model.architecture import architecture_receipt
@@ -99,11 +100,15 @@ def mlx_names(canonical: str) -> tuple[str, ...]:
     return (name,)
 
 
-def mlx_parameters(canonical: ParameterArrays) -> dict[str, np.ndarray]:
+def mlx_parameters(
+    canonical: ParameterArrays,
+    *,
+    groups: Mapping[str, tuple[str, ...]] | None = None,
+) -> dict[str, np.ndarray]:
     """Canonical arrays in MLX names; only renames and splits, preserving norms."""
     out: dict[str, np.ndarray] = {}
     for name, tensor in canonical.items():
-        names = mlx_names(name)
+        names = mlx_names(name) if groups is None else groups[name]
         parts = (tensor,) if len(names) == 1 else np.split(tensor, len(names))
         for leaf, value in zip(names, parts, strict=True):
             put_parameter(out, leaf, value)
@@ -129,10 +134,16 @@ def canonical_groups(names: Collection[str]) -> dict[str, tuple[str, ...]]:
     return groups
 
 
-def canonical_from_mlx(mlx_named: ParameterArrays) -> dict[str, np.ndarray]:
+def canonical_from_mlx(
+    mlx_named: ParameterArrays,
+    *,
+    groups: Mapping[str, tuple[str, ...]] | None = None,
+) -> dict[str, np.ndarray]:
     """Inverse of `mlx_parameters`: MLX names and split QKV back to canonical."""
     out: dict[str, np.ndarray] = {}
-    for name, leaves in canonical_groups(mlx_named.keys()).items():
+    if groups is None:
+        groups = canonical_groups(mlx_named.keys())
+    for name, leaves in groups.items():
         parts = [mlx_named[leaf] for leaf in leaves]
         put_parameter(out, name, parts[0] if len(parts) == 1 else np.concatenate(parts))
     return out
@@ -144,12 +155,14 @@ def assemble(
     precision: Precision | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
+    object_encoder: bool = False,
 ) -> MLXActorCritic:
     """An MLX policy holding the checkpoint's weights; names and shapes must
     match the MLX model exactly. An omitted precision follows the model's
     width (`manabot.backends.mlx.arrays.default_precision`)."""
     parameters = mlx_parameters(checkpoint.parameters)
-    policy = MLXActorCritic(
+    policy_type = ObjectEncoder if object_encoder else MLXActorCritic
+    policy = policy_type(
         checkpoint.dimensions(),
         checkpoint.tables(),
         checkpoint.model,
@@ -162,6 +175,10 @@ def assemble(
     unmapped = sorted(set(parameters) ^ set(expected))
     if unmapped:
         raise KeyError(f"canonical and MLX parameters differ: {unmapped}")
+    if object_encoder:
+        unmapped = sorted(checkpoint.buffers.keys() ^ policy.buffers().keys())
+        if unmapped:
+            raise KeyError(f"canonical and MLX encoder buffers differ: {unmapped}")
     for key, value in parameters.items():
         if tuple(expected[key].shape) != value.shape:
             raise ValueError(
@@ -242,6 +259,22 @@ class MLXBackend:
         return importlib.import_module("manabot.backends.mlx.belief_fit")
 
     @property
+    def deck_hypothesis(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.deck_hypothesis")
+
+    @property
+    def deck_hypothesis_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.deck_hypothesis_fit")
+
+    @property
+    def hand_prediction(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.hand_prediction")
+
+    @property
+    def hand_prediction_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.hand_prediction_fit")
+
+    @property
     def belief(self) -> ModuleType:
         return importlib.import_module("manabot.backends.mlx.belief")
 
@@ -249,7 +282,7 @@ class MLXBackend:
     def learner(self) -> ModuleType:
         return importlib.import_module("manabot.backends.mlx.learner")
 
-    @property
+    @cached_property
     def runtime(self) -> "Runtime":
         from manabot.backends.mlx.runtime import Runtime
 
@@ -311,6 +344,7 @@ class MLXBackend:
             )
         training = json.loads(checkpoint.metadata.get("bc", "{}"))
         restore_value_semantic(policy, training.get("value_semantic"))
+        policy.eval()
         return policy, checkpoint.space
 
     read_policy = staticmethod(read_container)

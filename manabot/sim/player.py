@@ -8,7 +8,7 @@ from typing import Protocol
 
 import numpy as np
 
-from manabot.env.observation import encode_policy_batch
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.policy.protocol import BackendPolicy
 import managym
 
@@ -34,9 +34,11 @@ class ModelPlayer:
         self.agent = agent
         self.deterministic = deterministic
 
-    def get_action(self, obs: managym.Observation) -> int:
+    def get_action(
+        self, obs: managym.Observation, *, space: ObservationSpace | None = None
+    ) -> int:
         batch = self.agent.prepare(
-            encode_policy_batch(self.agent.observation_space, [obs]),
+            encode_policy_batch(space or self.agent.observation_space, [obs]),
             inference=True,
         )
         return int(self.agent.sample(batch, deterministic=self.deterministic)[0])

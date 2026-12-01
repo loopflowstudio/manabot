@@ -3335,7 +3335,8 @@ fn compact_search_witness(witness: &SearchStateWitness) -> Value {
 
 #[cfg(feature = "python")]
 impl PyEnv {
-    pub(super) fn from_live(env: Env) -> Self {
+    pub(super) fn from_live(mut env: Env) -> Self {
+        env.enable_decision_events();
         Self {
             inner: Arc::new(Mutex::new(env)),
             selected_guard: false,
@@ -3770,14 +3771,30 @@ impl PyEnv {
 
     fn enable_profiler(&self) -> PyResult<()> {
         self.reject_guarded_mutation("Env.enable_profiler")?;
-        let mut env = self
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .set_profiler_enabled(true);
+        Ok(())
+    }
+
+    fn disable_profiler(&self) -> PyResult<()> {
+        self.reject_guarded_mutation("Env.disable_profiler")?;
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .set_profiler_enabled(false);
+        Ok(())
+    }
+
+    #[getter]
+    fn profiler_enabled(&self) -> PyResult<bool> {
+        Ok(self
             .inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        if !env.profiler.is_enabled() {
-            env.profiler = crate::infra::profiler::Profiler::new(true, 64);
-        }
-        Ok(())
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .profiler
+            .is_enabled())
     }
 
     fn enable_exposure_capture(&self) -> PyResult<()> {
@@ -4061,6 +4078,17 @@ impl PyEnv {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         env.hand_snapshot(player).map_err(map_agent_err)
+    }
+
+    /// Return the current chooser's policy observation and latest viewer events.
+    fn decision_observation(&self) -> PyResult<PyObservation> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.decision_observation()
+            .map(PyObservation::from)
+            .map_err(map_agent_err)
     }
 
     /// Return a fixed-viewer projection even when another player now acts.
@@ -4787,6 +4815,27 @@ impl PyEnv {
         })
     }
 
+    /// Score the current world without re-dealing its hidden cards.
+    #[pyo3(signature = (rollouts, seed, max_steps=2000))]
+    fn flat_mc_scores_fixed_world(
+        &self,
+        py: Python<'_>,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> PyResult<(Vec<f64>, u64, u64)> {
+        py.allow_threads(|| {
+            let env = self
+                .inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+            let result = env
+                .flat_mc_scores_fixed_world(rollouts, seed, max_steps)
+                .map_err(map_agent_err)?;
+            Ok((result.scores, result.simulations, result.cap_hits))
+        })
+    }
+
     /// Flat MC over caller-sampled canonical world indexes. Returns no hidden
     /// hand identities; the authoritative materializer validates each row.
     #[allow(clippy::too_many_arguments)]
@@ -4842,6 +4891,22 @@ impl PyEnv {
                 .map_err(map_determinize_err)?;
             Ok(crate::python::vector_env_bindings::PyRolloutPool::from_inner(pool))
         })
+    }
+
+    fn decision_memory_enabled(&self) -> PyResult<bool> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.decision_memory_enabled().map_err(map_agent_err)
+    }
+
+    fn decision_memory_include_own(&self) -> PyResult<bool> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.decision_memory_include_own().map_err(map_agent_err)
     }
 
     fn decision_memory_counts(&self) -> PyResult<[[usize; 4]; 2]> {
@@ -5371,6 +5436,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<HandSnapshot>()?;
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
+    super::policy_input_bindings::register(m)?;
     Ok(())
 }
 

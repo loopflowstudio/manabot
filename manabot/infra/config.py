@@ -22,6 +22,7 @@ from managym import (
     Decklist,
     ManaFloats,
     ManaPayment,
+    ObservationLimits,
     PlayerConfig,
 )
 from managym.disclosure import DecklistDisclosure
@@ -87,22 +88,30 @@ class UnsupportedPolicyInput(ValueError):
         )
 
 
+_OBSERVATION_LIMITS = ObservationLimits()
+
+
 class ObservationConfig(BaseConfig):
     # Always serialized, so a saved configuration names its input.
     policy_input_version: PolicyInputVersion = POLICY_INPUT_VERSION
-    # Local fact rows; shared effects have their own fixed buffers.
-    max_facts: int = Field(default=512, gt=0)
+    # Local facts and shared effects have separate row capacities.
+    max_facts: int = Field(default=_OBSERVATION_LIMITS.facts, gt=0)
 
-    max_cards_per_player: int = 60
-    # 30 -> 40: token-heavy GW Allies games exceed 30 battlefield entries.
-    max_permanents_per_player: int = 40
+    max_cards_per_player: int = Field(
+        default=_OBSERVATION_LIMITS.cards_per_player, gt=0
+    )
+    max_permanents_per_player: int = Field(
+        default=_OBSERVATION_LIMITS.permanents_per_player, gt=0
+    )
     # Input v11 stack rows; overflow is a capacity error.
     max_stack_objects: int = Field(
-        default=32, gt=0, exclude_if=lambda value: value == 32
+        default=_OBSERVATION_LIMITS.stack_objects,
+        gt=0,
+        exclude_if=lambda value: value == 32,
     )
     # Naming is bounded group prompts, so this capacity is independent of the
     # name vocabulary. A pilot may explicitly retain a legal prefix.
-    max_actions: int = Field(default=512, gt=0)
+    max_actions: int = Field(default=_OBSERVATION_LIMITS.actions, gt=0)
     action_overflow: Literal["error", "first-legal"] = Field(
         default="error", exclude_if=lambda value: value == "error"
     )
@@ -112,24 +121,50 @@ class ObservationConfig(BaseConfig):
     mana_floats: ManaFloats = Field(
         default="off", exclude_if=lambda value: value == "off"
     )
+    max_relations: int = Field(
+        default=_OBSERVATION_LIMITS.relations,
+        gt=0,
+        exclude_if=lambda value: value == 256,
+    )
+    max_effects: int = Field(
+        default=_OBSERVATION_LIMITS.effects, gt=0, exclude_if=lambda value: value == 128
+    )
+    max_effect_details: int = Field(
+        default=_OBSERVATION_LIMITS.effect_details,
+        gt=0,
+        exclude_if=lambda value: value == 4096,
+    )
+    max_effect_members: int = Field(
+        default=_OBSERVATION_LIMITS.effect_members,
+        gt=0,
+        exclude_if=lambda value: value == 2048,
+    )
     max_focus_objects: int = Field(default=2, gt=0)
     # Memory capacities are explicit until the replay census sizes the pilot.
     decision_memory_include_own: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
     max_decision_records: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_records,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_reference_details: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_reference_details,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_references: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_references,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_members: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_members,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
-    max_events: int = 32
+    max_events: int = Field(default=_OBSERVATION_LIMITS.events, gt=0)
     policy_history_version: Literal[0, 1] = Field(
         default=0, exclude_if=lambda value: value == 0
     )
@@ -141,6 +176,22 @@ class ObservationConfig(BaseConfig):
         if version not in SUPPORTED_POLICY_INPUTS:
             raise UnsupportedPolicyInput(version)
         super().__init__(**data)
+
+    @model_validator(mode="after")
+    def _validate_limits(self) -> "ObservationConfig":
+        # The native value also checks that decision-memory capacities are complete.
+        _ = self.limits
+        return self
+
+    @property
+    def limits(self) -> ObservationLimits:
+        """Native capacities corresponding to the serialized max_* fields."""
+        return ObservationLimits(
+            **{
+                name: getattr(self, f"max_{name}")
+                for name in _OBSERVATION_LIMITS.as_dict()
+            }
+        )
 
     @classmethod
     def from_checkpoint(cls, payload: dict[str, Any]) -> "ObservationConfig":
@@ -394,6 +445,12 @@ class ModelConfig(BaseConfig):
     # Number of attention heads used in the GameObjectAttention layer.
     num_attention_heads: int = 4
     attention_on: bool = True
+    # Parameter-free changes to object attention, omitted from historical configs.
+    attention_qk_norm: bool = Field(default=False, exclude_if=lambda value: not value)
+    attention_qk_norm_scale: float = Field(
+        default=1.3, gt=0, allow_inf_nan=False, exclude_if=lambda value: value == 1.3
+    )
+    attention_exclusive: bool = Field(default=False, exclude_if=lambda value: not value)
     # Canonical belief rows are an opt-in checkpoint ABI. A positive bucket
     # count requires explicit belief tensors on every forward pass; there is
     # no neutral or positional-condition fallback on this path.
@@ -475,6 +532,14 @@ class ModelConfig(BaseConfig):
             raise ValueError("embedding width must be divisible by attention heads")
         if self.stream_norm and not self.attention_on:
             raise ValueError("stream_norm requires attention_on")
+        if (
+            self.attention_qk_norm or self.attention_exclusive
+        ) and not self.attention_on:
+            raise ValueError(
+                "attention_qk_norm and attention_exclusive require attention_on"
+            )
+        if self.attention_qk_norm_scale != 1.3 and not self.attention_qk_norm:
+            raise ValueError("attention_qk_norm_scale requires attention_qk_norm")
         if not self.attention_on and (
             self.value_aggregation == "value_token"
             or self.attention_layers != 1
@@ -487,6 +552,15 @@ class ModelConfig(BaseConfig):
 def has_aligned_head_width(model: ModelConfig) -> bool:
     head_width = model.hidden_dim // model.num_attention_heads
     return head_width % ATTENTION_HEAD_ALIGNMENT == 0
+
+
+def cuda_bf16_model_supported(model: ModelConfig) -> bool:
+    """Whether `model` satisfies CUDA's bfloat16 width and attention-head alignment floor."""
+    return (
+        model.hidden_dim >= BF16_MIN_HIDDEN_DIM
+        and model.attention_on
+        and has_aligned_head_width(model)
+    )
 
 
 def validate_training_model(model: ModelConfig) -> ModelConfig:

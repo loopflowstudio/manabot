@@ -18,7 +18,7 @@ policy forward (`Learner.loss`), which is how a functional framework takes a
 gradient.
 """
 
-from typing import Any
+from functools import partial
 
 import numpy as np
 
@@ -27,6 +27,7 @@ from manabot.policy.prepare import reference_distribution
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.backend import (
+    AdmittedRollout,
     Array,
     Learner,
     Observations,
@@ -40,12 +41,16 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
+    CheckSet,
+    MinibatchReadback,
     OptimizerHealth,
+    Require,
     batch_health,
+    check_finite_objective,
     failure_tensors,
-    minibatch_tensors,
+    minibatch_evidence,
 )
-from manabot.training.updates.objective import minibatch_objective
+from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
     selection_diagnostics,
@@ -58,9 +63,10 @@ def _teacher_targets(
     backend: UpdateBackend,
     learner: Learner,
     teacher: Policy,
-    teacher_admitted: Observations,
+    teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
     valid: Array,
+    checks: list[CheckSet],
     *,
     categorical: bool,
     policy_weight: float,
@@ -71,23 +77,37 @@ def _teacher_targets(
     with learner.profiler.track("Teacher forward"), backend.learner.no_grad():
         teacher_obs, _ = teacher_admitted.rows(rows_host, learner.device)
         teacher_valid = rl.legal_mask(teacher_admitted.legal(teacher_obs))
-        rl.require(
-            teacher_valid == valid,
-            "teacher_legal_mask_mismatch",
-            teacher_valid=teacher_valid,
-            valid=valid,
-        )
+
+        def check_mask(check: Require[Array]) -> None:
+            check(
+                teacher_valid == valid,
+                "teacher_legal_mask_mismatch",
+                teacher_valid=teacher_valid,
+                valid=valid,
+            )
+
+        checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = float32(raw_logits), float32(raw_values)
         teacher_logs = (
-            rl.constant(rl.policy_logs(raw_logits, valid))
+            rl.constant(rl.policy_logs(raw_logits, valid, check_numerics=False))
             if policy_weight > 0.0
             else None
         )
+        if teacher_logs is not None:
+            checks.append(partial(rl.check_policy, raw_logits, valid, teacher_logs))
         teacher_value_targets = None
         if value_weight > 0.0:
-            rl.require_finite("nonfinite_teacher_values", values=raw_values)
+
+            def check_values(check: Require[Array]) -> None:
+                check(
+                    raw_values.abs() < float("inf"),
+                    "nonfinite_teacher_values",
+                    values=raw_values,
+                )
+
+            checks.append(check_values)
             if categorical:
                 if teacher.config.value_kind != "categorical_wdl":
                     raise ValueError(
@@ -103,8 +123,9 @@ def _teacher_targets(
                 )
             else:
                 teacher_value_targets = rl.constant(raw_values.squeeze(-1))
-        del teacher_obs, raw_logits, raw_values
         return teacher_logs, teacher_value_targets
+
+
 def update_damped_iteration(
     backend: UpdateBackend,
     learner: Learner,
@@ -171,6 +192,7 @@ def update_damped_iteration(
         "learning_rate": rate,
         "tau": tau,
         "reference_forward_kl_coefficient": learning.reference_forward_kl,
+        "logit_z_loss_coefficient": learning.logit_z_loss,
         "schedule_clock": (
             "learner_transitions"
             if learning.decision_schedule is not None
@@ -220,10 +242,15 @@ def update_damped_iteration(
             sources=targets.source_selection,
         )
     # Compute credit on the original seat trajectories before regrouping rows.
-    # Rectangular rollouts retain one timestep per minibatch. Complete-game
-    # rollouts are packed into one column; use the same native stream count
-    # rather than accidentally taking one optimizer step per recorded decision.
-    width = learner.minibatch_rows
+    # When `learning.minibatch_rows` is set, pack trained rows directly into
+    # uniform active minibatches; otherwise slice pre-filter windows by the
+    # learner's native stream width (`learner.minibatch_rows`).
+    packed_minibatches = learning.minibatch_rows is not None
+    width = (
+        learning.minibatch_rows
+        if learning.minibatch_rows is not None
+        else learner.minibatch_rows
+    )
     actions = actions.flatten(0, 1)
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
@@ -235,12 +262,15 @@ def update_damped_iteration(
         diagnostics["skipped"] = targets.empty_filter_reason
         if diagnostics["skipped"] == "empty advantage filter":
             learner.set_learning_rate(rate)
-        health["skipped_steps"] = learning.epochs * (
-            (len(actor_rows) + width - 1) // width
+        health["skipped_steps"] = (
+            learning.epochs
+            if packed_minibatches
+            else learning.epochs * ((len(actor_rows) + width - 1) // width)
         )
         return diagnostics
     # Rows each minibatch trains: the actor's under actor_critic scope, else all.
-    learner.set_learning_rate(rate)
+    used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
+    batch_actions_host = batch.actions.reshape(-1)
     training_rows = np.flatnonzero(trained)
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
@@ -256,32 +286,30 @@ def update_damped_iteration(
         if teacher_admitted is not None:
             teacher_admitted.admit_rows(training_rows, chunk_rows)
         for _ in range(learning.epochs):
-            for start in range(0, len(actor_rows), width):
-                window = trained[start : start + width]
-                if not window.any():
-                    health["skipped_steps"] += 1
-                    continue
-                logical_rows = np.arange(start, start + len(window))[window]
+            if packed_minibatches:
+                batches = [
+                    training_rows[start : start + width]
+                    for start in range(0, len(training_rows), width)
+                ]
+            else:
+                batches = []
+                for start in range(0, len(actor_rows), width):
+                    window = trained[start : start + width]
+                    if not window.any():
+                        health["skipped_steps"] += 1
+                        continue
+                    batches.append(np.arange(start, start + len(window))[window])
+            for logical_rows in batches:
                 execution_rows = learner.execution_rows or len(logical_rows)
                 split = len(logical_rows) > execution_rows
                 actor_count = int(actor_rows[logical_rows].sum())
+                track_behavior_ratio = (
+                    used_learner_weights and health["optimizer_steps"] == 0
+                )
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, device
                 )
-                totals = dict(
-                    loss=0.0,
-                    policy_loss=0.0,
-                    value_loss=0.0,
-                    entropy=0.0,
-                    collection_kl=0.0,
-                    reference_kl=0.0,
-                    reference_forward_kl=0.0,
-                    clip_fraction=0.0,
-                )
-                if teacher_policy_weight > 0.0:
-                    totals["teacher_policy_kl"] = 0.0
-                if teacher_value_weight > 0.0:
-                    totals["teacher_value_loss"] = 0.0
+                readback = MinibatchReadback(backend)
                 for offset in range(0, len(logical_rows), execution_rows):
                     rows_host = logical_rows[offset : offset + execution_rows]
                     with track("Forward and loss"):
@@ -292,6 +320,8 @@ def update_damped_iteration(
                         )
                         indexes = to_device(rows_host, device)
                         minibatch_actions = actions[indexes]
+                        minibatch_advantages = advantages[indexes]
+                        minibatch_targets = value_targets[indexes]
                         obs, rows = admitted.rows(rows_host, device)
                         valid = rl.legal_mask(admitted.legal(obs))
                         behavior_logs = to_device(rows.log_probabilities, device)
@@ -308,6 +338,7 @@ def update_damped_iteration(
                         value_weight = len(rows_host) / len(logical_rows)
                         teacher_logs: Array | None = None
                         teacher_value_targets: Array | None = None
+                        checks: list[CheckSet] = []
                         if teacher_admitted is not None:
                             assert teacher is not None
                             teacher_logs, teacher_value_targets = _teacher_targets(
@@ -317,6 +348,7 @@ def update_damped_iteration(
                                 teacher_admitted,
                                 rows_host,
                                 valid,
+                                checks,
                                 categorical=categorical,
                                 policy_weight=teacher_policy_weight,
                                 value_weight=teacher_value_weight,
@@ -335,6 +367,9 @@ def update_damped_iteration(
                                 float32(logits),
                                 float32(value_logits),
                             )
+                            logs, log_partition = rl.policy_logs_and_partition(
+                                logits, valid, check_numerics=False
+                            )
                             return (
                                 *minibatch_objective(
                                     rl,
@@ -342,8 +377,8 @@ def update_damped_iteration(
                                     value_logits,
                                     valid,
                                     actions=minibatch_actions,
-                                    advantages=advantages[indexes],
-                                    value_targets=value_targets[indexes],
+                                    advantages=minibatch_advantages,
+                                    value_targets=minibatch_targets,
                                     behavior_logs=behavior_logs,
                                     reference=reference,
                                     actor_mask=actor_mask,
@@ -352,6 +387,7 @@ def update_damped_iteration(
                                     collection_kl=learning.collection_kl,
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
+                                    logit_z_loss=learning.logit_z_loss,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,
@@ -359,76 +395,120 @@ def update_damped_iteration(
                                     policy_weight=policy_weight,
                                     value_weight=value_weight,
                                     weights=coefficients,
+                                    logs=logs,
+                                    log_partition=log_partition,
+                                    check_numerics=False,
                                 ),
                                 logits,
                                 value_logits,
+                                logs,
+                                log_partition,
                             )
 
-                        loss, policy_loss, value_loss, logits, value_logits = (
-                            learner.loss(_objective)
-                        )
+                        (
+                            loss,
+                            policy_loss,
+                            value_loss,
+                            logits,
+                            value_logits,
+                            logs,
+                            log_partition,
+                        ) = learner.loss(_objective)
 
-                        def _failure(
-                            logits: Array = logits,
-                            value_logits: Array = value_logits,
-                            obs: Observations = obs,
-                        ) -> dict[str, Any]:
-                            return minibatch_tensors(
-                                logits=rl.constant(logits),
-                                value_logits=rl.constant(value_logits),
-                                valid=valid,
-                                actions=minibatch_actions,
-                                behavior_logs=behavior_logs,
-                                reference=reference,
-                                advantages=advantages[indexes],
-                                value_targets=value_targets[indexes],
-                                actor_selected=actor_mask,
-                                indexes=indexes,
-                                obs=admitted.evidence(obs),
-                            )
-
-                    with failure_tensors(_failure, rl.NumericalError):
-                        observer.check(loss)
-                        if split:
-                            learner.accumulate(loss, first=offset == 0)
-                        # Clip and Adam stay at the logical boundary, after all contributions.
-                        if offset + execution_rows >= len(logical_rows):
-                            norm = learner.step(
-                                loss,
-                                learning.max_grad_norm,
-                                recorder=observer,
-                                accumulated=split,
-                            )
                     with track("Minibatch diagnostics"), backend.learner.no_grad():
-                        logs = rl.policy_logs(logits, valid)
-                        totals["entropy"] += (
-                            float(rl.entropy(logs, valid).mean()) * value_weight
+                        logits, value_logits, logs, log_partition = map(
+                            rl.constant, (logits, value_logits, logs, log_partition)
                         )
+                        evidence = partial(
+                            minibatch_evidence,
+                            admitted,
+                            rows_host,
+                            device,
+                            logits=logits,
+                            value_logits=value_logits,
+                            valid=valid,
+                            actions=minibatch_actions,
+                            behavior_logs=behavior_logs,
+                            reference=reference,
+                            advantages=minibatch_advantages,
+                            value_targets=minibatch_targets,
+                            actor_selected=actor_mask,
+                            indexes=indexes,
+                        )
+                        checks.append(
+                            partial(
+                                check_damped_inputs,
+                                rl,
+                                behavior_logs,
+                                reference,
+                                valid,
+                                minibatch_advantages,
+                            )
+                        )
+                        checks.append(
+                            partial(
+                                rl.check_policy,
+                                logits,
+                                valid,
+                                logs,
+                                log_partition=log_partition,
+                            )
+                        )
+                        if teacher_logs is not None:
+                            checks.append(partial(rl.check_logs, teacher_logs, valid))
+                        checks.append(
+                            partial(check_finite_objective, rl.constant(loss))
+                        )
+                        if track_behavior_ratio:
+                            readback.add_behavior(
+                                logs,
+                                rows.log_probabilities,
+                                batch_actions_host[rows_host],
+                            )
+                        action_log_ratio = rl.action_logs(
+                            logs, minibatch_actions
+                        ) - rl.action_logs(behavior_logs, minibatch_actions)
+                        if learning.max_log_ratio is not None:
+
+                            def check_log_ratio(
+                                check: Require[Array],
+                                log_ratio: Array = action_log_ratio,
+                                limit: float = learning.max_log_ratio,
+                            ) -> None:
+                                check(
+                                    log_ratio.abs() <= limit,
+                                    "log_ratio_abs_max_exceeded",
+                                    log_ratio=log_ratio,
+                                )
+
+                            checks.append(check_log_ratio)
                         magnet_logs = rl.reference_logs(reference, valid)
-                        for name, target_logs in (
-                            ("collection_kl", behavior_logs),
-                            ("reference_kl", magnet_logs),
-                        ):
-                            divergence = rl.reverse_kl(logs, target_logs, valid)
-                            totals[name] += float(divergence.mean()) * value_weight
-                        totals["reference_forward_kl"] += float(
-                            actor_term(
+                        metrics = dict(
+                            loss=loss,
+                            value_loss=value_loss,
+                            policy_loss=policy_loss,
+                            reference_forward_kl=actor_term(
                                 rl,
                                 rl.forward_kl(logs, magnet_logs, valid),
                                 actor_mask,
                                 policy_weight,
                                 coefficients,
-                            )
+                            ),
+                            logit_z_loss=actor_term(
+                                rl,
+                                log_partition * log_partition,
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            ),
                         )
                         if teacher_logs is not None:
-                            totals["teacher_policy_kl"] += float(
-                                actor_term(
-                                    rl,
-                                    rl.forward_kl(logs, teacher_logs, valid),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
+                            metrics["teacher_policy_kl"] = actor_term(
+                                rl,
+                                rl.forward_kl(logs, teacher_logs, valid),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
                             )
                         if teacher_value_targets is not None:
                             teacher_value_rows = (
@@ -440,25 +520,45 @@ def update_damped_iteration(
                                     value_logits, teacher_value_targets
                                 )
                             )
-                            totals["teacher_value_loss"] += float(
-                                critic_term(
-                                    rl, teacher_value_rows, value_weight, coefficients
-                                )
+                            metrics["teacher_value_loss"] = critic_term(
+                                rl, teacher_value_rows, value_weight, coefficients
                             )
-                        totals["clip_fraction"] += (
-                            float(
-                                rl.clip_fraction(
-                                    rl.action_logs(
-                                        logs - behavior_logs, minibatch_actions
-                                    ),
-                                    learning.clip,
-                                )
-                            )
-                            * value_weight
+                        readback.add(
+                            checks,
+                            evidence,
+                            metrics,
+                            row_metrics=dict(
+                                entropy=rl.entropy(logs, valid).mean(),
+                                collection_kl=rl.reverse_kl(
+                                    logs, behavior_logs, valid
+                                ).mean(),
+                                reference_kl=rl.reverse_kl(
+                                    logs, magnet_logs, valid
+                                ).mean(),
+                                clip_fraction=rl.clip_fraction(
+                                    action_log_ratio, learning.clip
+                                ),
+                            ),
+                            row_weight=value_weight,
                         )
-                        totals["loss"] += float(rl.constant(loss))
-                        totals["value_loss"] += float(rl.constant(value_loss))
-                        totals["policy_loss"] += float(rl.constant(policy_loss))
+                    with failure_tensors(evidence, rl.NumericalError):
+                        if split:
+                            with observer.rejecting():
+                                learner.accumulate(loss, first=offset == 0)
+                        # Clip and Adam stay at the logical boundary, after all contributions.
+                        if offset + execution_rows >= len(logical_rows):
+                            norm = learner.step(
+                                loss,
+                                learning.max_grad_norm,
+                                recorder=observer,
+                                accumulated=split,
+                                validate=partial(readback.finish, health=health),
+                                learning_rate=(
+                                    rate
+                                    if diagnostics["optimizer_exposures"] == 0
+                                    else None
+                                ),
+                            )
                     del (
                         obs,
                         rows,
@@ -468,13 +568,16 @@ def update_damped_iteration(
                         policy_loss,
                         value_loss,
                         logs,
+                        log_partition,
                         teacher_logs,
                         teacher_value_targets,
                         _objective,
-                        _failure,
+                        evidence,
+                        checks,
+                        metrics,
                     )
-                health["clip_fraction"] = totals.pop("clip_fraction")
-                diagnostics.update(totals, gradient_norm=float(norm))
+                health["clip_fraction"] = readback.totals.pop("clip_fraction")
+                diagnostics.update(readback.totals, gradient_norm=float(norm))
                 diagnostics["optimizer_exposures"] += len(logical_rows)
                 diagnostics["actor_exposures"] += actor_count
                 diagnostics["critic_exposures"] += len(logical_rows)

@@ -31,13 +31,13 @@ use crate::{
         },
     },
     state::{
-        ability::{Ability, Effect},
+        ability::{ContextRead, Effect},
         card::CardDefId,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::SpellLki,
+        stack_object::{SpellLki, StackObject},
     },
 };
 
@@ -1362,40 +1362,15 @@ pub(crate) fn project_pending_payment(
     out.finish(frame);
 }
 
-fn trigger_reads<'a>(
-    face: impl FnOnce() -> Option<&'a crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    inline: Option<&[Effect]>,
-    effect_reads: fn(&Effect) -> bool,
-    ability_reads: fn(&Ability) -> bool,
-) -> bool {
-    match inline {
-        Some(effects) => effects.iter().any(effect_reads),
-        None => face()
-            .and_then(|face| face.abilities.get(index))
-            .is_some_and(ability_reads),
-    }
-}
-
-impl Game {
-    pub(super) fn stack_object_reads(
-        &self,
-        object: &crate::state::stack_object::StackObject,
-        effect_reads: fn(&Effect) -> bool,
-        ability_reads: fn(&Ability) -> bool,
-    ) -> bool {
-        use crate::state::stack_object::StackObject;
-        match object {
-            StackObject::ActivatedAbility(ability) => ability.effects.iter().any(effect_reads),
-            StackObject::TriggeredAbility(ability) => trigger_reads(
-                || Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                ability.ability_index,
-                ability.inline_effects.as_deref(),
-                effect_reads,
-                ability_reads,
-            ),
-            StackObject::Spell(_) => false,
+pub(super) fn stack_object_reads(object: &StackObject, read: ContextRead) -> bool {
+    match object {
+        StackObject::ActivatedAbility(ability) => {
+            ability.effects.iter().any(|effect| effect.reads(read))
         }
+        StackObject::TriggeredAbility(ability) => {
+            crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+        }
+        StackObject::Spell(_) => false,
     }
 }
 
@@ -1436,28 +1411,24 @@ pub(crate) fn project_division(
 /// Both text and policy read these same public facts.
 pub(crate) fn project_stack_object(
     game: &Game,
-    object: &crate::state::stack_object::StackObject,
+    object: &StackObject,
     viewer: PlayerId,
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    use crate::state::stack_object::StackObject;
     let mut out = Projection::new(game, viewer, text);
     if let StackObject::Spell(spell) = object {
         out.division(&spell.targets, &spell.target_shares);
     }
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, Effect::reads_source_lki, Ability::reads_source_lki) {
+    if stack_object_reads(object, ContextRead::SourceLki) {
         out.retained_object(object.source_object());
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability.context.filter(|_| {
-            game.stack_object_reads(
-                object,
-                Effect::reads_triggering_object,
-                Ability::reads_triggering_object,
-            )
+            crate::flow::resolution::stacked_trigger_rule(ability)
+                .reads(ContextRead::TriggeringObject)
         }) {
             out.retained_target(target);
         }
@@ -1481,13 +1452,8 @@ pub(crate) fn project_pending_trigger(
         out.field("DamageEvent::Amount", &frame.trigger_damage);
     }
     if let Some(target) = trigger.context.filter(|_| {
-        trigger_reads(
-            || game.pending_trigger_face(trigger),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            Effect::reads_triggering_object,
-            Ability::reads_triggering_object,
-        )
+        game.pending_trigger_rule(trigger)
+            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
         out.retained_target(target);
     }
@@ -1730,7 +1696,7 @@ pub(crate) fn project_decision(
         }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {
-                out.object_id("entering card", q.object);
+                out.object_id("entering card", q.entrant());
             }
         }
         Decision::NameCard {

@@ -52,7 +52,7 @@ fn reassembling_skeleton() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{1}{B}"),
-                effects: vec![Effect::return_to_battlefield(ObjectSelector::This, true)],
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
                 ..Default::default()
             }],
             text_box: rules_text.into(),

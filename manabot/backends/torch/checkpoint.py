@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from manabot.backends.torch import arrays, rl
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
 from manabot.belief.encoding import (
     BeliefCheckpointBinding,
     BeliefEncodingSchema,
@@ -215,10 +215,12 @@ def assemble(
     *,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
+    object_encoder: bool = False,
 ) -> ActorCritic:
     """An `ActorCritic` holding a container's parameters and buffers; binds
     no world (`load_checkpoint` validates the binding)."""
-    agent = ActorCritic(
+    policy_type = ObjectEncoder if object_encoder else ActorCritic
+    agent = policy_type(
         checkpoint.space,
         checkpoint.model,
         readings=checkpoint.readings,
@@ -330,6 +332,22 @@ class TorchBackend:
     @property
     def belief(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.belief")
+
+    @property
+    def deck_hypothesis(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.deck_hypothesis")
+
+    @property
+    def deck_hypothesis_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.deck_hypothesis_fit")
+
+    @property
+    def hand_prediction(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.hand_prediction")
+
+    @property
+    def hand_prediction_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.hand_prediction_fit")
 
     @property
     def collection(self) -> ModuleType:

@@ -11,7 +11,6 @@ import argparse
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
-import hashlib
 from itertools import chain
 import json
 from pathlib import Path
@@ -31,6 +30,8 @@ from managym.recording import (
     NativeBoundary,
     _games_from_snapshot,
     _read_snapshots,
+    native_extension_sha256,
+    recording_source_sha256,
     runtime_identities,
     semantic_frame_sha256,
 )
@@ -447,34 +448,65 @@ def run_bounded_replay(module: str, seconds: float) -> Never:
     raise SystemExit(result.returncode)
 
 
+@dataclass(frozen=True)
+class RuntimeCheck:
+    """Build agreement is unknown when the receipt has no identities."""
+
+    native_sha256: str
+    matches: bool | None
+    reason: str | None
+
+
+def check_replay_runtime(
+    identities: Mapping[str, object] | None,
+    *,
+    require_source: bool = False,
+) -> RuntimeCheck:
+    """Compare native bytes and, on request, the engine recording source."""
+    native = native_extension_sha256()
+    if not identities:
+        return RuntimeCheck(
+            native,
+            None,
+            "recorded runtime identities are missing; explicit --allow-changed-runtime required",
+        )
+    if native != identities.get("engine_extension_sha256"):
+        return RuntimeCheck(
+            native,
+            False,
+            "native bytes differ; explicit --allow-changed-runtime required",
+        )
+    if (
+        require_source
+        and identities.get("engine_recording_source_sha256")
+        != recording_source_sha256()
+    ):
+        return RuntimeCheck(
+            native,
+            False,
+            "engine source differs or record uses a legacy source digest; "
+            "use the original revision or pass --allow-changed-runtime",
+        )
+    return RuntimeCheck(native, True, None)
+
+
 def require_replay_runtime(
-    identities: Mapping[str, object],
+    identities: Mapping[str, object] | None,
     *,
     allow_changed_runtime: bool,
     require_source: bool = False,
 ) -> str:
     """Admit native bytes and require automatic capture's source digest on request.
 
-    Historical arena and tolerance receipts retain other source identities;
-    their replay contract only checks native bytes. Return the current native
-    digest for diagnostic output.
+    Historical arena traces only require matching native bytes. Return the
+    current native digest for diagnostic output.
     """
-    native = hashlib.sha256(Path(managym._managym.__file__).read_bytes()).hexdigest()
-    if not allow_changed_runtime:
-        if native != identities.get("engine_extension_sha256"):
-            raise ValueError(
-                "native bytes differ; explicit --allow-changed-runtime required"
-            )
-        if (
-            require_source
-            and identities.get("engine_recording_source_sha256")
-            != runtime_identities()["engine_recording_source_sha256"]
-        ):
-            raise ValueError(
-                "engine source differs or record uses a legacy source digest; "
-                "use the original revision or pass --allow-changed-runtime"
-            )
-    return native
+    if allow_changed_runtime:
+        return native_extension_sha256()
+    check = check_replay_runtime(identities, require_source=require_source)
+    if check.reason is not None:
+        raise ValueError(check.reason)
+    return check.native_sha256
 
 
 def _inputs_at_boundary(
@@ -582,17 +614,23 @@ def _search_layout(specs: Mapping[str, BufferSpec]) -> managym.ObservationLayout
     return managym.ObservationLayout(
         policy_input_version=version,
         policy_history=specs["events"].shape[2] == _HISTORY_EVENT_WIDTH,
-        max_cards_per_player=specs["agent_cards"].shape[1],
-        max_permanents_per_player=specs["agent_permanents"].shape[1],
-        max_stack_objects=rows("stack", 32),
-        max_actions=specs["actions"].shape[1],
-        max_focus_objects=specs["action_focus"].shape[2],
-        max_events=specs["events"].shape[1],
-        max_facts=specs["facts"].shape[1],
-        max_decision_records=rows("decision_records"),
-        max_decision_references=rows("decision_references"),
-        max_decision_reference_details=rows("decision_reference_details"),
-        max_decision_members=rows("decision_members"),
+        focus_objects=specs["action_focus"].shape[2],
+        limits=managym.ObservationLimits(
+            cards_per_player=specs["agent_cards"].shape[1],
+            permanents_per_player=specs["agent_permanents"].shape[1],
+            stack_objects=rows("stack", 32),
+            actions=specs["actions"].shape[1],
+            events=specs["events"].shape[1],
+            facts=specs["facts"].shape[1],
+            decision_records=rows("decision_records"),
+            decision_references=rows("decision_references"),
+            decision_reference_details=rows("decision_reference_details"),
+            decision_members=rows("decision_members"),
+            relations=rows("relations", 64),
+            effects=rows("effects", 128),
+            effect_details=rows("effect_details", 4096),
+            effect_members=rows("effect_members", 2048),
+        ),
     )
 
 

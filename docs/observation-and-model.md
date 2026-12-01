@@ -56,7 +56,10 @@ observation dictionary and does no validation or lookups of its own
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
    objects only; it replaced the pooled token stream
-   ([token-stream report](../experiments/reports/token_stream.md)).
+   ([token-stream report](../experiments/reports/token_stream.md)). Optional
+   parameter-free [attention stabilization](#attention-stabilization) switches
+   (`attention_qk_norm`, `attention_exclusive`) bound query–key dot products or
+   remove self-value projection inside each object-attention layer.
 3. **Score actions.** Each action gathers the post-attention embeddings of its
    focus objects, and a small head gives it one logit. With `focus_film`, the
    focus objects first scale the action's own features; with `policy_film`, a
@@ -100,8 +103,10 @@ logits = scores.new_full(capacity, -1e8)
 logits = logits.index_put((batches, slots), scores.to(logits.dtype))
 ```
 
-- `max_focus_objects` sets the number of focus slots per action. It must be
-  positive and defaults to two. An unused slot holds −1 and contributes zero.
+- `max_focus_objects` sets the number of focus slots per action
+  (`ObservationLayout.focus_objects`). It is a structural layout parameter that
+  sizes `action_layer` and `focus_film`, not a row limit; it must be positive
+  and defaults to two. An unused slot holds −1 and contributes zero.
 - Masking to −1e8 gives an illegal slot zero probability, so the learner's
   ratios and KL terms sum over legal actions only.
 - `max_actions` is a declared capacity. Overflow is an error by default; the
@@ -142,10 +147,11 @@ returns loss, draw and win logits, and its value is P(win) − P(loss); a
 
 Each object has 64 channels. Two self-attention blocks, each with four heads, mix
 up to 386 padded object slots: two players, 256 cards and 128 permanents (128
-cards and 64 permanents per seat; a fresh `ObservationConfig` allots 60 and
-40, for 202 slots). An
-action concatenates its 64-channel projection with two 64-channel focus objects,
-giving 192 channels, and passes through 192 → 64 → 64 to the policy head.
+cards and 64 permanents per seat in that pilot's v7 input). A fresh v11
+`ObservationConfig` allots 666 slots, with 60 cards and 256 permanents per
+seat, two player rows and 32 stack objects. An action concatenates its
+64-channel projection with two 64-channel focus objects, giving 192 channels,
+and passes through 192 → 64 → 64 to the policy head.
 
 The model encodes each complete shared effect once and sums its vector into every
 explicitly named affected object before attention. Duplicate memberships retain
@@ -214,6 +220,37 @@ trained model, since it adds parameters and moves the norms. The `baseline`
 and Elemental self-play recipes set it; frozen recipes and experiment files
 are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
 supports both `stream_norm` and `focus_film` with matching weights and outputs.
+
+### Attention stabilization
+
+Two parameter-free switches apply to every object-attention layer. Both
+require `attention_on=True` and default to false.
+
+```python
+from manabot.infra.config import ModelConfig
+
+model = ModelConfig(attention_qk_norm=True, attention_exclusive=True)
+```
+
+- **`attention_qk_norm`** bounds each attention logit's magnitude by
+  `attention_qk_norm_scale · sqrt(d)` for head width `d`. Before the usual
+  scaled dot product, each head applies `rms(x) = x / sqrt(mean(x²) + 1e-6)`
+  to its queries and keys, then multiplies queries by `attention_qk_norm_scale`.
+  The scale defaults to 1.3 and must be finite and positive. A custom scale
+  requires the switch.
+- **`attention_exclusive`** removes the component of a head's attended output
+  along the token's own value direction before the output projection. For
+  output `y` and value `v`, the head returns `y − (y · u) u`, where
+  `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the output intact. This
+  implementation uses the ungated projection. [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
+
+Torch and MLX apply these operations in float32 and cast back on both padded
+and packed inputs. The switches affect only `GameObjectAttention`. Their
+defaults are omitted from serialized configurations. Enabling either switch
+preserves the parameter shapes and initialization draws, records the setting
+in `agent_hypers`, and changes the checkpoint's `architecture_identity`.
+Readers that predate the switch reject the unknown field. GPU playing strength
+with either switch remains unmeasured.
 
 ### Bucketed padding
 
@@ -386,9 +423,10 @@ On MPS, exact per-batch column counts change shape from step to step and trigger
 Metal graph recompiles. Padding the used object columns with empty (all-zero
 validity) columns via `manabot.policy.buckets.bucket` (`MIN_BUCKET = 8`) bounds
 the attention width to a small set of powers of two (at most `{8, 16, 32, 64,
-128, N}` on a 234-slot board) and collapses `attention_columns` to `None` (no
-gather or scatter) whenever the batch is empty, the table width is at most 8, or
-the bucket reaches the table width. Every added padding column has zero validity
+128, 256, 512, N}` on the default 666-slot board) and collapses
+`attention_columns` to `None` (no gather or scatter) whenever the batch is
+empty, the table width is at most 8, or the bucket reaches the table width.
+Every added padding column has zero validity
 in every row, so it is masked in softmax keys, zeroed after attention, and
 scattered back to its original object slot as zero before action scoring and
 value pooling.
@@ -447,6 +485,8 @@ can use an expanded card set on a later revision.
 | A token or record name the runtime emits was renamed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
+| A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
+| An object stride (`cards_per_player`, `permanents_per_player`, `stack_objects`), `max_focus_objects`, or decision-memory table presence changed | Refused, naming the buffer. |
 | A column's kind was corrected, or the rule from kind to reading changed | Loads and computes what it did. The model reads each column by the reading the checkpoint recorded (`input_readings`), never by the running rule. |
 | A category gained values | Loads at its recorded width (`one_hot:14`). A value above the recorded size lights the "above" flag; every value it trained on reads as before. |
 | It records a reading this revision does not know, or one with a malformed size | Refused, naming the column and the revision that wrote the checkpoint. |
@@ -664,25 +704,130 @@ embedding them.
 ### Layout
 
 An `ObservationConfig` (input v11) encodes into a typed
-`managym.ObservationBatch` with these logical tables. Capacities are
-configuration; widths are the layout (`managym.observation_layout()` publishes
-logical column names and kinds, and `ObservationLayout.csr_fields` publishes
-packed CSR record dtypes).
+`managym.ObservationBatch` with these logical tables. Every variable row count
+comes from [`managym.ObservationLimits`](engine.md#observation-limits); widths
+are the layout (`managym.observation_layout()` publishes logical column names
+and kinds, and `ObservationLayout.csr_fields` publishes packed CSR record
+dtypes).
 
-| Key | Shape | Holds |
+| Key | Default shape (`ObservationLimits` field) | Holds |
 | --- | --- | --- |
-| `agent_player`, `opponent_player` | 1 × 75 | Player state and public game disclosure |
-| `agent_cards`, `opponent_cards` | 60 × 56 | Cards outside the battlefield and stack |
-| `agent_permanents`, `opponent_permanents` | 40 × 56 | Permanents with their characteristics |
-| `stack` | 32 × 46 (`max_stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 15, 2 × 60 | Per-seat and per-card turn state (above) |
-| `relations` | 64 × 50 | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
-| `facts` | 512 × 12 (`max_facts`) | One row per object and detail of an open vocabulary |
-| `effects`, `effect_details`, `effect_members` | 128 × 18, 4096 × 3, 2048 × 2 | Each active effect once, with its payload tokens and affected objects |
+| `agent_player`, `opponent_player` | 1 × 76 | Player state and public game disclosure |
+| `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
+| `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
+| `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
+| `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
+| `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
+| `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
-| `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 | Disclosed lists, known-hand minima, definition joins |
-| `actions`, `action_focus`, `name_candidates` | 512 × 30, 512 × 2, 512 × 4 | Legal actions, the objects each names, name choices |
-| `events` | 32 × 7, or 32 × 12 with recent events | Public events |
+| `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
+| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 4 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
+| `events` | 32 × 7, or 32 × 12 with recent events (`events`) | Public events |
+
+### Observation limits and compatibility
+
+`ObservationConfig` is the flat serialized spelling of
+[`managym.ObservationLimits`](engine.md#observation-limits): every native limit
+`<name>` is exposed as `max_<name>` with its default read from
+`managym.ObservationLimits()`, and `config.limits` returns the native value:
+
+```python
+from manabot.env.observation import ObservationSpace
+from manabot.infra.config import ObservationConfig
+
+config = ObservationConfig(max_permanents_per_player=96)
+print(config.limits.permanents_per_player, config.limits.facts, config.limits.stack_objects)
+# 96 2048 32
+space = ObservationSpace(config)
+assert space.layout.limits == config.limits
+```
+
+All ten non-memory limits must be positive (`> 0`), and the four
+`max_decision_*` limits must be either all zero or all positive. `max_facts` is
+always serialized, so saved configurations retain their recorded fact budget. To
+keep saved dumps and experiment identities stable, `max_stack_objects` is
+omitted from `model_dump()` when equal to `32`, and `max_relations`,
+`max_effects`, `max_effect_details` and `max_effect_members` are omitted when
+equal to `256`, `128`, `4096` and `2048` and excluded from
+`architecture_identity`. (`max_facts` remains part of `architecture_identity`.)
+
+Checkpoint loading, scenario replay and batch preparation require the same
+buffers, dtypes, focus width and object strides (`max_cards_per_player`,
+`max_permanents_per_player`, `max_stack_objects`). Object strides set the join
+coordinates and the padded object pool read by `historical_mean` value heads and
+belief models. A saved checkpoint may read a prefix of the columns. A live
+batch supplies the full runtime widths. [Checkpoint binding rules](#what-a-checkpoint-is-bound-to)
+
+Preparation, bucketing and decision-memory capture use the producing batch's
+row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
+`evaluate_observation` widens it to score every legal offer.
+
+For self-play warm starts, kickstart teachers, shared vector evaluation,
+scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
+`decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
+raises a `ValueError` naming the incompatible field. Fact, relation, effect,
+event and positive decision-memory row budgets may differ.
+
+A self-play run supplies the row budgets. Its checkpoint and teacher must match
+the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
+game takes the larger budget for each limit across its two seats and applies
+mana settings per seat. `manabot sim` takes the larger row budgets and requires
+both checkpoints to agree on mana settings. Checkpoint-guided search keeps its
+registered policy configuration for search decisions.
+Arena registrations bind the exact resolved shapes. Create a new registration
+when the evaluation layout changes.
+
+#### Cost of `max_permanents_per_player=256` on padded forwards
+
+Raising the default `max_permanents_per_player` from 40 to 256 widens the full
+object table from 234 to 666 slots (`2 + 2·60 + 2·256 + 32`). Native encoding
+stores packed CSR rows and does not allocate by capacity, but the padded Python
+forward does: `SelfPlay.bucketed_shapes` defaults to `False`, and
+`ModelConfig.value_aggregation` defaults to `"historical_mean"`, which keeps
+object padding even when bucketed.
+
+The table gives median milliseconds for preparation and forward, in
+**learner / inference** order. Both use one CPU thread, width 64, two
+attention layers, and 64 rows of the same mid-game position. Action and
+relation limits stay at 64 and 256. The learner measurement uses learner
+preparation with gradients disabled.
+
+| `max_permanents_per_player` | Padded (either aggregation) | Bucketed `historical_mean` | Bucketed `masked_mean` |
+| --- | --- | --- | --- |
+| 40 | 118–128 / 24–27 | 83 / 15 | 9.5 / 5.0 |
+| 96 | 220–236 / 28–30 | 170 / 26 | 9.2 / 4.9 |
+| 256 | 666–753 / 77–80 | 621 / 58 | 9.3 / 5.7 |
+
+In this fixture, raising the limit from 40 to 256 makes the padded learner
+forward roughly six times as expensive and padded inference roughly three
+times as expensive. Bucketed `masked_mean` keeps the object table close to
+the live board. An explicit lower `max_permanents_per_player` also reduces
+padding at the cost of rejecting boards that exceed it. For example,
+`elemental_self_play()` keeps `40` to match frozen `elemental-long-183-v1`.
+
+#### Memory cost of fact rows
+
+Native CSR observations store only live fact rows. With `live_tokens=True`,
+the padded fact bucket depends on the largest live count in the minibatch.
+The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
+rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM
+for this workload still requires a CUDA run.
+
+| Most facts in a position | Fact bucket | bf16 saved tensors |
+| --- | --- | --- |
+| Up to 512 | Up to 512 | Same as the 512-fact budget |
+| 513–1,024 | 1,024 | 3.36 GB |
+| 1,025–2,048 | 2,048 | About 4.9 GB (estimate) |
+
+Unbucketed padded forwards allocate for the configured limit. Each additional
+512 fact slots adds 13.76 MB to host `Prepared` and about 750 MB of bf16 saved
+tensors at 256 rows. Frozen recipes (`elemental_self_play()`, `tla_frontier`,
+`mana_taps`, `opponent_memory`) keep `max_facts=512`.
+
+Exceeding a stack or fact limit raises `managym.ObservationCapacity` with the
+field, count and capacity. A cohort that needs deeper stacks can set
+`ObservationConfig(max_stack_objects=128)` to define new object coordinates.
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.
@@ -1417,7 +1562,9 @@ game.
 
 The changed v11 buffer layout uses normal world binding. Older checkpoints are
 refused with their source revision and differing buffer names; run them from
-that compatible revision. Increasing capacities also changes the input layout.
+that compatible revision. Changing object strides, `max_focus_objects`, or
+whether decision-memory tables are present changes the model contract; row
+limits belong to the run.
 Do not rebind checkpoints to a new world or edit their saved shapes to bypass
 admission. Memory does not change native legality, focus indexes or action
 capacity.
@@ -1431,7 +1578,7 @@ it does not make hidden cards observable.
 
 | Layer | Holds | Representation | Must not carry |
 | --- | --- | --- | --- |
-| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the 64 × 50 relation table | Raw effect bookkeeping a consumer must replay to learn the current value |
+| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 52 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
 | Shared records | Each active effect once: payload, duration, timestamp rank, controller, source definition, exact visible source and memberships | `effects`, `effect_details`, `effect_members`; local facts for copy exceptions and other per-object kinds | A recomputed layer result, or a merged record that loses a future difference |
 | Recent events | Chronological public events, explicitly bounded | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
 | Decision memory | Whole-game viewer-safe decision records; optional own public signals | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |

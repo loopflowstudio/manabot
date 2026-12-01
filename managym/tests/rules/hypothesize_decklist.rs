@@ -218,12 +218,20 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
             assert_ne!(state_digest(&wrong), state_digest(&wrong_other));
 
             assert!(source.flat_mc_scores(1, 1, 3, 10).is_err());
+            assert!(source.flat_mc_scores_fixed_world(1, 3, 10).is_err());
             assert!(source.rollout_pool(1, 1, 3, 10).is_err());
             assert!(source.hidden_hand_constraints(0).is_err());
             assert!(source.possible_world_space(0).is_err());
             assert!(branch.hidden_hand_constraints(1).is_err());
             assert!(!branch.hidden_hand_constraints(0).unwrap().pool.is_empty());
             assert!(branch.flat_mc_scores(1, 1, 3, 10).unwrap().simulations > 0);
+            assert!(
+                branch
+                    .flat_mc_scores_fixed_world(1, 3, 10)
+                    .unwrap()
+                    .simulations
+                    > 0
+            );
             branch.rollout_pool(1, 1, 3, 10).unwrap();
             branch.possible_world_space(0).unwrap();
             let snapshot = branch.snapshot().unwrap();
@@ -236,6 +244,7 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 .unwrap();
             branch.determinize(0, 3).unwrap();
         } else if root == "opponent" {
+            assert!(branch.flat_mc_scores_fixed_world(1, 3, 10).is_err());
             let frame = game.semantic_decision_frame().unwrap();
             let next = branch
                 .game

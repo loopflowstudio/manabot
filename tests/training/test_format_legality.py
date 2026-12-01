@@ -433,23 +433,46 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
 
 
 def test_limited_booster_sets_report_missing_indexes() -> None:
-    for code in ("tle", "plst", "fra", "sos"):
+    for code in ("spg", "tle", "plst", "fra", "sos"):
         with pytest.raises(
             ValueError, match=rf'no booster index for "{code}".*Limited\(cards\)'
         ):
             Limited.of_boosters(["tla", code])
 
 
-def test_limited_booster_sets_union_excludes_foundations_box_cards() -> None:
+def test_fdn_booster_format_includes_exactly_the_foundations_special_guests() -> None:
+    fixture = (
+        Path(__file__).resolve().parents[2]
+        / "managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl"
+    )
+    bonus = {
+        json.loads(line)["card_name"]
+        for line in fixture.read_text(encoding="utf-8").splitlines()
+    }
     ids = _card_ids()
+    fdn = Limited.of_boosters(["fdn"])
+    limited = fdn.cards
+    constructed = Constructed.of_sets(["fdn"]).cards
+    limited_cards = {name for name, i in ids.items() if limited[i]}
+    constructed_cards = {name for name, i in ids.items() if constructed[i]}
+    assert len(bonus) == 10
+    assert limited_cards - constructed_cards == bonus
+    assert len(limited_cards & constructed_cards) == 276
+    assert len(limited_cards) == 286
+    assert fdn.issues({"Forest": 30, **dict.fromkeys(bonus, 1)}) == []
+    assert "Llanowar Elves" in limited_cards
+    for name in ("Aggressive Mammoth", "Arcanis the Omnipotent"):
+        assert name in constructed_cards - limited_cards
+        assert [issue.card_name for issue in fdn.issues({"Forest": 39, name: 1})] == [
+            name
+        ]
+
+
+def test_limited_booster_sets_union() -> None:
     tla = Limited.of_boosters(["tla"])
     fdn = Limited.of_boosters(["fdn"])
     both = Limited.of_boosters(["tla", "fdn", "tla"])
     np.testing.assert_array_equal(both.cards, tla.cards | fdn.cards)
-    assert fdn.cards[ids["Llanowar Elves"]]
-    box_cards = [ids["Aggressive Mammoth"], ids["Arcanis the Omnipotent"]]
-    assert not fdn.cards[box_cards].any()
-    assert Constructed.of_sets(["fdn"]).cards[box_cards].all()
 
 
 def test_constructed_of_sets_uses_printings_and_constructor_options() -> None:
@@ -471,6 +494,81 @@ def test_constructed_of_sets_uses_printings_and_constructor_options() -> None:
     assert copies[0, ids["Pop Quiz"]] == 0
     assert not can_stop[0]
     assert (fmt.min_cards, fmt.max_sideboard) == (30, 0)
+
+
+def test_fdn_constructed_derives_hare_apparent_copy_limit() -> None:
+    fmt = Constructed.of_sets(["fdn"])
+    ids = _card_ids()
+    hare, elves = ids["Hare Apparent"], ids["Llanowar Elves"]
+    assert fmt.cards[hare] and fmt.unlimited[hare] and not fmt.basics[hare]
+    assert not fmt.unlimited[elves]
+
+    main = {"Hare Apparent": 32, "Llanowar Elves": 4, "Plains": 24}
+    assert fmt.issues(managym.Deck(main, {"Hare Apparent": 15})) == []
+    issues = fmt.issues(managym.Deck(main, {"Hare Apparent": 14, "Llanowar Elves": 1}))
+    assert [(i.code, i.card_name, i.section) for i in issues] == [
+        ("copy_limit", "Llanowar Elves", None)
+    ]
+    over = {**main, "Llanowar Elves": 5, "Plains": 23}
+    assert fmt.legal(_rows(main, over)).tolist() == [True, False]
+
+    copies, can_stop = fmt.available(_rows({"Hare Apparent": 10, "Llanowar Elves": 4}))
+    assert (copies[0, hare], copies[0, elves]) == (46, 0)
+    assert not can_stop[0]
+
+
+def test_hare_apparent_copy_limit_composes_with_format_options() -> None:
+    fmt = Constructed.of_sets(["fdn"], max_copies=1, include_basics=False)
+    ids = _card_ids()
+    hare, elves, plains = (
+        ids[name] for name in ("Hare Apparent", "Llanowar Elves", "Plains")
+    )
+    copies, _ = fmt.available(_rows({}))
+    assert (copies[0, hare], copies[0, elves], copies[0, plains]) == (60, 1, 0)
+    assert fmt.legal(_rows({"Hare Apparent": 60}))[0]
+
+    cards = ["Hare Apparent", "Llanowar Elves"]
+    explicit = Constructed(cards)
+    assert explicit.unlimited[hare] and not explicit.unlimited[elves]
+    override = Constructed(cards, unlimited=cards)
+    assert override.unlimited[[hare, elves]].all()
+
+
+def test_hare_apparent_copy_limit_requires_format_legality() -> None:
+    hare = _card_ids()["Hare Apparent"]
+    for fmt in (Constructed.of_sets(["tla"]), Constructed(["Llanowar Elves"])):
+        assert not fmt.cards[hare] and not fmt.unlimited[hare]
+        copies, _ = fmt.available(_rows({}))
+        assert copies[0, hare] == 0
+        issues = fmt.issues({"Hare Apparent": 1, "Plains": 59})
+        assert [(i.code, i.card_name) for i in issues] == [
+            ("format_card", "Hare Apparent")
+        ]
+    with pytest.raises(
+        ValueError, match="Hare Apparent: unlimited cards must be legal"
+    ):
+        Constructed(["Llanowar Elves"], unlimited=["Hare Apparent"])
+
+
+def test_limited_pool_caps_hare_apparent() -> None:
+    limited = Limited.of_boosters(["fdn"])
+    hare = _card_ids()["Hare Apparent"]
+    pool = managym.CardPool({"Hare Apparent": 2})
+    pools = _rows(pool.cards, pool.cards)
+    decks = _rows(
+        {"Hare Apparent": 2, "Plains": 38}, {"Hare Apparent": 3, "Plains": 37}
+    )
+    assert limited.legal(decks, pools=pools).tolist() == [True, False]
+    assert limited.legal(decks).all()
+    copies, _ = limited.available(_rows({}), pools=pools[:1])
+    assert copies[0, hare] == 2
+    issues = limited.issues(
+        managym.Deck({"Hare Apparent": 2, "Plains": 38}, {"Hare Apparent": 1}),
+        pool=pool,
+    )
+    assert [(i.code, i.card_name, i.section) for i in issues] == [
+        ("pool_count", "Hare Apparent", None)
+    ]
 
 
 @pytest.mark.parametrize(

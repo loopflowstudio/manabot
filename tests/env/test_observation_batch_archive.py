@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import pickle
 import struct
 
 import numpy as np
@@ -20,12 +21,14 @@ def batch() -> managym.ObservationBatch:
     for _ in range(9):
         env.step(0)
     layout = managym.ObservationLayout(
-        max_actions=128,
         policy_history=True,
-        max_decision_records=64,
-        max_decision_references=128,
-        max_decision_reference_details=2048,
-        max_decision_members=512,
+        limits=managym.ObservationLimits(
+            actions=128,
+            decision_records=64,
+            decision_references=128,
+            decision_reference_details=2048,
+            decision_members=512,
+        ),
     )
     return managym.encode_observation_batch(
         [opening, env, shared_effect_root(1)], layout
@@ -42,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
         batch.gather([]),
     ):
         loaded = managym.ObservationBatch.from_bytes(source.to_bytes())
-        assert loaded.layout.shapes == source.layout.shapes
+        assert loaded.layout == source.layout
         assert loaded.layout.csr_fields == source.layout.csr_fields
         assert loaded.tables() == source.tables()
         assert loaded.action_counts == source.action_counts
@@ -59,6 +62,60 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
 def seal(header: bytes, body: bytes) -> bytes:
     content = header + b"\n" + body
     return content + hashlib.sha256(content).digest()
+
+
+def test_format_one_archive_without_new_limits() -> None:
+    limits = managym.ObservationLimits(permanents_per_player=40, relations=64)
+    layout = managym.ObservationLayout(limits=limits)
+    obs, _ = managym.Env(seed=17).reset(Match().to_rust())
+    batch = managym.encode_observation_batch([obs], layout)
+    header, payload = batch.to_bytes()[:-32].split(b"\n", 1)
+    info = json.loads(header)
+    for field in (
+        "max_relations",
+        "max_effects",
+        "max_effect_details",
+        "max_effect_members",
+    ):
+        del info["config"][field]
+    loaded = managym.ObservationBatch.from_bytes(
+        seal(json.dumps(info).encode(), payload)
+    )
+    assert loaded.layout.limits == limits
+    assert loaded.tables() == batch.tables()
+
+
+def test_archive_keeps_the_batch_action_overflow_mode() -> None:
+    env = managym.Env(seed=17)
+    obs, _ = env.reset(Match().to_rust())
+    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=1))
+    first_legal = managym.encode_observation_batch([obs], layout, "first-legal")
+    assert first_legal.action_counts == [1]
+    for batch in (
+        first_legal,
+        first_legal.blank_decision_memory(),
+        first_legal.gather([(first_legal, 0)]),
+        pickle.loads(pickle.dumps(first_legal)),
+        managym.ObservationBatch.from_bytes(first_legal.to_bytes()),
+    ):
+        assert batch.layout == layout
+        assert batch.action_counts == [1]
+        info = json.loads(batch.to_bytes().split(b"\n", 1)[0])
+        assert info["config"]["action_overflow"] == "FirstLegal"
+
+    mixed_layout = managym.ObservationLayout()
+    strict = managym.encode_observation_batch([obs], mixed_layout)
+    permissive = managym.encode_observation_batch([obs], mixed_layout, "first-legal")
+    mixed = strict.gather([(strict, 0), (permissive, 0)])
+    assert mixed.layout == strict.layout == permissive.layout
+    assert (
+        json.loads(strict.to_bytes().split(b"\n", 1)[0])["config"]["action_overflow"]
+        == "Error"
+    )
+    assert (
+        json.loads(mixed.to_bytes().split(b"\n", 1)[0])["config"]["action_overflow"]
+        == "FirstLegal"
+    )
 
 
 def test_archive_rejects_truncation_or_changed_bytes(

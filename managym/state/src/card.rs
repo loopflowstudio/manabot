@@ -784,16 +784,15 @@ fn is_static_mana_output(effect: &Effect) -> bool {
         )
 }
 
-/// A leading effect that adds mana now (CR 605.1a): fixed or counted mana, X
-/// mana of one color, a branch between two such outputs, or a choice among
-/// fixed outputs.
+/// A leading effect that adds mana now (CR 605.1a), including outputs
+/// whose quantity or colors depend on the board.
 fn is_mana_output(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana {
             until_end_of_combat,
             ..
         } => !until_end_of_combat,
-        Effect::AddOneColorManaValue { .. } => true,
+        Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]
@@ -1358,6 +1357,9 @@ impl SourceQuality {
 pub enum StaticAbility {
     HasChosenCreatureType,
     BeginOnBattlefield,
+    /// "A deck can have any number of cards named [this card]." Functions
+    /// only during deck construction and does not affect format legality (CR 113.6n).
+    AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
     ControllerHas(Box<crate::effect::Modification>),
@@ -1783,6 +1785,18 @@ pub struct EmblemDefinition {
     pub label: &'static str,
     pub key: &'static str,
     pub printed: PrintedCharacteristics,
+}
+
+/// Catalogs and printing indexes supplied by the linked card sets.
+#[derive(Clone, Copy)]
+pub struct CardSets {
+    pub cards: fn() -> &'static [CardDefinition],
+    pub tokens: fn() -> &'static [TokenDefinition],
+    pub emblems: fn() -> &'static [EmblemDefinition],
+    /// The combined back-face definitions of meld pairs (CR 713.5c).
+    pub meld_results: fn() -> Vec<ObjectDefinition>,
+    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
 }
 
 /// A registered row of the engine's catalog, the definition a [`CardDefId`]
