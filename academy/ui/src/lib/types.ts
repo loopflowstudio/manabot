@@ -375,6 +375,7 @@ export interface Observation {
   turn: {
     turn_number: number;
     creature_died_this_turn?: boolean;
+    day_night?: 'day' | 'night';
     phase: string;
     step: string;
     active_player_id: number;

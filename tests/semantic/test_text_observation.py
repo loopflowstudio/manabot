@@ -544,7 +544,11 @@ def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
     payload = json.loads(decision.capture_json)
-    keywords = {name: name == "lifelink" for name in _KEYWORDS if name != "changeling"}
+    keywords = {
+        name: name == "lifelink"
+        for name in _KEYWORDS
+        if name not in ("changeling", "daybound", "nightbound")
+    }
     payload["observation"]["viewer_state"]["stack_objects"][0]["granted_keywords"] = (
         keywords
     )
@@ -1056,6 +1060,8 @@ _KEYWORDS = (
     "hexproof",
     "indestructible",
     "changeling",
+    "daybound",
+    "nightbound",
 )
 
 # Every observed field and the LLM text that states it, or why none is needed.
@@ -1264,6 +1270,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.Turn: {
         "creature_died_this_turn": "A creature died this turn.",
+        "day_night": "It is day. / It is night.",
         "turn_number": "Turn",
         "phase": "Phase",
         "step": "Step",
@@ -1327,6 +1334,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     payload = json.loads(decision.capture_json)
     state = payload["observation"]["viewer_state"]
     state["turn"]["creature_died_this_turn"] = True
+    state["turn"]["day_night"] = "night"
     mountain, ogre = state["agent_permanents"]
     ogre |= {
         "attacking": True,
@@ -1370,6 +1378,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     ]
     assert "A creature died this turn." in decision.text
     assert serialize_observation(observation)["turn"]["creature_died_this_turn"]
+    assert "It is night." in decision.text
+    assert serialize_observation(observation)["turn"]["day_night"] == "night"
     turn_state = observation_arrays(ObservationSpace(), observation)[
         "player_turn_state"
     ]

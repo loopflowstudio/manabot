@@ -1380,6 +1380,7 @@ class _Renderer:
                 if state.turn.creature_died_this_turn
                 else []
             ),
+            *([f"It is {state.turn.day_night}."] if state.turn.day_night else []),
             f"Turn {state.turn.turn_number}. Phase: {_enum(_PHASES, int(state.turn.phase))}. Step: {_enum(_STEPS, int(state.turn.step))}.",
             f"Active player: {self.name(state.turn.active_player_id)}. Acting player: {self.name(state.turn.agent_player_id)}.",
             f"Decision: {_enum(_SPACES, int(state.action_space.action_space_type))}. Game over: {_yes(state.game_over)}. Won: {_yes(state.won)}.",

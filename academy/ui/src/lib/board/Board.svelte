@@ -1673,7 +1673,7 @@
         <span class="cursor-text" data-testid="cursor-reading">{activeCursorReading}</span><span class="cursor-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="esc-now" data-testid="cursor-now" onclick={clearActiveCursor}>Esc for now</button>
       </p>
     {:else}
-      <p class="turn">{#if turnStep !== null && boardProjection.turn.creature_died_this_turn}A creature died this turn{/if}</p>
+      <p class="turn">{#if turnStep !== null}{[boardProjection.turn.day_night === 'day' ? 'Day' : boardProjection.turn.day_night === 'night' ? 'Night' : null, boardProjection.turn.creature_died_this_turn ? 'A creature died this turn' : null].filter(Boolean).join(' · ')}{/if}</p>
     {/if}
     <div class="right">
       {#if connection}

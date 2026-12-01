@@ -115,28 +115,8 @@ None.
 
 ## 3. Build-Order Slices (Riskiest Primitive First)
 
-### Slice 1 — Day/Night + Daybound/Nightbound Engine & Surfaces + 13 Core Cards
-- **Primitives:** P1 (`DayNight`, `Keyword::Daybound/Nightbound`, `Condition::DayNight`, `Effect::SetDayNight`, `GameState::day_night`, `TurnState::previous_turn_active_spells`, untap turn-based check, entering transformed at night, simultaneous sync, CR 702.145c/f transform lock, full observation/Python/LLM-text/Academy plumbing) + tokens `token.wolf_2_2_g` and `token.insect_1_1_g`.
-- **Cards (13):** Fearful Villager, Hookhand Mariner, Weary Prisoner, Oakshade Stalker, Weaver of Blossoms, Lambholt Raconteur, Avabruck Caretaker, Child of the Pack, Infestation Expert, Wolfkin Outcast, Volatile Arsonist, Wolf Strike, Into the Night.
-- **Surfaces changed:**
-  - Native: `managym/state/src/{ability.rs,card.rs}`, `managym/src/flow/{game.rs,turn.rs,tick.rs,zones.rs,resolution.rs,statics.rs,stabilization.rs,damage.rs,event.rs,interchangeable.rs}`, `managym/src/state/hash.rs`, `managym/src/agent/{observation.rs,observation_layout.rs,observation_encoder.rs,observation_json.rs,ability_description.rs,record_vocabulary.rs}`, `managym/src/experience.rs`, `managym/src/python/bindings.rs`, `managym/cards/src/{tokens.rs,vow.rs}`, `managym/cards/tests/cards/{vow.rs,observability.rs}`.
-  - Python / public API: `managym/__init__.pyi`, `tests/public_api.json` (`scripts/public_api.py record`), `manabot/semantic/text_observation.py`.
-  - Academy UI: `academy/ui/src/lib/types.ts`, `academy/ui/src/lib/board/Board.svelte`.
-  - Learning tokens: new `Keyword::Daybound/Nightbound`, `Condition::DayNight`, `Effect::SetDayNight`, `DayNight::{Day,Night}` auto-registered via catalog serialization; `player` columns 76–77 appended (v11 frozen version unchanged).
-- **Focused test filters:**
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::) | test(observability::every_effect_variant_reaches_the_learning_tokens) | test(observability::)'`
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 --test rules_tests -E 'test(day_night)'`
-  - After maturin rebuild: `uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/test_public_api_contract.py -q`
-  - `npm --prefix academy/ui run check && npm --prefix academy/ui run test`
-- **Constructed interaction tests:**
-  1. Game starts neither day nor night (`day_night == None`); active player passing with 0 spells does NOT make it night.
-  2. Casting Fearful Villager makes it Day on entry; active player casting 0 spells next turn flips to Night in the following Untap step (even if opponent cast 2 spells during that turn!); Fearful Villager, Weary Prisoner (loses Defender, must attack), and Hookhand Mariner (unblockable by power <= 2) all flip simultaneously.
-  3. Casting Infestation Expert at Night enters directly as Infested Werewolf and triggers for 2 Insect tokens (not 1); casting Avabruck Caretaker at Night enters as Hollowhenge Huntmaster and grants other permanents hexproof + pumps all creatures at combat.
-  4. Into the Night forces Night immediately (even from `None`), flips daybound werewolves immediately, discards N cards (0, 2, or empty hand) and draws N+1; Wolf Strike grants `+2/+0` before bite damage iff it's Night.
-  5. Oakshade Stalker cast with `{2}` flash surcharge during opponent's turn; Wolfkin Outcast `{2}` cost reduction with a Wolf/Werewolf + Wedding Crasher death draw; Weaver of Blossoms tapping for 1 vs 2 mana of any one color; Volatile Arsonist simultaneous damage to creature + player + planeswalker (including 0-target and partial-target choices); Lambholt Raconteur 1 vs 2 damage on noncreature spell; Child of the Pack Wolf token + Savage Packmate anthem.
-  6. Layer-6 ability removal (`LoseAllAbilities`) prevents a Daybound werewolf from flipping when Night falls, and once ability loss ends at cleanup it flips immediately (CR 702.145g); phased-out werewolf phases in before the Untap day/night check and flips with it (CR 502.1–502.2); external `TransformSource` cannot transform a Daybound/Nightbound permanent (CR 702.145c/f).
-  7. Replay/fork determinism and observation/JSON/LLM-text assertions for `day_night` (`None` -> `"day"` -> `"night"`).
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 1 — Day/Night + 13 core cards — built (`c492e283b` + surfaces commit)
+Engine in `managym/src/flow/day_night.rs` (`TurnState::day_night`/`previous_turn_spells`, untap check, `sync_day_night` at stabilization, enter-transformed at night, transform lock); player columns 76–77 `is_day`/`is_night`; daybound/nightbound keyword facts via `KeywordData::open_keywords`; `day_night` on observation JSON, experience protocol, Python `Turn`, LLM text, Academy turn line. Choices recorded in `scratch/questions.md`. Not yet covered by tests: Volatile Arsonist targeting, Riphook block restriction, Blossom-Clad two-mana output, Oakshade flash surcharge (all composed from existing primitives). Slice 2 should emit `PermanentTransformed` from `turn_over_permanent` (the shared path of `transform_permanent` and `sync_day_night`).
 
 ### Slice 2 — Transform Triggers & Hand-Reveal Composition (2 Cards)
 - **Primitives:** P2 (`GameEvent::PermanentTransformed`, `TriggerCondition::Transforms`, `Effect::Reveal` hand-reveal + `SelectionOrigin::Hand` for `TargetPlayersZone`).
