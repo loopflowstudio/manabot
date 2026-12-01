@@ -44,6 +44,15 @@ ledger names the current `RECIPE_VERSION` and every control run ID in
 - `tla-v2` medium controls were scored against `native-v4`, matching
   `HEURISTIC_VERSION`, so `tla-v2` trial reports automatically overlay their
   heuristic curves (`50.55% ± 2.93` at `u400`, 160 deals).
+- **2026-12-01** — `tla-v2` raises `max_facts` from 512 to 2,048. This covers
+  all 19 fact overflows in the 439,498-game census at `9187912ab`. The peak of
+  599 facts fits the 1,024-row bucket (3.36 GB of bf16 saved tensors). Batches
+  with at most 512 facts cost the same. Existing controls and the default
+  teacher remain compatible for vector evaluation and kickstarting.
+  `architecture_identity` includes `max_facts`, so new runs record a distinct
+  identity. The cohort's strides of 32 stack objects and 96 permanents per
+  player still account for 11 and 65 census stops respectively. Larger strides
+  are deferred to `tla-v3`. [Fact memory costs](../../docs/observation-and-model.md#memory-cost-of-fact-rows)
 
 ## Guard status (`tla-v1`)
 

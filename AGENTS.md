@@ -495,7 +495,12 @@ change already touches it; do not rewrite a module only for style. Rust in
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
-  formatting only the root package does not format the `state` and `cards` crates.
+  formatting only the root package does not format the `src` (`managym-engine`),
+  `state` and `cards` crates.
+- Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -666,9 +671,13 @@ Each card is one function in the set file of its first printing under
 are `lea.*`), returning the engine's own `CardDefinition` written in its rules
 types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
-(`managym/state/`) and are re-exported as `managym::state`. The engine reaches
-the sets only through `managym_cards::catalog()` and `token_catalog()`. Keywords are `Keyword`
-variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
+(`managym/state/`) and are re-exported as `managym::state`. `managym-state`
+also defines `CardSets`, and `managym-cards` exports the single link-time
+provider `managym_card_sets() -> CardSets`. The engine's `ContentPack` reads
+that symbol, registers cards, tokens, emblems and meld results, and provides
+set and booster printing lookups. The thin top crate (`managym`,
+`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
 compiler, IR or card JSON. What cards and tokens share (name, cost, types,
@@ -688,8 +697,8 @@ replays each recorded offer and checks its label before writing the new digests.
 
 Tokens are not cards (CR 108.2, 111.1). Each is a `TokenDefinition` (`key`,
 an optional `scryfall_id` and `printed`) in `managym/cards/src/tokens.rs`,
-listed in its `tokens()` and reached through `managym_cards::token_catalog()`,
-keyed `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
+listed in its `tokens()` and registered by `ContentPack` under keys of the
+form `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
 never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one
@@ -765,9 +774,14 @@ or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
 Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
-per set under the single `tests/cards.rs` target of the cards crate (the engine is
-its dev-dependency). Both test targets mount the engine's `tests/support/` (`game.rs` builds, `play.rs` acts, `inspect.rs` reads), each
-primitive defined once. `five_color_setup` decks hold four copies of each listed
+per set under the single `tests/cards.rs` target of the cards crate (the top
+`managym` crate is its dev-dependency, so editing a card rebuilds `managym-cards`,
+`managym` and `tests/cards.rs` without recompiling `managym-engine`).
+[Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+
+Both test targets mount the engine's `tests/support/` (`game.rs` builds,
+`play.rs` acts, `inspect.rs` reads), each primitive defined once.
+`five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads
 the layered characteristics, including static grants. `force_permanent_on_battlefield` places

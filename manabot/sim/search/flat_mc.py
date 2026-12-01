@@ -27,7 +27,7 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
 from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
@@ -164,7 +164,7 @@ class AgentMatchupPlayer:
             allow_deck_repetition=self.allow_deck_repetition,
         )
         buffers = encode_policy_batch(
-            self.agent.observation_space,
+            env.obs_space,
             [obs],
             blank_decision_memory=self.blank_decision_memory,
         )
@@ -503,7 +503,10 @@ def play_games(
     villain_player, villain_obs_space = make_player(
         villain_spec, seed=seed * 2 + 2, backend=backend
     )
-    obs_space = hero_obs_space or villain_obs_space or ObservationSpace()
+    spaces = [
+        space for space in (hero_obs_space, villain_obs_space) if space is not None
+    ]
+    obs_space = shared_space(*spaces, seat_mana=False) if spaces else ObservationSpace()
 
     match = Match(
         MatchConfig(
