@@ -194,10 +194,11 @@ Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["tla"])` uses the indexed TLA Play Booster pool,
-including its TLE Source Material cards. Use `Limited(cards)` with a verified
-card list for sets without a booster index. `Constructed.of_sets(["tla"])`
-uses supported TLA printings with Constructed copy and sideboard limits.
+`Limited.of_boosters(["tla"])` includes the TLE Source Material cards, and
+`Limited.of_boosters(["fdn"])` includes the Foundations Special Guests (SPG).
+Use `Limited(cards)` with a verified card list for sets without a booster
+index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
+Constructed copy and sideboard limits.
 The [deck-building guide](../docs/deck-building.md) shows how to check a named
 deck and compute legal picks for a batch.
 
@@ -635,7 +636,12 @@ source loses the ability during payment. It reserves the source’s owed tap,
 counters and sacrifice through nested decisions. Its unpaid life fee
 follows its mana, including when a spending decision holds the announcement.
 Mana output reads the board after all activation costs and their replacements
-resolve. A sacrificed source keeps its entry choice for output that depends
+resolve. Bloom Tender adds one mana per distinct color among its controller's
+permanents, using their effective colors. If none have a color, it produces
+zero mana and no mana abilities trigger from that tap.
+Bloom Tenders sharing a controller read one color union per layer board.
+An output restricted to matching permanents checks its predicate at each use.
+A sacrificed source keeps its entry choice for output that depends
 on its chosen color or type. An announced non-mana activated ability likewise
 keeps its finalized definition through X selection, targeting and payment: if
 paying its mana cost ends a static effect that granted it or shifts ability
@@ -728,6 +734,15 @@ and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Ordinary boards use
 the pure solver and its shared `PaymentCache`.
+
+When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
+The engine tests one Druid's activation by reserving its tap and checking
+its possible outputs against the remaining mana sources. Grim Tutor costs
+three mana, so three additional identical Druids cover every payment those
+copies could make. The result applies to each Druid. The native game still
+chooses the executable payment order. If another mana ability needs a
+creature with hexproof, tapping the last untapped Druid can disable it.
+The engine then checks each activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
@@ -945,7 +960,10 @@ known attachment identifies the exact permanent it last enchanted or equipped.
 `SelectCards` snapshots eligible exact objects from its selector, retains min/max
 cardinality across choices, and runs the chosen effects in a child scope with
 `ObjectSelector::Selected`. `CardsThisWay` names the scope's latest mill/discard
-result independently of a later `Move`; the caller keeps those results while
+result independently of a later `Move`. A mill instruction tracks only the
+cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
+the same opponent target when two nonland arrivals share a color, including
+cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
 ordinary `MillCards`, `If`, `SelectCards`, `Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
@@ -1176,6 +1194,11 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+An activation that requires a sacrifice accounts for waterbend when offering
+the ability and each sacrifice or mana alternative.
+Fiend Artisan offers an X only if the player can pay the mana and still
+sacrifice another creature. A creature reserved for the sacrifice can tap
+for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
 Spring opens the blue/red bonus choice before committing the new mana. The

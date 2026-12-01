@@ -1837,7 +1837,9 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     // supported effect order, costs and suffixes.
     fn adds_mana(effect: &Effect) -> bool {
         match effect {
-            Effect::AddMana { .. } | Effect::AddOneColorManaValue { .. } => true,
+            Effect::AddMana { .. }
+            | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaPerColor { .. } => true,
             Effect::If {
                 then, otherwise, ..
             } => then.iter().chain(otherwise).any(adds_mana),

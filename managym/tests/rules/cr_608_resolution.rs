@@ -246,7 +246,7 @@ fn moved_selector_sacrifices_the_returned_permanent() {
         object,
         vec![
             Effect::exile(ObjectSelector::This),
-            Effect::return_to_battlefield(ObjectSelector::Moved, false),
+            Effect::put_onto_battlefield(ObjectSelector::Moved, false),
             Effect::Sacrifice {
                 what: ObjectSelector::Moved,
                 optional: false,

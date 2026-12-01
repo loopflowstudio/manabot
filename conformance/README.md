@@ -3,8 +3,9 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match `evidence-interchangeable-v1.json`'s per-case `trace_sha256`, plus property and
-  Phase-matrix checks (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
+  traces must match the per-case `trace_sha256` in `evidence-fdn-special-guests.json`.
+  Property and Phase-matrix checks run alongside them
+  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
   inspect it with `cargo run --manifest-path managym/Cargo.toml --bin
   semantic_conformance -- replay <file>`, and re-record an accepted change with
@@ -18,13 +19,9 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The current catalog binds `evidence-interchangeable-v1.json` and the
-authored-match authority receipt ending in `-planeswalkers.json`. The
-`-named-turns.json` parity receipt covers the same 174 Commands with step and
-phase names in viewer JSON. Earlier parity receipts retain their recording
-revisions.
-The authored trace
-takes two explicit keep Commands, then follows the seeded priority line.
+The Foundations Special Guests catalog has its own semantic-kernel evidence
+and authored-match authority and parity receipts. The authored trace takes
+two explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 The earlier receipts and public-commitment evidence remain bound to the

@@ -274,6 +274,7 @@ impl Effects {
                 }
                 Effect::ForPlayer { effects, .. }
                 | Effect::ForEachTarget { effects }
+                | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::MayOnceEachTurn { effects } => {
                     self.visit(effects, kicked, weight, repeat);
@@ -505,7 +506,9 @@ impl Effects {
                     self.life += weight * repeat as f32 * estimate(amount)
                 }
                 Effect::AddMana { mana, .. } => self.mana |= mana_bits(mana),
-                Effect::AddOneColorManaValue { .. } => self.mana |= 0b01_1111,
+                Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
+                    self.mana |= 0b01_1111
+                }
                 _ => (),
             }
         }
