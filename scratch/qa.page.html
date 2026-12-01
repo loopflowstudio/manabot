@@ -1,67 +1,63 @@
-<h1>MTG-535 QA: the tactics CLI as its users run it</h1>
-<p>I drove <code>python -m manabot.tactics</code> (score, validate, calibrate) from the shell against the retained <code>tla_trophies_colab</code> checkpoints, the checked-in suite and hand-broken candidate positions. I found and fixed two bugs and one stale test.</p>
+<h1>MTG-535 QA: the tactics CLI at eecd7a5ed</h1>
+<p>I rebuilt the engine extension (main had merged Rust changes after the last build), then drove <code>python -m manabot.tactics</code> — <code>score</code>, <code>validate</code>, <code>calibrate</code> — from the shell against the retained <code>tla_trophies_colab</code> checkpoints, the 105 checked-in positions and hand-broken candidates. Everything the plan claims held. I fixed two rough edges.</p>
 
 <h2>1. Score a checkpoint (main job)</h2>
-<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/qa-tactics/score-a
-| **Overall** | **16/36** | **44.4%** |
-real 6.68</pre>
-<p>The family table matches the docs. Two more runs produced byte-identical <code>results.json</code>: one through <code>--solver checkpoint:&lt;path&gt; --workers 1</code>, the other overwriting the first run's <code>--out</code>. <code>--solver heuristic</code> scored 16/36 and <code>--solver random</code> scored 0/36, each in about 1 s. I traced the random 0/36: scoring uses solver seed = deal seed, and the admission ladder's 32-seed trials only solved with seeds ≥ the deal count. The ladder reproduces exactly (e.g. <code>dont_pay_life_to_attack</code> solved at seeds 2, 3, 8, 18, 19, 20).</p>
+<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/qa-final/score-a
+105 positions · subset `all` · suite `318d7beff6d3…`
+| alpha_strike | 5/10 | 50.0% |   | blocking | 9/11 | 81.8% |   | combat_tricks | 2/10 | 20.0% |
+| holding_up | 3/10 | 30.0% |      | lethal | 7/14 | 50.0% |    | mana | 3/10 | 30.0% |
+| race | 3/10 | 30.0% |            | sequencing | 6/10 | 60.0% | | stack | 2/10 | 20.0% |
+| threat_assessment | 1/10 | 10.0% |
+| **Overall** | **41/105** | **39.0%** |
+real 3.55   (second run into a new --out: real 3.34, results.json byte-identical)</pre>
+<table>
+<tr><th>Run</th><th>Result</th><th>Wall</th></tr>
+<tr><td><code>--subset tla-launch</code></td><td>20/40</td><td>2.5 s</td></tr>
+<tr><td><code>--subset tla</code></td><td>36/81</td><td>3.3 s</td></tr>
+<tr><td><code>--backend mlx --subset tla-launch</code></td><td>20/40 (same as Torch)</td><td>2.2 s</td></tr>
+<tr><td><code>--solver heuristic</code></td><td>54/105</td><td>0.7 s</td></tr>
+<tr><td><code>--solver random</code> (32 trials each)</td><td>163/3360</td><td>11.8 s</td></tr>
+</table>
+<p>Done-when 3 holds by a wide margin (≤120 s / ≤300 s budgets). The report header still says the suite is training feedback, not a tournament substitute.</p>
 
 <h2>2. Wrong input to score</h2>
-<p>Missing flags, both sources, an unknown solver, <code>--workers 0</code>/<code>-2</code> and an <code>--out</code> that is a file all fail with a clear message.</p>
-<lf-component name="before-after">
-<div slot="before"><p>A missing checkpoint started four workers and wrote a full report with 36 identical lines:</p><pre>**36 position(s) failed**
-- `blocking/block_to_preserve_life` — FileNotFoundError: … 'nope.safetensors'
-- … ×35</pre></div>
-<div slot="after"><pre>python -m manabot.tactics score: error: argument --checkpoint: no checkpoint file at nope.safetensors
-exit=2   (no output directory written)</pre></div>
-</lf-component>
-<p>A file that exists but is not a checkpoint still gets the per-position <code>failed</code> report and exits 1, as the docs describe. The usage line now reads <code>python -m manabot.tactics</code> rather than <code>__main__.py</code>.</p>
+<p>Missing checkpoint file, unknown solver, bad subset, <code>--workers 0</code> and missing <code>--out</code> all stop at argparse with a clear one-line error. A file that exists but is not a checkpoint exits 1 and writes a report with every position <code>failed</code> and the <code>NotAContainer</code> reason repeated 105 times (left as is; see below).</p>
+<p><code>score --help</code> listed <code>--checkpoint CHECKPOINT</code> with no description; it now says what it does.</p>
 <lf-diff path="manabot/tactics/__main__.py"></lf-diff>
 
-<h2>3. Validate: the checked-in suite and broken candidates</h2>
-<p>Whole-suite <code>validate</code> accepted all 36 positions in 135 s. One position takes about 3 s. I also edited copies of <code>burn_the_blocker</code>, and each came back with the right verdict:</p>
+<h2>3. Validate: the whole suite and broken candidates</h2>
+<p>Whole-suite <code>validate</code>: 105 accept (54 heuristic-solvable, 51 beyond heuristic), 110,689 proof nodes, 40 s. Edited copies of <code>holding_up/hold_flash_for_both_attackers</code>:</p>
 <table>
 <tr><th>Candidate</th><th>Verdict</th></tr>
-<tr><td>unknown hand card</td><td>abandon <code>build_error</code></td></tr>
-<tr><td>target the tapped creature</td><td>abandon <code>win_failed</code></td></tr>
-<tr><td>cast a Mountain</td><td>abandon <code>illegal_choice</code> (lists offers)</td></tr>
-<tr><td>two villain flyers, bare target</td><td>abandon <code>ambiguous_choice</code></td></tr>
-<tr><td>trap equal to the win</td><td>modify <code>trap_wins</code> with the line</td></tr>
-<tr><td>extra field, bad family, no traps, bad JSON</td><td>abandon <code>build_error</code></td></tr>
+<tr><td>unchanged copy</td><td>accept, <code>beyond_heuristic</code></td></tr>
+<tr><td>villain hand card</td><td>abandon <code>hidden_villain_card</code></td></tr>
+<tr><td>villain library half Plains, half Island</td><td>abandon <code>nonuniform_library</code></td></tr>
+<tr><td>old slug <code>holding_instants</code>, empty traps, old <code>goal</code>, unknown card</td><td>abandon <code>build_error</code> (pydantic message names the field)</td></tr>
+<tr><td>trap equal to the win's first move</td><td>modify <code>trap_wins</code> with the line</td></tr>
+<tr><td><code>allow_prefixes</code> removed (casting Aang first also wins)</td><td>modify <code>unintended_line</code> with the cooking line</td></tr>
 <tr><td><code>--admit</code> outside the suite tree</td><td>abandon; <code>admitted.json</code> unchanged</td></tr>
+<tr><td><code>win_by: 1</code>; villain at 1 life</td><td>abandon <code>build_error</code></td></tr>
 </table>
 <lf-component name="before-after">
-<div slot="before"><p>A 7-card hero deck (5 Mountain, 1 Demonstration, 1 Flyer) was <b>accepted</b>, even though the docs say decks must be full TLA decklists and the ladder's flat-MC belief assumes TLA Limited.</p></div>
-<div slot="after"><pre>abandon ['hero deck: Limited requires at least 40 main-deck cards']</pre><p>Non-TLA cards (e.g. Shivan Dragon) fail with "not legal in this format". All 36 suite positions and both test fixtures pass the check, so the admitted digests are unchanged.</p></div>
+<div slot="before"><p>Both of the last two said the same thing, with no hint of which <code>pass</code> or why:</p><pre>position ended before {"kind":"pass"}</pre></div>
+<div slot="after"><pre>turn 1 (win_by) passed before step 5 of the line: {"kind":"pass"}
+the game ended before step 5 of the line: {"kind":"pass"}</pre></div>
 </lf-component>
 <lf-diff path="manabot/tactics/play.py"></lf-diff>
-<lf-diff path="manabot/tactics/validation.py"></lf-diff>
+<p><code>tests/tactics/test_tactics_position_proof.py</code>: 23 passed.</p>
 
 <h2>4. Calibrate</h2>
-<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --out .runs/qa-tactics/cal
-| w160l8 | 0.731 | yes | below prediction |
-| w64 | 0.233 | yes | refuted |
-real 59.47</pre>
-<p>This reproduces the committed report.</p>
+<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --subset tla-launch --out .runs/qa-final/calib
+Suite `ad3f29185bfb…` · refuted
+| w160l8 | 0.667 | yes | below prediction |
+| w64    | 0.295 | yes | refuted |
+real 13.1</pre>
+<p>All 16 checkpoint rows match the frozen <code>experiments/reports/tactics_win_or_lose_calibration.md</code> exactly, even though that report was scored before the pass-10 plan-free villain. So the deferred launch-subset rescoring would not change the verdict. I recorded this in the plan.</p>
 
 <h2>5. What it leaves behind</h2>
-<p>After score, validate and calibrate, no <code>manabot.tactics</code> or worker processes remained. A w64 score finished (about 5 s) before my SIGINT landed, so I did not observe an interrupted run.</p>
-
-<h2>Also fixed</h2>
-<p><code>tests/test_package_boundaries.py::test_mixed_cli_does_not_make_library_functions_backend_roots</code> failed on this branch. It used <code>competency.py</code>'s <code>main</code> as its example entry point, and the branch had removed that entry. It now uses <code>decision_profile.py</code>.</p>
-<lf-diff path="tests/test_package_boundaries.py"></lf-diff>
+<p>Each <code>--out</code> holds only <code>results.json</code> and <code>report.md</code>. No <code>manabot.tactics</code> process survived. Three empty, untracked leftover directories (<code>positions/combat_math</code>, <code>holding_instants</code>, <code>resource_timing</code>) from the old family names were removed.</p>
 
 <h2>Outcome</h2>
-<ul>
-<li><b>Works:</b> score (6.7 s, deterministic), baselines, validate verdicts, admission guard, calibrate.</li>
-<li><b>Not reached:</b> a fresh-machine R2 fetch of the checkpoints; I used the local cache. I also could not interrupt a run mid-flight because runs finish too quickly.</li>
-<li><b>Still rough, worst first:</b>
-<ol>
-<li>The calibration still refutes rank agreement (the open review decision from the plan). This QA pass does not change it.</li>
-<li><code>illegal_choice</code>/<code>ambiguous_choice</code> list the offered actions only as a Python repr inside <code>message</code>. An authoring agent would have to parse <code>PlayedAction(...)</code> text. They should be a structured field.</li>
-<li>Pydantic build errors carry the "For further information visit errors.pydantic.dev" trailer into the verdict JSON.</li>
-<li><code>--solver random</code> uses one seed per deal, so it shows 0/36 rather than the ladder's rate. That is correct, but it could be misread as "random never solves".</li>
-<li>The per-position table repeats the family both in the key and in its own column.</li>
-</ol></li>
-</ul>
+<p><b>Works:</b> score (all subsets, Torch and MLX, baselines), byte-identical reruns, validate on the suite and on every broken-candidate kind tried, calibrate.</p>
+<p><b>Not reached:</b> a fresh checkout fetching checkpoints through Doppler/Etude (the retained cache was used); Academy replay of positions (known deferred: <code>scenario_*</code> setup is not journaled).</p>
+<p><b>Still rough:</b> a corrupt checkpoint file produces 105 identical <code>failed</code> lines instead of one up-front error. Failing fast would mean opening the checkpoint in the parent process; it fails visibly with exit 1 today, so I left it.</p>

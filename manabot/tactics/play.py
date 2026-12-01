@@ -161,10 +161,16 @@ def commit(play: Play, index: int) -> Play:
 
 def play_line(play: Play, position: Position, line: Line) -> Play:
     """Replay the authored variation as the native chooser of each decision."""
-    for choice in line:
+    for step, choice in enumerate(line):
         if finished(play, position):
+            ending = (
+                "the game ended"
+                if play.obs.game_over
+                else f"turn {position.win_by} (win_by) passed"
+            )
             raise PositionError(
-                f"position ended before {choice.model_dump_json(exclude_none=True)}"
+                f"{ending} before step {step} of the line: "
+                f"{choice.model_dump_json(exclude_none=True)}"
             )
         play = commit(play, resolve_choice(play.obs, choice))
     return play

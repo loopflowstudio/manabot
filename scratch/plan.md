@@ -189,6 +189,10 @@ a deferred engine Task below. Implementation is complete; next is ship-review.
     (4 workers; was 31.7–41.7 s), so Done-when 3 holds with wide margin.
     Launch-subset calibration (Done-when 4) still predates the F1 villain;
     rescoring it is the deferred 81-position recalibration experiment.
+11. **QA at `eecd7a5ed`** (`scratch/qa.html`). After a main merge and
+    extension rebuild: `calibrate --subset tla-launch` with the pass-10
+    villain reproduced all 16 frozen rows (ρ 0.667 / 0.295) in 13 s;
+    whole-suite `validate` 105 accepts, 110,689 nodes, 40 s.
 
 Then delete `scratch/` in the pre-land commit.
 

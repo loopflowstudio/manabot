@@ -108,7 +108,11 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     )
     source = score_parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
+        "--checkpoint",
+        dest="solver",
+        metavar="CHECKPOINT",
+        type=checkpoint_file,
+        help="policy checkpoint that plays the hero greedily",
     )
     source.add_argument(
         "--solver",
