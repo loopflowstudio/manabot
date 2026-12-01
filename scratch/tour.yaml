@@ -1,4 +1,4 @@
-at: 64e4383ed149d16f527a218ceddcae3fe56ef38a
+at: 89ca4132d8f3277a714be6ecc9e183b43e7a9a4b
 first:
   - path: docs/engine.md
     why: Catalog fields and deck entry rules
@@ -9,11 +9,15 @@ first:
   - path: managym/cards/src/fin.rs
   - path: managym/src/cards/pool.rs
     why: Deck eligibility and keyed row regressions
+  - path: managym/src/known_decklist.rs
+    why: Foretell candidates use world deck eligibility
   - path: managym/src/flow/state_edit.rs
     why: Battlefield edits require a front face
   - path: managym/src/python/bindings.rs
     why: Catalog classification in Python
   - path: managym/__init__.pyi
+  - path: managym/academy/card_art.py
+    why: Front-face artwork wins for shared names
   - path: scripts/refresh_card_fixture.py
     why: Conformance reads registered printed names
   - path: managym/cards/tests/cards/coverage.py
@@ -21,6 +25,14 @@ first:
   - path: managym/tests/conformance_tests.rs
   - path: tests/semantic/test_current_content.py
     why: Pool metadata and conformance names through Python
+  - path: tests/academy/test_card_art.py
+    why: Pridemate art precedence with the token listed first
+  - path: managym/src/known_decklist/tests.rs
+    why: Each foretell candidate is deck admissible
+  - path: managym/src/flow/decision.rs
+    why: Learn test decks use eligible card names
+  - path: managym/src/agent/vector_env.rs
+    why: Land-heavy test deck uses eligible cards
 hide:
   - path: scratch/concept-review.html
     why: Rendered copy of the concept review source

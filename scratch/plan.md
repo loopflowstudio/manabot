@@ -136,29 +136,7 @@ Directed tests:
 ## Passes
 
 1. **Built in `64e4383ed`.** The catalog records kind and fixture status at registration. Pool admission, state edits, naming, conformance, and the three Python card-maintenance readers use those fields.
-2. **Next: the last deck-card guessers** (concept review at `016220ccd`,
-   findings 1 and 2; both "fix here").
-   - Route the three readers that answer "is this a deck card?" from
-     `ObjectKind::Card` to the pool's eligibility axis
-     (`format::eligible()`, indexed by `CardDefId`, zipped with
-     `definitions()`): `managym/src/known_decklist.rs:351`
-     (`foretell_bearer_names`, live hidden-deck candidates),
-     `managym/src/flow/decision.rs:4451` (`distinct_card_names` test helper)
-     and `managym/src/agent/vector_env.rs:1730` (70-land test helper; drop its
-     redundant `definition_id(name)` check too). Passed over: a new
-     `ContentPack::is_deck_card`. Leave `DeckEvidence::read`'s `is_card`
-     (card vs token is `ObjectKind`'s own question).
-     Check: `foretell_bearer_names()` output identical before/after (no
-     back face, meld result or fixture carries foretell today); the
-     `known_decklist`, `flow::decision` and `vector_env` lib tests pass.
-   - `managym/academy/card_art.py:46`: sort key
-     `row["kind"] != "card"` (today compares eligibility to `"supported"`,
-     which never occurs). Add a test that `printings()` maps the
-     Ajani's Pridemate slug to `m11.ajanis_pridemate`'s Scryfall id, not the
-     token's. This closes the deferred card-art finding.
-   - Rebuild the extension only if Rust outside tests changed
-     (`known_decklist.rs` is live code, so yes) and rerun the focused Python
-     set plus the card-art test.
+2. **Built in `89ca4132d`.** Hidden foretell candidates and two Rust test deck builders use the world eligibility mask. Academy gives front-face artwork precedence for names shared with tokens.
 
 ## Validation
 
@@ -177,6 +155,12 @@ Directed tests:
   deck-admission smoke rejected Ragnarok at ID 1218.
 - Changed files passed rustfmt and Ruff. Workspace formatting reports
   pre-existing differences. Workspace Clippy is deferred to CI.
+- Pass 2 passed 78 focused Rust tests across known decklists, decisions and
+  vector environments. The rebuilt CPython 3.13 development extension returned
+  the same complete hidden foretell candidate list as before (`["Sozin's Comet"]`).
+- The public API check and all 91 focused Python tests passed on the rebuilt
+  extension. The new Academy regression put the Pridemate token first and
+  reproduced the wrong printing before the fix. It now selects the M11 card.
 
 ## Docs
 
