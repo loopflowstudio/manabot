@@ -36,6 +36,8 @@ from pydantic import (
     model_validator,
 )
 
+from manabot.belief.deck_hypothesis import DeckBeliefTraining
+from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
@@ -214,6 +216,13 @@ class SelfPlay(BaseModel):
     checkpoint_weights: Literal["ema", "raw"] = Field(
         default="ema", exclude_if=lambda value: value == "ema"
     )
+    # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
+    deck_belief: DeckBeliefTraining | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    hand_belief: HandBeliefTraining | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -322,6 +331,22 @@ class SelfPlay(BaseModel):
             raise ValueError(
                 "kickstarting with positive teacher weight requires a teacher checkpoint"
             )
+        source = self.deck_source or self.match
+        assert source is not None
+        for name, belief in (
+            ("deck_belief", self.deck_belief),
+            ("hand_belief", self.hand_belief),
+        ):
+            if belief is None:
+                continue
+            if source.decklists == "open":
+                raise ValueError(f"{name} co-training requires closed-decklist games")
+            if not self.run_settings.record_games:
+                raise ValueError(
+                    f"{name} co-training requires run_settings.record_games > 0"
+                )
+        if self.hand_belief is not None:
+            self.hand_belief.encoder_config(self.model)
         self.observation = self.observation.model_copy(
             update={"policy_history_version": 1 if self.model.recent_events else 0}
         )
@@ -811,11 +836,25 @@ def publish(
     counts: Counts,
     *,
     backend: SelfPlayBackend | None = None,
+    deck_belief: Any | None = None,
+    hand_belief: Any | None = None,
 ) -> Path:
     backend = backend or default_backend()
     path = write_policies(settings, run, learner, ema, counts, backend)
+    if deck_belief is not None:
+        belief_path = run.out / "beliefs" / f"{counts.updates:08d}.safetensors"
+        backend.deck_hypothesis_fit.publish_checkpoint(deck_belief, belief_path)
+    if hand_belief is not None:
+        publish_hands(run, counts, backend, hand_belief)
     run.checkpoint(path, updates=counts.updates, **clocks(counts))
     return path
+
+
+def publish_hands(
+    run: RunLocation, counts: Counts, backend: SelfPlayBackend, trainer: Any
+) -> None:
+    path = run.out / "hands" / f"{counts.updates:08d}.safetensors"
+    backend.hand_prediction_fit.publish_checkpoint(trainer, path)
 
 
 # ---------------------------------------------------------------------------
@@ -883,6 +922,8 @@ def step(
     out: Path,
     backend: SelfPlayBackend | None = None,
     teacher: BackendPolicy | None = None,
+    deck_belief: Any | None = None,
+    hand_belief: Any | None = None,
 ) -> dict[str, object]:
     """Collect one batch, learn from it, and return its metric row; update learner, EMA and counts in place.
 
@@ -1013,12 +1054,24 @@ def step(
                 for key, value in asdict(stats.snapshot).items()
             }
         )
+    belief_metrics: dict[str, object] = {}
+    if deck_belief is not None:
+        with collector.operation("deck_belief"):
+            belief_metrics = backend.deck_hypothesis_fit.step_from_games(
+                deck_belief, out / "games"
+            )
+    if hand_belief is not None:
+        with collector.operation("hand_belief"):
+            belief_metrics.update(
+                backend.hand_prediction_fit.step_from_games(hand_belief, out / "games")
+            )
     return (
         metric_row(metrics)
         | rates
         | {f"coordinates/{k}": v for k, v in counts.coordinates().items()}
         | phases
         | probe
+        | belief_metrics
         | resource_metrics(device, backend=backend)
         | {
             "execution/backend": backend.name,
@@ -1157,6 +1210,9 @@ def resume_training(
     backend: SelfPlayBackend,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
+    *,
+    deck_belief: Any | None = None,
+    hand_belief: Any | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
     """Register the counts and admit saved tensors before opening the collector."""
     state = require_continuation(backend)
@@ -1183,6 +1239,10 @@ def resume_training(
             counts=counts,
             settings=settings,
         )
+        if deck_belief is not None:
+            backend.deck_hypothesis_fit.restore_trainer_state(deck_belief, folder)
+        if hand_belief is not None:
+            backend.hand_prediction_fit.restore_trainer_state(hand_belief, folder)
 
     def unopened_export(folder: Path) -> None:
         raise RuntimeError("cannot export self-play before opening the collector")
@@ -1194,6 +1254,20 @@ def resume_training(
         counts.teacher_sha256, settings.teacher, updates=counts.updates
     )
     return counts, restored
+
+
+def hand_trainer(
+    settings: SelfPlay, learner: SelfPlayLearner, backend: SelfPlayBackend, *, seed: int
+) -> Any | None:
+    if settings.hand_belief is None:
+        return None
+    return backend.hand_prediction_fit.create_hand_prediction_trainer(
+        settings.hand_belief,
+        learner.agent.observation_space,
+        settings.model,
+        seed=seed,
+        device=settings.device,
+    )
 
 
 def self_play(
@@ -1222,12 +1296,30 @@ def self_play(
         raise ValueError("updates must be positive")
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
+        belief_trainer = (
+            backend.deck_hypothesis_fit.create_deck_hypothesis_trainer(
+                settings.deck_belief,
+                seed=run.seed,
+                device=settings.device,
+            )
+            if settings.deck_belief is not None
+            else None
+        )
+        hands = hand_trainer(settings, learner, backend, seed=run.seed)
         teacher = (
             teacher_policy(settings, ObservationSpace(settings.observation), backend)
             if settings.teacher is not None
             else None
         )
-        counts, restored = resume_training(settings, run, backend, learner, ema)
+        counts, restored = resume_training(
+            settings,
+            run,
+            backend,
+            learner,
+            ema,
+            deck_belief=belief_trainer,
+            hand_belief=hands,
+        )
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
@@ -1244,7 +1336,16 @@ def self_play(
         ) as collector:
             # Validate every replayed root before repairing an unrecorded milestone.
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
-                publish(settings, run, learner, ema, counts, backend=backend)
+                publish(
+                    settings,
+                    run,
+                    learner,
+                    ema,
+                    counts,
+                    backend=backend,
+                    deck_belief=belief_trainer,
+                    hand_belief=hands,
+                )
             if counts.updates == 0:
                 log_corpus_setup(
                     run,
@@ -1266,6 +1367,8 @@ def self_play(
                     state.restore_sampling(collector.numerics, restored.sampling)
 
             def export(folder: Path) -> None:
+                if hands is not None:
+                    backend.hand_prediction_fit.save_trainer_state(hands, folder)
                 export_continuation(
                     folder,
                     state=state,
@@ -1276,6 +1379,10 @@ def self_play(
                     collector=collector,
                     rng=rng,
                 )
+                if belief_trainer is not None:
+                    backend.deck_hypothesis_fit.save_trainer_state(
+                        belief_trainer, folder
+                    )
 
             run.save(export=export)
             first_update = counts.updates + 1
@@ -1290,6 +1397,12 @@ def self_play(
                     out=run.out,
                     backend=backend,
                     **({"teacher": teacher} if teacher is not None else {}),
+                    **(
+                        {"deck_belief": belief_trainer}
+                        if belief_trainer is not None
+                        else {}
+                    ),
+                    **({"hand_belief": hands} if hands is not None else {}),
                 )
                 if teacher is not None and not kickstart_active(settings, counts):
                     teacher = None
@@ -1306,7 +1419,16 @@ def self_play(
                 log_corpus_outcomes(run, collector, **clocks(counts))
                 run.save()
                 if is_checkpoint(settings, update):
-                    publish(settings, run, learner, ema, counts, backend=backend)
+                    publish(
+                        settings,
+                        run,
+                        learner,
+                        ema,
+                        counts,
+                        backend=backend,
+                        deck_belief=belief_trainer,
+                        hand_belief=hands,
+                    )
                 if (
                     settings.learner_transitions is not None
                     and counts.learner_transitions >= settings.learner_transitions
@@ -1317,7 +1439,16 @@ def self_play(
                     raise RuntimeError(
                         "update safety ceiling reached before learner-decision target"
                     )
-        return publish(settings, run, learner, ema, counts, backend=backend)
+        return publish(
+            settings,
+            run,
+            learner,
+            ema,
+            counts,
+            backend=backend,
+            deck_belief=belief_trainer,
+            hand_belief=hands,
+        )
 
 
 @dataclass(frozen=True)
@@ -1342,6 +1473,7 @@ def fresh_iteration(
     counts = Counts()
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=seed, backend=backend)
+        hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
             teacher_policy(settings, ObservationSpace(settings.observation), backend)
             if settings.teacher is not None
@@ -1361,6 +1493,9 @@ def fresh_iteration(
                 out=out,
                 backend=backend,
                 **({"teacher": teacher} if teacher is not None else {}),
+                **({"hand_belief": hands} if hands is not None else {}),
             )
         checkpoint = write_policies(settings, run, learner, ema, counts, backend)
+        if hands is not None:
+            publish_hands(run, counts, backend, hands)
     return FreshIteration(learner.agent, ema, counts, row, checkpoint)

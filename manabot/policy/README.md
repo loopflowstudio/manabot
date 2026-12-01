@@ -23,44 +23,46 @@ and MLX read exact per-axis counts from the batch's CSR offsets before
 admission. Host preparation uses those extents to translate object joins and
 restore the full action width.
 
-- `admission.py` owns the checks an observation batch passes before a policy
-  reads it (`admit(obs, spec, *, bucketed, belief=None) -> ObservationSpans`):
-  layout binding, definition and vocabulary references, decision-memory
-  contracts (`check_memory_contract`), and explicit `BeliefRows` validation
-  (`beliefs`). Every `ObservationBatch` already certifies its v11 CSR row
-  offsets, capacities and native joins on construction (live encoding or
-  validated `ObservationBatch.from_bytes`). Both backends call `admit` on the
-  host and prepare the `ObservationSpans` it returns. Malformed input raises
-  `ValueError` naming the check; nothing is truncated or repaired.
-- `spans.py` defines `type PolicyObservation = managym.ObservationBatch | ObservationSelection`
-  and reads immutable packed values and offsets from native batches.
-  `ObservationSelection` references rows across one or more batches (with
-  optional `RetainedMemory`) without masquerading as a dict mapping; use
-  `.project(key)` for inspection or tests. Preparation reads directly from
-  `RowSpans` and restores the model's padding where its arithmetic depends on
-  shape.
-- `buckets.py` chooses the sizes bucketed shapes trim a batch's variable
-  axes to (`sizes_of`, `bucket`, `BucketSizes`, `object_trimming`), reading
-  per-axis extents directly from CSR offsets. `object_map` supplies the lookup
-  for joins into the trimmed object table.
-- `prepare.py` turns admitted `ObservationSpans` (plus optional `BeliefRows`)
-  into a `Prepared` batch: definition rows, record-vocabulary lookups,
-  legal-action coordinates, packed GRU schedules, shared-effect routes, belief
-  and recent-event rows, live-token offsets and attention/fact compaction.
-  Object joins and ownership follow the batch's trimmed object axes (read from
-  `spans.buckets`, with no separate `bucketed` flag). A backend's graph then
-  holds only gathers, scatters and arithmetic. `Prepared` is generic over its
-  array type: `prepare` returns NumPy arrays and a backend moves them to its
-  device (torch's `on_device`).
+- `admission.py` binds each checkpoint's observation layout, vocabulary and
+  readings in a cached native plan. It also validates explicit belief rows
+  and retained decision memory on the host. Each `ObservationBatch`
+  certifies its v11 row offsets, capacities and joins when the encoder or
+  `ObservationBatch.from_bytes` builds it. Invalid input raises `ValueError`.
+- `spans.py` defines `PolicyObservation` as an `ObservationBatch` or an
+  `ObservationSelection`. A selection references rows across batches and can
+  carry retained decision memory. Use `.project(key)` to inspect a field.
+- `buckets.py` sizes variable axes from CSR offsets. `object_map` translates
+  joins into the trimmed object table.
+- `prepare.py` admits and prepares packed game rows in one Rust call without
+  holding the GIL. Rust writes four contiguous slabs (`float32`, `int64`,
+  `int32`, and `bool`) and `Prepared` exposes NumPy views over them. Torch
+  copies each occupied slab once and rebuilds the views on the device.
+  Python-owned catalog programs, decision-memory features and belief rows
+  use one additional grouped copy per occupied dtype. Definition selection
+  and MLX's compact-attention metadata stay outside the transfer slabs.
+  Each native float view starts at a 64-byte boundary, with padding included
+  in the float slab's transfer size. Torch CPU shares the writable slab views
+  and copies misaligned external float arrays into aligned storage during
+  transfer so an arena batch and its deserialized copy produce the same logits.
+  Belief rows extend object validity, ownership, and attention alongside the
+  game rows.
+
+  Torch collection keeps numerical health flags and categorical critic
+  outcomes on the device through sampling. CUDA queues the result copies
+  and waits once at readback. A failed chunk is prepared again to capture its
+  numerical diagnostics.
 
   Backends translate their device and purpose (`inference=True` vs learning)
-  into two explicit layout parameters on `prepare(spans, tables, *, attention="padded", facts="padded", belief=None, ...)`:
+  into two explicit layout parameters on `prepare(spans, plan, *, attention="padded", facts="padded", belief=None, ...)`.
+  The bound plan carries the tables and native projection together.
 
   ```python
   from manabot.policy.prepare import prepare
 
-  # Admitted `ObservationSpans` and checkpoint `tables`; pad used object columns to a power of two.
-  batch = prepare(spans, tables, attention="bucketed_columns", facts="padded")
+  batch = prepare(
+      spans, spec.packed_input,
+      attention="bucketed_columns", facts="padded",
+  )
   batch.attention_columns  # sorted column indices of power-of-two length (>= 8), or None if dense
   ```
 
@@ -78,9 +80,7 @@ restore the full action width.
     (live fact rows for MLX learner compaction), or `"bucketed_live_rows"`
     (live facts padded to a power of two of at least 64 for Torch MPS).
 
-  Unknown layouts raise `ValueError`. All attention-compaction layouts share
-  `select_attention_columns`
-  ([inference column compaction](../../docs/observation-and-model.md#inference-column-compaction)).
+  Unknown layouts raise `ValueError`. See [inference column compaction](../../docs/observation-and-model.md#inference-column-compaction).
   Optional groups are `None` when unused: a fact
   table's `programs` holds its indexes together, and each `Packed` schedule
   owns the original sequence lengths. The batch records the

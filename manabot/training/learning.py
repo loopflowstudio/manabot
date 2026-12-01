@@ -177,6 +177,10 @@ class DampedPolicyLearning(Strict):
     reference_forward_kl: float = Field(
         default=0, ge=0, exclude_if=lambda value: value == 0
     )
+    # Optional penalty on the legal policy log-partition. WDL logits are excluded.
+    logit_z_loss: float = Field(
+        default=0, ge=0, allow_inf_nan=False, exclude_if=lambda value: value == 0
+    )
     kickstart: Kickstart | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

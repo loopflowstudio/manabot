@@ -651,27 +651,20 @@ def serve(
             .resolve()
         )
         from managym.academy import server, trace
-        from managym.academy.opponent import policy_registry, set_policy_registry
-        from managym.policy import PolicyRegistry
+        from managym.academy.opponent import build_policy_registry, set_policy_registry
 
         trace.TRACES_DIR = traces
-        if discover:
-            set_policy_registry(None)
-            registry = policy_registry()
-        else:
-            registry = PolicyRegistry(providers={})
-            set_policy_registry(registry)
         try:
             set_deck_pools(deck_pools)
         except ValueError as exc:
             raise AcademyLaunchError("setup.invalid", str(exc)) from exc
         try:
-            if discover or sources:
-                registry.discover(sources)
-            for name, policy in (policies or {}).items():
-                registry.register(policy, name=name)
+            registry = build_policy_registry(
+                policies=policies, sources=sources, discover=discover
+            )
         except (ImportError, OSError, ValueError) as exc:
             raise AcademyLaunchError("policy.unavailable", str(exc)) from exc
+        set_policy_registry(registry)
         # Keep the API routes; replace only this launcher's frontend mount.
         server.app.router.routes[:] = [
             route

@@ -671,7 +671,7 @@ settings = settings.model_copy(
   seats when `learning_seats="both"`). Streams start a new game at once
   whenever one ends and pause any game in progress at the boundary to continue
   in the next update under the new weights. Error-free updates have
-  `idle_stream_steps = 0` and full-width policy calls.
+  `idle_stream_steps = 0`. Serial collection uses full-width policy calls.
   - With `learning_seats="one"`, the batch keeps the rectangular
     `[transitions, streams]` shape and bootstraps the paused seat's tail from
     its next decision (`V(next_obs)`).
@@ -1100,36 +1100,77 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `nonfinite_count` | Zero in admitted batches; failures name their invariant. |
 | `actor_rows`, `critic_rows` | Unique selected rows before epoch reuse. Actor-only filtering can leave zero actor rows. |
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
-| `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean `|log π_learner − log π_behavior|` (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
-| `behavior_log_ratio_selected_abs_max` | Maximum `|log π_learner(a) − log π_behavior(a)|` (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
+| `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
+| `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
 | `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
+| `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
+| `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
 | `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. MLX supplies explicit zeros for unused trainable leaves. Torch rejects all-missing gradients and detached objectives. |
-| `parameter_delta_l2`, `parameter_relative_delta` | Actual parameter movement on the sampled step. Adam momentum can move parameters with zero gradient. |
+| `parameter_delta_l2`, `parameter_relative_delta`, `module_parameter_relative_delta_max` | Actual global and worst-module parameter movement on the sampled step. Adam momentum can move parameters with zero gradient; `module_parameter_relative_delta_max` flags a single-module collapse or jump even when the global norm barely moves. |
 | `optimizer_steps`, `skipped_steps` | Completed optimizer calls and skipped minibatches per update. |
 | `rejected_steps`, `rejected_updates` | Terminal failures, separate from completed diagnostics. |
 | `clip_fraction` | Ratios outside the clip interval in the last minibatch. |
 | entropy, collection/reference KL, loss | Last optimized minibatch; padding excluded. |
 
-Batch summaries and behavior log-ratio measurements run every update (both
-damped-policy and PPO). The behavior log-ratio guard writes its four keys into
-`health` immediately before `learner.step`, so a first-step `NumericalError`
-keeps the reading in `incident.json`; it is logged only, with no rejection
-threshold, and plotted on a log scale in the `ML` panel (`etude report`).
-Gradient counts and parameter movement sample the **first optimized minibatch at
-iteration 1 and every 25th iteration**; finiteness checks run on every optimizer
-step. Missing samples are absent, not interpolated. Forced choices and filtering
-can explain zeros; missing gradients, zero parameter movement or a jump in
-`behavior_log_ratio_*` need investigation. None of these measure playing
-strength.
+Batch summaries run every update. Damped-policy and PPO log behavior drift
+on the first trained minibatch when collection used the learner's weights.
+The four readings are stored before Adam, appear in `incident.json` if the
+first step fails, and are plotted on a log scale in the `ML` panel. Damped-policy
+recipes can also set `max_log_ratio` to reject a step if any sampled action's
+absolute log-ratio exceeds that limit.
 
-Overhead probe (optimizer only, 188,418 parameters, 100 steps):
+Gradient counts, per-module norms and parameter movement sample the **first
+optimized minibatch at iteration 1 and every 25th iteration**. Finiteness
+checks run on every optimizer step. Forced choices and filtering can explain
+zeros. Missing gradients or zero parameter movement need investigation.
+
+Module names follow top-level policy modules such as `policy_head` and
+`semantic_cards`. Object-attention layers are numbered from `attention_0` in
+forward order, so a drop in one layer is visible even when the global norm
+barely moves. To read a sampled update:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+row = updates[25]
+for key in (
+    "numerical/module_parameter_norm/policy_head",
+    "numerical/module_parameter_norm/attention_0",
+    "numerical/module_gradient_norm/attention_0",
+):
+    print(key, f"{row[key]:.4f}")
+```
+
+```text
+numerical/module_parameter_norm/policy_head 3.8412
+numerical/module_parameter_norm/attention_0 11.2045
+numerical/module_gradient_norm/attention_0 0.0814
+```
+
+The `ML` report plots `module_parameter_relative_delta_max` right beside
+`parameter_relative_delta` as a single early-warning chart, and places the
+detailed per-module parameter and gradient charts (`MODULE_NORMS`) at the end of
+the section on a log scale—split across heads and readouts, object and record
+encoders, and attention layers `attention_0` through `attention_7`. Together
+they cover every module in the default model and the eight-layer model with
+stream normalization, policy and focus FiLM, and attention value readout.
+Decision memory, recent events, belief encoders, the learned value token, and
+any deeper attention layers are available directly in the run's
+`numerical/module_*` metrics. A series whose samples are all zero appears empty
+on Etude's log scale. Read the stored metrics to distinguish a recorded zero
+from a missing sample.
+
+Optimizer-only overhead probe (188,418 parameters, 100 steps):
 
 ```bash
 uv run python scripts/benchmark_numerical_health.py --device cpu
 ```
 
-Measured 1.74× (about 0.27 ms per step) on CPU on 2026-10-07 and 1.33× on an
-NVIDIA L4 on 2026-10-08; neither is full training throughput.
+Before per-module sampling, this probe measured 1.74× (about 0.27 ms per step)
+on CPU on 2026-10-07 and 1.33× on an NVIDIA L4 on 2026-10-08. Both figures
+measure optimizer steps in isolation.
 
 ### Reduced precision
 
@@ -1241,7 +1282,11 @@ update and update health in its error, and writes a private
 `numerical-incident/<failure>/` directory under `run.out`: `incident.json` (identities, shapes,
 extrema, counts), `tensors.pt` (up to 16 offending rows and 32 MiB, plus the
 triggering minibatch for optimizer failures) and `state.pt` (learner, Adam,
-EMA, gradients and RNGs, up to 512 MiB). These may contain invalid state; they
+EMA, gradients and RNGs, up to 512 MiB). On a sampled step, Torch and MLX record module norms
+after the gradient finiteness check and before the optimizer runs. A
+`nonfinite_parameters_after_step` incident therefore retains that sample.
+A `nonfinite_gradients` incident skips the failing step's sample.
+Incident files may contain invalid state. They
 never become admitted policies or recovery snapshots and cannot replay the
 whole iteration. The last valid checkpoint is unchanged. Collection and
 learning timers settle in `finally`. MLX writes `tensors.safetensors` and

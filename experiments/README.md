@@ -47,17 +47,76 @@ has not been run, so typing the command again launches what is new.
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
+| [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
 not runnable yet (Etude EXP-70), and each file's docstring says what is missing.
 
 [`elemental_grid`](elemental_grid.py) and [`elemental_long`](elemental_long.py)
-hold the frozen evaluation schedules `elemental` plays,
+hold the frozen evaluation schedules `elemental` plays, and
 [`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
-deck corpus, and [`deck_belief`](deck_belief.py) runs the closed-decklist
-baseline comparison (`uv run python -m experiments.deck_belief baselines`);
-they declare no jobs.
+deck corpus; they declare no jobs.
+
+### Closed-decklist belief experiment
+
+`experiments/deck_belief.py` compares the format-uniform floor, Full-Corpus
+`EM (64)`, Same-Stream `EM (64)`, and live-gameplay-trained
+`OpponentDeckHypothesizer` on the TLA trophy split (7,859 train pools split into
+fit/validation, 873 held-out pools):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief baselines        # Uniform, EM (1), EM (64) + closed root
+uv run python -m experiments.deck_belief live --games 3600 --policy w64 --steps 3000
+uv run python -m experiments.deck_belief demo --seed 7    # closed root readout with open-decklist ceiling
+```
+
+- `live` plays closed-decklist TLA games on the train split (`fit` pools only)
+  using `w64` or `heuristic`, recording completed games to `games/live.jsonl` in
+  `managym.recording` format. `DeckHypothesisTrainer` ingests newly completed
+  games incrementally via `JournalCursor`, updates online empirical
+  `CardFrequency` statistics, and trains `OpponentDeckHypothesizer` with
+  Rao-Blackwellized random-order cross-entropy (50/50 live trajectory roots with
+  viewer-safe `DeckGameplayContext` and uniform reveals from the same realized
+  starts — zero external corpus passed to the learner). It then evaluates
+  Full-Corpus `EM (64)`, Same-Stream `EM (64)`, `Hypothesizer (live+context)`,
+  `Hypothesizer (counts-only)`, and a within-K `shuffled-context` control on all
+  873 sequestered held-out pools across uniform reveals, `w64` closed games, and
+  `heuristic` closed games, recording order-averaged IWAE upper bounds, paired
+  pool-bootstrap deltas, 128-sample land/curve/Brier calibration, and
+  `hypothesize_decklist` world feasibility into `live_scores.json`.
+- `demo --seed 7` replays one authored TLA decision, comparing Uniform,
+  `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
+
+### Conditional opponent hand belief experiment
+
+`experiments/hand_belief.py` trains `OpponentHandPredictor` offline on closed
+TLA games and measures whether conditioning on the viewer's full policy
+observation beats the physical deal given the opponent's deck (exploratory,
+local, no playing-strength claim):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps --held-out-games 96
+uv run python -m experiments.hand_belief demo --seed 7
+```
+
+- `live` plays closed-decklist TLA games on the training split, extracts
+  viewer-safe roots (skipping roots with `foretold`, `face_down_exile`,
+  `retained_selection`, or an observation capacity error), fits
+  `OpponentHandPredictor` with Rao-Blackwellized random-prefix cross-entropy
+  weighted by hidden hand size, and scores held-out closed TLA games with exact
+  sub-multiset dynamic programming (falling back to the multi-order bound above
+  512 states). It prints held-out exact nats per hidden hand card for the
+  physical deal, the predictor, and a shuffled-observation control by turn
+  bucket with paired bootstrap deltas plus the share of sampled worlds that
+  materialized, writing `hand_scores.json` under `--out`. For a quick CPU smoke
+  run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
+- `demo --seed 7` replays one closed TLA root, printing three sampled worlds
+  (each with its deck summary, uniform hand, and predictor hand) followed by
+  per-action `closed_flat_mc_scores` for both arms. After a run with
+  `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

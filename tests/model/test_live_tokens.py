@@ -7,6 +7,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.live_tokens import LiveTokens
+from manabot.backends.torch.object_attention import attend_objects
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.observation import encode_policy_batch
 from manabot.policy.prepare import OBJECT_VALIDITY_KEYS
@@ -157,7 +158,7 @@ def test_sparse_short_chunk_matches_padded_backward(
     expected = coordinates.gather(expected)
     # Float32 jagged attention on CUDA exercises the memory-efficient kernel's
     # backward bound check; CPU retains the same output/gradient parity proof.
-    result = coordinates.self_attention(attention, coordinates.gather(actual))
+    result = attend_objects(attention, coordinates.gather(actual), coordinates)
     torch.testing.assert_close(result, expected, atol=1e-5, rtol=1e-5)
     result.square().sum().backward()
     expected.square().sum().backward()
@@ -179,7 +180,7 @@ def test_short_packed_minibatch_cuda_backward() -> None:
         slots=58,
     )
     (actual,) = torch.autograd.grad(
-        live.self_attention(attention, packed).sum(), packed
+        attend_objects(attention, packed, live).sum(), packed
     )
     reference = sum(
         attention(row, row, row, need_weights=False)[0].sum()

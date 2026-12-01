@@ -93,14 +93,31 @@ def test_row_sampling_is_independent_of_neighbors_and_preserves_rng() -> None:
         sample_rows((logits).numpy(), (torch.zeros_like(masks)).numpy(), [5, 7], False)
 
 
-def test_packed_transfer_makes_one_copy_per_dtype() -> None:
-    case = _policy()
+@pytest.mark.parametrize("semantic", [False, True])
+@pytest.mark.parametrize("live_tokens", [False, True])
+def test_packed_transfer_copies_slabs_and_grouped_extras(
+    semantic: bool, live_tokens: bool
+) -> None:
+    case = _policy(semantic=semantic)
     case.agent.bucketed_shapes = True
+    case.agent.live_tokens = live_tokens
     host = case.agent.prepare(case.obs)
     arrays = array_fields(host, np.ndarray)
     device, transferred, copies = transfer(host, "meta")
     assert host.bucket_needs is not None and device.bucket_needs is host.bucket_needs
-    assert transferred == sum(value.nbytes for value in arrays.values())
+    assert (host.compact_attention is not None) == live_tokens
+    assert device.compact_attention is host.compact_attention
+    assert (host.programs is not None) == semantic
+    slab_type = host.slab_type
+    assert slab_type is not None
+    slabs: dict[int, int] = {}
+    extra_bytes = 0
+    for value in arrays.values():
+        if isinstance(value.base, slab_type):
+            slabs[id(value.base)] = memoryview(value.base).nbytes
+        else:
+            extra_bytes += value.nbytes
+    assert transferred == sum(slabs.values()) + extra_bytes
     moved = array_fields(device, torch.Tensor)
     assert {
         key: (value.shape, value.dtype, value.device.type)
@@ -109,9 +126,15 @@ def test_packed_transfer_makes_one_copy_per_dtype() -> None:
         key: (torch.Size(value.shape), torch.from_numpy(value).dtype, "meta")
         for key, value in arrays.items()
     }
-    # Every dtype group shares exactly one transferred allocation.
-    assert copies == len({value.dtype for value in moved.values()})
-    assert copies == len({value.untyped_storage()._cdata for value in moved.values()})
+    # The native slab and Python program arrays have independent dtype groups.
+    groups: dict[tuple[bool, torch.dtype], set[int]] = {}
+    for key, value in moved.items():
+        if value.numel():
+            group = (key.startswith("/programs/"), value.dtype)
+            groups.setdefault(group, set()).add(value.untyped_storage()._cdata)
+    assert copies == len(groups)
+    assert all(len(storages) == 1 for storages in groups.values())
+    assert copies == len(set().union(*groups.values()))
     shared, transferred, copies = transfer(host, "cpu")
     assert (transferred, copies) == (0, 0)
     cpu = array_fields(shared, torch.Tensor)
@@ -119,4 +142,8 @@ def test_packed_transfer_makes_one_copy_per_dtype() -> None:
         source = arrays[key]
         np.testing.assert_array_equal(value.numpy(), source)
         if source.size:
-            assert np.shares_memory(value.numpy(), source) == source.flags.writeable
+            if value.is_floating_point():
+                assert value.data_ptr() % 64 == 0
+            if isinstance(source.base, slab_type):
+                assert source.flags.writeable
+                assert np.shares_memory(value.numpy(), source)

@@ -164,7 +164,7 @@ def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
     validate_eval_precision("mlx", precision)
     backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
-    model.to("gpu").eval()
+    model.to("gpu")
     model.prepare_inference()
     return model.evaluate_logits
 

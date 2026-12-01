@@ -105,9 +105,11 @@ def bind_catalog(
 
     programs = [(i, now[key]) for i, key in enumerate(definitions) if key in now]
     bound, report = rebind(checkpoint, catalog, programs, reference)
+    name_param = "name_candidates.embedding.weight"
+    if name_param not in bound.parameters:
+        return bound, report
     stored_names = [item["name"] for item in writer["naming_catalog"]]
     names = [item["name"] for item in current["naming_catalog"]]
-    name_param = "name_candidates.embedding.weight"
     params = dict(bound.parameters)
     params[name_param] = named_rows(params[name_param], stored_names, names)
     name_defs = np.array(
@@ -173,9 +175,41 @@ def rebind(
     params = dict(checkpoint.parameters)
     token_param = prefix + "token_embedding.weight"
     weights = params[token_param]
+    params[token_param], binding = rebind_program_tokens(
+        weights, old, buffers, catalog.embedding_rows, programs, reference
+    )
+    result = dict(checkpoint.buffers)
+    result.update({prefix + name: value for name, value in buffers.items()})
+    return replace(checkpoint, parameters=params, buffers=result), BindingReport(
+        stored_programs=len(programs),
+        changed_programs=binding.changed_programs,
+        new_tokens=binding.new_tokens,
+        new_names=0,
+        retired_keys=binding.retired_keys,
+        renamed_keys=binding.renamed_keys,
+    )
+
+
+@dataclass(frozen=True)
+class TokenBinding:
+    changed_programs: int
+    new_tokens: int
+    retired_keys: int
+    renamed_keys: int
+
+
+def rebind_program_tokens(
+    weights: np.ndarray,
+    old: dict[str, np.ndarray],
+    buffers: dict[str, np.ndarray],
+    embedding_rows: int,
+    programs: Sequence[tuple[int, int]],
+    reference: Callable[[int], int],
+) -> tuple[np.ndarray, TokenBinding]:
+    """Update runtime buffers and bind weights for the given writer programs."""
     # Index by runtime embedding row. Distinct token and record keys can
     # deliberately address the same embedding; both joins must agree.
-    move = np.full(catalog.embedding_rows, -1, dtype=np.int64)
+    move = np.full(embedding_rows, -1, dtype=np.int64)
     move[0] = 0
 
     def assign(target: int, source: int) -> None:
@@ -189,6 +223,8 @@ def rebind(
     renames = successors()
     for family, changes in renames.items():
         keys, rows = family + "_keys", family + "_rows"
+        if keys not in buffers:
+            continue
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
         for key, row in zip(old[keys].tolist(), old[rows].tolist(), strict=True):
             kind, value = divmod(key, 1 << 32)
@@ -211,7 +247,9 @@ def rebind(
                     raise ValueError(f"missing successor {family} key {key}")
             assign(runtime[key], row)
     for source, target in zip(
-        old["record_number_rows"], buffers["record_number_rows"], strict=True
+        old.get("record_number_rows", ()),
+        buffers.get("record_number_rows", ()),
+        strict=True,
     ):
         if target:
             assign(target, source)
@@ -228,7 +266,6 @@ def rebind(
     table[retained] = weights[move[retained]]
     table[np.flatnonzero(unseen)] = weights[1:].mean(axis=0)
     table[len(move) :] = weights[retired_rows]
-    params[token_param] = table
     lengths = buffers["lengths"].copy()
     tokens = buffers["tokens"]
     width = max(tokens.shape[1], old["tokens"].shape[1])
@@ -248,13 +285,4 @@ def rebind(
         tokens[row, :length] = stored
         lengths[row] = length
     buffers.update(tokens=tokens, lengths=lengths)
-    result = dict(checkpoint.buffers)
-    result.update({prefix + name: value for name, value in buffers.items()})
-    return replace(checkpoint, parameters=params, buffers=result), BindingReport(
-        stored_programs=len(programs),
-        changed_programs=changed,
-        new_tokens=count,
-        new_names=0,
-        retired_keys=retired,
-        renamed_keys=renamed,
-    )
+    return table, TokenBinding(changed, count, retired, renamed)

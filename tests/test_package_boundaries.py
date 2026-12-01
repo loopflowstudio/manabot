@@ -697,9 +697,16 @@ _TORCH_FREE_IMPORTS = (
     *_ROLLOUT_IMPORTS,
     *_UPDATE_IMPORTS,
     "manabot.belief.deck_belief",
+    "manabot.belief.deck_gameplay",
+    "manabot.belief.deck_hypothesis",
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.hand_checkpoint",
+    "manabot.belief.hand_prediction",
+    "manabot.belief.hand_training",
+    "manabot.belief.hand_trajectories",
+    "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
 )
 
