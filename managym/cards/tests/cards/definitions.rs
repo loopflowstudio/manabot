@@ -8,6 +8,12 @@
 //! overwrite), never a scoped static's
 //! condition or an `ActiveIf`.
 
+use std::{
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+};
+
 use managym::state::{
     ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
@@ -18,6 +24,72 @@ use managym::state::{
 };
 use managym_cards::{catalog, emblem_catalog, token_catalog};
 use serde_json::Value;
+
+fn directory_paths(dir: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<_> = fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    paths.sort();
+    paths
+}
+
+fn rust_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    directory_paths(dir)
+        .into_iter()
+        .filter(|path| path.is_file() && path.extension() == Some(OsStr::new("rs")))
+}
+
+fn has_line(source: &str, line: &str) -> bool {
+    source.lines().any(|candidate| candidate.trim() == line)
+}
+
+#[test]
+fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let catalog = fs::read_to_string(root.join("src/lib.rs")).unwrap();
+    let set_crates: Vec<_> = directory_paths(&root.join("sets"))
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_str().unwrap();
+            has_line(&catalog, &format!("managym_cards_{name}::cards,"))
+        })
+        .map(|path| fs::read_to_string(path.join("src/lib.rs")).unwrap())
+        .collect();
+
+    // Follow both calls: a mounted module can still be missing from its
+    // crate's collection, and a crate can be missing from the catalog.
+    for path in rust_files(&root.join("src")) {
+        let set = path.file_stem().unwrap().to_str().unwrap();
+        if matches!(set, "lib" | "printings" | "tokens" | "emblems") {
+            continue;
+        }
+        let mount = format!(r#"#[path = "../../../src/{set}.rs"]"#);
+        assert!(
+            set_crates.iter().any(|source| has_line(source, &mount)
+                && (has_line(source, &format!("{set}::cards(),"))
+                    || has_line(source, &format!("{set}::cards()")))),
+            "src/{set}.rs is missing from the catalog"
+        );
+    }
+
+    let test_roots: Vec<_> = rust_files(&root.join("tests"))
+        .map(|path| fs::read_to_string(path).unwrap())
+        .collect();
+    for path in rust_files(&root.join("tests/cards")) {
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let mount = format!(r#"#[path = "cards/{file}"]"#);
+        assert_eq!(
+            test_roots
+                .iter()
+                .filter(|source| has_line(source, &mount))
+                .count(),
+            1,
+            "tests/cards/{file} must be mounted by exactly one test root"
+        );
+    }
+}
 
 /// Where a condition sits: an `Effect::If` condition may ask anything; an
 /// intervening-if and a source-projected static's "as long as" may also ask

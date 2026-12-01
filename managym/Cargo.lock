@@ -185,6 +185,7 @@ dependencies = [
  "blake3",
  "managym-cards",
  "managym-engine",
+ "managym-test-support",
  "rand",
  "rand_chacha",
  "schemars",
@@ -215,6 +216,7 @@ dependencies = [
  "managym-cards-tokens",
  "managym-cards-vow",
  "managym-state",
+ "managym-test-support",
  "serde_json",
 ]
 
@@ -370,6 +372,13 @@ dependencies = [
  "rand",
  "serde",
  "smallvec",
+]
+
+[[package]]
+name = "managym-test-support"
+version = "0.3.1"
+dependencies = [
+ "managym-engine",
 ]
 
 [[package]]

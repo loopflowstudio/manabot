@@ -1,4 +1,4 @@
-use super::sos::cast_prepared_insets;
+use crate::cast_prepared_insets;
 
 #[test]
 fn prepared_insets_cast_from_exile() {
