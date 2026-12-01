@@ -53,3 +53,9 @@ Read when the change touches experiment launches or reports (`experiments/`).
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
   curves sit below one note per unplayed per-deal seating.
+- Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
+  --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
+  exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
+  takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
+  with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
+  and scores must match Torch exactly.

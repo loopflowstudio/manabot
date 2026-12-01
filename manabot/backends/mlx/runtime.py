@@ -11,7 +11,7 @@ from mlx.utils import tree_flatten
 
 from manabot.backends.mlx.arrays import all_finite, mlx_device, training_precision
 from manabot.backends.mlx.learner import Learner
-from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.policy import MLXActorCritic, ObjectEncoder
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.catalog import fresh_policy_tables
@@ -109,6 +109,7 @@ class Runtime:
         precision: Precision | None = None,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
+        object_encoder: bool = False,
     ) -> MLXActorCritic:
         requested = training_precision(precision) if precision is not None else None
         if (
@@ -144,7 +145,8 @@ class Runtime:
                 return pretrained
             # The published table binds the writer's reading widths and vocabulary.
             dims, tables = pretrained.dims, pretrained._static.tables
-        policy = MLXActorCritic(
+        policy_type = ObjectEncoder if object_encoder else MLXActorCritic
+        policy = policy_type(
             dims,
             tables,
             config,

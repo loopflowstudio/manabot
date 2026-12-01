@@ -674,7 +674,7 @@ settings = settings.model_copy(
   seats when `learning_seats="both"`). Streams start a new game at once
   whenever one ends and pause any game in progress at the boundary to continue
   in the next update under the new weights. Error-free updates have
-  `idle_stream_steps = 0` and full-width policy calls.
+  `idle_stream_steps = 0`. Serial collection uses full-width policy calls.
   - With `learning_seats="one"`, the batch keeps the rectangular
     `[transitions, streams]` shape and bootstraps the paused seat's tail from
     its next decision (`V(next_obs)`).

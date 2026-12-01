@@ -504,9 +504,11 @@ class PolicyRegistry:
             self.aliases[name] = key
         return key
 
-    def discover(self, sources: Sequence[PolicySource] = ()) -> None:
-        # Ambient discovery happens once per registry/server, even with sources.
-        if not self._discovered:
+    def discover(
+        self, sources: Sequence[PolicySource] = (), *, ambient: bool = True
+    ) -> None:
+        """Read ambient policies at most once, then add explicit sources."""
+        if ambient and not self._discovered:
             self._discovered = True
             for name, provider in self.providers.items():
                 if isinstance(provider, type):
