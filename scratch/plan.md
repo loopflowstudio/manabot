@@ -1,13 +1,13 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). MTG-589 starts at Pass 1. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Pass 1 is complete. Pass 2 adds the cards that compose from existing rules types. Its MTG-588 base (PR #684) includes the catalog and consumer refresh. The parent Task's as-built review queues its own Pass 5 at `905ba33f9:scratch/plan.md`. See [the report](report.md) for the ledger baseline.
 
 ## User-visible outcome
 
 Engine developers, rules authors, and players get:
 
 1. **Zero `unreviewed` rows across the entire 278-example Comprehensive Rules ledger** (`managym/tests/fixtures/cr_examples.jsonl`, Wizards edition effective 2026-11-06): all 144 rows left `unreviewed` by MTG-588 — Parts 2 & 3 (`201`, `202`, `205`, `208`, `302`, `305`), `609–616`, `700`, `701`, `702`, and `707–728` — are resolved into `tested`, `needs` or `out-of-scope`; the ledger has no `unreviewed` or `bug` status, and open bugs are read from `#[ignore = "MTG-<n>: …"]` on tested rows. No rules text is vendored into the repository.
-2. **Executable rules tests for 93 newly reviewed scenarios** across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs`, exercising Wizards' exact written examples without weakening any scenario. Any first-run failure is fixed here when small and general, or left `#[ignore = "MTG-<n>: …"]` with a filed bug Task (row stays `tested`).
+2. **Executable rules tests for up to 92 newly reviewed scenarios** across `managym/tests/rules/cr_<section>_*.rs` and `managym/cards/tests/cards/<set>.rs`, exercising Wizards' exact written examples without weakening any scenario. Any first-run failure is fixed here when small and general, or left `#[ignore = "MTG-<n>: …"]` with a filed bug Task (row stays `tested`).
 3. **Up to 60 newly playable real card definitions** (59 real cards + 1 meld result `Chittering Host`, plus 2 tokens `token.wolf` and `token.soldier_haste`) in their first-printing set modules (adding 5 new set modules: `all.rs`, `bok.rs`, `dmc.rs`, `j25.rs`, `uds.rs`) so examples name and run against their actual Oracle-faithful cards in `managym`, Python, and Academy.
 4. **One complete report** (`scratch/report.md` and final summary) giving status counts across all 278 rows and across MTG-589's 144 rows, every first-run failure with its fix or filed bug Task, and every missing keyword mechanic or subsystem in `needs` with the exact ledger rows each unlocks, grouped into ~3 mechanics per proposed follow-on Task (proposed only — neither implemented nor filed here).
 
@@ -23,7 +23,7 @@ Settled direction from the updated MTG-589 Task brief and Jack Heart's steer com
 ### Choices made for review (headless; reversible assumptions also in `scratch/questions.md`)
 
 1. **The ledger has three statuses: `tested`, `needs`, `out-of-scope`.** Pass 1 deletes `Status::Unreviewed`, the `REVIEWED` allowlist and `Status::Bug`. `deny_unknown_fields` on the tagged enum then rejects `unreviewed` and `bug` by type. A `tested` row whose test carries `#[ignore]` must have the `MTG-<n>: …` reason form; the guard reads open bugs from those attributes, so fixing a bug is one edit in the test. The 3 existing `bug` rows become `tested`. A new rules edition changes `EXAMPLE_COUNT` and classifies its rows in that change. *Passed over*: keeping `bug` as a greppable ledger word (the ignore reasons are greppable and name the Task); keeping `Unreviewed` as a forbidden variant. (Concept review finding 3, question 4 → a.)
-2. **Pass 1 classifies all 144 rows.** 39 become `tested`; the other 105 become `needs`: 51 with mechanic slugs, and 54 naming the card or primitive Pass 2 or 3 adds in lowercase kebab-case to match the slug validator (e.g. `card-banisher-priest`, `werewolf-transform`). Passes 2 and 3 only move rows from `needs` to `tested`; a primitive that grows leaves its row where it already is. Every pass lands alone. (Finding 4.)
+2. **Pass 1 classifies all 144 rows.** 38 become `tested`; the other 106 become `needs`: 52 with mechanic slugs, and 54 naming the card or primitive Pass 2 or 3 adds in lowercase kebab-case to match the slug validator (e.g. `card-banisher-priest`, `werewolf-transform`). Passes 2 and 3 only move rows from `needs` to `tested`; a primitive that grows leaves its row where it already is. Every pass lands alone. (Finding 4.)
 3. **Full-card fidelity gate carried forward from MTG-588.** A card with any ability needing a whole unimplemented mechanic or major subsystem (`Guile`, `Wheel of Sun and Moon`, `Yixlid Jailer`, `Ashiok, Wicked Manipulator`, `Sutured Ghoul`, `Duplicant`, `Cytoshape`, `Vesuvan Doppelganger`) stays a `needs` row. No partial cards, no proxies.
 4. **Indefinite `Effect::BecomeCopy { of, exceptions }` in Pass 3** over `Object::become_copy_of` (`managym/state/src/game_object.rs:760`), sharing `CopyException` with `EntersAsCopy`. Unlocks `201.5b #3`, `202.3b #3`, `707.4 #1`, `707.9a #1`, `707.11 #1`. Temporary copy effects (`701.27d #2` Cytoshape) stay `needs: ["temporary-copy-effects"]`.
 5. **Last turn's casts are a record, not counters.** The turn boundary moves `TurnState.spells_cast` into `previous_spells_cast: [Vec<RecordedCast>; 2]` instead of dropping it. One reading `EffectValue::SpellsCastLastTurn { by: CastBy }` (`CastBy::{AllPlayers, MostByOnePlayer}`) with the existing `Condition::Compare` expresses both Werewolf wordings; no new `Condition`. `player_turn_state` appends a `spells_cast_last_turn` column (policy input, LLM text and learning tokens in the same change). "Last turn" is the previous turn taken, which covers extra and skipped turns. Check the `TurnState` inline `size_of` ceiling. *Passed over*: the plan's two counters and two conditions, which answer two cards and no third. (Finding 1.)
@@ -46,7 +46,7 @@ Settled direction from the updated MTG-589 Task brief and Jack Heart's steer com
 Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, observable choices, viewer privacy, real consumers) and the MTG-589 brief:
 
 - Every one of the 278 rows is `tested`, `needs`, or `out-of-scope`; `Status::Unreviewed`, `Status::Bug` and `REVIEWED` are gone; `managym/README.md`'s ledger section describes the three statuses and the ignore-reason rule.
-- All targeted MTG-589 scenarios (up to 93 rows across Passes 1–3) have faithful tests in `managym/tests/rules/cr_<section>_*.rs` or `managym/cards/tests/cards/<set>.rs`; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task.
+- All targeted MTG-589 scenarios (up to 92 rows across Passes 1–3) have faithful tests in `managym/tests/rules/cr_<section>_*.rs` or `managym/cards/tests/cards/<set>.rs`; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task.
 - Every newly authored card passes Scryfall shell conformance (`conformance_tests`), offline Scryfall/printing checks (`cards::scryfall`), and observability / viewer-safety guards (`cards::observability`).
 - Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), `scryfall_cards.json`, Academy opening fixtures, and active semantic conformance receipts agree with zero regressions in `tests/model/test_pinned_pilot.py`, `tests/academy/test_play_demo.py`, and `scripts/public_api.py check`.
 - `scratch/report.md` and the PR body record status counts (all 278 and MTG-589's 144), every first-run failure with fix or filed bug Task, and the derived needs table (choice 9) with the ~3-mechanic grouping; the grouping is also in the coverage Wave memory.
@@ -85,7 +85,7 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 
 1. **Exact 144-row bijection verified** against `managym/tests/fixtures/cr_examples.jsonl` and `/tmp/MagicCompRules_20261106.txt`:
    - Sections remaining: `201` (6), `202` (8), `205` (6), `208` (2), `302` (1), `305` (1), `609` (3), `610` (1), `611` (6), `613` (12), `614` (7), `615` (3), `616` (4), `700` (5), `701` (15), `702` (26), `707` (23), `709` (2), `710` (1), `713` (6), `723` (1), `724` (4), `728` (1) = **144 rows**.
-   - Breakdown: **39** existing-card / generic (Pass 1) + **21** existing-types new cards (Pass 2) + **33** small shared primitives + new cards (Pass 3) + **51** `needs` = **144 rows**.
+   - Breakdown: **38** existing-card / generic (Pass 1) + **21** existing-types new cards (Pass 2) + **33** small shared primitives + new cards (Pass 3) + **52** `needs` = **144 rows**.
 2. **Real engine bugs already identified during kickoff code inspection** (both small, general fixes):
    - **CR 707.10 #3 (`managym/src/flow/retarget.rs:341-351`)**: `copy_stack_object` clones `SpellOnStack` including `spell.spent: PaymentReceipt` without clearing the spent mana units. A spell copy therefore inherits mana spent on the original spell, while `PaymentReceipt::contributions` (`How::Sacrificed` for Fling, CR 707.10 #2) *must* be preserved. Fix: `PaymentReceipt::without_mana(&self)` clearing mana only (choice 7).
    - **CR 707.9d #1 (`managym/state/src/effect.rs:332-335`)**: `CopyException::SetBasePt::apply` sets `definition.power` / `definition.toughness` without removing characteristic-defining abilities that define power/toughness from `definition.statics` (so Quicksilver Gargantuan copying Tarmogoyf would keep Tarmogoyf's CDA). Fix: retain only statics that are not P/T-setting CDAs when `SetBasePt` sets power/toughness.
@@ -100,7 +100,8 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
    - `Condition::ControlsAtLeast { distinct_names: true }` (`ability.rs:451`) + `ManifestDread` — unlocks `201.2b #1` (`Liliana's Contract`) in Pass 2 (verify nameless face-down creatures are excluded from distinct-name count!).
    - `Effect::Move { with_counter: Some(...) }` (`ability.rs:1611`) — unlocks `713.8c #1` (`Otherworldly Journey`) in Pass 2.
    - `TriggerCondition::Expend(4)` (`ability.rs:165`), `AdditionalCost::Convoke` (`card.rs:733`), `AdditionalCost::RequiredWaterbend` (`tla.rs`), `ReplacementEffect::ModifyDamage { transform: Prevent(1) | Double }` (`card.rs:633`), `ReplacementEffect::GraveyardInstead`, `ReplacementEffect::MultiplyTokens`, `StaticAbility::EntersTapped`, `ObjectSelector::Paid(How::Sacrificed)`, `InsetSpell::Prepared` (`sos.rs` `Encouraging Aviator`), modal DFC `modal_back` (`msh.rs`), `TransformingFaces` (`fin.rs`), `ActivatedAbilityDefinition.station` (`eoe.rs`), `ActivatedAbilityDefinition.exhaust` (`permanent.rs:284`).
-4. **Confirmed engine boundaries (genuine `needs` — 51 rows)**:
+4. **Confirmed engine boundaries (genuine `needs` — 52 rows)**:
+   - Casting prices implement reductions only. CR 609.2 #1 also requires a casting surcharge, so it records `spell-cost-increases`.
    - `Permanent.attached_to: Option<ObjectId>` (`permanent.rs:279`) attaches Auras only to permanents, not players -> `713.8d #1` (`Wheel of Sun and Moon`) is `needs: ["enchant-player"]`.
    - `ManaCost::parse` (`mana.rs:820`) supports only two-color hybrid, not `{2/B}` or `{W/P}` -> `202.3f #2` (`monocolored-hybrid-mana`), `202.3g #1` (`phyrexian-mana`).
    - Layers evaluate battlefield permanents only -> `614.12 #2` (`Yixlid Jailer`) is `needs: ["graveyard-continuous-effects"]`.
@@ -143,7 +144,7 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 
 ## Exclusions
 
-- **Missing keyword mechanics and major subsystems (51 rows in `needs`)**: neither implemented nor filed as Tasks here; documented in `scratch/report.md` with exact unlocked ledger rows and proposed groups of ~3 per follow-on Task.
+- **Missing keyword mechanics and major subsystems (52 rows in `needs`)**: neither implemented nor filed as Tasks here; documented in `scratch/report.md` with exact unlocked ledger rows and proposed groups of ~3 per follow-on Task.
 - **Task 3 (set release notes / card rulings)**: separate serial Task after MTG-589 lands.
 - **MTG-588's 83 already-reviewed rows**: preserved intact (no re-classification unless directly needed for consistency).
 
@@ -153,20 +154,9 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 
 ## Passes
 
-### Pass 1 — Ledger shape, every row classified, 39 existing-engine examples (next)
+Pass 1 (`54ac3d1c1`) classified all 278 ledger rows and verified the tests for 38 existing-engine examples. CR 609.2 #1 needs casting surcharges. See [first runs](report.md#pass-1-first-runs).
 
-*Delivers a landable ledger with zero unclassified rows and teaches which existing-engine examples fail first.*
-
-- Guard: delete `Unreviewed`, `Bug`, `REVIEWED` (choice 1); convert the 3 `bug` rows to `tested`; require the `MTG-<n>: …` form on any ignored tested reference. Keep the pre-written docs (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`) aligned if any detail shifts.
-- Classify all 144 rows (choice 2): 51 mechanic `needs`, 54 card/primitive `needs` for Passes 2–3, 39 `tested`.
-- Tests for the 39:
-  - Parts 2 & 3 (11): `202.2a #1`, `202.3 #1`, `202.3f #1`, `205.1b #1–#2`, `205.3b #1`, `205.3c #1` (`Dryad Arbor`), `205.3e #1`, `205.4b #1`, `302.3 #1`, `305.5 #1`.
-  - 609–616 (15): `609.2 #1`, `609.3 #1`, `611.2c #1`, `611.3b #1`, `611.3c #1`, `613.4d #1–#3`, `613.5 #2` (`Gray Ogre`), `613.6 #1`, `613.6 #3`, `613.9 #1–#2`, `614.5 #1`, `616.1f #1`.
-  - 700–702 (7): `700.7 #1`, `701.67b #1`, `702.15e #1`, `702.19b #2`, `702.24a #1`, `702.26b #1–#2`.
-  - 707 & 724 (6): `707.6 #1`, `707.8a #2`, `724.4 #1`, `724.5 #1`, `724.5 #2`, `724.5a #1`.
-- Fix small general first-run bugs or ignore with a filed Task; start `scratch/report.md` fresh for MTG-589 (MTG-588's report stays on its branch). Verify `rules_tests` + targeted `cards` in debug nextest.
-
-### Pass 2 — New cards on existing rules types (23 definitions, 21 examples)
+### Pass 2 — New cards on existing rules types (23 definitions, 21 examples) (next)
 
 *Moves 21 rows `needs` → `tested`; teaches whether existing types really cover meld, flashback, convoke, expend and copy.*
 

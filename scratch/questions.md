@@ -8,4 +8,5 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 4. Follow-on grouping lives in coverage Wave memory plus PR body (choice 9; Q2 → b).
 5. `Redirect::OwnerLibraryShuffled` folds into `OwnerLibrary { end }` with a rename entry; alternative is a separate `OwnerLibraryTop` (choice 8).
 6. Full-card fidelity gate, `701.12a #1` stays `needs`, first non-promo English printings (`/tmp/mtg589-debut-printings.json`) — carried from kickoff.
-7. The MTG-588 sync keeps these MTG-589 notes in place. The parent decisions remain at `905ba33f9:scratch/questions.md`. The engine README describes the current five statuses and the planned Pass 1 migration together.
+7. The MTG-588 sync keeps these MTG-589 notes in place. The parent decisions remain at `905ba33f9:scratch/questions.md`. At sync, the engine README described the five statuses and the planned Pass 1 migration together.
+8. CR 609.2 #1 includes a casting surcharge. The engine implements only reductions, so the row is `needs: ["spell-cost-increases"]`. The other Pass 1 cases and both card passes can proceed independently.
