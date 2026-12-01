@@ -2382,7 +2382,10 @@ impl Observation {
                 }
                 StackObject::ActivatedAbility(_) => None,
             },
-            ability_index: stack_object.ability_index().map(|index| index as i32),
+            ability_index: shown_source
+                .then(|| stack_object.ability_index())
+                .flatten()
+                .map(|index| index as i32),
             x: stack_object.x(),
             granted_keywords: match stack_object {
                 StackObject::Spell(spell) => {

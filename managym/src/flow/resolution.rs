@@ -1500,6 +1500,7 @@ impl Game {
                 Some(Decision::Modal {
                     player: frame.controller,
                     modes,
+                    public_menu: false,
                 })
             }
             Effect::Destroy { what } => {
@@ -2200,6 +2201,7 @@ impl Game {
                 Some(Decision::Modal {
                     player: self.state[object_id].owner,
                     modes,
+                    public_menu: true,
                 })
             }
             Effect::PlaceTargetInLibrary { second_from_top } => {
@@ -2593,6 +2595,7 @@ impl Game {
                         )],
                         vec![],
                     ],
+                    public_menu: true,
                 })
             }
             Effect::ChooseExiledWithSource { predicate } => {
@@ -2610,6 +2613,7 @@ impl Game {
                 (!modes.is_empty()).then_some(Decision::Modal {
                     player: frame.controller,
                     modes,
+                    public_menu: false,
                 })
             }
             Effect::HaveAbilitiesOf { definition } => {
@@ -2910,6 +2914,7 @@ impl Game {
                 Some(Decision::Modal {
                     player: frame.controller,
                     modes: modes.clone(),
+                    public_menu: true,
                 })
             }
             Effect::CounterUnlessPays { cost } => {

@@ -4581,6 +4581,7 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
+        self.start_public_priority_mana(permanent);
         let Some(start) = self.produce_fixed_tap(player, permanent) else {
             return Ok(());
         };
@@ -4588,9 +4589,7 @@ impl Game {
             return self.advance_mana_upfront();
         }
         self.commit_produced_mana(player, start);
-        if self.paying().is_none() {
-            self.record_public_mana_production(player, self.permanent_object(permanent));
-        }
+        self.record_public_mana_production(player);
         match self.paying() {
             Some((_, _, CostComponent::Mana { .. })) => {
                 let payment = self.pending_payment(player)?.clone();
@@ -5105,6 +5104,7 @@ impl Game {
         permanent: PermanentId,
         ability_index: usize,
     ) {
+        self.start_public_priority_mana(permanent);
         let characteristics = self.characteristics(permanent);
         let ability = &characteristics.activated_abilities[ability_index];
         let raw = self.layer_view(permanent);

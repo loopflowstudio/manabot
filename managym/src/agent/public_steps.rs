@@ -12,7 +12,7 @@ use crate::{
     },
     state::{
         card::CardDefId,
-        game_object::{ObjectId, PlayerId, PublicId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         payment::{How, PaymentReceipt},
         zone::ZoneType,
     },
@@ -190,6 +190,8 @@ pub(crate) enum PublicChoice {
     CostPaid,
     TriggerPlaced,
     TargetsChosen,
+    ModeChosen,
+    CardNamed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -278,6 +280,7 @@ pub(crate) struct PublicSteps {
     boards: Journal<Arc<PublicBoard>>,
     pub(crate) last_decision_cursor: [u32; 2],
     payment: Option<PublicPayment>,
+    priority_mana: Option<(ObjectId, PublicPayment)>,
     taps: Journal<ObjectId>,
     concealed_exile: BTreeSet<ObjectId>,
     land_play: Option<(PlayerId, ObjectId)>,
@@ -466,27 +469,39 @@ impl Game {
         }
     }
 
-    pub(crate) fn record_public_mana_production(
-        &mut self,
-        actor: PlayerId,
-        source: Option<ObjectId>,
-    ) {
-        if self.public_steps.is_none() {
+    pub(crate) fn start_public_priority_mana(&mut self, permanent: PermanentId) {
+        if self.public_steps.is_none()
+            || self.pending_choice.is_some()
+            || self.state.suspended_decision.is_some()
+        {
             return;
         }
-        let roles = source
-            .and_then(|object| self.object_event_ref(object))
-            .map(|subject| RoleBinding::new(subject.entity, PublicRole::Subject, 0))
-            .into_iter()
-            .collect();
-        self.record_public_fact(
+        if let (Some(source), Some(payment)) =
+            (self.permanent_object(permanent), self.public_payment())
+        {
+            self.public_steps.as_mut().unwrap().priority_mana = Some((source, payment));
+        }
+    }
+
+    pub(crate) fn record_public_mana_production(&mut self, actor: PlayerId) {
+        let Some((source, payment)) = self
+            .public_steps
+            .as_mut()
+            .and_then(|steps| steps.priority_mana.take())
+        else {
+            return;
+        };
+        self.record_public_payment(
             PublicFactKind::Choice {
                 actor,
                 choice: PublicChoice::ManaProduced,
                 amount: 0,
                 flags: 0,
             },
-            roles,
+            Vec::new(),
+            &PaymentReceipt::default(),
+            Some(payment),
+            Some(source),
         );
     }
 
@@ -620,7 +635,7 @@ impl Game {
     ) {
         if let Some(steps) = &mut self.public_steps {
             let payment = steps.payment.take();
-            self.record_public_payment(kind, roles, receipt, payment);
+            self.record_public_payment(kind, roles, receipt, payment, None);
         }
     }
 
@@ -656,6 +671,7 @@ impl Game {
             Vec::new(),
             receipt,
             payment,
+            None,
         );
     }
 
@@ -691,6 +707,7 @@ impl Game {
         mut roles: Vec<RoleBinding>,
         receipt: &PaymentReceipt,
         payment: Option<PublicPayment>,
+        production_source: Option<ObjectId>,
     ) {
         let board = PublicBoard::capture(self);
         let steps = self.public_steps.as_ref().expect("capture enabled");
@@ -712,6 +729,14 @@ impl Game {
         };
         let mut taps = Vec::new();
         let mut removed = Vec::new();
+        let source = production_source.and_then(visible);
+        if let Some(id) = source {
+            if board.definition(id).is_some() {
+                roles.push(RoleBinding::new(id, PublicRole::Subject, 0));
+            } else {
+                removed.push(id);
+            }
+        }
         for object in payment
             .iter()
             .flat_map(|payment| steps.taps.since(payment.first_tap).copied())
@@ -759,6 +784,7 @@ impl Game {
             .mana_sources()
             .iter()
             .filter_map(|origin| visible(origin.object))
+            .chain(source)
             .collect();
         mana_sources.sort_unstable();
         mana_sources.dedup();
@@ -1164,13 +1190,16 @@ mod tests {
 
     fn ready_game(skip_trivial: bool, decklists: DecklistMode) -> Game {
         let deck: std::collections::BTreeMap<String, usize> = [
-            ("Mountain".into(), 16),
+            ("Mountain".into(), 12),
             ("Island".into(), 4),
             ("Forest".into(), 4),
             ("Hill Giant".into(), 4),
             ("Lightning Bolt".into(), 4),
             ("Gray Ogre".into(), 4),
             ("Shared Roots".into(), 4),
+            ("Giant Koi".into(), 1),
+            ("Impact Tremors".into(), 2),
+            ("Uncharted Haven".into(), 1),
         ]
         .into();
         let mut setup: GameSetup = vec![
@@ -1212,6 +1241,324 @@ mod tests {
     fn stream(game: &Game) -> (&PublicSteps, Vec<PublicGroup<'_>>) {
         let log = game.public_steps.as_deref().unwrap();
         (log, log.groups_since(0))
+    }
+
+    #[test]
+    fn public_steps_trigger_groups_follow_committed_order() {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        for _ in 0..2 {
+            game.scenario_force_battlefield(player, "Impact Tremors", true)
+                .unwrap();
+        }
+        game.enable_public_steps();
+        game.create_token("token.goblin_1_1_r", player).unwrap();
+        game.tick().unwrap();
+        let [first, second] = game.action_space().unwrap().actions.as_slice() else {
+            panic!("expected a trigger order choice");
+        };
+        let offered_sources = [first, second].map(|action| {
+            let Action::ChooseTrigger { trigger_id, .. } = action else {
+                panic!("expected a trigger offer");
+            };
+            game.state
+                .trigger_placement
+                .as_ref()
+                .unwrap()
+                .remaining
+                .iter()
+                .find(|trigger| trigger.id == *trigger_id)
+                .unwrap()
+                .source_lki
+                .as_ref()
+                .unwrap()
+                .presentation_id
+                .0 as i32
+        });
+        let reversed = second.clone();
+        choose(&mut game, |action| *action == reversed);
+        game.tick().unwrap();
+        let (log, groups) = stream(&game);
+        let ordered: Vec<_> = groups
+            .iter()
+            .filter_map(|group| {
+                let fact = group.fact;
+                if !matches!(
+                    fact.kind,
+                    PublicFactKind::Choice {
+                        choice: PublicChoice::TriggerPlaced,
+                        ..
+                    }
+                ) {
+                    return None;
+                }
+                let stack = &log
+                    .boards_since(fact.board_after)
+                    .next()
+                    .unwrap()
+                    .observation
+                    .stack_objects;
+                let subject = fact.roles[0].object.0 as i32;
+                assert_eq!(stack[0].stack_object_id, subject);
+                stack[0].source_permanent_id
+            })
+            .collect();
+        assert_eq!(ordered, [offered_sources[1], offered_sources[0]]);
+    }
+
+    #[test]
+    fn public_steps_retarget_commits_only_the_final_target() {
+        use crate::flow::decision::EffectFrame;
+        use crate::state::stack_object::StackObject;
+
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        let opponent = game.non_active_player();
+        game.scenario_force_card_in_hand(player, "Lightning Bolt")
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        announce_bolt(&mut game, opponent);
+        let StackObject::Spell(spell) = game.state.stack_objects.last().unwrap() else {
+            panic!("expected Bolt")
+        };
+        let object = Target::StackSpell(spell.object);
+        let spell_id = spell.id;
+        game.enable_public_steps();
+        let decision = game
+            .next_retarget(player, object, Vec::new(), false)
+            .unwrap();
+        game.continue_resolution(EffectFrame::new(player, Vec::new()), Some(decision));
+        game.tick().unwrap();
+        assert!(stream(&game).1.is_empty());
+        choose(
+            &mut game,
+            |action| matches!(action, Action::ChooseTarget { target: Target::Player(target), .. } if *target == player),
+        );
+        let (log, groups) = stream(&game);
+        let [group] = groups.as_slice() else {
+            panic!("expected one target commit")
+        };
+        assert!(matches!(
+            group.fact.kind,
+            PublicFactKind::Choice {
+                choice: PublicChoice::TargetsChosen,
+                ..
+            }
+        ));
+        let target_id = game.state.players[player.0].id;
+        assert_eq!(
+            group.fact.roles,
+            [
+                RoleBinding::new(spell_id, PublicRole::Subject, 0),
+                RoleBinding::new(target_id, PublicRole::Target, 0),
+            ]
+        );
+        let board = log.boards_since(group.fact.board_after).next().unwrap();
+        assert_eq!(
+            board.observation.stack_objects.last().unwrap().targets[0].player_id,
+            Some(target_id.0 as i32)
+        );
+    }
+
+    #[test]
+    fn public_steps_off_board_activation_uses_only_a_visible_source() {
+        let mut root = ready_game(false, DecklistMode::Closed);
+        let player = root.active_player();
+        root.scenario_force_card_in_hand(player, "Giant Koi")
+            .unwrap();
+        let object = root.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let printing = root.state[object].definition_id.0 as i32;
+        root.state
+            .mana_pool_mut(player)
+            .add(&crate::state::mana::Mana::parse("2"), None);
+        for discard_source in [false, true] {
+            let mut game = root.clone();
+            game.state[object].activated_abilities[0].discard_source = discard_source;
+            game.scenario_refresh_priority().unwrap();
+            game.enable_public_steps();
+            choose(
+                &mut game,
+                |action| matches!(action, Action::ActivateCardAbility { object: chosen, .. } if *chosen == object),
+            );
+            let (log, groups) = stream(&game);
+            let [group] = groups.as_slice() else {
+                panic!("expected one activation")
+            };
+            assert_eq!(group.kind, PublicGroupKind::CastOrActivate);
+            let stack = &log
+                .boards_since(group.fact.board_after)
+                .next()
+                .unwrap()
+                .observation
+                .stack_objects[0];
+            assert_eq!(
+                stack.source_card_registry_key,
+                if discard_source { printing } else { -1 }
+            );
+            assert_eq!(stack.source_permanent_id.is_some(), discard_source);
+            assert_eq!(stack.ability_index, discard_source.then_some(0));
+        }
+    }
+
+    #[test]
+    fn public_steps_turn_face_up_binds_the_revealed_permanent() {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        game.scenario_force_card_in_hand(player, "Gray Ogre")
+            .unwrap();
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let printing = game.state[card].definition_id;
+        let manifest = game.manifest(card, player);
+        game.state
+            .mana_pool_mut(player)
+            .add(&crate::state::mana::Mana::parse("2R"), None);
+        game.scenario_refresh_priority().unwrap();
+        game.enable_public_steps();
+        choose(
+            &mut game,
+            |action| matches!(action, Action::TurnFaceUp { object, .. } if *object == manifest),
+        );
+        if game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::PayCost { .. }))
+        {
+            choose(&mut game, |action| matches!(action, Action::PayCost { .. }));
+        }
+        let (log, groups) = stream(&game);
+        let [group] = groups.as_slice() else {
+            panic!("expected one face-up commit")
+        };
+        assert!(matches!(
+            group.fact.kind,
+            PublicFactKind::Choice {
+                choice: PublicChoice::TurnedFaceUp,
+                amount: 3,
+                ..
+            }
+        ));
+        let role = group.fact.roles[0];
+        assert_eq!(role.role, PublicRole::Subject);
+        let before = log.boards_since(group.fact.board_before).next().unwrap();
+        let after = log.boards_since(group.fact.board_after).next().unwrap();
+        assert_eq!(before.definition(role.object), Some(None));
+        assert_eq!(after.definition(role.object), Some(Some(printing)));
+        let slice = log.slice(0, player, Default::default()).unwrap();
+        assert!(slice.step_roles[0].0 > 0);
+    }
+
+    #[test]
+    fn public_steps_land_entry_choice_commits_on_the_final_board() {
+        let mut root = ready_game(false, DecklistMode::Closed);
+        let player = root.active_player();
+        root.scenario_force_card_in_hand(player, "Uncharted Haven")
+            .unwrap();
+        root.scenario_refresh_priority().unwrap();
+        root.enable_public_steps();
+        choose(&mut root, |action| {
+            matches!(action, Action::PlayLand { .. })
+        });
+        assert!(stream(&root).1.is_empty());
+        let boards = [0, 1].map(|index| {
+            let mut game = root.fork_with_public_steps();
+            choose(
+                &mut game,
+                |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
+            );
+            let (log, groups) = stream(&game);
+            let [group] = groups.as_slice() else {
+                panic!("expected one land play")
+            };
+            assert_eq!(group.kind, PublicGroupKind::PlayLand);
+            let board = log.boards_since(group.fact.board_after).next().unwrap();
+            assert_eq!(board.lands_played, 1);
+            let subject = group.fact.roles[0].object.0 as i32;
+            let row = board
+                .observation
+                .agent_permanents
+                .iter()
+                .chain(&board.observation.opponent_permanents)
+                .find(|row| row.id == subject || row.object_id == Some(subject))
+                .unwrap();
+            assert!(row.tapped);
+            assert!(log.slice(0, player, Default::default()).unwrap().step_roles[0].0 > 0);
+            board.clone()
+        });
+        assert_ne!(boards[0], boards[1]);
+    }
+
+    #[test]
+    fn public_steps_fixed_modes_commit_even_without_a_board_change() {
+        use crate::{flow::decision::EffectFrame, state::ability::Effect};
+
+        let mut root = ready_game(false, DecklistMode::Closed);
+        let player = root.active_player();
+        root.enable_public_steps();
+        root.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::Modal {
+                modes: vec![vec![], vec![]],
+            }],
+        ));
+        root.tick().unwrap();
+        for mode in [0, 1] {
+            let mut game = root.fork_with_public_steps();
+            choose(
+                &mut game,
+                |action| matches!(action, Action::ChooseMode { mode: choice, .. } if *choice == mode),
+            );
+            let (_, groups) = stream(&game);
+            let [group] = groups.as_slice() else {
+                panic!("expected one mode commit")
+            };
+            assert!(matches!(group.fact.kind, PublicFactKind::Choice {
+                choice: PublicChoice::ModeChosen, amount, ..
+            } if amount == mode as u32));
+            assert_eq!(group.fact.board_before, group.fact.board_after);
+        }
+    }
+
+    #[test]
+    fn public_steps_card_name_uses_the_public_row_and_ignores_navigation() {
+        use crate::{
+            flow::decision::{EffectFrame, ResolutionTarget},
+            state::ability::Effect,
+        };
+
+        let mut game = ready_game(false, DecklistMode::Closed);
+        let player = game.active_player();
+        let target = game.non_active_player();
+        game.enable_public_steps();
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::NameAndExileFromTargetPlayer { count: 1 }],
+        );
+        frame.targets.push(ResolutionTarget {
+            share: 0,
+            target: Target::Player(target),
+            requirement: 0,
+            legal: true,
+            division: 0,
+        });
+        game.run_frame(frame);
+        game.tick().unwrap();
+        choose(&mut game, |action| {
+            matches!(action, Action::ChooseMode { mode: 1, .. })
+        });
+        assert!(stream(&game).1.is_empty());
+        let row = match &game.state.suspended_decision.as_ref().unwrap().decision {
+            crate::flow::decision::Decision::NameCard { scope, .. } => scope.start,
+            _ => panic!("expected naming"),
+        };
+        choose(&mut game, |action| {
+            matches!(action, Action::ChooseMode { mode: 0, .. })
+        });
+        let (_, groups) = stream(&game);
+        assert!(matches!(groups[0].fact.kind, PublicFactKind::Choice {
+            actor, choice: PublicChoice::CardNamed, amount, ..
+        } if actor == player && amount as usize == row + 1));
     }
 
     #[test]
@@ -1962,10 +2309,24 @@ mod tests {
                 ..
             }
         ));
+        let definition = log
+            .boards_since(group.fact.board_before)
+            .next()
+            .unwrap()
+            .definition(id)
+            .flatten()
+            .unwrap();
         assert_eq!(
             group.fact.roles,
-            [RoleBinding::new(id, PublicRole::Subject, 0)]
+            [RoleBinding {
+                definition: Some(definition),
+                ..RoleBinding::new(id, PublicRole::CostRemoved, 0)
+            }]
         );
+        assert_eq!(group.fact.mana_sources, [id]);
+        let slice = log.slice(0, player, Default::default()).unwrap();
+        assert!(slice.step_roles[0].0 > 0);
+        assert_eq!(slice.role_definitions, [definition.0 + 1]);
         assert_eq!(game.state.players[player.0].mana_pool, Mana::parse("U"));
         assert!(group.fact.board_after > 0);
         assert_eq!(log.groups_since(0).len(), 1);

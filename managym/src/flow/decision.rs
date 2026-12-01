@@ -891,6 +891,9 @@ pub enum Decision {
     Modal {
         player: PlayerId,
         modes: Vec<Vec<Effect>>,
+        /// Whether the ordinal belongs to the publicly specified menu.
+        #[serde(skip)]
+        public_menu: bool,
     },
     /// Learn: retrieve a Lesson, discard then draw, or do neither.
     Learn {
@@ -2446,7 +2449,7 @@ impl Game {
                     focus,
                 }
             }
-            Decision::Modal { player, modes } => ActionSpace {
+            Decision::Modal { player, modes, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: (0..modes.len())
@@ -2965,29 +2968,13 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (
-                Decision::ManaChoice {
-                    player,
-                    production,
-                    resume,
-                    ..
-                },
-                Action::ChooseMode { mode, .. },
-            ) => {
+            (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                let priority_mana =
-                    self.public_steps.is_some() && resume.is_none() && self.paying().is_none();
-                let source = match production {
-                    ManaProduction::Output { source, .. } => *source,
-                    ManaProduction::Bonus { tapped, .. } => Some(*tapped),
-                };
                 let start = self.apply_mana_choice(suspended, *mode);
                 if self.state.suspended_decision.is_some() {
                     return self.advance_mana_upfront();
                 }
-                if priority_mana {
-                    self.record_public_mana_production(player, source);
-                }
+                self.record_public_mana_production(player);
                 self.state.priority_mut().on_non_pass_action(player);
                 if let Some(start) = start {
                     self.commit_produced_mana(player, start);
@@ -3734,6 +3721,7 @@ impl Game {
             }
             (
                 Decision::NameCard {
+                    player,
                     after,
                     names,
                     scope,
@@ -3741,22 +3729,30 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let candidate = match scope.option(*mode) {
+                let row = match scope.option(*mode) {
                     Some(NameOption::Group(child)) => {
                         // Group navigation narrows the pending prompt only.
                         *scope = child;
                         *self.state.suspended_decision_mut() = Some(suspended);
                         return Ok(());
                     }
-                    Some(NameOption::Name(row)) => names.get(row),
+                    Some(NameOption::Name(row)) => Some(row),
                     None => None,
                 };
-                let Some(candidate) = candidate else {
+                let Some((row, candidate)) =
+                    row.and_then(|row| names.get(row).map(|name| (row, name)))
+                else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
                     AfterNaming::Exile { count } => {
+                        self.record_public_choice(
+                            *player,
+                            crate::agent::public_steps::PublicChoice::CardNamed,
+                            row as u32 + 1,
+                            0,
+                        );
                         suspended.frame.queue.push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
                             count: *count,
@@ -3774,11 +3770,26 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::Modal { modes, .. }, Action::ChooseMode { mode, .. }) => {
+            (
+                Decision::Modal {
+                    player,
+                    modes,
+                    public_menu,
+                },
+                Action::ChooseMode { mode, .. },
+            ) => {
                 if *mode >= modes.len() {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
+                }
+                if *public_menu {
+                    self.record_public_choice(
+                        *player,
+                        crate::agent::public_steps::PublicChoice::ModeChosen,
+                        *mode as u32,
+                        0,
+                    );
                 }
                 let effects = std::mem::take(&mut modes[*mode]);
                 if effects.is_empty() {

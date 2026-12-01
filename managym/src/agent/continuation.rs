@@ -1777,6 +1777,7 @@ mod tests {
             Decision::Modal {
                 player,
                 modes: vec![],
+                public_menu: false,
             },
             Decision::Learn { player },
             Decision::Discard {

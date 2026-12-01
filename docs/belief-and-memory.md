@@ -125,9 +125,12 @@ to the correct turn.
    identities out of checkpoints, including between a face-down exile move
    and the grant that permits someone to inspect it. Read live rows through
    the v11 observation encoder. An empty cursor slice still includes its
-   checkpoint. Payment roles bind actual taps and removed sources. The
-   receipt also names sources whose mana was already floating. Reconstruct
-   checkpoints by replaying the game record when needed.
+   checkpoint. Payment roles bind actual taps. Removed sources, including a
+   mana source sacrificed at priority, join the board from before payment.
+   The receipt also names sources whose mana was already floating. Public
+   mode choices and declared card names have their own facts even when they
+   leave the board unchanged. Reconstruct checkpoints by replaying the game
+   record when needed.
 2. **Offline hand prediction.** Compare no history, the current delta and
    full-history compression on strong self-play. Measure overall prediction
    loss and the tactical slices where the estimate could change a play,
