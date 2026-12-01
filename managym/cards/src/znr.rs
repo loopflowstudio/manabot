@@ -259,7 +259,7 @@ fn nullpriest_of_oblivion() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: vec![Effect::return_to_battlefield(
+                effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate::creature(),
                     }),

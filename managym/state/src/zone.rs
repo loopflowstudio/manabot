@@ -18,6 +18,13 @@ pub enum ZoneType {
     Command = 6,
 }
 
+impl ZoneType {
+    /// CR 400.2 classifies a zone independently of which cards are revealed.
+    pub const fn is_public(self) -> bool {
+        !matches!(self, Self::Library | Self::Hand)
+    }
+}
+
 /// An occupant of a card zone. Non-cards are visitors until state-based actions;
 /// they keep their position but can never be returned by a card-only scan.
 #[derive(Clone, Copy, Debug)]

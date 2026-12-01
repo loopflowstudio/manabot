@@ -291,6 +291,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "Created",
                 "SacrificedBy",
                 "ExileLinked",
+                "Milled",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
@@ -512,6 +513,7 @@ mod tests {
         check(&[
             EventBinding::None,
             EventBinding::ThisWay,
+            EventBinding::Milled,
             EventBinding::Destroyed,
             EventBinding::OwnSacrifices,
             EventBinding::LifeLost,
