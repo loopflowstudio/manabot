@@ -247,7 +247,7 @@ def test_the_conformance_check_sees_a_wrong_signature() -> None:
         "wrong.all_flags: missing",
         "wrong.float32: missing",
         "wrong.from_numpy: takes no parameter 1 (device)",
-        "wrong.read_scalars: missing",
+        "wrong.read_diagnostics: missing",
         "wrong.to_numpy: requires 'scale', which the protocol does not pass",
     ]
     assert _violations(_Wrong(), LearnerFile, "wrong") == [

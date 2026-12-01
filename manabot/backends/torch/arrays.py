@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import fields, is_dataclass, replace
 from functools import lru_cache
+from itertools import accumulate
 from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
@@ -45,20 +46,27 @@ def all_flags(flags: list[Tensor]) -> Tensor:
     return torch.stack([flag.to(device) for flag in flags]).all()
 
 
-def read_scalars(scalars: list[Tensor]) -> np.ndarray:
+def read_diagnostics(values: list[Tensor]) -> np.ndarray:
     """Read packed diagnostics once per device, preserving float64 loss metrics."""
+    flat = [value.reshape(-1) for value in values]
     groups: dict[torch.device, list[int]] = {}
-    for index, scalar in enumerate(scalars):
-        groups.setdefault(scalar.device, []).append(index)
+    for index, value in enumerate(flat):
+        groups.setdefault(value.device, []).append(index)
     if len(groups) == 1:
-        return to_numpy(torch.stack(scalars))
+        return to_numpy(torch.cat(flat))
 
-    # MPS computes float64 loss terms on CPU. Stack on each original device
+    # MPS computes float64 loss terms on CPU. Pack on each original device
     # so those metrics keep their precision.
-    values = np.empty(len(scalars), np.float64)
+    offsets = list(accumulate((value.numel() for value in flat), initial=0))
+    result = np.empty(offsets[-1], np.float64)
     for indexes in groups.values():
-        values[indexes] = to_numpy(torch.stack([scalars[i] for i in indexes]))
-    return values
+        packed = to_numpy(torch.cat([flat[i] for i in indexes]))
+        start = 0
+        for index in indexes:
+            end = start + flat[index].numel()
+            result[offsets[index] : offsets[index + 1]] = packed[start:end]
+            start = end
+    return result
 
 
 def readback(*tensors: Tensor) -> tuple[np.ndarray, ...]:

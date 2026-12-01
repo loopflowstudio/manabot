@@ -14,8 +14,9 @@ Measure where training and evaluation spend time, then plan only a software spee
 2. Fix the comparison on one machine before running: `TrainingRun.host` (not
    just the GPU label), revisions, build, device, model size, precision,
    input capacities, vocabulary, recipe or checkpoint, seeds, warmup,
-   included updates and repetitions. Interleave baseline and candidate runs
-   to expose host drift. State whether the goal is one seed's progress or
+   included updates and repetitions. For backend comparisons, use the fastest
+   measured incumbent configuration for that workload. Interleave runs to
+   expose host drift. State whether the goal is one seed's progress or
    aggregate throughput; for packed runs measure both from overlapping
    post-warmup samples and matched solo ordinals.
 3. Read the **Update time** Perf series and per-update rows. Split collection
