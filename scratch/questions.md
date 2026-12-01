@@ -17,3 +17,11 @@
   - RMT (`GameObjectAttention([Z_{t-1}; board_before; action]) + GRUCell`) vs. Factored (`ObjectEncoder → GRU`) vs. $O(N)$ `Action → RawBoard` cross-attention vs. lightweight `PublicTimeline`, judged against per-update RL lift, <4× training slowdown, hand-predictor quality, and future scalability.
 - Census check in PR 1 Pass 2: measure exact `ConsolidatedStep` counts (especially `PassRun` splits per turn) and Rust `PublicObservation` snapshot overhead on TLA games — if full `Observation` snapshots at every `PassRun` are heavier than expected, the census will tell us immediately.
 - Verify whether `PublicObservation` needs a lightweight public-board equality fingerprint (for deciding when `PassRun` splits vs. consolidates) without doing a full observation encode on every trivial pass!
+
+# Concept review answers taken headless (2026-12-01) — for ship-review
+
+- Q1 1a (facts at rules boundary) and Q2 2a (facts stored, groups read) taken as recommended. Hard to undo once PR 2 trains on the fact vocabulary.
+- Q3: kept the locked "DecisionLog untouched" instead of review's 3a (stop opponent-pass capture + pinned-pilot break). Reopen if the Task title's "fix decision_memory leak" must land in PR 1.
+- Q4: Academy dispatch-dependent "passed" line deferred to its own bug Task (review recommended fixing here).
+- Q5: grouping reader in Rust export helper.
+- The board-fingerprint question above is dropped: boards cut only after a non-pass fact.
