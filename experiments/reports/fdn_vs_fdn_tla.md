@@ -53,7 +53,45 @@ All training and evaluation jobs are declared in [`experiments/fdn_vs_fdn_tla.py
 
 ## Results
 
-Both arms completed training. At update 800 the FDN-only policy scored 417/640 (65.2%) against native-v4 on FDN and 172/639 (26.9%) on TLA. One of the 640 scheduled TLA games exceeded the continuation limit. The final joint-arm and head-to-head evaluations are running on the owned Mini.
+On held-out TLA deals, the joint policy won 514 of 640 games (80.3%) head-to-head against FDN only. On FDN, it won 301 of 640 (47.0%). Both students beat the frozen TLA teacher on FDN. On TLA, joint training closed much of the gap to the teacher, scoring 42.3% against it compared with 17.7% for FDN only.
+
+Each head-to-head endpoint crossed both decks and seats on the same 160 deals. Resampling whole deals 10,000 times (seed 540) gave 95% percentile intervals for the joint policy of 77.5–83.0% on TLA and 44.4–49.7% on FDN. These intervals describe variation among held-out deals for the two trained policies. Both arms used one training seed, so variation across independently trained policies is unknown.
+
+All 4,032 scheduled deal matches were delivered, covering both raw checkpoint series at updates 0 through 800, all declared opponent pairings and all four legs per deal. Of 16,128 scheduled games, 16,127 produced replay-verified win/loss outcomes. Percentages below use the scored games. One TLA game against native-v4 was unscored. The numerator in the endpoint table is wins for the first-named policy. A final Etude evaluation pass found nothing left to play in all 24 tournaments.
+
+| Update-800 matchup | FDN holdout | TLA holdout |
+| --- | ---: | ---: |
+| Joint vs FDN only | 301/640 (47.0%) | 514/640 (80.3%) |
+| FDN only vs native-v4 | 417/640 (65.2%) | 172/639 (26.9%) |
+| Joint vs native-v4 | 412/640 (64.4%) | 399/640 (62.3%) |
+| FDN only vs teacher | 452/640 (70.6%) | 113/640 (17.7%) |
+| Joint vs teacher | 437/640 (68.3%) | 271/640 (42.3%) |
+| Frozen teacher vs native-v4 | 291/640 (45.5%) | 420/640 (65.6%) |
+
+### Checkpoint curves
+
+Scores are from the first-named policy’s seat. Each non-endpoint cell uses 32 crossed deals (128 games). Update 800 uses 160 deals for these curves.
+
+| Update | FDN only vs native-v4, FDN / TLA | Joint vs native-v4, FDN / TLA | Joint vs FDN only, FDN / TLA |
+| ---: | ---: | ---: | ---: |
+| 0 | 2.3% / 0.0% | 2.3% / 0.0% | — |
+| 100 | 48.4% / 21.1% | 43.0% / 35.2% | 50.0% / 70.3% |
+| 200 | 46.1% / 22.7% | 47.7% / 43.0% | 48.4% / 75.0% |
+| 300 | 50.8% / 24.2% | 46.1% / 46.9% | 49.2% / 75.0% |
+| 400 | 64.8% / 22.7% | 60.9% / 47.7% | 43.8% / 81.2% |
+| 500 | 64.1% / 23.4% | 59.4% / 48.4% | 51.6% / 77.3% |
+| 600 | 61.7% / 16.4% | 63.3% / 57.8% | 50.0% / 79.7% |
+| 700 | 64.8% / 25.8% | 60.9% / 54.7% | 50.8% / 78.9% |
+| 800 | 65.2% / 26.9% | 64.4% / 62.3% | 47.0% / 80.3% |
+
+The FDN half-training comparisons use 32 deals at every update, including update 800.
+
+| Update | FDN only vs teacher, FDN / TLA | Joint vs teacher, FDN / TLA | FDN only vs its half-trained self, FDN | Joint vs its half-trained self, FDN |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | 50.0% / 17.2% | 51.6% / 39.8% | 54.7% | 58.6% |
+| 400 | 70.3% / 18.8% | 57.8% / 35.2% | 60.9% | 60.9% |
+| 600 | 71.9% / 11.7% | 64.8% / 43.0% | 64.1% | 70.3% |
+| 800 | 70.6% / 17.7% | 68.3% / 42.3% | 57.0% | 64.1% |
 
 ## Run record
 
@@ -61,14 +99,14 @@ All runs used commit `c61dad81c9fa15325c723c47b5f66a44c02bb2a2` and the Etude ex
 
 | Etude run (under `fdn_vs_fdn_tla/`) | Work | Launcher cost |
 | --- | --- | ---: |
-| `fdn-only@40902` | 800 updates | ~$7.32 |
-| `fdn-tla@40902` | 800 updates | ~$7.32 |
+| `fdn-only@40902` | 800 updates | $7.43 |
+| `fdn-tla@40902` | 800 updates | $7.43 |
 | `evals-9128095f7578` | 512/512 deal matches | $0.00 |
 | `evals-d1b025927a2b` | 288/288 | $0.00 |
 | `evals-1941575dd110` | 224/224 | $0.00 |
 | `evals-08aa4e795c06` | 352/352 | $0.00 |
 | `evals-531d7fbac42d` | 1,536/1,536 | $0.00 |
-| `evals-7b906a3e393a` | 1,120 scheduled, in progress | $0.00 |
+| `evals-7b906a3e393a` | 1,120/1,120 | $0.00 |
 
 ## Training health
 
@@ -87,14 +125,14 @@ Both arms recorded all 800 updates, with zero rejected optimizer steps, nonfinit
 
 ## FDN bug-hunting and follow-up Tasks
 
-Every failed training game replayed from its seed and decks through its final revision-bound Command. All 102 matched both the retained decision frame and the original capacity error at the same action. No failed game had rows learned in an earlier update. The training ledgers contained no other failure class. This corpus exercised playable PremierDraft lists, which cover a subset of the 517 eligible FDN definitions.
+Every failed training game replayed from its seed and decks through its final revision-bound Command. All 102 matched both the retained decision frame and the original capacity error at the same action. No failed game had rows learned in an earlier update. The training ledgers contained no other failure class. Both training ledgers included all 14,374 playable FDN training decks, with 273 distinct main-deck card names. The FDN evaluation dealt 266 distinct main-deck definitions into opening hands or draws. This measures deck and hand exposure. It does not establish rules coverage for every ability of all 517 eligible FDN definitions.
 
 | Observation | FDN only | FDN + TLA | Reproduction and disposition |
 | --- | ---: | ---: | --- |
 | More than 96 permanents on one side | 47 | 18 | Largest observed board on one side was 178. [MTG-548](loopflow://manabot/task/MTG-548) raised the default to 256 after the freeze. |
 | More than 64 continuation relation rows | 2 | 5 | Joint seed 51500, original ledger line 780, reproduced 66 rows at action 558. There were 24 continuation frames and 42 effect-execution references, with 21 Phoenix Fleet Airship abilities on the stack. The other 66-row receipt also had 21 Airship abilities. [MTG-548](loopflow://manabot/task/MTG-548) covers the limit. |
 | More than 32 stack objects | 8 | 3 | FDN seed 65868 had 34 Authority of the Consuls triggers with 67 Goblins on the battlefield. [MTG-584](loopflow://manabot/task/MTG-584) covers stack and fact sizing. |
-| More than 512 fact rows | 1 | 18 | The largest receipt was 599 facts, joint seed 113993, original ledger line 62705. [MTG-584](loopflow://manabot/task/MTG-584) has the reproducer. |
+| More than 512 fact rows | 1 | 18 | Joint seed 113993, original ledger line 62705, needed 599 continuation-program fact rows. FDN seed 102833 needed 546 of these rows plus five other facts. [MTG-584](loopflow://manabot/task/MTG-584) has the reproducer. |
 | Policy action truncation | 5 decisions | 11 decisions | The declared first-legal policy omitted 164 and 78 offers respectively over 31,719,463 and 34,261,806 decisions. The end-of-run diagnostics retain the per-kind counts and four sampled prefixes per arm. |
 | Replay CLI fails on training ledger | Affected | Affected | The CLI reads a missing `context.identities` key before replaying. Direct engine replay reproduced the original failures. [MTG-583](loopflow://manabot/task/MTG-583) tracks the CLI repair. |
 | Collection-rate alerts | 0 recorded | 3 recorded | Joint-arm rates fell to 118, 124 and 89 decisions/s at the three alerts. The run continued through update 800. The alerts did not identify a specific mana-payment or rules defect. |
@@ -102,10 +140,10 @@ Every failed training game replayed from its seed and decks through its final re
 
 In the FDN-only update-800 evaluation against native-v4 on TLA, leg 1 of deal 41011 exceeded 64 continuation rows. Replaying its 249 actions with the recorded built-in chooser and encoding the resulting observations reproduced 73 rows at the bound decision. Its score is missing.
 
-The original attempt ledgers remain in each Etude training run at `out/game-attempts/0000.jsonl`. The retained result files include the raw update-800 policies, per-update training health, failure receipts with their decks and action indices, and Commands reconstructed during replay. Fetch the published evidence from the repository root with the following command.
+The original attempt ledgers remain in each Etude training run at `out/game-attempts/0000.jsonl`. The published result files include the per-game scores and coverage by checkpoint and opponent, the raw update-800 policies, per-update training health, failure receipts with their decks and action indices, and Commands reconstructed during replay. Fetch the published evidence from the repository root with the following command.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg540/results
 ```
 
-For experiment review, the joint arm sampled each seat independently from the combined pool, giving FDN a 64.65% share. Jack Heart wrote on 2026-12-01 UTC, “I think I would have preferred if this experiment were designed so that the FDN decks and TLA decks were weighted so that the overall set distribution was 50/50. As a note for later”.
+For experiment review, the joint arm sampled each seat independently from the combined pool, giving FDN a 64.65% expected share. Its settled ledger recorded 64.64% FDN seats and 99,696 cross-set games out of 218,102 attempts. Jack Heart wrote on 2026-12-01 UTC, “I think I would have preferred if this experiment were designed so that the FDN decks and TLA decks were weighted so that the overall set distribution was 50/50. As a note for later”.

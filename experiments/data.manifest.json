@@ -48906,6 +48906,14 @@
    "sha256": "26d42f45f1a44dcc78fea085dec36b815f7e4905ccd180b9fcd54582ed7cb8bf",
    "bytes": 253
   },
+  "experiments/data/mtg540/results/evaluation-games.csv.gz": {
+   "sha256": "81cec385cfe1b72e0de4888826dae6befcfd3a522e7056fba2459bed156fc90e",
+   "bytes": 359275
+  },
+  "experiments/data/mtg540/results/evaluation-scores.csv": {
+   "sha256": "38b01a26a7d35c387894dd72b37406c638c14add8629030dc658c808edb16160",
+   "bytes": 4680
+  },
   "experiments/data/mtg540/results/fdn-only@40902/00000800-raw.safetensors": {
    "sha256": "74fb80f81af3dc7cb4a48c56d5e6a6903e355edda77aa8ea1eac236f5f5b0b81",
    "bytes": 33978802
