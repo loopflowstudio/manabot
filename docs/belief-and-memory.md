@@ -110,30 +110,37 @@ turn-stratified root sampling, and `stream_norm=True`), comparing:
 uncastable-card** slice, **open-mana instant** slice, p50/p95 root-to-hands
 latency (1 / 8 / 32 decks), materialization rate, and Torch↔MLX parity.
 
-### Track 2 — Between-Decision Public Event Stream & `decision_memory` Fix / Replacement
-Stepping memory only at the viewer's own non-trivial decisions misses crucial
-intermediate states when the viewer does not receive priority or `skip_trivial`
-auto-passes through combat, main phases, or the opponent's turn.
+### Track 2 — Public History Between Decisions
 
-The deck predictor's `PublicEventLog` omits priority passes because it sees only
-published actions. Its saved event vocabulary retains the pass index.
+A viewer can miss several priority rounds between its decisions. The native
+public fact log records both kinds of priority pass, including those the
+engine handles automatically. The internal reader groups consecutive passes
+on the same public position and keeps their step and seat order. A turn
+boundary starts a new run, so the public land-play total stays attributable
+to the correct turn.
 
-1. **Fix or replace the `decision_memory.rs:879` Arena-pause leak:**
-   `managym/src/agent/decision_memory.rs:879` (and `flow/tick.rs:168`) currently
-   skips recording opponent `PassPriority` when `space.actions.len() <= 1`,
-   leaking private legality whenever a `PassPriority` record appears. Any
-   retained `DecisionMemory` or replacement history stream must record public
-   priority passes purely from public facts (step boundary + opponent hand size
-   `> 0` + ready mana), including trivial auto-passes.
-2. **Public between-decision checkpoint/event stream:** Express everything that
-   happens between viewer decisions as an ordered public stream of state changes
-   paired with public context at that moment (spells cast, lands played, combat
-   declarations, scries/surveils, missed land drops, and public open-mana
-   passes).
-3. **Supervised recurrent memory:** Step the hand predictor's latent memory
-   $h_t$ over these public checkpoints via BPTT supervised by exact hidden hands
-   $H_t$ at every step, and let candidate cards attend directly to the `K` raw
-   memory summaries instead of `summaries.mean(1)` broadcast.
+1. **Public checkpoints.** Capture each cast, activation and completed combat
+   declaration when it commits, along with its public targets, combat edges
+   and payment sources. Keep private hands, library order and face-down
+   identities out of checkpoints. Read live rows through the v11 observation
+   encoder. Reconstruct checkpoints by replaying the game record when needed.
+2. **Offline hand prediction.** Compare no history, the current delta and
+   full-history compression on strong self-play. Measure overall prediction
+   loss and the tactical slices where the estimate could change a play,
+   including open-mana responses, combat, missed land drops and competing
+   explanations for the same play.
+3. **Recurrent compression.** Train a fixed-size latent memory to recover the
+   full-history gain, then evaluate frozen memory at search roots.
+4. **Policy integration.** Compare reading frozen memory in the shared encoder
+   and in the policy heads. Time the full training loop, including fitting
+   the hand predictor.
+
+The deck predictor's existing `PublicEventLog` omits dispatch-dependent passes
+and retains their saved vocabulary index. Legacy `decision_memory` can still
+reveal whether an opponent's pass was exposed to a policy, which depends on
+private legality. The public fact stream supplies passes independently of
+the decision surface. Legacy memory removal is planned for the next minor
+release.
 
 ### Track 3 — Open-Decklist Search, Shared Replay, and Unified Hand Representation
 1. **Open-decklist search (cleanest Elo test for `P(H | D, obs)`):** Wire

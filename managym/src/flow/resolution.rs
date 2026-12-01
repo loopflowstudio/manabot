@@ -2777,6 +2777,14 @@ impl Game {
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
+                    if *count > 0 {
+                        self.record_public_choice(
+                            frame.controller,
+                            crate::agent::public_steps::PublicChoice::Scried,
+                            0,
+                            0,
+                        );
+                    }
                     return None;
                 }
                 self.remember_library_objects(frame.controller, &remaining);

@@ -1721,6 +1721,26 @@ impl Env {
         self.game.as_ref().and_then(|game| game.winner_index())
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn enable_public_steps(&mut self) -> Result<(), AgentError> {
+        let game = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("env must be reset".into()))?;
+        game.enable_public_steps();
+        Ok(())
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn public_steps(
+        &self,
+    ) -> Result<&crate::agent::public_steps::PublicSteps, AgentError> {
+        self.game
+            .as_ref()
+            .and_then(|game| game.public_steps.as_deref())
+            .ok_or_else(|| AgentError("public steps are not enabled for this game".into()))
+    }
+
     // ------------------------------------------------------------------
     // Scenario / state-injection surface (flow/scenario.rs).
     //

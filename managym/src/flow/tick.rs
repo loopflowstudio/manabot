@@ -421,6 +421,7 @@ impl Game {
                     // attackers has been declared.
                     let first = std::mem::take(&mut combat.already_attacking);
                     if first == combat.attack_targets.len() {
+                        self.record_public_attackers(active, first);
                         return None;
                     }
                     let declared = combat.attack_targets[first..].to_vec();
@@ -448,6 +449,7 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
@@ -496,6 +498,7 @@ impl Game {
                             (!blockers.is_empty()).then_some((attacker, blockers))
                         })
                         .collect::<Vec<_>>();
+                    self.record_public_blockers(defending, &assignments);
                     if !assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared { assignments });
                     }

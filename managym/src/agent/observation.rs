@@ -1195,6 +1195,26 @@ impl Observation {
         observation
     }
 
+    /// Rebase an absolute-seat public board for the shared policy encoder.
+    pub(super) fn public_for_viewer(&self, viewer: PlayerId) -> Self {
+        let mut observation = self.clone();
+        if viewer == PlayerId(1) {
+            std::mem::swap(&mut observation.agent, &mut observation.opponent);
+            std::mem::swap(
+                &mut observation.agent_cards,
+                &mut observation.opponent_cards,
+            );
+            std::mem::swap(
+                &mut observation.agent_permanents,
+                &mut observation.opponent_permanents,
+            );
+            observation.agent.is_agent = true;
+            observation.opponent.is_agent = false;
+            observation.turn.agent_player_id = observation.agent.id;
+        }
+        observation
+    }
+
     pub(super) fn public_card_zone(game: &Game, object: ObjectId) -> Option<ZoneType> {
         let zone = game.state.zones.zone_of(object)?;
         match zone {

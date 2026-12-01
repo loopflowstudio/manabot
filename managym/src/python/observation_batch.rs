@@ -446,8 +446,83 @@ fn encode_observation_batch(
     )
 }
 
+/// Enable capture on an already reset scalar game, starting from its current board.
+#[pyfunction]
+fn _enable_public_steps(env: &PyEnv) -> PyResult<()> {
+    env.inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+        .enable_public_steps()
+        .map_err(map_agent_err)
+}
+
+/// Read a cursor suffix. Raw facts retain the engine's absolute seat order.
+#[pyfunction]
+#[pyo3(signature = (env, layout, viewer, since=None))]
+fn _public_steps<'py>(
+    py: Python<'py>,
+    env: &PyEnv,
+    layout: Py<ObservationLayout>,
+    viewer: usize,
+    since: Option<u32>,
+) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+    if viewer > 1 {
+        return Err(PyValueError::new_err("viewer must be seat 0 or 1"));
+    }
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    let steps = env.public_steps().map_err(map_agent_err)?;
+    let since = since.unwrap_or(steps.last_decision_cursor[viewer]);
+    let next = steps.cursor();
+    if since > next {
+        return Err(PyValueError::new_err(
+            "public step cursor is past the end of the stream",
+        ));
+    }
+    let config = config(&layout.borrow(py), "error")?;
+    let slice = steps
+        .slice(
+            since,
+            crate::state::game_object::PlayerId(viewer),
+            config.layout.limits,
+        )
+        .map_err(map_encode_err)?;
+    let facts = serde_json::to_vec(&steps.facts_since(since).collect::<Vec<_>>())
+        .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
+    drop(env);
+
+    let result = pyo3::types::PyDict::new_bound(py);
+    result.set_item("since", since)?;
+    result.set_item("cursor", next)?;
+    result.set_item("facts", PyBytes::new_bound(py, &facts))?;
+    result.set_item("board_ids", slice.board_ids)?;
+    result.set_item("lands_played", slice.lands_played)?;
+    result.set_item("step_header", slice.step_header)?;
+    result.set_item("step_positions", slice.step_positions)?;
+    result.set_item("role_offsets", slice.role_offsets)?;
+    result.set_item("step_roles", slice.step_roles)?;
+    result.set_item("role_definitions", slice.role_definitions)?;
+    result.set_item("pass_offsets", slice.pass_offsets)?;
+    result.set_item("passes", slice.passes)?;
+    result.set_item(
+        "boards",
+        Py::new(
+            py,
+            batch(py, layout, config, slice.boards.into_iter().map(Ok))?,
+        )?,
+    )?;
+    Ok(result)
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationBatch>()?;
+    m.setattr(
+        "_enable_public_steps",
+        wrap_pyfunction!(_enable_public_steps, m)?,
+    )?;
+    m.setattr("_public_steps", wrap_pyfunction!(_public_steps, m)?)?;
     m.add_function(wrap_pyfunction!(_restore_observation_batch, m)?)?;
     m.add_function(wrap_pyfunction!(encode_observation_batch, m)?)
 }

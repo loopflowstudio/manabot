@@ -624,6 +624,9 @@ impl Game {
     /// Presentation projection consumes these facts; policy encoders filter
     /// their event types.
     pub(crate) fn emit_observation_event(&mut self, event: GameEvent) {
+        if self.public_steps.is_some() {
+            self.record_public_event(&event);
+        }
         self.presentation_event(&event);
         self.state.observation_events_mut().push(event);
     }

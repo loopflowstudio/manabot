@@ -272,6 +272,12 @@ impl Game {
             foretold: true,
             ..PlayGrant::new(object, player)
         });
+        self.record_public_choice(
+            player,
+            crate::agent::public_steps::PublicChoice::Foretold,
+            0,
+            0,
+        );
         self.restart_priority_round();
     }
 

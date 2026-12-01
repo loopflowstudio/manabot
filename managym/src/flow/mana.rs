@@ -4588,6 +4588,9 @@ impl Game {
             return self.advance_mana_upfront();
         }
         self.commit_produced_mana(player, start);
+        if self.paying().is_none() {
+            self.record_public_mana_production(player, permanent);
+        }
         match self.paying() {
             Some((_, _, CostComponent::Mana { .. })) => {
                 let payment = self.pending_payment(player)?.clone();

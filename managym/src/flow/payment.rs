@@ -596,6 +596,12 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
+        self.record_public_choice(
+            payment.player,
+            crate::agent::public_steps::PublicChoice::CostPaid,
+            u32::from(payment.receipt.total()),
+            0,
+        );
         frame.prepend_effects(payment.if_paid.into_iter());
         self.run_frame(frame);
     }
@@ -924,6 +930,7 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation);
+        self.start_public_payment();
         self.advance_payment(
             player,
             Payment {

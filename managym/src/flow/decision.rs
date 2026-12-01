@@ -1647,10 +1647,13 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
+                        self.record_public_activation();
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        if self.state.permanent_of(object).is_some() {
-                            self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                        if self.state.permanent_of(object).is_some()
+                            && self.turn_over(object, super::zones::FormTransition::TurnFaceUp)
+                        {
+                            self.record_public_face_up(frame.controller, object);
                         }
                         self.state.priority_mut().start_round(frame.controller);
                         return Ok(());
@@ -3186,7 +3189,7 @@ impl Game {
             (
                 Decision::Scry {
                     player,
-                    looked: _,
+                    looked,
                     remaining,
                     top,
                     bottom,
@@ -3216,6 +3219,12 @@ impl Game {
                     }
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
+                    self.record_public_choice(
+                        *player,
+                        crate::agent::public_steps::PublicChoice::Scried,
+                        looked.len() as u32,
+                        bottom.len() as u32,
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4221,6 +4230,7 @@ impl Game {
             )
         });
         let batch = self.event_batch(EventBinding::None, events);
+        self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.

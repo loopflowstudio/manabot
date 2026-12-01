@@ -699,6 +699,7 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         self.spend_play_route(player, cast.route);
         self.state.turn.lands_played += 1;
+        self.start_public_land_play(player, object);
         if let Some(sink) = self.presentation.as_deref_mut() {
             sink.land_play = Some(object);
         }
