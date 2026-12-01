@@ -334,33 +334,37 @@ Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
 `managym.Keywords.split_second` stays published.
 
+## Ship-review additions (2026-12-01)
+
+Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
+- **Fix here:** `f1` (PR #670 pre-delivery gaps), `f2` (F15 cost migration), `f3` (remaining duplicate rules vocabularies), `f4` (`Keyword::FACT_KEYWORDS` + `bench_states` self-test drift).
+- **Drop:** `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename).
+- **Unanswered (`q1`, `q2`):** keep current defaults for Yuriko's `AloneAtDefender` vs. planeswalker attackers and published `managym.Keywords.split_second` unless steered otherwise.
+
+### Pass 10 — Pre-delivery gaps (`f1`), open keywords & `bench_states` drift (`f4`)
+
+- Fix `flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura` panic at `proposed_event.rs:1769` ("event requiring a choice needs a retained caller") so quiet state-edit moves defer an unattached Aura cleanly.
+- Add missing LLM-text labels in `manabot/semantic/text_observation.py` for all native decision codes up to `MAX_DECISION_CODE` (`40..=44`) and for `PlayerTurnHistory.was_dealt_noncombat_damage`.
+- Update `tests/model/test_input_scales.py` for the appended player column (24 → 25) and snapshot the 28 missing FRA cards into `managym/tests/fixtures/scryfall_cards.json` (`uv run scripts/refresh_card_fixture.py`).
+- Declare `Keyword::FACT_KEYWORDS` beside `keywords!` and iterate it in the encoder (`agent/observation.rs`, `agent/observation_encoder.rs`) instead of hand-paired `KeywordData` bools / `keyword_names`.
+- Fix the two `bench_states` debug self-tests (`Lathril` and `Convoke`).
+
+### Pass 11 — Activation-cost flag bag & fused or-pay migration (`f2` / F15)
+
+- Move `discard_source`, `discard_card`, `tap_cost`, `remove_counters`, `add_counters`, `sacrifice`, `exile_source`, `life_cost`, `exile_grantor`, and `tap_grantor` onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`.
+- Fold `PayLifeOrMana`, `ForageOr`, and `SacrificeCost.or_mana` into `PaymentCost::AnyOf`.
+- Migrate ~200 card definitions, add required `managym/src/cards/token_renames.rs` entries, and verify `tests/model/test_pinned_pilot.py`, observability guards, and card suites.
+
+### Pass 12 — Unify remaining duplicate rules vocabularies (`f3`) & fixture/conformance sync
+
+- Merge `EffectValue` and `LayerValue`/`LayerCount` algebras (retiring `CreatureTypes{max}`, `GraveyardCardTypes`, and `LayerValue::Scaled`).
+- Collapse the 7 cast-free verbs (`CopyAndCast`, `Cascade`, `CastFromHandFree`, `ExileUntilNonlandCastFree`, `ExileEachLibraryTopCastFree`, `CastLibraryTopFree`, `MayCastExiled`) onto one `CastWithoutPaying{what, budget, copy}` (~15 cards).
+- Migrate `EachPlayerChoosesToExile`, `EachPlayerKeepsCreatures`, and `EachPlayerSacrifices` onto `EachPlayerMay`, and `SearchDistinctNames{end: OpponentSplits}` onto `SelectCards{distinct_names}` + `OpponentChoosesRevealed`.
+- Add `token_renames.rs` entries, verify `tests/model/test_pinned_pilot.py`, `scripts/public_api.py check`, `tests/semantic/test_text_observation.py`, `match_fixtures`, `search_state_contract`, `semantic_conformance_tests`, and refresh Academy fixtures/contracts so PR #670 CI is green before `card-perf`.
+
 ## Deferred findings
 
-- **F15 cost migration:** move `discard_source`, `discard_card`, `tap_cost`,
-  `remove_counters`, `add_counters`, `sacrifice`, `exile_source`, `life_cost`,
-  `exile_grantor`, `tap_grantor` into `costs: Vec<PaymentCost>` and fold
-  `PayLifeOrMana`, `ForageOr`, `SacrificeCost.or_mana` into `AnyOf`. ~200
-  definitions + renames + own pinned-pilot proof; file as its own Task.
-- **EachPlayer* migration onto `EachPlayerMay`:** three existing effects,
-  renames and replay checks.
-- **Unify `EffectValue` and `LayerValue`/`LayerCount` algebras.**
-- **Prior art:** how Forge/XMage handle behold receipts, hybrid announcement
-  and temporary copies was not checked.
-- **Open keywords as one list (review f6):** declare `Keyword::FACT_KEYWORDS`
-  beside `keywords!` and iterate it in the encoder (`agent/observation.rs:470`,
-  `agent/observation_encoder.rs:1028`) instead of hand-paired `KeywordData`
-  bools / `keyword_names`. Small separate Task. `managym.Keywords.split_second`
-  stays published, following `changeling` **[review]**; alternative: keep it
-  native-only and off the stub.
-- **Distinct-name selection and opponent split, one owner (review f7):**
-  `SearchDistinctNames{end: OpponentSplits}` onto `SelectCards{distinct_names}`
-  + `OpponentChoosesRevealed`; rename entries, replay check through
-  `finish_distinct_name_search`, pinned pilot.
-- **Cast-free family:** `CopyAndCast`, `Cascade`, `CastFromHandFree`,
-  `ExileUntilNonlandCastFree`, `ExileEachLibraryTopCastFree`,
-  `CastLibraryTopFree`, `MayCastExiled` → one `CastWithoutPaying{what, budget,
-  copy}`; ~15 cards with renames. `LayerValue::Scaled` also duplicates
-  `EffectValue::Scaled` pending the algebra merge.
+None — `f1`–`f4` were moved into Passes 10–12 above, and `f5` (Forge/XMage prior-art check & cosmetic `ChooseEntryValue` rename) was dropped at `ship-review`.
 
 ## Compress (2026-11-30)
 

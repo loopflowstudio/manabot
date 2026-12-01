@@ -1,4 +1,4 @@
-at: b463b1983e975ef0ca1d569266fbe8b2c4e86a24
+at: f0304799d2241b2a9ac915b0083b514d332190a9
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -8,10 +8,14 @@ first:
     why: Player targets and combat destinations in play
   - path: managym/state/src/ability.rs
     why: Player draws, property values, and shared payments
+  - path: managym/state/src/mana.rs
+    why: Monocolored hybrid pips and announced hybrid obligations
   - path: managym/state/src/effect.rs
     why: Latest temporary copy and timestamp per appearance
   - path: managym/state/src/card.rs
     why: Cost, replacement, and characteristics definitions
+  - path: managym/src/agent/continuation.rs
+    why: Decision codes 40-44 and delayed mana trigger code 9
   - path: managym/src/flow/payment.rs
     why: Announced costs, behold, and exact payment objects
   - path: managym/src/flow/play.rs
