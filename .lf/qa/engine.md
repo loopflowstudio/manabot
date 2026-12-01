@@ -324,7 +324,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   release project (several minutes) before the debug build; do not run
   another `uv run` while it does. Waiting on a background run, use its PID
   (`kill -0`), never `pgrep -f '<its command>'`, which matches the waiting
-  shell itself.
+  shell itself. Unzip the debug wheel to its own directory and run scripts
+  with `PYTHONPATH=<dir>:.` and the venv's python; pytest and `python -c`
+  still import the checkout's `managym/` first, so for consumer tests
+  replace `managym/_managym.cpython-313-darwin.so` atomically (copy, then
+  `mv`) after checking it predates the last Rust commit. Each frame carries
+  its own last-known snapshot, so a Voyage → Surveil pause shows two equal
+  "Last known …" pending lines by design; a departed token copy reads
+  `copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.`
+  (about 80 tokens per frame, not ~270). Seeds 440–480 of the sweep decks
+  hit it.
 - Observation limits (`managym.ObservationLimits`, `ObservationLayout(limits=)`,
   `ObservationConfig.max_*`): crowd a real game rather than a fixture. Play
   30 random steps of the authored `ur-lessons-vs-gw-allies` decks

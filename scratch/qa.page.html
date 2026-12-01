@@ -1,51 +1,35 @@
-<h1>QA: shared last-known snapshots and compact copies (MTG-554)</h1>
+<h1>QA: per-frame last-known facts and compact copies (MTG-554, Option A)</h1>
 
-<p>I played real seeded games on a debug build of this branch (<code>dfbcd9afb</code>), so the token/text parity <code>debug_assert!</code> was live. At every decision I read each surface that consumes continuation frames: the policy encoder for both viewers, <code>capture_decision</code> rendered through <code>manabot.semantic.text_observation.render_decision</code>, and <code>decision_context_json(...)["pending"]</code>. To compare, I built the merge-base <code>ac2b7d6bb</code> as a separate debug engine and replayed the same seeds on it. I made no code changes.</p>
+<p>I rebuilt a debug engine at <code>8aac19a24</code>, so the token/text parity <code>debug_assert!</code> was live, and played seeded random games with five-color FDN+TLA decks. The decks were seeded with Uncharted Voyage, Ran and Shaw, Lost Days, Mirrorwing Dragon and Hama. At every decision I read each surface that consumes continuation frames: the policy encoder for both viewers, <code>capture_decision</code> rendered through <code>render_decision</code>, and <code>decision_context_json(...)["pending"]</code>. An earlier QA pass covered the dropped cross-frame pointer design, and this pass replaces it. I made no engine changes.</p>
 
-<h2>1. 400-game sweep on a debug engine</h2>
-<p>Each player had a random 40-card deck: five-color basics plus FDN and TLA cards. Player A's deck was seeded with Uncharted Voyage, Ran and Shaw, Waterbending Lesson, Lost Days, Mirrorwing Dragon and Hama. Moves were random. The script is <code>.runs/qa554/sweep.py</code>; the run took 2,236 s at load 30–40.</p>
-<pre>decisions 81,283 · policy encodes 162,566 (both viewers, default capacities)
-last-known owners 1,496 · cross-frame pointers 1,461 · dangling pointers 0
-pointer positions rendered to text 1,417 · pointer missing from text 0
-ObservationCapacity 0 · native panics / debug assertions 0
-games finished 342 · stopped by TextEncodingError 58 (pre-existing, see 4)</pre>
-<p>Each pointer named an owner earlier in the same observation, and each owner's address matched the frame it was written in.</p>
+<h2>1. Real-game sweep on the debug engine</h2>
+<pre>80 games · 14,303 decisions · 28,606 policy encodes (both viewers, default capacities) in 1,349 s
+frames 12,415 · frames with last-known facts 534 · frames with "paid by" 317
+observations with last-known facts in 2+ frames 263 · text renders 1,084
+pointer labels present 0 · ObservationCapacity 0 · native panics / debug assertions 0
+largest execution total: seed 41 step 12, [206, 133, 23] = 362 tokens
+games finished 64 · stopped by TextEncodingError 16 (pre-existing, see below)</pre>
+<p>No capture contains the removed pointer labels (<code>last known snapshot</code>, <code>last known in frame</code>). Every frame that reads a departed object carries its own snapshot.</p>
 
-<h2>2. Uncharted Voyage, as a reader sees it</h2>
-<p>From seed 1, step 39: Uncharted Voyage has moved Vampire Interloper, and the game is paused at its Surveil. Here is the text-observation excerpt:</p>
-<pre>R2: resolution; … effect execution: … pre-event object: E1; last known snapshot: R2#1; last known creature: true; … last known characteristics: (…)
-R3: resolution; … parent R2; … effect execution: … pre-event object: E1; last known in frame: R2#1; return: "commit completion event"; event: Surveilled …
-R4: suspended decision; … parent R3; surveil; …</pre>
-<p>Pending lines in the decision context:</p>
-<pre>"Last known Vampire Interloper: power 2, toughness 1; counters Counters([]).",
-"moved: an unrevealed object.",
-"Complete the Surveilled event after these choices.",
-"inspected: Mountain."</pre>
+<h2>2. The MTG-540 reproducer shape: Voyage on a Ran and Shaw token copy</h2>
+<p>Seed 444, step 206: Uncharted Voyage has put a token copy of Ran and Shaw into its owner's library and pauses for Surveil 1. The receipt at <code>c61dad81c</code> had 269 + 270 execution tokens across the two frames. This branch has 79 + 80:</p>
+<pre>R2 kind=5 tokens=79 | … last known definition: CardDefId(823); copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.; last known characteristics: (…) ; moved: …; return: "finish spell"
+R3 kind=5 tokens=80 | … copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.; … return: "commit completion event"; event: Surveilled { player: PlayerId(1) }
+R4 kind=6 tokens=8  | inspected: …</pre>
+<p>Pending lines: <code>Last known Ran and Shaw: power 4, toughness 4; …</code>, written twice, once for each frame. The scan of seeds 440–480 found 12 decisions with compact copy forms, and all of them rendered to text.</p>
 
-<h2>3. The same positions on the base engine</h2>
-<table>
-<tr><th>Position</th><th>Base execution tokens per frame</th><th>Branch</th><th>"Last known" lines (base → branch)</th><th>State digest</th></tr>
-<tr><td>seed 1 step 39 (Voyage → Surveil)</td><td>[0, 77, 78, 8] = 163</td><td>[0, 77, 20, 8] = 105</td><td>2 → 1</td><td>equal</td></tr>
-<tr><td>seed 100 step 113 (Voyage → Surveil)</td><td>[0, 0, 0, 80, 81, 8] = 169</td><td>[0, 0, 0, 80, 20, 8] = 108</td><td>2 → 1</td><td>equal</td></tr>
-<tr><td>seed 455 step 321 (two spells, each paid by sacrificing a Ran and Shaw token copy)</td><td>[0, 280, 0, 280, 0] = 560</td><td>[0, 88, 0, 88, 0] = 176</td><td>2 → 2</td><td>equal</td></tr>
-</table>
-<p>In seed 455, two different departed token copies are sacrificed, so both lines are correct. The branch writes each one compactly, <code>copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.</code>, with no definition AST, which cuts that frame from 280 tokens to 88. On first reading, my sweep had flagged the pair as a duplicate. They are two owners, R2#1 and R4#1.</p>
+<h2>3. Payer snapshots</h2>
+<p>Seed 0, step 67: Uncharted Voyage was cast by waterbending with Hama, the Bloodbender, and it targeted Hama. The stack frame and both resolution frames carry <code>paid by</code> with the contribution <code>(Tapped, Waterbend)</code>. The two resolution frames also carry Hama's last-known characteristics, because it is the moved object they read. The pending text shows <code>Paid with: tapped Hama, the Bloodbender to waterbend.</code> once for each frame. Frame sizes were [23, 97, 98, 8].</p>
 
-<h2>4. Pre-existing: text rendering fails on Hama's linked-exile choice</h2>
-<p>58 of the 400 games stopped at <code>TextEncodingError: unresolved visible object reference</code>. The error is raised from <code>_Renderer.action</code> → <code>name()</code>: the focus of an action in Hama, the Bloodbender's linked-exile <code>SelectCard</code> decision is missing from the capture's names. The base engine fails the same way at the same steps (seed 364 step 29, seed 104 step 64), and there the frames contain no pointers at all, so this branch did not cause it. LLM play and text capture cannot pass this decision. I made no fix because the bug is outside this change.</p>
-
-<h2>5. Existing consumers</h2>
-<ul>
-<li>On the debug extension, the pinned pilot, effect-execution input and heuristic tests all pass.</li>
-<li><code>scripts/refresh_academy_fixtures.py</code> reproduced every command and decision. The only fixture differences were the generated <code>match_id</code> and its <code>frame_hash</code>. I restored the fixture.</li>
-<li>Academy's server forwards <code>decision_context.pending</code>, but the browser only types it (<code>DecisionContextView.pending</code>) and never renders it, so this change has nothing to show in the browser. I did not drive the browser.</li>
-</ul>
+<h2>4. Existing consumers on the HEAD engine</h2>
+<p>The checkout's extension predated <code>e153cea3c</code>, so I replaced it atomically with the HEAD debug build. The pinned pilot, effect-execution input, heuristic and pooled-mana input tests passed: 23 tests in 50 s. The pinned pilot reproduced its recorded outputs. As the previous pass found, Academy's browser renders nothing from <code>pending</code>, so there is no browser surface to check.</p>
 
 <h2>Result</h2>
-<p><strong>Works:</strong> snapshots are shared across frames in real games, pointers resolve, the text and decision context show one "Last known" line per departed object, departed token copies are compact, and policy encoding stays within default capacities. Play is unchanged (equal state digests).</p>
-<p><strong>Not reached:</strong> the original MTG-540 R2 receipts (on a branch that is not on main) and the exact Mirrorwing and Lost Days overflow position. The Rust tests cover that one as constructed positions. CUDA and training were not run.</p>
-<p><strong>Still wrong, worst first:</strong></p>
+<p><strong>Works:</strong> continuation frames encode within the default capacities in real games. Departed token copies use the compact catalog form, at about 80 tokens per frame instead of about 270. Text rendering and the policy pass agree, and no pointer labels remain.</p>
+<p><strong>Not reached:</strong> the original MTG-540 R2 receipts were not replayed. The exact Mirrorwing + four Lost Days position exists only as a constructed Rust test, and my random games did not reach it. CUDA and training were not run.</p>
+<p><strong>Still wrong or worth noting, worst first:</strong></p>
 <ol>
-<li>The Hama linked-exile decision cannot be rendered as text (pre-existing, section 4).</li>
-<li>The text view prints Rust <code>Debug</code> dumps: <code>last known characteristics: ((0, None, [], {Flying}, …))</code>, <code>event: Surveilled { player: PlayerId(0) }</code>, <code>counters Counters([])</code>. It also repeats the label in <code>effect execution: effect execution: true</code>. All of these predate the branch.</li>
+<li>By design, Option A repeats a departed object's snapshot in each frame that reads it. A Voyage → Surveil pause costs about 160 tokens, compared with about 100 under the dropped shared design. The pending text also repeats "Last known X" and "Paid with" once per frame, which reads as duplication to an LLM or a person. That is a design consequence and not this step's call. MTG-584 owns capacity.</li>
+<li>16 of the 80 games stopped at <code>TextEncodingError: unresolved visible object reference</code>. The error comes from <code>_Renderer.action</code> → <code>name()</code> on an action's focus, not from frame text. Each failure I inspected (seeds 8 and 12) had Hama, the Bloodbender in play. This matches the pre-existing linked-exile bug that the previous pass reproduced on the base engine. LLM play and text capture cannot pass this decision. It is outside this change.</li>
+<li>Rust <code>Debug</code> dumps remain in the text, such as <code>last known characteristics: ((0, None, …))</code>, <code>Counters([])</code> and <code>ManaSpent { … }</code>, along with <code>effect execution: effect execution: true</code>. This predates the branch.</li>
 </ol>
