@@ -136,6 +136,29 @@ Directed tests:
 ## Passes
 
 1. **Built in `64e4383ed`.** The catalog records kind and fixture status at registration. Pool admission, state edits, naming, conformance, and the three Python card-maintenance readers use those fields.
+2. **Next: the last deck-card guessers** (concept review at `016220ccd`,
+   findings 1 and 2; both "fix here").
+   - Route the three readers that answer "is this a deck card?" from
+     `ObjectKind::Card` to the pool's eligibility axis
+     (`format::eligible()`, indexed by `CardDefId`, zipped with
+     `definitions()`): `managym/src/known_decklist.rs:351`
+     (`foretell_bearer_names`, live hidden-deck candidates),
+     `managym/src/flow/decision.rs:4451` (`distinct_card_names` test helper)
+     and `managym/src/agent/vector_env.rs:1730` (70-land test helper; drop its
+     redundant `definition_id(name)` check too). Passed over: a new
+     `ContentPack::is_deck_card`. Leave `DeckEvidence::read`'s `is_card`
+     (card vs token is `ObjectKind`'s own question).
+     Check: `foretell_bearer_names()` output identical before/after (no
+     back face, meld result or fixture carries foretell today); the
+     `known_decklist`, `flow::decision` and `vector_env` lib tests pass.
+   - `managym/academy/card_art.py:46`: sort key
+     `row["kind"] != "card"` (today compares eligibility to `"supported"`,
+     which never occurs). Add a test that `printings()` maps the
+     Ajani's Pridemate slug to `m11.ajanis_pridemate`'s Scryfall id, not the
+     token's. This closes the deferred card-art finding.
+   - Rebuild the extension only if Rust outside tests changed
+     (`known_decklist.rs` is live code, so yes) and rerun the focused Python
+     set plus the card-art test.
 
 ## Validation
 
@@ -172,7 +195,12 @@ Updated before implementation (read these alongside the code during implementati
   shift. Refresh Academy fixtures such as `choice-navigation-opening-v1.json`
   with `scripts/refresh_academy_fixtures.py`.
   Checkpoints rebind name rows by name (`manabot/policy/binding.py`).
-- **Pool art sort key compares eligibility to `"supported"`** (`managym/academy/card_art.py:46`). Eligibility is
-  only `"eligible"`/`"unsupported"`, so the key is constant and a token sharing
-  a card's name can supply that card's art. One-line fix plus a shared-name
-  test (concept review, found while tracing pool readers).
+- **Meld result keys** (review finding 3). `MeldResultDefinition.key` is
+  empty for Ragnarok; keying it would change `catalog_tokens()["keys"]` and
+  `writer_catalog` binding, which this Task forbids. Separate outcome: key it,
+  add a binding rename, declare the digest move.
+- **Small, left as is** (review finding 4): `NOT_REAL_CARDS` duplicates the
+  fixture rows but keeps a visible conformance diff; `describe_pack`'s
+  `.expect("catalog row")` lookup could become a row iterator; make
+  `PoolDefinition` `kind`/`fixture` required when 0.3.0 is cut;
+  `card_definitions_json()` stays kind-free because decision captures reuse it.

@@ -5,3 +5,4 @@
 3. `PoolDefinition` gains published `kind` / `fixture` keys. Reversible until the next release; after that the literal spellings are public API.
 4. `CardSets.meld_results` (added by parent MTG-585) changes to return authored data. Alternative: keep the signature and assert at registration.
 5. The extension always returns `kind` and `fixture`. The stub marks them `NotRequired` so the patch release still accepts caller-constructed `PoolDefinition` dictionaries with the previous shape.
+6. Concept review (016220ccd) Q3: fix the Academy card-art sort here (3a, taken). Passed over: keep it deferred.
