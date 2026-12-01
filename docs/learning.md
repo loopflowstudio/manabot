@@ -502,6 +502,7 @@ so a result can't be picked by looking at the test.
 | Did batches contain unfinished games? | `bootstrapped_tail_fraction` | Share of seat trajectories that end with a critic bootstrap. Each completed game or paused tail for a learning seat contributes one trajectory. |
 | Is the filter working as designed? | `retained` / `rows` | Should sit near a quarter. |
 | Is the policy moving too fast? | `collection_kl`, `numerical/clip_fraction` | Rising values mean updates are pushing against their limits. |
+| Do collection and learner forwards agree? | `numerical/behavior_log_ratio_abs_max`, `numerical/behavior_log_ratio_selected_abs_max` | Should stay near zero on `current-self` and `random` runs; a jump signals precision, kernel, compile or train/eval-mode drift before the first optimizer step. |
 | Is exploration collapsing? | `entropy` | A fast fall means the policy is committing early. |
 | Where does credit concentrate? | `selection_groups/<action type>/<terminal distance>/rows` | Shows which decisions, and how far from game end, survive the filter. |
 

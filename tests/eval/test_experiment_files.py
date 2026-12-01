@@ -47,9 +47,11 @@ from experiments import (
     mana_taps,
     opponent_memory,
     seat_comparison,
+    tla_aligned_bf16,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
     tla_trophies_floor,
@@ -87,6 +89,14 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         seat_comparison,
         ("--revision", "HEAD"),
         {"seat-comparison-one": 4, "seat-comparison-both": 4},
+    ),
+    (
+        tla_aligned_bf16,
+        (),
+        {
+            **{name: 1 for name in tla_aligned_bf16.BENCH_ARMS},
+            **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
+        },
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (
@@ -166,6 +176,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             "w160l8-ks-0.2-f200": 1,
         },
     ),
+    (tla_trial_template, (), {"epochs-2": 2}),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
 
@@ -205,6 +216,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
+        "tla_aligned_bf16",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
@@ -212,6 +224,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_trophies_colab",
         "tla_trophies_floor",
         "tla_trophies_kickstart",
+        "tla_trial_template",
     }
     assert NOT_YET_RUNNABLE <= found
 
@@ -257,7 +270,7 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
     ]
     files.extend(
         ROOT / "manabot/recipes" / f"{name}.py"
-        for name in ("baseline", "belief_policy", "elemental", "local")
+        for name in ("baseline", "belief_policy", "elemental", "local", "tla_trophy")
     )
     for path in files:
         assert "report" in defined_functions(path), path
