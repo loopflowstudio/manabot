@@ -1058,7 +1058,7 @@ impl Game {
     /// move (CR 701.17a), bound as the frame's `CardsThisWay`.
     fn mill_objects(&mut self, frame: &mut EffectFrame, object_ids: Vec<ObjectId>) {
         frame.this_way.clear();
-        frame.batch = Some(self.graveyard_batch(EventBinding::ThisWay, object_ids));
+        frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
     }
 
     /// The players a selector names as the effect resolves; a target player
@@ -1570,7 +1570,7 @@ impl Game {
                     (Some(player), _) => self.selected_players(player, frame),
                     (None, Some(_)) => match self.present_primary_target(frame) {
                         Some(Target::Player(player)) => vec![player],
-                        _ => return None,
+                        _ => Vec::new(),
                     },
                     (None, None) => vec![frame.controller],
                 };
@@ -2521,6 +2521,17 @@ impl Game {
                 frame.prepend_effects(branch.iter().cloned());
                 None
             }
+            Effect::RepeatWhile { effects, condition } => {
+                // The body can suspend. Check the condition only when its
+                // instructions and their replacement choices have finished.
+                frame.queue.push_front(Effect::If {
+                    condition: condition.clone(),
+                    then: vec![effect.clone()],
+                    otherwise: Vec::new(),
+                });
+                frame.prepend_effects(effects.iter().cloned());
+                None
+            }
             Effect::DrawCards { count } => {
                 // Drawing from an empty library sets `drew_when_empty`; the player
                 // loses via state-based actions (CR 704.5c), same as the draw step.
@@ -3045,7 +3056,7 @@ impl Game {
                 };
                 (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
             }
-            Effect::AddOneColorManaValue { .. } => {
+            Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,

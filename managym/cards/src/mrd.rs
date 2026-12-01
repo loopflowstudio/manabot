@@ -107,10 +107,7 @@ fn solemn_simulacrum() -> CardDefinition {
                             vec![Effect::search_library(
                                 CardPredicate::basic_land(),
                                 1.into(),
-                                vec![Effect::return_to_battlefield(
-                                    ObjectSelector::Selected,
-                                    true,
-                                )],
+                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                             )],
                             vec![],
                         ],

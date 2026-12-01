@@ -790,16 +790,15 @@ fn is_static_mana_output(effect: &Effect) -> bool {
         )
 }
 
-/// A leading effect that adds mana now (CR 605.1a): fixed or counted mana, X
-/// mana of one color, a branch between two such outputs, or a choice among
-/// fixed outputs.
+/// A leading effect that adds mana now (CR 605.1a), including outputs
+/// whose quantity or colors depend on the board.
 fn is_mana_output(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana {
             until_end_of_combat,
             ..
         } => !until_end_of_combat,
-        Effect::AddOneColorManaValue { .. } => true,
+        Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]

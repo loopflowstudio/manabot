@@ -3593,7 +3593,7 @@ fn retained_batch_rechecks_new_entry_replacements_without_reapplying_identity() 
     let object = exiled_counter_entry(&mut game, player);
     let mut frame = EffectFrame::new(
         player,
-        vec![Effect::return_to_battlefield(ObjectSelector::This, false)],
+        vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
     );
     frame.bind_source(Some(object), game.state.live(game.state.now(object)));
     frame.completion = FrameCompletion::Continue;
@@ -4429,7 +4429,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                 max_mana_value: None,
                 min: 0,
                 max: 1.into(),
-                effects: vec![Effect::return_to_battlefield(
+                effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Selected,
                     false,
                 )],

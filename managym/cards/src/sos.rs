@@ -570,10 +570,7 @@ fn rampant_growth() -> PrintedCharacteristics {
         spell_effects: vec![Effect::search_library(
             CardPredicate::basic_land(),
             1.into(),
-            vec![Effect::return_to_battlefield(
-                ObjectSelector::Selected,
-                true,
-            )],
+            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
         )],
         ..Default::default()
     }
@@ -729,7 +726,7 @@ fn vastlands_scavenger() -> CardDefinition {
                         max_mana_value: None,
                         min: 0,
                         max: 1.into(),
-                        effects: vec![Effect::return_to_battlefield(
+                        effects: vec![Effect::put_onto_battlefield(
                             ObjectSelector::Selected,
                             false,
                         )],
