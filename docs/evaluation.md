@@ -1075,8 +1075,8 @@ header names it after `CPU`.
 ### Author and validate positions
 
 Every checked-in position lives at
-`manabot/tactics/positions/<category>/<name>.json` and must pass `validate`
-before `score` will run it.
+`manabot/tactics/positions/<category>/<name>.json`. The `score` command requires
+a current admission recorded by `validate --admit`.
 The [candidate catalog](../manabot/tactics/CATALOG.md) records proposed lines,
 traps, and their card requirements.
 
@@ -1100,9 +1100,10 @@ too often by random play returns:
 
 Run `validate` with one or more position paths, or with no paths to check the
 entire suite. Pass `--attempt N` and `--max-attempts M` (default `1` and `3`)
-from an iterative authoring loop. Add `--admit` to record accepted positions
-at their suite paths. The command writes their digests, proved deal seed and
-node count, solver counts, and derived bands to `manabot/tactics/admitted.json`.
+from an iterative authoring loop. Both modes run the same validation checks.
+Add `--admit` to save accepted positions from their suite paths. The command
+writes their digests, proved deal seed and node count, solver counts, and
+derived bands to `manabot/tactics/admitted.json`.
 The command exits non-zero if any position receives `modify` or `abandon`.
 
 A complete position JSON records the category, decks, setup, reference winning
@@ -1295,8 +1296,8 @@ and its refuting action line.
      transposition table keyed by the native state digest. Belief results also use the hero view and
      the worlds of their member states.
      Exceeding the budget reports `adversary_incomplete`. The test suite
-     re-proves every admission.
-  6. **Unlisted format cards.** During `validate --admit` on `playing_around`,
+     re-runs the authored-deck proof for every admission.
+  6. **Unlisted format cards.** During `validate` on `playing_around`,
      for each card outside villain's authored deck, replace one library basic
      with that card and derive the wider belief at the same hand size. Use
      TLA Limited for TLA positions and world Limited for the broader catalog.

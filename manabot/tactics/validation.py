@@ -121,9 +121,7 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
     return tuple(errors)
 
 
-def validate(
-    position: Position, *, admit: bool = False, node_limit: int = NODE_LIMIT
-) -> Validation:
+def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
     if errors := construction_errors(position):
         return Validation(errors=errors)
     try:
@@ -144,7 +142,7 @@ def validate(
             )
         if proof.failures:
             return Validation(proof=proof, skipped_openings=tuple(skipped))
-        if admit and position.villain_hidden_cards is not None:
+        if position.villain_hidden_cards is not None:
             cards = format_card_names(tla=not deck_issues(position, tla=True))
             try:
                 failure = unlisted_card_failure(position, proof, cards, node_limit)

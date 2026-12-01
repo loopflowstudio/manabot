@@ -163,8 +163,12 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     second = positions / "second_deal.json"
     second.write_text(duplicate.model_dump_json())
 
+    assert main(["validate", str(path)], root=root) == 0
+    accepted = json.loads(capsys.readouterr().out)
+    assert accepted["decision"] == "accept"
+    assert not (root / INDEX_NAME).exists()
     assert main(["validate", str(path), "--admit"], root=root) == 0
-    assert json.loads(capsys.readouterr().out)["decision"] == "accept"
+    assert json.loads(capsys.readouterr().out) == accepted
     with pytest.raises(ValueError, match="second_deal is missing"):
         load_suite(root)
     assert main(["validate", str(second), "--admit"], root=root) == 0

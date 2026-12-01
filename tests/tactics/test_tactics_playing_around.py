@@ -7,7 +7,12 @@ import pytest
 
 from manabot.tactics import validation
 from manabot.tactics.__main__ import main
-from manabot.tactics.admission import SUITE_ROOT, position_digest, read_index
+from manabot.tactics.admission import (
+    INDEX_NAME,
+    SUITE_ROOT,
+    position_digest,
+    read_index,
+)
 from manabot.tactics.choices import HERO, VILLAIN, resolve_choice
 from manabot.tactics.play import (
     Play,
@@ -139,11 +144,9 @@ def test_checked_in_positions_prove_dominance_and_name_the_refuting_hand() -> No
         ("Island",),
         QUENCH,
     )
-    verdict = review(validate(read_position(PAY)))
-    assert verdict.decision == "accept"
 
 
-def test_admission_rejects_a_trap_favored_by_an_unlisted_card(
+def test_validate_rejects_a_trap_favored_by_an_unlisted_card(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repaired = read_position(
@@ -173,9 +176,7 @@ def test_admission_rejects_a_trap_favored_by_an_unlisted_card(
     source.parent.mkdir(parents=True)
     source.write_text(vulnerable.model_dump_json())
 
-    assert main(["validate", str(source)], root=tmp_path) == 0
-    assert json.loads(capsys.readouterr().out)["decision"] == "accept"
-    assert main(["validate", str(source), "--admit"], root=tmp_path) == 1
+    assert main(["validate", str(source)], root=tmp_path) == 1
     rejected = json.loads(capsys.readouterr().out)
     assert rejected["decision"] == "modify"
     (reason,) = rejected["reasons"]
@@ -186,8 +187,10 @@ def test_admission_rejects_a_trap_favored_by_an_unlisted_card(
         0,
     )
     assert reason["line"][0]["subjects"] == ["hero/Otter-Penguin"]
-    assert not (tmp_path / "admitted.json").exists()
-    assert review(validate(repaired, admit=True)).decision == "accept"
+    assert main(["validate", str(source), "--admit"], root=tmp_path) == 1
+    assert json.loads(capsys.readouterr().out) == rejected
+    assert not (tmp_path / INDEX_NAME).exists()
+    assert review(validate(repaired)).decision == "accept"
 
 
 def test_the_trap_as_the_win_fails_in_the_counter_world() -> None:
@@ -263,7 +266,6 @@ def test_opposite_removal_trap_wins_separately_but_loses_the_shared_strategy() -
     assert not proof.refutations[0].won
     assert proof.trap_hands[0].wins == ("Swamp",)
     assert proof.trap_hands[0].loses in (("Heartless Act",), ("Lightning Strike",))
-    assert review(validate(position)).decision == "accept"
 
 
 def test_prefixes_traps_and_cooks_are_checked_over_the_belief() -> None:

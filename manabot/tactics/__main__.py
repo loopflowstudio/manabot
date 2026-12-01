@@ -40,7 +40,7 @@ def validate_paths(
             position = read_position(path)
             if admit:
                 require_position_path(root, path, position)
-            validation = validate(position, admit=admit)
+            validation = validate(position)
         except (OSError, ValueError) as error:
             validation = Validation(errors=(validation_error(error),))
         verdict = review(validation, attempt=attempt, max_attempts=max_attempts)
@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             "whose identities the solver is never shown. "
             "For playing_around, derive the possible hidden hands from the deck and "
             "prove one strategy across all hands. Each trap must win with at least "
-            "one hand known and fail when the hand is hidden."
+            "one hand known and fail when the hand is hidden. Check whether an "
+            "unlisted format card can break the win while a trap can beat it."
         ),
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
@@ -115,7 +116,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     validate_parser.add_argument(
         "--admit",
         action="store_true",
-        help="Check unlisted format cards on playing_around and record accepted positions",
+        help="Record accepted positions from their suite paths",
     )
 
     score_parser = commands.add_parser(
