@@ -51,14 +51,13 @@ tensors per `+512` fact slots.
    be undone once checkpoints are written. No recipe on main would use 128.
    Dropped with it: the `from_checkpoint` stack rule, the `GameAttempt` patch,
    and all `max_stack_objects=32` pins.
-3. **One reader rule** (review Q3(a)): a function in `manabot/env/observation.py`
-   beside `ObservationSpace`, e.g. `reads(policy, rows, *, seat_mana: bool = True) -> bool`:
+3. **One reader rule** (review Q3(a)): `policy_input_mismatch` in
+   `manabot/env/observation.py` beside `ObservationSpace`:
    native `accepts_layout` plus equal decision contract (`max_actions`,
    `action_overflow`, decision-memory presence and `include_own`,
    `max_focus_objects`, `policy_history_version`, and when `seat_mana=True`,
-   `mana_payment` and `mana_floats`). Row budgets may differ; object strides may
-   not. Internal (no `__all__`). Passed over a self_play-local helper plus a
-   second field list in `vector.py`.
+   `mana_payment` and `mana_floats`). Row budgets may differ. Object strides
+   must match. The helper stays internal.
    - **Caught while writing docs:** `eval/vector.py` must pass `seat_mana=False`
      (matching `docs/evaluation.md` and `tests/eval/test_vector_eval.py`),
      because two checkpoints seated in one vector deal keep independent
@@ -71,39 +70,13 @@ tensors per `+512` fact slots.
 - `e3a3199fb` sets the native and trophy budgets to 2048, pins the frozen recipes
   at 512, and uses one reader rule for warm starts, teachers, and vector seats.
   Vector deals record their combined row limits and share slots when the
-  combined layout and capture settings match.
-- The MLX warm-start path now binds the learner to the run's observation space
-  while retaining the checkpoint's learned arrays and saved readings.
+   combined layout, action-overflow policy and capture settings match.
+- `0d630a573` routes MLX warm starts through fresh policy construction on the
+  run's space, with the checkpoint's weights and readings. Vector backfill
+  compares the encoder's settings. Admission errors name the differing field.
 - The retained witnesses live in `tests/fixtures/fdn-stack-and-facts-capacity.jsonl`.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.
-
-## Pass 2 (next): finish the code review of HEAD
-
-Concept review of `e3a3199fb` (`scratch/concept-review.html`, 2026-12-01):
-both halves are built and true; three small in-scope fixes remain.
-
-1. **MLX warm start falls through to the shared constructor** (review Q2(a),
-   recommended). `manabot/backends/mlx/runtime.py:~160` assigns
-   `pretrained._static.space` and clears `admission_spec`, writing another
-   object's private state. Drop that branch for the non-branch case and build
-   the policy on the run's `space` with the checkpoint's dims/tables/readings,
-   copying weights, as Torch does. Passed over: a rebind method on the policy
-   (the next cached field would also need clearing). Keep the MLX mixed-budget
-   warm-start test in `tests/model/test_fdn_capacity.py` green.
-2. **`take_legs` compares what `open_vector` consumes.** `manabot/eval/vector.py:589`
-   uses `layout != layout or not reads(...)`; with equal layouts `reads` only
-   adds `action_overflow` and `decision_memory_include_own`. Compare the layout
-   and those two fields directly; `reads` stays the admission question.
-3. **Refusals name what differs.** `reads` callers (`self_play.py:549,575`,
-   `vector.py:171`) now refuse only on strides or the decision contract; name
-   the first differing stride/contract field in the `ValueError` (e.g. a helper
-   beside `reads` returning the first mismatch, `reads` = its absence). Add one
-   assertion on the message in an existing mixed-budget test.
-
-Delivers: same behavior, one warm-start path across backends, clear refusals.
-Run the acceptance check below plus `tests/training/test_self_play*.py` touching
-teacher/warm start if present.
 
 ## Acceptance check
 
@@ -120,14 +93,14 @@ stack default and all strides unchanged; both receipts reproduce their typed
 errors at recorded limits and score cleanly at the sized limits; 2048-fact runs
 kickstart from and vector-evaluate against 512-fact checkpoints; docs updated.
 
-Implementation verification on the rebuilt CPython 3.13 extension: 34 focused
-Python checks passed, including the pinned pilot, both recorded failures and
-archive round trips, Torch and MLX padded and live-token scoring, mixed-budget
-teacher and warm-start admission, and real vector play across 512/2048 budgets.
-The public API snapshot matched. The focused Rust test was deferred to CI after
-its debug build spent eight minutes compiling under shared load. The release
-extension built and ran the native receipt tests. Full suites and live CUDA
-memory validation remain for CI and future GPU work, respectively.
+Pass 1 passed 34 focused Python checks on the rebuilt CPython 3.13 extension.
+Pass 2 passed all 102 acceptance and targeted tests in 393 s on that extension.
+Coverage included both retained receipts, the pinned pilot, mixed-budget
+vector play, the pretrained and teacher paths, and MLX memory branching on
+CPU and MPS. The public API snapshot matched and Ruff checks passed.
+The focused Rust debug test remains for CI after its build spent eight minutes
+compiling under shared load in Pass 1. Live CUDA memory validation remains
+future GPU work.
 
 ## Exclusions
 
@@ -143,7 +116,7 @@ memory validation remain for CI and future GPU work, respectively.
   recorded budgets). Vector with two checkpoints widens to the larger budget,
   checkpoint vs heuristic and scalar deals encode at the checkpoint's own (512
   for frozen controls), so the same position plays in one path and truncates in
-  another. Fix: `evaluation_space(policy)` beside `reads`, raising each
+  another. Fix: `evaluation_space(policy)` beside `policy_input_mismatch`, raising each
   positive row limit to at least the native default (zeros stay zero for
   decision memory), used by `admit_active_match` and `ScalarSampler.choose`.
   Not here: the brief says preserve existing checkpoints' behavior and this
