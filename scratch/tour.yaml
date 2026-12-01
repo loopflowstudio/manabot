@@ -1,4 +1,4 @@
-at: 4acfb3c3ec145257be3be05b18a59e0a668cdbe1
+at: 75690a61f67afeba43de5226148f83f702c113a6
 first:
   - path: docs/training.md
     why: Replay instructions and runtime agreement fields
@@ -7,7 +7,7 @@ first:
   - path: managym/replay.py
     why: Compare the recorded build with the running engine
   - path: manabot/training/state/game_errors.py
-    why: Bind the build and replay a receipt
+    why: Bind the build and admit a receipt for replay
   - path: tests/training/test_self_play_loop.py
     why: Reproduce a failure from real self-play
   - path: tests/training/test_game_errors.py

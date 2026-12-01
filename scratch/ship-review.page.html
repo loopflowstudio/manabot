@@ -1,0 +1,95 @@
+<h1>Replay a failed self-play game</h1>
+<p><a href="https://github.com/loopflowstudio/manabot/pull/679">PR #679 · Replay failed self-play games on the build that recorded them</a></p>
+
+<h2>What was built</h2>
+<p>Run the replay CLI on the failed line in a self-play ledger. It executes the saved actions and reports whether the engine build, the pre-command frame, and the failure agree. Older receipts now give a usage error that names the opt-in flag.</p>
+<p><strong>How to try it</strong> Run <code>uv run --no-sync python -m manabot.training.state.game_errors .runs/qa583/old.jsonl --attempt 1 --seconds 30 --allow-changed-runtime</code> from this checkout.</p>
+<pre><code>game_errors.py: error: recorded runtime identities are missing; explicit --allow-changed-runtime required</code></pre>
+<p>Without the flag the command above exits 2 with that message. With the flag, the old-format QA copy reproduces the capacity failure. The output includes these fields.</p>
+<pre><code>{"status":"failed","original_outcome":"resource_limit","action_index":54,
+ "error":"observation capacity exceeded: agent_permanents 8 &gt; 7",
+ "matches_binding":true,"at_retained_failure":true,"matches_error":true,
+ "matches_runtime":null}</code></pre>
+<p>On the build that wrote the QA ledger, the same failure had <code>matches_runtime: true</code>. The retained QA ledger now differs from this checkout's native extension. It exited 2 by default and reproduced the failure with <code>matches_runtime: false</code> under the flag. Its bytes stayed identical. A fresh self-play test also reproduced a failure on its recording build.</p>
+<p>The triggering Etude run was <code>fdn_vs_fdn_tla/fdn-tla@40902</code>, ledger line 780. The implementation pass used line 2 of the retained failure export for seed 51500 after fetching the full ledger stalled. It exited 2 by default. The override reported <code>null</code>, matched the retained frame, and advanced after 558 commands on that checkout. QA separately used a local self-play receipt with the identities removed, and resumed training across an old-format parent without rewriting it. <a href="qa.html">QA · Failed ledger replay on real self-play runs</a></p>
+
+<h2>How it works</h2>
+<p>Self-play opens a ledger once per run attempt. The existing loop passes its own context to each append.</p>
+<lf-file path="manabot/training/loops/self_play.py" lines="1177-1185"></lf-file>
+<lf-diff path="manabot/training/state/game_errors.py" lines="244-272">
+  <lf-note line="247">Capture the process's build when opening the ledger. Each receipt uses that snapshot.</lf-note>
+  <lf-note line="267">Include the identities on each non-completed receipt so an exported line carries its build.</lf-note>
+</lf-diff>
+<lf-diff path="managym/replay.py" lines="448-507">
+  <lf-note line="466">The native extension is hashed once. Source-aware replay also checks the recording source when native bytes match.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/training/state/game_errors.py" lines="388-443">
+  <lf-note line="426">A ledger reader accepts absent or null identities as unknown. A present value must be a JSON object.</lf-note>
+  <lf-note line="442">Both supported inputs return the running native digest and the same runtime agreement field.</lf-note>
+</lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<table>
+  <thead><tr><th>Surface</th><th>Contract</th></tr></thead>
+  <tbody>
+    <tr><td><code>game-attempts/NNNN.jsonl</code></td><td>One schema-1 receipt per line, numbered from 1 by the CLI. A non-completed receipt has top-level <code>identities</code> beside <code>policy</code>, <code>attempt</code>, and <code>context</code>. Completed receipts omit it.</td></tr>
+    <tr><td><code>GameErrorLedger</code></td><td>The ledger handle owns the path, error policy, and runtime identity snapshot. Resume restores counts from earlier files and opens a new ledger for the current process.</td></tr>
+    <tr><td><code>RuntimeCheck</code></td><td><code>check_replay_runtime</code> returns the running <code>native_sha256</code>, <code>matches</code>, and a refusal reason. Training replay requires native and source digests. Historical arena traces check the native digest.</td></tr>
+    <tr><td><code>game_errors</code> JSON</td><td><code>matches_runtime</code> is <code>true</code> for agreement, <code>false</code> for a changed or incomplete recorded build, and <code>null</code> for absent, null, or empty identities. <code>native_sha256</code> reports the running extension. These fields also appear for <code>GameRecord</code> input.</td></tr>
+  </tbody>
+</table>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+  <li>Top-level identities give the ledger one owner for build evidence and follow the <code>GameRecord</code> layout. Storing them in <code>context</code> would put that evidence in caller-owned metadata. A header would change one-based receipt selection, and a sidecar would have to travel with the receipt.</li>
+  <li>Resume and replay read old ledgers as written. The override authorizes execution on a build that could differ. Runtime agreement stays independent of whether replay reached the recorded boundary and reproduced its error.</li>
+  <li>Replay reads private training files and executes their saved inputs in a subprocess with a wall-time limit. This PR changes the runtime admission check and validates the shape of ledger identities before executing saved inputs. Run <code>lf security-review</code> before delivery to review that boundary.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<p>The published head <code>3bba8523c</code> stayed within the 10% budget against the reference rebuilt on the same runner. Search evaluates possible actions by simulating games. The worst reply is the slowest individual search decision. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46729809982/job/142937872302">Engine Budget · Paired benchmark and artifact</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>PR head</th></tr></thead>
+  <tbody>
+    <tr><td>Engine steps per second</td><td>32,784</td><td>31,617 (−3.6%)</td></tr>
+    <tr><td>Search total</td><td>63.238 s</td><td>65.356 s (+3.3%)</td></tr>
+    <tr><td>Worst search reply</td><td>1.688 s</td><td>1.748 s (+3.6%)</td></tr>
+    <tr><td>Workload and digests</td><td>119,453 steps across 512 games</td><td>Same counts, step digest, and all three search digests</td></tr>
+  </tbody>
+</table>
+<p>The four raw samples agree on decisions, candidate-action counts, simulation counts, and score digests. At 6,208, 7,424 and 6,976 simulations, elapsed time per simulation by seed moved from 4.111 to 4.234 ms, 2.455 to 2.543 ms, and 2.794 to 2.894 ms. This is a timing difference on the same workloads. The PR changes Python hashing at record startup and replay admission, with streamed native hashing in place of a full-file allocation. The Rust step and search benchmarks invoke neither that code nor the ledger writer. The comparison against the older reference does not isolate the cause of the timing difference.</p>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="runtime-reporting" title="Build agreement across replay tools" recommendation="File Task">
+  <p>The engine and arena replay commands omit runtime agreement under the override. The record walker uses its own comparison and skips missing keys. The training CLI reports <code>false</code> without saying which digest differed. MTG-610 owns one consistent comparison and result across these consumers. <a href="https://linear.app/loopflow/issue/MTG-610/report-runtime-agreement-consistently-across-replay-tools">MTG-610 · Report runtime agreement consistently across replay tools</a></p>
+</lf-component>
+<lf-component name="decision" id="source-revision" title="Source revision on the receipt" recommendation="Drop">
+  <p>The refusal tells operators to use the original revision. They can look it up on the Etude run. The review found no diagnosis blocked by that lookup, so no Task was created for adding a revision field to receipts.</p>
+</lf-component>
+<lf-component name="decision" id="failure-forms" title="Two forms of failure evidence" recommendation="Drop">
+  <p>Recovered failures use ledger attempts. Strict failures can use a separate <code>GameRecord</code>. The CLI keeps both input and output shapes, with common runtime fields. A single failure format would affect capture, resume, and existing readers, and QA found no need for it to replay these failures.</p>
+</lf-component>
+<lf-component name="decision" id="cli-usage" title="Missing path and time-limit help" recommendation="Fix here">
+  <p>Fixed during ship review. A missing receipt now exits 2 and names its path, and <code>--help</code> explains <code>--seconds</code> and its default. Both were verified through the CLI.</p>
+</lf-component>
+<lf-component name="decision" id="progress-stream" title="GameRecord progress output" recommendation="Drop">
+  <p>QA reported an extra progress line. The current retained-boundary progress line goes to stderr. A replay through the receipt CLI confirmed that stdout parses as one JSON result.</p>
+</lf-component>
+
+<h2>Numbered questions</h2>
+<p>The headless decision is to deliver. A later reviewer can still revisit these choices. There was no participant reply.</p>
+<div data-choice="q1" data-label="1. Where the build is stored">
+  <p>1. Where should the build live once receipts start freezing the format?</p>
+  <button data-value="a">a. Keep ledger-owned top-level identities (chosen)</button>
+  <button data-value="b">b. Revisit placement before delivery</button>
+</div>
+<div data-choice="q2" data-label="2. Source revision lookup">
+  <p>2. Is the Etude run lookup sufficient when choosing the original revision?</p>
+  <button data-value="a">a. Keep the lookup in Etude (chosen)</button>
+  <button data-value="b">b. Track a revision field on future receipts</button>
+</div>
+<div data-choice="q3" data-label="3. Consistent build reporting">
+  <p>3. Keep cross-tool reporting in the filed follow-up?</p>
+  <button data-value="a">a. Keep MTG-610 in Infrastructure (chosen)</button>
+  <button data-value="b">b. Drop the follow-up</button>
+</div>
