@@ -1,0 +1,6 @@
+at: 2199d0b21d4190efafbb5aa47db5871b1910e987
+first:
+  - path: scratch/plan.md
+    why: L4 receipts, fixed-rollout parity failure, and repeat limit
+  - path: AGENTS.md
+    why: Workload limits established after the local memory reset
