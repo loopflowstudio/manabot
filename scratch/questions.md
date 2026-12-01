@@ -227,3 +227,11 @@ Assumptions taken with nobody present; each is reversible.
   favor its trap). Passed over 2b (keep, flagged).
 - Took 3a: rename `villain_hand` → `villain_hidden_cards`. Irreversible once
   PR #672 merges (position file field name).
+
+## Pass 15 implementation choices
+
+- Used the suite's Limited legality mask for the probe. The 347-card TLA
+  Limited pool includes 61 bonus-sheet cards beyond the earlier review's
+  set scan. The broader catalog uses world Limited.
+- Kept the sweeper position and set villain's life to two. Either surviving
+  attacker can now deal lethal while tapping out still loses to the sweeper.

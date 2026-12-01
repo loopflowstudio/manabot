@@ -88,13 +88,11 @@ truth.
 - `HEURISTIC_VERSION` leaves the suite identity (the heuristic only appears in
   the recorded ladder).
 
-### Information-fair construction rules (enforced by `validate`)
+### Hidden cards and deck construction
 
-A forced win must be decidable from what the hero sees:
-
-- **Public-info positions (default):** villain hand is empty; every villain
-  threat is public (board, activated abilities, graveyard). A single non-empty
-  villain hand remains rejected (`hidden_villain_card`).
+- **Single-world positions.** The injected villain hand is empty
+  (`hidden_villain_card` otherwise). Any unseen villain cards are basic lands
+  whose identities the solver is never shown.
 - **Multi-world `playing_around` positions (`∀ h ∈ H`):** see
   [Multi-world proof](#multi-world-proof-playing_around) below.
 - **Each library is one basic land type** beyond the setup cards, so draws are
@@ -102,14 +100,14 @@ A forced win must be decidable from what the hero sees:
 
 ### Multi-world proof (`playing_around`)
 
-A `playing_around` position declares a positive `villain_hand` count. The
+A `playing_around` position declares a positive `villain_hidden_cards` count. The
 suite derives every distinct hand of that size from `decks.villain` after
 subtracting villain's setup cards. Each hand is one world. Admission requires
 at least two worlds. The ten other categories omit the field.
 `setup.villain.hand` stays empty in every category.
 
 **World construction — prelude once, then fork and deal at the root.**
-`build_worlds` injects the board and reserves up to `villain_hand` remaining
+`build_worlds` injects the board and reserves up to `villain_hidden_cards` remaining
 copies of each card at the bottom of villain's library. It runs the prelude
 once from an empty villain hand, then forks the root and deals each hand
 alongside any prelude draws. The pending hero decision stays in place and
@@ -179,6 +177,11 @@ weaker; the puzzle's truth is the game-theoretic one.
 - **Cook.** Check unlisted departures from the winning and allowed hero
   prefixes through `tactic_steps`. A departure that wins the belief with
   events in view is `unintended_line`.
+- **Format-card probe.** During `validate --admit`, replace one villain
+  library basic with each card legal in the position's Limited format and
+  absent from the authored deck. If the tested win loses in the wider belief
+  and a trap wins with a hand containing that card known, return
+  `trap_favored_by_unlisted_card`. Each substitution gets a separate budget.
 
 **Scoring — belief-synchronized, against a concealing villain (review F1/Q1a).**
 A trial carries the belief, not independent worlds. At each shared hero view
@@ -198,7 +201,7 @@ naming the lost hand, so `Aggregate.trials` is unchanged. The random gate
   conceal, `passive_rollout` reveals the card, and the checkpoint branches.
 
 **Frozen identities survive.** `position_digest` omits an unset
-`villain_hand`, preserving the 105 public digests and the frozen
+`villain_hidden_cards`, preserving the 105 single-world digests and the frozen
 `tla-launch` identity. `Proof` and `Reason` carry the relevant hand when
 there is a world-specific witness.
 
@@ -343,7 +346,7 @@ take the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
   name, fixed once PR #672 merges: rename, update ten position files, docs,
   tests, re-admit ten digests. The 105 public digests omit the field.
 
-## Next passes
+## Implementation passes 8–15
 
 8. **Sound scoring and proof contract** — `5c793f900`, docs `9c7a78912`.
 9. **Worker layering** — `4d33f4249`; `calibrate` 40-row roster 310 s (was
@@ -390,15 +393,25 @@ take the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
     migrated and re-admitted. The Cunning Maneuver trap on `opposite_removal`
     passes admission even though it wins against every hand when known.
     Scoring retained the frozen cohort's closed-decklist setting.
-15. **Format-card check, sweeper repair, honest naming (next).** Build the
-    F1 admission check and run it on all ten hidden-hand positions; repair or
-    replace `leave_quench_for_the_sweeper` until it passes; rename
-    `villain_hand` → `villain_hidden_cards`; fix the F2 wording. Then
-    `validate --admit` the whole suite (105 public records and the
-    `tla-launch` identity `ad3f2918…` must not move; ten hidden-hand digests
-    re-admit) and rescore `w160l8` u2000 twice byte-identical. Teaches whether
-    the suite's hidden-hand claim holds against the format, and the check's
-    real admission cost.
+15. **Unlisted format cards, sweeper repair, and hidden-card count** — `c113310ef`.
+
+## Pass 15 evidence
+
+- Whole-suite `validate --admit` accepted 115 positions in 247.04 s. The
+  authored proofs visited 113,396 nodes. The ten hidden-hand positions
+  passed 3,444 substitutions from the 347-card TLA Limited pool, which
+  includes 61 bonus-sheet cards absent from the earlier review probe.
+- `leave_quench_for_the_sweeper` now starts villain at two life, so either
+  surviving attacker is lethal. The four-life setup reproduces the
+  Heartless Act reversal in the CLI regression. The repaired position
+  stays beyond heuristic and the random solve count moves from 0/32 to 2/32.
+- The 105 single-world admission records and the 40-position `tla-launch`
+  identity `ad3f29185bfb9cb922c08afb50d55e0d8de71719f034c14b1444d2119f6f60d3`
+  matched exactly. Two four-worker Torch scores of retained `w160l8` u2000
+  took 16.36 s and 8.16 s, both 44/115 overall and 3/10 on
+  `playing_around`. JSON and Markdown matched byte for byte. Evidence is
+  under `.runs/tactics-pass15/`.
+- The 18 focused admission and hidden-hand tests passed.
 
 ## Pass 14 evidence
 
@@ -472,7 +485,8 @@ Then delete `scratch/` in the pre-land commit.
   item above as one engine Task.
 - **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7,
   181e5aed3 F5). New report with a committed paragraph over 81 public-info +
-  the TLA `playing_around` positions against the current villain. The
+  the TLA `playing_around` positions against the current villain, plus the
+  non-land-draw probe from the single-world review. The
   disclosure comparison in the review used a configuration different from
   the training setting. Ask whether 38-basic shells explain the flat `w64`
   curve (ρ 0.295). Separate experiment.
@@ -497,7 +511,7 @@ failures `failed`, no traces, no training-loop hook, no GPU.
 ## User-facing docs
 
 `docs/evaluation.md#tactics-suite`, `manabot/README.md` and CLI help cover
-eleven categories, closed-decklist scoring, the `villain_hand` schema,
+eleven categories, closed-decklist scoring, the `villain_hidden_cards` schema,
 belief-synchronized scoring and the `Lost hand` column for positions with
 hidden cards. Both frozen calibration reports record the training and
 scoring disclosure used.
