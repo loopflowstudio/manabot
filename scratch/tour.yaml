@@ -1,31 +1,29 @@
-at: 41747e69f89a7f21d5fe40dd35f5db49dbb53643
+at: cb5af99dde57a7f6b627421c5d8ccdbfdad8d2f3
 first:
   - path: docs/evaluation.md
     why: Scoring scopes, commands, and proof rules
-  - path: manabot/tactics/positions/playing_around/deny_the_rings_excess_damage.json
-    why: Holding back small attackers denies excess-damage lifegain
-  - path: manabot/tactics/positions/playing_around/leave_quench_for_the_sweeper.json
-    why: Keeping mana open protects the turn-three attack
-  - path: manabot/tactics/positions/playing_around/reserve_burn_for_the_burn_spell.json
-    why: A single strategy beats three possible hands
-  - path: manabot/tactics/positions/playing_around/
-    why: Ten proved hidden-hand positions
   - path: manabot/tactics/position.py
-    why: Categories, deadlines, and declared hidden hands
+    why: Derives distinct hands from remaining deck copies
   - path: manabot/tactics/play.py
     why: Shared prelude, world forks, and canonical hero views
   - path: manabot/tactics/proof.py
-    why: Forced wins, villain refutations, and alternative openings
+    why: Forced wins, belief refutations, and alternative openings
   - path: manabot/tactics/score.py
     why: Greedy policy play against the refuting villain
-  - path: manabot/tactics/admission.py
-    why: Admission evidence and the fixed calibration roster
+  - path: manabot/tactics/run.py
+    why: Reports which hidden hands beat the solver
   - path: tests/tactics/test_tactics_playing_around.py
     why: Individually winning worlds can share a losing belief
+  - path: manabot/tactics/positions/playing_around/reserve_burn_for_the_burn_spell.json
+    why: One strategy beats three possible hands
+  - path: manabot/tactics/positions/playing_around/
+    why: Ten proved hidden-hand positions
+  - path: manabot/tactics/admission.py
+    why: Admission evidence and the fixed calibration roster
   - path: tests/tactics/test_tactics_admission.py
     why: Coverage floors and proofs for the full suite
   - path: experiments/reports/tactics_win_or_lose_calibration.md
-    why: Frozen prediction, checkpoint cohort, and calibration results
+    why: Frozen prediction, disclosure, and calibration results
   - path: manabot/tactics/CATALOG.md
     why: Candidate coverage and remaining card dependencies
   - path: manabot/tactics/admitted.json

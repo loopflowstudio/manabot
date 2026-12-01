@@ -102,23 +102,19 @@ A forced win must be decidable from what the hero sees:
 
 ### Multi-world proof (`playing_around`)
 
-A `playing_around` position declares `villain_hands`: ≥2 hands of equal size,
-distinct as multisets (`setup.villain.hand` stays empty). The field is required
-on `playing_around` and forbidden on the other ten categories (review Q2a).
-Each hand is one world. Probes on HEAD `21243bb10` used Otter-Penguin against
-`[["Island"], ["It'll Quench Ya!"]]`; the 65f87f9d0 concept review
-(`scratch/concept-review.html`) re-probed and corrected the plan below.
+A `playing_around` position declares a positive `villain_hand` count. The
+suite derives every distinct hand of that size from `decks.villain` after
+subtracting villain's setup cards. Each hand is one world. Admission requires
+at least two worlds. The ten other categories omit the field.
+`setup.villain.hand` stays empty in every category.
 
 **World construction — prelude once, then fork and deal at the root.**
-`decks.villain` contains the multiset union of the hands plus the board and
-one basic filler: one decklist, one `matchup`, one shuffle. `build_worlds`
-injects the board, parks the whole union on the library bottom
-(force into hand, `scenario_clear_hand`, `managym/src/flow/scenario.rs:104`),
-runs `prelude` **once** with villain's hand empty, then forks the root per
-world: clear hand, force `h`, and read hero's observation with
-`scenario_refresh()` at a priority root or `decision_observation()` otherwise.
-Root ids are equal by construction; equal canonical hero views are still
-checked (`worlds_distinguishable`).
+`build_worlds` injects the board and reserves up to `villain_hand` remaining
+copies of each card at the bottom of villain's library. It runs the prelude
+once from an empty villain hand, then forks the root and deals each hand
+alongside any prelude draws. The pending hero decision stays in place and
+`decision_observation()` reads the observation of each fork. Canonical hero
+views must still agree at the tested decisions (`worlds_distinguishable`).
 - Replaced: injecting `h` on turn 1 and replaying the prelude per world. Review
   probe (F3) on `take_the_small_hit_to_keep_the_lord` with
   `[["Forest"], ["Pillar Launch"]]`: world 1 stops at turn-1 villain priority
@@ -154,12 +150,13 @@ hero view key. `belief_wins`:
 - Any member already lost under `adversary` loses the belief (cheap prune).
 - Otherwise some hero action index must work: apply it to every member,
   expand every villain choice to the next hero decision or the end
-  (deduplicated by state digest), fail on any unsolved terminal, group by hero
-  view key, and require every group to win.
+  (deduplicated by world, state digest and view), fail on any unsolved terminal,
+  group by hero view key, and require every group to win.
 - On a loss it records the refutation: the losing group `V*` (or the unsolved
   terminal) and the villain choices reaching it, so scoring can replay it.
-- Memo on sorted member digests; every expansion counts against the
-  position's one `NODE_LIMIT` (200k); over budget is `adversary_incomplete`.
+- Memo on the hero view and sorted members' world identifiers and digests.
+  Every expansion counts against the position's one `NODE_LIMIT` (200k).
+  Going over budget is `adversary_incomplete`.
 
 Grouping only refines, so hero has perfect recall. A memoryless checkpoint is
 weaker; the puzzle's truth is the game-theoretic one.
@@ -168,21 +165,20 @@ weaker; the puzzle's truth is the game-theoretic one.
 
 - **Tested window.** `win`'s first `tactic_steps` choices, every
   `allow_prefixes` entry and every trap replay as hero-only choices with equal
-  hero view keys in every world; otherwise `worlds_distinguishable` (fatal).
+  hero view keys including events in every world. A difference returns
+  `worlds_distinguishable`.
 - **Win.** `belief_wins` holds after every hero step of `win[:tactic_steps]`
-  (`win_failed`). The rest of `win` is the reader's variation in
-  `villain_hands[0]`: it replays to a win there and passes
-  `first_losing_step` (no cooperative villain in the witness).
-- **Allowed prefixes.** Each passes `belief_wins` after every step
-  (`prefix_loses`).
-- **Trap.** Per world with perfect information: wins in ≥1 world
-  (`trap_never_wins`, modify) and loses in ≥1 (`trap_wins`). The recorded
-  refutation names the hand that beats it.
-- **Cook.** Walk the whole hero prefix tree to `tactic_steps` (not only root
-  departures); any node outside `win`/`allow_prefixes` with a belief win is
-  `unintended_line`.
-- Unequal sizes, <2 hands, multiset duplicates, or a hand on another category
-  fail `Position` validation; a deck lacking the union is `build_error`.
+  (`win_failed`). The rest of `win` is the reader's variation in the first
+  derived world. It replays to a win there and passes `first_losing_step`.
+- **Allowed prefixes.** Each passes the win proof after every step
+  (`prefix_loses`). Win and prefix searches exclude event batches so the
+  hero can force the win without using skipped-priority timing.
+- **Trap.** Wins with at least one known hand (`trap_never_wins` otherwise)
+  and loses against the belief refutation with events in view (`trap_wins`
+  otherwise). The recorded outcome names the hand in the losing line.
+- **Cook.** Check unlisted departures from the winning and allowed hero
+  prefixes through `tactic_steps`. A departure that wins the belief with
+  events in view is `unintended_line`.
 
 **Scoring — belief-synchronized, against a concealing villain (review F1/Q1a).**
 A trial carries the belief, not independent worlds. At each shared hero view
@@ -201,10 +197,10 @@ naming the lost hand, so `Aggregate.trials` is unchanged. The random gate
   proved-losing root move: when each world wins alone, villain does not
   conceal, `passive_rollout` reveals the card, and the checkpoint branches.
 
-**Frozen identities survive.** `position_digest` omits `villain_hands` when
-unset, so introducing `villain_hands` preserves the 105 public admissions
-and the frozen `tla-launch` roster identity. `Proof`/`Reason` gain optional per-world fields (winning and refuting
-hand per trap).
+**Frozen identities survive.** `position_digest` omits an unset
+`villain_hand`, preserving the 105 public digests and the frozen
+`tla-launch` identity. `Proof` and `Reason` carry the relevant hand when
+there is a world-specific witness.
 
 ### Position record shrinks
 
@@ -280,11 +276,10 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - **Belief-synchronized scoring against a concealing villain** (review Q1a).
   Passed over: independent per-world `villain_reply` — cheaper, but credits
   proved-losing moves when the villain reveals the card it should hide.
-- **`villain_hands` only on `playing_around`** (Q2a). Passed over: allowing it
-  on any category — no schema change later, but blurs the public-information
-  categories. A file-format boundary once positions are checked in.
-- **Witness tail checked with `first_losing_step` in `villain_hands[0]`**
-  (Q3a). Passed over: replay-to-win only.
+- **`villain_hand` only on `playing_around`** (Q2a). The field defines the
+  line between the public-information categories and the new category.
+- **Witness tail checked with `first_losing_step` in the first derived world**
+  (Q3a).
 - **Score against the refuting villain**, so conversion counts. Passed over:
   scoring only the key move in the window (cheaper, but credits a right move
   that never wins).
@@ -314,17 +309,18 @@ Machinery sound; all ten hidden-hand positions survive the probes; scoring
 groups give byte-equal logits at every root. Two concepts misalign. Headless
 choices took the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
 
-- **F1 — decklist disclosure (fix, pass 14).** `play.py:69-79` plays
-  `decklists="closed"`; the retained cohort trained open (`MatchConfig`
-  default, `manabot/infra/config.py:236`). Probe: `--subset tla`, `w160l8`
-  u2000, closed 39/91 vs open 40/91, 7 of 91 positions flip. All ten authored
-  `villain_hands` equal the hands derivable from `decks.villain` minus the
-  board. **Choice 1a, for review:** score open; replace `villain_hands` with a
-  hidden-card count (`villain_hand: PositiveInt`) whose worlds are derived from
-  the villain decklist less its setup cards. Passed over 1b (keep authored
-  list + coverage check: two owners of one fact) and 1c (stay closed: known
-  train/test mismatch in every score). Irreversible once PR #672 merges (file
-  field name; disclosure of published scores).
+- **F1 — decklist disclosure and duplicated hands.** The review found seven
+  solve flips out of 91 when toggling disclosure for `w160l8` u2000, and all
+  ten authored hand lists matched the possible hands derived from the deck.
+  It recommended open scoring based on the `MatchConfig` default.
+  **Pass 14 counterexample.** At the retained cohort's freeze
+  `82c5d1d1b7cf`, `experiments/tla_trophies_colab.py:53` inherits
+  `trophies.settings(config)`. `experiments/tla_trophies.py:106` sets
+  `UniformDecks(decklists="closed")`, which collection passes to the game
+  setup. The [training report](../experiments/reports/tla_trophies_colab.md)
+  corroborates it. Closed scoring matches the recorded training; advance to
+  review with the proposed open switch and dependent flat MC removal held.
+  Hand derivation is independent of what decklist is shown to the solver.
 - **F2 — "that play loses" has three meanings (fix, pass 14).** Traps judged
   per world with the hand face up (`proof.py:543-562`): constructed
   `opposite_removal` after Cunning Maneuver wins both worlds alone but its
@@ -383,30 +379,23 @@ choices took the recommended 1a / 2a / 3a (also in `scratch/questions.md`).
     No new card definitions were needed. The opposite-removal regression
     proves a win in each hand by itself and a refutation in the shared belief.
 
-14. **Open decklists, derived worlds, one losing-play rule** (review F1–F3).
-    - `matchup()` drops `decklists="closed"`; report header and
-      `docs/evaluation.md#tactics-suite` / `manabot/README.md` say open.
-    - `Position.villain_hands` → `villain_hand: int` (count, `playing_around`
-      only); `Position.worlds()` derives distinct hands from `decks.villain`
-      minus every villain setup card. Delete the equal-size / multiset /
-      non-empty validators, `hand_union` and the deck-lacks-copies check.
-      Rewrite the ten position files; re-admit them (digests move; none are in
-      `tla-launch`). The 105 public digests and the `tla-launch` identity
-      `ad3f2918…` must not move; public ladder rows may, re-recorded by
-      `validate`.
-    - `prove_worlds`: trap loss and cook via `refute` on the belief with
-      `events=True`; per-world search only for "wins ≥1 world"; memo keyed by
-      view. Directed test: `opposite_removal` Cunning Maneuver as a trap is
-      accepted (not `trap_wins`).
-    - `render_report` "Lost hand" keyed on hidden cards (F3).
-    - `closed_flat_mc_scores`: drop from `Baseline` or switch to the open
-      sampler (simpler: drop).
-    - Dated line in both frozen calibration reports: taken under closed
-      decklists, which the cohort never trained with.
-    - Check: whole-suite `validate` (115 accept), `score --subset tla` twice
-      byte-identical on `w160l8` u2000, focused `tests/tactics`.
-    Teaches: how much of the 44/115 moves under open lists, and whether any
-    playing_around position was relying on the author's narrower hand list.
+14. **Derived hidden hands and belief refutations** — `cb5af99dd`. All ten
+    migrated and re-admitted. The Cunning Maneuver trap on `opposite_removal`
+    passes admission even though it wins against every hand when known.
+    Scoring retained the frozen cohort's closed-decklist setting.
+
+## Pass 14 evidence
+
+- Whole-suite `validate --admit` accepted 115 positions in 113,396 nodes.
+  All 105 public admission records and the 40-position launch identity
+  `ad3f29185bfb9cb922c08afb50d55e0d8de71719f034c14b1444d2119f6f60d3`
+  matched the entry commit.
+- `w160l8` u2000 solved 39/91 TLA positions in 2.75 s and 3.51 s, with
+  byte-identical JSON and Markdown. It solved 44/115 overall in 3.81 s,
+  including 3/10 hidden-hand positions. No position changed solve status
+  from pass 13 and no positions failed. Output is in `.runs/tactics-pass14/`.
+- All 158 focused tactics tests passed. The hidden-hand filter passed again
+  after restoring the full diagnostic line on rejected traps.
 
 ## Pass 13 evidence
 
@@ -467,11 +456,10 @@ Then delete `scratch/` in the pre-land commit.
   item above as one engine Task.
 - **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7,
   181e5aed3 F5). New report with a committed paragraph over 81 public-info +
-  the TLA `playing_around` positions, scored open against the current villain
-  (the frozen ρ values used a decklist block the cohort never trained
-  without); ask whether
-  38-basic shells explain the flat `w64` curve (ρ 0.295). The frozen 40-row
-  report stays. Separate experiment.
+  the TLA `playing_around` positions against the current villain. The
+  disclosure comparison in the review used a configuration different from
+  the training setting. Ask whether 38-basic shells explain the flat `w64`
+  curve (ρ 0.295). Separate experiment.
 - **Score checkpoints with decision memory or belief features** (review
   F4). `score_checkpoint` refuses them, so the models most likely to play
   around a card cannot be scored. Needs decision records fed along the scored
@@ -492,13 +480,8 @@ failures `failed`, no traces, no training-loop hook, no GPU.
 
 ## User-facing docs
 
-`docs/evaluation.md` (`#beyond-win-rate`, `#tactics-suite`) and
-`manabot/README.md`: updated for the ten public-information categories in
-`9c7a78912`, and pre-updated for `playing_around` (category table,
-belief-synchronized scoring and `Lost hand` column on subsets with
-`playing_around`, `villain_hands` schema and `pay_for_the_counter.json`
-example, world-forking `prelude` rule, hero-only tested window, information-set
-proof / per-world trap checks, and `trap_never_wins` /
-`worlds_distinguishable` reasons). Pass 12 should match `report.md`'s
-conditional `Lost hand` column (four-column table kept on `tla-launch`) and
-per-world `validate` / `results.json` evidence.
+`docs/evaluation.md#tactics-suite`, `manabot/README.md` and CLI help cover
+eleven categories, closed-decklist scoring, the `villain_hand` schema,
+belief-synchronized scoring and the `Lost hand` column for positions with
+hidden cards. Both frozen calibration reports record the training and
+scoring disclosure used.

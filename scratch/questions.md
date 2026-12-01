@@ -208,3 +208,12 @@ Assumptions taken with nobody present; each is reversible.
   events; wins hold for the hero without events.
 - Took 2a: hidden cards stay tied to `playing_around`; only the report
   column keys on hidden cards.
+
+- Pass 14 found the retained Colab launch inherits closed disclosure at
+  `82c5d1d1b7cf`. `experiments/tla_trophies_colab.py:53` calls
+  `trophies.settings`, which sets `UniformDecks(decklists="closed")` in
+  `experiments/tla_trophies.py:106`. Kept closed scoring and its flat MC
+  baseline while proceeding with the hand representation and F2–F3.
+- Derived hands start with the most plentiful residual card names, with
+  ties broken by name. This preserves the blank-land reference variations
+  and makes witness choice independent of JSON key order.
