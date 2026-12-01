@@ -20,17 +20,19 @@ from manabot.sim.players import build_code_player
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
+    Play,
     Solver,
-    build_position,
+    build_worlds,
     commit,
     deck_issues,
     finished,
+    hero_view_key,
     matchup,
     solved,
     suite_format,
 )
-from manabot.tactics.position import Position
-from manabot.tactics.proof import NODE_LIMIT, Search, villain_reply
+from manabot.tactics.position import Hand, Position
+from manabot.tactics.proof import NODE_LIMIT, Member, Search, refute, villain_reply
 import managym
 from managym.decision import Observation
 
@@ -40,9 +42,16 @@ RANDOM_TRIALS = 32
 
 @dataclass(frozen=True)
 class DealResult:
+    """One trial; on `playing_around`, solved only if every world is won.
+
+    `line` is the first lost world's play (else the first world's), and
+    `lost_hands` names the villain hand of each lost world.
+    """
+
     seed: int
     solved: bool
     line: tuple[PlayedAction, ...]
+    lost_hands: tuple[Hand, ...] = ()
 
 
 def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
@@ -90,18 +99,85 @@ def score_deal(
     *,
     node_limit: int = NODE_LIMIT,
 ) -> DealResult:
-    play = build_position(position, seed, setup)
+    worlds = build_worlds(position, seed, setup)
     search = Search(node_limit)
+    if len(worlds) == 1:
+        play = play_out(worlds[0], position, solver, search)
+        return DealResult(seed, solved(play, position), play.line)
+    ended = score_worlds(worlds, position, solver, search)
+    lost = [world for world, play in enumerate(ended) if not solved(play, position)]
+    hands = position.worlds
+    return DealResult(
+        seed,
+        not lost,
+        ended[lost[0] if lost else 0].line,
+        tuple(hands[world] for world in lost),
+    )
+
+
+def check_length(play: Play, position: Position) -> None:
+    if len(play.line) >= 2_000:
+        raise PositionError(f"{position.key}: exceeded 2,000 decisions")
+
+
+def play_out(play: Play, position: Position, solver: Solver, search: Search) -> Play:
+    """Play one world to its end: the solver as hero, the scoring villain against it."""
     while not finished(play, position):
-        if len(play.line) >= 2_000:
-            raise PositionError(f"{position.key}: exceeded 2,000 decisions")
+        check_length(play, position)
         index = (
             solver(play.env, play.obs)
             if play.obs.agent.player_index == HERO
             else villain_reply(play, position, search)
         )
         play = commit(play, index)
-    return DealResult(seed, solved(play, position), play.line)
+    return play
+
+
+def score_worlds(
+    worlds: tuple[Play, ...], position: Position, solver: Solver, search: Search
+) -> tuple[Play, ...]:
+    """Play every world at once against a villain that conceals when that refutes.
+
+    Worlds the hero cannot tell apart form a belief: the solver chooses once
+    from the shared view and the index applies in each. When that action
+    loses the belief, villain follows the proof's refutation in the worlds
+    it needs, which may mean passing with the card it holds; otherwise each
+    world's villain replies alone. Worlds that the hero can tell apart then
+    continue separately.
+    """
+    ended: dict[int, Play] = {}
+    pending = [[Member(world, play) for world, play in enumerate(worlds)]]
+    while pending:
+        belief = pending.pop()
+        if len(belief) == 1:
+            member = belief[0]
+            ended[member.world] = play_out(member.play, position, solver, search)
+            continue
+        lead = belief[0].play
+        check_length(lead, position)
+        index = solver(lead.env, lead.obs)
+        after = [Member(m.world, commit(m.play, index)) for m in belief]
+        refutation = refute(after, position, search)
+        replies = refutation.replies if refutation is not None else {}
+        groups: dict[str, list[Member]] = {}
+        for member in after:
+            play = member.play
+            if member.world in replies:
+                for reply in replies[member.world]:
+                    play = commit(play, reply)
+            else:
+                while (
+                    not finished(play, position) and play.obs.agent.player_index != HERO
+                ):
+                    check_length(play, position)
+                    play = commit(play, villain_reply(play, position, search))
+            if finished(play, position):
+                ended[member.world] = play
+            else:
+                key = hero_view_key(play.obs, events=True)
+                groups.setdefault(key, []).append(Member(member.world, play))
+        pending.extend(reversed(groups.values()))
+    return tuple(ended[world] for world in range(len(worlds)))
 
 
 def legal_argmax(logits: np.ndarray, legal: int) -> int:

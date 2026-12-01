@@ -1,4 +1,4 @@
-"""Prove game wins against every legal reply and score ten MTG tactics categories."""
+"""Prove game wins against every legal reply, or every hidden villain hand, and score MTG tactics."""
 
 import argparse
 import json

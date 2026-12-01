@@ -1,5 +1,6 @@
 """The authored facts of a tactics position and its one-decision choices."""
 
+from collections import Counter
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -19,6 +20,7 @@ Category = Literal[
     "sequencing",
     "mana",
     "stack",
+    "playing_around",
 ]
 Subset = Literal["all", "tla", "tla-launch"]
 
@@ -89,6 +91,7 @@ Choice = Annotated[
     Field(discriminator="kind"),
 ]
 Line = tuple[Choice, ...]
+Hand = tuple[str, ...]
 
 
 class PermanentSetup(StrictModel):
@@ -127,6 +130,12 @@ class Position(StrictModel):
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
     win_by: PositiveInt
     """The last turn on which the hero's game win counts; play stops after it."""
+    villain_hands: tuple[Hand, ...] | None = None
+    """`playing_around` only: the hidden villain hands, one world each.
+
+    The hands have one size and differ as multisets, so the hero's view of
+    the root is the same in every world.
+    """
 
     @property
     def key(self) -> str:
@@ -138,7 +147,31 @@ class Position(StrictModel):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
+        hands = self.villain_hands
+        if (hands is not None) != (self.category == "playing_around"):
+            raise ValueError(
+                "villain_hands is required on playing_around and only there"
+            )
+        if hands is not None:
+            if len(hands) < 2 or len({len(hand) for hand in hands}) != 1:
+                raise ValueError("villain_hands needs two or more hands of one size")
+            if not hands[0]:
+                raise ValueError("villain_hands cannot be empty hands")
+            if len({tuple(sorted(hand)) for hand in hands}) != len(hands):
+                raise ValueError("villain_hands repeats a hand")
         return self
+
+    @property
+    def worlds(self) -> tuple[Hand, ...]:
+        """The villain hand dealt in each world; public positions have one, empty."""
+        return self.villain_hands if self.villain_hands is not None else ((),)
+
+    def hand_union(self) -> Counter[str]:
+        """Each card's largest count in one world's hand: the copies the deck needs."""
+        union: Counter[str] = Counter()
+        for hand in self.worlds:
+            union |= Counter(hand)
+        return union
 
 
 def read_position(path: Path) -> Position:

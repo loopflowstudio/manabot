@@ -82,9 +82,13 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
 
 
 def position_digest(position: Position) -> str:
+    """Hash the position file's content; unset `villain_hands` keeps older digests."""
+    record = position.model_dump(mode="json")
+    if position.villain_hands is None:
+        del record["villain_hands"]
     return canonical_sha256(
         {
-            "position": position.model_dump(mode="json"),
+            "position": record,
             "card_digest": managym.world_identity()["card_digest"],
         }
     )

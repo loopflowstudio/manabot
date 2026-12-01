@@ -3,6 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
+import hashlib
+import json
 
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
@@ -12,6 +14,7 @@ from manabot.tactics.choices import (
     PlayedAction,
     PositionError,
     action_evidence,
+    native_name,
     resolve_choice,
     subjects,
 )
@@ -76,6 +79,30 @@ def matchup(position: Position) -> managym.GameSetup:
     ).to_rust()
 
 
+def build_worlds(
+    position: Position, seed: int, setup: managym.GameSetup
+) -> tuple[Play, ...]:
+    """Build the root once, then deal each world's hidden villain hand into a fork.
+
+    The prelude runs once with villain's hand empty and every hand's cards
+    parked on the bottom of villain's library, so the worlds share card ids
+    and history and differ only in the cards dealt at the tested decision.
+    A public-information position has one world, the root itself.
+    """
+    root = build_position(position, seed, setup)
+    if position.villain_hands is None:
+        return (root,)
+    worlds: list[Play] = []
+    for hand in position.villain_hands:
+        env = root.env.clone_env()
+        for name in hand:
+            env.scenario_force_card_in_hand(VILLAIN, name)
+        # Villain's hand never changes the hero's legal actions, so the
+        # pending decision stays valid and only the observation is reread.
+        worlds.append(Play(env, env.decision_observation()))
+    return tuple(worlds)
+
+
 def build_position(
     position: Position,
     seed: int,
@@ -99,6 +126,11 @@ def build_position(
         (VILLAIN, position.setup.villain),
     ):
         env.scenario_clear_hand(seat)
+        if seat == VILLAIN and position.villain_hands is not None:
+            # Park every hidden hand's cards under the library for the forks.
+            for name in position.hand_union().elements():
+                env.scenario_force_card_in_hand(seat, name)
+            env.scenario_clear_hand(seat)
         for name in authored.hand:
             env.scenario_force_card_in_hand(seat, name)
         for perm in authored.battlefield:
@@ -174,3 +206,99 @@ def play_line(play: Play, position: Position, line: Line) -> Play:
             )
         play = commit(play, resolve_choice(play.obs, choice))
     return play
+
+
+# ---------------------------------------------------------------------------
+# Hero view
+
+# Fields naming a game entity: object, card, permanent, stack and player ids.
+# Renaming one that holds a plain number only merges views, which can make a
+# proof harder but never hands the hero hidden information.
+ENTITY_FIELDS = frozenset(
+    {
+        "focus",
+        "attached_to",
+        "blocking",
+        "attacked_permanent",
+        "damaged_permanents",
+        "combat_damage_to_players",
+    }
+)
+ACTION_FIELDS = (
+    "action_type",
+    "focus",
+    "declared",
+    "description",
+    "mode_index",
+    "name_definition",
+    "name_index",
+    "name_group",
+    "ability_index",
+    "continuation_index",
+    "pays_directly",
+    "is_mana_ability",
+    "spell_profile",
+    "route_mana_value",
+    "quota_type",
+    "play_route",
+    "announces_x",
+    "division_amount",
+)
+
+
+def names_entity(field: str) -> bool:
+    return field == "id" or field.endswith(("_id", "_ids")) or field in ENTITY_FIELDS
+
+
+def canonical_ids(value: object, names: dict[int, int], entity: bool = False) -> object:
+    """Rename entity ids by first appearance in a fixed traversal."""
+    if isinstance(value, dict):
+        return {
+            key: canonical_ids(item, names, entity or names_entity(key))
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [canonical_ids(item, names, entity) for item in value]
+    if entity and isinstance(value, int) and not isinstance(value, bool):
+        return names.setdefault(value, len(names))
+    return value
+
+
+def hero_view_key(obs: managym.Observation, *, events: bool = False) -> str:
+    """Identify what the acting hero observes, equal up to renaming entity ids.
+
+    Two states with one key are one hero decision: the canonical viewer state
+    and the offered actions agree once ids are renamed by first appearance,
+    so a card id that differs only because villain drew or played another
+    copy in another world does not reveal which world it is.
+
+    The proof leaves out `recent_events`: they batch everything since the
+    last stop, and trivial-decision skipping drops villain's stop only in a
+    world where villain holds nothing castable, so their batching would tell
+    the proof villain's hand. Scoring passes `events=True` because the
+    policy reads them.
+    """
+    view = json.loads(obs.toJSON())
+    if not events:
+        view.pop("recent_events", None)
+    space = obs.action_space
+    view["action_space"] = {
+        "type": native_name(space.action_space_type),
+        "focus": list(space.focus),
+        "actions": [
+            {
+                field: (
+                    native_name(value)
+                    if field == "action_type"
+                    else list(value)
+                    if isinstance(value, (list, tuple))
+                    else value
+                )
+                for field in ACTION_FIELDS
+                if (value := getattr(action, field)) is not None
+            }
+            for action in space.actions
+        ],
+    }
+    text = json.dumps(canonical_ids(view, {}), separators=(",", ":"))
+    return hashlib.blake2b(text.encode(), digest_size=16).hexdigest()

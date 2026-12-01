@@ -3,29 +3,41 @@
 The hero needs one winning child and the villain needs one refutation. Each
 position gets one node budget and transposition table across the reference
 line, allowed prefixes, traps and cook check.
+
+A `playing_around` position adds hidden villain hands, one world each. Its
+proof is an information-set search: a `belief` is the world states sharing
+one hero view at a hero decision, and the hero must win all of them with one
+action index, against every villain reply in every world (`refute`).
 """
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from manabot.tactics.choices import HERO, PlayedAction, PositionError
+from manabot.tactics.choices import HERO, PlayedAction, PositionError, resolve_choice
 from manabot.tactics.play import (
     Play,
-    build_position,
+    build_worlds,
     commit,
     finished,
+    hero_view_key,
     matchup,
     play_line,
     solved,
 )
-from manabot.tactics.position import Position
+from manabot.tactics.position import Hand, Line, Position
 import managym
 from managym import ActionEnum as ActionType
 
 NODE_LIMIT = 200_000
 ProofCode = Literal[
-    "win_failed", "prefix_loses", "trap_wins", "unintended_line", "adversary_incomplete"
+    "win_failed",
+    "prefix_loses",
+    "trap_wins",
+    "trap_never_wins",
+    "unintended_line",
+    "worlds_distinguishable",
+    "adversary_incomplete",
 ]
 
 
@@ -34,6 +46,8 @@ class ProofFailure:
     code: ProofCode
     line: tuple[PlayedAction, ...] = ()
     trap: int | None = None
+    hand: Hand | None = None
+    """`playing_around`: the villain hand of the world the line was played in."""
 
 
 @dataclass(frozen=True)
@@ -51,12 +65,21 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class TrapHands:
+    """`playing_around`: a hand the trap beats and the hand that refutes it."""
+
+    wins: Hand
+    loses: Hand
+
+
+@dataclass(frozen=True)
 class Proof:
     seed: int
     win: tuple[PlayedAction, ...]
     nodes: int
     failures: tuple[ProofFailure, ...]
     refutations: dict[int, Outcome] = field(default_factory=dict)
+    trap_hands: dict[int, TrapHands] = field(default_factory=dict)
 
 
 class NodeLimit(ValueError):
@@ -76,6 +99,8 @@ class Search:
     limit: int = NODE_LIMIT
     nodes: int = 0
     table: dict[str, Outcome] = field(default_factory=dict)
+    beliefs: dict[tuple[str, ...], "Refutation | None"] = field(default_factory=dict)
+    """Belief results keyed by the members' sorted state digests."""
 
     def visit(self) -> None:
         if self.nodes >= self.limit:
@@ -241,6 +266,314 @@ def first_losing_step(
     return None
 
 
+# ---------------------------------------------------------------------------
+# Beliefs over hidden villain hands
+
+
+@dataclass(frozen=True)
+class Member:
+    """One world's state inside a belief."""
+
+    world: int
+    play: Play
+
+
+@dataclass(frozen=True)
+class Refutation:
+    """Why the hero loses: a losing world's line, and villain's replies reaching it.
+
+    `replies` maps each world to the villain action indices, from the state
+    handed to `refute`, that reach the losing hero view. A world absent from
+    it is not needed for the refutation. A table hit can return the line of
+    another route to the same belief.
+    """
+
+    world: int
+    line: tuple[PlayedAction, ...]
+    replies: dict[int, tuple[int, ...]]
+
+
+def expand(
+    members: Sequence[Member], position: Position, search: Search
+) -> list[tuple[Member, tuple[int, ...]]]:
+    """Every villain-only continuation of each member to a hero decision or the end.
+
+    Returns each distinct reached state once with the villain indices that
+    reach it, in depth-first native order.
+    """
+    reached: list[tuple[Member, tuple[int, ...]]] = []
+    seen: set[str] = set()
+    pending = [(member, ()) for member in reversed(members)]
+    while pending:
+        member, path = pending.pop()
+        play = member.play
+        search.visit()
+        digest = play.env.state_digest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        if finished(play, position) or play.obs.agent.player_index == HERO:
+            reached.append((member, path))
+            continue
+        for index in reversed(range(len(play.obs.action_space.actions))):
+            child = Member(member.world, commit(play.fork(), index))
+            pending.append((child, (*path, index)))
+    return reached
+
+
+def refute(
+    members: Sequence[Member], position: Position, search: Search
+) -> Refutation | None:
+    """Return villain's refutation of the members' states, or None if the hero wins.
+
+    The members are what the hero cannot tell apart after its last action.
+    Villain replies in every world are expanded to the next hero decision;
+    the reached states are grouped by hero view, and each group must win.
+    """
+    if len(members) == 1:
+        member = members[0]
+        outcome = adversary(member.play, position, search)
+        if outcome.won:
+            return None
+        replies = []
+        for action in outcome.line[len(member.play.line) :]:
+            if action.seat == HERO:
+                break
+            replies.append(action.index)
+        return Refutation(member.world, outcome.line, {member.world: tuple(replies)})
+
+    groups: dict[str, list[tuple[Member, tuple[int, ...]]]] = {}
+    for member, path in expand(members, position, search):
+        play = member.play
+        if finished(play, position):
+            if not solved(play, position):
+                return Refutation(member.world, play.line, {member.world: path})
+            continue
+        groups.setdefault(hero_view_key(play.obs), []).append((member, path))
+    for group in groups.values():
+        lost = belief_refutation([member for member, _ in group], position, search)
+        if lost is not None:
+            replies: dict[int, tuple[int, ...]] = {}
+            for member, path in group:
+                replies.setdefault(member.world, path)
+            return Refutation(lost.world, lost.line, replies)
+    return None
+
+
+def belief_refutation(
+    members: Sequence[Member], position: Position, search: Search
+) -> Refutation | None:
+    """Return None if one hero action index wins every member, else a refutation.
+
+    The members share one hero view at a hero decision, so their offered
+    actions agree index by index.
+    """
+    if len(members) == 1:
+        return refute(members, position, search)
+    search.visit()
+    key = tuple(sorted(member.play.env.state_digest() for member in members))
+    if key in search.beliefs:
+        return search.beliefs[key]
+    result: Refutation | None = None
+    # A world the hero loses with full information loses the belief.
+    for member in members:
+        outcome = adversary(member.play, position, search)
+        if not outcome.won:
+            result = Refutation(member.world, outcome.line, {})
+            break
+    else:
+        for index in range(len(members[0].play.obs.action_space.actions)):
+            lost = refute(
+                [
+                    Member(member.world, commit(member.play.fork(), index))
+                    for member in members
+                ],
+                position,
+                search,
+            )
+            if lost is None:
+                result = None
+                break
+            result = result or Refutation(lost.world, lost.line, {})
+    search.beliefs[key] = result
+    return result
+
+
+class WorldsDistinguishable(PositionError):
+    """A tested line lets the hero tell the worlds apart before villain acts."""
+
+    def __init__(self, line: tuple[PlayedAction, ...]) -> None:
+        super().__init__("the hero view differs between worlds on a tested line")
+        self.line = line
+
+
+def same_view(members: Sequence[Member], position: Position) -> bool:
+    """Every member awaits a live hero decision and shows the hero one view."""
+    plays = [member.play for member in members]
+    return (
+        all(
+            play.obs.agent.player_index == HERO and not finished(play, position)
+            for play in plays
+        )
+        and len({hero_view_key(play.obs) for play in plays}) == 1
+    )
+
+
+def replay_window(
+    members: Sequence[Member], position: Position, line: Line
+) -> list[tuple[Member, ...]]:
+    """Replay hero-only choices in every world; return the members after each.
+
+    Each choice resolves in the first world and applies at the same index in
+    the others; every decision on the way must show the hero one view.
+    """
+    steps: list[tuple[Member, ...]] = []
+    current = tuple(members)
+    for choice in line:
+        if not same_view(current, position):
+            raise WorldsDistinguishable(current[0].play.line)
+        index = resolve_choice(current[0].play.obs, choice)
+        current = tuple(Member(m.world, commit(m.play.fork(), index)) for m in current)
+        steps.append(current)
+    return steps
+
+
+def belief_cook(
+    members: Sequence[Member],
+    position: Position,
+    search: Search,
+    prefixes: Sequence[tuple[PlayedAction, ...]],
+) -> Member | None:
+    """Find an unlisted hero action on an authored prefix that wins the belief.
+
+    Returns the winning departure's first member (its line names the move).
+    """
+    pending = [(tuple(members), prefixes)]
+    while pending:
+        current, remaining = pending.pop()
+        if any(not line for line in remaining):
+            continue
+        branches: dict[int, list[tuple[PlayedAction, ...]]] = {}
+        for line in remaining:
+            branches.setdefault(line[0].index, []).append(line[1:])
+        for index in range(len(current[0].play.obs.action_space.actions)):
+            if index in branches:
+                continue
+            after = [Member(m.world, commit(m.play.fork(), index)) for m in current]
+            if refute(after, position, search) is None:
+                return after[0]
+        for index, tails in reversed(branches.items()):
+            if all(tails):
+                after = tuple(
+                    Member(m.world, commit(m.play.fork(), index)) for m in current
+                )
+                pending.append((after, tails))
+    return None
+
+
+def prove_worlds(
+    position: Position, seed: int, setup: managym.GameSetup, node_limit: int
+) -> Proof:
+    """Prove a `playing_around` position over its worlds as one information set."""
+    hands = position.worlds
+    roots = tuple(
+        Member(world, play)
+        for world, play in enumerate(build_worlds(position, seed, setup))
+    )
+    reference = play_line(roots[0].play.fork(), position, position.win)
+    if not solved(reference, position):
+        return Proof(
+            seed,
+            reference.line,
+            0,
+            (ProofFailure("win_failed", reference.line, hand=hands[0]),),
+        )
+    window = position.win[: len(tested_prefix(reference.line, position.tactic_steps))]
+
+    search = Search(node_limit)
+    failures: list[ProofFailure] = []
+    refutations: dict[int, Outcome] = {}
+    trap_hands: dict[int, TrapHands] = {}
+    try:
+        try:
+            win_steps = replay_window(roots, position, window)
+            prefix_steps = [
+                replay_window(roots, position, line) for line in position.allow_prefixes
+            ]
+            trap_steps = [
+                replay_window(roots, position, trap) for trap in position.traps
+            ]
+        except WorldsDistinguishable as error:
+            return Proof(
+                seed,
+                reference.line,
+                search.nodes,
+                (ProofFailure("worlds_distinguishable", error.line),),
+            )
+        for after in win_steps:
+            if (lost := refute(after, position, search)) is not None:
+                return Proof(
+                    seed,
+                    reference.line,
+                    search.nodes,
+                    (ProofFailure("win_failed", lost.line, hand=hands[lost.world]),),
+                )
+        # The reader's variation past the window, in the first world, must
+        # not need a cooperative villain reply either.
+        loss = first_losing_step(roots[0].play, reference.line, position, search)
+        if loss is not None:
+            return Proof(
+                seed,
+                reference.line,
+                search.nodes,
+                (ProofFailure("win_failed", loss.line, hand=hands[0]),),
+            )
+
+        for line, steps in zip(position.allow_prefixes, prefix_steps, strict=True):
+            if len(line) > position.tactic_steps:
+                raise PositionError("allowed prefixes must stay within tactic_steps")
+            for after in steps:
+                if (lost := refute(after, position, search)) is not None:
+                    failures.append(
+                        ProofFailure("prefix_loses", lost.line, hand=hands[lost.world])
+                    )
+                    break
+
+        for i, steps in enumerate(trap_steps):
+            outcomes = [
+                adversary(member.play, position, search) for member in steps[-1]
+            ]
+            won = [world for world, outcome in enumerate(outcomes) if outcome.won]
+            lost_in = [
+                world for world, outcome in enumerate(outcomes) if not outcome.won
+            ]
+            if not won:
+                failures.append(
+                    ProofFailure(
+                        "trap_never_wins", outcomes[0].line, trap=i, hand=hands[0]
+                    )
+                )
+            elif not lost_in:
+                failures.append(
+                    ProofFailure("trap_wins", outcomes[0].line, trap=i, hand=hands[0])
+                )
+            else:
+                refutations[i] = outcomes[lost_in[0]]
+                trap_hands[i] = TrapHands(hands[won[0]], hands[lost_in[0]])
+
+        prefixes = [
+            win_steps[-1][0].play.line,
+            *(steps[-1][0].play.line for steps in prefix_steps),
+        ]
+        if (cooked := belief_cook(roots, position, search, prefixes)) is not None:
+            failures.append(ProofFailure("unintended_line", cooked.play.line))
+    except NodeLimit:
+        failures.append(ProofFailure("adversary_incomplete"))
+    return Proof(
+        seed, reference.line, search.nodes, tuple(failures), refutations, trap_hands
+    )
+
+
 def prove(
     position: Position,
     seed: int,
@@ -248,9 +581,10 @@ def prove(
     setup: managym.GameSetup | None = None,
     node_limit: int = NODE_LIMIT,
 ) -> Proof:
-    root = build_position(
-        position, seed, setup if setup is not None else matchup(position)
-    )
+    setup = setup if setup is not None else matchup(position)
+    if position.villain_hands is not None:
+        return prove_worlds(position, seed, setup, node_limit)
+    (root,) = build_worlds(position, seed, setup)
     win = play_line(root.fork(), position, position.win)
     if not solved(win, position):
         return Proof(seed, win.line, 0, (ProofFailure("win_failed", win.line),))

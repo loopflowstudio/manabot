@@ -258,6 +258,8 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
     }
     suite = load_suite(SUITE_ROOT)
     categories = Counter(entry.position.category for entry in suite.positions)
+    hidden = categories.pop("playing_around")
+    assert hidden >= 2
     assert len(categories) == 10
     assert min(categories.values()) >= 10
     for entry in suite.positions:

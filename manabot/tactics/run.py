@@ -320,13 +320,32 @@ def render_report(result: SuiteResult) -> str:
             lines.append(
                 f"| {band} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
-    lines.extend(
-        ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
-    )
+    hidden = any(row.category == "playing_around" for row in result.positions)
+    if hidden:
+        lines.extend(
+            (
+                "",
+                "| Position | Category | Band | Rate | Lost hand |",
+                "| --- | --- | --- | ---: | --- |",
+            )
+        )
+    else:
+        lines.extend(
+            ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
+        )
     for row in result.positions:
         rate = "failed" if row.failed is not None else format_rate(row.rate)
-        lines.append(f"| {row.position} | {row.category} | {row.band} | {rate} |")
+        cells = [row.position, row.category, row.band, rate]
+        if hidden:
+            cells.append(lost_hands(row))
+        lines.append(f"| {' | '.join(cells)} |")
     return "\n".join(lines) + "\n"
+
+
+def lost_hands(row: PositionResult) -> str:
+    """The villain hands that beat the solver on a position, or a dash."""
+    hands = sorted({hand for deal in row.deals for hand in deal.lost_hands})
+    return "; ".join(", ".join(hand) for hand in hands) or "—"
 
 
 def result_payload(result: SuiteResult) -> dict[str, object]:

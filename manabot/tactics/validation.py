@@ -13,7 +13,7 @@ from manabot.tactics.play import (
     deck_issues,
     matchup,
 )
-from manabot.tactics.position import Position
+from manabot.tactics.position import Hand, Position
 from manabot.tactics.proof import NODE_LIMIT, NodeLimit, Proof, ProofCode, prove
 import managym
 
@@ -37,6 +37,7 @@ FATAL = frozenset(
         "illegal_choice",
         "ambiguous_choice",
         "win_failed",
+        "worlds_distinguishable",
         "ladder_failed",
     }
 )
@@ -48,6 +49,7 @@ class Reason(StrictModel):
     seed: int | None = None
     line: tuple[PlayedAction, ...] = ()
     trap: int | None = None
+    hand: Hand | None = None
     message: str | None = None
     rate: SolveCount | None = None
 
@@ -83,15 +85,22 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
         return tuple(Reason(code="build_error", message=issue) for issue in issues)
     errors: list[Reason] = []
     basics = set(managym.format.Limited.basic_cards())
-    for side, deck, seat in (
-        ("hero", position.decks.hero, position.setup.hero),
-        ("villain", position.decks.villain, position.setup.villain),
+    for side, deck, seat, hidden in (
+        ("hero", position.decks.hero, position.setup.hero, Counter[str]()),
+        (
+            "villain",
+            position.decks.villain,
+            position.setup.villain,
+            position.hand_union(),
+        ),
     ):
-        # Every authored setup card moves out of the deck before play.
+        # Every authored setup card, and each hidden hand's copies, moves out
+        # of the deck before play.
         counts = Counter(deck)
         counts.subtract(
             (*seat.hand, *(permanent.name for permanent in seat.battlefield))
         )
+        counts.subtract(hidden)
         missing = sorted(name for name, count in counts.items() if count < 0)
         if missing:
             errors.append(
@@ -169,7 +178,11 @@ def review(
     if (proof := validation.proof) is not None:
         reasons.extend(
             Reason(
-                code=failure.code, seed=proof.seed, line=failure.line, trap=failure.trap
+                code=failure.code,
+                seed=proof.seed,
+                line=failure.line,
+                trap=failure.trap,
+                hand=failure.hand,
             )
             for failure in proof.failures
         )

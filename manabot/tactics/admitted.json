@@ -1040,6 +1040,38 @@
       "nodes": 11924,
       "seed": 0
     },
+    "playing_around/keep_the_flyer_out_of_a_pumped_block": {
+      "band": "beyond_heuristic",
+      "digest": "ae9a0e8f70dd8abdeb3a8ff99f47a3bee60fa360694747b97aeca4238046a5ee",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 872,
+      "seed": 0
+    },
+    "playing_around/pay_for_the_counter": {
+      "band": "heuristic_solvable",
+      "digest": "35739b6f6538c46bee7fc650aaa6838cc8230f5fb69f2d809e05074cf4b75ebe",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 4,
+          "trials": 32
+        }
+      },
+      "nodes": 246,
+      "seed": 0
+    },
     "race/buy_one_turn_with_a_food": {
       "band": "beyond_heuristic",
       "digest": "c52256cc0fff993122dbe3d966a579df1e9dd4c1387ff158291d0841b8f2e2d1",

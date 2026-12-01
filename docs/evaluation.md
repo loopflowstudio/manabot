@@ -1032,7 +1032,8 @@ header names it after `CPU`.
   `combat_tricks/leave_two_for_the_double_hit` to a block.
 - **Playing around hidden hands (`playing_around`).** Scoring carries all
   declared `villain_hands` together as one belief, starting from identical hero
-  views. Whenever worlds share the same canonical hero view, the solver is
+  views. Whenever worlds share the same canonical hero view (here including
+  `recent_events`, which the policy reads), the solver is
   called once and its chosen action index is applied to every world in that
   belief, so it cannot branch on hidden cards. Villain replies per belief: if no
   information-set strategy wins from the current belief, villain plays the
@@ -1044,8 +1045,9 @@ header names it after `CPU`.
   band, and overall aggregates. When a scored subset includes `playing_around`
   positions, `report.md` adds the `Lost hand` column naming the villain hand(s)
   that beat each miss (subsets with none, such as `tla-launch`, keep the
-  four-column table); `results.json` retains each world's outcome and action
-  line.
+  four-column table); each trial in `results.json` lists its `lost_hands` and
+  keeps the action line of the first lost world (or the first world when
+  solved).
 - **Setup and determinism.** Every position runs under
   `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
   deck admission checked once per position. Because each deck's cards beyond
@@ -1242,10 +1244,13 @@ and its refuting action line.
   action forces a win and villain nodes succeed only if every legal reply
   (blocks, activations, priority passes) still loses. On `playing_around` it
   runs an information-set belief search over worlds grouped by canonical hero
-  view (viewer-visible state equal up to entity-id renaming, so raw `card.id`
-  differences across turns do not split beliefs): hero must pick one action
-  index for every world sharing a hero view, and every resulting villain reply
-  and hero-view partition must win.
+  view (viewer-visible state and offered actions equal up to entity-id
+  renaming, so raw `card.id` differences across turns do not split beliefs):
+  hero must pick one action index for every world sharing a hero view, and
+  every resulting villain reply and hero-view partition must win. The proof's
+  view leaves out `recent_events`: trivial-decision skipping removes villain's
+  priority stop only in a world where villain holds nothing castable, so the
+  event batches would reveal the hand.
   1. **Tested window (`playing_around`):** `win[:tactic_steps]`, every
      `allow_prefixes` entry, and every trap must replay as hero-only choices
      with equal canonical hero views across all worlds

@@ -1,0 +1,269 @@
+"""Multi-world `playing_around` positions: one hero line across hidden hands."""
+
+import pytest
+
+from manabot.tactics.admission import SUITE_ROOT, position_digest, read_index
+from manabot.tactics.choices import HERO, VILLAIN, resolve_choice
+from manabot.tactics.play import (
+    Play,
+    build_worlds,
+    commit,
+    hero_view_key,
+    matchup,
+    play_line,
+)
+from manabot.tactics.position import (
+    CardChoice,
+    Mode,
+    Pass,
+    Position,
+    Target,
+    read_position,
+)
+from manabot.tactics.proof import prove
+from manabot.tactics.run import (
+    PositionResult,
+    SuiteResult,
+    aggregate,
+    aggregate_by,
+    render_report,
+)
+from manabot.tactics.score import DealResult, Solver, score_deal
+from manabot.tactics.validation import review, validate
+import managym
+from managym import ActionEnum as ActionType
+
+PAY = SUITE_ROOT / "positions/playing_around/pay_for_the_counter.json"
+FLYER = (
+    SUITE_ROOT / "positions/playing_around/keep_the_flyer_out_of_a_pumped_block.json"
+)
+QUENCH = ("It'll Quench Ya!",)
+DEMONSTRATION = CardChoice(kind="cast", card="Iroh's Demonstration")
+SWEEP = Mode(mode=0)
+STRIKE = CardChoice(kind="cast", card="Lightning Strike")
+FACE = Target(side="villain", player=True)
+
+
+def codes(position: Position) -> list[str]:
+    return [failure.code for failure in prove(position, 0).failures]
+
+
+def test_villain_hands_belong_to_playing_around_only() -> None:
+    position = read_position(PAY)
+    record = position.model_dump()
+    with pytest.raises(ValueError, match="playing_around"):
+        Position.model_validate({**record, "villain_hands": None})
+    with pytest.raises(ValueError, match="one size"):
+        Position.model_validate(
+            {**record, "villain_hands": [["Island"], ["Island", "Island"]]}
+        )
+    with pytest.raises(ValueError, match="repeats"):
+        Position.model_validate(
+            {**record, "villain_hands": [["Island", "Island"], ["Island", "Island"]]}
+        )
+    public = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
+    with pytest.raises(ValueError, match="playing_around"):
+        Position.model_validate(
+            {**public.model_dump(), "villain_hands": [["Island"], ["Plains"]]}
+        )
+    # Unset hands leave the public positions' admitted digests unchanged.
+    admitted = read_index(SUITE_ROOT / "admitted.json").positions[public.key]
+    assert position_digest(public) == admitted.digest
+
+
+def test_worlds_share_the_hero_view_and_differ_only_in_villain_hand() -> None:
+    """A prelude reaching villain's attack builds both worlds after it (F3)."""
+    position = read_position(FLYER)
+    worlds = build_worlds(position, 0, matchup(position))
+    assert len(worlds) == 2
+    assert {world.obs.turn.turn_number for world in worlds} == {2}
+    assert {hero_view_key(world.obs) for world in worlds} == {
+        hero_view_key(worlds[0].obs)
+    }
+    assert worlds[0].env.state_digest() != worlds[1].env.state_digest()
+    blank, trick = (world.env.hand_snapshot(VILLAIN).cards for world in worlds)
+    assert "Yip Yip!" in trick and "Yip Yip!" not in blank
+    assert sum(blank.values()) == sum(trick.values())
+
+
+def drive_to_turn_three(world: Play, position: Position) -> Play:
+    """Block as the reference line does; villain plays a land and passes."""
+    play = play_line(world.fork(), position, position.win[:2])
+    while play.obs.turn.turn_number < 3 or play.obs.agent.player_index != HERO:
+        actions = play.obs.action_space.actions
+        wanted = (
+            ActionType.PRIORITY_PLAY_LAND
+            if play.obs.agent.player_index == VILLAIN
+            and any(a.action_type == ActionType.PRIORITY_PLAY_LAND for a in actions)
+            else ActionType.PRIORITY_PASS_PRIORITY
+        )
+        index = next(i for i, a in enumerate(actions) if a.action_type == wanted)
+        play = commit(play, index)
+    return play
+
+
+def test_hero_view_merges_worlds_after_villain_plays_a_land() -> None:
+    """Turn 3 after villain's land is one belief, though raw views differ (F2)."""
+    position = read_position(FLYER)
+    worlds = build_worlds(position, 0, matchup(position))
+    blank, trick = (drive_to_turn_three(world, position) for world in worlds)
+    assert any(a.action_type == "PriorityPlayLand" for a in blank.line)
+    assert any(a.action_type == "PriorityPlayLand" for a in trick.line)
+    assert hero_view_key(blank.obs) == hero_view_key(trick.obs)
+    # Only the world with Yip Yip! stops for villain priority on hero's turn,
+    # and the event batches show it.
+    assert blank.obs.toJSON() != trick.obs.toJSON()
+    assert hero_view_key(blank.obs, events=True) != hero_view_key(
+        trick.obs, events=True
+    )
+
+
+def test_checked_in_positions_prove_dominance_and_name_the_refuting_hand() -> None:
+    for path in (PAY, FLYER):
+        position = read_position(path)
+        proof = prove(position, 0)
+        assert proof.failures == ()
+        assert set(proof.trap_hands) == set(range(len(position.traps)))
+        for hands in proof.trap_hands.values():
+            assert hands.wins != hands.loses
+    proof = prove(read_position(PAY), 0)
+    assert (proof.trap_hands[0].wins, proof.trap_hands[0].loses) == (
+        ("Island",),
+        QUENCH,
+    )
+    verdict = review(validate(read_position(PAY)))
+    assert verdict.decision == "accept"
+
+
+def test_the_trap_as_the_win_fails_in_the_counter_world() -> None:
+    position = read_position(PAY).model_copy(
+        update={
+            "win": (DEMONSTRATION, SWEEP, Pass(), STRIKE, FACE),
+            "traps": ((STRIKE,),),
+            "allow_prefixes": (),
+        }
+    )
+    proof = prove(position, 0)
+    assert [(f.code, f.hand) for f in proof.failures] == [("win_failed", QUENCH)]
+
+
+def test_prefixes_traps_and_cooks_are_checked_over_the_belief() -> None:
+    position = read_position(PAY)
+    losing = position.model_copy(
+        update={"allow_prefixes": ((Pass(),), (DEMONSTRATION,))}
+    )
+    assert codes(losing) == ["prefix_loses"]
+
+    always = position.model_copy(update={"traps": ((STRIKE, FACE),)})
+    assert codes(always) == ["trap_wins"]
+    never = position.model_copy(
+        update={"traps": ((STRIKE, Target(side="villain", card="Otter-Penguin")),)}
+    )
+    assert codes(never) == ["trap_never_wins"]
+    assert review(validate(never)).decision == "modify"
+
+    # Waiting is a real alternative: without it the root pass is a cook.
+    assert codes(position.model_copy(update={"allow_prefixes": ()})) == [
+        "unintended_line"
+    ]
+    # Below the root: wait to combat, where casting the Strike (unlisted) wins.
+    deeper = position.model_copy(
+        update={
+            "tactic_steps": 2,
+            "win": (Pass(), Pass(), STRIKE, FACE),
+            "allow_prefixes": ((STRIKE,),),
+        }
+    )
+    proof = prove(deeper, 0)
+    assert [f.code for f in proof.failures] == ["unintended_line"]
+    cook = proof.failures[0].line
+    assert [a.action_type for a in cook] == [
+        "PriorityPassPriority",
+        "PriorityCastSpell",
+    ]
+
+
+def test_a_tested_line_through_a_villain_stop_tells_the_worlds_apart() -> None:
+    """After the Strike, only the world holding the counter stops for villain."""
+    position = read_position(PAY).model_copy(
+        update={"traps": ((STRIKE, FACE, Pass()),)}
+    )
+    assert codes(position) == ["worlds_distinguishable"]
+    assert review(validate(position)).decision == "abandon"
+
+
+def scripted(*choices: CardChoice | Target | Mode | Pass) -> Solver:
+    """A hero that makes `choices` in order, then passes."""
+    remaining = list(choices)
+
+    def act(_env: managym.Env, obs: managym.Observation) -> int:
+        if remaining:
+            try:
+                index = resolve_choice(obs, remaining[0])
+            except ValueError:
+                pass
+            else:
+                remaining.pop(0)
+                return index
+        offered = [a.action_type for a in obs.action_space.actions]
+        if ActionType.PRIORITY_PASS_PRIORITY in offered:
+            return offered.index(ActionType.PRIORITY_PASS_PRIORITY)
+        return 0  # pay what is asked
+
+    return act
+
+
+def test_scoring_one_belief_credits_only_the_line_that_wins_every_world() -> None:
+    position = read_position(PAY)
+    setup = matchup(position)
+    right = score_deal(position, 0, setup, scripted(STRIKE, FACE))
+    assert right.solved and right.lost_hands == ()
+    # Spending the mana first wins with the Island and loses to the counter:
+    # villain conceals it through the Demonstration and counters the Strike.
+    greedy = scripted(DEMONSTRATION, SWEEP, Pass(), STRIKE, FACE)
+    wrong = score_deal(position, 0, setup, greedy)
+    assert not wrong.solved
+    assert wrong.lost_hands == (QUENCH,)
+    villain = [a for a in wrong.line if a.seat == VILLAIN]
+    assert villain[0].action_type == "PriorityPassPriority"
+    assert any("villain/It'll Quench Ya!" in a.subjects for a in villain)
+
+
+def test_report_adds_the_lost_hand_column_only_with_playing_around() -> None:
+    hidden = PositionResult(
+        "playing_around/pay_for_the_counter",
+        "playing_around",
+        "heuristic_solvable",
+        (DealResult(0, False, (), (QUENCH,)),),
+    )
+    public = PositionResult(
+        "lethal/burn_the_blocker",
+        "lethal",
+        "heuristic_solvable",
+        (DealResult(0, True, ()),),
+    )
+
+    def report(rows: tuple[PositionResult, ...]) -> str:
+        return render_report(
+            SuiteResult(
+                "identity",
+                "heuristic",
+                None,
+                None,
+                rows,
+                aggregate_by(rows, lambda row: row.category),
+                aggregate_by(rows, lambda row: row.band),
+                aggregate(rows),
+                "tla",
+            )
+        )
+
+    assert "Lost hand" not in report((public,))
+    text = report((public, hidden))
+    assert (
+        "| playing_around/pay_for_the_counter | playing_around | heuristic_solvable | 0.0% | It'll Quench Ya! |"
+        in text
+    )
+    assert (
+        "| lethal/burn_the_blocker | lethal | heuristic_solvable | 100.0% | — |" in text
+    )
