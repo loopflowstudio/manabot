@@ -1,63 +1,71 @@
-<h1>MTG-535 QA: the tactics CLI at eecd7a5ed</h1>
-<p>I rebuilt the engine extension (main had merged Rust changes after the last build), then drove <code>python -m manabot.tactics</code> — <code>score</code>, <code>validate</code>, <code>calibrate</code> — from the shell against the retained <code>tla_trophies_colab</code> checkpoints, the 105 checked-in positions and hand-broken candidates. Everything the plan claims held. I fixed two rough edges.</p>
+<h1>MTG-535 QA: the tactics CLI after the compress pass (<code>f9ed32292</code>)</h1>
+<p>The compress pass rewrote the shared search (<code>proof.py</code> −541/+, new <code>adversary.py</code>) and world identity. I drove <code>python -m manabot.tactics</code> (<code>validate</code>, <code>score</code>, <code>calibrate</code>) from the shell against the retained <code>tla_trophies_colab</code> checkpoints, all 115 checked-in positions and broken copies of a hidden-hand position. The engine extension was already built after the last Rust merge. Nothing broke, and nothing in the product needed a fix. I updated the tactics QA note.</p>
 
-<h2>1. Score a checkpoint (main job)</h2>
-<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/qa-final/score-a
-105 positions · subset `all` · suite `318d7beff6d3…`
-| alpha_strike | 5/10 | 50.0% |   | blocking | 9/11 | 81.8% |   | combat_tricks | 2/10 | 20.0% |
-| holding_up | 3/10 | 30.0% |      | lethal | 7/14 | 50.0% |    | mana | 3/10 | 30.0% |
-| race | 3/10 | 30.0% |            | sequencing | 6/10 | 60.0% | | stack | 2/10 | 20.0% |
-| threat_assessment | 1/10 | 10.0% |
-| **Overall** | **41/105** | **39.0%** |
-real 3.55   (second run into a new --out: real 3.34, results.json byte-identical)</pre>
+<h2>1. Score a checkpoint</h2>
+<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/tactics-qa2/score
+115 positions · subset `all` · suite `79449fb1bdba…`
+| playing_around | 3/10 | 30.0% |
+| **Overall** | **44/115** | **38.3%** |
+real 4.97   (second run into the same --out: real 4.62)
+$ cmp results1.json results2.json   → identical
+$ diff -q .runs/tactics-pass15/all-a/results.json results1.json   → identical to pass 15</pre>
+<p>Each <code>playing_around</code> miss names the hand that beat the checkpoint, as the demo promises:</p>
+<pre>| playing_around/keep_the_flyer_out_of_a_pumped_block | playing_around | beyond_heuristic | 0.0% | Yip Yip! |
+| playing_around/leave_quench_for_the_sweeper | playing_around | beyond_heuristic | 0.0% | Ruinous Waterbending |
+| playing_around/pay_for_the_counter | playing_around | heuristic_solvable | 0.0% | Island; It'll Quench Ya! |</pre>
 <table>
 <tr><th>Run</th><th>Result</th><th>Wall</th></tr>
-<tr><td><code>--subset tla-launch</code></td><td>20/40</td><td>2.5 s</td></tr>
-<tr><td><code>--subset tla</code></td><td>36/81</td><td>3.3 s</td></tr>
-<tr><td><code>--backend mlx --subset tla-launch</code></td><td>20/40 (same as Torch)</td><td>2.2 s</td></tr>
-<tr><td><code>--solver heuristic</code></td><td>54/105</td><td>0.7 s</td></tr>
-<tr><td><code>--solver random</code> (32 trials each)</td><td>163/3360</td><td>11.8 s</td></tr>
+<tr><td><code>--subset tla</code></td><td>39/91</td><td>~4 s</td></tr>
+<tr><td><code>--subset tla-launch</code></td><td>20/40</td><td>~3 s</td></tr>
+<tr><td><code>--backend mlx --subset tla-launch</code> (with <code>--extra mlx</code>)</td><td>20/40, same positions as Torch</td><td>~3 s</td></tr>
+<tr><td><code>--solver heuristic</code></td><td>59/115 (= the 59 <code>heuristic_solvable</code> admissions)</td><td>2.5 s</td></tr>
+<tr><td><code>--solver flat_mc --subset tla-launch</code></td><td>27/40</td><td>22 s</td></tr>
 </table>
-<p>Done-when 3 holds by a wide margin (≤120 s / ≤300 s budgets). The report header still says the suite is training feedback, not a tournament substitute.</p>
 
 <h2>2. Wrong input to score</h2>
-<p>Missing checkpoint file, unknown solver, bad subset, <code>--workers 0</code> and missing <code>--out</code> all stop at argparse with a clear one-line error. A file that exists but is not a checkpoint exits 1 and writes a report with every position <code>failed</code> and the <code>NotAContainer</code> reason repeated 105 times (left as is; see below).</p>
-<p><code>score --help</code> listed <code>--checkpoint CHECKPOINT</code> with no description; it now says what it does.</p>
-<lf-diff path="manabot/tactics/__main__.py"></lf-diff>
+<ul>
+<li>Missing checkpoint file and unknown <code>--subset</code> stop at argparse with one clear line.</li>
+<li>A random-bytes checkpoint exits 1 and writes a report with all 115 positions <code>failed</code>, each with the <code>NotAContainer</code> reason.</li>
+<li><code>--backend mlx</code> under a plain <code>uv run</code> (which syncs the <code>mlx</code> extra away) also fails every position with the same <code>ImportError: backend 'mlx' requires the 'mlx' extra</code> line. The message is correct but repeated 40 times. See below.</li>
+</ul>
 
-<h2>3. Validate: the whole suite and broken candidates</h2>
-<p>Whole-suite <code>validate</code>: 105 accept (54 heuristic-solvable, 51 beyond heuristic), 110,689 proof nodes, 40 s. Edited copies of <code>holding_up/hold_flash_for_both_attackers</code>:</p>
+<h2>3. Validate: the demo, the whole suite, broken hidden-hand candidates</h2>
+<pre>$ uv run python -m manabot.tactics validate manabot/tactics/positions/playing_around/pay_for_the_counter.json
+"decision": "accept", … "nodes": 247,
+"trap_hands": {"0": {"wins": ["Island"], "loses": ["It'll Quench Ya!"]}},
+"ladder": {"random": {"solved": 4, "trials": 32}, "heuristic": {"solved": 1, "trials": 1}},
+"band": "heuristic_solvable"</pre>
+<p>Whole-suite <code>validate</code> (no paths): <b>115 accept, 113,396 proof nodes, 4 min 4 s</b>. Every position's node count equals its <code>admitted.json</code> record, so the compressed search explores exactly the same tree.</p>
+<p>Edited copies of <code>playing_around/pay_for_the_counter</code>:</p>
 <table>
 <tr><th>Candidate</th><th>Verdict</th></tr>
-<tr><td>unchanged copy</td><td>accept, <code>beyond_heuristic</code></td></tr>
-<tr><td>villain hand card</td><td>abandon <code>hidden_villain_card</code></td></tr>
-<tr><td>villain library half Plains, half Island</td><td>abandon <code>nonuniform_library</code></td></tr>
-<tr><td>old slug <code>holding_instants</code>, empty traps, old <code>goal</code>, unknown card</td><td>abandon <code>build_error</code> (pydantic message names the field)</td></tr>
-<tr><td>trap equal to the win's first move</td><td>modify <code>trap_wins</code> with the line</td></tr>
-<tr><td><code>allow_prefixes</code> removed (casting Aang first also wins)</td><td>modify <code>unintended_line</code> with the cooking line</td></tr>
-<tr><td><code>--admit</code> outside the suite tree</td><td>abandon; <code>admitted.json</code> unchanged</td></tr>
-<tr><td><code>win_by: 1</code>; villain at 1 life</td><td>abandon <code>build_error</code></td></tr>
+<tr><td>counterspell removed from villain's deck (Islands padded to 39)</td><td>abandon: "villain_hidden_cards needs at least two possible hands"</td></tr>
+<tr><td>counterspell removed, deck left at 39 cards</td><td>abandon <code>build_error</code>: Limited requires 40 cards</td></tr>
+<tr><td>the win's cast as the trap</td><td>modify <code>trap_wins</code>, naming hand <code>["Island"]</code></td></tr>
+<tr><td><code>allow_prefixes</code> removed (passing also wins)</td><td>modify <code>unintended_line</code> with the pass line</td></tr>
+<tr><td><code>villain_hidden_cards: 2</code></td><td>modify <code>trap_favored_by_unlisted_card</code>: hand Island + Force of Negation</td></tr>
+<tr><td><code>villain_hidden_cards: 0</code></td><td>abandon <code>build_error</code> (must be &gt; 0)</td></tr>
+<tr><td>category changed to <code>stack</code></td><td>abandon: "villain_hidden_cards is required on playing_around and only there"</td></tr>
+<tr><td>counterspell put in villain's setup hand</td><td>abandon <code>hidden_villain_card</code></td></tr>
+<tr><td><code>--admit</code> on a file outside the suite tree</td><td>exit 1; <code>git status</code> shows <code>admitted.json</code> unchanged</td></tr>
 </table>
-<lf-component name="before-after">
-<div slot="before"><p>Both of the last two said the same thing, with no hint of which <code>pass</code> or why:</p><pre>position ended before {"kind":"pass"}</pre></div>
-<div slot="after"><pre>turn 1 (win_by) passed before step 5 of the line: {"kind":"pass"}
-the game ended before step 5 of the line: {"kind":"pass"}</pre></div>
-</lf-component>
-<lf-diff path="manabot/tactics/play.py"></lf-diff>
-<p><code>tests/tactics/test_tactics_position_proof.py</code>: 23 passed.</p>
 
 <h2>4. Calibrate</h2>
-<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --subset tla-launch --out .runs/qa-final/calib
-Suite `ad3f29185bfb…` · refuted
+<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --subset tla-launch --out .runs/tactics-qa2/cal
 | w160l8 | 0.667 | yes | below prediction |
-| w64    | 0.295 | yes | refuted |
-real 13.1</pre>
-<p>All 16 checkpoint rows match the frozen <code>experiments/reports/tactics_win_or_lose_calibration.md</code> exactly, even though that report was scored before the pass-10 plan-free villain. So the deferred launch-subset rescoring would not change the verdict. I recorded this in the plan.</p>
+| w64 | 0.295 | yes | refuted |
+real 20.3</pre>
+<p>All 16 checkpoint rows match the frozen <code>experiments/reports/tactics_win_or_lose_calibration.md</code> table exactly.</p>
 
 <h2>5. What it leaves behind</h2>
-<p>Each <code>--out</code> holds only <code>results.json</code> and <code>report.md</code>. No <code>manabot.tactics</code> process survived. Three empty, untracked leftover directories (<code>positions/combat_math</code>, <code>holding_instants</code>, <code>resource_timing</code>) from the old family names were removed.</p>
+<p>Each <code>score</code>/<code>calibrate</code> writes only <code>results.json</code> and <code>report.md</code> under <code>--out</code>. No <code>manabot.tactics</code> process survived any run. <code>admitted.json</code> is untouched.</p>
 
-<h2>Outcome</h2>
-<p><b>Works:</b> score (all subsets, Torch and MLX, baselines), byte-identical reruns, validate on the suite and on every broken-candidate kind tried, calibrate.</p>
-<p><b>Not reached:</b> a fresh checkout fetching checkpoints through Doppler/Etude (the retained cache was used); Academy replay of positions (known deferred: <code>scenario_*</code> setup is not journaled).</p>
-<p><b>Still rough:</b> a corrupt checkpoint file produces 105 identical <code>failed</code> lines instead of one up-front error. Failing fast would mean opening the checkpoint in the parent process; it fails visibly with exit 1 today, so I left it.</p>
+<h2>Fixed</h2>
+<p>No product changes. <code>.lf/qa/tactics.md</code> now gives the 115-position numbers (44/115, 59/115 heuristic, about 245 s whole-suite validate), the <code>--extra mlx</code> requirement and the hidden-hand broken-candidate codes.</p>
+
+<h2>Still rough, worst first</h2>
+<ol>
+<li>A failure that applies to the whole run (a missing <code>mlx</code> extra, a corrupt checkpoint) is reported once per position, 40–115 identical lines, rather than once up front. This predates the compress pass, and the exit code is right.</li>
+<li>Single-position <code>validate</code> prints about 200 lines of JSON. The verdict is on line 4, but there is no short human summary like the one <code>score</code> gives.</li>
+</ol>
+<p>Not reached: nothing. Checkpoints with decision memory are still refused by design (deferred finding F4).</p>
