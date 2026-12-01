@@ -171,7 +171,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 
 ## Concept review at `71a82d726` (`scratch/concept-review.html`)
 
-The `bcb50f598` review (R1–R6) is settled by passes 8–9; its schema, subset,
+The `bcb50f598` review (R1–R6) is settled by passes 8–9 and F1–F3 by pass 10; its schema, subset,
 ladder and evidence fixes check out. Recommended options taken (headless,
 reversible until merge):
 
@@ -214,15 +214,12 @@ reversible until merge):
 8. **Sound scoring and proof contract** — `5c793f900`, docs `9c7a78912`.
 9. **Worker layering** — `4d33f4249`; `calibrate` 40-row roster 310 s (was
    475 s, noisy load), ρ 0.667 / 0.295 unchanged; MLX = Torch on `w64` u0.
-10. **Plan-free villain, one inference scope, uniform prefix proof** (F1–F3).
-    Delivers: regression tests (passive hero loses `leave_two_for_the_double_hit`;
-    villain attacks with Cat-Owl on turn 2 of `vigilant_flyer_pays_for_a_clock`;
-    losing mixed-seat prefix rejected), all 105 re-admitted (four random counts
-    move), two byte-identical four-worker scores of `w160l8` u2000 (expect
-    41/105) with wall time, `docs/evaluation.md#tactics-suite` scoring-villain
-    text updated, and a dated line in
-    `experiments/reports/tactics_win_or_lose_calibration.md` noting the false
-    solve. Teaches the real full-suite wall time after F2.
+10. **Plan-free villain, one inference scope, uniform prefix proof** —
+    `596911080`..`f75846e2b`. Four predicted random counts moved, heuristic
+    none; `w160l8` u2000 41/105 twice byte-identical in 2.50 s / 2.95 s wall
+    (4 workers; was 31.7–41.7 s), so Done-when 3 holds with wide margin.
+    Launch-subset calibration (Done-when 4) still predates the F1 villain;
+    rescoring it is the deferred 81-position recalibration experiment.
 
 Then delete `scratch/` in the pre-land commit.
 
