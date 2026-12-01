@@ -1,34 +1,24 @@
 <h1>Concept Review: Conditional Opponent Hand Predictor <code>P(H | D, obs)</code> (MTG-545)</h1>
 
-<p><strong>Area reviewed:</strong> The complete conditional opponent hand prediction system on <code>origin/main</code> (<code>ac2b7d6bb</code>..<code>cb0b6c86e</code>) and the shared encoder, program-cache, checkpoint, search, and self-play continuation surfaces it modifies: <code>manabot/belief/{hand_prediction,hand_checkpoint,hand_trajectories,hand_training,deck_gameplay}.py</code>, <code>manabot/backends/{torch,mlx}/{hand_prediction,hand_prediction_fit,policy,checkpoint,state,optimizer,runtime}.py</code>, <code>manabot/backends/mlx.md</code>, <code>manabot/policy/{prepare,checkpoint,binding,catalog}.py</code>, <code>manabot/sim/search/{deck_worlds,sampling_receipt}.py</code>, <code>manabot/training/{loops/self_play,state/continuation}.py</code>, <code>managym/src/{agent/env.rs,python/bindings.rs}</code>, <code>docs/engine.md</code>, <code>experiments/hand_belief.py</code>, and <code>tests/model/test_mlx_backend.py</code>.</p>
+<p><strong>Area reviewed:</strong> The complete conditional opponent hand prediction system against <code>origin/main</code> (<code>ac2b7d6bb</code>..<code>694192708</code>) and the shared encoder, program-cache, checkpoint, search, and self-play continuation surfaces it modifies: <code>manabot/belief/{hand_prediction,hand_checkpoint,hand_trajectories,hand_training,deck_gameplay}.py</code>, <code>manabot/backends/{torch,mlx}/{hand_prediction,hand_prediction_fit,policy,checkpoint,state,optimizer,runtime}.py</code>, <code>manabot/backends/mlx.md</code>, <code>manabot/eval/agent_loader.py</code>, <code>manabot/policy/{prepare,checkpoint,binding,catalog}.py</code>, <code>manabot/sim/search/{deck_worlds,sampling_receipt}.py</code>, <code>manabot/training/{loops/self_play,state/continuation}.py</code>, <code>managym/src/{agent/env.rs,python/bindings.rs}</code>, <code>docs/engine.md</code>, <code>experiments/hand_belief.py</code>, and <code>tests/model/test_mlx_backend.py</code>.</p>
 
-<p><strong>Short verdict:</strong> Pass 7 (<code>0355db217</code>) cleanly resolved every finding from Concept Review 3 (<code>f7c58daaf</code>) on the hand predictor itself: <code>ObjectEncoder</code> now omits all 8 policy/value modules with zero dead parameters and no <code>EXCLUDED_MODULES</code> blacklist, <code>OpponentHandPredictor</code> requires <code>ObjectEncoder</code>, <code>ObjectEncoder.forward</code> / <code>__call__</code> raise <code>TypeError</code>, Torch cached serving strips <code>full_programs</code> before device transfer, <code>train_steps</code> clears the cache on entry, <code>SelfPlay.valid_settings</code> rejects <code>decklists == "open"</code> for both belief co-trainers, and <code>docs/engine.md</code> documents <code>Env.decision_memory_include_own()</code>. However, <strong>gating <code>MLXActorCritic</code>'s program cache on <code>not self.training</code> in <code>0355db217</code> split MLX's inference/training contract across four existing surfaces</strong>: (1) <code>MLXBackend.load_policy</code> still returns <code>training == True</code> (unlike <code>TorchBackend.load_policy</code> and both <code>load_hand_predictor</code> loaders), so <code>load_policy &rarr; cache_programs() &rarr; evaluate()</code> silently computes and ignores the catalog cache (forcing an MLX-only <code>policy.eval()</code> patch in <code>manabot/backends/mlx.md</code>); (2) the existing regression test <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> runs on a <code>training == True</code> EMA and is now blind to a missing <code>clear_cache()</code>; (3) MLX <code>PolicyInference</code> switches to <code>eval()</code> only in <code>__enter__</code>, so non-<code>with</code> use ignores its own cache and <code>__exit__</code> raises <code>AttributeError</code>; and (4) <code>MLXActorCritic.cache_programs()</code> silently builds unread caches in train mode and never checks weight identity for staleness (unlike Torch).</p>
+<p><strong>Short verdict:</strong> All domain and code concepts now align across both backends; <strong>no in-scope conceptual mismatches remain at <code>694192708</code></strong>. Pass 8 (<code>7ff4cb0ac</code>) resolved both findings from Concept Review 4 (<code>1dbd85c1c</code>): <code>MLXBackend.load_policy</code> returns an evaluation-mode policy (matching Torch and both <code>load_hand_predictor</code> loaders, removing the MLX-only <code>policy.eval()</code> caveat from <code>manabot/backends/mlx.md</code> and <code>manabot/eval/agent_loader.py</code>), <code>MLXActorCritic.cache_programs()</code> requires evaluation mode and pins live <code>ParameterLeaves</code> references checked on read in <code>_encode_objects</code> across float32 masters, scoped <code>forward_precision()</code> casts, and permanent <code>prepare_inference()</code> casts, <code>PolicyInference</code> owns <code>eval()</code> from <code>__init__</code> through idempotent <code>__exit__</code> (fixing non-<code>with</code> use and reviving the EMA cache-invalidation regression test), and both <code>hand_prediction_fit.train_steps</code> functions finish in <code>eval()</code>. Only the two previously deferred follow-up outcomes remain for separate Tasks.</p>
 
 <h2>1. Walking one interaction (normal path, failure, and recovery)</h2>
 
-<p>Trace a caller loading a policy or hand predictor in MLX or Torch, caching catalog programs for inference, running <code>inference_scope()</code>, or stepping through <code>train_steps</code> &rarr; serving.</p>
+<p>Trace the full lifecycle across loading, closed-decklist search, self-play co-training, and fixed-weight MLX/Torch caching:</p>
 
 <ol>
-  <li><strong>Normal path (hand predictor):</strong> <code>load_hand_predictor(path, device=device)</code> loads the format-free <code>opponent-hand-predictor/v1</code> checkpoint onto an <code>ObjectEncoder</code> + <code>HandHead</code> with zero dead tensors, enters <code>eval()</code>, and caches the catalog. In closed-decklist search, <code>hypothesized_worlds</code> checks active viewer and both decision-memory capture flags, batches <code>HandConditions</code> over each branch's local <code>deck &cup; pool</code> cards (skipping <code>hidden_size == 0</code>, foretold/face-down-exile/retained-selection, and over-capacity roots), draws sequentially, materializes via <code>materialize_sampled_hand</code>, and scores via <code>flat_mc_scores_fixed_world</code>. In <code>self_play</code>, <code>hand_belief</code> co-trains on closed/mixed games with isolated RNG and portable Torch&harr;MLX AdamW continuation hashed into <code>learner.safetensors</code>.</li>
-  <li><strong>Broken paths exposed by <code>0355db217</code> on the shared MLX encoder:</strong>
+  <li><strong>Normal path (load &rarr; search &rarr; score):</strong> <code>load_hand_predictor(path, device=device)</code> reads the format-free <code>opponent-hand-predictor/v1</code> container onto an <code>ObjectEncoder</code> + <code>HandHead</code> with exact parameter/buffer admission and zero dead policy/value modules, enters <code>eval()</code>, and caches the full catalog. In closed-decklist search, <code>hypothesized_worlds</code> checks active viewer and both decision-memory capture flags (<code>decision_memory_enabled()</code> and <code>decision_memory_include_own()</code>), encodes the viewer's observation once per root, batches <code>HandConditions</code> over each branch's local <code>deck &cup; pool</code> definition keys, draws sequentially without replacement, materializes via <code>materialize_sampled_hand</code>, and scores via <code>Env.flat_mc_scores_fixed_world</code>. In <code>self_play</code>, <code>SelfPlay.hand_belief</code> rejects <code>decklists == "open"</code> up front, replays closed games with an isolated RNG, updates the predictor with per-hidden-card weighting, returns the model to <code>eval()</code>, and hashes its files into <code>learner.safetensors</code> (<code>hand_belief_sha256</code>) for portable Torch&harr;MLX resume.</li>
+  <li><strong>Failure paths (fail fast or clean native fallback):</strong>
     <ul>
-      <li>(a) Caller follows <code>Backend.load_policy</code> &rarr; <code>cache_programs()</code> &rarr; <code>evaluate()</code> on MLX (the protocol documented in <code>manabot/policy/protocol.py</code> and matched by Torch);</li>
-      <li>(b) Caller uses <code>scope = policy.inference_scope(); scope.cache_programs(); scope.infer(obs)</code> without a <code>with</code> block (the pattern Torch's <code>BaselineSession</code> uses);</li>
-      <li>(c) Regression test <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> checks that <code>update_ema</code> clears <code>ema</code>'s program cache;</li>
-      <li>(d) Caller runs <code>train_steps(model, ...)</code> and then calls <code>model.encode_for_sampling(...)</code> or <code>model.encoder.cache_programs()</code> without manually calling <code>model.eval()</code>.</li>
+      <li>Calling <code>cache_programs()</code> on a training-mode MLX policy raises <code>RuntimeError("cache_programs requires evaluation mode")</code> instead of silently building an unused cache; mutating weights on a cached eval policy raises <code>RuntimeError("cached inference policy changed; clear_cache before reuse")</code> even across repeated array reallocations (holding live <code>ParameterLeaves</code> avoids Python <code>id()</code> reuse) and across scoped bfloat16 casts via <code>_master_parameters()</code>.</li>
+      <li>Mutating training mode, weights, device, precision, or binding inside MLX <code>PolicyInference</code> raises <code>RuntimeError("inference policy changed within its scope")</code>; closing the scope twice is an idempotent no-op.</li>
+      <li>Search roots with <code>hidden_size == 0</code> skip encoding; roots with foretold cards, face-down exile, retained selections, or over observation capacity fall back to the native deal and increment <code>native_worlds</code>; non-acting viewers or incompatible decision-memory capture raise <code>ValueError</code> before opening branches; all-infeasible draws raise <code>EmptyDeckSupport</code>.</li>
     </ul>
   </li>
-  <li><strong>Recovery / parity path:</strong> Torch and MLX both return eval-mode models from <code>load_policy</code> and <code>load_hand_predictor</code>, reject stale cached weights with <code>RuntimeError</code>, and leave trained belief models in <code>eval()</code> after <code>train_steps</code>.</li>
+  <li><strong>Recovery path:</strong> After any weight update (optimizer step or EMA update), clearing the cache (<code>clear_cache()</code>) or opening a fresh <code>PolicyInference</code> scope restores cached evaluation cleanly; after <code>train_steps</code>, the hand predictor is already back in <code>eval()</code> with an empty cache ready for immediate sampling or <code>cache_programs()</code>; continuation resume across Torch&harr;MLX converts canonical QKV groups and AdamW moments without losing buffer state or cursor position.</li>
 </ol>
-
-<p><strong>Concrete counterexamples verified at <code>cb0b6c86e</code>:</strong></p>
-
-<ul>
-  <li><strong>Counterexample 1 (<code>MLXBackend.load_policy</code> &rarr; <code>cache_programs()</code> &rarr; <code>evaluate()</code> silently ignores its cache):</strong> Verified directly on the same saved checkpoint: <code>resolve("torch").load_policy(path)</code> returns <code>training == False</code>, while <code>resolve("mlx").load_policy(path)</code> returns <code>training == True</code>. After <code>m_pol.cache_programs()</code>, poisoning <code>_static.cache["programs"]</code> with <code>50.0</code> changes <code>m_pol.evaluate(...)</code> by <strong><code>0.0</code></strong> while <code>m_pol.programs()</code> runs on every call (<strong>call count = 1</strong>); after <code>m_pol.eval()</code>, the poisoned cache is read (logit diff <code>0.0547</code>, value diff <code>0.0069</code>).</li>
-  <li><strong>Counterexample 2 (Regression test <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> is now dead):</strong> At <code>tests/model/test_mlx_backend.py:1153-1185</code>, <code>ema</code> is created with <code>ema.training == True</code>, calls <code>ema.cache_programs()</code>, updates weights in <code>learn()</code>, and compares <code>ema.evaluate(prepared)</code> before and after <code>ema.clear_cache()</code>. Verified directly: mutating <code>ema.semantic_cards.token_embedding.weight += 5.0</code> <strong>without</strong> calling <code>ema.clear_cache()</code> still passes the test's exact <code>np.testing.assert_array_equal</code> assertion when <code>ema.training == True</code> (<code>True</code>), whereas in <code>eval()</code> mode it properly fails (<code>False</code>).</li>
-  <li><strong>Counterexample 3 (MLX <code>PolicyInference</code> breaks outside <code>with</code>):</strong> Verified directly: <code>scope = m_pol.inference_scope(); scope.cache_programs(); scope.infer(batch_obs)</code> leaves <code>m_pol.training == True</code> and re-runs <code>m_pol.programs()</code> during <code>infer()</code> (<strong>call count = 1</strong> vs. <strong><code>0</code></strong> inside <code>with</code>). Calling <code>scope.__exit__(None, None, None)</code> without <code>__enter__</code> raises <code>AttributeError: 'PolicyInference' object has no attribute '_was_training'</code>.</li>
-  <li><strong>Counterexample 4 (MLX <code>cache_programs()</code> accepts train mode and has no stale-weight check):</strong> Calling <code>cache_programs()</code> while <code>training == True</code> encodes all 1,209 catalog programs into a cache that <code>_encode_objects</code> ignores; mutating weights on a cached <code>eval()</code> MLX policy silently serves stale embeddings where Torch raises <code>RuntimeError("cached inference policy changed; clear_cache before reuse")</code>.</li>
-</ul>
 
 <h2>2. Domain concepts vs. code concepts</h2>
 
@@ -38,7 +28,7 @@
       <th>Domain concept</th>
       <th>Code concept</th>
       <th>Aligned?</th>
-      <th>What is wrong</th>
+      <th>Notes</th>
     </tr>
   </thead>
   <tbody>
@@ -46,166 +36,94 @@
       <td>Format-free conditional hand model <code>P(H | D, obs)</code></td>
       <td><code>OpponentHandPredictor</code> + <code>HandConditions</code> / <code>HandInputs</code> + <code>opponent-hand-predictor/v1</code> + <code>HandPredictionBuffer</code></td>
       <td><strong>Yes</strong></td>
-      <td>Deck-scoped over catalog definition keys; verified across Torch and MLX for standard, <code>decision_memory="gru"</code>, <code>"transformer"</code>, <code>definition_names=True</code>, <code>stream_norm=True</code>, and <code>record_vocabulary="hashed"</code>.</td>
+      <td>Deck-scoped over catalog definition keys; weighted per hidden card; zero-initialized head equals the physical deal; verified across standard, <code>decision_memory="gru"</code>/<code>"transformer"</code>, <code>definition_names</code>, <code>stream_norm</code>, and hashed record vocabulary.</td>
     </tr>
     <tr>
       <td>Standalone object encoder shared with the playing policy</td>
       <td><code>ObjectEncoder(ActorCritic)</code> / <code>ObjectEncoder(MLXActorCritic)</code></td>
       <td><strong>Yes</strong></td>
-      <td>Zero dead policy/value modules, no <code>EXCLUDED_MODULES</code> blacklist, <code>TypeError</code> on <code>forward</code>/<code>__call__</code>, strict exact-set checkpoint assembly, pinned policy unchanged.</td>
+      <td>Omits all policy/value modules with no blacklist, rejects <code>forward</code>/<code>__call__</code> with <code>TypeError</code>, enforces exact parameter/buffer sets on load, and leaves pinned policy weights untouched.</td>
     </tr>
     <tr>
       <td>Loaded inference policy and fixed-weight program cache</td>
-      <td><code>MLXBackend.load_policy</code> (<code>training=True</code>) + <code>MLXActorCritic._encode_objects</code> (<code>not self.training</code>) + <code>PolicyInference.__enter__</code> (mode mutation)</td>
-      <td><strong>No</strong></td>
-      <td>Split across four surfaces: <code>MLXBackend.load_policy</code> returns <code>training=True</code> unlike Torch (breaking <code>load_policy &rarr; cache_programs &rarr; evaluate</code> and requiring a doc workaround in <code>mlx.md</code>); <code>PolicyInference</code> only enters <code>eval()</code> in <code>__enter__</code>; <code>cache_programs()</code> silently builds dead caches in train mode and lacks Torch's stale-weight check; <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> is neutered.</td>
+      <td><code>{Torch,MLX}Backend.load_policy</code> (<code>eval()</code>) + <code>_ProgramCache</code> / <code>_master_parameters()</code> + <code>PolicyInference</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Both backends return <code>eval()</code> from <code>load_policy</code> and <code>load_hand_predictor</code>; MLX <code>cache_programs()</code> requires <code>eval()</code> and rejects stale master weights on read; <code>PolicyInference</code> owns <code>eval()</code> from <code>__init__</code> through idempotent <code>__exit__</code>; <code>prepare_inference()</code> enters <code>eval()</code> before casting.</td>
     </tr>
     <tr>
       <td>Hand predictor training step vs. serving mode</td>
-      <td><code>hand_prediction_fit.train_steps</code> (both backends)</td>
-      <td><strong>No</strong></td>
-      <td>Clears the cache and calls <code>model.train()</code>, then leaves <code>model.training == True</code> on return (unlike <code>deck_hypothesis_fit</code> and <code>belief_fit</code>, which finish in <code>eval()</code>). Calling <code>encode_for_sampling</code> or <code>cache_programs</code> directly after <code>train_steps</code> falls back to padded attention and ignores the cache on MLX.</td>
+      <td><code>hand_prediction_fit.train_steps</code> (Torch &amp; MLX)</td>
+      <td><strong>Yes</strong></td>
+      <td>Clears cache on entry, trains in <code>train()</code>, and returns in <code>eval()</code> on both backends (matching <code>deck_hypothesis_fit</code> and <code>belief_fit</code>).</td>
     </tr>
     <tr>
       <td>Pluggable closed-decklist search &amp; fixed-world rollouts</td>
       <td><code>HandBelief</code> + <code>HandDraw</code> + <code>hypothesized_worlds</code> + <code>Env.flat_mc_scores_fixed_world</code></td>
       <td><strong>Yes</strong></td>
-      <td>Viewer-safe fixed-world scoring, SHA-256 identity, <code>decision_memory_enabled()</code> &amp; <code>decision_memory_include_own()</code> enforced, clean native-deal fallbacks.</td>
+      <td>Viewer-safe fixed-world scoring (removing the hidden re-deal), SHA-256 identity, both decision-memory capture getters checked, clean native-deal fallbacks.</td>
     </tr>
     <tr>
       <td>Self-play co-training &amp; portable continuation</td>
       <td><code>SelfPlay.hand_belief</code> + <code>hand_belief_sha256</code> in <code>learner.safetensors</code> + per-game <code>MemoryStore</code> archive</td>
       <td><strong>Yes</strong></td>
-      <td>Rejects open-decklist configs early for both <code>hand_belief</code> and <code>deck_belief</code>; preserves bit-identical policy/EMA/RL RNG and portable Torch&harr;MLX resume.</td>
+      <td>Rejects <code>decklists == "open"</code> early for both belief co-trainers; keeps policy, EMA, and RL RNG bit-identical; resumes portably across Torch and MLX.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>3. Biggest mismatch: MLX's program-cache lifecycle disagrees with <code>load_policy</code> and <code>PolicyInference</code></h2>
+<h2>3. Verification of Pass 8's MLX eval/cache and <code>train_steps</code> alignment</h2>
 
-<p>Pass 7 added <code>not self.training</code> guards to <code>MLXActorCritic.prepare</code> and <code>_encode_objects</code>, then patched <code>PolicyInference.__enter__</code> and <code>manabot/backends/mlx.md</code> to compensate:</p>
+<p>Pass 8 replaced MLX's raw dict cache and <code>id()</code>-tuple tracking with <code>_ProgramCache</code> holding live <code>ParameterLeaves</code> references checked through <code>_master_parameters()</code>, aligned <code>load_policy</code> and <code>prepare_inference</code> to enter <code>eval()</code>, moved <code>PolicyInference</code>'s mode transition into <code>__init__</code> with idempotent <code>__exit__</code>, and ended <code>train_steps</code> in <code>eval()</code> on both backends:</p>
 
-<lf-diff path="manabot/backends/mlx/policy.py" lines="758-770"></lf-diff>
-<lf-diff path="manabot/backends/mlx/policy.py" lines="940-949"></lf-diff>
-<lf-diff path="manabot/backends/mlx/policy.py" lines="1530-1552"></lf-diff>
-<lf-diff path="manabot/backends/mlx.md" lines="19-28"></lf-diff>
-
-<p>Compare <code>TorchBackend.load_policy</code> (<code>restore_policy</code> calls <code>agent.eval()</code>) with <code>MLXBackend.load_policy</code> (omits <code>policy.eval()</code>), and look at the existing EMA cache-invalidation test that now runs on a <code>training == True</code> policy:</p>
-
-<lf-file path="manabot/backends/torch/checkpoint.py" lines="152-164"></lf-file>
-<lf-file path="manabot/backends/mlx/checkpoint.py" lines="329-347"></lf-file>
-<lf-file path="tests/model/test_mlx_backend.py" lines="1160-1186"></lf-file>
-
-<p><strong>Design check on counterexamples:</strong></p>
-<ul>
-  <li><em>Why not clear the cache inside an overridden <code>MLXActorCritic.train()</code>?</em> Verified against installed MLX: <code>mlx.nn.Module.train(mode)</code> runs <code>self.apply_to_modules(lambda _, m: m._set_training_mode(mode))</code> and does <strong>not</strong> invoke child <code>train()</code> overrides, so <code>predictor.train()</code> would bypass <code>ObjectEncoder.train()</code> unless hooking private <code>_set_training_mode</code>. Keeping the <code>not self.training</code> guard in <code>MLXActorCritic</code> (matching <code>mlx/deck_hypothesis.py:409</code>) avoids relying on private MLX internals.</li>
-  <li><em>How must stale-weight detection interact with <code>forward_precision()</code>?</em> Inside <code>with self.forward_precision():</code>, <code>self.parameters()</code> holds temporary bfloat16 casts while <code>self._cast_state == (master_ids, cast_ids)</code> (<code>mlx/policy.py:676-683</code>). Checking <code>master_ids = self._cast_state[0] if self._cast_state is not None else parameter_ids(self.parameters())</code> stays valid across float32 masters, scoped bfloat16 casts, and permanent <code>prepare_inference()</code> casts, while catching any in-place weight update with <code>RuntimeError("cached inference policy changed; clear_cache before reuse")</code> &mdash; matching Torch.</li>
-</ul>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="307-357"></lf-diff>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="706-716"></lf-diff>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="852-876"></lf-diff>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="975-986"></lf-diff>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="1539-1587"></lf-diff>
+<lf-diff path="manabot/backends/mlx/checkpoint.py" lines="345-348"></lf-diff>
+<lf-diff path="manabot/backends/torch/hand_prediction_fit.py" lines="78-83"></lf-diff>
+<lf-diff path="manabot/backends/mlx/hand_prediction_fit.py" lines="92-97"></lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Built (split MLX eval/cache contract)</h4>
-    <pre><code># mlx/checkpoint.py: load_policy returns training=True (unlike Torch)
-return policy, checkpoint.space
-
-# mlx/policy.py: cache_programs silently accepts training=True,
-# records no weight identity, and PolicyInference only flips eval() in __enter__
-def cache_programs(self) -&gt; None:
-    ...
-    self._static.cache["programs"] = programs
-
-class PolicyInference:
-    def __enter__(self) -&gt; "PolicyInference":
-        self._check()
-        self._was_training = self.agent.training  # missing outside `with`!
-        self.agent.eval()
-        return self</code></pre>
+    <h4>Before Pass 8 (<code>cb0b6c86e</code>)</h4>
+    <pre><code># mlx/checkpoint.py: returned training=True; mlx.md needed a manual policy.eval()
+# mlx/policy.py: cache_programs() built dead caches in train mode and never checked
+#   weight staleness; PolicyInference only entered eval() in __enter__
+# hand_prediction_fit.train_steps: left model.training == True on return</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (one eval/cache contract across Torch &amp; MLX)</h4>
-    <pre><code># mlx/checkpoint.py: match TorchBackend.load_policy ("returns an eval-mode model")
-policy.eval()
-return policy, checkpoint.space
-
-# mlx/policy.py: refuse dead train-mode caches, verify master weight ids on read,
-# and hold eval() for PolicyInference's full lifetime (with or without `with`)
-def _weight_signature(self) -&gt; tuple[int, ...]:
-    if self._cast_state is not None:
-        return self._cast_state[0]
-    return parameter_ids(self.parameters())
-
-def cache_programs(self) -&gt; None:
-    if self.training:
-        raise RuntimeError("cache_programs requires eval mode")
-    with mx.stream(self.inference_device):
-        programs = self.programs()
-        if programs is not None:
-            mx.eval(programs)
-            self._static.cache["programs"] = programs
-            self._static.cache["weights"] = self._weight_signature()
-
-# In _encode_objects (when not self.training and programs is not None):
-if static.cache.get("weights") != self._weight_signature():
-    raise RuntimeError("cached inference policy changed; clear_cache before reuse")
-
-# In PolicyInference.__init__:
-self._was_training = agent.training
-agent.eval()  # restored idempotently in __exit__</code></pre>
+    <h4>At <code>HEAD</code> (<code>694192708</code>)</h4>
+    <pre><code># mlx/checkpoint.py: policy.eval() before returning (matches Torch &amp; load_hand_predictor)
+# mlx/policy.py: cache_programs() requires eval(), stores _ProgramCache(programs, masters);
+#   _encode_objects verifies same_parameters(cached.weights, _master_parameters());
+#   PolicyInference enters eval() in __init__ and restores idempotently in __exit__
+# hand_prediction_fit.train_steps: ends with model.eval() on both Torch and MLX</code></pre>
   </div>
 </lf-component>
 
-<p><strong>Verification on normal, failure, and recovery paths:</strong></p>
-<ul>
-  <li><em>Normal path:</em> <code>resolve("mlx").load_policy(path)</code> returns an eval-mode policy just like Torch and <code>load_hand_predictor</code>; <code>load_policy &rarr; cache_programs() &rarr; evaluate()</code> uses the cache without an MLX-only <code>policy.eval()</code> caveat in <code>manabot/backends/mlx.md</code>; <code>PolicyInference</code> uses the cache both with and without <code>with</code>.</li>
-  <li><em>Failure path:</em> Calling <code>cache_programs()</code> on a training-mode policy fails fast with <code>RuntimeError</code> instead of silently wasting 1,209 GRU passes; mutating weights on a cached eval policy raises <code>RuntimeError("cached inference policy changed; clear_cache before reuse")</code> just like Torch; <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> calls <code>ema.eval()</code> before <code>ema.cache_programs()</code> so deleting <code>ema.clear_cache()</code> actually fails the test again.</li>
-  <li><em>Recovery / collection path:</em> <code>self_play</code> MLX collection opens <code>with learner.agent.inference_scope() as scope:</code>, enters <code>eval()</code> on scope construction, caches the catalog, and restores <code>training=True</code> on exit before <code>learner.loss()</code>.</li>
-</ul>
+<h2>4. Findings</h2>
 
-<h2>4. Secondary consistency: <code>train_steps</code> leaves <code>OpponentHandPredictor</code> in training mode</h2>
+<p>No in-scope conceptual findings remain. The two deferred follow-up outcomes from earlier reviews remain separate Tasks:</p>
 
-<p>Every other belief trainer in the repository (<code>deck_hypothesis_fit.py:254,256</code> and <code>belief_fit.py:129,146</code>) returns the model to <code>eval()</code> after a training step. Both <code>hand_prediction_fit.py</code> files leave <code>model.training == True</code>:</p>
-
-<lf-diff path="manabot/backends/torch/hand_prediction_fit.py" lines="48-82"></lf-diff>
-
-<p>Ending <code>train_steps</code> with <code>model.eval()</code> in both backends means a caller who runs <code>train_steps</code> and then calls <code>model.encode_for_sampling(...)</code> or <code>model.encoder.cache_programs()</code> gets <code>used_columns</code> inference and working catalog caching automatically instead of silently running 482-column padded attention or tripping the train-mode cache guard.</p>
-
-<h2>5. Findings</h2>
-
-<lf-component name="decision" id="f1" title="Finish the MLX eval/cache contract: load_policy returns eval(), PolicyInference owns eval() from __init__, cache_programs requires eval() and checks weight identity, and restore EMA cache-invalidation test" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (introduced by <code>0355db217</code>'s <code>not self.training</code> guard in <code>manabot/backends/mlx/policy.py</code>). <strong>Irreversibility:</strong> Low (runtime/test hygiene only; no checkpoint format change).</p>
-  <p><strong>Why:</strong> Restores Torch/MLX parity for <code>Backend.load_policy</code>, removes the MLX-only <code>policy.eval()</code> doc workaround in <code>manabot/backends/mlx.md</code>, fixes non-<code>with</code> <code>PolicyInference</code> caching and <code>__exit__</code> <code>AttributeError</code>, brings stale-cache detection to parity with Torch, and revives the neutered EMA cache-invalidation regression test in <code>tests/model/test_mlx_backend.py</code> (and updates lines 1610/1338 to test eval/train transitions explicitly).</p>
-  <p><strong>Passed over:</strong> Overriding private <code>_set_training_mode</code> on <code>MLXActorCritic</code> to clear the cache and reverting <code>not self.training</code> (relies on an undocumented private MLX method and diverges from <code>mlx/deck_hypothesis.py:409</code>).</p>
+<lf-component name="decision" id="f1" title="Serve open-decklist search with OpponentHandPredictor and share one journal replay pass with DeckBelief in self-play" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome after MTG-545 lands (explicit exclusion in MTG-545).</p>
+  <p><strong>Why:</strong> Straightforward now that the predictor is format-free, and sharing one replay walk in self-play halves duplicate journal replay when both belief co-trainers run together.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Finish hand_prediction_fit.train_steps in eval() mode on both Torch and MLX" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (two lines, one per backend). <strong>Irreversibility:</strong> Low.</p>
-  <p><strong>Why:</strong> Matches <code>deck_hypothesis_fit</code> and <code>belief_fit</code> so callers evaluating or caching a predictor right after <code>train_steps</code> don't stay stuck in padded training mode.</p>
+<lf-component name="decision" id="f2" title="Bind deck_belief continuation digests into learner.safetensors and wire deck_belief into fresh_iteration (parity with hand_belief)" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome (touches MTG-525's <code>deck_belief</code> continuation contract in <code>continuation.py</code> and <code>self_play.py</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Serve open-decklist search with OpponentHandPredictor and share one journal replay pass with DeckBelief in self-play" recommendation="File Task">
-  <p><strong>Scope:</strong> Separate outcome after MTG-545 lands (unchanged from prior review; explicit exclusion in MTG-545).</p>
-  <p><strong>Why:</strong> Now straightforward on top of the format-free predictor and halves duplicate journal replay when both belief co-trainers run together.</p>
-</lf-component>
+<h2>5. Questions for ship-review</h2>
 
-<lf-component name="decision" id="f4" title="Bind deck_belief continuation digests into learner.safetensors and wire deck_belief into fresh_iteration (parity with hand_belief)" recommendation="File Task">
-  <p><strong>Scope:</strong> Separate outcome (touches MTG-525's <code>deck_belief</code> continuation contract in <code>continuation.py</code> and <code>self_play.py</code>; unchanged from prior review).</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-
-<div data-choice="q1" data-label="1. MLX eval/cache contract alignment">
-  <p><strong>1.</strong> How should we resolve the MLX <code>load_policy</code> / <code>PolicyInference</code> / <code>cache_programs</code> split introduced by <code>0355db217</code>?</p>
-  <button data-value="1a">1a. (Recommended) Align MLX with Torch: <code>MLXBackend.load_policy</code> returns <code>eval()</code> (removing the <code>mlx.md</code> caveat), <code>PolicyInference.__init__</code> sets <code>eval()</code> and restores idempotently on exit, <code>cache_programs()</code> requires <code>eval()</code> and records master weight ids checked in <code>_encode_objects</code>, and restore <code>test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs</code> with <code>ema.eval()</code>.</button>
-  <button data-value="1b">1b. Only make <code>MLXBackend.load_policy</code> return <code>eval()</code>, fix <code>PolicyInference.__init__</code>, and restore the EMA test &mdash; leave <code>cache_programs()</code> permissive in train mode without weight-identity checks.</button>
+<div data-choice="q1" data-label="1. Ship-irreversible checkpoint contract (opponent-hand-predictor/v1)">
+  <p><strong>1.</strong> Confirm shipping the persisted <code>opponent-hand-predictor/v1</code> checkpoint format (format-free, unprefixed <code>ObjectEncoder</code> weights, <code>hand.</code> head weights, no format lock or dead policy/value modules)?</p>
+  <button data-value="1a">1a. (Recommended) Keep <code>opponent-hand-predictor/v1</code> as built.</button>
+  <button data-value="1b">1b. Prefix encoder tensors (e.g. <code>encoder.*</code>) before freezing v1.</button>
 </div>
 
-<div data-choice="q2" data-label="2. Leave OpponentHandPredictor in eval() after train_steps">
-  <p><strong>2.</strong> Should <code>hand_prediction_fit.train_steps</code> end with <code>model.eval()</code> on both Torch and MLX (matching <code>deck_hypothesis_fit</code> and <code>belief_fit</code>)?</p>
-  <button data-value="2a">2a. (Recommended) Yes &mdash; finish <code>train_steps</code> in <code>eval()</code> on both backends.</button>
-  <button data-value="2b">2b. No &mdash; keep <code>train_steps</code> leaving <code>model.training == True</code> and require callers to call <code>model.eval()</code> before sampling or caching.</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything else before shipping MTG-545?">
-  <p><strong>3.</strong> Any other constraints on <code>MLXActorCritic</code>, <code>ObjectEncoder</code>, or the hand predictor surface before landing?</p>
+<div data-question="q2" data-label="2. Anything else before landing MTG-545?">
+  <p><strong>2.</strong> Any other constraints on <code>OpponentHandPredictor</code>, <code>ObjectEncoder</code>, or the MLX/Torch cache contract before landing?</p>
   <textarea placeholder="Optional notes or constraints..."></textarea>
 </div>
