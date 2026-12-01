@@ -145,13 +145,16 @@ quarter of its 128-update schedule
 
 The recipes we maintain are the files in `manabot/recipes/` that define
 `train`: `local.py` (a two-update smoke with no evaluation, for checking an
-installation), `baseline.py`, `elemental.py`, and `belief_policy.py` with
-`belief_sampler.py`, which `experiments/belief.py` declares as two jobs
-([starting from another run](#a-recipe-that-starts-from-another-run)). An experiment
-file that defines `train` runs the same way
+installation), `baseline.py`, `elemental.py`, `tla_trophy.py` (the standing TLA
+trophy recipe with `small`/`medium`/`large` presets, frozen controls, and a
+[promotion ledger](../manabot/recipes/tla_trophy.md); see
+[The standing TLA recipe](experiments.md#the-standing-tla-recipe)), and
+`belief_policy.py` with `belief_sampler.py`, which `experiments/belief.py`
+declares as two jobs ([starting from another run](#a-recipe-that-starts-from-another-run)).
+An experiment file that defines `train` runs the same way
 (`uv run etude train experiments/batched_baseline.py`). A recipe's device is a
 config field with the recipe's own default (`cpu` for local and Elemental,
-`cuda` for baseline); nothing selects a device automatically.
+`cuda` for baseline and `tla_trophy`); nothing selects a device automatically.
 
 `manabot train` exits with migration guidance naming the `etude train` command above. Its
 `--out` directories, which kept the learner in one `state.pt`, are not read
