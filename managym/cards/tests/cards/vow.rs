@@ -7,7 +7,10 @@ use crate::support::{
         force_new_card_in_hand, pin_top, until_end_of_turn, Scenario,
     },
     inspect::{hand, keywords},
-    play::{activate, cast, cast_card, castable, pass_until, select_card, settle, spend_colorless},
+    play::{
+        activate, cast, cast_card, castable, pass_until, select_card, settle, spend_colorless,
+        target_opponent,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -193,6 +196,7 @@ fn howlpack_piper_untaps_only_for_a_wolf_or_werewolf() {
         let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
         let villager = force_new_card_in_hand(&mut s, 0, "Fearful Villager");
         activate(&mut s, piper, 0);
+        spend_colorless(&mut s);
         s.pass_priority();
         s.pass_priority();
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
@@ -235,15 +239,13 @@ fn wildsong_howler_triggers_on_entering_or_transforming_into_it() {
     s.pass_priority();
     assert_eq!(stack(&s), 0, "turning back to the front face does not");
 
+    let mut s = five_color_setup(&["Howlpack Piper"]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    settle(&mut s);
     cast(&mut s, "Howlpack Piper");
+    spend_colorless(&mut s);
     s.pass_priority();
     s.pass_priority();
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Wildsong Howler").len(),
-        2
-    );
+    only(&s, 0, "Wildsong Howler");
     assert_eq!(stack(&s), 1, "entering as Wildsong Howler triggers");
 }
 
@@ -264,9 +266,11 @@ fn revealing_eye_may_make_the_opponent_discard_and_draw() {
             .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
             .len();
         activate(&mut s, curtains, 0);
+        spend_colorless(&mut s);
         s.pass_priority();
         s.pass_priority();
         assert_eq!(name(&s, curtains), "Revealing Eye");
+        target_opponent(&mut s);
         pass_until(&mut s, ActionSpaceKind::Discard);
         let offered: Vec<_> = s.action_space().actions.clone();
         assert_eq!(
