@@ -21,6 +21,8 @@ pub mod infra;
 pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
+#[cfg(feature = "python")]
+mod policy_input;
 pub mod possible_worlds;
 pub mod python;
 pub mod search_state;

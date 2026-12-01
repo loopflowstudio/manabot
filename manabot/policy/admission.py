@@ -5,58 +5,29 @@ the policy layout, saved vocabularies and optional memory and belief inputs.
 """
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
 from manabot.belief.encoding import BeliefRows
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.memory_store import RetainedMemory
-from manabot.env.observation import (
-    FACT_COMBAT_RESTRICTION,
-    FACT_DETAIL_INDEX,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
-    FACT_SOURCE_INDEX,
-    FACT_VALUE_INDEX,
-    NAME_ID_KINDS,
-    ObservationSpace,
-    column,
-)
-from manabot.env.shared_effects import (
-    NUMBER_TOKEN_KINDS,
-    PROGRAM_TOKEN_KIND,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.buckets import (
-    object_trimming,
-)
-from manabot.policy.decision_memory import (
-    validate_retained_memory,
-)
+from manabot.policy.buckets import object_trimming
+from manabot.policy.decision_memory import validate_retained_memory
 from manabot.policy.prepare import (
-    NAMED_DETAIL_KINDS,
-    ORDINAL_ID_KINDS,
-    RecordNamespace,
+    PackedInput,
     Tables,
-    record_key,
+    bind_packed_input,
 )
-from manabot.policy.readings import PROGRAM_KINDS, Readings
+from manabot.policy.readings import Readings
 from manabot.policy.spans import (
     ObservationSelection,
     ObservationSpans,
-    full_word,
     observation_spans,
 )
 import managym
-
-# Native columns these checks read, by name.
-_NAME_ROW = column("name_candidates", "name")
-_NAME_DEFINITION = column("name_candidates", "definition")
-_NAME_GROUP_FIRST = column("name_candidates", "group_first")
-_NAME_GROUP_LAST = column("name_candidates", "group_last")
-_DETAIL_FIELD = column("decision_reference_details", "field")
-_DETAIL_TOKEN_KIND = column("decision_reference_details", "token_kind")
-_DETAIL_VALUE = column("decision_reference_details", "value_high")
 
 
 def binding(model: ModelConfig, space: ObservationSpace, readings: Readings) -> str:
@@ -128,6 +99,23 @@ class Spec:
     def binding(self) -> str:
         return binding(self.model, self.space, self.tables.layout.readings)
 
+    def __getstate__(self) -> dict[str, object]:
+        """Copy or serialize the spec without its process-local native cache."""
+        state = self.__dict__.copy()
+        state.pop("packed_input", None)
+        return state
+
+    @cached_property
+    def packed_input(self) -> PackedInput:
+        return bind_packed_input(
+            self.space.layout,
+            self.tables,
+            self.definition_count,
+            include_own=self.space.config.decision_memory_include_own,
+            read_memory=self.model.decision_memory != "none",
+            read_events=self.model.recent_events,
+        )
+
 
 def admit(
     batch: managym.ObservationBatch | ObservationSelection,
@@ -137,83 +125,32 @@ def admit(
     belief: BeliefRows[np.ndarray] | None = None,
 ) -> ObservationSpans:
     """The encoder owns row boundaries and native joins. Admit model-dependent lookups."""
+    rows = native_rows(batch, spec, bucketed=bucketed, belief=belief)
+    spec.packed_input.native.admit(rows.batch)
+    return rows
+
+
+def native_rows(
+    batch: managym.ObservationBatch | ObservationSelection,
+    spec: Spec,
+    *,
+    bucketed: bool,
+    minimum_needs: np.ndarray | None = None,
+    admit: bool = True,
+    belief: BeliefRows[np.ndarray] | None = None,
+) -> ObservationSpans:
+    """Select packed extents; the native plan checks checkpoints during projection."""
     rows = observation_spans(
-        batch, spec.space, bucketed=bucketed, objects=object_trimming(spec.model)
+        batch,
+        spec.space,
+        bucketed=bucketed,
+        objects=object_trimming(spec.model),
+        minimum_needs=minimum_needs,
     )
-    if rows.memory is not None:
-        check_memory_contract(rows.memory, spec)
-    data = rows.tables
-    beliefs(belief, spec.model, data["actions"].groups[0])
-    lookup = spec.tables.definition_rows
-    size = spec.definition_count if lookup is None else len(lookup)
-    ids = [
-        data["semantic_cards"].records,
-        *(
-            data[key].records["definition"]
-            for key in ("agent_permanents", "opponent_permanents", "stack")
-        ),
-        *(
-            data["relations"].records[name]
-            for name in ("source_definition", "reference_definition")
-        ),
-    ]
-    name_vocabulary(data["name_candidates"].integers, spec.tables.name_definitions)
-    if lookup is not None:
-        ids.extend(
-            data[key].records["definition"]
-            for key in ("known_hand", "known_library", "decklists", "name_candidates")
-        )
-    if spec.model.recent_events:
-        ids.extend(
-            data["events"].records[name]
-            for name in ("source_definition", "target_definition")
-        )
-    if "decision_records" in data:
-        refs = data["decision_references"].integers
-        details = data["decision_reference_details"].integers
-        ids.append(refs[:, column("decision_references", "definition")])
-        definition = (details[:, _DETAIL_FIELD] == 0) & (
-            details[:, _DETAIL_TOKEN_KIND] == 7
-        )
-        ids.append(full_word(details, _DETAIL_VALUE)[definition] + 1)
-        headers = data["decision_records"].integers
-        if (
-            not spec.space.config.decision_memory_include_own
-            and (headers[:, column("decision_records", "chooser_role")] == 1).any()
-        ):
-            raise ValueError("own-seat decision memory is disabled")
-        named = data["decision_records"].records["name"].view(np.uint32)
-        if (named >= len(spec.tables.name_definitions)).any():
-            raise ValueError("invalid decision-memory name row")
-    for values in ids:
-        definition_ids(values, size, lookup)
-    if spec.model.catalog_records():
-        assert lookup is not None
-        catalog = Catalog(
-            lookup, spec.tables.record_name_keys, spec.tables.record_token_keys
-        )
-        if "decision_records" in data and spec.model.decision_memory != "none":
-            headers = data["decision_records"].records
-            chosen = headers["choice_kind_present"].astype(bool)
-            for words in (headers["kind"], headers["choice_kind"][chosen]):
-                catalog.require_names(RecordNamespace.TOKEN, words)
-            details = data["decision_reference_details"].records
-            program = details["field"] == 0
-            catalog.require_tokens(
-                details["token_kind"][program], details["value"][program]
-            )
-        live = data["facts"].integers
-        kinds = live[:, FACT_KIND_INDEX]
-        fact_vocabulary(live, kinds, np.isin(kinds, PROGRAM_KINDS), catalog)
-        effects = data["effects"].records
-        details = data["effect_details"].records
-        effect_vocabulary(
-            effects["modification"],
-            effects["source_definition"],
-            details["kind"],
-            details["value"],
-            catalog,
-        )
+    if admit:
+        if rows.memory is not None:
+            check_memory_contract(rows.memory, spec)
+        beliefs(belief, spec.model, rows.batch.batch_size)
     return rows
 
 
@@ -247,104 +184,6 @@ def definition_ids(
         if (rows < 0).any():
             raise ValueError(message)
     return rows
-
-
-def _require_keys(keys: np.ndarray, query: np.ndarray, message: str) -> None:
-    if query.size == 0:
-        return
-    indexes = np.searchsorted(keys, query).clip(max=len(keys) - 1)
-    if not len(keys) or not np.array_equal(keys[indexes], query):
-        missing = query if not len(keys) else query[keys[indexes] != query]
-        detail = ", ".join(
-            f"({int(key) >> 32}, 0x{int(key) & 0xFFFFFFFF:08x})"
-            for key in np.unique(missing)[:8]
-        )
-        raise ValueError(f"{message}; missing keys: {detail}")
-
-
-@dataclass(frozen=True)
-class Catalog:
-    """Only the immutable lookup buffers needed for admission, never weights."""
-
-    definitions: np.ndarray
-    names: np.ndarray
-    tokens: np.ndarray
-
-    def require_names(self, namespace: np.ndarray | int, words: np.ndarray) -> None:
-        _require_keys(
-            self.names,
-            record_key(namespace, words).reshape(-1),
-            "policy received an id outside the record vocabulary",
-        )
-
-    def require_tokens(self, kinds: np.ndarray, words: np.ndarray) -> None:
-        kinds, words = kinds.astype(np.int64).reshape(-1), words.reshape(-1)
-        number = np.isin(kinds, NUMBER_TOKEN_KINDS)
-        if ((kinds < 1) | (kinds > 9)).any():
-            raise ValueError("policy received an invalid program token kind")
-        _require_keys(
-            self.tokens,
-            record_key(kinds[~number], words[~number]),
-            "policy received a program token outside the vocabulary",
-        )
-
-
-def fact_vocabulary(
-    rows: np.ndarray,
-    kinds: np.ndarray,
-    program: np.ndarray,
-    catalog: Catalog,
-) -> None:
-    ident, detail = (
-        full_word(rows, FACT_ID_INDEX),
-        full_word(rows, FACT_DETAIL_INDEX),
-    )
-    named = (kinds > 0) & ~np.isin(kinds, ORDINAL_ID_KINDS)
-    restriction = kinds == FACT_COMBAT_RESTRICTION
-    named_detail = (np.isin(kinds, NAMED_DETAIL_KINDS) & (detail != 0)) | restriction
-    if (~(program | named_detail) & (detail != 0)).any():
-        raise ValueError("fact kind carries no detail")
-    spaces = RecordNamespace
-    catalog.require_names(
-        np.where(np.isin(kinds, NAME_ID_KINDS), spaces.NAME, spaces.TOKEN)[named],
-        ident[named],
-    )
-    catalog.require_names(
-        np.where(restriction, spaces.RESTRICTION, spaces.TOKEN)[named_detail],
-        detail[named_detail],
-    )
-    catalog.require_tokens(rows[..., FACT_VALUE_INDEX][program], detail[program])
-    definition_ids(
-        rows[..., FACT_SOURCE_INDEX], len(catalog.definitions), catalog.definitions
-    )
-
-
-def effect_vocabulary(
-    modification: np.ndarray,
-    source: np.ndarray,
-    kinds: np.ndarray,
-    ids: np.ndarray,
-    catalog: Catalog,
-) -> None:
-    catalog.require_names(RecordNamespace.TOKEN, modification)
-    definition_ids(source, len(catalog.definitions), catalog.definitions)
-    token_kinds = PROGRAM_TOKEN_KIND[kinds]
-    program = token_kinds != 0
-    catalog.require_names(RecordNamespace.TOKEN, ids[~program])
-    catalog.require_tokens(token_kinds[program], ids[program])
-
-
-def name_vocabulary(candidates: np.ndarray, definitions: np.ndarray) -> None:
-    """Bind names, optional definitions and group endpoints to the checkpoint."""
-    rows = definition_ids(candidates[..., _NAME_ROW], len(definitions))
-    if not np.array_equal(
-        candidates[..., _NAME_DEFINITION], definitions[rows].astype(candidates.dtype)
-    ):
-        raise ValueError("name candidate definition disagrees with vocabulary")
-    if candidates.shape[-1] > _NAME_GROUP_LAST:
-        definition_ids(
-            candidates[..., _NAME_GROUP_FIRST : _NAME_GROUP_LAST + 1], len(definitions)
-        )
 
 
 def beliefs(

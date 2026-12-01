@@ -1,12 +1,14 @@
 """NumPy at the torch backend's boundary: conversion, dtype and device.
 
 `from_numpy` shares memory with its input on CPU and copies to another
-device; `to_numpy` detaches and copies to the host (a CPU tensor is viewed).
+device. CUDA copies queue from pinned memory. `to_numpy` detaches and
+copies to the host (a CPU tensor is viewed).
 Conversions preserve dtype except for bfloat16, which `to_numpy` widens to float32.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields, is_dataclass, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast, overload
@@ -24,6 +26,9 @@ if TYPE_CHECKING:
 
 
 def from_numpy(array: np.ndarray, device: torch.device | str = "cpu") -> Tensor:
+    device = torch.device(device)
+    if device.type == "cuda":
+        return host_tensor(array).pin_memory().to(device, non_blocking=True)
     return torch.as_tensor(array, device=device)
 
 
@@ -32,6 +37,44 @@ def to_numpy(tensor: Tensor) -> np.ndarray:
     if host.dtype == torch.bfloat16:
         host = host.float()
     return host.numpy()
+
+
+def all_flags(flags: list[Tensor]) -> Tensor:
+    """Combine scalar checks where the policy runs, including MPS host losses."""
+    device = flags[0].device
+    return torch.stack([flag.to(device) for flag in flags]).all()
+
+
+def read_scalars(scalars: list[Tensor]) -> np.ndarray:
+    """Read packed diagnostics once per device, preserving float64 loss metrics."""
+    groups: dict[torch.device, list[int]] = {}
+    for index, scalar in enumerate(scalars):
+        groups.setdefault(scalar.device, []).append(index)
+    if len(groups) == 1:
+        return to_numpy(torch.stack(scalars))
+
+    # MPS computes float64 loss terms on CPU. Stack on each original device
+    # so those metrics keep their precision.
+    values = np.empty(len(scalars), np.float64)
+    for indexes in groups.values():
+        values[indexes] = to_numpy(torch.stack([scalars[i] for i in indexes]))
+    return values
+
+
+def readback(*tensors: Tensor) -> tuple[np.ndarray, ...]:
+    """Read results from one device, waiting after all CUDA copies are queued."""
+    device = tensors[0].device
+    if device.type != "cuda":
+        return tuple(to_numpy(tensor) for tensor in tensors)
+    copies = [
+        torch.empty_like(tensor, device="cpu", pin_memory=True).copy_(
+            tensor.detach(), non_blocking=True
+        )
+        for tensor in tensors
+    ]
+    finished = torch.cuda.current_stream(device).record_event()
+    finished.synchronize()
+    return tuple(host.numpy() for host in copies)
 
 
 def float32(tensor: Tensor) -> Tensor:
@@ -71,24 +114,31 @@ def host_tensor(array: np.ndarray) -> Tensor:
     return torch.from_numpy(array if array.flags.writeable else array.copy())
 
 
-def _replace_arrays(
-    value: Any, moved: dict[str, Tensor] | None = None, prefix: str = ""
-) -> Any:
+def cpu_input(array: np.ndarray) -> Tensor:
+    """Share aligned policy inputs and give external float views Torch storage."""
+    if not array.flags.writeable:
+        return torch.tensor(array, device="cpu")
+    tensor = torch.from_numpy(array)
+    # The AVX-512 linear kernel can round differently at different alignments.
+    # Native leaves already start at the same boundary as a Torch allocation.
+    if tensor.is_floating_point() and tensor.data_ptr() % 64:
+        return tensor.clone()
+    return tensor
+
+
+def _replace_arrays(value: Any, move: Callable[[np.ndarray], Tensor]) -> Any:
     if isinstance(value, np.ndarray):
-        return host_tensor(value) if moved is None else moved[prefix]
+        return move(value)
     if is_dataclass(value) and not isinstance(value, type):
         return replace(
             value,
             **{
-                name: _replace_arrays(getattr(value, name), moved, f"{prefix}/{name}")
+                name: _replace_arrays(getattr(value, name), move)
                 for name in device_fields(type(value))
             },
         )
     if isinstance(value, tuple):
-        return tuple(
-            _replace_arrays(child, moved, f"{prefix}/{i}")
-            for i, child in enumerate(value)
-        )
+        return tuple(_replace_arrays(child, move) for child in value)
     return value
 
 
@@ -127,32 +177,89 @@ def transfer(
     batch: Prepared[np.ndarray] | CatalogPrograms[np.ndarray],
     device: torch.device | str,
 ) -> tuple[Prepared[Tensor] | CatalogPrograms[Tensor], int, int]:
-    """Move a prepared batch with one contiguous, pinned CUDA copy per dtype.
+    """Copy each occupied slab once, plus one grouped copy per dtype of Python extras.
 
-    CPU tensors share writable NumPy memory. Scalar metadata and packed sequence
-    lengths remain on the host; all array leaves retain their shape and dtype.
+    The counts cover accelerator transfers. CUDA copies use pinned memory.
+    CPU tensors share writable NumPy storage when its floats are aligned.
+    Metadata stays on the host and moved leaves retain their shape and dtype.
     """
     device = torch.device(device)
     if device.type == "cpu":
-        return _replace_arrays(batch), 0, 0
+        return _replace_arrays(batch, cpu_input), 0, 0
 
-    # Only a device copy needs to group fields before rebuilding the batch.
-    groups: dict[torch.dtype, list[tuple[str, Tensor]]] = {}
-    for key, value in array_fields(batch, np.ndarray).items():
-        tensor = host_tensor(value)
-        groups.setdefault(tensor.dtype, []).append((key, tensor))
+    # Native leaves already share a backing buffer by dtype. Python-owned
+    # catalog, memory and belief arrays still need grouping.
+    slab_type = getattr(batch, "slab_type", None)
+    if slab_type is None:
+        extras = batch
+    else:
+        prepared = cast("Prepared[np.ndarray]", batch)
+        extras = (prepared.programs, prepared.memory, prepared.belief)
+    moved, transferred, copies = _transfer_fields(extras, device)
+    slabs: dict[int, tuple[int, Tensor]] = {}
 
-    moved: dict[str, Tensor] = {}
+    def copy_block(array: np.ndarray) -> Tensor:
+        nonlocal transferred, copies
+        host = host_tensor(array)
+        if not array.size:
+            return torch.empty_like(host, device=device)
+        if device.type == "cuda":
+            host = host.pin_memory()
+        copied = host.to(device, non_blocking=device.type == "cuda")
+        copies += 1
+        transferred += array.nbytes
+        return copied
+
+    def move(array: np.ndarray) -> Tensor:
+        key = id(array)
+        if key in moved:
+            return moved[key]
+        owner = array.base
+        if (
+            slab_type is None
+            or not isinstance(owner, slab_type)
+            or not array.flags.c_contiguous
+        ):
+            # Diagnostics can edit a leaf while retaining the other slab views.
+            moved[key] = copy_block(array)
+            return moved[key]
+        block = slabs.get(id(owner))
+        if block is None:
+            values = np.frombuffer(owner, array.dtype)
+            block = (values.ctypes.data, copy_block(values))
+            slabs[id(owner)] = block
+        address, values = block
+        start = (array.ctypes.data - address) // array.itemsize
+        return values.narrow(0, start, array.size).view(array.shape)
+
+    moved_batch = cast(
+        "Prepared[Tensor] | CatalogPrograms[Tensor]", _replace_arrays(batch, move)
+    )
+    return moved_batch, transferred, copies
+
+
+def _transfer_fields(
+    value: object, device: torch.device
+) -> tuple[dict[int, Tensor], int, int]:
+    groups: dict[torch.dtype, list[tuple[int, Tensor]]] = {}
+    for array in array_fields(value, np.ndarray).values():
+        tensor = host_tensor(array)
+        groups.setdefault(tensor.dtype, []).append((id(array), tensor))
+
+    moved: dict[int, Tensor] = {}
     transferred = 0
+    copies = 0
     for dtype, group in groups.items():
         sizes = [tensor.numel() for _, tensor in group]
-        block = torch.empty(sum(sizes), dtype=dtype, pin_memory=device.type == "cuda")
-        torch.cat([tensor.reshape(-1) for _, tensor in group], out=block)
-        transferred += block.numel() * block.element_size()
-        block = block.to(device, non_blocking=device.type == "cuda")
+        size = sum(sizes)
+        if size:
+            block = torch.empty(size, dtype=dtype, pin_memory=device.type == "cuda")
+            torch.cat([tensor.reshape(-1) for _, tensor in group], out=block)
+            transferred += block.numel() * block.element_size()
+            block = block.to(device, non_blocking=device.type == "cuda")
+            copies += 1
+        else:
+            block = torch.empty(0, dtype=dtype, device=device)
         for (key, tensor), part in zip(group, block.split(sizes), strict=True):
             moved[key] = part.view(tensor.shape)
-    moved_batch = cast(
-        "Prepared[Tensor] | CatalogPrograms[Tensor]", _replace_arrays(batch, moved)
-    )
-    return moved_batch, transferred, len(groups)
+    return moved, transferred, copies

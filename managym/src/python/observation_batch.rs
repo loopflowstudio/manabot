@@ -9,6 +9,7 @@ use crate::agent::{
     observation::Observation, observation_encoder::ObservationEncoderConfig,
     observation_rows::PackedRows,
 };
+use crate::policy_input::Table;
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -99,47 +100,42 @@ impl ObservationBatch {
                 ));
             }
         }
-        let mut tables = BTreeMap::new();
-        for (key, source) in &self.tables {
-            let groups = if source.seat_axis { 2 } else { 1 };
-            let mut offsets = Vec::with_capacity((1 + rows.len() * groups) * 4);
-            let mut values = Vec::new();
-            let mut end = 0i32;
-            offsets.extend(end.to_ne_bytes());
-            for (batch, index) in &rows {
-                let table = &batch.tables[key];
-                let bytes = table.offsets.as_bytes(py);
-                let at = |group: usize| {
-                    i32::from_ne_bytes(bytes[group * 4..group * 4 + 4].try_into().unwrap())
-                };
-                let group = index * groups;
-                let start = at(group);
-                let stop = at(group + groups);
-                for i in 1..=groups {
-                    offsets.extend(
-                        end.checked_add(at(group + i) - start)
-                            .ok_or_else(|| {
-                                PyValueError::new_err("observation batch exceeds int32 row offsets")
-                            })?
-                            .to_ne_bytes(),
-                    );
-                }
-                end += stop - start;
-                values.extend_from_slice(
-                    &table.values.as_bytes(py)
-                        [start as usize * table.stride..stop as usize * table.stride],
-                );
-            }
-            tables.insert(
-                key.clone(),
-                FrozenTable {
-                    seat_axis: source.seat_axis,
-                    stride: source.stride,
-                    offsets: PyBytes::new_bound(py, &offsets).unbind(),
-                    values: PyBytes::new_bound(py, &values).unbind(),
-                },
-            );
-        }
+        let inputs: Vec<_> = self
+            .tables
+            .iter()
+            .map(|(key, source)| {
+                let rows = rows
+                    .iter()
+                    .map(|(batch, index)| (batch.tables[key].view(py), *index))
+                    .collect::<Vec<_>>();
+                (key, source.seat_axis, source.stride, rows)
+            })
+            .collect();
+        let gathered = py
+            .allow_threads(move || {
+                inputs
+                    .into_iter()
+                    .map(|(key, seat_axis, stride, rows)| {
+                        let (offsets, values) = gather_table(&rows, if seat_axis { 2 } else { 1 })?;
+                        Ok((key, seat_axis, stride, offsets, values))
+                    })
+                    .collect::<Result<Vec<_>, &str>>()
+            })
+            .map_err(PyValueError::new_err)?;
+        let tables = gathered
+            .into_iter()
+            .map(|(key, seat_axis, stride, offsets, values)| {
+                (
+                    key.clone(),
+                    FrozenTable {
+                        seat_axis,
+                        stride,
+                        offsets: PyBytes::new_bound(py, &offsets).unbind(),
+                        values: PyBytes::new_bound(py, &values).unbind(),
+                    },
+                )
+            })
+            .collect();
         Ok(Self {
             layout: self.layout.clone_ref(py),
             tables,
@@ -190,6 +186,59 @@ impl ObservationBatch {
                 i32::from_ne_bytes(pair[4..].try_into().unwrap())
                     - i32::from_ne_bytes(pair[..4].try_into().unwrap())
             })
+            .collect()
+    }
+}
+
+fn gather_table(
+    rows: &[(Table<'_>, usize)],
+    groups: usize,
+) -> Result<(Vec<u8>, Vec<u8>), &'static str> {
+    let mut offsets = Vec::with_capacity((1 + rows.len() * groups) * 4);
+    let mut values = Vec::new();
+    let mut end = 0i32;
+    offsets.extend(end.to_ne_bytes());
+    for (table, index) in rows {
+        let group = index * groups;
+        let start = table.end(group);
+        let stop = table.end(group + groups);
+        for step in 1..=groups {
+            offsets.extend(
+                end.checked_add(table.end(group + step) - start)
+                    .ok_or("observation batch exceeds int32 row offsets")?
+                    .to_ne_bytes(),
+            );
+        }
+        end += stop - start;
+        values.extend_from_slice(
+            &table.values[start as usize * table.stride..stop as usize * table.stride],
+        );
+    }
+    Ok((offsets, values))
+}
+
+impl ObservationBatch {
+    pub(super) fn row_count(&self) -> usize {
+        self.batch_size
+    }
+
+    pub(super) fn matches_layout(&self, py: Python<'_>, expected: &ObservationLayout) -> bool {
+        let actual = self.layout.borrow(py);
+        actual.config == expected.config
+            || (actual.packed.len() == expected.packed.len()
+                && actual.arrays.len() == expected.arrays.len()
+                && actual.arrays.iter().all(|(key, array)| {
+                    expected
+                        .arrays
+                        .get(key)
+                        .is_some_and(|expected| array.shape == expected.shape)
+                }))
+    }
+
+    pub(super) fn packed(&self, py: Python<'_>) -> BTreeMap<&str, Table<'_>> {
+        self.tables
+            .iter()
+            .map(|(key, table)| (key.as_str(), table.view(py)))
             .collect()
     }
 }
@@ -257,6 +306,14 @@ pub(super) fn freeze(
 }
 
 impl FrozenTable {
+    fn view(&self, py: Python<'_>) -> Table<'_> {
+        Table {
+            stride: self.stride,
+            offsets: self.offsets.as_bytes(py),
+            values: self.values.as_bytes(py),
+        }
+    }
+
     fn restore(
         spec: PackedTableLayout,
         batch_size: usize,

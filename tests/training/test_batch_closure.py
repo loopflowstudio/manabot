@@ -311,7 +311,11 @@ def test_two_seat_exact_quota_zero_idle_mixed_spans_and_cross_update_finish(
 
 
 def _capacity_overflow_collector(
-    tmp_path: Path, *, num_envs: int, seed: int, threshold: float
+    tmp_path: Path,
+    *,
+    num_envs: int,
+    seed: int,
+    threshold: float,
 ) -> tuple[Collector, ActorCritic, Path]:
     space = ObservationSpace(ObservationConfig(max_permanents_per_player=1))
     match = Match(MatchConfig(hero_deck={"Forest": 12}, villain_deck={"Forest": 12}))
@@ -334,7 +338,10 @@ def test_two_seat_exact_quota_cross_update_failure_receipt_replays_and_keeps_lea
     tmp_path: Path,
 ) -> None:
     collector, agent, ledger_path = _capacity_overflow_collector(
-        tmp_path, num_envs=2, seed=7, threshold=0.5
+        tmp_path,
+        num_envs=2,
+        seed=7,
+        threshold=0.5,
     )
     try:
         # First update cuts mid-game before permanent capacity overflows.

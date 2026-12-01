@@ -71,11 +71,7 @@ from manabot.policy.prepare import (
 )
 from manabot.policy.protocol import InferenceResult, Precision
 from manabot.policy.readings import Readings
-from manabot.policy.spans import (
-    ObservationSpans,
-    PolicyObservation,
-    observation_spans,
-)
+from manabot.policy.spans import PolicyObservation
 import managym
 
 # -- building blocks -----------------------------------------------------------------
@@ -312,6 +308,7 @@ class _Static:
     named_names: mx.array  # their name rows
     tables: Tables
     space: ObservationSpace
+    admission_spec: admission.Spec | None = None
     cache: dict[str, mx.array] = field(default_factory=dict)
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
@@ -684,8 +681,7 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Admit and index raw host observations; malformed inputs are refused."""
-        measured = self._admit_observation(obs, belief)
-        return self._prepare_rows(measured, inference, belief, memory_roots)
+        return self._prepare_observation(obs, inference, belief, memory_roots)
 
     def prepare_admitted(
         self,
@@ -697,23 +693,29 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index unchanged rows previously checked for this policy's configuration."""
-        space = self._static.space
-        rows = observation_spans(
-            obs,
-            space,
-            bucketed=self.bucketed_shapes,
-            objects=self.object_trimming(),
-            minimum_needs=needs,
+        return self._prepare_observation(
+            obs, inference, belief, memory_roots, admit=False, needs=needs
         )
-        return self._prepare_rows(rows, inference, belief, memory_roots)
 
-    def _prepare_rows(
+    def _prepare_observation(
         self,
-        obs: ObservationSpans,
+        obs: PolicyObservation,
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
+        *,
+        admit: bool = True,
+        needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
+        spec = self._admission_spec()
+        rows = admission.native_rows(
+            obs,
+            spec,
+            bucketed=self.bucketed_shapes,
+            admit=admit,
+            belief=belief,
+            minimum_needs=needs,
+        )
         # Learner compaction requires inert object padding.
         compact_learner = (
             not inference and self.bucketed_shapes and self.object_trimming()
@@ -731,8 +733,9 @@ class MLXActorCritic(nn.Module):
         elif compact_learner:
             facts = "live_rows"
         return prepare(
-            obs,
-            self._static.tables,
+            rows,
+            spec.packed_input,
+            admit=admit,
             attention=attention,
             belief=belief,
             facts=facts,
@@ -750,19 +753,26 @@ class MLXActorCritic(nn.Module):
         self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
     ) -> np.ndarray | None:
         """The shared admission checks on raw rows, before booleans or lookups."""
-        measured = self._admit_observation(obs, belief)
-        return measured.needs
+        return admission.admit(
+            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+        ).needs
 
-    def _admit_observation(
-        self, obs: PolicyObservation, belief: BeliefRows[np.ndarray] | None
-    ) -> ObservationSpans:
+    def _admission_spec(self) -> admission.Spec:
         definition_count = (
             0 if self.has_programs else self.card_definitions.weight.shape[0]
         )
-        spec = admission.Spec(
-            self.config, self._static.space, self._static.tables, definition_count
-        )
-        return admission.admit(obs, spec, bucketed=self.bucketed_shapes, belief=belief)
+        static: _Static = self._static
+        spec = static.admission_spec
+        if (
+            spec is None
+            or spec.model is not self.config
+            or spec.definition_count != definition_count
+        ):
+            spec = admission.Spec(
+                self.config, static.space, static.tables, definition_count
+            )
+            static.admission_spec = spec
+        return spec
 
     # Programs ----------------------------------------------------------------------
 

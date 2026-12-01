@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -14,12 +15,17 @@ from manabot.backends.torch.collection import (
 )
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
-from manabot.belief.encoding import BeliefRows
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
 from manabot.policy import admission
-from manabot.policy.spans import ObservationSelection, ObservationSpans
+from manabot.policy.prepare import (
+    NativePackedInput,
+    PackedBuffers,
+    PackedInput,
+    PackedOptions,
+)
+from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
     RolloutBatch,
@@ -117,7 +123,6 @@ def test_admitted_forward_performs_no_validation_reads(grad: bool) -> None:
     else:
         with PolicyInference(agent) as scope, torch.no_grad():
             prepared = scope.prepare(obs)
-            agent(prepared)  # The first forward encodes the cached catalog.
             with _validation_reads() as reads:
                 agent(prepared)
     assert reads == []
@@ -127,25 +132,34 @@ def test_admitted_forward_performs_no_validation_reads(grad: bool) -> None:
 def test_learning_admits_each_trained_row_once(
     monkeypatch: pytest.MonkeyPatch, rule: str
 ) -> None:
-    admit = admission.admit
+    packed_input = admission.Spec.packed_input
 
     def admitted_rows(epochs: int) -> list[int]:
-        monkeypatch.setattr(admission, "admit", admit)
+        monkeypatch.setattr(admission.Spec, "packed_input", packed_input)
         agent, batch = _policy(history=False)
         rows: list[int] = []
 
-        def counting(
-            obs: managym.ObservationBatch | ObservationSelection,
-            spec: admission.Spec,
-            *,
-            bucketed: bool,
-            belief: BeliefRows[np.ndarray] | None = None,
-        ) -> ObservationSpans:
-            result = admit(obs, spec, bucketed=bucketed, belief=belief)
-            rows.append(len(result.tables["actions"].counts))
-            return result
+        class CountingInput:
+            def __init__(self, plan: NativePackedInput) -> None:
+                self.plan = plan
 
-        monkeypatch.setattr(admission, "admit", counting)
+            def admit(self, obs: managym.ObservationBatch) -> None:
+                self.plan.admit(obs)
+                rows.append(obs.batch_size)
+
+            def prepare(
+                self, obs: managym.ObservationBatch, options: PackedOptions, admit: bool
+            ) -> PackedBuffers:
+                result = self.plan.prepare(obs, options, admit)
+                if admit:
+                    rows.append(obs.batch_size)
+                return result
+
+        def counting_input(spec: admission.Spec) -> PackedInput:
+            plan = packed_input.__get__(spec)
+            return replace(plan, native=CountingInput(plan.native))
+
+        monkeypatch.setattr(admission.Spec, "packed_input", property(counting_input))
         learner = Learner(agent, "cpu", minibatch_rows=2)
         if rule == "ppo":
             update_iteration(
