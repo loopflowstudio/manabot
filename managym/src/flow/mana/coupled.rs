@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::flow::payment::TapPayment;
+use crate::state::card::{Keyword, StaticAbility};
 use crate::state::payment::Toward;
 use std::borrow::Cow;
 
@@ -140,6 +141,60 @@ impl<'a> CoupledPayment<'a> {
             reservations: Vec::new(),
             help,
         })
+    }
+
+    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
+    /// maximum bounds its contribution only if payment cannot open new supply.
+    pub(super) fn waterbend_shortfall(
+        &self,
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let [Obligation::Helped(helped)] = obligations else {
+            return false;
+        };
+        let cost = &helped.cost;
+        if helped.permissions.waterbend == 0
+            || helped.permissions.help.keyworded()
+            || cost.generic() != cost.mana_value
+            || self.game.state.suspended_decision.is_some()
+        {
+            return false;
+        }
+        let supply = u64::from(pool.usable_total(cost))
+            + model
+                .direct_taps(cost, Taps::Any)
+                .map(|tap| u64::from(tap.worth()))
+                .sum::<u64>();
+        supply < u64::from(cost.generic()) && self.fixed_waterbend_sources()
+    }
+
+    /// Inspect the underlying rules on both seats, including grants and mana
+    /// abilities that are inactive now. With only fixed production, combat
+    /// restrictions and these keyword grants, taps cannot grant mana abilities,
+    /// change controllers or tap eligibility, or untap another source.
+    fn fixed_waterbend_sources(&self) -> bool {
+        let game = self.game;
+        game.state.effects.is_empty()
+            && game.functioning_command_objects(None).next().is_none()
+            && game.state.permanents.iter().flatten().all(|permanent| {
+                let object = &game.state[permanent.object];
+                object.triggered_mana_abilities.is_empty()
+                    && !object
+                        .activated_abilities
+                        .iter()
+                        .any(ActivatedAbilityDefinition::is_mana_ability)
+                    && object.statics.iter().all(|ability| match ability {
+                        StaticAbility::BlockRestriction(_) => true,
+                        StaticAbility::KeywordGrant(grant) => {
+                            grant.keywords.iter().all(|keyword| {
+                                matches!(keyword, Keyword::Flying | Keyword::Indestructible)
+                            })
+                        }
+                        _ => false,
+                    })
+            })
     }
 
     pub(super) fn plan(

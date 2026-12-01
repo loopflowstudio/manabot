@@ -6,13 +6,13 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
-        payment::{CostComponent, PaymentProgress, TapPayment},
+        payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
     },
     state::{
         ability::{Actor, Condition, Effect, EffectValue, PlayerSelector},
         card::{
             ActivatedAbilityDefinition, AdditionalCost, CardType, DamageRecipient, DamageSource,
-            DamageTransform, Keyword, Keywords, ReplacementEffect, StaticAbility,
+            DamageTransform, Keyword, Keywords, ManaAbility, ReplacementEffect, StaticAbility,
             StaticKeywordGrant, StaticScope, TapCost,
         },
         effect::{EffectDuration, Modification},
@@ -724,6 +724,54 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
             usize::from(needs_exile)
         );
     }
+}
+
+#[test]
+fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
+    let mut game = payment_game(368, [("Forest", 39), ("Ozai, the Phoenix King", 1)]);
+    game.keep_opening_hands();
+    put(&mut game, "Forest");
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object].mana_abilities.push(ManaAbility {
+        mana: Mana::parse("GG"),
+    });
+    let cost = ManaCost::parse("4");
+    let permissions = CostPermissionContext::from_help(Help {
+        waterbend: 4,
+        ..Default::default()
+    });
+    let states = game.payment_cache.borrow().coupled_states;
+    assert!(!game.payable_with_help(PAYER, &Mana::default(), &cost, permissions));
+    assert_eq!(game.payment_cache.borrow().coupled_states, states);
+    assert!(game.payable_with_help(PAYER, &Mana::parse("G"), &cost, permissions));
+    assert!(game.payment_cache.borrow().coupled_states > states);
+}
+
+#[test]
+fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
+    let mut game = payment_game(369, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    put(&mut game, "Forest");
+    let ogre = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].statics.push(StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::UnspentManaAtLeast { count: 1 }),
+        vec![Modification::GrantActivated(Box::new(
+            ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::add_mana(Mana::parse("GG"))],
+                ..Default::default()
+            },
+        ))],
+    ));
+    assert!(game.characteristics(ogre).activated_abilities.is_empty());
+    let permissions = CostPermissionContext::from_help(Help {
+        waterbend: 3,
+        ..Default::default()
+    });
+    assert!(game.payable_with_help(PAYER, &Mana::default(), &ManaCost::parse("3"), permissions));
 }
 
 #[test]

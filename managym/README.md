@@ -667,6 +667,15 @@ source preference starts from that shared witness. Adding a kind of mana
 source needs no change here unless it should join the direct class, which
 requires a test comparing both paths on that source.
 
+With Avatar Kuruk and Ozai, the Phoenix King on the battlefield, producing
+mana can change Ozai's keywords. Before searching tap orders for Waterbend
+`{20}`, the planner checks whether spendable mana in the pool and the
+untapped sources can reach twenty. A creature that taps for two usable mana
+contributes at most two, even though it can also tap to waterbend. The planner
+rejects a shortfall only when both seats' rules establish that supply cannot
+grow during payment. If floating mana could grant a new mana ability, for
+example, the planner searches the payment in order.
+
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
 permanents through ordinary SelectCard decisions; The Cabbage Merchant can

@@ -2615,10 +2615,10 @@ impl PaymentModel<'_> {
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::begin_plan(self.sources.len());
-        let path = if let Some(coupled) = &self.coupled {
-            coupled.plan(pool, obligations, policy, None)
-        } else {
-            self.cached_plan(pool, obligations, policy, None)
+        let path = match &self.coupled {
+            Some(coupled) if coupled.waterbend_shortfall(self, &pool, &obligations) => None,
+            Some(coupled) => coupled.plan(pool, obligations, policy, None),
+            None => self.cached_plan(pool, obligations, policy, None),
         };
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::end_plan(&path);
@@ -3026,15 +3026,16 @@ impl PaymentModel<'_> {
 
     fn direct_taps<'a>(
         &'a self,
-        payment: &'a DirectPayment,
+        cost: &'a ManaCost,
+        taps: Taps,
     ) -> impl Iterator<Item = DirectTap<'a>> + Clone {
-        self.sources.iter().map(|source| {
+        self.sources.iter().map(move |source| {
             let output = source.fixed.as_ref().filter(|_| source.untapped);
             DirectTap {
                 permanent: source.permanent,
                 output,
-                mana: output.map_or(0, |output| output.usable_total(payment.cost).into()),
-                waterbend: source.untapped && source.pays_by_tap(payment.taps),
+                mana: output.map_or(0, |output| output.usable_total(cost).into()),
+                waterbend: source.untapped && source.pays_by_tap(taps),
             }
         })
     }
@@ -3079,7 +3080,7 @@ impl PaymentModel<'_> {
         let cost = payment.cost;
         let owed = u32::from(cost.mana_value);
         let mut need = payment.split_generic();
-        let taps = self.direct_taps(payment).collect::<Vec<_>>();
+        let taps = self.direct_taps(cost, payment.taps).collect::<Vec<_>>();
         // Tapping a source for mana moves its output into the pool and
         // leaves the slack alone.
         let (slack, mut spare_taps) = Self::direct_margin(&pool, taps.iter().copied(), payment)?;
