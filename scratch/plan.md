@@ -9,6 +9,12 @@
 5. Concept review of `a5e1d9ed7` against `main`: "nothing to change in this work" for the trigger-modes panic.
 6. Pass 6 (`74b9cf53b`) reproduced the sibling target-clause panic, added the Koh
    and Fire Nation Engineer regression, and checked both placement invariants.
+   `bind_effect_clauses` became `EffectFrame::for_stack`, the one constructor
+   for spell, activation and trigger frames.
+7. Realign after pass 6: no concept review newer than `a5e1d9ed7` exists
+   (`scratch/concept-review.html` predates `74b9cf53b`). One look at the pass 6
+   diff found no simpler shape. No in-scope implementation remains; next is
+   ship-review with the PR draft below.
 
 ## Crash evidence
 
