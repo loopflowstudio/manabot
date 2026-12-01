@@ -52,7 +52,7 @@ fn flamewake_phoenix() -> CardDefinition {
                 }),
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
-                    if_paid: vec![Effect::return_to_battlefield(ObjectSelector::This, false)],
+                    if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                     if_declined: vec![],
                 }],
             }],

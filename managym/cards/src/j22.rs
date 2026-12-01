@@ -78,7 +78,7 @@ fn deadly_plot() -> CardDefinition {
                             },
                         },
                     ))],
-                    vec![Effect::return_to_battlefield(
+                    vec![Effect::put_onto_battlefield(
                         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                             predicate: CardPredicate {
                                 subtype: Some("Zombie".into()),

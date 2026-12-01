@@ -496,3 +496,78 @@ fn gatekeeper_of_malakir_triggers_only_when_kicked() {
         }
     }
 }
+
+#[test]
+fn goblin_bushwhacker_only_pumps_creatures_present_when_the_kicked_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, permanent_of, top_spell},
+        play::{attack_with_group, cast, cast_card, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Goblin Bushwhacker",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Embercleave",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    let card = cast(&mut s, "Goblin Bushwhacker");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+
+    let mut unkicked = s.clone();
+    assert!(unkicked.take_action_by_type(ActionType::DeclineChoice));
+    resolve_top(&mut unkicked);
+    assert!(unkicked.game().state.stack_objects.is_empty());
+    let plain = permanent_of(&unkicked, card).unwrap();
+    assert_eq!(unkicked.game().characteristics(plain).pt(), (1, 1));
+    assert!(!keywords(&unkicked, plain).has(Keyword::Haste));
+
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    let goblin = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+
+    let mut removal = s.clone();
+    let bolt = force_new_card_in_hand(&mut removal, 1, "Lightning Bolt");
+    removal.set_player_mana_pool(1, "R");
+    removal.pass_priority();
+    cast_card(&mut removal, bolt);
+    assert!(removal.choose_target(Target::Permanent(goblin)));
+    settle(&mut removal);
+    assert!(permanent_of(&removal, card).is_none());
+    assert_eq!(removal.game().characteristics(ogre).pt(), (3, 2));
+    assert!(keywords(&removal, ogre).has(Keyword::Haste));
+
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (id, pt, haste) in [
+        (goblin, (2, 1), true),
+        (ogre, (3, 2), true),
+        (late, (2, 2), false),
+        (opponent, (2, 2), false),
+    ] {
+        assert_eq!(s.game().characteristics(id).pt(), pt);
+        assert_eq!(keywords(&s, id).has(Keyword::Haste), haste);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[goblin, ogre]);
+    let mut combat = s.clone();
+    combat.set_player_mana_pool(0, "2RR");
+    cast(&mut combat, "Embercleave");
+    assert_eq!(top_spell(&combat).spent.total(), 4);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!keywords(&s, goblin).has(Keyword::Haste));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+}
