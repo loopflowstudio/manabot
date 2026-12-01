@@ -39,7 +39,7 @@ first:
   - path: tests/tactics/test_tactics_admission.py
     why: Checked-in wins replay across the complete suite
   - path: manabot/tactics/admitted.json
-    why: Roster and proof evidence for all 74 positions
+    why: Roster and proof evidence for all 105 positions
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated Academy positions replayed through live Commands

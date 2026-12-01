@@ -6,7 +6,7 @@ line, allowed prefixes, traps and cook check.
 """
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
@@ -38,7 +38,11 @@ class ProofFailure:
 
 @dataclass(frozen=True)
 class Outcome:
-    """A representative terminal or deadline variation of a minimax result."""
+    """A minimax result and a terminal or deadline variation witnessing it.
+
+    The transposition table stores the variation's suffix from the stored
+    decision; `adversary` returns it from the searched start.
+    """
 
     won: bool
     line: tuple[PlayedAction, ...]
@@ -59,16 +63,6 @@ class NodeLimit(ValueError):
     """The decision search used its entire node budget."""
 
 
-@dataclass(frozen=True)
-class Resolved:
-    """A searched decision's minimax value and its witness from that decision."""
-
-    won: bool
-    suffix: tuple[PlayedAction, ...]
-    turn: int
-    winner: int | None
-
-
 @dataclass
 class Search:
     """Node budget and transposition table shared by probes of one position's deal.
@@ -81,7 +75,7 @@ class Search:
 
     limit: int = NODE_LIMIT
     nodes: int = 0
-    table: dict[str, Resolved] = field(default_factory=dict)
+    table: dict[str, Outcome] = field(default_factory=dict)
 
     def visit(self) -> None:
         if self.nodes >= self.limit:
@@ -104,9 +98,7 @@ def adversary(start: Play, position: Position, search: Search) -> Outcome:
         search.visit()
         key = play.env.state_digest()
         if (known := search.table.get(key)) is not None:
-            outcome = Outcome(
-                known.won, (*play.line, *known.suffix), known.turn, known.winner
-            )
+            outcome = replace(known, line=(*play.line, *known.line))
         elif not finished(play, position):
             replies = children(play)
             hero = play.obs.agent.player_index == HERO
@@ -131,9 +123,7 @@ def adversary(start: Play, position: Position, search: Search) -> Outcome:
                     play = sibling
                     break
             # A preferred child or the last refuted sibling settles the node.
-            search.table[key] = Resolved(
-                outcome.won, outcome.line[depth:], outcome.turn, outcome.winner
-            )
+            search.table[key] = replace(outcome, line=outcome.line[depth:])
             parents.pop()
         else:
             return outcome
