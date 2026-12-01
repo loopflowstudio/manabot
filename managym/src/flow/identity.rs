@@ -124,7 +124,7 @@ impl Game {
     /// permanent (`ANONYMOUS` gives `None`).
     pub(crate) fn observed_source_definition(&self, object: ObjectId) -> Option<CardDefId> {
         if self.state.live(object).is_some() {
-            return match self.copy_record(object) {
+            return match self.state.effects.copy_on(object) {
                 Some((values, _)) => values.definition_id,
                 None => self.state[object].definition_id.catalog_id(),
             };

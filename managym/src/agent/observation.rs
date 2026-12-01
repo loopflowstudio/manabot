@@ -1852,7 +1852,7 @@ impl Observation {
         permanent: &Permanent,
         characteristics: &Characteristics,
     ) {
-        let object = game.copiable_object(permanent.object);
+        let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
@@ -2048,13 +2048,7 @@ impl Observation {
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
             copy: object.copy().map(|copy| {
-                CopyData::new(
-                    copy,
-                    game.copy_record(permanent.object)
-                        .map_or(permanent.timestamp.0 as i32, |(_, timestamp)| {
-                            timestamp.0 as i32
-                        }),
-                )
+                CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
             }),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]

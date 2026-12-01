@@ -5129,6 +5129,37 @@ fn hall_of_echoes_copies_only_copiable_values_and_cleanup_restores_legend_rule()
 }
 
 #[test]
+fn hall_of_echoes_uses_the_last_resolved_copy_in_each_fork() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Hall of Echoes", "Gray Ogre", "Rune-Sealed Wall"]);
+    let hall = enter_battlefield(&mut s, "Hall of Echoes");
+    let object = s.game().permanent_object(hall).unwrap();
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let wall = enter_battlefield(&mut s, "Rune-Sealed Wall");
+    // Both activations go on the stack while Hall still has its printed ability.
+    for target in [ogre, wall] {
+        activate(&mut s, hall, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    let original = s.game();
+    assert_eq!(original.characteristics(hall).name, "Gray Ogre");
+    let (_, latest) = original.state.effects.copy_on(object).unwrap();
+    let mut fork = original.clone();
+    fork.state
+        .effects
+        .retain(|record| record.timestamp != latest);
+    assert_eq!(fork.characteristics(hall).name, "Rune-Sealed Wall");
+    assert_eq!(original.characteristics(hall).name, "Gray Ogre");
+}
+
+#[test]
 fn signed_power_controls_blocking_and_combat_assignment_uses_the_active_rule() {
     use crate::support::{
         game::{

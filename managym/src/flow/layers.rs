@@ -32,28 +32,26 @@ use crate::{
 use std::{borrow::Cow, cell::Cell, collections::BTreeMap, ops::Range, sync::Arc};
 
 impl Game {
-    /// The last layer-1 copy record on an exact appearance (CR 613.2a, 613.7).
-    pub(crate) fn copy_record(&self, object: ObjectId) -> Option<(&CopiableValues, PublicId)> {
-        self.state
-            .effects
-            .on(object)
-            .filter_map(|effect| match &effect.modification {
-                Modification::Copy(values) => Some((values.as_ref(), effect.timestamp)),
-                _ => None,
-            })
-            .last()
-    }
-
     /// Form and layer-1 copy records determine the copiable face. Later
     /// layers and the object's battlefield status are absent from the snapshot.
+    #[inline]
     pub(crate) fn copiable_object(&self, object: ObjectId) -> Cow<'_, Object> {
+        self.copiable_object_with_timestamp(object).0
+    }
+
+    #[inline]
+    pub(crate) fn copiable_object_with_timestamp(
+        &self,
+        object: ObjectId,
+    ) -> (Cow<'_, Object>, Option<PublicId>) {
         let printed = &self.state[object];
-        if let Some((values, _)) = self.copy_record(object) {
-            let mut copy = printed.clone();
-            copy.become_copy_of_values(values, &[]);
-            Cow::Owned(copy)
-        } else {
-            Cow::Borrowed(printed)
+        match self.state.effects.copy_on(object) {
+            Some((values, timestamp)) => {
+                let mut copy = printed.clone();
+                copy.become_copy_of_values(values, &[]);
+                (Cow::Owned(copy), Some(timestamp))
+            }
+            None => (Cow::Borrowed(printed), None),
         }
     }
 
@@ -61,7 +59,9 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> &crate::state::card::PrintedCharacteristics {
-        self.copy_record(object)
+        self.state
+            .effects
+            .copy_on(object)
             .map_or(&self.state[object], |(values, _)| {
                 &values.definition.printed
             })
@@ -1116,10 +1116,8 @@ pub(super) fn evaluate_board(
             continue;
         };
         let id = PermanentId(slot);
-        let source = game.copiable_object(p.object);
-        let timestamp = game
-            .copy_record(p.object)
-            .map_or(p.timestamp, |(_, timestamp)| timestamp);
+        let (source, copy_timestamp) = game.copiable_object_with_timestamp(p.object);
+        let timestamp = copy_timestamp.unwrap_or(p.timestamp);
         let reusable = seeds[slot].as_ref().is_some_and(|seed| {
             seed.source.shares_definition_with(&source)
                 && seed.incarnation == p.id
@@ -3137,7 +3135,9 @@ fn live_predicate_view<'a>(
         subtypes: &view.subtypes,
         all_creature_types: view.has_all_creature_types(),
         supertypes: game
-            .copy_record(permanent.object)
+            .state
+            .effects
+            .copy_on(permanent.object)
             .map_or(object.supertypes.as_slice(), |(values, _)| {
                 values.definition.supertypes.as_slice()
             }),

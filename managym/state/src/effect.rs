@@ -25,7 +25,7 @@ use super::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
         StaticAbility,
     },
-    game_object::{ObjectId, PlayerId, PublicId},
+    game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
 };
 
@@ -427,9 +427,9 @@ pub struct EffectRecords {
     /// Indices into `records` by affected player, ascending.
     by_player: [Vec<usize>; 2],
     next_spell: [Vec<usize>; 2],
-    /// How many records are `PhasedOut`, so battlefield readers skip the
-    /// per-object lookup while nothing is phased out.
-    phased_out: usize,
+    /// Common battlefield reads skip the object index when these records are absent.
+    phased_out: bool,
+    has_copy: bool,
 }
 
 impl EffectRecords {
@@ -440,7 +440,11 @@ impl EffectRecords {
             Affected::Player(player) => self.by_player[player.0].push(index),
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
-        self.phased_out += usize::from(record.modification == Modification::PhasedOut);
+        match record.modification {
+            Modification::PhasedOut => self.phased_out = true,
+            Modification::Copy(_) => self.has_copy = true,
+            _ => {}
+        }
         self.records.push(record);
     }
 
@@ -468,11 +472,25 @@ impl EffectRecords {
 
     /// Records affecting `object`, in timestamp order.
     #[inline]
-    pub fn on(&self, object: ObjectId) -> impl Iterator<Item = &ContinuousEffect> {
+    pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
         self.by_object
             .get(&object)
             .into_iter()
             .flat_map(|indices| indices.iter().map(|&index| &self.records[index]))
+    }
+
+    /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).
+    #[inline]
+    pub fn copy_on(&self, object: ObjectId) -> Option<(&CopiableValues, PublicId)> {
+        if !self.has_copy {
+            return None;
+        }
+        self.on(object)
+            .rev()
+            .find_map(|record| match &record.modification {
+                Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
+                _ => None,
+            })
     }
 
     /// Records affecting `player`, in timestamp order.
@@ -498,7 +516,7 @@ impl EffectRecords {
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
-        self.phased_out > 0
+        self.phased_out
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
@@ -507,7 +525,8 @@ impl EffectRecords {
         self.by_object.clear();
         self.by_player = Default::default();
         self.next_spell = Default::default();
-        self.phased_out = 0;
+        self.phased_out = false;
+        self.has_copy = false;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }

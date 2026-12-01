@@ -820,7 +820,7 @@ impl Game {
         face: CardDefId,
     ) -> Option<&std::sync::Arc<PrintedCharacteristics>> {
         if let Ok(current) = self.state.object(object) {
-            if let Some((values, _)) = self.copy_record(object) {
+            if let Some((values, _)) = self.state.effects.copy_on(object) {
                 if values.definition_id == face.catalog_id() {
                     return Some(&values.definition.printed);
                 }
