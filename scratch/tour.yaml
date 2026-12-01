@@ -1,0 +1,14 @@
+at: 7b093555d345165659747f443221808bcf55fab3
+first:
+  - path: scratch/plan.md
+    why: Profile, payment threshold, timing and witness comparisons
+  - path: managym/README.md
+    why: What paying Waterbend with Ozai in play means
+  - path: managym/src/flow/mana/coupled.rs
+    why: Which boards certify a shortfall before branching
+  - path: managym/src/flow/mana.rs
+    why: Shared tap valuation and planner dispatch
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Dual-use sources and newly enabled mana grants
+  - path: managym/examples/bench_states.rs
+    why: Matched Kuruk fixtures straddling the payment threshold

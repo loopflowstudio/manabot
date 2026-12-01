@@ -51,3 +51,25 @@ cargo run --release --features benchmark --example bench_states --manifest-path 
 ```
 
 Reference BLAKE3 digests for those commands, in order, are `d1238a16e791d3f2d732bd6117ab5c4653fb1079b2d11ce6f62da8b9ab9c692b` and `e0a22206f97481026c1bcd6fb614dcf232e5e3571fbbe97ae821acef37e4d621`. They fold the offers, first payment witnesses and post-step state.
+
+## Implementation measurements
+
+`7b093555d` rejects a generic Waterbend shortfall before the coupled planner forks. The arithmetic counts spendable pooled mana and the larger of each available tap's two contributions. Only a shortfall prompts inspection of the underlying abilities on both seats. Unknown interactions keep the ordered search.
+
+On the same M4 Max, the three release reference digests above matched exactly. The added Ozai 18,19 run had digest `727ece186c5396946c023991ff18299cd39b670fae580145349a4f2464d2f36b`. Cold priority offered three actions below 20 and four from 20 onward on both boards. The plain board took 28–44 µs per land drop across the six measured sizes, with two board rebuilds each.
+
+| Ozai sources before land | Cold actions, ms | Land step, ms | Board rebuilds, actions / land step |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.051 | 0.039 | 5 / 8 |
+| 9 | 0.018 | 0.037 | 5 / 8 |
+| 10 | 0.021 | 0.051 | 6 / 9 |
+| 18 | 0.118 | 0.163 | 10 / 13 |
+| 19 | 0.112 | 0.420 | 10 / 24 |
+| 20 | 0.397 | 0.506 | 22 / 26 |
+| 25 | 0.524 | 0.605 | 26 / 30 |
+
+The separate single-size Ozai run at 10 sources retired 74,057,399 instructions across both layers, down 96.3% from 2,024,312,172. The payable 20- and 25-source cells kept the original board rebuild counts.
+
+All 78 focused payment tests passed with debug assertions, including a zero-state rejection for a permanent with two uses for its tap, admission when the pool covers the last unit, and an initially absent mana grant that becomes available during payment. The Kuruk land-drop and layer payment fixtures passed. Two other `bench_states` self-tests failed with identical values in the retained pre-implementation release test binary and the candidate debug binary. The Lathril fixture expected nine intermediate tap decisions and observed zero. The duplicate-convoke fixture expected four tap offers and observed one.
+
+The uninstrumented release controls reproduced all recorded digests, simulation counts, and zero cap hits. The 512 games ran 119,453 steps in 5.65 wall seconds with 37,246,004,266 retired instructions (+0.10% against the benchmark branch before implementation). Search took 100.50 wall seconds with 635,706,980,421 retired instructions (−0.19% on the same comparison). Host load varied between runs. The demonstrated reduction in work is on the unpayable Kuruk board.
