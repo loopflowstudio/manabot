@@ -136,3 +136,23 @@ Assumptions taken with nobody present; each is reversible.
 - Took 1a, 2a, 3a. The plan-free villain changes scoring results (w160l8
   u2000 42→41) after the frozen calibration report; recorded as a dated
   line, not a rerun. The 81-position recalibration stays deferred.
+
+## Kickoff for `playing_around` (2026-11-30, headless)
+
+- The proof for `playing_around` is an information-set search, replacing the
+  earlier "common opening prefix, then one proof per world". A probe showed
+  villain can pass silently while holding It'll Quench Ya! and leave hero's
+  policy input byte-identical to the blank world, so per-world proofs would
+  admit wins that need knowledge of the hand.
+- One villain deck holds every hand's cards; unheld alternates are parked on
+  the library bottom with `scenario_clear_hand`. Assumes no position shuffles
+  or digs the villain library inside its horizon (already a construction rule).
+- Traps are judged per world with perfect information (wins in ≥1 world, loses
+  in ≥1). New reason codes `worlds_distinguishable` (fatal) and
+  `trap_never_wins` (modify) are the plan's names.
+- Scoring keeps the per-world perfect-information villain; a concealing
+  villain driven by the belief refutation is passed over and noted as a limit.
+- TLA-only floor for the category is 6 of ≥10; the TLA positions join
+  `--subset tla`, and the frozen 40-row `tla-launch` roster is not extended.
+- `position_digest` omits `villain_hands` when unset so the 105 admissions and
+  the `tla-launch` identity keep their bytes.
