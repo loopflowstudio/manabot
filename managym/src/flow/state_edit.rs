@@ -125,13 +125,6 @@ pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
 }
 
 pub(crate) fn validate_edit_card(
-    name: &str,
-    attached_to: Option<i32>,
-) -> Result<CardDefId, AgentError> {
-    validate_edit_card_in(default_content_pack(), name, attached_to)
-}
-
-pub(crate) fn validate_edit_card_in(
     pack: &ContentPack,
     name: &str,
     attached_to: Option<i32>,
@@ -139,12 +132,13 @@ pub(crate) fn validate_edit_card_in(
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
-    if pack.definition_kind(definition) != Some(DefinitionKind::Card) {
+    let row = pack.row(definition).expect("registered card");
+    if row.kind != DefinitionKind::Card {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
-    let card = pack.definition(definition).expect("registered card");
+    let card = &row.definition;
     if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"
@@ -365,7 +359,7 @@ impl Game {
                 attached_to,
             } => {
                 let player = edit_player(player, seats)?;
-                let definition = validate_edit_card(name, attached_to)?;
+                let definition = validate_edit_card(default_content_pack(), name, attached_to)?;
                 let card = self
                     .edit_source_card(original, player, definition, zone)
                     .ok_or_else(|| {

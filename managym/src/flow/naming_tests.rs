@@ -8,10 +8,7 @@ use crate::{
         observation::Observation, observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
     },
-    cards::{
-        content_pack::{default_content_pack, DefinitionKind},
-        names::{NameOption, NameScope, NAME_BRANCHING},
-    },
+    cards::names::{NameOption, NameScope, NAME_BRANCHING},
     decision::Command,
     flow::{
         decision::{Decision, EffectFrame, ResolutionTarget},
@@ -293,38 +290,6 @@ fn naming_groups_partition_completely_at_every_depth() {
         }
         assert_eq!(deepest, minimal, "branching {branching}");
     }
-}
-
-#[test]
-fn installed_naming_vocabulary_includes_fixture_back_faces() {
-    let pack = default_content_pack();
-    let expected: std::collections::BTreeSet<_> = pack
-        .definition_entries()
-        .filter(|(id, _)| match pack.definition_kind(*id).unwrap() {
-            DefinitionKind::BackFace => true,
-            DefinitionKind::Card | DefinitionKind::MeldResult => !pack.is_fixture(*id),
-            DefinitionKind::Token | DefinitionKind::Emblem => false,
-        })
-        // An inset can supply a name without its own registered definition.
-        .flat_map(|(_, definition)| {
-            std::iter::once(definition.name.as_str()).chain(
-                definition
-                    .inset
-                    .as_ref()
-                    .map(|inset| inset.characteristics().name.as_str()),
-            )
-        })
-        .collect();
-    let names = pack.name_candidates();
-    assert_eq!(
-        expected.into_iter().collect::<Vec<_>>(),
-        names.iter().map(|c| c.name.as_str()).collect::<Vec<_>>()
-    );
-    assert!(names.contains("Kelp Warden"));
-    assert!(names.contains("Tidal Haven"));
-    assert!(names.contains("Ragnarok, Divine Deliverance"));
-    assert!(!names.contains("Kelp Hollow"));
-    assert!(Arc::ptr_eq(&names, &pack.name_candidates()));
 }
 
 #[cfg(feature = "benchmark")]

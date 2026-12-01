@@ -60,12 +60,13 @@ pub enum DefinitionKind {
     Emblem,
 }
 
+/// A registered definition and the catalog metadata excluded from its digest.
 #[derive(Clone)]
-struct CatalogRow {
-    definition: ObjectDefinition,
-    kind: DefinitionKind,
+pub struct CatalogRow {
+    pub definition: ObjectDefinition,
+    pub kind: DefinitionKind,
     /// A made-up card for rules tests, in no set file.
-    fixture: bool,
+    pub fixture: bool,
 }
 
 #[derive(Clone)]
@@ -159,7 +160,7 @@ impl ContentPack {
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
-            for (index, row) in self.rows.iter().enumerate() {
+            for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
                     DefinitionKind::BackFace => true,
@@ -170,7 +171,7 @@ impl ContentPack {
                     continue;
                 }
                 let card = &row.definition;
-                names.insert(card.name.clone(), Some(CardDefId(index as u32)));
+                names.insert(card.name.clone(), Some(id));
                 if let Some(inset) = &card.inset {
                     names
                         .entry(inset.characteristics().name.clone())
@@ -250,7 +251,7 @@ impl Default for ContentPack {
             .chain((sets.tokens)().iter().map(Authored::Token))
             .chain((sets.emblems)().iter().map(Authored::Emblem))
             .collect::<Vec<_>>();
-        rows.sort_by(|left, right| (left.name(), left.key()).cmp(&(right.name(), right.key())));
+        rows.sort_by_key(Authored::sort_key);
         let mut out = Self {
             schema_version: CONTENT_PACK_SCHEMA_VERSION,
             sets,
@@ -264,8 +265,8 @@ impl Default for ContentPack {
         };
         for row in rows {
             match row {
-                Authored::Card(card) => out.register_card(card.clone()),
-                Authored::Fixture(card) => out.register_fixture(card.clone()),
+                Authored::Card(card) => out.register_card_faces(card, false),
+                Authored::Fixture(card) => out.register_card_faces(card, true),
                 Authored::Token(token) => out.register_token(token),
                 Authored::Emblem(emblem) => out.register_emblem(emblem),
             }
@@ -285,20 +286,12 @@ enum Authored<'a> {
     Emblem(&'a EmblemDefinition),
 }
 
-impl Authored<'_> {
-    fn name(&self) -> &str {
+impl<'a> Authored<'a> {
+    fn sort_key(&self) -> (&'a str, &'static str) {
         match self {
-            Self::Card(card) | Self::Fixture(card) => &card.name,
-            Self::Token(token) => &token.name,
-            Self::Emblem(emblem) => emblem.label,
-        }
-    }
-
-    fn key(&self) -> &'static str {
-        match self {
-            Self::Card(card) | Self::Fixture(card) => card.key,
-            Self::Token(token) => token.key,
-            Self::Emblem(emblem) => emblem.key,
+            Self::Card(card) | Self::Fixture(card) => (&card.name, card.key),
+            Self::Token(token) => (&token.name, token.key),
+            Self::Emblem(emblem) => (emblem.label, emblem.key),
         }
     }
 }
@@ -313,27 +306,23 @@ impl ContentPack {
     /// keyword and the catalog adds the trigger. Besides the catalog's own
     /// construction, only content-sensitivity tests extend a copy.
     pub fn register_card(&mut self, card: CardDefinition) {
-        self.register_card_faces(card, false);
+        self.register_card_faces(&card, false);
     }
 
-    pub(crate) fn register_fixture(&mut self, card: CardDefinition) {
-        self.register_card_faces(card, true);
-    }
-
-    fn register_card_faces(&mut self, card: CardDefinition, fixture: bool) {
-        self.register(ObjectDefinition::card(&card), DefinitionKind::Card, fixture);
+    pub(super) fn register_card_faces(&mut self, card: &CardDefinition, fixture: bool) {
+        self.register(ObjectDefinition::card(card), DefinitionKind::Card, fixture);
         // A double-faced card's back face is its own row, right after its
         // front, so a transformed permanent observes and tokenizes as it.
-        if let Some(back_face) = card.back_face {
+        if let Some(back_face) = card.back_face.as_deref() {
             self.register(
-                ObjectDefinition::face(*back_face),
+                ObjectDefinition::face(back_face.clone()),
                 DefinitionKind::BackFace,
                 fixture,
             );
         }
     }
 
-    pub(crate) fn register_meld_result(&mut self, result: MeldResultDefinition) {
+    pub(super) fn register_meld_result(&mut self, result: MeldResultDefinition) {
         self.register(
             ObjectDefinition {
                 key: result.key,
@@ -460,9 +449,15 @@ impl ContentPack {
     /// Stable `(CardDefId, definition)` pairs for replay, measurement, and
     /// content fingerprinting without inspecting the pack's storage layout.
     pub fn definition_entries(&self) -> impl Iterator<Item = (CardDefId, &ObjectDefinition)> {
-        self.definitions()
+        self.rows().map(|(id, row)| (id, &row.definition))
+    }
+
+    /// Registered rows in definition ID order.
+    pub fn rows(&self) -> impl Iterator<Item = (CardDefId, &CatalogRow)> {
+        self.rows
+            .iter()
             .enumerate()
-            .map(|(index, definition)| (CardDefId(index as u32), definition))
+            .map(|(index, row)| (CardDefId(index as u32), row))
     }
 
     pub fn len(&self) -> usize {
@@ -485,17 +480,11 @@ impl ContentPack {
     }
 
     pub fn definition(&self, id: CardDefId) -> Option<&ObjectDefinition> {
-        self.rows.get(id.0 as usize).map(|row| &row.definition)
+        self.row(id).map(|row| &row.definition)
     }
 
-    /// The registered kind, or `None` for an id outside the catalog.
-    pub fn definition_kind(&self, id: CardDefId) -> Option<DefinitionKind> {
-        self.rows.get(id.0 as usize).map(|row| row.kind)
-    }
-
-    /// Whether this row belongs to a rules fixture, including its back face.
-    pub fn is_fixture(&self, id: CardDefId) -> bool {
-        self.rows.get(id.0 as usize).is_some_and(|row| row.fixture)
+    pub fn row(&self, id: CardDefId) -> Option<&CatalogRow> {
+        self.rows.get(id.0 as usize)
     }
 
     /// Immutable public characteristics reused by every capture of this content

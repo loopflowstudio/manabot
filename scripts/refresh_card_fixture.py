@@ -45,15 +45,12 @@ FIELDS = [
 
 
 def registered_names() -> list[str]:
-    """Registered card faces and meld results, by printed name."""
-    return sorted(
-        {
-            row["registry_name"]
-            for row in content_pool(WORLD_POOL)["definitions"]
-            if not row["fixture"]
-            and row["kind"] in ("card", "back_face", "meld_result")
-        }
-    )
+    """Printed faces have unique registry names. The pool orders them by name."""
+    return [
+        row["registry_name"]
+        for row in content_pool(WORLD_POOL)["definitions"]
+        if not row["fixture"] and row["kind"] in ("card", "back_face", "meld_result")
+    ]
 
 
 def http_get(url: str) -> bytes:

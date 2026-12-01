@@ -8,6 +8,7 @@ use crate::{
         observation::Observation,
         policy_history::{HistoryReference, HISTORY_LIMIT},
     },
+    cards::content_pack::default_content_pack,
     flow::{
         card_capture::{snapshots, CaptureMode, CardCapture},
         cast_permission::PlayGrant,
@@ -33,8 +34,9 @@ const OPPONENT: PlayerId = PlayerId(1);
 
 #[test]
 fn battlefield_edit_accepts_fixture_fronts_only() {
-    assert!(validate_edit_card("Kelp Hollow", None).is_ok());
-    assert!(validate_edit_card("Tidal Haven", None)
+    let pack = default_content_pack();
+    assert!(validate_edit_card(pack, "Kelp Hollow", None).is_ok());
+    assert!(validate_edit_card(pack, "Tidal Haven", None)
         .unwrap_err()
         .0
         .ends_with("is not a front-face card"));

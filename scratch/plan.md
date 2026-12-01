@@ -40,13 +40,13 @@ struct CatalogRow {
   `ObjectDefinition`: that type is also built for spell copies and
   decision-memory snapshots, and staying off it keeps the kind out of
   `DefinitionWire`, `CanonicalCard` and every hash. No `Serialize`.
-- Readers: `definition_kind(id) -> Option<DefinitionKind>` and
-  `is_fixture(id) -> bool` (`None`/`false` for anonymous or out-of-range ids).
+- Readers use `row(id) -> Option<&CatalogRow>` or iterate `rows()` in ID order.
+  Anonymous and out-of-range IDs have no row.
 - Typed registration builds each row and sets `ObjectKind` from the kind, so no
   caller can make them disagree and no runtime "kind mismatch" panics are
-  needed: `register_card` (front `Card`, back `BackFace`), `register_fixture`
-  (same, `fixture: true` on both), `register_meld_result`, `register_token`,
-  `register_emblem`.
+  needed. Card and fixture registration share `register_card_faces` (front
+  `Card`, back `BackFace`, the fixture flag on both). Meld results, tokens and
+  emblems each have a typed registration function.
 - `CardSets.meld_results` returns what a set file authors (`scryfall_id` and
   `printed`, as a back face is authored) instead of a finished
   `ObjectDefinition`; the pack builds the row. Edits `fin.rs`, `cards/src/lib.rs`
@@ -60,7 +60,7 @@ struct CatalogRow {
 
 ### Readers
 
-- `cards/pool.rs`: factor `pub(crate) fn describe_pack(&ContentPack) -> ContentPool`
+- `cards/pool.rs`: factor `fn describe_pack(&ContentPack) -> ContentPool`
   (`admit_in_world` already takes a pool, so the keyed-meld test needs nothing
   more). Reason by `match`: `Emblem`, `Token`, `BackFace`, `MeldResult` → their
   existing strings (a fixture back face keeps the back-face reason, as today);
@@ -81,8 +81,9 @@ struct CatalogRow {
   instead of treating every keyless row as a fixture) and
   `scripts/refresh_card_fixture.py::registered_names` (card rows plus back
   faces by `kind`, no Scryfall-layout join; this now also covers meld results).
-- `flow/naming_tests.rs` and `tests/conformance_tests.rs`: read the kind;
-  `NOT_REAL_CARDS` must equal the `is_fixture` rows exactly.
+- `tests/conformance_tests.rs`: check the full naming vocabulary against the
+  Scryfall snapshot, inset names and the two retained fixture names.
+  `NOT_REAL_CARDS` must equal the flagged fixture rows exactly.
 
 ### Choices taken headlessly, for ship-review
 
@@ -127,7 +128,7 @@ every pool `(registry_name, eligibility, reason)` and the full
 Directed tests:
 - A keyed meld result (`"fin.keyed_meld_result"`) is `MeldResult`, unsupported
   with the meld reason in `describe_pack`, rejected by `admit_in_world`
-  (`"unsupported"`) and by `validate_edit_card_in` (`"not a front-face card"`).
+  (`"unsupported"`) and by `validate_edit_card` (`"not a front-face card"`).
 - A keyed fixture with a Scryfall id and back face is `fixture` on both faces;
   its front is unsupported as a fixture, its back keeps the back-face reason.
 - Ragnarok: `CardDefId(1218)`, `MeldResult`, unsupported.
@@ -190,7 +191,6 @@ Updated before implementation (read these alongside the code during implementati
   `writer_catalog` binding, which this Task forbids. Separate outcome: key it,
   add a binding rename, declare the digest move.
 - **Small, left as is** (review finding 4): `NOT_REAL_CARDS` duplicates the
-  fixture rows but keeps a visible conformance diff; `describe_pack`'s
-  `.expect("catalog row")` lookup could become a row iterator; make
+  fixture rows but keeps a visible conformance diff; make
   `PoolDefinition` `kind`/`fixture` required when 0.3.0 is cut;
   `card_definitions_json()` stays kind-free because decision captures reuse it.

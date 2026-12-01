@@ -239,10 +239,10 @@ key, with a Scryfall id unless it has no printing. Emblems live in
 `CardSets.meld_results`, and rules fixtures live in `src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
-`Emblem`) and `fixture` flag (`definition_kind(id)`, `is_fixture(id)`), so pool
-admission, state edits and Python consumers read the recorded classification
-rather than inferring it from keys or Scryfall ids. In a game every object has
-a kind (`ObjectKind::Card`, `Token`, `Emblem` or `SpellCopy`): a token is never
+`Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
+Pool admission, state edits and Python consumers use this classification.
+In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
+`SpellCopy`): a token is never
 a card, every zone change makes a new object with a new `ObjectId` while a
 `CardId` follows the physical card, and
 each zone holds only the objects the Comprehensive Rules allow it
@@ -252,10 +252,10 @@ the learning catalog (`src/cards/tokens.rs`, `managym.catalog_tokens`)
 derives printed policy tokens from it; runtime program tokens
 (`managym.runtime_tokens`), hashed record names (`managym.record_vocabulary`)
 and decision-memory names (`managym.decision_memory_names`) live in separate
-lists ([program-token vocabulary](../docs/engine.md#program-token-vocabulary)). `src/cards/pool.rs` and `src/world.rs` own the card/deck
-support check (non-fixture `DefinitionKind::Card` rows only; back faces, meld
-results, tokens, emblems and rules fixtures are unsupported) and the set
-filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
+lists ([program-token vocabulary](../docs/engine.md#program-token-vocabulary)).
+`src/cards/pool.rs` marks non-fixture `DefinitionKind::Card` rows eligible for
+deck entry. `src/world.rs` filters the pool by set. Known rules bugs are
+tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 

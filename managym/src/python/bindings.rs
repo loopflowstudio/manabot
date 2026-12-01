@@ -187,7 +187,7 @@ impl PyGameStateEdit {
             .map_err(|err| {
                 map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
             })?;
-        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
+        validate_edit_card(default_content_pack(), &name, attached_to).map_err(map_agent_err)?;
         Ok(Self(GameStateEdit::MoveToBattlefield {
             player: Self::seat(player, "player")?,
             name,
@@ -5129,11 +5129,11 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
 #[pyfunction]
 fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     let definitions = PyList::empty_bound(py);
-    let pack = default_content_pack();
-    for (id, token) in pack.definition_entries() {
-        if pack.definition_kind(id) != Some(DefinitionKind::Token) {
+    for (_, row) in default_content_pack().rows() {
+        if row.kind != DefinitionKind::Token {
             continue;
         }
+        let token = &row.definition;
         let item = PyDict::new_bound(py);
         item.set_item("key", token.key)?;
         item.set_item("name", &token.name)?;

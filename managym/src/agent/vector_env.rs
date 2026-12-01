@@ -1278,7 +1278,6 @@ mod tests {
             player_policy::PlayerPolicy,
             vector_env::{SlotLoad, VectorEnv},
         },
-        cards::content_pack::default_content_pack,
         flow::setup::FAIL_CONSTRUCTION,
         format,
         infra::profiler::InfoValue,
@@ -1726,12 +1725,10 @@ mod tests {
             observation_encoder::{ActionOverflow, ObservationEncoderConfig},
             observation_rows::InputRows,
         };
-        let land_names: Vec<String> = default_content_pack()
-            .definitions()
-            .zip(format::eligible())
-            .filter(|(def, eligible)| **eligible && def.printed.types.is_land())
-            .map(|(def, _)| def.printed.name.clone())
+        let land_names: Vec<String> = format::eligible_cards()
+            .filter(|card| card.types.is_land())
             .take(70)
+            .map(|card| card.name.clone())
             .collect();
         assert_eq!(land_names.len(), 70);
         let mut deck: BTreeMap<String, usize> =

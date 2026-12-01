@@ -199,15 +199,13 @@ fn every_registered_real_card_matches_scryfall() {
     let mut failures: Vec<String> = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
 
-    for (id, def) in registry.definition_entries() {
+    for (_, row) in registry.rows() {
+        let def = &row.definition;
         let name = def.name.as_str();
-        if matches!(
-            registry.definition_kind(id),
-            Some(DefinitionKind::Token | DefinitionKind::Emblem)
-        ) {
+        if matches!(row.kind, DefinitionKind::Token | DefinitionKind::Emblem) {
             continue;
         }
-        if registry.is_fixture(id) {
+        if row.fixture {
             assert!(
                 !fixture.contains_key(name),
                 "{name} is marked not-a-real-card but has a fixture entry"
@@ -375,9 +373,33 @@ fn every_registered_real_card_matches_scryfall() {
 fn not_real_cards_match_registered_fixtures() {
     let registry = default_content_pack();
     let fixtures: BTreeSet<_> = registry
-        .definition_entries()
-        .filter(|(id, _)| registry.is_fixture(*id))
-        .map(|(_, definition)| definition.name.as_str())
+        .rows()
+        .filter(|(_, row)| row.fixture)
+        .map(|(_, row)| row.definition.name.as_str())
         .collect();
     assert_eq!(fixtures, NOT_REAL_CARDS.iter().copied().collect());
+}
+
+#[test]
+fn naming_catalog_matches_printed_names_and_fixture_back_faces() {
+    let registry = default_content_pack();
+    let printed = fixture();
+    // These two rules-fixture names have rows in recorded name choices.
+    let mut expected = BTreeSet::from(["Kelp Warden", "Tidal Haven"]);
+    for name in printed.keys() {
+        expected.insert(name.as_str());
+        let id = registry.definition_id(name).expect("registered printing");
+        if let Some(inset) = &registry.definition(id).unwrap().inset {
+            expected.insert(&inset.characteristics().name);
+        }
+    }
+    let names = registry.name_candidates();
+    assert_eq!(
+        names
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect::<Vec<_>>(),
+        expected.into_iter().collect::<Vec<_>>()
+    );
+    assert!(std::sync::Arc::ptr_eq(&names, &registry.name_candidates()));
 }

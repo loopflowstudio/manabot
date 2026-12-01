@@ -2,9 +2,8 @@
 //!
 //! The pool ([`world_pool`], named [`crate::world::WORLD_POOL`]) describes the
 //! catalog ([`default_content_pack`]), so it shares the catalog's `CardDefId`s
-//! and digest; deck import and admission read only it. A defined card is
-//! eligible regardless of known rules bugs;
-//! tokens, back faces and rules fixtures are never deck entries. Setup
+//! and digest. Deck import and admission accept printed front-face cards
+//! regardless of known rules bugs. Setup
 //! construction policy belongs to the admission caller, not this catalog.
 
 use std::sync::OnceLock;
@@ -42,20 +41,19 @@ pub struct ContentPool {
     pub definitions: Vec<PoolDefinition>,
 }
 
-pub(crate) fn describe_pack(content: &ContentPack) -> ContentPool {
+fn describe_pack(content: &ContentPack) -> ContentPool {
     let mut definitions = content
-        .definition_entries()
-        .map(|(card_def_id, definition)| {
-            let kind = content.definition_kind(card_def_id).expect("catalog row");
-            let fixture = content.is_fixture(card_def_id);
-            let reason = match kind {
+        .rows()
+        .map(|(card_def_id, row)| {
+            let definition = &row.definition;
+            let reason = match row.kind {
                 DefinitionKind::Emblem => Some("An emblem in the command zone"),
                 DefinitionKind::Token => Some("A token, created by its card; not a deck entry"),
                 DefinitionKind::BackFace => {
                     Some("The back face of a double-faced card; not a deck entry")
                 }
                 DefinitionKind::MeldResult => Some("A meld result formed on the battlefield"),
-                DefinitionKind::Card if fixture => Some("A rules fixture, not a printed card"),
+                DefinitionKind::Card if row.fixture => Some("A rules fixture, not a printed card"),
                 DefinitionKind::Card => None,
             };
             PoolDefinition {
@@ -63,8 +61,8 @@ pub(crate) fn describe_pack(content: &ContentPack) -> ContentPool {
                 key: (!definition.key.is_empty()).then(|| definition.key.to_owned()),
                 scryfall_id: definition.scryfall_id.map(str::to_owned),
                 registry_name: definition.registry_name().into(),
-                kind,
-                fixture,
+                kind: row.kind,
+                fixture: row.fixture,
                 eligibility: if reason.is_none() {
                     Eligibility::Eligible
                 } else {
@@ -101,7 +99,7 @@ mod tests {
     use super::*;
     use crate::{
         cards::deck_admission::admit_in_world,
-        flow::state_edit::validate_edit_card_in,
+        flow::state_edit::validate_edit_card,
         state::{
             card::{CardDefinition, MeldResultDefinition, PrintedCharacteristics},
             deck::Deck,
@@ -166,7 +164,7 @@ mod tests {
         let issues = admit_in_world(&pool, &deck);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].code, "unsupported");
-        assert!(validate_edit_card_in(&pack, NAME, None)
+        assert!(validate_edit_card(&pack, NAME, None)
             .unwrap_err()
             .0
             .ends_with("is not a front-face card"));
@@ -175,7 +173,7 @@ mod tests {
     #[test]
     fn keyed_fixture_keeps_its_flag_on_both_faces() {
         let mut pack = default_content_pack().clone();
-        pack.register_fixture(CardDefinition {
+        let fixture = CardDefinition {
             key: "fin.keyed_fixture",
             scryfall_id: "keyed-fixture-printing",
             printed: PrintedCharacteristics {
@@ -186,7 +184,8 @@ mod tests {
                 name: "Keyed Fixture Back".into(),
                 ..Default::default()
             })),
-        });
+        };
+        pack.register_card_faces(&fixture, true);
         let pool = describe_pack(&pack);
         let front = row(&pool, "Keyed Fixture");
         let back = row(&pool, "Keyed Fixture Back");

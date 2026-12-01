@@ -347,13 +347,9 @@ fn is_foretell_bearer(id: CardDefId) -> bool {
 }
 
 fn foretell_bearer_names() -> Vec<String> {
-    default_content_pack()
-        .definitions()
-        .zip(format::eligible())
-        .filter(|(row, eligible)| **eligible && row.foretell().is_some())
-        .map(|(row, _)| row.name.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
+    format::eligible_cards()
+        .filter(|card| card.foretell().is_some())
+        .map(|card| card.name.clone())
         .collect()
 }
 
