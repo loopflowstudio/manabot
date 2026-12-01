@@ -518,11 +518,14 @@ including the unresolved near-singleton latency target.
 ## Closed-decklist beliefs and search
 
 In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
-decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
-isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
-rates per offered root action. The baseline beliefs, `LearnedDeckBelief`, and
-search materialization are Torch-free (NumPy-only); loading or fitting a
-`DeckCompleter` uses the Torch backend. None of these beliefs establishes a
+decks from viewer-safe evidence, an optional `HandBelief` samples the
+opponent's hidden hand conditioned on the viewer's observation and each
+proposed deck, `hypothesized_worlds` deals each proposal onto an isolated
+engine branch, and `closed_flat_mc_scores` pools fixed-world flat Monte Carlo
+win rates per offered root action. The baseline beliefs, `LearnedDeckBelief`,
+`LearnedHandBelief`, and search materialization are Torch-free (NumPy-only);
+loading or fitting an `OpponentDeckHypothesizer` or `OpponentHandPredictor`
+uses the Torch or MLX backend. None of these beliefs establishes a
 playing-strength claim. Registered search players (`make_player`,
 `LocalUpdatePlayer`) still require open decklists.
 
@@ -559,10 +562,13 @@ assert all(0.0 <= score <= 1.0 for score in result.scores)
 `ClosedFlatMCScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
 action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
 effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
-rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
-accounting (`simulations`, `cap_hits`, `seconds`). The same viewer evidence,
-belief, and seed produce the same `DeckBatch` and scores regardless of the
-opponent's actual hidden deck.
+rejected or exhausted proposals (`infeasible`, `exhausted`), a count of worlds
+that used the native deal (`native_worlds`), and rollout
+accounting (`simulations`, `cap_hits`, `seconds`). Each materialized world is
+scored as a fixed world via `Env.flat_mc_scores_fixed_world` rather than
+re-dealt, so the hand placed on each branch governs its rollouts. The same
+viewer evidence, beliefs, and seed produce the same worlds and scores
+regardless of the opponent's actual hidden cards.
 
 ### Archetype mixture belief
 
@@ -664,6 +670,75 @@ To run the live closed-game benchmark or compare proposals with the
 open-decklist ceiling at one decision, follow the
 [experiment commands](../experiments/README.md#closed-decklist-belief-experiment).
 
+### Learned opponent hand predictor
+
+By default, closed-decklist search uses the native deal from each sampled
+deck. Pass a `HandBelief` to predict the opponent's hand from that deck and
+the viewer's observation. Rollouts then use the exact sampled hand.
+
+```python
+from pathlib import Path
+
+from manabot.backends import resolve
+from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
+from manabot.belief.hand_prediction import LearnedHandBelief
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
+hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
+
+backend = resolve("torch")  # or resolve("mlx") on Apple Silicon
+hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
+hands = LearnedHandBelief(hand_model)
+
+result = closed_flat_mc_scores(
+    game, belief, history, decks=8, rollouts=4, seed=7, hands=hands
+)
+assert len(result.scores) == game.action_count()
+assert all(0.0 <= score <= 1.0 for score in result.scores)
+assert result.hand_belief_identity == hands.identity
+```
+
+`OpponentHandPredictor` encodes the viewer's policy observation once per root
+with its own object encoder (width 64, two attention layers, four heads by
+default). For each draw, the head scores the remaining copies given the board,
+the proposed deck and the counts already drawn. This includes cards in the
+public constraints outside the deck belief's format. The final scoring
+weights start at zero, so a fresh predictor samples the physical deal. Each
+deck retains its pooling weight.
+
+`read_hand_predictor_metadata` reads the model and observation settings from
+the `opponent-hand-predictor/v1` header without loading a backend.
+`load_hand_predictor` checks the observation schema, column prefixes and
+catalog keys, then caches card programs for serving. Torch and MLX can score
+the same checkpoint. Search records its SHA-256 in `result.hand_belief_identity`.
+
+If the checkpoint uses decision memory, enable capture on `managym.Env` and
+match its `decision_memory_include_own` setting. Either `decision_memory=True`
+or `decision_memory_include_own=True` enables capture. Search keeps the native
+deal for a fully known hand, an observation over capacity, foretold cards,
+face-down exile or a retained selection. Training skips those roots.
+
+Set `SelfPlay.hand_belief` to a `HandBeliefTraining` from
+`manabot.belief.hand_prediction` to fit after each policy update. Both hand
+and deck co-training require `run_settings.record_games > 0` and a closed
+match or a deck source with `decklists="closed"` or `"mixed"`. The hand
+trainer retains up to 512 closed games with eight roots per seat by default.
+Fitting starts after 16 games contribute eligible roots. The random-prefix
+loss averages over the possible next target cards and weights each prefix by
+the root's hidden hand size.
+
+The predictor's separate AdamW optimizer and private random streams preserve
+the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
+`time/hand_belief`. Checkpoints go in `hands/<update>.safetensors`.
+Continuation restores the optimizer, private RNG, journal cursor and replay
+buffer, including decision-memory prefixes, on either backend.
+
+To measure held-out exact nats per hidden hand card against the physical deal
+and a shuffled-observation control, or to inspect sampled hands and action
+scores at one closed TLA root, follow the
+[hand belief experiment commands](../experiments/README.md#conditional-opponent-hand-belief-experiment).
+
 ### Evidence, protocols, and limits
 
 To sample decks or open branches directly without flat Monte Carlo:
@@ -674,8 +749,18 @@ from manabot.sim.search.deck_worlds import hypothesized_worlds
 
 evidence = deck_evidence(game, history, fmt)
 batch = belief.sample(evidence, count=8, seed=7)
-worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
+worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4, hands=hands)
 ```
+
+When `hands` is omitted (`None`), each `DeckWorld` keeps the native deal from
+`hypothesize_decklist` and `world.hand` is `None`. When `hands` is supplied,
+`hypothesized_worlds` draws one hand per eligible branch in a batch, checks the
+counts against the branch's constraints, re-deals with `materialize_sampled_hand`, and
+records the materialized counts on `world.hand` as a `HandDraw` (counts only,
+without an ordered-draw log-probability). `HandBelief.sample` takes the
+chooser's native `Observation` and one `HandConditions` per proposed deck.
+`LearnedHandBelief` encodes that observation and calls the Torch-free
+`HandPredictionModel` methods `encode_for_sampling` and `next_card`.
 
 - **Format scope (`Format`).** Use a scoped Limited or Constructed format.
   All three beliefs keep the observed main and sideboard sizes, even for custom
@@ -713,7 +798,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
 | Evidence belongs to another format | `ValueError` from `sample` or `log_probability` |
-| Checkpoint trained on another format | Bound by definition key; unseen format cards encode from catalog programs and insert by sort key |
+| Deck hypothesizer checkpoint trained on another format | Bound by definition key; unseen format cards encode from catalog programs and insert by sort key |
 | Nonempty residual with hidden slots passed to `log_probability` | `ValueError` |
 | Format cannot fill the remaining main deck | `ValueError` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
@@ -722,6 +807,9 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
 | Short known sideboard with no unlimited basic | `ValueError` requiring an unlimited basic |
+| `hands` on a non-acting viewer, or decision-memory predictor on a memoryless `Env` | `ValueError` before sampling or opening branches |
+| Root with `foretold > 0`, `face_down_exile > 0`, or `retained_selection` when `hands` is given | Keeps the branch's native deal (`world.hand` is `None`); skipped in training extraction and exact NLL |
+| Sampled hand fails constraint validation or `materialize_sampled_hand` | Counts that world as `infeasible`; if all worlds fail, raises `EmptyDeckSupport` |
 
 ## World identity
 
@@ -1232,7 +1320,9 @@ with those packages blocked.
   `deck_mixture.py`, `deck_hypothesis.py`, `deck_gameplay.py`, `deck_data.py`
   and `deck_eval.py` own closed-decklist deck beliefs, EM archetype mixtures,
   Torch-free learned hypothesizer wrapping and gameplay replay extraction,
-  snapshot data and offline deck-belief scoring.
+  snapshot data and offline deck-belief scoring; `hand_prediction.py`,
+  `hand_trajectories.py` and `hand_training.py` own the Torch-free hand-belief
+  protocols, `LearnedHandBelief`, closed-game root extraction and replay state.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the

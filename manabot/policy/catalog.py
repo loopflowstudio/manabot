@@ -169,6 +169,15 @@ def name_definitions(candidates: Sequence[managym.NameCandidate]) -> np.ndarray:
     )
 
 
+def name_buffers(definitions: np.ndarray | None) -> dict[str, np.ndarray]:
+    """Current naming joins for admission when the encoder learns no name rows."""
+    names = name_definitions(managym.naming_catalog())
+    buffers = {"name_candidates.definitions": names}
+    if definitions is not None:
+        buffers["name_candidates.program_rows"] = definitions[names]
+    return buffers
+
+
 @dataclass(frozen=True)
 class PolicyBuffers:
     """Fresh lookup arrays before a backend registers them as model buffers."""

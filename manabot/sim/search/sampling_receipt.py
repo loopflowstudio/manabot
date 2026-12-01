@@ -54,20 +54,28 @@ def draw_hand_batch(
 
 def validate_hand(hand: HandSample, constraints_json: str) -> None:
     """Validate persisted or injected samples before any native branch is opened."""
+    validate_hand_counts(hand.counts, constraints_json)
+    if not math.isfinite(hand.log_probability) or hand.log_probability > 1e-8:
+        raise ValueError("sampled hand violates public constraints")
+
+
+def validate_hand_counts(
+    cards: tuple[tuple[str, int], ...], constraints_json: str
+) -> dict[str, int]:
+    """Admit full hand counts, reserving the known hand and library copies."""
     source = json.loads(constraints_json)
-    counts = dict(hand.counts)
+    counts = dict(cards)
     if (
-        len(counts) != len(hand.counts)
-        or sum(counts.values()) != source["hand_size"]
+        len(counts) != len(cards)
         or any(
             type(n) is not int
             or n <= 0
             or n
             > source["pool"].get(name, 0) - source.get("known_library", {}).get(name, 0)
-            for name, n in hand.counts
+            for name, n in cards
         )
+        or sum(counts.values()) != source["hand_size"]
         or any(counts.get(name, 0) < n for name, n in source["known_hand"].items())
-        or not math.isfinite(hand.log_probability)
-        or hand.log_probability > 1e-8
     ):
         raise ValueError("sampled hand violates public constraints")
+    return counts
