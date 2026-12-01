@@ -103,15 +103,18 @@ that work. The existing Constructed API validates a supplied pool and limits.
 
 | Cube | Copies | Unique Oracle identities | Missing on main | Stage 1 closes | Added by this cube in Stage 2 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Elemental | 542 | 401 | 210 | 46 | 164 |
-| Crucible | 250 | 250 | 241 | 18 | 213 |
-| Gaelaria | 545 | 511 | 470 | 78 | 326 |
+| [Elemental](cubes/elemental.md) | 542 | 401 | 210 | 46 | 164 |
+| [Crucible](cubes/crucible.md) | 250 | 250 | 241 | 18 | 213 |
+| [Gaelaria](cubes/gaelaria.md) | 545 | 511 | 470 | 78 | 326 |
 
 The three lists contain 1,049 distinct cards. Of the 834 missing today, 131
 fall into Stage 1 and 703 are net Stage 2 additions. Elemental shares 13
 identities with Crucible and 52 with Gaelaria. Crucible shares 54 with
 Gaelaria. The last column also removes cards delivered by an earlier cube.
-Snapshots: [Elemental][elemental] · [Crucible][crucible] · [Gaelaria][gaelaria]
+The cube reviews link their per-identity ledgers and show proposed
+mechanics-first PRs and cards the list owner can build or substitute. Each
+ledger names its first delivery owner, including the Stage 1 set or earlier
+cube batch that accounts for a shared card.
 
 Pull forward shared machinery proven by a Standard card and a cube witness,
 particularly alternate costs, play from other zones, copy exceptions and
@@ -146,10 +149,10 @@ rates after Stages 1 and 2.
 | Sequence | Outcome |
 | --- | --- |
 | 1 | Finish the serial authoring-loop Tasks. MTG-585 separates an ordinary card edit from the engine rebuild, MTG-586 splits set builds and focused card tests, and MTG-587 improves fresh worktree setup and measures the build-machine tradeoff. |
-| 2 | Make a release inventory repeatable. Join Scryfall printing and Oracle membership to exact catalog keys, report new, reprinted and missing identities, and use the same ledger for cards and coverage gates. |
-| 3 | Reduce the parallel PR tax. Measure definition ID shifts, Academy fixture churn and merge conflicts in shared rules or guards. Preserve replay and checkpoint identities while changes are integrated. |
+| 2 | Make a release inventory repeatable. Join Scryfall printing and Oracle membership to exact catalog keys, report new, reprinted and missing identities, and use the same ledger for cards and coverage gates. [MTG-597](loopflow://manabot/task/MTG-597) |
+| 3 | Reduce the parallel PR tax. Measure definition ID shifts, Academy fixture churn and merge conflicts in shared rules or guards. Preserve replay and checkpoint identities while changes are integrated. [MTG-598](loopflow://manabot/task/MTG-598) |
 | 4 | Use MTG-230 to draft definitions from Oracle text against the existing type vocabulary. Author and review the effect, including choices and provenance, before its definition is admitted. |
-| 5 | Measure costs that grow with catalog size at fixed gameplay. Include cold and incremental builds, model lookup storage, naming decision vocabulary and `Game` storage. Compare at the same deck, position and search workload. |
+| 5 | Measure costs that grow with catalog size at fixed gameplay. Include cold and incremental builds, model lookup storage, naming decision vocabulary and `Game` storage. Compare at the same deck, position and search workload. [MTG-599](loopflow://manabot/task/MTG-599) |
 | Continuous | Consolidate duplicate operations where two mechanics demonstrate the same authority. MTG-492 is the worked example. Report variant additions and removals per newly defined card over a named cohort, then inspect the individual changes. |
 
 [MTG-585](loopflow://manabot/task/MTG-585) · [MTG-586](loopflow://manabot/task/MTG-586) · [MTG-587](loopflow://manabot/task/MTG-587) · [MTG-230](loopflow://manabot/task/MTG-230) · [MTG-492](loopflow://manabot/task/MTG-492)
@@ -159,8 +162,9 @@ rates after Stages 1 and 2.
 Begin with the existing CR example ledger and directed tests for core rules
 (MTG-588), continuous effects, replacements and keywords (MTG-589), and
 mechanic release-note sign-off (MTG-590). Bind the work to the wider CR index
-(MTG-229). MTG-485 and MTG-591 use XMage, Forge and Phase to find scenarios,
-then derive expected outcomes from Wizards' rules and rulings. MTG-592
+(MTG-229). MTG-485 brings comparative engine research into card review.
+MTG-591 uses XMage, Forge and Phase to find scenarios and derives expected
+outcomes from Wizards' rules and rulings. MTG-592
 checks whether Arena logs supply reconstructable scenarios and sufficient
 visibility for the decisions under test.
 [MTG-229](loopflow://manabot/task/MTG-229) · [MTG-485](loopflow://manabot/task/MTG-485) · [MTG-588](loopflow://manabot/task/MTG-588) · [MTG-589](loopflow://manabot/task/MTG-589) · [MTG-590](loopflow://manabot/task/MTG-590) · [MTG-591](loopflow://manabot/task/MTG-591) · [MTG-592](loopflow://manabot/task/MTG-592) · [Comprehensive Rules and release notes][rules]
@@ -173,19 +177,26 @@ Prioritize failure modes by what they catch per unit of work:
    targets, no to a "may", X = 0), and separately exercise no legal choice with
    empty candidate zones. Assert only the effects still required by the
    printed instruction.
+   [Decline and absent-choice witnesses, MTG-600](loopflow://manabot/task/MTG-600) · [Target-provenance audit, MTG-601](loopflow://manabot/task/MTG-601)
 2. Cross-check structured printed fields against Scryfall with
    `check_scryfall.py`, then try rendering definitions back into comparable
    clauses. Keep manual review on clauses whose meaning the render loses.
+   [Structured fields, MTG-603](loopflow://manabot/task/MTG-603) · [Oracle clause round trip, MTG-604](loopflow://manabot/task/MTG-604)
 3. Exercise the same ability on a copied source, with a different controller,
    after its source leaves, with an illegal target and after being countered.
    Fuzz positions with coverage of which abilities resolve, recording seeds and
    cases the generator cannot reach. Add slow reference payment, targeting and
    combat damage calculations for focused differential tests where an
    independent implementation is tractable.
+   [Lifecycle harness, MTG-602](loopflow://manabot/task/MTG-602) · [Ability coverage fuzzing, MTG-605](loopflow://manabot/task/MTG-605) · [Slow references, MTG-606](loopflow://manabot/task/MTG-606)
 4. Use models reading viewer-safe game traces and 17Lands or trained-policy
    anomalies to choose cases to investigate. A usage or win-rate outlier is a
    prompt to inspect replay and verify a rule, with pool and policy differences
-   accounted for. [17Lands data](https://www.17lands.com/public_datasets)
+   accounted for.
+   [Viewer-safe trace judge, MTG-607](loopflow://manabot/task/MTG-607) · [Card outliers, MTG-608](loopflow://manabot/task/MTG-608) · [17Lands data](https://www.17lands.com/public_datasets)
+
+MTG-597 through MTG-608 are filed and unstarted. Use the code Graph
+when scheduling the nine rules-verification Tasks in the coverage wave.
 
 A mechanic closes when directed tests cover the applicable CR example and set
 ruling, legal and declined decisions, relevant illegal or absent choices, and
@@ -220,7 +231,4 @@ merged cohorts.
 [rotation]: https://www.magic.wizards.com/en/news/announcements/banned-and-restricted-october-12-2026
 [nauctis]: https://magic.wizards.com/en/news/feature/collecting-nauctis-the-sunken-realm
 [default-cards]: https://api.scryfall.com/bulk-data/default-cards
-[elemental]: https://cubecobra.com/cube/list/elemental
-[crucible]: https://cubecobra.com/cube/list/auto
-[gaelaria]: https://cubecobra.com/cube/list/sealed
 [rules]: https://magic.wizards.com/en/rules

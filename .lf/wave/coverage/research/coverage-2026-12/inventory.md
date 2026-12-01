@@ -33,7 +33,13 @@ For per-set support the resulting definition key must also appear in
 `managym.set_cards([code])`. All supported Standard entries in the per-set
 counts passed that check. Cube export lines join by the same exact names,
 retaining copy multiplicity and folding aliases to one Oracle identity.
-Every cube line joined.
+Every cube line joined. The cube ledgers retain names, faces, copy counts,
+Standard and Arena placement, and catalog keys. The primary batch is the
+first delivery owner for each missing identity, in Standard sequence
+and then cube order. The same earlier owner and batch appear in any later
+cube that shares the card. The row's tier and witness come from a review of
+all faces against the native rules types. The ledger links and prose name
+coverage evidence to produce when a card is built.
 
 For Standard, require an Oracle `standard: legal` flag and at least one
 released paper printing. Exclude all basic lands and auxiliaries such as

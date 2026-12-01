@@ -32,6 +32,13 @@ missing (40 Adventures); Crucible 250 unique, 241 missing (62 neither
 Standard-legal nor on Arena; six with companion); Gaelaria 511 unique, 470
 missing. The union has 1,049 identities and 834 missing, of which 131
 fall into the released Standard survivor pool.
+The [Elemental](research/coverage-2026-12/cubes/elemental.md),
+[Crucible](research/coverage-2026-12/cubes/crucible.md) and
+[Gaelaria](research/coverage-2026-12/cubes/gaelaria.md) ledgers reconcile to
+703 Stage 2 additions after sharing the Stage 1 and earlier cube work.
+The [coverage roadmap](research/coverage-2026-12/roadmap.md) records
+MTG-597–599 for scaling and MTG-600–608 for rules verification. All were
+filed unstarted on 2026-12-01.
 
 ## Standard direction and catalog naming (2026-11-04)
 
