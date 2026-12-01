@@ -1,9 +1,11 @@
-at: 9a0902f1862c112bbc47696027d7fd0692891dfa
+at: 213b6fc4415829b93b09ea031a07943d62bdaa10
 first:
+  - path: docs/benchmarks/card-rebuild.md
+    why: Measured rebuild times and the test profile decision
   - path: managym/cards/tests/cards/README.md
     why: The directed card edit and test loop
   - path: managym/Cargo.toml
-    why: Workspace members and feature forwarding
+    why: Workspace members and the selected incremental test scope
   - path: managym/src/Cargo.toml
     why: Engine dependencies and the test-only card dependency
   - path: managym/state/src/card.rs
@@ -15,15 +17,15 @@ first:
   - path: managym/extension.rs
     why: Links both crates and re-exports the engine
   - path: scripts/bench_card_rebuild.py
-    why: Measures paired edits and checks engine cache attribution
+    why: Measures crate layouts, test profiles and engine cache hits
   - path: tests/infra/test_bench_card_rebuild.py
-    why: Rejects invalid edits, test counts and cache attribution
+    why: Checks edit, cache attribution and incremental profile validation
   - path: scripts/release/validate.py
     why: Checks engine source retention across release artifacts
   - path: tests/infra/test_release.py
     why: Covers source staging and version alignment
   - path: docs/benchmarks/card-rebuild.json
-    why: Paired timing, cache and Cargo freshness evidence
+    why: Both timing comparisons and their Cargo and cache evidence
 hide:
   - path: managym/Cargo.lock
     why: Cargo records the new local crate dependency graph
