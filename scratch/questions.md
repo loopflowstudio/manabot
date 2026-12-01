@@ -17,3 +17,6 @@ Use the trophy recipe's bounded recovery in both strength arms after the
 prior L4 stack-capacity abort. Hold capacities fixed and retain the failures
 and discarded samples by update. Use the standing 32 float32 held-out deals
 for head-to-head and each arm against the pinned trophy heuristic.
+
+Use 2,000 deal bootstrap replicates with the arena pairing's seed (6510),
+sharing draw indices across the three matchups in each paired reading.

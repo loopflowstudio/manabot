@@ -70,7 +70,8 @@ uv run --no-sync etude train "$file" --job actor --seed 40902
 git switch --detach "$dense"
 uv run --no-sync etude train "$file" --job dense --seed 40902
 git switch --detach "$actor"
-MANABOT_EVAL_DEVICE=cuda uv run --no-sync etude eval "$file"
+ETUDE_INPUTS_DIR="$MTG575_INPUTS" MANABOT_EVAL_DEVICE=cuda \
+  uv run --no-sync etude eval "$file"
 uv run --no-sync etude report "$file"
 ```
 
