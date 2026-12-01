@@ -30,6 +30,13 @@ class Capture(Protocol):
 
     def snapshot(self) -> GameRecord: ...
     def enable_journal(self, path: Path) -> None: ...
+    def disable_journal(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Escalation:
+    operation: str | None
+    sequence: int
 
 
 @dataclass
@@ -38,9 +45,12 @@ class Operation:
 
     diagnostics: "Diagnostics"
     started: float
+    progressed: bool = False
 
     def progress(self, decisions: int) -> None:
-        self.diagnostics._progress(decisions, self.diagnostics._clock() - self.started)
+        self.diagnostics._progress(
+            decisions, self.diagnostics._clock() - self.started, self
+        )
 
 
 class Diagnostics:
@@ -62,7 +72,8 @@ class Diagnostics:
                 "stall_seconds must be positive and slow_fraction in (0, 1)"
             )
         self.directory = directory
-        self.level = level
+        self.requested = level
+        self._escalation: Escalation | None = None
         self.stall_seconds = stall_seconds
         self.slow_fraction = slow_fraction
         self._context_provider = context_provider
@@ -75,12 +86,10 @@ class Diagnostics:
         # Open operation names, innermost last.
         self._operations: list[str] = []
         self._sequence = 0
-        # A stall is measured from the last recorded transition, so a long
-        # collection whose per-step markers keep returning is not stalled.
-        self._marked_at = clock()
+        # Each pending marker can trigger one stall report.
+        self._pending_since: float | None = None
         self._rate: float | None = None
         self._progress_at = clock()
-        self._stalled_sequence: int | None = None
         self._stacks: BinaryIO | None = None
         self._signal_installed = False
         self._thread: threading.Thread | None = None
@@ -108,6 +117,10 @@ class Diagnostics:
         )
         self._thread.start()
 
+    @property
+    def level(self) -> Level:
+        return "detailed" if self._escalation is not None else self.requested
+
     def _register_capture(self, capture: Capture) -> str:
         for name, reference in self._captures.items():
             if reference() is capture:
@@ -127,9 +140,9 @@ class Diagnostics:
             if self.level == "detailed":
                 capture.enable_journal(self.directory / f"{name}.jsonl")
 
-    def _mark(self, name: str, state: str) -> None:
+    def _mark(self, name: str, state: Literal["pending", "returned"]) -> None:
         self._sequence += 1
-        self._marked_at = self._clock()
+        self._pending_since = self._clock() if state == "pending" else None
         atomic_private_json(
             self.directory / "operation.json",
             {
@@ -144,12 +157,13 @@ class Diagnostics:
     @contextmanager
     def operation(self, name: str, *, per_step: bool = False) -> Iterator[Operation]:
         operation = Operation(self, self._clock())
-        if self.level == "off" or (per_step and self.level == "standard"):
+        if self.requested == "off" or (per_step and self.level == "standard"):
             yield operation
             return
         with self._lock:
-            self._operations.append(name)
             self._mark(name, "pending")
+            started_sequence = self._sequence
+            self._operations.append(name)
         try:
             yield operation
         except BaseException:
@@ -162,48 +176,107 @@ class Diagnostics:
                 self._mark(name, "returned")
                 if self._operations:
                     self._mark(self._operations[-1], "pending")
+                escalation = self._escalation
+                if (
+                    escalation is not None
+                    and not per_step
+                    and started_sequence > escalation.sequence
+                    and self._clock() - operation.started < self.stall_seconds
+                    and (name == escalation.operation or operation.progressed)
+                ):
+                    self._stand_down(name)
 
     def progress(self, decisions: int) -> None:
         """Report progress since the preceding report outside a phase context."""
         now = self._clock()
-        self._progress(decisions, now - self._progress_at)
+        elapsed = now - self._progress_at
         self._progress_at = now
+        self._progress(decisions, elapsed)
 
-    def _progress(self, decisions: int, elapsed: float) -> None:
-        if self.level == "off" or elapsed <= 0 or decisions <= 0:
+    def _progress(
+        self, decisions: int, elapsed: float, operation: Operation | None = None
+    ) -> None:
+        if self.requested == "off" or elapsed <= 0 or decisions <= 0:
             return
         with self._lock:
+            if self._escalation is not None:
+                # A journaled phase measures the cost of evidence collection too.
+                if operation is not None:
+                    operation.progressed = True
+                elif (
+                    self._escalation.operation is None
+                    and not self._operations
+                    and elapsed < self.stall_seconds
+                ):
+                    self._stand_down(None)
+                return
             rate = decisions / elapsed
             if self._rate is not None and rate < self.slow_fraction * self._rate:
-                self.escalate(
-                    f"collection rate {rate:.6g} below {self.slow_fraction:g} of trailing {self._rate:.6g}"
+                self._escalate(
+                    f"collection rate {rate:.6g} below {self.slow_fraction:g} of trailing {self._rate:.6g}",
+                    automatic=True,
                 )
+            # Include the triggering sample so the trailing rate can adapt.
             self._rate = rate if self._rate is None else 0.8 * self._rate + 0.2 * rate
 
     def escalate(self, reason: str) -> None:
-        if self.level == "off":
+        """Pin detailed diagnostics for the rest of the run."""
+        if self.requested == "off":
             return
         with self._lock:
-            self.level = "detailed"
-            DurableJournal(self.directory / "escalations.jsonl").append(
-                {
-                    "reason": reason,
-                    "timestamp": time.time(),
-                    "operation": self._operations[-1] if self._operations else None,
-                },
-                create=not (self.directory / "escalations.jsonl").exists(),
+            self._escalate(reason, automatic=False)
+
+    def _escalate(self, reason: str, *, automatic: bool) -> None:
+        operation = self._operations[-1] if self._operations else None
+        if not automatic:
+            self.requested = "detailed"
+            self._escalation = None
+        elif self.requested == "standard":
+            self._escalation = Escalation(operation, self._sequence)
+        self._record_event("escalate", reason, operation, automatic=automatic)
+        for name, reference in self._captures.items():
+            capture = reference()
+            if capture is None:
+                continue
+            atomic_private_json(
+                self.directory / f"{name}.snapshot.json",
+                capture.snapshot().model_dump(mode="json", by_alias=True),
             )
-            for name, reference in self._captures.items():
-                capture = reference()
-                if capture is None:
-                    continue
-                atomic_private_json(
-                    self.directory / f"{name}.snapshot.json",
-                    capture.snapshot().model_dump(mode="json", by_alias=True),
-                )
-                capture.enable_journal(self.directory / f"{name}.jsonl")
-            if self._stacks is not None:
-                faulthandler.dump_traceback(file=self._stacks, all_threads=True)
+            capture.enable_journal(self.directory / f"{name}.jsonl")
+        if self._stacks is not None:
+            faulthandler.dump_traceback(file=self._stacks, all_threads=True)
+
+    def _stand_down(self, operation: str | None) -> None:
+        self._record_event(
+            "stand_down",
+            f"stood down after clean {operation or 'progress'}",
+            operation,
+            automatic=True,
+        )
+        for reference in self._captures.values():
+            if (capture := reference()) is not None:
+                capture.disable_journal()
+        self._escalation = None
+
+    def _record_event(
+        self,
+        event: Literal["escalate", "stand_down"],
+        reason: str,
+        operation: str | None,
+        *,
+        automatic: bool,
+    ) -> None:
+        path = self.directory / "escalations.jsonl"
+        DurableJournal(path).append(
+            {
+                "event": event,
+                "automatic": automatic,
+                "reason": reason,
+                "timestamp": time.time(),
+                "operation": operation,
+            },
+            create=not path.exists(),
+        )
 
     def check(self) -> None:
         """One watchdog tick, also usable with an injected clock."""
@@ -212,17 +285,18 @@ class Diagnostics:
         with self._lock:
             if (
                 self._operations
-                and self._clock() - self._marked_at >= self.stall_seconds
+                and self._pending_since is not None
+                and self._clock() - self._pending_since >= self.stall_seconds
             ):
-                if self._stalled_sequence != self._sequence:
-                    self._stalled_sequence = self._sequence
-                    self.escalate(
-                        f"operation has not returned for {self.stall_seconds:g} seconds"
-                    )
+                self._pending_since = None
+                self._escalate(
+                    f"operation has not returned for {self.stall_seconds:g} seconds",
+                    automatic=True,
+                )
             request = self.directory.parent / "diagnostics.request"
             if request.exists():
                 request.unlink()
-                self.escalate("operator requested diagnostics")
+                self._escalate("operator requested diagnostics", automatic=False)
 
     def _watch(self) -> None:
         while not self._stop.wait(min(1.0, self.stall_seconds / 4)):
