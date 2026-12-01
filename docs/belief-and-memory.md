@@ -115,6 +115,9 @@ Stepping memory only at the viewer's own non-trivial decisions misses crucial
 intermediate states when the viewer does not receive priority or `skip_trivial`
 auto-passes through combat, main phases, or the opponent's turn.
 
+The deck predictor's `PublicEventLog` omits priority passes because it sees only
+published actions. Its saved event vocabulary retains the pass index.
+
 1. **Fix or replace the `decision_memory.rs:879` Arena-pause leak:**
    `managym/src/agent/decision_memory.rs:879` (and `flow/tick.rs:168`) currently
    skips recording opponent `PassPriority` when `space.actions.len() <= 1`,
