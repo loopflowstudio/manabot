@@ -14,7 +14,7 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        card::{CardDefId, PrintedCharacteristics, StaticAbility},
+        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
         effect::CopyException,
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -37,6 +37,16 @@ static MANIFESTED: std::sync::LazyLock<std::sync::Arc<PrintedCharacteristics>> =
             ..Default::default()
         })
     });
+
+/// What makes a permanent transform (CR 701.27). Daybound and nightbound
+/// permanents transform only with day and night (CR 702.145).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformCause {
+    /// A spell, ability or test instruction: "transform this".
+    Instruction,
+    /// Day becoming night or night becoming day.
+    DayNight,
+}
 
 /// A change of the face a battlefield object shows that keeps the object
 /// (CR 701.27a, 708.8).
@@ -1211,35 +1221,46 @@ impl Game {
         self.state[object].show_transforming_face(faces.turned_over());
     }
 
-    /// Transform a double-faced permanent (CR 701.27a): it turns over and
-    /// stays the same object, keeping its counters, damage, attachments and
-    /// combat status (CR 701.27a). Anything else can't transform and stays as
-    /// it is (CR 701.27c), and neither can a permanent with daybound or
-    /// nightbound, which transforms only as day and night change (CR 702.145).
-    pub fn transform_permanent(&mut self, permanent: PermanentId) {
-        if self.state.permanents[permanent].is_none()
-            || self.transforms_only_with_day_night(permanent)
-        {
-            return;
+    /// Whether `permanent` can transform for `cause`: only a permanent with
+    /// two transforming faces, never onto an instant or sorcery face (CR
+    /// 701.27c), and one with daybound or nightbound only as day and night
+    /// change (CR 702.145). Entering transformed is not transforming (CR
+    /// 712.14a) and does not ask.
+    pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
+        let Some(object) = self.permanent_object(permanent) else {
+            return false;
+        };
+        let Some(faces) = default_content_pack().transforming_faces(&self.state[object]) else {
+            return false;
+        };
+        if faces.turned_over().shown().1.types.is_instant_or_sorcery() {
+            return false;
         }
-        self.turn_over_permanent(permanent);
+        match cause {
+            TransformCause::DayNight => true,
+            TransformCause::Instruction => {
+                let keywords = self.characteristics(permanent).keywords;
+                !keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
+            }
+        }
     }
 
-    /// Transform `permanent`, counting the transformation (CR 701.27f).
-    /// "When this transforms" abilities (CR 701.27e) see the event after
-    /// the permanent shows its new face, so an ability printed on the back
-    /// face triggers only on turning to that face.
-    pub(crate) fn turn_over_permanent(&mut self, permanent: PermanentId) {
-        let Some(object) = self.state.permanents[permanent].as_ref().map(|p| p.object) else {
+    /// Transform a double-faced permanent (CR 701.27a): it turns over and
+    /// stays the same object, keeping its counters, damage, attachments and
+    /// combat status. Anything [`Game::can_transform`] refuses stays as it is
+    /// (CR 701.27c). The transformation is counted (CR 701.27f), and "when
+    /// this transforms" abilities (CR 701.27e) see the event after the
+    /// permanent shows its new face, so an ability printed on the back face
+    /// triggers only on turning to that face.
+    pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
+        if !self.can_transform(permanent, cause) {
             return;
-        };
-        if self.turn_over(object, FormTransition::Transform) {
-            self.state.permanents[permanent]
-                .as_mut()
-                .unwrap()
-                .transforms += 1;
-            self.emit(GameEvent::PermanentTransformed { permanent });
         }
+        let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
+        permanent_state.transforms += 1;
+        let object = permanent_state.object;
+        self.turn_over(object, FormTransition::Transform);
+        self.emit(GameEvent::PermanentTransformed { permanent });
     }
 
     /// Change the face a battlefield object shows without making a new

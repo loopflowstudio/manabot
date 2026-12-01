@@ -556,7 +556,7 @@ mod tests {
         let cecil = game
             .scenario_force_battlefield(PlayerId(0), "Cecil, Dark Knight", true)
             .unwrap();
-        game.transform_permanent(cecil);
+        game.transform_permanent(cecil, crate::flow::zones::TransformCause::Instruction);
         let object = game.permanent_object(cecil).unwrap();
         let mut sacrifice = EffectFrame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));

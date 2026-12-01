@@ -990,6 +990,11 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class DayNightPresentation(ProtocolModel):
+    kind: Literal["day_night"]
+    to: Literal["day", "night"]
+
+
 class TokenCreatedPresentation(ProtocolModel):
     kind: Literal["token_created"]
     objects: list[ObjectRenderId]
@@ -1036,6 +1041,7 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation
     | ControlChangedPresentation,

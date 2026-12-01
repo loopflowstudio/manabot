@@ -9,14 +9,15 @@
 //! (CR 702.145). Daybound and nightbound are static abilities, so
 //! [`Game::sync_day_night`] runs at every stabilization while it is day or
 //! night and turns over every permanent whose face disagrees, all at once.
+//! Each change is announced as `GameEvent::DayNightChanged`.
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::game::Game,
+    flow::{event::GameEvent, game::Game, zones::TransformCause},
     state::{
         ability::DayNight,
         card::Keyword,
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
     },
 };
 
@@ -35,11 +36,16 @@ impl Game {
 
     /// "It becomes day/night" (CR 726.2). Daybound and nightbound
     /// permanents turn over as it changes (CR 702.145).
+    /// The one writer of day and night: it announces the change before
+    /// any permanent turns over, `from` absent when it was neither, which
+    /// "day becomes night or night becomes day" does not count (CR 726.2).
     pub(crate) fn set_day_night(&mut self, to: DayNight) {
-        if self.state.turn.day_night == Some(to) {
+        let from = self.state.turn.day_night;
+        if from == Some(to) {
             return;
         }
         self.state.turn.day_night = Some(to);
+        self.emit(GameEvent::DayNightChanged { from, to });
         self.sync_day_night();
     }
 
@@ -59,7 +65,7 @@ impl Game {
             .filter(|&id| self.disagrees_with(id, now))
             .collect();
         for id in turning {
-            self.turn_over_permanent(id);
+            self.transform_permanent(id, TransformCause::DayNight);
         }
     }
 
@@ -93,20 +99,15 @@ impl Game {
         }
     }
 
-    /// CR 702.145: at night a double-faced card whose front face has
-    /// daybound enters transformed.
+    /// CR 702.145: at night a permanent with daybound represented by a
+    /// double-faced card enters transformed. A token copy is no card, so it
+    /// enters front face up and then transforms like any other.
     pub(crate) fn enters_transformed_at_night(&self, object: ObjectId) -> bool {
         self.state.turn.day_night == Some(DayNight::Night)
+            && self.state[object].kind() == ObjectKind::Card
             && self.state[object].keywords.has(Keyword::Daybound)
             && default_content_pack()
                 .transforming_faces(&self.state[object])
                 .is_some()
-    }
-
-    /// Whether `id` has daybound or nightbound, which let it transform only
-    /// as day and night change (CR 702.145).
-    pub(crate) fn transforms_only_with_day_night(&self, id: PermanentId) -> bool {
-        let keywords = self.characteristics(id).keywords;
-        keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound)
     }
 }

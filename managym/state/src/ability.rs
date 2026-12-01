@@ -224,6 +224,9 @@ pub enum TriggerCondition {
     Transforms {
         subject: TriggerSubject,
     },
+    /// "Whenever day becomes night or night becomes day" (CR 726.2): a
+    /// game that becomes day from neither has not changed.
+    DayNightChanges,
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
     /// (CR 122.1d) is no untapping.
@@ -3784,6 +3787,7 @@ impl TriggerCondition {
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::Transforms { .. }
+            | Self::DayNightChanges
             | Self::TappedForMana { .. }
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers

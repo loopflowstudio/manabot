@@ -1087,6 +1087,10 @@ pub enum PresentationKind {
     Exiled {
         objects: Vec<ObjectRenderId>,
     },
+    /// It became day or night (CR 726.2): `to` is `"day"` or `"night"`.
+    DayNight {
+        to: String,
+    },
     /// Tokens created on the battlefield (CR 111.1).
     TokenCreated {
         objects: Vec<ObjectRenderId>,

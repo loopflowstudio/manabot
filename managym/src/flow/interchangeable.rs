@@ -824,6 +824,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }
+            | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }
             | GameEvent::BlockersDeclared { .. }

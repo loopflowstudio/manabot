@@ -3015,6 +3015,24 @@
           ]
         },
         {
+          "description": "It became day or night (CR 726.2): `to` is `\"day\"` or `\"night\"`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "day_night"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "to"
+          ]
+        },
+        {
           "description": "Tokens created on the battlefield (CR 111.1).",
           "type": "object",
           "properties": {

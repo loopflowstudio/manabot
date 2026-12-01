@@ -4,9 +4,17 @@
   not a new `GameState` field: the turn state is already hashed, cloned and
   walked, and the count is recorded only once it is day or night, so games
   without daybound keep their canonical hashes. Reversible.
-- No `GameEvent::DayNightChanged`: nothing reads one yet. Slice 2's
-  `PermanentTransformed` is the first event day/night needs; add the change
-  event with a consumer (history line, Academy delta) if one appears.
+- `GameEvent::DayNightChanged { from, to }` (Slice 6, steer) is emitted by
+  `set_day_night` before any permanent turns over. Academy tells it as the
+  `day_night` presentation kind (`to: "day" | "night"`, a plain string like
+  `TurnView.day_night`). It stays out of observation `events` and policy
+  history: the change is already in the player columns and `turn.day_night`,
+  and LLM text reads that state ("It is night.") because `render` rejects any
+  event increment. Becoming day from neither is told too; only the
+  `DayNightChanges` trigger ignores it.
+- `TransformCause` lives in `flow::zones` beside `transform_permanent`; there
+  is no third cause yet ("entering back face up" is no transform, CR
+  712.14a, and never asks `can_transform`).
 - "Enters transformed at night" is decided at commit (`EntryFace::Front` arm
   of `commit_zone_move`), not in `zone_move_proposal`: entry replacements see
   the front face. No VOW card has an entry replacement that reads the face.

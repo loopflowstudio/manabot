@@ -1,14 +1,16 @@
 //! Tests for cards filed in `src/vow.rs`, in card order, then the day/night
 //! interactions the werewolves share.
 
+use managym::flow::zones::TransformCause;
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
-        force_new_card_in_hand, move_card, pin_top, plant_in_graveyard, until_end_of_turn,
-        Scenario,
+        force_new_card_in_hand, inject_ability, move_card, pin_top, plant_in_graveyard,
+        until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, counters, hand, keywords, now, offered_cards, offered_cards_with_aliases,
+        can_activate, card_of, counters, hand, keywords, now, offered_cards,
+        offered_cards_with_aliases,
     },
     play::{
         activate, attack_with, cast, cast_card, castable, pass_until, select_card, settle,
@@ -17,9 +19,12 @@ use crate::support::{
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
+    experience::PresentationKind,
     flow::turn::StepKind,
     state::{
-        ability::DayNight,
+        ability::{Ability, Actor, DayNight, Effect, TriggerCondition},
+        game_object::PlayerId,
+        predicate::CardPredicate,
         card::{BlockRestriction, Keyword, StaticAbility},
         effect::Modification,
         game_object::{ObjectId, PermanentId, Target},
@@ -150,6 +155,22 @@ fn wolf_strike_bites_harder_at_night() {
     }
 }
 
+/// With its creature gone before Wolf Strike resolves, nothing bites: the
+/// creature you don't control is dealt no damage (CR 608.2b).
+#[test]
+fn wolf_strike_without_its_creature_deals_no_damage() {
+    let mut s = five_color_setup(&["Wolf Strike", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Wolf Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    move_card(&mut s, card_of(&s, ogre), ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
 /// Into the Night makes it night from neither, then discards any number and
 /// draws that many plus one.
 #[test]
@@ -182,6 +203,26 @@ fn into_the_night_makes_it_night_and_draws_one_more_than_it_discards() {
         assert_eq!(hand(&s, 0).len(), drawn + kept);
         s.assert_zone_size(0, ZoneType::Graveyard, 1 + 2 - kept);
     }
+}
+
+/// Academy's history tells the change: Into the Night says it became night.
+#[test]
+fn into_the_night_is_told_as_night_falling() {
+    let mut s = five_color_setup(&["Into the Night"]);
+    s.game_mut().enable_presentation();
+    cast(&mut s, "Into the Night");
+    settle(&mut s);
+    let told: Vec<String> = s
+        .game()
+        .presentation_facts(PlayerId(0))
+        .into_iter()
+        .flat_map(|fact| fact.lines)
+        .filter_map(|line| match line.kind {
+            PresentationKind::DayNight { to } => Some(to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, ["night"]);
 }
 
 /// Howlpack Piper puts a creature card from your hand onto the battlefield
@@ -350,6 +391,30 @@ fn ill_tempered_loner_triggers_once_for_simultaneous_damage() {
     assert_eq!(settle_counting_opponent_targets(&mut s), 1);
     s.assert_life(1, 16);
     assert!(s.game().state.permanents[loner].is_none());
+}
+
+/// Prevented damage is not dealt (CR 615.1), so Ill-Tempered Loner whose
+/// combat damage is prevented does not trigger.
+#[test]
+fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
+    let mut s = five_color_setup(&["Ill-Tempered Loner", "Gray Ogre"]);
+    let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, loner);
+    until_end_of_turn(&mut s, loner, Modification::PreventCombatDamage);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, loner);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    while s.game().state.turn.current_step_kind() != StepKind::EndOfCombat {
+        assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(s.game().state.permanents[loner].as_ref().unwrap().damage, 0);
 }
 
 /// Howlpack Avenger triggers once for each permanent you control dealt
@@ -568,7 +633,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
 
     let mut s = five_color_setup(&["Ragged Recluse"]);
     let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
-    s.game_mut().transform_permanent(recluse);
+    s.game_mut().transform_permanent(recluse, TransformCause::Instruction);
     clear_summoning_sickness(&mut s, recluse);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, recluse);
@@ -838,10 +903,10 @@ fn day_and_night_alternate_with_the_active_players_casts() {
 fn a_daybound_permanent_transforms_no_other_way() {
     let mut s = five_color_setup(&["Fearful Villager"]);
     let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
-    s.game_mut().transform_permanent(villager);
+    s.game_mut().transform_permanent(villager, TransformCause::Instruction);
     assert_eq!(name(&s, villager), "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    s.game_mut().transform_permanent(villager);
+    s.game_mut().transform_permanent(villager, TransformCause::Instruction);
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
 }
 
@@ -856,4 +921,67 @@ fn a_werewolf_without_daybound_turns_over_when_it_regains_it() {
     assert_eq!(name(&s, villager), "Fearful Villager");
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
+}
+
+/// A card entering transformed has not transformed (CR 712.14a): its count
+/// stays zero, so "transforms" abilities and CR 701.27f do not see it.
+#[test]
+fn entering_transformed_at_night_is_not_a_transform() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(
+        s.game().state.permanents[werewolf].as_ref().unwrap().transforms,
+        0
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    assert_eq!(
+        s.game().state.permanents[werewolf].as_ref().unwrap().transforms,
+        1
+    );
+}
+
+/// A token copy of a daybound permanent is no double-faced card, so at
+/// night it enters front face up and then transforms (CR 702.145).
+#[test]
+fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
+    let mut s = five_color_setup(&["Fearful Villager", "Electroduplicate"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    until_end_of_turn(&mut s, villager, Modification::LoseAllAbilities);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, villager), "Fearful Villager");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(villager)));
+    settle(&mut s);
+    let token = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(
+        s.game().state.permanents[token].as_ref().unwrap().transforms,
+        1
+    );
+}
+
+/// A copy of a spell is not cast (CR 707.10), so a night turn with one cast
+/// spell and its copy stays night.
+#[test]
+fn a_copied_spell_does_not_count_toward_day() {
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    inject_ability(
+        &mut s,
+        card_of(&s, giant),
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+            effects: vec![Effect::CopyTriggeringObject],
+        },
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    s.set_player_mana_pool(0, "RRR");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Night));
 }

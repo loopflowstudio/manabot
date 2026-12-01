@@ -585,6 +585,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'day_night',
   'token_created',
   'pt_changed',
   'control_changed',
@@ -741,6 +742,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      /** It became day or night (CR 726.2). */
+      kind: 'day_night';
+      to: 'day' | 'night';
     }
   | {
       kind: 'token_created';

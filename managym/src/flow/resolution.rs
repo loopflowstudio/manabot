@@ -1896,7 +1896,7 @@ impl Game {
                 // CR 701.27f: only if it hasn't turned over since this ability
                 // went on the stack.
                 if frame.source_transforms == self.state.permanents[id].as_ref()?.transforms {
-                    self.transform_permanent(id);
+                    self.transform_permanent(id, crate::flow::zones::TransformCause::Instruction);
                 }
                 None
             }

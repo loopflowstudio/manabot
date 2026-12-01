@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::{
     flow::turn::StepKind,
     state::{
+        ability::DayNight,
         card::CardDefId,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         permanent::CounterKind,
@@ -168,6 +169,12 @@ pub enum GameEvent {
     PermanentTransformed {
         permanent: PermanentId,
     },
+    /// It became day or night (CR 726.2); `from` is absent when it was
+    /// neither, which is no change of day to night or night to day.
+    DayNightChanged {
+        from: Option<DayNight>,
+        to: DayNight,
+    },
     /// A permanent became the target of a spell or ability (ward, CR
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
@@ -321,6 +328,7 @@ pub enum EventKind {
     PermanentUntapped,
     LoyaltyAbilityActivated,
     PermanentTransformed,
+    DayNightChanged,
 }
 
 impl GameEvent {
@@ -354,6 +362,7 @@ impl GameEvent {
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
+            GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,

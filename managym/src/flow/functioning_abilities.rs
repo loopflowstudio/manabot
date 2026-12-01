@@ -211,6 +211,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
+        | TriggerCondition::DayNightChanges
         | TriggerCondition::PlaysExiledWithThis { .. } => FunctionZones::Default,
     }
 }

@@ -255,6 +255,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Transforms { subject } => {
             format!("When {} transforms", subject_description(subject, attached))
         }
+        TriggerCondition::DayNightChanges => {
+            "Whenever day becomes night or night becomes day".into()
+        }
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }

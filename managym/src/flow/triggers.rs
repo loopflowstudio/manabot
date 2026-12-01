@@ -180,6 +180,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
         TriggerCondition::Transforms { .. } => EventKinds::of(EventKind::PermanentTransformed),
+        TriggerCondition::DayNightChanges => EventKinds::of(EventKind::DayNightChanged),
         TriggerCondition::BecomesTargeted { .. } => EventKinds::of(EventKind::PermanentTargeted),
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
@@ -2382,6 +2383,9 @@ impl Game {
             ) => {
                 who.includes(source_controller, *player)
                     && self.exiled_with_this(source_object, *exiled)
+            }
+            (TriggerCondition::DayNightChanges, GameEvent::DayNightChanged { from, .. }) => {
+                from.is_some()
             }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object
