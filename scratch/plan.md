@@ -207,6 +207,25 @@ Bloom Tender still grows 3.07× from 16 to 32 sources (79M instructions at
 32). Its dynamic output and Treasure sacrifice stay on the native search;
 sharing feasibility there needs its own evidence and is left for review.
 
+### Performance review after slice 8
+
+Slice 8 did what it set out to do: size-32 Druid casts fell from 121M to
+10M instructions (1.27× from 16 to 32), with matching observations, digests
+and witnesses, and both curated benchmarks fell (`bench_steps` −0.94%,
+`bench_search` −1.62% against slice 7, so at or below branch base
+`ac2b7d6bb`). No curated regression remains.
+
+Bloom Tender's 3.07× growth from 16 to 32 is not taken on this branch. Its
+coupled fixture pays with a Treasure sacrifice and a board-dependent output,
+both outside the pure solver's preconditions, and its profile sits in trigger
+index construction and payment source reconstruction on native forks: the
+general fork and rebuild costs already recorded for `engine-performance`.
+Widening the arithmetic special case to sacrifices and dynamic outputs would
+add preconditions to the payment path for 26M instructions at 16 Tenders
+(4.7M at 4). Follow-up for `engine-performance`: coupled payment search cost
+per native fork on boards of dynamic or sacrifice mana sources, with
+`bloom-tender-coupled` at 16/32 as the measurement.
+
 ---
 
 ## 4. Author Synergies & Cross-Card Interaction Checklist
