@@ -1,4 +1,4 @@
-at: 75fa0ea9d32245663b5a2988687acada0bca9ccd
+at: 5737455f8d828fb1745be5cbd322d8f8e0b70606
 first:
   - path: managym/cards/tests/cards/README.md
     why: Author a card and select its test root
@@ -35,5 +35,9 @@ first:
 hide:
   - path: docs/benchmarks/card-rebuild-per-set.json
     why: Generated receipt summarized in the benchmark report
+  - path: scratch/qa.html
+    why: Compiled from the QA page source
+  - path: scratch/ship-review.html
+    why: Compiled from the ship review page source
   - path: managym/Cargo.lock
     why: Generated workspace package entries
