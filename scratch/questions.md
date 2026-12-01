@@ -18,3 +18,5 @@
   `if_paid` branch uses `frame.spent`, which the payment never updates.
 - Review question 3 (is a planned card reading what paid inside a choice?)
   is unanswered. The Chosen instruction regression uses a constructed test.
+- Review question 1 at 082abd91c (card reading a resolution payment's own
+  payer): took 1a, none known; no Task until a card needs it.

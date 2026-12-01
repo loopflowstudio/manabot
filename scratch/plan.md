@@ -86,12 +86,26 @@ pinned-pilot recording are the compatibility baseline.
   the rebuilt CPython 3.13 debug wheel. The pinned pilot reproduced its
   recorded policy and game outputs.
 
+## Concept review at 082abd91c
+
+The review (`scratch/concept-review.html`, read only, no reruns) finds every
+concept aligned except the two below and requires no code change before
+delivery. It traced the three caller-chain shapes and found no instructions
+held outside the queue and decisions (`PendingManaOutput` reads no other
+object). Its open question 1 (a planned card reading what paid for a payment
+made during resolution?) takes recommended option 1a in this headless run:
+none known, leave it until a card needs it; alternative 1b files a Task.
+
 ## Deferred findings
 
 - Three spellings of one card in a frame: `pre-event object`, raw
   `last known definition` id and `copy definition`. Dropping the raw id
   changes stored pilots' inputs and needs a declared pinned-pilot break;
   it belongs with the next minor release's removals.
+- `ObjectSelector::Paid` names only `frame.spent`; a resolution payment's own
+  `PaymentProgress.receipt` is unreadable by its `if paid` branch. Pre-existing
+  engine behavior, now documented and tested. Needs a rules-type change plus
+  a card and test only when an authored card reads it; no Task now.
 
 ## Delivery
 
