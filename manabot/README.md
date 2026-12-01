@@ -865,6 +865,15 @@ exclusive self-attention (XSA) before `out_proj`
 ([attention stabilization](../docs/observation-and-model.md#attention-stabilization));
 both default off and omit their fields when off.
 
+`ModelConfig(world="world", explicit_joins=True)` routes continuation programs
+to their own frame, joins `effect_execution` reference tokens to live objects or
+departed definitions, propagates parent-frame context to the asking frame, and
+gathers printed ability, mode and clause slices from the card catalog instead of
+matching integer ordinals
+([explicit joins and ability slices](../docs/observation-and-model.md#explicit-joins-and-ability-slices));
+it requires `world`, defaults off (omitted when serialized), and runs on both
+Torch and MLX.
+
 Elemental combat,
 [sacrifice/landfall](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-sacrifice.md) and [Temur](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-temur.md) compiled admission is implemented;
 [ten-deck Elemental admission](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental/world.md) is implemented in

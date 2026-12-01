@@ -929,7 +929,10 @@ fail explicitly if used for a choice-bearing event. Sacrifice facts match their
 pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
-name/value facts, with viewer-safe reference slots in relation kind 10; a frame
+name/value facts, with viewer-safe reference slots in relation kind 10 and
+explicit per-token `reference`, `reference_definition` and `is_reference` join
+columns on the fact rows (backed by
+`ContinuationFrame.effect_execution_reference_positions`); a frame
 that retains nothing emits no occurrence. Academy's pending-resolution summary
 and LLM text are rendered by the same walk only through `describe_effect_execution`
 (decision context and capture), never by a policy observation.
