@@ -59,6 +59,7 @@ pub struct PublicFactLog {
 - `cdc5c33c0` — concept review of the built stream (`scratch/concept-review.html`).
 - `bc1fb85e2` — commitment boards, shared pass groups, explicit choice columns, reveal groups, and group closure.
 - `78e7a140a` — current public board and viewer outcome on every read, terminal tail closure, and dedicated trigger placement facts.
+- `54b63ece7` — one native read through the current board for Rust and Python. An empty suffix exports only the present row, with a journal ID on an exact checkpoint match.
 
 ## Concept reviews
 
@@ -67,44 +68,13 @@ pub struct PublicFactLog {
   entry" read as met by the commitment's group carrying the passers
   (alternative passed over: raise the budget to 340/666); a current board
   with a closed tail at game over; `TriggerPlaced` as a stack fact.
-- `9f19ad3fb` review (read to now): the concepts all exist, but the read
-  has no single owner. `Env::public_facts` (`env.rs:1737`) and
-  `PublicGroupSlice::include_now` (`public_facts.rs:1137`) are
-  `#[cfg(feature = "python")]`, so a Rust caller of `PublicFactLog::slice`
-  still gets no current board and an open tail on a finished game. Q1
-  answered headless with 1a: no `GameEnded` fact in this PR (finishing
+- `9f19ad3fb` found that only Python read through the current board
+  and closed a finished game's tail. `Game::public_groups` now owns both.
+  Q1 answered headless with 1a: no `GameEnded` fact in this PR (finishing
   sites are `flow/sba.rs` x3 and the loop draw in `flow/tick.rs`; add a
   public fact kind, never a `GameEvent`, when a reader holds a log without
   its game). Q2 (delta = open tail vs. since the viewer last acted) stays
   open for PR 3; `last_decision_cursor` stays until then.
-
-## Next pass (4): one Rust read to now
-
-Delivers the `9f19ad3fb` findings 1 and 2 as one change:
-
-- One always-compiled `Game::public_groups(since, viewer, limits) ->
-  Result<PublicGroupSlice, _>` owns capture, slice, tail closure and the
-  current row. `PublicGroupSlice` carries `game_over` and `won` as fields;
-  `boards.last()` is now (`board_ids` one shorter when it is not a
-  checkpoint). `PublicFactLog::slice` becomes private to it.
-- Delete `Env::public_facts` and `include_now`; `_public_groups` in
-  `python/observation_batch.rs` only translates the struct (dict keys kept;
-  `now` equals the last row).
-- Delete the empty-slice fallback (`public_facts.rs:1175`): an empty read
-  is one board, the present.
-- Drop `PublicBoard.winner` from stored boards and `same_pass_position`;
-  read the outcome from the game once, at the read.
-- Port the resolved-permanent and lethal-combat end-of-read checks to Rust
-  beside the grouping; move the Rust tests that call `log.slice` to the one
-  read; keep one Python test for the dict. A fork from
-  `fork_with_public_facts` reads its own present.
-- Checks: focused debug Rust public-fact tests, rebuilt cp313 wheel with
-  `tests/belief/test_public_facts.py` and the public API check. No census
-  rerun needed unless group or board counts change (they should not except
-  the empty-read case).
-
-Teaches: whether anything else depended on the python-only read; then the
-loop can advance to ship-review.
 
 ## PR 1 Verification
 
@@ -192,6 +162,12 @@ measurement is recorded at `6b13eb8a7`.
 
 ## Contract Checks
 
+- Pass 4 passed 31 focused debug Rust tests and the Python dict test on a
+  rebuilt CPython 3.13 debug wheel. The public API snapshot matched.
+  Native tests cover the resolved board, lethal combat from both seats,
+  and the original game staying live when its fork finishes. Full reads
+  kept their checkpoint IDs in those fixtures. An empty suffix after
+  resolution carries only the current row. The census was not repeated.
 - Pass 3 passed 29 focused debug Rust tests and four Python tests on a
   rebuilt CPython 3.13 debug wheel. The Python checks cover checkpoint reuse,
   a step change, a creature resolving, lethal combat from both seats, and

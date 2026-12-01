@@ -1,13 +1,13 @@
-at: 78e7a140a60e39f549cd7c2129d22a843bec12e6
+at: 54b63ece798c3eb4895d4f33d214e4f5e3a19590
 first:
   - path: docs/belief-and-memory.md
     why: Public checkpoints and the current board
   - path: managym/src/agent/public_facts.rs
-    why: Immutable facts, commitment boards, roles, and pass grouping
+    why: Commitment boards, pass grouping, and the current board
   - path: managym/src/agent/observation.rs
     why: Common-knowledge board and viewer rebasing
   - path: managym/src/python/observation_batch.rs
-    why: Packed cursor slices and the current board row
+    why: Native slices translated to the private Python dict
   - path: managym/src/flow/tick.rs
     why: Priority transfers and complete combat declarations
   - path: managym/src/flow/payment.rs
@@ -15,7 +15,7 @@ first:
   - path: managym/src/flow/triggers.rs
     why: Checkpoints around public stack placement
   - path: tests/belief/test_public_facts.py
-    why: Viewer roles, merged passes, spell resolution, and lethal combat
+    why: Python dict, viewer roles, and merged passes
   - path: scratch/plan.md
     why: Twenty-action audit and before-and-after census
   - path: scratch/public_fact_census.py
