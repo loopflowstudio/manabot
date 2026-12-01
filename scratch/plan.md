@@ -6,6 +6,7 @@
 2. Pass 2 completed the release check with all six Koh tests passing and prepared the PR draft below. The review order is in `scratch/tour.yaml`.
 3. Pass 3 (`a99d69258`) restored the intervening “if” in projected inline programs (placement and stack). 19 focused debug tests passed.
 4. Pass 4 (`2fbc0d35a`) applied review finding f1 from `e0436d90c`. Every projected trigger program shows its intervening condition, including Face Yourself's end-step trigger.
+5. Concept review of `a5e1d9ed7` against `main`: "nothing to change in this work." No implementation remains; next is ship review and publication.
 
 ## Crash evidence
 
@@ -77,8 +78,14 @@ engine audit traced the panic to the inherited trigger placement path.
   correctly today. Other acquired abilities can join the wrong catalog slot
   or share a resolution-count key. Inline descriptions still use "delayed
   ability" for their event label.
-- A distinct modal program in the triggered ability type would eliminate the
-  resolver invariant and its placement assertion. It requires card and token
-  vocabulary changes.
+- A distinct modal program in the triggered ability type (`Effects | Modal`,
+  condition beside it) would eliminate the resolver invariant, the catalog test
+  and the placement assertion (`contains_trigger_modes` goes with it). It
+  requires about thirteen card edits and a hashed-name rename entry. The same
+  change could give the projected "if" the catalog row's shape: today a catalog
+  row carries `intervening_if` as a field and a projected program wraps
+  `Effect::If`, so the policy sees one idea in two token shapes (review f5).
+- The slot Task (first bullet) should also check TLA creatures with two
+  different non-modal triggers, which the review did not enumerate.
 - Whether the engine should return a typed game error instead of panicking
   on a violated resolution invariant remains open.
