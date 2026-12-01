@@ -1268,13 +1268,7 @@ graveyard restores Monica Rambeau.
   with you as the actor:
 
   ```rust
-  condition: TriggerCondition::casts(
-      Actor::You,
-      CardPredicate {
-          not_card_types: vec![CardType::Creature],
-          ..Default::default()
-      },
-  ),
+  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
   ```
 
   `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
@@ -1333,6 +1327,79 @@ graveyard restores Monica Rambeau.
   `PrintedCharacteristics` and whether it is a token. Token status is not a
   printed characteristic, so copy effects copy `printed` and never token
   status; a token copy of a card is a token because it was created as one.
+
+### Predicates
+
+`CardPredicate` ([`managym/state/src/predicate.rs`](../managym/state/src/predicate.rs))
+filters objects across triggers, targets, static scopes, conditions, and zone
+queries. Every populated positive field must match, `any_of` requires at least
+one entry to match, and `none_of` requires every entry to fail — the exact dual
+of `any_of`.
+
+Exclusions compose through `none_of` rather than mirrored `not_*` fields, and
+`token: bool` matches tokens positively (`CardPredicate::token()`):
+
+```rust
+// Valkyrie's Call: "nontoken, non-Angel creature"
+// none_of: [token, subtype("Angel")] -> !token && !Angel
+let predicate = CardPredicate::creature()
+    .and_not(CardPredicate::token())
+    .and_not(CardPredicate::subtype("Angel"));
+
+// Compound exclusion: "not a flying creature" -> !(creature && flying)
+let not_flying_creature = CardPredicate::not(CardPredicate {
+    keyword: Some(Keyword::Flying),
+    ..CardPredicate::creature()
+});
+```
+
+Common exclusions have direct helpers: `noncreature()`, `nonland()`,
+`nontoken()`, `nonbasic()`, `nonlegendary()`, `not(...)`, and `.and_not(...)`.
+Struct update syntax composes with them (`CardPredicate { card_type:
+Some(CardType::Land), ..CardPredicate::nonbasic() }`). Ability descriptions and
+Academy labels still render idiomatic Magic wording (`nontoken, non-Angel
+creature`, `nonbasic land`, `creature without flying`), falling back to
+`not (...)` for compound exclusions.
+
+Checks relative to the asking ability's source object use
+`source_relation: Option<SourceRelation>` (`Namesake`, `ChosenColor`,
+`ChosenSubtype`, `ChosenName`):
+
+```rust
+// Banner of Kinship: "creatures you control of the chosen type"
+let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
+
+// Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
+let same_name = CardPredicate::namesake();
+```
+
+In the engine ([`managym/src/flow/statics.rs`](../managym/src/flow/statics.rs)),
+ability-facing evaluators require the source `ObjectId`, while sourceless rules
+checks use the named `*_rules_predicate` exceptions:
+
+```rust
+// Ability evaluation: omitting `source: ObjectId` does not compile.
+game.object_matches_predicate(candidate, predicate, source);
+game.permanent_matches_predicate(permanent, predicate, source);
+game.lki_matches_predicate(lki, predicate, source);
+game.recorded_object_matches_predicate(object, predicate, source);
+
+// Rules checks with no ability source:
+game.object_matches_rules_predicate(candidate, predicate);
+game.permanent_matches_rules_predicate(permanent, predicate);
+```
+
+- When a source exists (`Some(PredicateSource)`), a missing entry choice (such
+  as a copy that did not run `AsEntersChoose`) or an empty name (a face-down
+  permanent, CR 708.2a) legitimately evaluates `source_relation` to `false`.
+- Sourceless `*_rules_predicate` verbs assert `!predicate.reads_source()` in
+  debug builds before any short-circuiting, including inside `any_of` and
+  `none_of`. In release builds, a source-relative predicate evaluated without a
+  source fails as a whole so `none_of` cannot invert a missing source into a
+  match.
+- [`managym/cards/tests/cards/definitions.rs`](../managym/cards/tests/cards/definitions.rs)
+  rejects any authored card that places `source_relation` in a slot evaluated
+  through a `*_rules_predicate` verb.
 
 ### Loyalty abilities
 
