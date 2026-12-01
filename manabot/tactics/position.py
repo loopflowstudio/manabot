@@ -134,7 +134,9 @@ def possible_hands(cards: list[tuple[str, int]], size: int) -> Iterator[Hand]:
     elif size <= available:
         for i, (name, count) in enumerate(cards):
             available -= count
-            for copies in range(min(count, size), max(1, size - available) - 1, -1):
+            # Choose at least one copy here and leave a fillable remainder.
+            minimum = max(1, size - available)
+            for copies in range(min(count, size), minimum - 1, -1):
                 for rest in possible_hands(cards[i + 1 :], size - copies):
                     yield (name,) * copies + rest
 

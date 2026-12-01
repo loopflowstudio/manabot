@@ -18,6 +18,7 @@ from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
 from manabot.sim.players import build_code_player
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+from manabot.tactics.adversary import NODE_LIMIT, Search, adversary, refute
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
     Play,
@@ -32,8 +33,8 @@ from manabot.tactics.play import (
     suite_format,
 )
 from manabot.tactics.position import Hand, Position
-from manabot.tactics.proof import NODE_LIMIT, Member, Search, refute, villain_reply
 import managym
+from managym import ActionEnum as ActionType
 from managym.decision import Observation
 
 Baseline = Literal["random", "heuristic", "flat_mc"]
@@ -100,24 +101,67 @@ def score_deal(
     node_limit: int = NODE_LIMIT,
 ) -> DealResult:
     worlds = build_worlds(position, seed, setup)
-    search = Search(node_limit)
-    if len(worlds) == 1:
-        play = play_out(worlds[0], position, solver, search)
-        return DealResult(seed, solved(play, position), play.line)
-    ended = score_worlds(worlds, position, solver, search)
-    lost = [world for world, play in enumerate(ended) if not solved(play, position)]
-    hands = position.worlds
+    ended = score_worlds(worlds, position, solver, Search(node_limit))
+    lost = [play for play in ended if not solved(play, position)]
     return DealResult(
         seed,
         not lost,
-        ended[lost[0] if lost else 0].line,
-        tuple(hands[world] for world in lost),
+        (lost[0] if lost else ended[0]).line,
+        tuple(play.root_hand for play in lost if play.root_hand),
     )
 
 
 def check_length(play: Play, position: Position) -> None:
     if len(play.line) >= 2_000:
         raise PositionError(f"{position.key}: exceeded 2,000 decisions")
+
+
+def passive_hero(obs: managym.Observation) -> int:
+    """Attack with every creature and pass; never cast, activate or play a land."""
+    actions = obs.action_space.actions
+    for wanted in (
+        lambda a: a.action_type == ActionType.DECLARE_ATTACKER and a.declared is True,
+        lambda a: a.action_type == ActionType.PRIORITY_PASS_PRIORITY,
+        lambda a: a.action_type == ActionType.DECLINE_CHOICE or a.declared is False,
+    ):
+        for index, action in enumerate(actions):
+            if wanted(action):
+                return index
+    return 0
+
+
+def passive_rollout(play: Play, position: Position, search: Search) -> Play:
+    """Play a passive hero against the native heuristic villain to the deadline."""
+    heuristic = managym.Heuristic()
+    while not finished(play, position):
+        search.visit()
+        choose = (
+            passive_hero
+            if play.obs.agent.player_index == HERO
+            else heuristic.select_action
+        )
+        play = commit(play, choose(play.obs))
+    return play
+
+
+def villain_reply(play: Play, position: Position, search: Search) -> int:
+    """Choose the scoring villain's reply from the current state alone.
+
+    A hero without a forced win meets the proved refutation; the shared table
+    makes the repeat search after each hero move a lookup. A hero who still
+    wins meets the first reply under which a hero that only attacks and passes
+    misses the deadline, so a solve has to answer the threat; failing that,
+    the native heuristic replies. The authored reference line never chooses a
+    villain move: `prove` does not require its villain moves to threaten.
+    """
+    outcome = adversary(play, position, search)
+    if not outcome.won:
+        return outcome.line[len(play.line)].index
+    for index in range(len(play.obs.action_space.actions)):
+        rollout = passive_rollout(commit(play.fork(), index), position, search)
+        if not solved(rollout, position):
+            return index
+    return managym.Heuristic().select_action(play.obs)
 
 
 def play_out(play: Play, position: Position, solver: Solver, search: Search) -> Play:
@@ -145,25 +189,24 @@ def score_worlds(
     world's villain replies alone. Worlds that the hero can tell apart then
     continue separately.
     """
-    ended: dict[int, Play] = {}
-    pending = [[Member(world, play) for world, play in enumerate(worlds)]]
+    ended: dict[Hand, Play] = {}
+    pending = [list(worlds)]
     while pending:
         belief = pending.pop()
         if len(belief) == 1:
-            member = belief[0]
-            ended[member.world] = play_out(member.play, position, solver, search)
+            (play,) = belief
+            ended[play.root_hand] = play_out(play, position, solver, search)
             continue
-        lead = belief[0].play
+        lead = belief[0]
         check_length(lead, position)
         index = solver(lead.env, lead.obs)
-        after = [Member(m.world, commit(m.play, index)) for m in belief]
+        after = [commit(play, index) for play in belief]
         refutation = refute(after, position, search, events=True)
         replies = refutation.replies if refutation is not None else {}
-        groups: dict[str, list[Member]] = {}
-        for member in after:
-            play = member.play
-            if member.world in replies:
-                for reply in replies[member.world]:
+        groups: dict[str, list[Play]] = {}
+        for play in after:
+            if play.root_hand in replies:
+                for reply in replies[play.root_hand]:
                     play = commit(play, reply)
             else:
                 while (
@@ -172,12 +215,12 @@ def score_worlds(
                     check_length(play, position)
                     play = commit(play, villain_reply(play, position, search))
             if finished(play, position):
-                ended[member.world] = play
+                ended[play.root_hand] = play
             else:
                 key = hero_view_key(play.obs, events=True)
-                groups.setdefault(key, []).append(Member(member.world, play))
+                groups.setdefault(key, []).append(play)
         pending.extend(reversed(groups.values()))
-    return tuple(ended[world] for world in range(len(worlds)))
+    return tuple(ended[play.root_hand] for play in worlds)
 
 
 def legal_argmax(logits: np.ndarray, legal: int) -> int:

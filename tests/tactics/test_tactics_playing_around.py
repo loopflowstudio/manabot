@@ -13,9 +13,11 @@ from manabot.tactics.admission import (
     position_digest,
     read_index,
 )
+from manabot.tactics.adversary import Search, adversary, refute
 from manabot.tactics.choices import HERO, VILLAIN, resolve_choice
 from manabot.tactics.play import (
     Play,
+    Solver,
     build_worlds,
     commit,
     format_card_names,
@@ -31,7 +33,7 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import Member, Search, adversary, prove, refute
+from manabot.tactics.proof import prove
 from manabot.tactics.run import (
     PositionResult,
     SuiteResult,
@@ -39,7 +41,7 @@ from manabot.tactics.run import (
     aggregate_by,
     render_report,
 )
-from manabot.tactics.score import DealResult, Solver, score_deal
+from manabot.tactics.score import DealResult, score_deal
 from manabot.tactics.validation import review, validate
 import managym
 from managym import ActionEnum as ActionType
@@ -90,9 +92,7 @@ def test_worlds_share_the_hero_view_and_differ_only_in_villain_hand() -> None:
     worlds = build_worlds(position, 0, matchup(position))
     assert len(worlds) == 2
     assert {world.obs.turn.turn_number for world in worlds} == {2}
-    assert {hero_view_key(world.obs) for world in worlds} == {
-        hero_view_key(worlds[0].obs)
-    }
+    assert len({hero_view_key(world.obs) for world in worlds}) == 1
     assert worlds[0].env.state_digest() != worlds[1].env.state_digest()
     blank, trick = (world.env.hand_snapshot(VILLAIN).cards for world in worlds)
     assert "Yip Yip!" in trick and "Yip Yip!" not in blank
@@ -139,11 +139,9 @@ def test_checked_in_positions_prove_dominance_and_name_the_refuting_hand() -> No
         assert set(proof.trap_hands) == set(range(len(position.traps)))
         for hands in proof.trap_hands.values():
             assert hands.wins != hands.loses
-    proof = prove(read_position(PAY), 0)
-    assert (proof.trap_hands[0].wins, proof.trap_hands[0].loses) == (
-        ("Island",),
-        QUENCH,
-    )
+        if path == PAY:
+            assert proof.trap_hands[0].wins == ("Island",)
+            assert proof.trap_hands[0].loses == QUENCH
 
 
 def test_validate_rejects_a_trap_favored_by_an_unlisted_card(
@@ -255,11 +253,8 @@ def test_opposite_removal_trap_wins_separately_but_loses_the_shared_strategy() -
     )
     worlds = build_worlds(position, 0, matchup(position))
     assert len({hero_view_key(world.obs, events=True) for world in worlds}) == 1
-    belief = tuple(
-        Member(i, play_line(world, position, position.traps[0]))
-        for i, world in enumerate(worlds)
-    )
-    assert all(adversary(m.play, position, Search()).won for m in belief)
+    belief = tuple(play_line(world, position, position.traps[0]) for world in worlds)
+    assert all(adversary(play, position, Search()).won for play in belief)
     assert refute(belief, position, Search(), events=True) is not None
     proof = prove(position, 0)
     assert proof.failures == ()

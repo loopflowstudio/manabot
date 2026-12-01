@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from manabot.tactics.admission import SUITE_ROOT
+from manabot.tactics.adversary import Search, adversary
 from manabot.tactics.choices import HERO, VILLAIN, PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
@@ -21,8 +22,8 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import Search, adversary, passive_hero, prove
-from manabot.tactics.score import legal_argmax, score_deal
+from manabot.tactics.proof import prove
+from manabot.tactics.score import legal_argmax, passive_hero, score_deal
 import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"

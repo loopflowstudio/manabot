@@ -241,3 +241,10 @@ Assumptions taken with nobody present; each is reversible.
 - Took 1a: plain `validate` always runs the format-card check on positions
   with hidden cards; `--admit` only records. Passed over 1b (skip note in the
   output; the `decision` field would still read accept) and 1c (leave).
+
+## Compression choices (2026-12-01)
+
+- Kept the dealt hand on each play as its world identity. The proof and scorer
+  can name witnesses directly because the position generates each hand once.
+- Kept the public cook diagnostic's full winning variation and the hidden-hand
+  diagnostic's shared opening move when joining the two prefix traversals.

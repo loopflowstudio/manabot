@@ -1,6 +1,6 @@
 """Build a closed-decklist position and play it through its goal boundary."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 import hashlib
@@ -14,11 +14,10 @@ from manabot.tactics.choices import (
     PlayedAction,
     PositionError,
     action_evidence,
-    native_name,
     resolve_choice,
     subjects,
 )
-from manabot.tactics.position import Line, Position
+from manabot.tactics.position import Hand, Line, Position
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 
@@ -30,6 +29,9 @@ class Play:
     env: managym.Env
     obs: managym.Observation
     line: tuple[PlayedAction, ...] = ()
+
+    root_hand: Hand = ()
+    """Hidden cards dealt at the tested root, identifying this world throughout play."""
 
     def fork(self) -> "Play":
         return replace(self, env=self.env.clone_env())
@@ -119,7 +121,7 @@ def build_worlds(
             env.scenario_force_card_in_hand(VILLAIN, name)
         # Villain's hand never changes the hero's legal actions, so the
         # pending decision stays valid and only the observation is reread.
-        worlds.append(Play(env, env.decision_observation()))
+        worlds.append(Play(env, env.decision_observation(), root_hand=hand))
     return tuple(worlds)
 
 
@@ -209,7 +211,14 @@ def commit(play: Play, index: int) -> Play:
     if index < 0 or index >= len(actions):
         raise PositionError(f"solver chose {index} from {len(actions)} offered actions")
     evidence = action_evidence(play.obs, index, actions[index], subjects(play.obs))
-    return Play(play.env, play.env.step(index)[0], (*play.line, evidence))
+    return Play(
+        play.env, play.env.step(index)[0], (*play.line, evidence), play.root_hand
+    )
+
+
+def branch(plays: Sequence[Play], index: int) -> tuple[Play, ...]:
+    """Take the same action in a fork of every world."""
+    return tuple(commit(play.fork(), index) for play in plays)
 
 
 def play_line(play: Play, position: Position, line: Line) -> Play:
@@ -244,26 +253,6 @@ ENTITY_FIELDS = frozenset(
         "damaged_permanents",
         "combat_damage_to_players",
     }
-)
-ACTION_FIELDS = (
-    "action_type",
-    "focus",
-    "declared",
-    "description",
-    "mode_index",
-    "name_definition",
-    "name_index",
-    "name_group",
-    "ability_index",
-    "continuation_index",
-    "pays_directly",
-    "is_mana_ability",
-    "spell_profile",
-    "route_mana_value",
-    "quota_type",
-    "play_route",
-    "announces_x",
-    "division_amount",
 )
 
 
@@ -302,24 +291,12 @@ def hero_view_key(obs: managym.Observation, *, events: bool = False) -> str:
     view = json.loads(obs.toJSON())
     if not events:
         view.pop("recent_events", None)
+    # The native viewer JSON omits the decision's focus and mana-ability flags.
     space = obs.action_space
-    view["action_space"] = {
-        "type": native_name(space.action_space_type),
-        "focus": list(space.focus),
-        "actions": [
-            {
-                field: (
-                    native_name(value)
-                    if field == "action_type"
-                    else list(value)
-                    if isinstance(value, (list, tuple))
-                    else value
-                )
-                for field in ACTION_FIELDS
-                if (value := getattr(action, field)) is not None
-            }
-            for action in space.actions
-        ],
-    }
+    view["action_space"]["focus"] = space.focus
+    for offer, action in zip(
+        view["action_space"]["actions"], space.actions, strict=True
+    ):
+        offer["is_mana_ability"] = action.is_mana_ability
     text = json.dumps(canonical_ids(view, {}), separators=(",", ":"))
     return hashlib.blake2b(text.encode(), digest_size=16).hexdigest()

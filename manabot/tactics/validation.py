@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import PositiveInt
 
 from manabot.infra.identity import StrictModel
+from manabot.tactics.adversary import NODE_LIMIT, NodeLimit
 from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
 from manabot.tactics.play import (
@@ -16,8 +17,6 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import Hand, Position, remaining_cards
 from manabot.tactics.proof import (
-    NODE_LIMIT,
-    NodeLimit,
     Proof,
     ProofCode,
     prove,
@@ -129,58 +128,53 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
 
-    skipped: list[int] = []
     for seed in range(OPENING_SEED_LIMIT):
         try:
             proof = prove(position, seed, setup=setup, node_limit=node_limit)
+            break
         except OpeningMainSkipped:
-            skipped.append(seed)
             continue
         except (ValueError, managym.AgentError) as error:
             return Validation(
-                skipped_openings=tuple(skipped), errors=(validation_error(error, seed),)
+                skipped_openings=tuple(range(seed)),
+                errors=(validation_error(error, seed),),
             )
-        if proof.failures:
-            return Validation(proof=proof, skipped_openings=tuple(skipped))
-        if position.villain_hidden_cards is not None:
-            cards = format_card_names(tla=not deck_issues(position, tla=True))
-            try:
-                failure = unlisted_card_failure(position, proof, cards, node_limit)
-            except (ValueError, managym.AgentError) as error:
-                return Validation(
-                    proof=proof,
-                    skipped_openings=tuple(skipped),
-                    errors=(validation_error(error, seed),),
-                )
-            if failure is not None:
-                return Validation(
-                    proof=replace(proof, failures=(failure,)),
-                    skipped_openings=tuple(skipped),
-                )
+    else:
+        return Validation(
+            skipped_openings=tuple(range(OPENING_SEED_LIMIT)),
+            errors=(
+                Reason(
+                    code="build_error",
+                    message=f"no deal reached the injection point in the first {OPENING_SEED_LIMIT} seeds",
+                ),
+            ),
+        )
+
+    skipped = tuple(range(seed))
+    if not proof.failures and position.villain_hidden_cards is not None:
+        cards = format_card_names(tla=not deck_issues(position, tla=True))
         try:
-            ladder = run_ladder(position, setup, seed, node_limit=node_limit)
-        except NodeLimit:
-            return Validation(
-                proof=proof,
-                skipped_openings=tuple(skipped),
-                errors=(Reason(code="adversary_incomplete", seed=seed),),
-            )
+            failure = unlisted_card_failure(position, seed, cards, node_limit)
         except (ValueError, managym.AgentError) as error:
             return Validation(
                 proof=proof,
-                skipped_openings=tuple(skipped),
-                errors=(Reason(code="ladder_failed", seed=seed, message=str(error)),),
+                skipped_openings=skipped,
+                errors=(validation_error(error, seed),),
             )
-        return Validation(proof=proof, skipped_openings=tuple(skipped), ladder=ladder)
-    return Validation(
-        skipped_openings=tuple(skipped),
-        errors=(
-            Reason(
-                code="build_error",
-                message=f"no deal reached the injection point in the first {OPENING_SEED_LIMIT} seeds",
-            ),
-        ),
-    )
+        if failure is not None:
+            proof = replace(proof, failures=(failure,))
+    if proof.failures:
+        return Validation(proof=proof, skipped_openings=skipped)
+
+    try:
+        ladder = run_ladder(position, setup, seed, node_limit=node_limit)
+    except NodeLimit:
+        reason = Reason(code="adversary_incomplete", seed=seed)
+    except (ValueError, managym.AgentError) as error:
+        reason = Reason(code="ladder_failed", seed=seed, message=str(error))
+    else:
+        return Validation(proof=proof, skipped_openings=skipped, ladder=ladder)
+    return Validation(proof=proof, skipped_openings=skipped, errors=(reason,))
 
 
 def review(
