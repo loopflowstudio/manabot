@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from etude.controller.experiment import read_experiment
+from etude.page import build
 from etude.report import Curve, Matches, Report, Score, Series
 from etude.train.read import read
 import pytest
@@ -160,6 +162,43 @@ def test_ml_report_plots_every_standing_module_on_log_scale(
         "Max module relative parameter change"
     )
     assert ML[-len(MODULE_NORMS) :] == MODULE_NORMS
+
+
+def test_perf_draws_peak_vram_when_a_run_logged_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    # A pre-read recipe keeps the report compiler from reloading test imports.
+    recipe = read_experiment(
+        Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
+    )
+    track = tmp_path / "track"
+    with recording(
+        experiment="local", run="cpu", clocks=("updates",), directory=track
+    ) as run:
+        run.log({"coordinates/rss_bytes": 2**30}, updates=1)
+
+    page = build(track, recipe)
+    assert page.notes == ()
+    assert "coordinates/rss_bytes" in page.training.metrics
+    assert "coordinates/vram_peak_bytes" not in page.training.metrics
+
+    with recording(
+        experiment="local", run="gpu", clocks=("updates",), directory=track
+    ) as run:
+        run.log({"coordinates/vram_peak_bytes": 512_000_000}, updates=1)
+
+    page = build(track, recipe)
+    assert page.notes == ()
+    perf = page.report.perf
+    rss = [panel.title for panel in perf].index("Process memory")
+    assert perf[rss + 1] == Series(
+        title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"
+    )
+    (trace,) = page.training.series["updates"]["coordinates/vram_peak_bytes"]
+    assert trace.owner == "gpu"
+    assert list(trace.mean) == [512_000_000]
 
 
 def test_local_report_draws_sparse_combat_probe_readings(

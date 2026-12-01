@@ -48,12 +48,21 @@ def load_policy_arrays(agent: ActorCritic, arrays: Mapping[str, np.ndarray]) -> 
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:
+    parameters = {
+        canonical_name(name): p for name, p in learner.agent.named_parameters()
+    }
+    return capture_adam(learner.optimizer, parameters, step=step)
+
+
+def capture_adam(
+    optimizer: torch.optim.Optimizer, parameters: Mapping[str, Tensor], *, step: int
+) -> AdamState:
+    """Capture Adam using the caller's canonical parameter names."""
     steps: dict[str, int] = {}
     first: dict[str, np.ndarray] = {}
     second: dict[str, np.ndarray] = {}
-    for name, parameter in learner.agent.named_parameters():
-        key = canonical_name(name)
-        entry = learner.optimizer.state.get(parameter)
+    for key, parameter in parameters.items():
+        entry = optimizer.state.get(parameter)
         if entry:
             steps[key] = int(entry["step"].item())
             first[key] = entry["exp_avg"].detach().cpu().numpy()
@@ -61,27 +70,52 @@ def adam_state(learner: Learner, *, step: int) -> AdamState:
         elif step:
             steps[key] = 0
     adam = AdamState(step, steps, first, second)
-    admit_adam(adam, parameter_shapes(learner.agent), step=step)
+    admit_adam(
+        adam, {name: tuple(p.shape) for name, p in parameters.items()}, step=step
+    )
     return adam
 
 
 def load_adam(learner: Learner, adam: AdamState) -> int:
     """Replace live Adam history while preserving optimizer groups and rate."""
-    admit_adam(adam, parameter_shapes(learner.agent), step=adam.step)
+    parameters = {
+        canonical_name(name): p for name, p in learner.agent.named_parameters()
+    }
+    restore_adam(learner.optimizer, parameters, adam)
+    return 0
+
+
+def restore_adam(
+    optimizer: torch.optim.Optimizer, parameters: Mapping[str, Tensor], adam: AdamState
+) -> None:
+    """Replace Adam moments by canonical name, keeping the live parameters."""
+    admit_adam(
+        adam, {name: tuple(p.shape) for name, p in parameters.items()}, step=adam.step
+    )
+    device_step_params = {
+        parameter
+        for group in optimizer.param_groups
+        if group.get("fused") or group.get("capturable")
+        for parameter in group["params"]
+    }
     entries = {}
-    for name, parameter in learner.agent.named_parameters():
-        key = canonical_name(name)
+    for key, parameter in parameters.items():
         if count := adam.param_steps.get(key, 0):
             entries[parameter] = {
-                "step": torch.tensor(float(count), dtype=torch.float32, device="cpu"),
+                "step": torch.tensor(
+                    float(count),
+                    dtype=torch.float32,
+                    device=parameter.device
+                    if parameter in device_step_params
+                    else "cpu",
+                ),
                 "exp_avg": torch.tensor(adam.exp_avg[key], device=parameter.device),
                 "exp_avg_sq": torch.tensor(
                     adam.exp_avg_sq[key], device=parameter.device
                 ),
             }
-    learner.optimizer.state.clear()
-    learner.optimizer.state.update(entries)
-    return 0
+    optimizer.state.clear()
+    optimizer.state.update(entries)
 
 
 def save(value: object, stream: BinaryIO) -> None:

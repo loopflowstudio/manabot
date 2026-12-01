@@ -43,6 +43,7 @@ has not been run, so typing the command again launches what is new.
 | --- | --- | --- | --- | --- |
 | [elemental](elemental.py) | the current recipe, with a checkpoint ladder | `elemental`: fresh seeds of the ten-deck recipe | 10×10 heuristic grid and checkpoint pairs, played by [`elemental_play`](elemental_play.py) | grid score, deck matrix and rankings, crosstable of pairs |
 | [seat_comparison](seat_comparison.py) | comparing method arms | `seat-comparison-one` and `seat-comparison-both`, four seeds each | — | score by update, one-seat dotted |
+| [tla_trial_template](tla_trial_template.py) | single-factor TLA trophy trials ([standing recipe](../docs/experiments.md#the-standing-tla-recipe), [ledger](../manabot/recipes/tla_trophy.md)) | candidate-only job from a `tla_trophy` preset (`small`, `medium`, `large`) | heuristic, equal-update, equal-time, and anchor H2H against frozen standing controls (`manabot.eval.tla_control`) | trial curves with control overlays |
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
@@ -88,6 +89,35 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   `hypothesize_decklist` world feasibility into `live_scores.json`.
 - `demo --seed 7` replays one authored TLA decision, comparing Uniform,
   `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
+
+### Conditional opponent hand belief experiment
+
+`experiments/hand_belief.py` trains `OpponentHandPredictor` offline on closed
+TLA games and measures whether conditioning on the viewer's full policy
+observation beats the physical deal given the opponent's deck (exploratory,
+local, no playing-strength claim):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps --held-out-games 96
+uv run python -m experiments.hand_belief demo --seed 7
+```
+
+- `live` plays closed-decklist TLA games on the training split, extracts
+  viewer-safe roots (skipping roots with `foretold`, `face_down_exile`,
+  `retained_selection`, or an observation capacity error), fits
+  `OpponentHandPredictor` with Rao-Blackwellized random-prefix cross-entropy
+  weighted by hidden hand size, and scores held-out closed TLA games with exact
+  sub-multiset dynamic programming (falling back to the multi-order bound above
+  512 states). It prints held-out exact nats per hidden hand card for the
+  physical deal, the predictor, and a shuffled-observation control by turn
+  bucket with paired bootstrap deltas plus the share of sampled worlds that
+  materialized, writing `hand_scores.json` under `--out`. For a quick CPU smoke
+  run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
+- `demo --seed 7` replays one closed TLA root, printing three sampled worlds
+  (each with its deck summary, uniform hand, and predictor hand) followed by
+  per-action `closed_flat_mc_scores` for both arms. After a run with
+  `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

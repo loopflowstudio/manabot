@@ -6,6 +6,21 @@ reuse) remains at `19bdee944^:.lf/wave/eval/MEMORY.md`; it is historical context
 not an active scope or new campaign authorization. Filesystem inspection of
 experiments on 2026-11-11 found no immediate child directories or child memories.
 
+## Standing TLA trophy trials (MTG-534, 2026-11-30)
+
+The `tla-v1` recipe settings match both Colab incumbents field for field at
+HEAD. The promotion ledger beside the recipe names the frozen cohort runs.
+Trials declare a candidate job and use the existing checkpoints for controls
+and anchors. In the Etude page compiler, an outside checkpoint carrying
+`at` appeared as a learner. Removing `at` and selecting fixed deal seatings
+across per-pair tournaments kept those opponents unplaced and pooled candidate
+scores. Offline fixtures cover the medium and large reports. The 1.8×
+equal-time fixture pairs candidate u400 with control u250.
+
+The template's local CPU run with the trophy corpus finished one update and
+Etude recorded raw policies at u0 and u1. This run exercised checkpoint
+delivery. The held-out scores in the report tests are synthetic.
+
 ## Self-play metric indexing (MTG-273, 2026-11-11)
 
 The reported width-64 frontier run's collection time rose from about 41 to 107

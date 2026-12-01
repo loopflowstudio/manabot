@@ -105,9 +105,11 @@ def bind_catalog(
 
     programs = [(i, now[key]) for i, key in enumerate(definitions) if key in now]
     bound, report = rebind(checkpoint, catalog, programs, reference)
+    name_param = "name_candidates.embedding.weight"
+    if name_param not in bound.parameters:
+        return bound, report
     stored_names = [item["name"] for item in writer["naming_catalog"]]
     names = [item["name"] for item in current["naming_catalog"]]
-    name_param = "name_candidates.embedding.weight"
     params = dict(bound.parameters)
     params[name_param] = named_rows(params[name_param], stored_names, names)
     name_defs = np.array(

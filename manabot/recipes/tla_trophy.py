@@ -1,0 +1,242 @@
+"""The standing TLA trophy self-play recipe and its Etude training job.
+
+A trial derives its settings from this baseline and calls train_settings.
+"""
+
+from collections.abc import Callable, Sequence
+from typing import Literal
+
+from etude.jobs import TrainingJob
+from etude.report import Report
+from etude.spec import Input, Variable
+from etude.train.tracking import track
+from pydantic import Field
+
+from manabot.experiment.setup import machine_setup
+from manabot.infra.config import (
+    ModelConfig,
+    ObservationConfig,
+    validate_training_model,
+)
+from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
+from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION, Preset, cohort
+from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.training.decks import UniformDecks
+from manabot.training.learning import (
+    IterationSchedule,
+    Kickstart,
+    recommended_training_precision,
+)
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.panels import self_play_report
+from manabot.training.state.game_errors import GameErrorPolicy
+import managym
+
+DEFAULT_MINIBATCH_ROWS = 256
+DEFAULT_EPOCHS = 2
+DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
+
+
+class Config(SelfPlayRecipe):
+    device: Literal["cpu", "mps", "cuda"] = "cuda"
+    updates: int = Field(default=MEDIUM.updates, ge=1)
+    checkpoint_every: int = Field(default=MEDIUM.checkpoint_every, ge=1)
+    streams: int = Field(default=256, ge=2)
+    workers: int = Field(default=4, ge=1)
+    threads: int = Field(default=2, ge=1)
+    rows: int = Field(default=512, ge=1)
+
+
+def kickstart(
+    fade_updates: int,
+    *,
+    policy_weight: float = DEFAULT_KICKSTART_POLICY_WEIGHT,
+    value_weight: float = 0.0,
+    schedule: Literal["linear", "cosine"] = "linear",
+) -> Kickstart:
+    """Default cross-architecture kickstarting schedule (weight 0.2, linear fade)."""
+    return Kickstart(
+        policy_weight=policy_weight,
+        value_weight=value_weight,
+        schedule=schedule,
+        fade_updates=fade_updates,
+    )
+
+
+def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> Input:
+    """Etude input binding for the standing cohort's default kickstart teacher.
+
+    Swap to `TrainingJob(..., parents={name: ...})` once the next Etude release
+    ships parent checkpoint bindings.
+    """
+    artifact = cohort(version).teacher.checkpoint.artifact
+    if artifact.sha256 is None or artifact.size_bytes is None:
+        raise ValueError(
+            f"standing teacher for {version!r} is missing digest or byte size"
+        )
+    return Input(
+        name=name,
+        key=f"sha256/{artifact.sha256}",
+        sha256=artifact.sha256,
+        size_bytes=artifact.size_bytes,
+        uri=artifact.uri,
+    )
+
+
+def settings(config: Config) -> SelfPlay:
+    pools = playable("train")
+    local = config.device == "cpu"
+    # 5x32 keeps the 6,557,442-parameter budget of w160l8 while aligning head_dim=32
+    # for CUDA bf16 flash attention (validated by validate_training_model).
+    model = validate_training_model(
+        ModelConfig(
+            world=managym.WORLD_SETUP,
+            hidden_dim=160,
+            attention_layers=8,
+            num_attention_heads=5,
+            attention_feedforward_dim=1280,
+            value_aggregation="masked_mean",
+            focus_film=True,
+            stream_norm=True,
+        )
+    )
+    learning = move_learning(
+        IterationSchedule(steps=2000, reference_steps=REFERENCE_UPDATES)
+    ).model_copy(
+        update={
+            "tau_scale": 0.1,
+            "advantage_quantile": 0.75,
+            "min_advantage": 0.01,
+            "minibatch_rows": DEFAULT_MINIBATCH_ROWS,
+            "epochs": DEFAULT_EPOCHS,
+        }
+    )
+    precision = recommended_training_precision(
+        config.device, model, backend=config.backend
+    )
+    return SelfPlay(
+        deck_source=UniformDecks(
+            decks=tuple(map(deck, pools)),
+            entry_ids=tuple(pool.id for pool in pools),
+            sampling="uniform-independent-v1",
+            decklists="closed",
+        ),
+        observation=ObservationConfig(
+            policy_input_version=11,
+            max_facts=512,
+            max_cards_per_player=128,
+            max_permanents_per_player=96,
+            max_actions=64,
+            action_overflow="first-legal",
+            max_focus_objects=2,
+            max_events=32,
+        ),
+        model=model,
+        learning=learning,
+        device=config.device,
+        streams=config.streams,
+        threads=config.threads,
+        transitions=1 if local else 64,
+        workers=config.workers,
+        precision=precision,
+        bucketed_shapes=True,
+        live_tokens=not local,
+        bootstrap_rows=config.rows,
+        learner_rows=config.rows,
+        checkpoint_every=config.checkpoint_every,
+        checkpoint_weights="raw",
+        run_settings=config.run_settings,
+        game_errors=GameErrorPolicy(
+            threshold=0.25,
+            window=100,
+            warmup=100,
+            max_game_actions=40_000,
+            recover_capacity=True,
+        ),
+    )
+
+
+def train_settings(settings: SelfPlay, config: Config) -> None:
+    from manabot.backends import resolve
+
+    backend = resolve(config.backend)
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    with track(clocks=CLOCKS, config=config) as run:
+        resolved = settings
+        if resolved.learning.kickstart is not None and resolved.teacher is None:
+            resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
+        self_play(resolved, run, updates=config.updates, backend=backend)
+
+
+def train(config: Config) -> None:
+    train_settings(settings(config), config)
+
+
+def preset_config[C: Config](
+    preset: Preset, config_type: type[C] = Config, **overrides: object
+) -> C:
+    values: dict[str, object] = {
+        "updates": preset.updates,
+        "checkpoint_every": preset.checkpoint_every,
+        **overrides,
+    }
+    return config_type.model_validate(values)
+
+
+def smoke_config[C: Config](config_type: type[C] = Config, **overrides: object) -> C:
+    values: dict[str, object] = {
+        "device": "cpu",
+        "updates": 1,
+        "checkpoint_every": 1,
+        "streams": 2,
+        "workers": 1,
+        "threads": 1,
+        "rows": 64,
+        **overrides,
+    }
+    return config_type.model_validate(values)
+
+
+def training_job[C: Config](
+    name: str,
+    *,
+    preset: Preset,
+    train: Callable[[C], None],
+    config: C,
+    smoke: C,
+    revision: str | None = None,
+    seeds: tuple[int, ...] | None = None,
+    inputs: Sequence[Input] = (),
+) -> TrainingJob[C]:
+    """Declare a training job with its preset's checkpoint grid and caps."""
+    if (config.updates, config.checkpoint_every) != (
+        preset.updates,
+        preset.checkpoint_every,
+    ):
+        raise ValueError(
+            f"{preset.name} requires updates={preset.updates}, "
+            f"checkpoint_every={preset.checkpoint_every}"
+        )
+    return TrainingJob(
+        name=name,
+        train=train,
+        config=config,
+        smoke=smoke,
+        environment=tuple(
+            Variable(name=variable, value=str(config.threads))
+            for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+        ),
+        seeds=preset.seeds if seeds is None else seeds,
+        repo=str(ROOT),
+        revision=revision,
+        setup=machine_setup(" --extra artifacts"),
+        inputs=(corpus_input(), *inputs),
+        extras=("artifacts",),
+        max_hours=preset.max_hours,
+        max_usd=preset.max_usd,
+        max_attempts=preset.max_attempts,
+    )
+
+
+def report() -> Report:
+    return self_play_report()

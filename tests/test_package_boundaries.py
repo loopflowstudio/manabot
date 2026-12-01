@@ -252,6 +252,9 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.recipes.tla_trophy_pools",
+    "manabot.recipes.tla_trophy_cohort",
+    "manabot.eval.tla_control",
     "manabot.verify.games",
     "manabot.verify.scenarios",
 )
@@ -561,6 +564,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/baseline.py": {"train", "evaluate"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
+    "manabot/recipes/tla_trophy.py": {"train_settings"},
     "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
@@ -702,6 +706,10 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.hand_checkpoint",
+    "manabot.belief.hand_prediction",
+    "manabot.belief.hand_training",
+    "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
 )
