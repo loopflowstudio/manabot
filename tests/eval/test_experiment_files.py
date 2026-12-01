@@ -39,6 +39,7 @@ from experiments import (
     belief,
     collection_overlap,
     elemental,
+    l4_depth_stabilizers,
     llm_claude,
     mana_taps,
     opponent_memory,
@@ -132,6 +133,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_trial_template, (), {"epochs-2": 2}),
+    (
+        l4_depth_stabilizers,
+        (),
+        {"w384l8-base": 1, "w384l8-qk": 1, "w512l12-base": 1, "w512l12-qk": 1},
+    ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
 
@@ -164,6 +170,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "elemental",
         "etude_execution",
+        "l4_depth_stabilizers",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
