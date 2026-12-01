@@ -57,3 +57,5 @@ existing `CostComponent::Discard` when its predicate is any card and
 
 Slice 10 (F6): the batch member is a generic `TriggerMember::Cards(Vec<ObjectId>)`
 rather than a discard-specific variant, so a later moved-card batch event reuses it.
+Slice 10 as built: "those cards" binds through `ObjectSelector::Remembered`
+like a batch attack, not `Triggering`, whose context is one `Target`.

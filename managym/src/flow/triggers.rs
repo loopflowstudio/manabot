@@ -73,13 +73,14 @@ enum TriggerAbility<'a> {
     Granted(&'a EffectiveTrigger),
 }
 
-/// The event member bound by a per-object ability, or the matching batch
-/// attackers for a batch attack trigger.
+/// The event member bound by a per-object ability, or the matching members
+/// of a batch event ("one or more"): attackers, or moved cards.
 #[derive(Clone)]
 enum TriggerMember {
     Event,
     Attacker(PermanentId),
     AttackBatch(Vec<PermanentId>),
+    Cards(Vec<ObjectId>),
     Blocker(PermanentId),
     CombatHit(CombatPlayerHit),
     CombatTotal(ObjectId, u32),
@@ -215,16 +216,16 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
 }
 
 /// The amount a fired trigger binds from its event (`EffectValue::TriggeringAmount`):
-/// the damage of its own combat hit, combat total, or damage event, or the life
-/// a player actually lost.
+/// the damage of its own combat hit, combat total, or damage event, the life
+/// a player actually lost, or the number of matching cards in a batch.
 fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
     match (event, member) {
         (_, TriggerMember::CombatHit(hit)) => hit.amount,
+        (_, TriggerMember::Cards(cards)) => cards.len() as i32,
         (_, TriggerMember::CombatTotal(_, total)) => *total as i32,
         (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _) => *amount,
-        (GameEvent::CardsDiscarded { cards, .. }, _) => cards.len() as i32,
         _ => 0,
     }
 }
@@ -1501,6 +1502,35 @@ impl Game {
                 }
             }
             (
+                TriggerCondition::Discards {
+                    who,
+                    per: Per::Batch,
+                    card,
+                },
+                GameEvent::CardsDiscarded { player, cards },
+            ) => {
+                if !who.includes(source_controller, *player) {
+                    return;
+                }
+                let matching: Vec<ObjectId> = cards
+                    .iter()
+                    .copied()
+                    .filter(|&discarded| {
+                        self.subject_matches_moved(
+                            card,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (discarded, *player),
+                            None,
+                        )
+                    })
+                    .collect();
+                if !matching.is_empty() {
+                    emit(condition, TriggerMember::Cards(matching));
+                }
+            }
+            (
                 TriggerCondition::DealsCombatDamage {
                     subject,
                     to: Some(to),
@@ -1553,15 +1583,19 @@ impl Game {
         member: &TriggerMember,
         reads_remembered: bool,
     ) -> Vec<ObjectBinding> {
-        let TriggerMember::AttackBatch(matching) = member else {
-            return Vec::new();
-        };
         if !reads_remembered {
             return Vec::new();
         }
-        matching
-            .iter()
-            .filter_map(|&id| self.permanent_object(id))
+        let objects: Vec<ObjectId> = match member {
+            TriggerMember::AttackBatch(matching) => matching
+                .iter()
+                .filter_map(|&id| self.permanent_object(id))
+                .collect(),
+            TriggerMember::Cards(cards) => cards.clone(),
+            _ => return Vec::new(),
+        };
+        objects
+            .into_iter()
             .map(|object| ObjectBinding {
                 object,
                 selection: None,
@@ -1596,7 +1630,7 @@ impl Game {
             TriggerMember::CombatTotal(source, _) => {
                 return self.permanent_or_lki(*source).map(Target::Permanent)
             }
-            TriggerMember::Event | TriggerMember::AttackBatch(_) => {}
+            TriggerMember::Event | TriggerMember::AttackBatch(_) | TriggerMember::Cards(_) => {}
         }
         match event {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
@@ -2765,26 +2799,6 @@ impl Game {
                         source_was_on_battlefield,
                         event,
                     )
-            }
-            (
-                TriggerCondition::Discards {
-                    who,
-                    per: Per::Batch,
-                    card,
-                },
-                GameEvent::CardsDiscarded { player, cards },
-            ) => {
-                who.includes(source_controller, *player)
-                    && cards.iter().any(|&discarded| {
-                        self.subject_matches_moved(
-                            card,
-                            source_object,
-                            source_controller,
-                            source_was_on_battlefield,
-                            (discarded, *player),
-                            None,
-                        )
-                    })
             }
             (
                 TriggerCondition::PutIntoGraveyard { whose, predicate },

@@ -2100,6 +2100,79 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
     }
 }
 
+/// "Whenever you discard one or more creature cards" fires once per batch
+/// with a creature in it, counts only those creatures ("that much") and
+/// remembers only them (CR 603.2c).
+#[test]
+fn discard_batch_trigger_binds_only_matching_cards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{
+                Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
+                TriggerSubject,
+            },
+            game_object::PlayerId,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let watcher = s.game().permanent_object(watcher).unwrap();
+    s.game_mut().state[watcher].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::Discards {
+            who: Actor::You,
+            per: Per::Batch,
+            card: TriggerSubject::any(CardPredicate::creature()),
+        },
+        intervening_if: None,
+        effects: vec![
+            Effect::gain_life(EffectValue::TriggeringAmount),
+            Effect::return_to_hand(ObjectSelector::Remembered),
+        ],
+    }];
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let lands: Vec<_> = (0..8)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Plains"))
+        .collect();
+    s.advance_until(
+        |scenario| scenario.action_space().kind == ActionSpaceKind::Discard,
+        "expected cleanup discard".into(),
+    );
+
+    let mut mixed = s.clone();
+    select_card(&mut mixed, giant);
+    select_card(&mut mixed, lands[0]);
+    settle(&mut mixed);
+    assert_eq!(mixed.game().state.players[0].life, 21, "one creature");
+    assert_eq!(zone_of(&mixed, now(&mixed, giant)), Some(ZoneType::Hand));
+    assert_eq!(
+        zone_of(&mixed, now(&mixed, lands[0])),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(mixed.game().state.turn.history[0].cards_discarded, 2);
+
+    let mut lands_only = s.clone();
+    select_card(&mut lands_only, lands[0]);
+    select_card(&mut lands_only, lands[1]);
+    settle(&mut lands_only);
+    assert_eq!(lands_only.game().state.players[0].life, 20, "no creature");
+    assert_eq!(
+        lands_only
+            .game()
+            .state
+            .zones
+            .size(ZoneType::Graveyard, PlayerId(0)),
+        2
+    );
+}
+
 #[test]
 fn garruk_veiled_butcher_loyalty_abilities() {
     use crate::support::{
