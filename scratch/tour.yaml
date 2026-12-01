@@ -1,7 +1,9 @@
-at: c113310efe05a7cf7e664d98a1ff3d2184033147
+at: 6f2d5f12f2bed3482e5d55922fd7e72ddbb9160f
 first:
   - path: docs/evaluation.md
     why: Scoring scopes, commands, and admission rules
+  - path: manabot/tactics/__main__.py
+    why: Shared validation with optional admission recording
   - path: manabot/tactics/position.py
     why: Derives distinct hands from remaining deck copies
   - path: manabot/tactics/play.py
@@ -9,7 +11,7 @@ first:
   - path: manabot/tactics/proof.py
     why: Forced wins, belief refutations, and unlisted card probes
   - path: manabot/tactics/validation.py
-    why: Runs the format probe when admitting hidden-hand positions
+    why: Runs the format probe for every hidden-hand validation
   - path: manabot/tactics/score.py
     why: Greedy policy play against the refuting villain
   - path: manabot/tactics/run.py

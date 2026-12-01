@@ -177,7 +177,7 @@ weaker; the puzzle's truth is the game-theoretic one.
 - **Cook.** Check unlisted departures from the winning and allowed hero
   prefixes through `tactic_steps`. A departure that wins the belief with
   events in view is `unintended_line`.
-- **Format-card probe.** During `validate --admit`, replace one villain
+- **Format-card probe.** During `validate`, replace one villain
   library basic with each card legal in the position's Limited format and
   absent from the authored deck. If the tested win loses in the wider belief
   and a trap wins with a hand containing that card known, return
@@ -383,8 +383,11 @@ line up except one:
     passes admission even though it wins against every hand when known.
     Scoring retained the frozen cohort's closed-decklist setting.
 15. **Unlisted format cards, sweeper repair, and hidden-card count** — `c113310ef`.
-16. **One meaning for accept** (next) — review F1 above. Teaches nothing new;
-    after it, no implementation work remains and the Task goes to ship-review.
+16. **One meaning for accept** — `6f2d5f12f`. Both CLI modes run the format-card
+    check. The 28 focused tests passed, including the Heartless Act regression
+    and all ten hidden-hand proofs. Plain validation of `pay_for_the_counter`
+    matched the pass 15 admission evidence. All 115 digests and the frozen
+    `tla-launch` identity matched. Next step is ship-review.
 
 ## Pass 15 evidence
 
