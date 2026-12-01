@@ -900,8 +900,9 @@ checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
 For 105 win-or-lose tactical positions across ten skill categories, each
-proved against every legal reply, and the frozen 40-position TLA calibration
-roster, see the
+proved against every legal reply and scored against a villain that poses the
+authored threat, with `--subset tla` (all 81 TLA-legal positions) and
+`--subset tla-launch` (the frozen 40-position calibration roster), see the
 [tactics suite](../docs/evaluation.md#tactics-suite).
 
 For capacity configuration, component counts, versioned architecture receipts and

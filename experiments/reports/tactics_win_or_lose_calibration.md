@@ -56,3 +56,12 @@ uv run python -m manabot.tactics calibrate \
   --subset tla --workers 4 \
   --out experiments/data/mtg535/tactics-win-or-lose-calibration
 ```
+
+2026-11-30: `--subset tla` now selects every TLA-legal position (81 of 105);
+this roster is `--subset tla-launch`, so the command above reads
+`--subset tla-launch` at later revisions. These scores used a scoring villain
+that played native action index 0 whenever the hero still had a forced win,
+which could tap its own attacker. Later revisions play the authored threat, so
+these scores are not comparable to theirs. On the retained `w160l8`
+update-2000 checkpoint, the full 105-position suite went from 41 to 42 solved,
+with no solve lost.
