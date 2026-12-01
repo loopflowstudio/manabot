@@ -26,6 +26,7 @@ from manabot.belief.hand_prediction import (
     HandBeliefTraining,
     HandInputs,
     LearnedHandBelief,
+    hand_conditions,
     physical_hand_nll,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot, extract_hand_trajectory
@@ -193,3 +194,42 @@ def test_torch_fisher_matches_host_dp_with_finite_gradients() -> None:
     assert torch.isfinite(potentials.grad).all()
     # Counts a card cannot reach get no gradient.
     assert (potentials.grad[0, 0, 2:] == 0).all()
+
+
+@pytest.mark.parametrize(("head", "deck_attention"), ARMS)
+def test_hidden_hand_never_reaches_any_head(
+    head: HeadKind, deck_attention: bool
+) -> None:
+    """Two roots that differ only in the opponent's hidden hand draw alike."""
+    space = ObservationSpace()
+    model = predictor(space, head, deck_attention)
+    for parameter in model.hand.parameters():
+        torch.nn.init.normal_(parameter, std=0.2)
+    model.identity = "test"
+    belief = LearnedHandBelief(model)
+    proposed = {"Forest": 19, "Mountain": 20, "Ajani's Pridemate": 1}
+    viewer = managym.PlayerConfig(
+        "viewer", {"Plains": 40}, {}, world=managym.WORLD_SETUP
+    )
+    hands = []
+    draws = []
+    for opponent in ("Island", "Swamp"):
+        env = managym.Env(seed=7)
+        players = [
+            viewer,
+            managym.PlayerConfig(
+                "opponent", {opponent: 40}, {}, world=managym.WORLD_SETUP
+            ),
+        ]
+        obs, _ = env.reset(managym.GameSetup(players, decklists="closed"))
+        if obs.agent.player_index != 0:
+            obs, _, _, _, _ = env.step(0)
+        hands.append(dict(env.hand_snapshot(1).cards))
+        branch = env.hypothesize_decklist(
+            env.known_decklist(0), managym.Deck(proposed, {}), 11
+        )
+        conditions = hand_conditions(proposed, branch.hidden_hand_constraints_json(0))
+        assert conditions is not None
+        draws.append(belief.sample(obs, [conditions] * 3, seed=5))
+    assert hands[0] != hands[1]
+    assert draws[0] == draws[1]

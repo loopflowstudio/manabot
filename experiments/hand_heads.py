@@ -879,7 +879,7 @@ def print_summary(payload: dict[str, object]) -> None:
         "Nats per hidden card, both surfaces (seed mean; Δ = predictor − control, 95% game bootstrap)"
     )
     print(
-        f"{'arm':<16}{'group':<28}{'roots':>7}{'physical':>10}{'predictor':>10}  Δ shuffled              Δ physical"
+        f"{'arm':<16}{'group':<28}{'roots':>7}{'physical':>10}{'predictor':>10}  Δ shuffled              Δ physical              Δ no_obs"
     )
     for arm, table in tables.items():
         for key, row in table.items():
@@ -891,11 +891,15 @@ def print_summary(payload: dict[str, object]) -> None:
                 continue
             low, high = row["predictor-shuffled_95"]
             plow, phigh = row["predictor-physical_95"]
+            no_obs = ""
+            if "predictor-no_obs" in row:
+                nlow, nhigh = row["predictor-no_obs_95"]
+                no_obs = f"  {row['predictor-no_obs']:+.4f} [{nlow:+.4f},{nhigh:+.4f}]"
             print(
                 f"{arm:<16}{group:<28}{row['roots']:>7}{row['physical']:>10.4f}"
                 f"{row['predictor']:>10.4f}  {row['predictor-shuffled']:+.4f} "
                 f"[{low:+.4f},{high:+.4f}]  {row['predictor-physical']:+.4f} "
-                f"[{plow:+.4f},{phigh:+.4f}]"
+                f"[{plow:+.4f},{phigh:+.4f}]{no_obs}"
             )
     for name, fit in sorted(fits.items()):
         scores = fit["scores"]
