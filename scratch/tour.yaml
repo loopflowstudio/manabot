@@ -1,0 +1,19 @@
+at: 043109d542102de3f8ad30b00c9ad8fefe71381c
+first:
+  - path: docs/training.md
+    why: Peak semantics and exact guard readings
+  - path: manabot/training/state/backend.py
+    why: Runtime peak counter contract
+  - path: manabot/backends/torch/runtime.py
+    why: CUDA reserved and allocated peaks
+  - path: manabot/backends/mlx/runtime.py
+    why: MLX active-memory peak and reset
+  - path: manabot/training/loops/self_play.py
+    why: End-of-update sampling and reset
+  - path: manabot/training/panels.py
+    why: Shared Perf card placement
+  - path: tests/training/test_self_play_loop.py
+    why: Counter semantics and recorded update rows
+  - path: tests/training/test_report_helpers.py
+    why: Chart availability and ordering
+hide: []
