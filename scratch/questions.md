@@ -22,3 +22,8 @@ Recorded during headless `card-batch` planning (2026-12-01). All reversible; def
 6. **Name derived in the token helper, not in `TokenDefinition::new` / `ObjectDefinition::token`.**
    `default_token_name` lives in `managym/state/src/card.rs` as planned, but `tokens.rs::face` calls it when it builds the subtypes, and `named_face` overrides the name. No constructor or empty-name normalization: the catalog is the only token source, and `scryfall::unnamed_tokens_are_named_for_their_subtypes` guards every row. Fewer paths that can disagree.
 7. **`check_scryfall.py` accepts `<Scryfall title> Token` for any token** rather than recomputing subtypes; same coverage, no extra catalog read.
+
+## MTG-588 sync (2026-12-01)
+
+Kept the MTG-612 plan and decisions in this checkout. The README examples
+follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.

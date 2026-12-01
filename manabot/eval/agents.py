@@ -311,7 +311,7 @@ class ScalarSampler:
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
         encoded = encode_policy_batch(
-            self.space,
+            env.obs_space,
             [obs],
             blank_decision_memory=self.sampler.blank_decision_memory,
         )

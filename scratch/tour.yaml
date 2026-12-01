@@ -1,7 +1,9 @@
-at: e2303079414bacbcf399340896d2020d8254837b
+at: 2b2009df296169eeeba85eacf0f368cd7d22aed7
 first:
   - path: managym/README.md
     why: Ledger format and offline guard command
+  - path: scratch/report.md
+    why: Coverage counts, discovered bugs, and follow-on mechanics
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Rule ordinals, coverage statuses, and scenario paths
   - path: managym/state/src/card.rs
@@ -32,6 +34,18 @@ first:
     why: Directed scenarios for the registered cards
   - path: managym/tests/rules/cr_704_sba.rs
     why: Maro survival and the tracked state-trigger failure
+  - path: conformance/README.md
+    why: Current replay corpus and receipt generation commands
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Replay inventories and checks against the current catalog
 hide:
   - path: managym/tests/fixtures/scryfall_cards.json
     why: Scryfall snapshot rows checked by card conformance
+  - path: managym/academy/fixtures/
+    why: Generated openings exercised through the live Command path
+  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples.json
+    why: Generated semantic replay digests
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples.json
+    why: Generated authored match tape and terminal witness
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json
+    why: Generated replay parity and viewer projection evidence

@@ -123,7 +123,7 @@ def settings(config: Config) -> SelfPlay:
         ),
         observation=ObservationConfig(
             policy_input_version=11,
-            max_facts=512,
+            max_facts=2048,
             max_cards_per_player=128,
             max_permanents_per_player=96,
             max_actions=64,
