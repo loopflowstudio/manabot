@@ -20,7 +20,11 @@ Record every finding with narrowest reproductions and file/symbol targets on
    predecessors. Every new variant should let the next 20 cards of its kind be
    card-file edits, not new engine code.
 3. **Prior art in other MTG engines.** When adding or reshaping a shared
-   mechanism, check how Phase, XMage or Forge solve the same rules problem and
+   mechanism, inspect how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
+   — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
+   `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
+   [Forge](https://github.com/Card-Forge/forge) and
+   [XMage](https://github.com/magefree/mage) solve the same rules problem, and
    surface adoptable techniques that fit `managym`'s single-authority,
    RL/search, sequential-offer and append-only v11 constraints (skip parser, IR
    or storage rewrites).
