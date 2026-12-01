@@ -448,6 +448,8 @@ impl<'a> ReferenceCensus<'a> {
             resume_with: _,
             additional_combats: _,
             combat_attackers: _,
+            day_night: _,
+            previous_turn_spells: _,
             current_phase: _,
             current_step: _,
             step_initialized: _,

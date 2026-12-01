@@ -5,11 +5,11 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DayNight,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -570,6 +570,8 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
+        Condition::DayNight(DayNight::Day) => "it's day".into(),
+        Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::CardsDrawnAtLeast { count } => {
             format!("you have drawn at least {count} cards this turn")
@@ -1688,6 +1690,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         TransformSource => "Transform this".into(),
+        SetDayNight(DayNight::Day) => "It becomes day".into(),
+        SetDayNight(DayNight::Night) => "It becomes night".into(),
         ControlPlayer { what, duration } => format!("You control {} during their next {}", selector_description(triggering, what), match duration {
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",

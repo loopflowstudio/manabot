@@ -72,10 +72,10 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
-            KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
+            Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DayNight,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+            Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
+            PaymentCost, Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{
@@ -121,10 +121,11 @@ enum Seen {
     Identity,
 }
 
-/// Evergreen keywords have fixed columns. Changeling uses a keyword fact.
+/// Evergreen keywords have fixed columns. Changeling, daybound and nightbound
+/// use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
-        Keyword::Changeling => return None,
+        Keyword::Changeling | Keyword::Daybound | Keyword::Nightbound => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -649,7 +650,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 37] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -667,6 +668,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         resume_with: _,
         additional_combats: _,
         combat_attackers: _,
+        day_night: _,
+        previous_turn_spells: _,
         current_phase: _,
         current_step: _,
         step_initialized: _,
@@ -702,6 +705,14 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         (
             "lands_played",
             Seen::Via("the land-play action is offered only while one remains"),
+        ),
+        (
+            "day_night",
+            Seen::Player(player::IS_DAY, player::IS_NIGHT + 1),
+        ),
+        (
+            "previous_turn_spells",
+            Seen::Transient("recorded as a turn ends and read by the next untap step, with no decision between"),
         ),
         (
             "spells_cast",
@@ -811,6 +822,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
         Effect::MeldExiled { .. } => "Effect::MeldExiled",
         Effect::TransformSource => "Effect::TransformSource",
+        Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
         Effect::TakeExtraTurn => "Effect::TakeExtraTurn",
         Effect::WinGame => "Effect::WinGame",
@@ -919,7 +931,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1222,6 +1234,7 @@ fn effect_witnesses() -> Vec<Effect> {
             result: "Ragnarok, Divine Deliverance".into(),
         },
         Effect::TransformSource,
+        Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
             what: ObjectSelector::Target(TargetSpec::Opponent),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
@@ -1472,6 +1485,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::DayNight(_) => "Condition::DayNight",
         Condition::Always => "Condition::Always",
         Condition::CardsDrawnAtLeast { .. } => "Condition::CardsDrawnAtLeast",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
@@ -1525,6 +1539,7 @@ fn condition_token(condition: &Condition) -> &'static str {
 fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
+        Condition::DayNight(DayNight::Day),
         Condition::Always,
         Condition::CardsDrawnAtLeast { count: 2 },
         Condition::GraveyardAtLeast {
@@ -2943,7 +2958,7 @@ fn turn_history_moves_each_players_named_column() {
         let Seen::Player(start, end) = seen else {
             continue;
         };
-        if start < player::KEEPS_RED_MANA && field != "turn_number" {
+        if start < player::KEEPS_RED_MANA && field != "turn_number" && field != "day_night" {
             continue; // Phase, step and the active player: the turn structure itself.
         }
         let mut game = base_game.clone();
@@ -2951,6 +2966,7 @@ fn turn_history_moves_each_players_named_column() {
         let history = &mut turn.history[0];
         match field {
             "turn_number" => turn.turn_number += 1,
+            "day_night" => turn.day_night = Some(DayNight::Night),
             "history.cards_drawn" => history.cards_drawn += 1,
             "history.bent" => history.bent = 0b0101,
             "history.attacked" => history.attacked = true,
@@ -2968,7 +2984,7 @@ fn turn_history_moves_each_players_named_column() {
             moved.iter().any(|column| (start..end).contains(column)),
             "{field} moved {moved:?}, expected {start}..{end}"
         );
-        if field != "turn_number" {
+        if field != "turn_number" && field != "day_night" {
             // Player 0's history is not the opponent's.
             assert!(
                 changed(
@@ -3558,6 +3574,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     }));
     fields.extend(encoding!(TurnData {
         creature_died_this_turn => [column(PlayerTurnState, turn_state::CREATURES_DIED)],
+        day_night => [Columns(Player, player::IS_DAY, 2)],
         turn_number => [column(Player, player::TURN)],
         phase => [Columns(Player, player::PHASE_BEGINNING, 5)],
         step => [
@@ -6352,12 +6369,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));
@@ -6835,6 +6848,29 @@ fn foundations_piles_and_target_shares_are_in_the_card_programs() {
     }
     assert!(tokens_of(&card_definition("Biogenic Upgrade"))
         .contains(&(TokenKind::Field, name_value("division"))));
+}
+
+#[test]
+fn daybound_and_nightbound_are_keyword_facts_for_both_viewers() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("daybound"));
+    }
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    for viewer in [0, 1] {
+        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
+        fact_row(&rows, FactKind::Keyword, name_value("nightbound"));
+        let encoded = encoded(&s, viewer);
+        for row in ["agent_player", "opponent_player"] {
+            let player = encoded.row(row, 0);
+            assert_eq!(
+                (player[player::IS_DAY], player[player::IS_NIGHT]),
+                (0.0, 1.0)
+            );
+        }
+    }
 }
 
 #[test]

@@ -4,6 +4,8 @@
 #![allow(unexpected_cfgs)]
 
 #[cfg(feature = "python")]
+use crate::state::ability::DayNight;
+#[cfg(feature = "python")]
 use crate::state::player::{ManaFloats, ManaPayment};
 #[cfg(feature = "python")]
 use std::{
@@ -1476,6 +1478,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
+    /// `"day"`, `"night"`, or None while it is neither (CR 726.1).
+    #[pyo3(get, set)]
+    pub day_night: Option<String>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1493,6 +1498,7 @@ impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night.map(|when| when.name().into()),
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1507,6 +1513,11 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night.as_deref().map(|name| {
+                DayNight::from_name(name).unwrap_or_else(|| {
+                    panic!("day_night must be \"day\" or \"night\", not {name:?}")
+                })
+            }),
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1600,6 +1611,10 @@ pub struct PyKeywords {
     pub indestructible: bool,
     #[pyo3(get, set)]
     pub changeling: bool,
+    #[pyo3(get, set)]
+    pub daybound: bool,
+    #[pyo3(get, set)]
+    pub nightbound: bool,
 }
 
 #[cfg(feature = "python")]
@@ -1621,6 +1636,8 @@ impl From<KeywordData> for PyKeywords {
             hexproof: value.hexproof,
             indestructible: value.indestructible,
             changeling: value.changeling,
+            daybound: value.daybound,
+            nightbound: value.nightbound,
         }
     }
 }
@@ -1937,6 +1954,8 @@ impl From<PyKeywords> for KeywordData {
             hexproof: value.hexproof,
             indestructible: value.indestructible,
             changeling: value.changeling,
+            daybound: value.daybound,
+            nightbound: value.nightbound,
         }
     }
 }

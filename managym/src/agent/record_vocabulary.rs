@@ -233,6 +233,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Structure, "/Modification::AddColors");
     add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Variant, "DamageKind::Combat");
+    // "If it's day" and "it becomes day" before a printed card says so.
+    add(TokenKind::Variant, "DayNight::Day");
     // A changeling's last known characteristics (CR 702.73a) derive every
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");

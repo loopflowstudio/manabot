@@ -389,6 +389,9 @@ pub enum Condition {
         right: Box<EffectValue>,
     },
     AtMostHalfStartingLife,
+    /// "If it's day" / "if it's night" (CR 726.1): false while it is
+    /// neither.
+    DayNight(DayNight),
     OwnsMeldPair {
         partner: String,
     },
@@ -576,6 +579,32 @@ impl TriggerCondition {
     }
 }
 
+/// The game's day/night designation (CR 726.1). A game starts as neither;
+/// once it is day or night it stays one of the two for the rest of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum DayNight {
+    Day,
+    Night,
+}
+
+impl DayNight {
+    /// The wire name (`"day"`, `"night"`) of observations and Python views.
+    pub fn name(self) -> &'static str {
+        match self {
+            DayNight::Day => "day",
+            DayNight::Night => "night",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "day" => Some(DayNight::Day),
+            "night" => Some(DayNight::Night),
+            _ => None,
+        }
+    }
+}
+
 /// Whether an attack trigger counts attacks against planeswalkers too, or
 /// only attacks against a player.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -733,6 +762,7 @@ impl Condition {
             | Condition::OpponentControlsMoreCreatures
             | Condition::OpponentHasMoreCardsInHand
             | Condition::YourTurn
+            | Condition::DayNight(_)
             | Condition::Always
             | Condition::CardsDrawnAtLeast { .. }
             | Condition::GraveyardAtLeast { .. }
@@ -1765,6 +1795,8 @@ pub enum Effect {
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
     /// isn't a double-faced card (CR 701.27c).
     TransformSource,
+    /// "It becomes day" / "It becomes night" (CR 726.2).
+    SetDayNight(DayNight),
     ExileMeldPair {
         partner: String,
     },
@@ -2887,6 +2919,7 @@ impl Effect {
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
+            | Effect::SetDayNight(_)
             | Effect::TakeExtraTurn
             | Effect::WinGame
             | Effect::LoseGame

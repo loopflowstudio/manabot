@@ -710,6 +710,8 @@ pub struct LegacyPlayerView {
 pub struct LegacyTurnView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub creature_died_this_turn: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_night: Option<String>,
     pub turn_number: u32,
     pub phase: String,
     pub step: String,

@@ -283,6 +283,8 @@ mod usg;
 mod vis;
 #[path = "cards/voc.rs"]
 mod voc;
+#[path = "cards/vow.rs"]
+mod vow;
 #[path = "cards/war.rs"]
 mod war;
 #[path = "cards/woe.rs"]

@@ -52,6 +52,8 @@ class Keywords(CaptureModel):
     hexproof: bool
     indestructible: bool
     changeling: bool = False
+    daybound: bool = False
+    nightbound: bool = False
 
 
 class DefinitionTypes(CaptureModel):

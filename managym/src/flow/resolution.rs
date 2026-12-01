@@ -1866,6 +1866,10 @@ impl Game {
                 ));
                 None
             }
+            Effect::SetDayNight(to) => {
+                self.set_day_night(*to);
+                None
+            }
             Effect::TransformSource => {
                 let id = self.source_permanent_id(frame)?;
                 // CR 701.27f: only if it hasn't turned over since this ability

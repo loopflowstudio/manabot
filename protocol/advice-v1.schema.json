@@ -3749,6 +3749,18 @@
           "title": "Creature Died This Turn",
           "type": "boolean"
         },
+        "day_night": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Day Night"
+        },
         "phase": {
           "title": "Phase",
           "type": "string"

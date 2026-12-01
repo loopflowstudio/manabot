@@ -677,6 +677,7 @@ class LegacyTurnView(ProtocolModel):
     creature_died_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    day_night: str | None = Field(default=None, exclude_if=lambda value: value is None)
     turn_number: UInt32
     phase: str
     step: str

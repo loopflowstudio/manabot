@@ -1088,7 +1088,11 @@ impl Game {
         let discard = entry.discard;
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
-                EntryFace::Front => {}
+                EntryFace::Front => {
+                    if self.enters_transformed_at_night(object_id) {
+                        self.turn_over(object_id, FormTransition::Transform);
+                    }
+                }
                 EntryFace::ModalBack => {
                     // A resolving spell copy already holds its selected face.
                     if !self.state[object_id].is_transformed() {
@@ -1120,6 +1124,7 @@ impl Game {
             if prepared {
                 self.prepare_inset(object_id);
             }
+            self.start_day_night_on_entry(permanent_id);
             permanent_id
         });
 
@@ -1205,8 +1210,19 @@ impl Game {
     /// Transform a double-faced permanent (CR 701.27a): it turns over and
     /// stays the same object, keeping its counters, damage, attachments and
     /// combat status (CR 701.27a). Anything else can't transform and stays as
-    /// it is (CR 701.27c).
+    /// it is (CR 701.27c), and neither can a permanent with daybound or
+    /// nightbound, which transforms only as day and night change (CR 702.145).
     pub fn transform_permanent(&mut self, permanent: PermanentId) {
+        if self.state.permanents[permanent].is_none()
+            || self.transforms_only_with_day_night(permanent)
+        {
+            return;
+        }
+        self.turn_over_permanent(permanent);
+    }
+
+    /// Transform `permanent`, counting the transformation (CR 701.27f).
+    pub(crate) fn turn_over_permanent(&mut self, permanent: PermanentId) {
         let Some(object) = self.state.permanents[permanent].as_ref().map(|p| p.object) else {
             return;
         };

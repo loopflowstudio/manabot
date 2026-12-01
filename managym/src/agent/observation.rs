@@ -15,7 +15,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{Effect, PaymentCost},
+        ability::{DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -32,6 +32,9 @@ use std::collections::{BTreeMap, HashSet};
 pub struct TurnData {
     #[serde(default)]
     pub creature_died_this_turn: bool,
+    /// Day, night, or neither (CR 726.1).
+    #[serde(default, deserialize_with = "super::observation_json::day_night")]
+    pub day_night: Option<DayNight>,
     pub turn_number: u32,
     #[serde(deserialize_with = "super::observation_json::phase")]
     pub phase: PhaseKind,
@@ -421,6 +424,10 @@ pub struct KeywordData {
     pub indestructible: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changeling: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub daybound: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nightbound: bool,
 }
 
 /// Number of evergreen keyword columns in each policy keyword block.
@@ -444,7 +451,9 @@ impl KeywordData {
             menace,
             hexproof,
             indestructible,
-            changeling: _, // Open keyword fact.
+            changeling: _, // Open keyword facts.
+            daybound: _,
+            nightbound: _,
         } = *self;
         [
             flying,
@@ -482,7 +491,21 @@ impl KeywordData {
             hexproof: keywords.has(Keyword::Hexproof),
             indestructible: keywords.has(Keyword::Indestructible),
             changeling: keywords.has(Keyword::Changeling),
+            daybound: keywords.has(Keyword::Daybound),
+            nightbound: keywords.has(Keyword::Nightbound),
         }
+    }
+
+    /// The keywords without a fixed column, which the policy reads as
+    /// `FactKind::Keyword` rows.
+    pub fn open_keywords(&self) -> impl Iterator<Item = &'static str> {
+        [
+            (self.changeling, "changeling"),
+            (self.daybound, "daybound"),
+            (self.nightbound, "nightbound"),
+        ]
+        .into_iter()
+        .filter_map(|(present, name)| present.then_some(name))
     }
 }
 
@@ -1180,6 +1203,7 @@ impl Observation {
         };
         let turn = TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
+            day_night: game.state.turn.day_night,
             turn_number: game.state.turn.turn_number,
             phase: game.state.turn.current_phase_kind(),
             step,

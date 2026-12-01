@@ -244,6 +244,12 @@ keywords! {
     Hexproof => "hexproof",
     Indestructible => "indestructible",
     Changeling => "changeling",
+    /// CR 702.145b — Enters transformed at night, transforms as it becomes
+    /// night, and transforms no other way.
+    Daybound => "daybound",
+    /// CR 702.145e — Transforms as it becomes day, and transforms no other
+    /// way.
+    Nightbound => "nightbound",
 }
 
 impl Keyword {

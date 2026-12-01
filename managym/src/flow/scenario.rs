@@ -93,6 +93,14 @@ impl Game {
         self.state.players[player.0].life = life;
     }
 
+    /// Make it day or night (CR 726.2); daybound and nightbound permanents
+    /// turn over as through the rules.
+    pub fn scenario_set_day_night(&mut self, to: crate::state::ability::DayNight) {
+        self.policy_history = Default::default();
+        self.decision_memory = Default::default();
+        self.set_day_night(to);
+    }
+
     /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
     /// drop every fact about `player`'s hidden zones it could falsify.
     fn scenario_forget_knowledge(&mut self, player: PlayerId) {

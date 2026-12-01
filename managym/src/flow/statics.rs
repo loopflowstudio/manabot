@@ -1722,6 +1722,7 @@ impl Game {
             }
             Condition::Always => true,
             Condition::YourTurn => self.active_player() == controller,
+            Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::CardsDrawnAtLeast { count } => {
                 self.state.turn.history[controller.0].cards_drawn >= *count
             }

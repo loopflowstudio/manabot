@@ -22,7 +22,10 @@ use crate::{
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
-    state::mana::{ManaCost, ManaRestriction},
+    state::{
+        ability::DayNight,
+        mana::{ManaCost, ManaRestriction},
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -681,6 +684,8 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
+    out[player::IS_DAY] = flag(turn.day_night == Some(DayNight::Day));
+    out[player::IS_NIGHT] = flag(turn.day_night == Some(DayNight::Night));
     // Seat 0 is on the play.
     out[player::SEAT] = Integer(player.player_index as i64);
     out[player::KEEPS_RED_MANA] = flag(player.keeps_red_mana);
@@ -952,27 +957,26 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     for item in &obs.stack_objects {
-        if item
+        let mut names: Vec<&str> = item
             .spell
-            .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
-        {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+            .iter()
+            .flat_map(|spell| spell.keywords.open_keywords())
+            .chain(
+                item.granted_keywords
+                    .iter()
+                    .flat_map(|keywords| keywords.open_keywords()),
+            )
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in names {
+            push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
+    // Counters and open keywords on a visible card off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+        for name in card.keywords.open_keywords() {
+            push(card.id, FactKind::Keyword, name_value(name), 1);
         }
         for (kind, count) in &card.counters {
             push(
@@ -986,8 +990,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for name in permanent.keywords.open_keywords() {
+            push(object, FactKind::Keyword, name_value(name), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -1722,6 +1726,7 @@ mod tests {
             won: false,
             turn: TurnData {
                 creature_died_this_turn: false,
+                day_night: None,
                 turn_number: 1,
                 phase: PhaseKind::Combat,
                 step: StepKind::DeclareAttackers,

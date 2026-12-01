@@ -112,6 +112,10 @@ struct CanonicalTurn<'a> {
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    day_night: Option<crate::state::ability::DayNight>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    previous_turn_spells: u32,
     current_phase: usize,
     current_step: usize,
     step_initialized: bool,
@@ -147,6 +151,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
             combat_attackers: turn.combat_attackers.clone(),
+            day_night: turn.day_night,
+            previous_turn_spells: turn.previous_turn_spells,
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,

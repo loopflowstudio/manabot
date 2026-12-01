@@ -46,6 +46,8 @@ KEYWORD_NAMES = (
     "hexproof",
     "indestructible",
     "changeling",
+    "daybound",
+    "nightbound",
 )
 
 ACTION_LABELS = {
@@ -487,6 +489,7 @@ def serialize_observation(
         "turn": {
             "turn_number": int(obs.turn.turn_number),
             "creature_died_this_turn": obs.turn.creature_died_this_turn,
+            "day_night": obs.turn.day_night,
             "phase": enum_name(PhaseEnum, obs.turn.phase),
             "step": enum_name(StepEnum, obs.turn.step),
             "active_player_id": int(obs.turn.active_player_id),

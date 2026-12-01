@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::state::{
-    ability::{Actor, GrantClock, PlayerControlDuration},
+    ability::{Actor, DayNight, GrantClock, PlayerControlDuration},
     game_object::{ObjectId, PlayerId},
     predicate::CardPredicate,
 };
@@ -380,6 +380,15 @@ pub struct TurnState {
     /// creatures can attack ("only land creatures can attack").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combat_attackers: Option<CardPredicate>,
+    /// Day, night, or neither (CR 726.1). Unlike the rest of the turn state
+    /// it persists across turns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day_night: Option<DayNight>,
+    /// Spells the previous turn's active player cast during that turn, which
+    /// the untap step's day/night check reads (CR 502.2). Recorded only once
+    /// it is day or night.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub previous_turn_spells: u32,
     pub current_phase: usize,
     pub current_step: usize,
     pub step_initialized: bool,
@@ -448,6 +457,8 @@ impl TurnState {
             resume_with: None,
             additional_combats: Vec::new(),
             combat_attackers: None,
+            day_night: None,
+            previous_turn_spells: 0,
             current_phase: 0,
             current_step: 0,
             step_initialized: false,
@@ -608,6 +619,11 @@ impl TurnState {
         self.attacks_this_turn.clear();
         self.history = Default::default();
         self.graveyard_arrivals.clear();
+        self.previous_turn_spells = if self.day_night.is_some() {
+            self.spells_cast[self.active_player.0].len() as u32
+        } else {
+            0
+        };
         self.spells_cast = [Vec::new(), Vec::new()];
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
