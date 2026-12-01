@@ -147,7 +147,7 @@ hot paths.
    - Constructor: `EffectValue::player(who, quantity)`.
    - `PlayerQuantity`: `LifeTotal`, `StartingLife`, `LifeGainedThisTurn`,
      `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `CardsDrawnThisTurn`,
-     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`.
+     `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn`, `CardsInHand`.
 6. Flat resolution-frame & turn-event reads (11 variants, unchanged token names):
    - `X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
      `LifeLostThisWay`, `CardsDrawnThisWay`, `ManaSpentToCast`,
@@ -215,10 +215,10 @@ hot paths.
 | `Half(v)` | `v.div_down(2)` | `tla.rs:10695` (already folded on MTG-543) | `div_euclid(2)` matches floor rounding. |
 | `Scaled { factor, divisor, value }` | `value.times(factor)` / `.div_down(d)` | `rna.rs:138` + MTG-543 FRA cards | Single quantity -> single event (CR 119.9). |
 | `CardsDrawnMinus { subtract }` | `Player(You, CardsDrawnThisTurn)` (when 0) or `.minus(subtract).at_least(0)` | `mh1.rs:112`, `mkm.rs:45` | `mh1.rs` has `subtract: 0`; `mkm.rs` has `subtract: 1`, clamped at 0. |
-| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).at_least(0)` | `fdn.rs:3977` (Nine-Lives Familiar) | **Trap fixed**: `CreateDelayedTrigger` (`resolution.rs:2733`) freezes `entry.count` into `Fixed` only when it reads the source **and the source appearance has departed** (LKI is final). A live source keeps reading at resolution (review finding 4). |
+| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).at_least(0)` | Nine-Lives Familiar | `CreateDelayedTrigger` binds source-property leaves to LKI after departure and folds fixed arithmetic. Other leaves and live source properties keep reading at resolution. |
 | `GreatestPowerYouControl { predicate }` | `each_you_control(creature + predicate).property(Power, Max).at_least(0)` | `eld.rs:175`, `gtc.rs:244`, `tla.rs:9351,9395`, `play.rs:575` | **Trap fixed**: `tla.rs:9351,9395` pass `CardPredicate::default()`, so converted predicates must set `card_type: Some(Creature)`. `.at_least(0)` keeps CR 107.1b clamp when all creatures have negative power. |
 | `DistinctManaValues { of }` | `of.property(ManaValue, Distinct)` | `fdn.rs:807` (already folded on MTG-543) | Verified in `MTG-543`. |
-| `GreatestSharedCreatureType` | `each_you_control(creature).property(Subtypes(Creature), MostCommon)` | `tla.rs:11125` | Zero-alloc bitset frequency count; Changeling sets all creature-type bits -> exact CR 205.3m parity. |
+| `GreatestSharedCreatureType` | `each_you_control(CardPredicate::default()).property(Subtypes(Creature), MostCommon)` | White Lotus Tile | The live helper counts any controlled permanent with effective creature types, including noncreature Kindred permanents. Preserve that observable behavior in the refactor. The layer helper filters creatures, so check for callers before deleting it. |
 | `SourcePower` | `This.property(Power, Sum)` | 8 cards (`fdn`, `gtc`, `m21`, `pjou`, `tla`) | Signed power preserved; LKI handled by `Property { of: This }`; `ability.rs:3419` already sets `ContextRead::SourcePower`. |
 | `TargetPower`, `TargetToughness` | `Target(spec).property(Power / Toughness, Sum)` | `sos.rs:1089`, `dis.rs:36`, `kld.rs:135` | **Trap fixed**: must use `ObjectSelector::Target(spec)` (not `ClauseTarget(0)`), because `Property` reads `Target(_)` via `primary().and_then(target_property)` which preserves LKI after exile/destroy/library moves. Verified `Effect::find_selector` (`ability.rs:2730`) does not traverse `EffectValue`, so no duplicate target clause is created. |
 | `TriggeringPower`, `TriggeringManaValue` | `Triggering.property(Power / ManaValue, Sum)` | `m12.rs:96`, `tla.rs:1237,1720`, `one.rs:50`, `tdm.rs:207` | Identical to existing `Property { of: Triggering }` (`target_property(frame.context, ...)`). Verified `ObjectSelector::Triggering.reads(TriggeringObject) == true`. |
@@ -229,7 +229,7 @@ hot paths.
 | `CreaturesWithCounters` | `each_you_control(CardPredicate { with_counter: true, ..creature() }).count()` | `tla.rs:2686` | `layers.rs:3227` checks `counters.get(PlusOnePlusOne) > 0`; `layers.rs:409` sets `state.counters = true`. |
 | `AttackingMatching { predicate }` | `each_you_control(CardPredicate { attacking: true, ..predicate }).count()` | `ori.rs:326`, `tla.rs:9164` | `layers.rs:3228` checks `self.attacking`. |
 | `GraveyardMatching { base, predicate }` | `ZoneMatching { zone: Graveyard, owner: You, predicate }.count()` (+ `.plus(base)` if `base != 0`) | `fdn.rs:269`, `tla.rs:2042,2382,6355` | **Trap fixed**: teach `LayerValueEnv`, `Deps::selector`, and `is_resolution_only()` to handle `ZoneMatching` (non-resolution-only). |
-| `CardsInHand` | `Zone(ZoneType::Hand).count()` | `fra.rs:239`, `tla.rs:9360` | Teach `LayerValueEnv` and `is_resolution_only()` to handle `Zone` (non-resolution-only). |
+| `CardsInHand` | `EffectValue::player(You, PlayerQuantity::CardsInHand)` | FRA and TLA | Hand size is a public player quantity, including for an opponent. |
 | `OwnedPermanentsOpponentsControl` | `each(Scope::YouOwnOpponentsControl, default).count()` | `tla.rs:5397` | Supported in both `ResolutionValueEnv` and `LayerValueEnv`. |
 | `TriggerDamage` | `TriggeringAmount` | `fin.rs:55` | Already shared the exact same arm in `resolution.rs:463`. |
 | `LifeTotal`, `LifeGainedThisTurn`, `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn` | `Player { who, quantity }` | `blb`, `cmr`, `fdn`, `fra`, `m13`, `m21`, `sok`, `tla` | Sums over `selected_players(who)`. |
@@ -240,10 +240,10 @@ hot paths.
 | Removed | Composed form |
 | --- | --- |
 | `ControlsAtLeast` (plain), `BattlefieldAtLeast`, `ControlsUnownedAtLeast` | `Each{scope, predicate}.count()` ≥ n (scope/predicate for "you don't own") |
-| `GraveyardAtLeast`, `CardsInHandAtLeast` | `ZoneMatching` / `Zone(Hand)` count |
+| `GraveyardAtLeast`, `CardsInHandAtLeast` | `ZoneMatching` count / `PlayerQuantity::CardsInHand` |
 | `LifeAtLeast`, `AtMostHalfStartingLife`, `CardsDrawnAtLeast`, `SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast` | `Player{who, quantity}` compared; half is `StartingLife.div_down(2)` |
 | `SourceCountersAtLeast`, `AttachedCountersAtLeast` | `This`/`Attached` `.property(Counters(kind), Sum)` ≥ n |
-| `OpponentControlsMoreCreatures`, `OpponentHasMoreCardsInHand` | two counts compared (needs an opponent-owned hand selector) |
+| `OpponentControlsMoreCreatures`, `OpponentHasMoreCardsInHand` | Compare `You` and `EachOpponent` with battlefield counts or `PlayerQuantity::CardsInHand`. |
 | `CostsLessPerPermanent`, `…OnBattlefield`, `…PerGraveyardCard`, `…ByGreatestPower` | `CostsLess { amount }` |
 | `LayerCount::YouControl(p)` | `each_you_control(p).count()` |
 | `LayerCount::{ColorsAmong, CreatureTypes, GraveyardCardTypes}` | `Distinct` over `Colors`, `Subtypes(Creature)`, `CardTypes` |
@@ -335,9 +335,10 @@ predicate a type-changing effect alters orders the same after conversion.
   within 10% (target <= 2% delta, digests identical).
 - **Hot-path hygiene**:
   - `ValueEnv` uses static dispatch (`&impl ValueEnv`, no trait objects).
-  - `StaticValueEnv` avoids constructing `EffectFrame::new` in `controller_value`
-    and `static_value`.
-  - `selected_players` returns a stack `[PlayerId; 2]` slice/iterator (no `Vec`).
+  - `GameValueEnv` reads the live board with an optional frame for resolution
+    bindings. `controller_value` and `static_value` construct no frame.
+  - Board player selectors use two stack slots. Resolution-specific selectors
+    use the frame's existing player selection.
   - `Aggregate::MostCommon` and `Aggregate::Distinct` use fixed stack arrays
     over `PROPERTY_SET_WORDS` (eliminating `BTreeMap<String, usize>` heap
     allocations from `greatest_shared_creature_type`).
@@ -388,42 +389,16 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 ## Passes
 
-### Pass 1 — Sync onto `MTG-543`, add compositional types, and build the shared evaluator
-
-Proves the riskiest part first: that ONE monomorphized `ValueEnv` +
-`evaluate_value` serves `resolution.rs`, `layers.rs`, and `statics.rs` with
-LKI target reads, `chosen` entry-choice threading, `Attached`/`Zone`/`ZoneMatching`
-support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
-
-- Start from the sync onto MTG-543 at `330e73322` and use its `PaymentCost`,
-  `EffectValue`, and `LayerValue` definitions.
-- Add `ArithmeticOp`, `PlayerQuantity`, `ObjectProperty::{Keywords, CardTypes, ManaSpent}`,
-  `Aggregate::{Min, MostCommon}`, `Scope::YouOwnOpponentsControl`,
-  `EffectValue::{Arithmetic, Player}`, and ergonomic builder methods in
-  `managym/state/src/ability.rs` (plus `reads`, `reads_source`,
-  `is_resolution_only`).
-- Create `managym/src/flow/value.rs` with `ValueEnv` and `evaluate_value`;
-  implement `ResolutionValueEnv`, `LayerValueEnv`, and `StaticValueEnv`, and
-  route `resolution.rs`, `layers.rs`, and `statics.rs` through it (preserving
-  `chosen` threading in `ObjectSelector::Each`).
-- `ValueEnv` reads return `Option`; layer/static envs `debug_assert!` on
-  `None`; test `is_resolution_only` against the envs (decision 5). Add
-  `ObjectSelector::Affected` (decision 8).
-- Decide `Objects.predicate` (decision 6) while writing the evaluator.
-- Prove one `Condition::Compare` and one `CostsLess { amount }` read through
-  the layer and static envs, including the `Deps` read-set counterexample.
-- Add unit tests in `flow/value.rs` covering all `ArithmeticOp` edge cases
-  (rounding down/up, negative inputs, div-by-0, saturation, clamping),
-  `Aggregate::{Sum, Max, Min, Distinct, MostCommon}` (including Changeling and
-  `Keywords`), `Target` LKI, `Attached` static reads, and `chosen_subtype`
-  before battlefield entry, and the delayed-trigger freeze with a live source
-  (not frozen) versus a departed source (frozen).
+- Pass 1 is committed as `ea38aa709`. Shared value evaluation powers The Great Henge, Banner of Kinship and Sanguine Indulgence. Thirteen focused debug tests passed, covering arithmetic, selection, layer dependencies, cost pricing and token dispositions. The test build temporarily supplied `count: 1` in two inherited `SacrificeCost` fixtures in `flow/mana/tests/manual_payment.rs`. The fixture edits were restored after the build.
 
 ### Pass 2 — Delete legacy `EffectValue` variants and convert all cards & consumers
 
-- Delete all collapsed `EffectValue` variants and `statics.rs` helpers
-  (`greatest_shared_creature_type`, `attached_creature_power`, `static_value`
-  special case).
+- Delete the collapsed `EffectValue` variants, `Objects.predicate`, and
+  the replaced `statics.rs` helpers. Keep bare `Moved.count()` as a count of
+  committed moves, while `Matching { of: Moved, .. }.count()` reads current
+  successors. Moving the predicate into the selector preserves this distinction.
+- Keep the runtime vocabulary current with each migration. Pass 3 audits
+  the retired token names and adds exhaustive witnesses.
 - Convert every card definition across `managym/cards/src/*.rs` (including
   `MTG-543`'s FRA cards and any `PaymentCost` amounts).
 - Update `flow/resolution.rs` (`CreateDelayedTrigger` freeze check),
@@ -442,6 +417,9 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
   cost variants to `CostsLess { amount }`, and `LayerValue`/`LayerCount` to
   `EffectValue` in `StaticContinuous` (~110 card sites); delete each variant
   with its evaluator, `Deps::condition`, description and token arms.
+- Keep the off-battlefield CDA read path through `off_battlefield_layer_value`
+  covered when supplying a printing or an object outside the live layer board
+  as the affected object.
 - Rerun the same debug card and lib suites.
 
 ### Pass 3 — Token renames, observability guards, and pinned pilot verification
@@ -479,16 +457,3 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
   needs a trace of the division path; out of scope here.
 - A player aggregate (`Player { who, quantity, aggregate }`) for "a graveyard
   has N" — only when a second card needs it.
-
-## Open questions from write-docs
-
-- **Hand size as `PlayerQuantity::CardsInHand` vs `ObjectSelector::Zone(ZoneType::Hand).count()`?**
-  The plan currently maps `CardsInHand` and `CardsInHandAtLeast` to
-  `ObjectSelector::Zone(ZoneType::Hand).count()` (teaching `LayerValueEnv` and
-  `is_resolution_only` to accept `Zone`) and notes `OpponentHasMoreCardsInHand`
-  needs a new opponent-owned hand selector. `ObjectSelector::Zone` is a
-  hidden-zone card selector for the resolving player's own cards, whereas hand
-  size is a public per-player count. Should Pass 1 add
-  `PlayerQuantity::CardsInHand` instead (answering `You`, `EachOpponent`, and
-  `Target` uniformly in every context without adding an opponent-hand
-  `ObjectSelector`), or keep `Zone(ZoneType::Hand)` + an opponent-hand selector?
