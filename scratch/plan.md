@@ -21,6 +21,12 @@ property variants for each new set:
   shortcut variants.
 - **Player quantities**: `EffectValue::Player { who, quantity }` handles all
   player life and turn-history counts uniformly over any `PlayerSelector`.
+- **Comparisons and cost reductions compose too**: number-comparison
+  `Condition` variants become `Condition::Compare` over composed values
+  (`Condition::at_least(value, n)` constructor), the four per-count
+  `StaticAbility::CostsLess…` variants become `CostsLess { amount }`
+  (`StaticAbility::costs_less(value)`), and `LayerValue`/`LayerCount` merge
+  into `EffectValue` (concept review, findings 1–2).
 - **Self-describing outputs**: `agent/ability_description.rs` and
   `cards/tokens.rs` derive descriptions and learning tokens compositionally
   from one template per piece; gameplay behavior is unchanged for every card
@@ -48,8 +54,10 @@ uv run --no-project --python 3.13 python scripts/engine_budget.py sample \
 ```
 
 Expected result:
-- `EffectValue` has 16 variants (0 per-card arithmetic, aggregate, or
+- `EffectValue` has ~16 variants (0 per-card arithmetic, aggregate, or
   single-object shortcut variants; no compatibility aliases).
+- No `Condition` or `StaticAbility` variant whose meaning is "a composable
+  number compared or subtracted"; `LayerValue`/`LayerCount` no longer exist.
 - Every Rust lib, rules, card, and observability test passes in debug.
 - `tests/model/test_pinned_pilot.py` passes without recording a break (all
   retired tokens classified in `managym/src/cards/token_renames.rs`).
@@ -85,16 +93,20 @@ Audit findings on `jack/mtg-543-close-fra-part-2-choices` (PR #670):
   `managym/state` and `managym/cards`) and has Passes 10–12 queued:
   - Pass 11 migrates activation costs onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`.
   - Pass 12 merges `LayerValue`/`LayerCount` into `EffectValue`.
+- Checked 2026-12-01 (realign): `origin/jack/mtg-543-close-fra-part-2-choices`
+  at `330e73322` still defines `LayerCount`/`LayerValue` (`managym/state/src/card.rs:1244,1266`)
+  and `PaymentCost` (`ability.rs:1241`); Pass 12 has not landed.
 - **Plan**: Pass 1 begins with `lf sync MTG-543`.
   - Wherever a cost carries an amount (`SpellCostReduction.generic`,
     `StaticAbility::CostsLess`, or `MTG-543`'s `PaymentCost`), use `MTG-543`'s
     cost types and composed `EffectValue`.
-  - If `MTG-543` Pass 12 has already merged `LayerValue`/`LayerCount` when we
-    sync, our `Arithmetic`, `Property`, and `ValueEnv` cover `StaticContinuous`
-    directly in the same pass. If `LayerValue`/`LayerCount` still exist after
-    syncing, leave `StaticContinuous`'s type migration to `MTG-543` Pass 12 to
-    avoid conflicting edits, while shipping `ObjectProperty::CardTypes` and
-    `ArithmeticOp::Min` ready for it.
+  - **This Task merges `LayerValue`/`LayerCount` into `EffectValue`** (review
+    Q2, recommended option taken headless; marked for ship-review). It owns
+    the evaluator they move onto; two Tasks editing `StaticContinuous` is the
+    conflict to avoid. Alternative passed over: leave it to MTG-543 Pass 12,
+    which makes this Task's outcome depend on timing. **Needs coordination:**
+    MTG-543 Pass 12 should be dropped — recorded in `scratch/questions.md`,
+    not steered from here.
 
 ## Target `EffectValue` design
 
@@ -169,6 +181,31 @@ hot paths.
      `resolution.rs` and `layers.rs` and generalizes to battlefield verbs
      (Homeward Path / Brand).
 
+5. **`ValueEnv` reads return `Option`** (review finding 3). Real absence (no
+   attachment, target gone) is `Some(0)`/empty; "this environment cannot
+   answer this read" is `None`, and the layer and static environments
+   `debug_assert!` on `None`. `is_resolution_only` is tested against the
+   environments (every value the layer env answers is not resolution-only and
+   vice versa) rather than trusted as a hand-kept list.
+6. **One spelling for filtered counts** (finding 5): delete
+   `Objects.predicate`; filtered counts are `Matching { of, predicate }` or the
+   predicate inside `Each`, and every card writes `selector.count()`. Keep the
+   field only if Pass 1 shows the documented difference is real (unfiltered
+   `Moved` counts committed moves; filtered reads current characteristics) —
+   record which in the plan.
+7. **`Player` sums over selected players, documented** (finding 6). Exact in
+   two-player for `You`/`EachOpponent`; `EachPlayer` "a graveyard has N" stays
+   `AnyGraveyardAtLeast`. No player aggregate until a card needs one. Drop the
+   "works for any `PlayerSelector`" claim.
+8. **`ObjectSelector::Affected`** — a layer-only selector for the object a
+   continuous effect affects, replacing `LayerValue::ManaValue` (review Q3,
+   recommended direction; marked for ship-review). Resolution and static envs
+   answer it `None`. Alternative passed over: keep that read outside
+   `EffectValue`, which leaves a second number type for one read.
+9. **Keep the name `EffectValue`** (renaming rehashes every token); fix its doc
+   comment to "a number read from the game, in whichever context evaluates it".
+   Document how `TargetShare` and `TargetDivision` differ on the variants.
+
 ## Complete variant collapse map (de-risked against current code)
 
 | Removed variant | Replacement expression | Cards / sites | De-risked nuance |
@@ -177,7 +214,7 @@ hot paths.
 | `Half(v)` | `v.div_down(2)` | `tla.rs:10695` (already folded on MTG-543) | `div_euclid(2)` matches floor rounding. |
 | `Scaled { factor, divisor, value }` | `value.times(factor)` / `.div_down(d)` | `rna.rs:138` + MTG-543 FRA cards | Single quantity -> single event (CR 119.9). |
 | `CardsDrawnMinus { subtract }` | `Player(You, CardsDrawnThisTurn)` (when 0) or `.minus(subtract).at_least(0)` | `mh1.rs:112`, `mkm.rs:45` | `mh1.rs` has `subtract: 0`; `mkm.rs` has `subtract: 1`, clamped at 0. |
-| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).at_least(0)` | `fdn.rs:3977` (Nine-Lives Familiar) | **Trap fixed**: `CreateDelayedTrigger` (`resolution.rs:2733`) freezes `entry.count` into `Fixed` when `entry.count.reads(SourceLki) \|\| entry.count.reads(SourcePower)` instead of matching `DeathCountersMinus`. |
+| `DeathCountersMinus { kind, subtract }` | `This.property(Counters(kind), Sum).minus(subtract).at_least(0)` | `fdn.rs:3977` (Nine-Lives Familiar) | **Trap fixed**: `CreateDelayedTrigger` (`resolution.rs:2733`) freezes `entry.count` into `Fixed` only when it reads the source **and the source appearance has departed** (LKI is final). A live source keeps reading at resolution (review finding 4). |
 | `GreatestPowerYouControl { predicate }` | `each_you_control(creature + predicate).property(Power, Max).at_least(0)` | `eld.rs:175`, `gtc.rs:244`, `tla.rs:9351,9395`, `play.rs:575` | **Trap fixed**: `tla.rs:9351,9395` pass `CardPredicate::default()`, so converted predicates must set `card_type: Some(Creature)`. `.at_least(0)` keeps CR 107.1b clamp when all creatures have negative power. |
 | `DistinctManaValues { of }` | `of.property(ManaValue, Distinct)` | `fdn.rs:807` (already folded on MTG-543) | Verified in `MTG-543`. |
 | `GreatestSharedCreatureType` | `each_you_control(creature).property(Subtypes(Creature), MostCommon)` | `tla.rs:11125` | Zero-alloc bitset frequency count; Changeling sets all creature-type bits -> exact CR 205.3m parity. |
@@ -197,6 +234,31 @@ hot paths.
 | `LifeTotal`, `LifeGainedThisTurn`, `LifeLostThisTurn`, `LoyaltyActivationsThisTurn`, `PermanentsSacrificedThisTurn`, `SpellsCastThisTurn` | `Player { who, quantity }` | `blb`, `cmr`, `fdn`, `fra`, `m13`, `m21`, `sok`, `tla` | Sums over `selected_players(who)`. |
 | `LifeAboveStarting(who)` | `Player(who, LifeTotal).minus(Player(who, StartingLife))` | `fdn.rs:4359,4371`, `ogw.rs:67` | Algebraic identity: `Σ(life - start) == Σ(life) - Σ(start)` with `i64` arithmetic. |
 
+### Conditions, cost reductions and layer values (review findings 1–2)
+
+| Removed | Composed form |
+| --- | --- |
+| `ControlsAtLeast` (plain), `BattlefieldAtLeast`, `ControlsUnownedAtLeast` | `Each{scope, predicate}.count()` ≥ n (scope/predicate for "you don't own") |
+| `GraveyardAtLeast`, `CardsInHandAtLeast` | `ZoneMatching` / `Zone(Hand)` count |
+| `LifeAtLeast`, `AtMostHalfStartingLife`, `CardsDrawnAtLeast`, `SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast` | `Player{who, quantity}` compared; half is `StartingLife.div_down(2)` |
+| `SourceCountersAtLeast`, `AttachedCountersAtLeast` | `This`/`Attached` `.property(Counters(kind), Sum)` ≥ n |
+| `OpponentControlsMoreCreatures`, `OpponentHasMoreCardsInHand` | two counts compared (needs an opponent-owned hand selector) |
+| `CostsLessPerPermanent`, `…OnBattlefield`, `…PerGraveyardCard`, `…ByGreatestPower` | `CostsLess { amount }` |
+| `LayerCount::YouControl(p)` | `each_you_control(p).count()` |
+| `LayerCount::{ColorsAmong, CreatureTypes, GraveyardCardTypes}` | `Distinct` over `Colors`, `Subtypes(Creature)`, `CardTypes` |
+| `LayerValue::ManaValue` | `Affected.property(ManaValue, Sum)` |
+
+Stay as they are: `ControlsAtLeast { distinct_names: true }`,
+`AnyGraveyardAtLeast`, `UnspentManaAtLeast` (add a player quantity only if
+cheap). Card usage today: `ControlsAtLeast` 21, `GraveyardAtLeast` 18,
+`SourceCountersAtLeast` 14, `CardsDrawnAtLeast` 4, `BattlefieldAtLeast` 3, cost
+variants 8, `LayerValue`/`LayerCount` 37 (~110 sites total).
+
+**Must survive:** `Deps::condition` read sets. A composed condition must give
+the same read set through `Deps::value`, or continuous-effect ordering moves.
+First counterexample test: a static whose condition is `ControlsAtLeast` over a
+predicate a type-changing effect alters orders the same after conversion.
+
 ## Affected surfaces and consumers
 
 - `managym/state/src/ability.rs`: `EffectValue`, `ArithmeticOp`, `ObjectProperty`,
@@ -204,7 +266,7 @@ hot paths.
   `reads_source`, `is_resolution_only`, and builder methods.
 - `managym/src/flow/value.rs` (new): single generic `ValueEnv` + `evaluate_value`.
 - `managym/src/flow/resolution.rs`: `ResolutionValueEnv`, `CreateDelayedTrigger`
-  LKI freeze (`entry.count.reads(SourceLki) || entry.count.reads(SourcePower)`),
+  LKI freeze (reads the source and the source has departed),
   `chosen`-aware `ObjectSelector::Each`.
 - `managym/src/flow/layers.rs`: `LayerValueEnv` (supporting `This`, `Attached`,
   `Matching`, `Each`, `Zone`, `ZoneMatching`), simplified `Deps::value` and
@@ -221,6 +283,9 @@ hot paths.
   negation, half rounded down/up, clamp-at-zero, max cap, `MostCommon`, `Distinct`).
 - `managym/src/agent/heuristic/{knowledge.rs, impact.rs}`: verify `Fixed`/`X`
   and `Property` checks remain intact (note: `bite` matches `EffectValue::Property`).
+- `managym/state/src/{ability.rs,card.rs}`: `Condition`, `StaticAbility`
+  cost variants, `LayerValue`/`LayerCount` removed; `condition_holds`,
+  `LayerContext::condition`, `Deps::condition` arms deleted with them.
 - `managym/cards/src/*.rs`: convert all card definitions using removed variants
   (zero compatibility aliases).
 - `managym/src/cards/token_renames.rs`: classify every removed `Variant`,
@@ -279,9 +344,6 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 ## Exclusions
 
-- Do not refactor `StaticAbility::CostsLess*` variants into `CostsLess { amount }`
-  unless `MTG-543` already did so (only update `play.rs:574`'s internal
-  evaluation of `CostsLessByGreatestPower`).
 - Do not implement VOW cards (`MTG-578` will consume `ObjectProperty::Keywords`
   + `Aggregate::Distinct` directly).
 - Do not add compatibility aliases in `managym/state` for removed `EffectValue`
@@ -303,6 +365,7 @@ Not applicable — internal rules AST and deterministic engine evaluation only
   `LifeAboveStarting`, `LifeGainedThisTurn`, `LifeLostThisTurn`,
   `LoyaltyActivationsThisTurn`, `PermanentsSacrificedThisTurn`,
   `SpellsCastThisTurn`.
+- Removed comparison/cost/layer variants listed in the table above.
 - Removed duplicate evaluation/helper code:
   - `Game::greatest_shared_creature_type` (`managym/src/flow/statics.rs:1617`)
   - `Game::attached_creature_power` and the 2-arm special case in
@@ -335,11 +398,18 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
   implement `ResolutionValueEnv`, `LayerValueEnv`, and `StaticValueEnv`, and
   route `resolution.rs`, `layers.rs`, and `statics.rs` through it (preserving
   `chosen` threading in `ObjectSelector::Each`).
+- `ValueEnv` reads return `Option`; layer/static envs `debug_assert!` on
+  `None`; test `is_resolution_only` against the envs (decision 5). Add
+  `ObjectSelector::Affected` (decision 8).
+- Decide `Objects.predicate` (decision 6) while writing the evaluator.
+- Prove one `Condition::Compare` and one `CostsLess { amount }` read through
+  the layer and static envs, including the `Deps` read-set counterexample.
 - Add unit tests in `flow/value.rs` covering all `ArithmeticOp` edge cases
   (rounding down/up, negative inputs, div-by-0, saturation, clamping),
   `Aggregate::{Sum, Max, Min, Distinct, MostCommon}` (including Changeling and
   `Keywords`), `Target` LKI, `Attached` static reads, and `chosen_subtype`
-  before battlefield entry.
+  before battlefield entry, and the delayed-trigger freeze with a live source
+  (not frozen) versus a departed source (frozen).
 
 ### Pass 2 — Delete legacy `EffectValue` variants and convert all cards & consumers
 
@@ -358,9 +428,18 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
   observability updates landed in Pass 3) to confirm every card's directed
   tests stay green.
 
+### Pass 2b — Conditions, cost reductions and layer values
+
+- Convert the table's `Condition` variants to `Condition::Compare`, the four
+  cost variants to `CostsLess { amount }`, and `LayerValue`/`LayerCount` to
+  `EffectValue` in `StaticContinuous` (~110 card sites); delete each variant
+  with its evaluator, `Deps::condition`, description and token arms.
+- Rerun the same debug card and lib suites.
+
 ### Pass 3 — Token renames, observability guards, and pinned pilot verification
 
-- Add all retired `EffectValue` `Variant`, closing `Structure`, and orphaned
+- Add all retired `EffectValue`, `Condition`, `StaticAbility`, `LayerValue`
+  and `LayerCount` `Variant`, closing `Structure`, and orphaned
   `Field` entries to `managym/src/cards/token_renames.rs` (reconciling with
   `MTG-543`'s existing `Half`/`DistinctManaValues` entries so there are no
   duplicates).
@@ -384,3 +463,11 @@ support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
 - Run the full debug Rust suite (`managym` lib/rules tests + `managym/cards`
   card suites + `bench_states` self-tests).
 - Record measured Engine Budget numbers and test results in `scratch/plan.md`.
+
+## Deferred findings
+
+- `TargetShare` vs `TargetDivision` may be one idea (one card each;
+  `resolution.rs:2249` special-cases `TargetDivision` with `Targets`). Merging
+  needs a trace of the division path; out of scope here.
+- A player aggregate (`Player { who, quantity, aggregate }`) for "a graveyard
+  has N" — only when a second card needs it.
