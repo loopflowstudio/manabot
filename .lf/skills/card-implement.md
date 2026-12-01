@@ -3,11 +3,10 @@ extends: implement
 ---
 ## Card coverage
 
-**One ~30–50 minute cohort slice per session.** Build the whole next mechanism
-slice (one shared primitive and every card in the batch it unlocks, a
-unification, or 10–30 cards that already compose), or resolve the whole
-`card-review` fix and simplification list in one pass. Stop after finishing
-that slice or fix pass and return `iterate` if more slices remain.
+**Build one planned slice per session.** Complete the next 30–50 minute
+cohort slice or the batched review fixes. Return `iterate` if slices remain.
+Treat engine clarity, simplicity, elegance and performance as goals alongside
+faithful card behavior.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card

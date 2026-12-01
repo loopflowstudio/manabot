@@ -3,10 +3,9 @@ extends: concept-review
 ---
 ## Card coverage
 
-When the inherited pass skips, still do item 5. In that case, rewrite the page
-only if a check fails.
-Record every finding with narrow reproductions and file/symbol targets on
-`scratch/concept-review.html` so `realign` can plan one batched fix pass.
+Record each finding, its narrow reproduction and the affected file or symbol
+on the review page for `realign`. When the inherited concept pass skips,
+run the cross-consumer checks below and rewrite the page only if one fails.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offer shapes and
@@ -17,13 +16,11 @@ Record every finding with narrow reproductions and file/symbol targets on
    keeps meaningful choices, receipt separates committed contributions from
    floating mana).
 2. **Inward composability.** Trace at least two cards through each new or
-   changed mechanism. Trace cache ownership and work that grows with board
-   size. Check that the plan names stress shapes for those costs and leave
-   measurement and routing to `card-perf`.
+   changed mechanism. Identify who owns its caches and where work grows with
+   board size. Check that the plan names stress shapes for `card-perf` to measure.
    Flag card-specific engine dispatch, duplicated rules state, adapters,
-   fused multi-axis variants and surviving obsolete
-   predecessors. Every new variant should let the next 20 cards of its kind be
-   card-file edits, not new engine code.
+   fused multi-axis variants and obsolete predecessors. The next 20 cards of
+   the same kind should need only card-file edits.
 3. **Prior art in other MTG engines.** When adding or reshaping a shared
    mechanism, inspect how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
    — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,

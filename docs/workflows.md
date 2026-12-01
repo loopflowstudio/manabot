@@ -125,50 +125,34 @@ observation versions and recipes remain unchanged.
 
 ## Coverage
 
-Card cohorts exist to surface and resolve engine vocabulary gaps alongside
-faithful rules: engine clarity, simplicity, elegance and performance are
-top-level goals of coverage work, not cleanup deferred out of PRs.
+Faithful rules, engine clarity, simplicity, elegance and performance are
+top-level goals of card coverage. Each cohort closes gaps it exposes in the
+engine's rules vocabulary.
 
-`coverage` is a narrow fork of the builtin code lifecycle with two passes before
-a single `compress` → `pr-publish` → `ship-review` → `deliver` handoff:
+1. **Plan and build.** `card-batch` plans 30–50 minute slices in
+   `scratch/plan.md`. Each slice builds one primitive and the cards it unlocks,
+   unifies a split vocabulary or cramped owner, or implements 10–30 cards that
+   already compose. The plan records prior art, cache ownership and large-board
+   stress shapes. The `sync` → `card-implement` loop builds one slice at a time
+   and updates the plan as it uncovers shared mechanisms. The final slice or
+   review-fix pass refreshes Academy fixtures and the tour as needed and runs
+   the [card-batch handoff checks](development.md#card-batch-handoff-checks).
+2. **Review and realign.** `card-review` checks rules and wire contracts,
+   traces composition and board-size costs, and verifies prior art and planned
+   stress shapes. It records findings in `scratch/concept-review.html` under
+   the [concept-review disposition rule](../.lf/skills/concept-review.md).
+   `realign` schedules fixes in the plan and decides whether to build another
+   slice or advance.
+3. **Measure.** `card-perf` measures the new cards' `bench_states` shapes and
+   compares retired instructions for uninstrumented release `bench_steps` and
+   `bench_search` against the branch base. A regression or superlinear
+   new-card path enters `engine-optimization` for measurement, implementation
+   and review. Pre-existing global hotspots belong in Engine performance Tasks.
+   A clean result goes straight to `compress`.
 
-1. **Build and review:** `card-batch` cuts the cohort into ~30–50 minute slices
-   (shared primitives with the cards they unlock, unification slices for split
-   vocabularies or cramped owners, or 10–30 cards that already compose),
-   records prior-art adopt/diverge notes in `scratch/plan.md`, and names the
-   large-board stress shapes the new cards could make expensive. An inner
-   `sync` → `card-implement` loop builds slice after slice, collapsing finished
-   slices in `scratch/plan.md`, adding a unification slice or prior-art note
-   when one surfaces mid-build, and running the
-   [card-batch handoff checks](development.md#card-batch-handoff-checks) on the
-   final slice with results recorded against its commit. Once the slices are
-   built, `card-review` checks outward concepts and wire contracts, inward
-   Rust composability, prior art and simplifications. It runs missing or stale
-   handoff checks and records findings on `scratch/concept-review.html`.
-   The [concept-review disposition rule](../.lf/skills/concept-review.md)
-   keeps clarity, simplicity and duplication fixes on mechanisms the batch
-   extends in the same PR. `card-batch` and `card-review` check cache ownership,
-   board scaling and stress shapes. `card-perf` measures those shapes.
-   `realign` carries the dispositions into `scratch/plan.md` and decides
-   whether to return to `card-implement` or advance.
-2. **Targeted new-card performance gate (`card-perf`):** after `card-review`
-   advances, the `card-perf` `xor` router measures the new cards' `bench_states`
-   stress shapes for superlinear scaling and checks uninstrumented release
-   `bench_steps`/`bench_search` retired instructions against base. Clean runs
-   exit directly to `compress` with no extra steps; regressions or superlinear
-   new-card paths enter `engine-optimization` (`engine-measure` → `sync` →
-   `engine-implement` → `engine-performance-review`) scoped to this branch's diff.
-   Pre-existing global engine hotspots belong in `engine-performance` Tasks
-   rather than parallel card branches.
-
-After `card-perf`, a single `compress` pass simplifies the settled diff before
-`pr-publish` and interactive `ship-review`, followed by `deliver`.
-
-A slice is a cohort, not a card: a shared primitive with every card in the
-batch it unlocks, a unification slice that closes a split vocabulary or cramped
-owner, or 10–30 cards that already compose. Defer branch-wide Academy fixture
-refreshes and `scratch/tour.yaml` updates until the end of the build pass or
-review fix pass rather than running them on every intermediate slice.
+After the performance check or optimization pass, `compress` simplifies the
+diff and brings the handoff results up to date before `pr-publish`,
+interactive `ship-review` and `deliver`.
 
 A semantic counterexample invalidates dependent evidence and requires repairing
 the working contract. Artificial load and narrowed choices/observations are

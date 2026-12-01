@@ -298,22 +298,14 @@ engine and a warm launch cannot expose serialized startup.
 
 ### Card-batch handoff checks
 
-These checks enumerate the whole engine vocabulary across repo-wide consumers
-(every registered card, Scryfall/set table, native decision code, observed
-field, policy input column and state-edit surface). When a new test enumerates
-the whole vocabulary, add it here.
+Run these checks from the repository root on the final card slice. Together
+they cover registered cards against the Scryfall fixture, printings and set
+tables, native state edits, decision and field labels in LLM text, and policy
+input readings. Add new checks here when they enumerate a whole vocabulary.
 
-Before running the Python checks, [rebuild the native extension](../AGENTS.md#commands)
-from the repository root and replace `managym/_managym*.so` atomically.
-The checks import `managym` and can pass against a stale `.so`.
-
-```bash
-uv run --extra play maturin build --release -i .venv/bin/python \
-  -m managym/Cargo.toml -o managym/target/wheels
-# Extract the matching interpreter/platform .so into managym/ via write + rename.
-```
-
-Then run the whole-vocabulary guards from the repository root:
+Before the Python checks, [rebuild the native extension and atomically install
+the matching library](../AGENTS.md#commands). A stale extension can pass the
+checks against an earlier catalog.
 
 ```bash
 cargo test --manifest-path managym/Cargo.toml --test conformance_tests
@@ -329,17 +321,11 @@ When Python edit surfaces also changed, run:
 uv run --extra dev pytest tests/env/test_game_state_edits.py -q
 ```
 
-Each command exits 0 with zero failures (`conformance_tests` checks every real
-card against `tests/fixtures/scryfall_cards.json`, `scryfall::` checks printed
-IDs and set/booster tables, `state_edit` checks native edit invariants,
-`test_text_observation.py` checks every native decision code and observed field
-for LLM text, and `test_input_scales.py` checks every published observation
-column's reading). The final `card-implement` slice runs these checks and
-records the results with the tested commit in `scratch/plan.md`.
-A check is stale if files outside `scratch/` differ from its tested commit.
-`card-review` runs missing and stale checks and reports a failure as a
-finding. `card-implement` on a fix pass and the last code-editing step before
-`pr-publish` do the same and update the record.
+Each check must pass. `card-implement` records results and the tested commit
+in `scratch/plan.md`. A result is stale if files outside `scratch/` differ
+from that commit. Run missing or stale checks at each handoff. `card-review`
+reports failures on its review page. A `card-implement` fix pass and the final
+`compress` step update the plan's record.
 
 ## CI
 

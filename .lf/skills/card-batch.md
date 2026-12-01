@@ -3,7 +3,9 @@ requires: a card or mechanic cohort and the interactions it must support
 produces: a slice-ordered implementation plan in `scratch/plan.md`
 action_style: procedural
 ---
-Plan a card batch in `scratch/plan.md`: what each card needs, which shared mechanism it rides on, and the order to build them in.
+Plan the batch in `scratch/plan.md`. Faithful card behavior, engine clarity,
+simplicity, elegance and performance are all goals. Identify the gaps these
+cards expose in the rules vocabulary and the slices that will close them.
 
 1. Read the cohort, its interaction examples and the set ledger. Check each
    card against the native rules types (`managym/state/`) and catalog
@@ -27,12 +29,9 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    ownership and wire/observation shapes up front rather than derived flags or
    card-specific fields.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
-   30–50 minutes of implementation each (one shared primitive with every card
-   in the batch it unlocks, a unification of a split vocabulary or cramped owner
-   the batch adds to or edits, or 10–30 cards that already compose). Avoid tiny
-   one-card slices (unless one card alone exercises a new primitive) and avoid
-   oversized multi-primitive slices that saturate context. List the slices in
-   build order, with the riskiest mechanism work first.
+   30–50 minutes, riskiest mechanism first. Build one shared primitive with
+   every card it unlocks in the batch, unify a split vocabulary the batch
+   extends or a cramped owner it edits, or build 10–30 cards that already compose.
 4. Give each slice its focused `cargo test` filter, the constructed
    interactions that show its cards working together, and any native, Python,
    LLM-text or learning-token surfaces it changes. Offers stay complete;
@@ -40,13 +39,13 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    Identify who owns any caches and which work grows with board size. Name the
    large-board shapes that could make the new cards expensive (which new cards,
    many copies or many distinct choices) so `card-perf` runs them as
-   [stress states](../../docs/development.md#stress-states).
+   [stress states](../../docs/development.md#stress-states). Include the
+   [handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   in the final slice.
 5. List obsolete symbols each slice deletes (no invented deletion for a pure
    addition) and record the author's synergies and interaction checks in
    `scratch/plan.md`. Card authors don't choose experiment decks or launch
    training; known bugs stay scoped defects, not support gates.
-6. Plan the [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
-   for the final implementation slice.
 
 Run again on an existing plan, keep finished slices and change only what the
 code now contradicts. A cross-Task handoff names a committed revision and
