@@ -15,7 +15,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{Effect, PaymentCost},
+        ability::{ContextRead, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -2161,11 +2161,7 @@ impl Observation {
         viewer: PlayerId,
     ) -> StackObjectData {
         let source_power = game
-            .stack_object_reads(
-                stack_object,
-                Effect::reads_source_power,
-                crate::state::ability::Ability::reads_source_power,
-            )
+            .stack_object_reads(stack_object, ContextRead::SourcePower)
             .then_some(stack_object.source_object())
             .and_then(|object| game.permanent_power_or_lki(object));
         let paid_amount = match stack_object {

@@ -99,34 +99,13 @@ impl Ability {
         }
     }
 
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_paid_cost(&self) -> bool {
-        self.reads(ContextRead::PaidCost)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         let Self::Triggered {
             effects,
             intervening_if,
             ..
         } = self;
-        effects.iter().any(|effect| effect.reads(read))
-            || intervening_if.as_ref().is_some_and(|c| c.reads(read))
+        read.in_effects(effects) || intervening_if.as_ref().is_some_and(|c| c.reads(read))
     }
 }
 
@@ -642,8 +621,10 @@ impl CompareOp {
         }
     }
 }
+
+/// A fact a rules program reads from its resolving context.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ContextRead {
+pub enum ContextRead {
     SourcePower,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
@@ -654,6 +635,12 @@ enum ContextRead {
     SourceLki,
     /// Batch objects bound onto the trigger's `remembered` set ("those creatures").
     Remembered,
+}
+
+impl ContextRead {
+    pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
+        effects.into_iter().any(|effect| effect.reads(self))
+    }
 }
 
 impl Condition {
@@ -2569,26 +2556,6 @@ impl Default for Effect {
 }
 
 impl Effect {
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-    /// Reads a source characteristic other than power, which a stacked
-    /// ability keeps as last known information once its source has left.
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_paid_cost(&self) -> bool {
-        self.reads(ContextRead::PaidCost)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
     fn reads(&self, read: ContextRead) -> bool {
         let target_reads_power = match self {
             Self::TargetClause { requirement, .. } => requirement.reads_source_power(),

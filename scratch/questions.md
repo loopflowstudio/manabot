@@ -20,3 +20,5 @@
   is unanswered. The Chosen instruction regression uses a constructed test.
 - Review question 1 at 082abd91c (card reading a resolution payment's own
   payer): took 1a, none known; no Task until a card needs it.
+- The receipt writer checks for a paid-cost read only after it finds a payer
+  to show. That choice keeps the policy path free of contribution-list copies.

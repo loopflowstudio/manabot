@@ -16,8 +16,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
+            Ability, Actor, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency,
+            Effect, EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
@@ -1209,8 +1209,11 @@ impl Game {
                         if once && emitted {
                             return;
                         }
-                        let context =
-                            self.trigger_context(ability.reads_triggering_object(), &member, event);
+                        let context = self.trigger_context(
+                            ability.reads(ContextRead::TriggeringObject),
+                            &member,
+                            event,
+                        );
                         if intervening_if.as_ref().is_some_and(|condition| {
                             !self.check_intervening_if(
                                 condition,
@@ -1222,7 +1225,7 @@ impl Game {
                             return;
                         }
                         let remembered =
-                            self.member_remembered(&member, ability.reads_remembered());
+                            self.member_remembered(&member, ability.reads(ContextRead::Remembered));
                         // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
                         let count = *copies
                             .get_or_insert_with(|| 1 + self.additional_trigger_times(source));
@@ -1712,8 +1715,8 @@ impl Game {
                         continue;
                     };
                     let effects = trigger.effects.effects();
-                    let reads_triggering = effects.iter().any(Effect::reads_triggering_object);
-                    let reads_remembered = effects.iter().any(Effect::reads_remembered);
+                    let reads_triggering = ContextRead::TriggeringObject.in_effects(effects);
+                    let reads_remembered = ContextRead::Remembered.in_effects(effects);
                     self.collect_occurrences(
                         leaf,
                         event,

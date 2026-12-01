@@ -951,46 +951,30 @@ impl Decision {
     pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {
         use DecisionBranch::*;
 
-        let mut modes: &[Vec<Effect>] = &[];
-        let branches = match self {
-            Self::ChooseObject { effect, .. } => {
-                [Some((Chosen, std::slice::from_ref(effect.as_ref()))), None]
-            }
-            Self::SelectCards {
-                effects,
-                if_declined,
-                ..
-            } => [
-                Some((Selected, effects.as_slice())),
-                Some((NoneSelected, if_declined.as_slice())),
-            ],
-            Self::Payment(progress) => [
-                Some((Paid, progress.if_paid.as_slice())),
-                Some((Declined, progress.if_declined.as_slice())),
-            ],
-            Self::ChoosePaymentX { if_paid, .. } => [Some((Paid, if_paid.as_slice())), None],
-            Self::ManaSpend { completion, .. } => match completion.as_ref() {
-                SpendCompletion::Resolution(progress) => {
-                    [Some((Paid, progress.if_paid.as_slice())), None]
-                }
-                _ => [None, None],
-            },
-            Self::CastDuringResolution {
-                offer: ResolutionCastOffer::ChooseExiled { if_declined, .. },
-                ..
-            } => [Some((Declined, if_declined.as_slice())), None],
-            Self::Modal { modes: choices, .. } => {
-                modes = choices;
-                [None, None]
-            }
-            _ => [None, None],
-        };
-        branches.into_iter().flatten().chain(
-            modes
-                .iter()
-                .enumerate()
-                .map(|(index, effects)| (Mode(index), effects.as_slice())),
-        )
+        (0..).map_while(move |index| {
+            let branch: (DecisionBranch, &[Effect]) = match (self, index) {
+                (Self::ChooseObject { effect, .. }, 0) => (Chosen, std::slice::from_ref(effect)),
+                (Self::SelectCards { effects, .. }, 0) => (Selected, effects),
+                (Self::SelectCards { if_declined, .. }, 1) => (NoneSelected, if_declined),
+                (Self::Payment(progress), 0) => (Paid, &progress.if_paid),
+                (Self::Payment(progress), 1) => (Declined, &progress.if_declined),
+                (Self::ChoosePaymentX { if_paid, .. }, 0) => (Paid, if_paid),
+                (Self::ManaSpend { completion, .. }, 0) => match completion.as_ref() {
+                    SpendCompletion::Resolution(progress) => (Paid, &progress.if_paid),
+                    _ => return None,
+                },
+                (
+                    Self::CastDuringResolution {
+                        offer: ResolutionCastOffer::ChooseExiled { if_declined, .. },
+                        ..
+                    },
+                    0,
+                ) => (Declined, if_declined),
+                (Self::Modal { modes, .. }, index) => (Mode(index), modes.get(index)?),
+                _ => return None,
+            };
+            Some(branch)
+        })
     }
 
     pub fn player(&self) -> PlayerId {
