@@ -28,3 +28,8 @@
   copies of melded permanents on the full-definition path.
 - Ship `last known in frame` with byte-identical owners for 0.3.x (Q3a,
   same irreversible choice as kickoff 1a); the 0.4.0 LKI table stays deferred.
+
+# Compress
+
+- Decision context requests text while building frames. Capture adds text to
+  its frames after hashing the policy observation, preserving its identity.

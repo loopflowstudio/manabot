@@ -13,7 +13,7 @@ against `max_facts=512`, on 18- and 20-permanent boards) encode within 512
 facts. Uncharted Voyage and its child Surveil frame together emit fewer than
 100 execution tokens.
 
-## What the code does today
+## Starting point
 
 - `Projection` (`managym/src/agent/effect_execution.rs:289`) is built per
   frame by seven `project_*` entry points; `last_known: Vec<ObjectId>` lives
@@ -61,17 +61,12 @@ Academy flattens summaries, so only the owner writes one.
 
 ### 1. Snapshots shared across the frames of one observation
 
-One walk projects every frame: `project_continuation_frames(&self, viewer,
-frames: &mut [ContinuationFrame], text: bool)` in `continuation.rs`, owning
-one `LastKnown` (`(ObjectId, owning frame, ordinal)` list) and passing it
-with the frame index to every `project_*`. `continuation_frames` builds the
-headers and calls it with `text = false`; `describe_effect_execution`
-calls the same function with `text = true` (keeping `finish`'s parity
-check, now over identical order). The hand-written cursor walk in
-`describe_effect_execution` goes. `project_trigger_damage` is deleted and
-its `DamageEvent::Amount` field folds into `project_stack_object` (as
-`project_pending_trigger` already does). `Projection.last_known` stays the
-within-frame guard.
+`Game::project_effect_execution` visits the viewer's frame headers in order.
+It owns the map from `ObjectId` to the owning frame and ordinal. Each
+`Projection` tracks the objects already read in its frame. Stack and pending
+triggers share the same writer for `DamageEvent::Amount`. Decision context
+requests text when building frames. Capture adds it after hashing the policy
+observation, with a debug assertion that the tokens agree.
 
 `lki()` and `spell_lki()`:
 
@@ -170,7 +165,7 @@ in debug, passing these new tests:
 4. **Same definition, two departed objects.** Two departed tokens of one
    definition in one owning frame get ordinals 1 and 2 and a later frame's
    pointer names the right one.
-5. **Text pass agrees.** `describe_effect_execution` on position 1 leaves
+5. **Text pass agrees.** Projecting text on position 1 leaves
    tokens unchanged (the `finish` assertion) with a cast caller chain and an
    announcement both present. The owner's text carries
    `last known snapshot: R<frame>#<ordinal>` and the repeat's note reads
@@ -216,8 +211,8 @@ repeat, the test fails and the break is declared with
 - `manabot/semantic/text_observation.py` and Academy read the description
   and summary strings; `decision_context_from_frames` flattens summaries, so
   a repeat writes none.
-- `agent/heuristic/tests.rs:946` calls `project_decision` directly and takes
-  the new arguments.
+- The heuristic test in `agent/heuristic/tests.rs` reads the suspended choice
+  through `continuation_frames`.
 - Engine Budget digests (`managym/perf/baseline.json`): adopt with
   `scripts/engine_budget.py record --reason` only if a benchmark position
   moves.
@@ -267,6 +262,12 @@ repeat, the test fails and the break is declared with
    realign. The remaining mismatch (asymmetric owner/pointer contract, raw
    `last known definition`) is the accepted 0.3.x boundary below. No
    implementation work remains.
+6. **Compress** — `Game::project_effect_execution` in
+   `agent/effect_execution.rs` owns the snapshot addresses and finishes
+   each frame. Decision context requests tokens and text in one pass.
+   Capture still adds text after computing the policy observation identity.
+   The focused Rust filter passed 22 tests, including both constructed
+   overflow positions, decision capture and the heuristic's suspended choice.
 
 The two overflow regressions use constructed positions. The original MTG-540
 R2 receipts have not been replayed. Engine Budget remains for CI.
@@ -282,9 +283,8 @@ Updated ahead of implementation:
   observation-wide last-known snapshot ownership and `last known in frame`
   pointers across continuation frames, owner-only `pending` summaries,
   v11 checkpoint compatibility, and compact catalog-matched copiable forms.
-- `managym/README.md`: updates the fact-kind 14 continuation projection and
-  `describe_effect_execution` summary to match the single frame-ordered walk,
-  shared snapshots, and compact copiable forms.
+- `managym/README.md`: describes the fact-kind 14 projection and links to
+  the token and text encodings.
 
 ## Deferred findings
 

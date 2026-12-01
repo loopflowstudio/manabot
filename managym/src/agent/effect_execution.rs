@@ -9,21 +9,26 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use crate::{
     agent::{
         ability_description::{effects_description, mana_description},
-        continuation::{ContinuationFrame, VisibleReference},
+        continuation::{kind, ContinuationFrame, VisibleReference},
     },
     cards::{
         content_pack::default_content_pack,
         tokens::{name_value, TokenKind, TokenWriter},
     },
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, SpendCompletion},
+        decision::{
+            Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
+            SuspendedResolution,
+        },
         event::GameEvent,
-        game::{ActivationSource, CastChoices, Game},
+        game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
@@ -289,14 +294,8 @@ struct Text {
     summary: Vec<String>,
 }
 
-/// Snapshot addresses in this viewer's continuation frame order.
-#[derive(Default)]
-pub(super) struct LastKnown {
-    owners: Vec<(ObjectId, usize, usize)>,
-}
-
-pub(super) struct Projection<'game, 'snapshots> {
-    game: &'game Game,
+struct Projection<'a> {
+    game: &'a Game,
     viewer: PlayerId,
     tokens: TokenWriter<'static>,
     /// Whether any retained fact has been written. Nothing retained means no
@@ -304,18 +303,19 @@ pub(super) struct Projection<'game, 'snapshots> {
     started: bool,
     references: Vec<VisibleReference>,
     text: Option<Text>,
-    last_known: Vec<ObjectId>,
-    snapshots: &'snapshots mut LastKnown,
+    objects_read: Vec<ObjectId>,
+    /// One-based (owner frame, ordinal) for each emitted snapshot.
+    snapshots: &'a mut BTreeMap<ObjectId, (usize, usize)>,
     frame: usize,
     owned_snapshots: usize,
 }
 
-impl<'game, 'snapshots> Projection<'game, 'snapshots> {
-    pub(super) fn new(
-        game: &'game Game,
+impl<'a> Projection<'a> {
+    fn new(
+        game: &'a Game,
         viewer: PlayerId,
         text: bool,
-        snapshots: &'snapshots mut LastKnown,
+        snapshots: &'a mut BTreeMap<ObjectId, (usize, usize)>,
         frame: usize,
     ) -> Self {
         Self {
@@ -325,7 +325,7 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
             started: false,
             references: Vec::new(),
             text: text.then(Text::default),
-            last_known: Vec::new(),
+            objects_read: Vec::new(),
             snapshots,
             frame,
             owned_snapshots: 0,
@@ -429,28 +429,23 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
 
     /// Each frame writes at most one occurrence for this object.
     fn first_object_read(&mut self, object: ObjectId) -> bool {
-        if self.last_known.contains(&object) {
+        if self.objects_read.contains(&object) {
             return false;
         }
-        self.last_known.push(object);
+        self.objects_read.push(object);
         true
     }
 
     /// Write a pointer to a previously emitted snapshot or reserve its address.
     fn owns_snapshot(&mut self, object: ObjectId) -> bool {
-        if let Some(&(_, frame, ordinal)) = self
-            .snapshots
-            .owners
-            .iter()
-            .find(|&&(id, _, _)| id == object)
-        {
+        if let Some(&(frame, ordinal)) = self.snapshots.get(&object) {
             self.field_tokens(LAST_KNOWN_IN_FRAME, &(frame, ordinal));
             self.note(|| format!("{LAST_KNOWN_IN_FRAME}: R{frame}#{ordinal}"));
             return false;
         }
         self.owned_snapshots += 1;
         let (frame, ordinal) = (self.frame, self.owned_snapshots);
-        self.snapshots.owners.push((object, frame, ordinal));
+        self.snapshots.insert(object, (frame, ordinal));
         self.note(|| format!("last known snapshot: R{frame}#{ordinal}"));
         true
     }
@@ -461,10 +456,7 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
         if !self.first_object_read(spell.object) {
             return;
         }
-        let definition = VisibleReference {
-            definition: Some(spell.definition_id.0),
-            ..Default::default()
-        };
+        let definition = VisibleReference::definition(Some(spell.definition_id.0));
         self.reference("pre-event object", definition);
         if !self.owns_snapshot(spell.object) {
             return;
@@ -576,10 +568,7 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
         // so continuation-to-action context can read the retained program.
         self.reference(
             "execution holder",
-            VisibleReference {
-                player: Some(frame.controller),
-                ..Default::default()
-            },
+            VisibleReference::player(frame.controller),
         );
         let tokens = self.tokens.into_rules_tokens();
         debug_assert!(
@@ -990,13 +979,7 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
             .or(values.definition_id)
             .filter(|id| Some(*id) != shown_referenced)
         {
-            self.reference(
-                "copy definition",
-                VisibleReference {
-                    definition: Some(id.0),
-                    ..Default::default()
-                },
-            );
+            self.reference("copy definition", VisibleReference::definition(Some(id.0)));
         }
         if catalog_row.is_none() {
             self.tokens
@@ -1007,23 +990,16 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
             let (front, _) = &faces.front;
             self.reference(
                 "copy front face",
-                VisibleReference {
-                    definition: Some(front.0),
-                    ..Default::default()
-                },
+                VisibleReference::definition(Some(front.0)),
             );
         }
         // The full definition already includes the inherited exceptions.
         let inherited = catalog_row
             .and(values.copy.as_ref())
             .map_or(&[][..], |copy| copy.exceptions.as_slice());
-        match (inherited, extra_exceptions) {
-            ([], []) => (),
-            ([], exceptions) | (exceptions, []) => self.field("copy exceptions", &exceptions),
-            _ => {
-                let exceptions: Vec<_> = inherited.iter().chain(extra_exceptions).collect();
-                self.field("copy exceptions", &exceptions);
-            }
+        let exceptions: Vec<_> = inherited.iter().chain(extra_exceptions).collect();
+        if !exceptions.is_empty() {
+            self.field("copy exceptions", &exceptions);
         }
     }
 
@@ -1403,27 +1379,15 @@ pub(crate) fn receipt_matters(
 /// Project the payment in progress onto its announcement frame: how many
 /// counters a removal cost still owes (Quilled Greatwurm), then what the
 /// payment has already committed. Writes nothing when neither applies.
-pub(super) fn project_pending_payment(
-    mut out: Projection<'_, '_>,
-    payment: &Payment,
-    frame: &mut ContinuationFrame,
-) {
-    let remaining = match payment.owed.first() {
-        Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
-        _ => None,
-    };
-    if remaining.is_none() && payment.receipt.is_empty() {
-        return;
-    }
-    if let Some(remaining) = remaining {
-        out.field("counters remaining", &remaining);
+fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
+    if let Some(CostComponent::RemoveCounters { remaining, .. }) = payment.owed.first() {
+        out.field("counters remaining", remaining);
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
         });
     }
     out.receipt(&payment.receipt, None);
-    out.finish(frame);
 }
 
 fn trigger_reads<'a>(
@@ -1442,6 +1406,67 @@ fn trigger_reads<'a>(
 }
 
 impl Game {
+    /// The headers already encode which parts of the game this viewer can see
+    /// and their order. Both products assign snapshot addresses in that order.
+    pub(crate) fn project_effect_execution(
+        &self,
+        viewer: PlayerId,
+        frames: &mut [ContinuationFrame],
+        text: bool,
+    ) {
+        let mut snapshots = BTreeMap::new();
+        let mut stack = self.state.stack_objects.iter().rev();
+        let mut triggers = self.viewer_pending_triggers(viewer);
+        let mut parts = self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+            .flat_map(SuspendedResolution::continuation);
+        for (index, frame) in frames.iter_mut().enumerate() {
+            let mut out = Projection::new(self, viewer, text, &mut snapshots, index + 1);
+            if frame.trigger_damage > 0 {
+                out.field("DamageEvent::Amount", &frame.trigger_damage);
+            }
+            match frame.kind {
+                kind::SPELL..=kind::TRIGGERED_ABILITY => {
+                    let object = stack.next().expect("stack frame has an object");
+                    project_stack_object(&mut out, object);
+                }
+                kind::ANNOUNCEMENT => match &self.pending_choice {
+                    Some(PendingChoice::DivideAmongTargets { spell, .. }) => {
+                        out.division(&spell.targets, &spell.target_shares);
+                    }
+                    Some(PendingChoice::Pay { payment, .. }) => {
+                        project_pending_payment(&mut out, payment);
+                    }
+                    _ => {}
+                },
+                kind::RESOLUTION | kind::OBLIGATION => {
+                    match parts.next().expect("suspended frame has retained work") {
+                        ResolutionRef::Frame(effect) => {
+                            debug_assert_eq!(frame.kind, kind::RESOLUTION);
+                            project_frame(&mut out, effect);
+                        }
+                        ResolutionRef::Decision(decision) => {
+                            debug_assert_eq!(frame.kind, kind::OBLIGATION);
+                            project_decision(&mut out, decision);
+                        }
+                    }
+                }
+                kind::WAITING_TRIGGER | kind::PLACING_TRIGGER => {
+                    let trigger = triggers
+                        .next()
+                        .expect("trigger frame has a pending trigger");
+                    project_pending_trigger(&mut out, trigger);
+                }
+                _ => continue,
+            }
+            out.finish(frame);
+        }
+    }
+
     pub(super) fn stack_object_reads(
         &self,
         object: &crate::state::stack_object::StackObject,
@@ -1484,27 +1509,14 @@ pub(crate) fn division_description(
         .join(", ")
 }
 
-pub(super) fn project_division(
-    mut out: Projection<'_, '_>,
-    spell: &AnnouncedSpell,
-    frame: &mut ContinuationFrame,
-) {
-    out.division(&spell.targets, &spell.target_shares);
-    out.finish(frame);
-}
-
 /// Project the payment and any departed object the trigger reads.
 /// Both text and policy read these same public facts.
-pub(super) fn project_stack_object(
-    mut out: Projection<'_, '_>,
+fn project_stack_object(
+    out: &mut Projection<'_>,
     object: &crate::state::stack_object::StackObject,
-    frame: &mut ContinuationFrame,
 ) {
     use crate::state::stack_object::StackObject;
     let game = out.game;
-    if frame.trigger_damage > 0 {
-        out.field("DamageEvent::Amount", &frame.trigger_damage);
-    }
     if let StackObject::Spell(spell) = object {
         out.division(&spell.targets, &spell.target_shares);
     }
@@ -1527,20 +1539,15 @@ pub(super) fn project_stack_object(
     if let Some(spent) = super::continuation::stack_receipt(object) {
         out.receipt(spent, Some(object.source_object()));
     }
-    out.finish(frame);
 }
 
 /// Project a pending trigger's departed triggering object, as its
 /// stacked ability will (`project_stack_object`).
-pub(super) fn project_pending_trigger(
-    mut out: Projection<'_, '_>,
+fn project_pending_trigger(
+    out: &mut Projection<'_>,
     trigger: &crate::flow::trigger::PendingTrigger,
-    frame: &mut ContinuationFrame,
 ) {
     let game = out.game;
-    if frame.trigger_damage > 0 {
-        out.field("DamageEvent::Amount", &frame.trigger_damage);
-    }
     if let Some(target) = trigger.context.filter(|_| {
         trigger_reads(
             || game.pending_trigger_face(trigger),
@@ -1552,17 +1559,12 @@ pub(super) fn project_pending_trigger(
     }) {
         out.retained_target(target);
     }
-    out.finish(frame);
 }
 
 /// Project a suspended effect frame's retained work. `text` additionally
 /// renders its description and summaries; the policy occurrence is identical
 /// either way.
-pub(super) fn project_frame(
-    mut out: Projection<'_, '_>,
-    effect: &EffectFrame,
-    frame: &mut ContinuationFrame,
-) {
+fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame) {
     let game = out.game;
     if let Some(controller) = effect.resolving_controller {
         out.field("resolving controller", &controller);
@@ -1644,15 +1646,10 @@ pub(super) fn project_frame(
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
-    out.finish(frame);
 }
 
 /// Project a suspended decision's retained progress; see [`project_frame`].
-pub(super) fn project_decision(
-    mut out: Projection<'_, '_>,
-    decision: &Decision,
-    frame: &mut ContinuationFrame,
-) {
+fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
     let (game, viewer) = (out.game, out.viewer);
     match decision {
         Decision::ManaSpend {
@@ -1733,10 +1730,7 @@ pub(super) fn project_decision(
                 let definition = game.state.cards[*card].definition;
                 out.reference(
                     "meld component",
-                    VisibleReference {
-                        definition: Some(definition.0),
-                        ..Default::default()
-                    },
+                    VisibleReference::definition(Some(definition.0)),
                 );
                 out.note(|| {
                     format!(
@@ -2086,15 +2080,12 @@ pub(super) fn project_decision(
         Decision::ManaUpfront { .. }
         | Decision::ManaChoice { .. }
         | Decision::Learn { .. }
-        | Decision::NameCard { .. } => return,
+        | Decision::NameCard { .. } => {}
     }
-    out.finish(frame);
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
     use crate::{
         cards::tokens::{name_value, TokenKind},
@@ -2117,7 +2108,7 @@ mod tests {
     }
 
     fn entry_notes(game: &Game, face: EntryFace) -> Vec<String> {
-        let mut snapshots = LastKnown::default();
+        let mut snapshots = BTreeMap::new();
         let mut out = Projection::new(game, PlayerId(0), true, &mut snapshots, 1);
         out.entry(&ZoneEntry {
             face,
@@ -2145,16 +2136,48 @@ mod tests {
         )
     }
 
+    fn projected_frame(game: &Game, write: impl FnOnce(&mut Projection<'_>)) -> ContinuationFrame {
+        let mut snapshots = BTreeMap::new();
+        let mut out = Projection::new(game, PlayerId(0), false, &mut snapshots, 1);
+        write(&mut out);
+        let mut frame = ContinuationFrame::default();
+        out.finish(&mut frame);
+        frame
+    }
+
+    fn label(name: &str) -> (u16, i32) {
+        (TokenKind::Text as u16, name_value(name))
+    }
+
+    fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {
+        let tokens = &frame.effect_execution;
+        let offset = tokens.iter().position(|&token| token == label(name))?;
+        let slot = tokens[offset + 1].1 as usize;
+        frame.effect_execution_references[slot - 1].definition
+    }
+
+    fn assert_pending_exceptions(frame: &ContinuationFrame, expected: &[CopyException]) {
+        let tokens = &frame.effect_execution;
+        let start = tokens
+            .iter()
+            .position(|&t| t == label("copy exceptions"))
+            .unwrap()
+            + 1;
+        let end = tokens
+            .iter()
+            .position(|&t| t == label("bind result"))
+            .unwrap();
+        assert_eq!(
+            tokens[start..end],
+            crate::cards::tokens::rules_tokens(&expected, default_content_pack()).unwrap()
+        );
+    }
+
     fn departing_copy_frame(game: &mut Game, object: ObjectId) -> ContinuationFrame {
         game.move_object(object, ZoneType::Graveyard);
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
-        let mut snapshots = LastKnown::default();
-        let mut out = Projection::new(game, PlayerId(0), false, &mut snapshots, 1);
-        out.lki(lki);
-        let mut frame = ContinuationFrame::default();
-        out.finish(&mut frame);
-        frame
+        projected_frame(game, |out| out.lki(lki))
     }
 
     #[test]
@@ -2163,7 +2186,6 @@ mod tests {
         let viewer = PlayerId(0);
         let mut game = mountain_game(554);
         let source = pack.instantiate("Gray Ogre", viewer, PublicId(0)).unwrap();
-        let label = |name| (TokenKind::Text as u16, name_value(name));
         for excepted in [false, true] {
             let exceptions = if excepted {
                 vec![CopyException::SetBasePt {
@@ -2262,14 +2284,9 @@ mod tests {
 
         let extra = CopyException::Nonlegendary;
         let batch = token_copy_batch(&game, &game.state[object], vec![extra.clone()]);
-        let mut snapshots = LastKnown::default();
-        let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
-        out.batch(&batch);
-        let mut pending = ContinuationFrame::default();
-        out.finish(&mut pending);
+        let pending = projected_frame(&game, |out| out.batch(&batch));
         let departed = departing_copy_frame(&mut game, object);
 
-        let label = |name| (TokenKind::Text as u16, name_value(name));
         for frame in [&departed, &pending] {
             let tokens = &frame.effect_execution;
             assert!(tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
@@ -2287,20 +2304,7 @@ mod tests {
         assert!(!departed
             .effect_execution
             .contains(&label("copy exceptions")));
-        let exceptions = pending
-            .effect_execution
-            .split(|&token| token == label("copy exceptions"))
-            .nth(1)
-            .expect("pending copy exceptions");
-        let end = exceptions
-            .iter()
-            .position(|&token| token == label("bind result"))
-            .unwrap();
-        let mut expected = TokenWriter::new(pack);
-        expected
-            .append_rules(&std::slice::from_ref(&extra))
-            .unwrap();
-        assert_eq!(exceptions[..end], expected.into_rules_tokens());
+        assert_pending_exceptions(&pending, &[extra]);
     }
 
     #[test]
@@ -2315,19 +2319,10 @@ mod tests {
             .unwrap();
         fang.show_melded(result, pack.definition(result).unwrap().printed.clone());
         let batch = token_copy_batch(&game, &fang, Vec::new());
-        let mut snapshots = LastKnown::default();
-        let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
-        out.batch(&batch);
-        let mut frame = ContinuationFrame::default();
-        out.finish(&mut frame);
+        let frame = projected_frame(&game, |out| out.batch(&batch));
         let tokens = &frame.effect_execution;
-        let reference = tokens
-            .iter()
-            .position(|&token| token == (TokenKind::Text as u16, name_value("copy definition")))
-            .unwrap();
-        let slot = tokens[reference + 1].1 as usize;
         assert_eq!(
-            frame.effect_execution_references[slot - 1].definition,
+            referenced_definition(&frame, "copy definition"),
             Some(result.0)
         );
         assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
@@ -2350,55 +2345,34 @@ mod tests {
             toughness: None,
         };
         let back = pack.transforming_faces(&cecil).unwrap().turned_over();
-        cecil.apply_copy_exceptions(&[inherited]);
+        cecil.apply_copy_exceptions(std::slice::from_ref(&inherited));
         cecil.show_transforming_face(back);
-        let label = |name| (TokenKind::Text as u16, name_value(name));
-        for (source, front) in [(&ran, None), (&cecil, Some(cecil_front))] {
-            let batch = token_copy_batch(&game, source, vec![CopyException::Nonlegendary]);
-            let mut snapshots = LastKnown::default();
-            let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
-            out.batch(&batch);
-            let mut frame = ContinuationFrame::default();
-            out.finish(&mut frame);
+        let extra = CopyException::Nonlegendary;
+        for (source, front, expected) in [
+            (&ran, None, vec![extra.clone()]),
+            (&cecil, Some(cecil_front), vec![inherited, extra.clone()]),
+        ] {
+            let batch = token_copy_batch(&game, source, vec![extra.clone()]);
+            let frame = projected_frame(&game, |out| out.batch(&batch));
             let tokens = &frame.effect_execution;
-            let reference = |name| {
-                let offset = tokens.iter().position(|&token| token == label(name))?;
-                let slot = tokens[offset + 1].1 as usize;
-                frame.effect_execution_references[slot - 1].definition
-            };
-            assert_eq!(reference("copy definition"), Some(source.definition_id.0));
-            assert_eq!(reference("copy front face"), front.map(|id| id.0));
+            assert_eq!(
+                referenced_definition(&frame, "copy definition"),
+                Some(source.definition_id.0)
+            );
+            assert_eq!(
+                referenced_definition(&frame, "copy front face"),
+                front.map(|id| id.0)
+            );
             for name in ["CardDefinition", "CardDefId", "CopyEffect"] {
                 assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value(name))));
             }
-            let exceptions = tokens
-                .split(|&token| token == label("copy exceptions"))
-                .nth(1)
-                .expect("copy exception field");
-            let variants: Vec<_> = exceptions
-                .iter()
-                .take_while(|&&token| token != label("bind result"))
-                .filter_map(|&(kind, value)| (kind == TokenKind::Variant as u16).then_some(value))
-                .collect();
-            let expected: &[i32] = if front.is_some() {
-                &[
-                    name_value("Modification::SetBasePt"),
-                    name_value("Modification::Nonlegendary"),
-                ]
-            } else {
-                &[name_value("Modification::Nonlegendary")]
-            };
-            assert_eq!(variants, expected);
+            assert_pending_exceptions(&frame, &expected);
         }
     }
 
     #[test]
     fn last_known_cast_caller_assigns_distinct_ordinals_to_the_same_definition() {
-        use crate::{
-            agent::continuation::kind,
-            flow::{decision::SuspendedResolution, game::PendingChoice},
-            state::mana::ManaCost,
-        };
+        use crate::state::mana::ManaCost;
 
         let viewer = PlayerId(0);
         let deck = BTreeMap::from([
@@ -2465,7 +2439,6 @@ mod tests {
             }),
         });
 
-        let label = |name| (TokenKind::Text as u16, name_value(name));
         let mut frames = game.continuation_frames(viewer);
         let owner = frames
             .iter()
@@ -2496,7 +2469,7 @@ mod tests {
                 (TokenKind::Integer as u16, 2),
             ]
         );
-        game.describe_effect_execution(viewer, &mut frames);
+        game.project_effect_execution(viewer, &mut frames, true);
         let owner_description = frames[owner]
             .effect_execution_description
             .as_deref()
@@ -2576,7 +2549,6 @@ mod tests {
         let [frame] = frames.as_slice() else {
             panic!("one stacked damage trigger");
         };
-        let label = |name| (TokenKind::Text as u16, name_value(name));
         assert!(frame
             .effect_execution
             .windows(2)
@@ -2584,7 +2556,7 @@ mod tests {
         assert!(frame
             .effect_execution
             .contains(&label("last known characteristics")));
-        game.describe_effect_execution(viewer, &mut frames);
+        game.project_effect_execution(viewer, &mut frames, true);
         assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
     }
 
@@ -2615,18 +2587,18 @@ mod tests {
                 ChosenObjectAction::Other,
             ),
         ] {
-            let mut frame = ContinuationFrame::default();
-            project_decision(
-                Projection::new(&game, player, false, &mut LastKnown::default(), 1),
-                &Decision::ChooseObject {
-                    player,
-                    predicate: predicate.clone(),
-                    excluded: Vec::new(),
-                    optional: false,
-                    effect: Box::new(effect),
-                },
-                &mut frame,
-            );
+            let frame = projected_frame(&game, |out| {
+                project_decision(
+                    out,
+                    &Decision::ChooseObject {
+                        player,
+                        predicate: predicate.clone(),
+                        excluded: Vec::new(),
+                        optional: false,
+                        effect: Box::new(effect),
+                    },
+                )
+            });
             assert_eq!(chosen_object_action(&frame), expected);
         }
     }
@@ -2653,7 +2625,7 @@ mod tests {
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
-            game.describe_effect_execution(viewer, &mut frames);
+            game.project_effect_execution(viewer, &mut frames, true);
             let frame = frames
                 .iter()
                 .find(|frame| frame.kind == 5)
@@ -2682,14 +2654,12 @@ mod tests {
             .scenario_force_battlefield(viewer, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[permanent].as_ref().unwrap().object;
-        let mut snapshots = LastKnown::default();
-        let mut projection = Projection::new(&game, viewer, false, &mut snapshots, 1);
-        projection.entry(&ZoneEntry {
-            attached_to: Some(object),
-            ..Default::default()
+        let frame = projected_frame(&game, |out| {
+            out.entry(&ZoneEntry {
+                attached_to: Some(object),
+                ..Default::default()
+            })
         });
-        let mut frame = ContinuationFrame::default();
-        projection.finish(&mut frame);
         let label = (TokenKind::Text as u16, name_value("enters attached to"));
         assert!(frame
             .effect_execution

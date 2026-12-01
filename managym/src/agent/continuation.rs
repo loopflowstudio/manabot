@@ -4,7 +4,6 @@
 
 use super::observation_layout::relation;
 use super::{
-    effect_execution::{self, LastKnown, Projection},
     observation_encoder::ObservationEncodeError,
     observation_rows::{Cell, RowWriter, Table},
 };
@@ -147,8 +146,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
     /// Every retained fact as `name: value` text. Filled only by
-    /// `Game::describe_effect_execution` (decision context and capture); a policy
-    /// observation leaves it absent.
+    /// decision context and capture. Policy observations leave it absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect_execution_description: Option<String>,
     /// Plain-language pending work for the same viewer-safe Academy decision,
@@ -507,6 +505,14 @@ impl Game {
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
+        self.build_continuation_frames(viewer, false)
+    }
+
+    pub(crate) fn build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Vec<ContinuationFrame> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
         if let Some(opening) = self.state.opening() {
@@ -599,7 +605,7 @@ impl Game {
                 });
             }
         }
-        self.project_continuation_frames(viewer, &mut frames, false);
+        self.project_effect_execution(viewer, &mut frames, text);
         frames
     }
 
@@ -660,7 +666,7 @@ impl Game {
             .collect()
     }
 
-    fn viewer_pending_triggers(
+    pub(super) fn viewer_pending_triggers(
         &self,
         viewer: PlayerId,
     ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
@@ -1043,74 +1049,6 @@ impl Game {
         };
         frame.program(&effect.program);
         frame
-    }
-
-    /// Render the viewer's own suspended frames' effect execution as text:
-    /// the complete `name: value` description and plain-language summaries.
-    /// This is a presentation product of decision context and capture; the
-    /// policy observation leaves both fields empty and never builds strings.
-    pub(crate) fn describe_effect_execution(
-        &self,
-        viewer: PlayerId,
-        frames: &mut [ContinuationFrame],
-    ) {
-        self.project_continuation_frames(viewer, frames, true);
-    }
-
-    /// The headers already encode which parts of the game this viewer can see
-    /// and their order. Both products assign snapshot addresses in that order.
-    fn project_continuation_frames(
-        &self,
-        viewer: PlayerId,
-        frames: &mut [ContinuationFrame],
-        text: bool,
-    ) {
-        let mut snapshots = LastKnown::default();
-        let mut stack = self.state.stack_objects.iter().rev();
-        let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(SuspendedResolution::continuation);
-        for (index, frame) in frames.iter_mut().enumerate() {
-            let out = Projection::new(self, viewer, text, &mut snapshots, index + 1);
-            match frame.kind {
-                kind::SPELL..=kind::TRIGGERED_ABILITY => {
-                    let object = stack.next().expect("stack frame has an object");
-                    effect_execution::project_stack_object(out, object, frame);
-                }
-                kind::ANNOUNCEMENT => match &self.pending_choice {
-                    Some(PendingChoice::DivideAmongTargets { spell, .. }) => {
-                        effect_execution::project_division(out, spell, frame);
-                    }
-                    Some(PendingChoice::Pay { payment, .. }) => {
-                        effect_execution::project_pending_payment(out, payment, frame);
-                    }
-                    _ => {}
-                },
-                kind::RESOLUTION | kind::OBLIGATION => match parts.next() {
-                    Some(ResolutionRef::Frame(effect)) => {
-                        debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                        effect_execution::project_frame(out, effect, frame);
-                    }
-                    Some(ResolutionRef::Decision(decision)) => {
-                        debug_assert_eq!(frame.kind, kind::OBLIGATION);
-                        effect_execution::project_decision(out, decision, frame);
-                    }
-                    None => unreachable!("suspended frame has no retained work"),
-                },
-                kind::WAITING_TRIGGER | kind::PLACING_TRIGGER => {
-                    let trigger = triggers
-                        .next()
-                        .expect("trigger frame has a pending trigger");
-                    effect_execution::project_pending_trigger(out, trigger, frame);
-                }
-                _ => {}
-            }
-        }
     }
 
     fn resolution_decision_frame(
