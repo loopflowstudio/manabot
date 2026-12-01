@@ -15252,5 +15252,82 @@
     "power": "3",
     "toughness": "3",
     "type_line": "Creature — Vampire"
+  },
+  "Gift of Fangs": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{B}",
+    "name": "Gift of Fangs",
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2 as long as it's a Vampire. Otherwise, it gets -2/-2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Circle of Confinement": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Circle of Confinement",
+    "oracle_text": "When this enchantment enters, exile target creature an opponent controls with mana value 3 or less until this enchantment leaves the battlefield.\nWhenever an opponent casts a Vampire spell with the same name as a card exiled with this enchantment, you gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Odric, Blood-Cursed": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Deathtouch",
+      "Lifelink",
+      "Reach",
+      "Indestructible",
+      "Hexproof",
+      "First strike",
+      "Haste",
+      "Trample",
+      "Menace",
+      "Double strike"
+    ],
+    "mana_cost": "{1}{R}{W}",
+    "name": "Odric, Blood-Cursed",
+    "oracle_text": "When Odric enters, create X Blood tokens, where X is the number of abilities from among flying, first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance found among creatures you control. (Count each ability only once.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Vampire Soldier"
+  },
+  "Edgar, Charmed Groom": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{W}{B}",
+    "name": "Edgar, Charmed Groom",
+    "oracle_text": "Other Vampires you control get +1/+1.\nWhen Edgar dies, return it to the battlefield transformed under its owner's control.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Vampire Noble"
+  },
+  "Edgar Markov's Coffin": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "name": "Edgar Markov's Coffin",
+    "oracle_text": "At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov's Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
   }
 }

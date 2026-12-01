@@ -16,9 +16,10 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, GrantKey, KeywordAction, Per, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Ability, AbilitySet, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency,
+            Effect, EffectiveTrigger, GrantKey, KeywordAction, LinkedAbilitySource, Per,
+            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -1226,12 +1227,19 @@ impl Game {
                 }
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
+                let set = match origin {
+                    TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
+                    TriggerAbility::Granted(grant) => grant
+                        .acquired
+                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                };
                 self.collect_occurrences(
                     leaf,
                     event,
                     source.object,
                     source.controller,
                     true,
+                    Some(set),
                     |member| {
                         if once && emitted {
                             return;
@@ -1377,6 +1385,7 @@ impl Game {
         source_object: ObjectId,
         source_controller: PlayerId,
         source_was_on_battlefield: bool,
+        set: Option<AbilitySet>,
         mut emit: impl FnMut(TriggerMember),
     ) {
         match (condition, event) {
@@ -1473,6 +1482,7 @@ impl Game {
                 source_object,
                 source_controller,
                 source_was_on_battlefield,
+                set,
                 event,
             ) =>
             {
@@ -1757,6 +1767,7 @@ impl Game {
                         source_object,
                         trigger.controller,
                         false,
+                        None,
                         |member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
@@ -2059,7 +2070,14 @@ impl Game {
                             .turn
                             .ability_triggers_this_turn
                             .contains_key(&key))
-                        && self.trigger_condition_fires(leaf, object, owner, source_present, event)
+                        && self.trigger_condition_fires(
+                            leaf,
+                            object,
+                            owner,
+                            source_present,
+                            Some(AbilitySet::Printed(self.state[object].definition_id)),
+                            event,
+                        )
                         && intervening_if.as_ref().is_none_or(|condition| {
                             self.check_intervening_if(condition, owner, Some(object), None)
                         })
@@ -2322,12 +2340,16 @@ impl Game {
         }
     }
 
+    /// `set` names the ability set the trigger belongs to (CR 607.1a,
+    /// 607.5), so a predicate can read what that set exiled; `None` for a
+    /// delayed trigger, which links nothing.
     fn trigger_condition_fires(
         &self,
         condition: &TriggerCondition,
         source_object: ObjectId,
         source_controller: PlayerId,
         source_was_on_battlefield: bool,
+        set: Option<AbilitySet>,
         event: &GameEvent,
     ) -> bool {
         match (condition, event) {
@@ -2600,11 +2622,16 @@ impl Game {
                 },
             ) => {
                 let caster = *caster;
+                let linked = set.map(|set| LinkedAbilitySource {
+                    creator: source_object,
+                    set,
+                });
                 who.includes(source_controller, caster)
-                    && self.object_matches_with_source(
+                    && self.object_matches_linked(
                         *object,
                         predicate,
                         self.state.permanent_of(source_object),
+                        linked,
                     )
                     && match filter {
                         SpellTargetFilter::Any => true,

@@ -397,6 +397,15 @@ impl Game {
                 .map(|id| self.permanent_mana_value(id))
                 .collect::<std::collections::BTreeSet<_>>()
                 .len() as i32,
+            EffectValue::DistinctKeywords { of, listed } => {
+                let found = self
+                    .selected_permanents(of, frame)
+                    .into_iter()
+                    .fold(crate::state::card::Keywords::default(), |found, id| {
+                        found.union(self.with_layer_view(id, |view| view.keywords))
+                    });
+                listed.iter().filter(|&keyword| found.has(keyword)).count() as i32
+            }
             EffectValue::LifeTotal(who)
             | EffectValue::LifeGainedThisTurn(who)
             | EffectValue::LifeLostThisTurn(who)
@@ -1459,9 +1468,13 @@ impl Game {
                 }
                 None
             }
-            Effect::RemoveAllCounters { from } => {
+            Effect::RemoveAllCounters { from, kind } => {
+                let kinds = match kind {
+                    Some(kind) => std::slice::from_ref(kind),
+                    None => &CounterKind::ALL[..],
+                };
                 for id in self.selected_permanents(from, frame) {
-                    for kind in CounterKind::ALL {
+                    for &kind in kinds {
                         let count = self.state.permanents[id]
                             .as_ref()
                             .map_or(0, |permanent| permanent.counter_count(kind));

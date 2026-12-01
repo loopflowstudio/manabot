@@ -1158,6 +1158,47 @@ impl Game {
         )
     }
 
+    /// `object_matches_with_source`, also answering
+    /// `exiled_with_source_name` from the cards `linked` exiled (CR 607.2a):
+    /// the object's name must be nonempty (CR 201.2a) and equal a card's
+    /// name. Tokens exiled that way have ceased to exist (CR 111.7).
+    pub(super) fn object_matches_linked(
+        &self,
+        object_id: ObjectId,
+        predicate: &CardPredicate,
+        source: Option<PermanentId>,
+        linked: Option<crate::state::ability::LinkedAbilitySource>,
+    ) -> bool {
+        if !predicate.exiled_with_source_name {
+            return self.object_matches_with_source(object_id, predicate, source);
+        }
+        let Some(linked) = linked else {
+            return false;
+        };
+        let name = self.object_name(object_id);
+        if name.is_empty()
+            || !self.state.exiled_with(linked).any(|exiled| {
+                self.state.card_of(exiled).is_some() && self.state[exiled].name == name
+            })
+        {
+            return false;
+        }
+        let rest = CardPredicate {
+            exiled_with_source_name: false,
+            ..predicate.clone()
+        };
+        self.object_matches_with_source(object_id, &rest, source)
+    }
+
+    /// The object's current name: layered on the battlefield, otherwise its
+    /// characteristics in its zone (empty while face down, CR 708.2).
+    fn object_name(&self, object_id: ObjectId) -> String {
+        match self.state.permanent_of(object_id) {
+            Some(permanent) => self.with_layer_view(permanent, |view| view.name.to_string()),
+            None => self.state[object_id].name.to_string(),
+        }
+    }
+
     /// A layer calculation supplies the card's CDA power from its partial board.
     pub(super) fn off_battlefield_matches(
         &self,
@@ -1897,6 +1938,9 @@ impl Game {
                         .is_some_and(|lki| super::layers::matches_departure(lki, predicate)),
                 })
             }
+            Condition::AttachedMatches(predicate) => source_id()
+                .and_then(|id| self.attached_permanent(id))
+                .is_some_and(|attached| self.permanent_matches_predicate(attached, predicate)),
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
             }

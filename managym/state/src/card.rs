@@ -349,6 +349,13 @@ impl serde::Serialize for Keywords {
     }
 }
 
+impl<'de> serde::Deserialize<'de> for Keywords {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let keywords = Vec::<Keyword>::deserialize(deserializer)?;
+        Ok(Self::of(&keywords))
+    }
+}
+
 /// Which battlefield permanents a static ability applies to.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticScope {

@@ -56,6 +56,8 @@ pub enum CounterKind {
     Wish,
     Divinity,
     Fellowship,
+    /// No rules meaning of its own; cards count it (Edgar Markov's Coffin).
+    Bloodline,
 }
 
 impl CounterKind {
@@ -88,6 +90,7 @@ impl CounterKind {
             CounterKind::Bait => "bait",
             CounterKind::Charge => "charge",
             CounterKind::Stash => "stash",
+            CounterKind::Bloodline => "bloodline",
         }
     }
 
@@ -99,7 +102,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 26] = [
+    pub const ALL: [CounterKind; 27] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -126,6 +129,7 @@ impl CounterKind {
         CounterKind::Wish,
         CounterKind::Divinity,
         CounterKind::Fellowship,
+        CounterKind::Bloodline,
     ];
 }
 

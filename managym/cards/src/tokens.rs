@@ -118,6 +118,19 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         raccoon_3_3_g(),
         cat_beast_2_2_w(),
         blood(),
+        token(
+            "token.vampire_1_1_wb_lifelink",
+            "7eee78d3-c65f-4454-bd3c-1c55388422f5",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face("Vampire", [CardType::Creature], &["Vampire"], "Lifelink")
+                },
+                1,
+                1,
+                [Color::White, Color::Black],
+            ),
+        ),
     ]
 }
 

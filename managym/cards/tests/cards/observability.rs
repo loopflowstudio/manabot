@@ -966,6 +966,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
+            kind: Some(CounterKind::Bloodline),
         },
         Effect::RemoveCounters {
             from: ObjectSelector::Target(target()),
@@ -1527,6 +1528,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceCountersAtLeast { .. } => "Condition::SourceCountersAtLeast",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
+        Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceSaddled => "Condition::SourceSaddled",
@@ -1612,6 +1614,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
+        Condition::AttachedMatches(CardPredicate::subtype("Vampire")),
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
         Condition::TriggeringMatches(CardPredicate {

@@ -380,7 +380,7 @@ struct ReadSet {
 
 impl ReadSet {
     fn predicate(&mut self, p: &CardPredicate) {
-        if p.chosen_name || p.namesake || p.named.is_some() {
+        if p.chosen_name || p.namesake || p.exiled_with_source_name || p.named.is_some() {
             self.fields |= NAME;
         }
         if p.card_type.is_some() || !p.card_types_any.is_empty() || !p.not_card_types.is_empty() {
@@ -471,6 +471,10 @@ impl ReadSet {
                 self.selector(of);
             }
             EffectValue::DistinctManaValues { of } => self.selector(of),
+            EffectValue::DistinctKeywords { of, .. } => {
+                self.fields |= KEYWORDS;
+                self.selector(of);
+            }
             EffectValue::LifeTotal(_)
             | EffectValue::LifeAboveStarting(_)
             | EffectValue::LifeGainedThisTurn(_)
@@ -517,7 +521,8 @@ impl ReadSet {
             }
             Condition::OpponentControlsMoreCreatures => self.fields |= CARD_TYPES,
             Condition::BattlefieldAtLeast { predicate, .. }
-            | Condition::SourceMatches(predicate) => {
+            | Condition::SourceMatches(predicate)
+            | Condition::AttachedMatches(predicate) => {
                 self.predicate(predicate);
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
@@ -2246,6 +2251,13 @@ impl Eval<'_, '_, '_> {
                 });
                 seen.len() as i32
             }
+            EffectValue::DistinctKeywords { of, listed } => {
+                let mut found = Keywords::default();
+                self.for_each_selected_permanent(of, source, |id| {
+                    found = found.union(self.view(id).keywords);
+                });
+                listed.iter().filter(|&keyword| found.has(keyword)).count() as i32
+            }
             EffectValue::GreatestPowerYouControl { predicate } => controlled()
                 .filter(|&id| self.view(id).is_creature() && self.matches(id, predicate, None))
                 .map(|id| self.view(id).power)
@@ -2330,6 +2342,10 @@ impl Eval<'_, '_, '_> {
                 },
                 |id| self.matches(id, predicate, Some(source)),
             ),
+            Condition::AttachedMatches(predicate) => source
+                .permanent
+                .and_then(|id| self.game.attached_permanent(id))
+                .is_some_and(|attached| self.matches(attached, predicate, Some(source))),
             Condition::AllOf(conditions) => conditions.iter().all(|c| self.condition(c, source)),
             Condition::AnyOf(conditions) => conditions.iter().any(|c| self.condition(c, source)),
             Condition::Not(condition) => !self.condition(condition, source),
@@ -3214,6 +3230,8 @@ impl CharacteristicView<'_> {
             && !p.put_into_graveyard_this_turn
             && p.accepts_name(self.name)
             && (!p.namesake || source.map(|s| s.name) == Some(self.name))
+            // Only a cast trigger's linked matcher answers a linked name.
+            && !p.exiled_with_source_name
             && p.matches_choice(
                 source.and_then(|s| s.chosen),
                 self.name,

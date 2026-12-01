@@ -731,3 +731,205 @@ fn dominating_vampire_loses_a_target_whose_mana_value_outgrows_its_vampires() {
         "two Vampires no longer reach mana value 3"
     );
 }
+
+/// Gift of Fangs attached to player 0's `creature`.
+fn fanged(creature: &str) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Gift of Fangs", creature, "Hill Giant"]);
+    let wearer = s.force_permanent_on_battlefield(0, creature);
+    let aura = s.force_permanent_on_battlefield(0, "Gift of Fangs");
+    let card = crate::support::inspect::card_of(&s, wearer);
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(card);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, wearer)
+}
+
+#[test]
+fn gift_of_fangs_pumps_a_vampire_and_shrinks_anything_else() {
+    let (s, seeker) = fanged("Restless Bloodseeker");
+    assert_eq!(s.game().characteristics(seeker).pt(), (3, 5));
+
+    let (mut s, giant) = fanged("Hill Giant");
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    // Becoming a Vampire in layer 4 flips the layer 7c effect (CR 613.8).
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        giant,
+        managym::state::effect::Modification::AddSubtypes(vec!["Vampire".into()]),
+    );
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+}
+
+#[test]
+fn gift_of_fangs_kills_a_two_toughness_non_vampire() {
+    let mut s = five_color_setup(&["Gift of Fangs", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::play::cast(&mut s, "Gift of Fangs");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
+/// Circle of Confinement exiling player 1's `exiled`, then player 1's main
+/// phase with exactly one color of mana, `pool`, and `cast` in hand.
+fn confined(exiled: &str, cast: &str, pool: &str) -> (Scenario, ObjectId, ObjectId) {
+    let mut s = five_color_setup(&["Circle of Confinement", exiled, cast, "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, exiled);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victim_card = crate::support::inspect::card_of(&s, victim);
+    let circle = crate::support::play::enter_until_target(&mut s, "Circle of Confinement");
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::Permanent(giant)),
+        "mana value 4 is too high"
+    );
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, victim_card)), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, pool);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 1, cast);
+    let circle = now(&s, circle);
+    (s, circle, spell)
+}
+
+#[test]
+fn circle_of_confinement_gains_life_when_the_exiled_vampires_namesake_is_cast() {
+    let (mut s, _, spell) = confined("Dominating Vampire", "Dominating Vampire", "RRR");
+    crate::support::play::cast_card(&mut s, spell);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the spell and Circle's trigger"
+    );
+    crate::support::play::resolve_top(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn circle_of_confinement_ignores_other_names_and_non_vampires() {
+    let (mut s, _, spell) = confined("Dominating Vampire", "Restless Bloodseeker", "BB");
+    crate::support::play::cast_card(&mut s, spell);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "a different name");
+
+    let (mut s, circle, spell) = confined("Gray Ogre", "Gray Ogre", "RRR");
+    crate::support::play::cast_card(&mut s, spell);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "not a Vampire");
+    settle(&mut s);
+
+    // Leaving the battlefield returns the exiled card.
+    let exiled = crate::support::inspect::find_owned_card_off_battlefield(&s, 1, "Gray Ogre");
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    crate::support::play::move_and_settle(&mut s, circle, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+}
+
+fn blood_count(s: &Scenario, player: usize) -> usize {
+    s.battlefield_permanents_named(player, "Blood").len()
+}
+
+#[test]
+fn odric_counts_each_listed_keyword_once_among_your_creatures() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&[
+        "Odric, Blood-Cursed",
+        "Falkenrath Forebear",
+        "Olivia, Crimson Bride",
+        "Halana and Alena, Partners",
+        "Llanowar Elves",
+    ]);
+    // Flying (twice), haste, reach and first strike.
+    s.force_permanent_on_battlefield(0, "Falkenrath Forebear");
+    s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    s.force_permanent_on_battlefield(0, "Halana and Alena, Partners");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    // An opponent's keyword and an unlisted keyword count for nothing.
+    let theirs = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        theirs,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance, Keyword::Defender])),
+    );
+    crate::support::play::enter_and_settle(&mut s, "Odric, Blood-Cursed");
+    assert_eq!(
+        blood_count(&s, 0),
+        5,
+        "flying, first strike, haste, reach, vigilance"
+    );
+}
+
+/// Player 0's upkeep after the next turn, its triggers resolved.
+fn next_upkeep(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(s);
+}
+
+#[test]
+fn edgar_pumps_other_vampires_and_returns_as_his_coffin() {
+    let mut s = five_color_setup(&["Edgar, Charmed Groom", "Restless Bloodseeker"]);
+    let edgar = s.force_permanent_on_battlefield(0, "Edgar, Charmed Groom");
+    let seeker = s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(edgar).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(seeker).pt(), (2, 4));
+
+    let card = crate::support::inspect::card_of(&s, edgar);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let coffin = s.battlefield_permanents_named(0, "Edgar Markov's Coffin");
+    assert_eq!(coffin.len(), 1, "returned transformed");
+    assert_eq!(s.game().characteristics(seeker).pt(), (1, 3));
+}
+
+#[test]
+fn edgar_markovs_coffin_makes_vampires_and_transforms_on_the_third_counter() {
+    let mut s = five_color_setup(&["Edgar, Charmed Groom"]);
+    let edgar = s.force_permanent_on_battlefield(0, "Edgar, Charmed Groom");
+    let card = crate::support::inspect::card_of(&s, edgar);
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let coffin = s.battlefield_permanents_named(0, "Edgar Markov's Coffin")[0];
+    crate::support::game::set_counters(&mut s, coffin, CounterKind::Charge, 1);
+
+    for upkeep in 1..=2 {
+        next_upkeep(&mut s);
+        let counters = crate::support::inspect::counters_of(&s, coffin, CounterKind::Bloodline);
+        assert_eq!(counters, upkeep);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vampire").len(),
+            upkeep as usize
+        );
+    }
+    let token = s.battlefield_permanents_named(0, "Vampire")[0];
+    let view = s.game().characteristics(token);
+    assert_eq!(view.pt(), (1, 1));
+    assert!(view.keywords.has(managym::state::card::Keyword::Lifelink));
+
+    next_upkeep(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire").len(), 3);
+    assert_eq!(
+        s.game().characteristics(coffin).name,
+        "Edgar, Charmed Groom"
+    );
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, coffin, CounterKind::Bloodline),
+        0
+    );
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, coffin, CounterKind::Charge),
+        1,
+        "only the bloodline counters are removed"
+    );
+}

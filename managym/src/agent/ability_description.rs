@@ -721,6 +721,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
+        Condition::AttachedMatches(predicate) => {
+            format!("it's {}", predicate_description(predicate, "permanent"))
+        }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceSaddled => "this is saddled".into(),
@@ -786,6 +789,7 @@ fn color_word(color: Color) -> &'static str {
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let CardPredicate {
         namesake,
+        exiled_with_source_name,
         chosen_color,
         chosen_subtype,
         chosen_name,
@@ -891,6 +895,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *namesake {
         terms.push("with the same name as this permanent".into());
+    }
+    if *exiled_with_source_name {
+        terms.push("with the same name as a card exiled with this".into());
     }
     if let Some(name) = named {
         terms.push(format!("named {name}"));
@@ -1279,6 +1286,11 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of different mana values among {}",
             selector_description(triggering, of)
         ),
+        EffectValue::DistinctKeywords { of, listed } => format!(
+            "the number of abilities from among {} found among {}",
+            keywords_description(listed),
+            selector_description(triggering, of)
+        ),
         EffectValue::Objects {
             of,
             predicate,
@@ -1629,7 +1641,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
-        RemoveAllCounters { from } => format!("Remove all counters from {}", selector_description(triggering, from)),
+        RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
+        RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),
         RemoveCounters { up_to, chosen: None, from } => format!("Remove up to {up_to} counters from {}", selector_description(triggering, from)),
         RemoveCounters { chosen: Some(kind), from, .. } => format!("Remove a {} counter from {}", counter_description(*kind), selector_description(triggering, from)),
         ApplyContinuous { affected, modification, duration } => continuous_description_in(triggering, affected, modification, *duration),

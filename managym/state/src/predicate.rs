@@ -28,6 +28,11 @@ pub struct CardPredicate {
     /// card-only matching cannot answer it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub namesake: bool,
+    /// Has the same name as a card exiled with the asking ability's linked
+    /// ability set (CR 607.2a). Only a matcher given that linked source
+    /// answers it; every other matcher refuses.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exiled_with_source_name: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub chosen_color: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -191,6 +196,7 @@ impl CardPredicate {
     /// Whether matching needs the asking ability's source permanent.
     pub fn reads_source(&self) -> bool {
         self.namesake
+            || self.exiled_with_source_name
             || self.chosen_color
             || self.chosen_subtype
             || self.chosen_name
@@ -272,6 +278,7 @@ impl CardPredicate {
         }
         let has_type = |ty| object.types.types.contains(&ty) || added_types.contains(&ty);
         if self.namesake
+            || self.exiled_with_source_name
             || self.with_counter
             || self.attacking
             || self.tapped

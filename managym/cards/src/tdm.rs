@@ -400,6 +400,7 @@ fn purging_stormbrood() -> CardDefinition {
                     requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
                     effects: vec![Effect::RemoveAllCounters {
                         from: ObjectSelector::Target(TargetSpec::Creature),
+                        kind: None,
                     }],
                 }],
             }],

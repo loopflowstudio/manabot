@@ -5089,6 +5089,7 @@ fn honest_work() -> CardDefinition {
                     Effect::tap(ObjectSelector::Attached),
                     Effect::RemoveAllCounters {
                         from: ObjectSelector::Attached,
+                        kind: None,
                     },
                 ],
             }],

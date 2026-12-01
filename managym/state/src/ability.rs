@@ -525,6 +525,10 @@ pub enum Condition {
     SourceSaddled,
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
+    /// Source question: the permanent the source Aura or Equipment is
+    /// attached to matches [predicate] in the current layer context ("as long
+    /// as it's a Vampire", CR 613.8). False while attached to nothing.
+    AttachedMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
     /// (or, once it has left, had) counters on it ("if it had counters on
     /// it").
@@ -701,6 +705,7 @@ impl Condition {
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
+            | Condition::AttachedMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_) => true,
             Condition::ControlsAtLeast { predicate, .. }
@@ -742,6 +747,7 @@ impl Condition {
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
+            | Condition::AttachedMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_)
             | Condition::OpponentControlsMoreCreatures
@@ -1060,6 +1066,13 @@ pub enum EffectValue {
     /// Number of different mana values among the selected battlefield permanents.
     DistinctManaValues {
         of: Box<ObjectSelector>,
+    },
+    /// How many of the `listed` keywords at least one selected battlefield
+    /// permanent has, each counted once (CR 702: "the number of abilities
+    /// from among flying, ... found among creatures you control").
+    DistinctKeywords {
+        of: Box<ObjectSelector>,
+        listed: crate::card::Keywords,
     },
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
@@ -1626,9 +1639,12 @@ pub enum Effect {
     Untap {
         what: ObjectSelector,
     },
-    /// Remove every counter from each permanent `from` names.
+    /// Remove every counter, or every counter of `kind` ("remove those
+    /// bloodline counters"), from each permanent `from` names.
     RemoveAllCounters {
         from: ObjectSelector,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
     },
     /// Create a token that's a copy of each object `of` names (CR 707.2,
     /// 111.1): the source (`This`), the target, or every permanent of an
@@ -2799,7 +2815,7 @@ impl Effect {
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RemoveCounters { from: selector, .. }
-            | Effect::RemoveAllCounters { from: selector } => f(selector),
+            | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             _ => None,
         }
     }
@@ -3473,6 +3489,7 @@ impl EffectValue {
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctManaValues { of }
+            | Self::DistinctKeywords { of, .. }
             | Self::SpellManaValue(of)
             | Self::SpellManaSpent(of) => of.reads(read),
             _ => false,
@@ -3485,7 +3502,8 @@ impl EffectValue {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => of.reads_source(),
+            | Self::DistinctManaValues { of }
+            | Self::DistinctKeywords { of, .. } => of.reads_source(),
             _ => false,
         }
     }
@@ -3501,7 +3519,8 @@ impl EffectValue {
             }
             Self::Property { of, .. }
             | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => match of.as_ref() {
+            | Self::DistinctManaValues { of }
+            | Self::DistinctKeywords { of, .. } => match of.as_ref() {
                 ObjectSelector::This | ObjectSelector::Triggering => false,
                 ObjectSelector::Each {
                     of: Scope::YouControl | Scope::OpponentsControl | Scope::Battlefield,
