@@ -118,6 +118,7 @@ fn coupled_payer_replacement_requires_the_completing_order() {
         condition: Condition::ControlsAtLeast {
             count: 1,
             distinct_names: false,
+            another: false,
             predicate: CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
@@ -565,6 +566,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
                 count: 1,
                 distinct_names: false,
+                another: false,
                 predicate: CardPredicate {
                     keyword: Some(Keyword::Hexproof),
                     ..Default::default()
@@ -839,6 +841,7 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
                 condition: Condition::ControlsAtLeast {
                     count: 1,
                     distinct_names: false,
+                    another: false,
                     predicate: CardPredicate {
                         named: Some(helper_name.into()),
                         tapped: true,

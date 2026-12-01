@@ -83,6 +83,7 @@ fn dragonmaster_outcast() -> CardDefinition {
                         ..Default::default()
                     },
                     distinct_names: false,
+                    another: false,
                 }),
                 effects: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
             }],

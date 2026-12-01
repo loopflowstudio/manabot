@@ -4210,6 +4210,13 @@
           "title": "Bent",
           "type": "integer"
         },
+        "cards_discarded": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Cards Discarded",
+          "type": "integer"
+        },
         "cards_drawn": {
           "default": 0,
           "maximum": 4294967295,

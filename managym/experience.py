@@ -366,6 +366,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     loyalty_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    cards_discarded: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 

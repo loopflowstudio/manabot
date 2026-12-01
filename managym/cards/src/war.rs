@@ -203,6 +203,7 @@ fn bolt_bend() -> CardDefinition {
                 condition: Some(Condition::ControlsAtLeast {
                     count: 1,
                     distinct_names: false,
+                    another: false,
                     predicate: CardPredicate { min_power: Some(4), ..CardPredicate::creature() },
                 }),
             }],

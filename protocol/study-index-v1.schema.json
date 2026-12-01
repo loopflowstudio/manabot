@@ -2282,6 +2282,12 @@
           "maximum": 255,
           "minimum": 0
         },
+        "cards_discarded": {
+          "description": "Cards this player discarded (CR 701.9), whatever made them discard\nand whether the discard was a cost.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "cards_drawn": {
           "description": "Cards this player drew (\"your Nth card each turn\").",
           "type": "integer",

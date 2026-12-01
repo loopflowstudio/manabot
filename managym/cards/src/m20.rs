@@ -216,6 +216,7 @@ fn cryptic_caves() -> CardDefinition {
                         ..Default::default()
                     },
                     distinct_names: false,
+                    another: false,
                 }),
                 effects: vec![Effect::DrawCards {
                     count: EffectValue::Fixed(1),

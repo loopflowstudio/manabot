@@ -196,7 +196,8 @@ impl Game {
             if statistics {
                 game.statistics = Some(Box::new(Statistics::new(&initial, true)));
             }
-            game.card_capture = capture.map(|mode| CardCapture::new(&game, initial.clone(), mode));
+            game.card_capture =
+                capture.map(|mode| Box::new(CardCapture::new(&game, initial.clone(), mode)));
             game.capture_originals = initial.into_iter().map(|card| (card.copy, card)).collect();
         }
         #[cfg(test)]

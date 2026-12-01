@@ -1768,10 +1768,13 @@ impl Game {
                 count,
                 predicate,
                 distinct_names,
+                another,
             } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source_id(), predicate);
+                let source = source_id();
+                let predicate_source = self.board_predicate_source(board, source, predicate);
                 let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
-                    matches_view(self, id, predicate, board.view(id), predicate_source)
+                    !(*another && Some(id) == source)
+                        && matches_view(self, id, predicate, board.view(id), predicate_source)
                 });
                 controlled_threshold(matching, *count, *distinct_names, |id| {
                     board.view(id).name.as_str()
@@ -2459,6 +2462,7 @@ mod cache_tests {
                 effects: vec![Effect::If {
                     condition: Condition::ControlsAtLeast {
                         distinct_names: false,
+                        another: false,
                         count: 1,
                         predicate: CardPredicate {
                             tapped: true,
@@ -2741,6 +2745,7 @@ mod cache_tests {
                 count: 1,
                 predicate: CardPredicate::card_type(CardType::Artifact),
                 distinct_names: false,
+                another: false,
             }),
             vec![Modification::ModifyPt {
                 power: LayerValue::Fixed(1),

@@ -451,6 +451,7 @@ mod tests {
         };
         let wizard = Condition::ControlsAtLeast {
             distinct_names: false,
+            another: false,
             count: 1,
             predicate: CardPredicate::default(),
         };

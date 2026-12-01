@@ -132,6 +132,7 @@ fn fabled_passage() -> CardDefinition {
                         Effect::If {
                             condition: Condition::ControlsAtLeast {
                                 distinct_names: false,
+                                another: false,
                                 count: 4,
                                 predicate: CardPredicate {
                                     card_type: Some(CardType::Land),

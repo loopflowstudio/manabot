@@ -1086,6 +1086,10 @@ impl Game {
         }
 
         let discard = entry.discard;
+        if discard.is_some() {
+            // CR 701.9a: a player discards from their own hand.
+            self.state.turn.history[owner.0].cards_discarded += 1;
+        }
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
                 EntryFace::Front => {

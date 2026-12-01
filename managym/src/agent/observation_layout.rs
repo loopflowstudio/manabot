@@ -283,6 +283,7 @@ columns! { turn_state {
     13: NONLAND_PERMANENTS_LEFT => ("nonland_permanents_left", ValueLayout::COUNT),
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
+    16: CARDS_DISCARDED => ("cards_discarded", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -1177,7 +1178,7 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 76),
+                ("agent_player", player::WIDTH, 78),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 62),
                 ("actions", action::WIDTH, 31),

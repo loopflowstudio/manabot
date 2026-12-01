@@ -377,6 +377,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("cast a spell for warp")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
+    if count := history.cards_discarded:
+        parts.append(f"discarded {count} card{'' if count == 1 else 's'}")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
     if amount := history.mana_spent_casting:

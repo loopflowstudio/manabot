@@ -236,6 +236,7 @@ fn garruks_uprising() -> CardDefinition {
                         count: 1,
                         predicate: powerful.clone(),
                         distinct_names: false,
+                        another: false,
                     }),
                     effects: vec![draw.clone()],
                 },

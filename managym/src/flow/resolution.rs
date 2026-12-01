@@ -401,6 +401,7 @@ impl Game {
             | EffectValue::LifeGainedThisTurn(who)
             | EffectValue::LifeLostThisTurn(who)
             | EffectValue::LoyaltyActivationsThisTurn(who)
+            | EffectValue::CardsDiscardedThisTurn(who)
             | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
                 .into_iter()
@@ -415,6 +416,9 @@ impl Game {
                     }
                     EffectValue::LoyaltyActivationsThisTurn(_) => {
                         self.state.turn.history[player.0].loyalty_abilities_activated as i32
+                    }
+                    EffectValue::CardsDiscardedThisTurn(_) => {
+                        self.state.turn.history[player.0].cards_discarded as i32
                     }
                     _ => self.state.turn.history[player.0].life_lost as i32,
                 })

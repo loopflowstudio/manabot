@@ -205,6 +205,7 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                 // The entering Mountain and at least five others.
                 intervening_if: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
+                    another: false,
                     count: 6,
                     predicate: CardPredicate::subtype("Mountain"),
                 }),

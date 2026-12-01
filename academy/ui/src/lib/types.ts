@@ -223,6 +223,7 @@ export interface PlayerTurnHistory {
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
+  cards_discarded?: number;
   mana_spent_casting?: number;
 }
 

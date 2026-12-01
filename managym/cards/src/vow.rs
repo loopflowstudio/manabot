@@ -3,12 +3,14 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, DayNight, Effect, EffectValue,
         LinkedExile, ObjectProperty, ObjectSelector, Per, PlayWindow, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, GraveyardExileCost, Keyword, Keywords, PrintedCharacteristics, Restriction,
-        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+        CardTypes, EntryScope, GraveyardExileCost, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, ManaCost},
@@ -40,6 +42,19 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ballista_watcher(),
         kessig_wolfrider(),
         voltaic_visionary(),
+        ragged_recluse(),
+        hungry_ridgewolf(),
+        packsong_pup(),
+        lightning_wolf(),
+        snarling_wolf(),
+        sporeback_wolf(),
+        runebound_wolf(),
+        ascendant_packleader(),
+        flourishing_hunter(),
+        howling_moon(),
+        desperate_farmer(),
+        panicked_bystander(),
+        ulvenwald_oddity(),
     ]
 }
 
@@ -445,6 +460,7 @@ fn wolfkin_outcast() -> CardDefinition {
                 condition: Some(Condition::ControlsAtLeast {
                     count: 1,
                     distinct_names: false,
+                    another: false,
                     predicate: wolf_or_werewolf(),
                 }),
             }],
@@ -1023,6 +1039,529 @@ fn voltaic_visionary() -> CardDefinition {
             )],
             text_box: "This creature can't block.".into(),
             ..Default::default()
+        })),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Wolves and transforming humans
+// ---------------------------------------------------------------------------
+
+/// A creature card with one face: `name`, `mana_cost`, subtypes and
+/// power/toughness.
+fn creature(
+    name: &str,
+    mana_cost: &str,
+    subtypes: &[&str],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(mana_cost)),
+        types: CardTypes::new([CardType::Creature]),
+        subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
+        power: Some(power),
+        toughness: Some(toughness),
+        text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+/// The colored back face of a transforming creature card.
+fn back_face(
+    name: &str,
+    color: Color,
+    subtypes: &[&str],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: name.into(),
+        types: CardTypes::new([CardType::Creature]),
+        subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
+        power: Some(power),
+        toughness: Some(toughness),
+        color_override: Some(Colors::from_iter([color])),
+        text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+/// "At the beginning of your end step, if [condition], transform this creature."
+fn end_step_transform(condition: Condition) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: Some(condition),
+        effects: vec![Effect::TransformSource],
+    }
+}
+
+/// "if you control another Wolf or Werewolf".
+fn another_wolf_or_werewolf() -> Condition {
+    Condition::ControlsAtLeast {
+        distinct_names: false,
+        another: true,
+        count: 1,
+        predicate: wolf_or_werewolf(),
+    }
+}
+
+/// "{cost}: This creature gains [keyword] until end of turn."
+fn gains_until_end_of_turn(cost: &str, keyword: Keyword) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(cost),
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::AddKeywords(Keywords::of(&[keyword])),
+        )],
+        ..Default::default()
+    }
+}
+
+fn ragged_recluse() -> CardDefinition {
+    CardDefinition {
+        key: "vow.ragged_recluse",
+        scryfall_id: "7fb728de-0d6e-4b32-b0c4-edd7382d1391",
+        printed: PrintedCharacteristics {
+            abilities: vec![end_step_transform(Condition::compare(
+                EffectValue::CardsDiscardedThisTurn(PlayerSelector::You),
+                CompareOp::Ge,
+                1,
+            ))],
+            ..creature(
+                "Ragged Recluse",
+                "{1}{B}",
+                &["Human", "Peasant"],
+                2,
+                1,
+                "At the beginning of your end step, if you discarded a card this turn, transform this creature.",
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                // Two players: the defending player (CR 506.2) is the
+                // opponent, whether it attacks them or their planeswalker.
+                effects: vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 1.into(),
+                    },
+                    Effect::gain_life(1),
+                ],
+            }],
+            ..back_face(
+                "Odious Witch",
+                Color::Black,
+                &["Human", "Warlock"],
+                3,
+                3,
+                "Whenever this creature attacks, defending player loses 1 life and you gain 1 life.",
+            )
+        })),
+    }
+}
+
+fn hungry_ridgewolf() -> CardDefinition {
+    CardDefinition {
+        key: "vow.hungry_ridgewolf",
+        scryfall_id: "804e0e1d-9c9c-46e6-8533-88e18a91ceff",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(another_wolf_or_werewolf()),
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                ],
+            )],
+            ..creature(
+                "Hungry Ridgewolf",
+                "{1}{R}",
+                &["Wolf"],
+                2,
+                2,
+                "As long as you control another Wolf or Werewolf, this creature gets +1/+0 and has trample.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn packsong_pup() -> CardDefinition {
+    CardDefinition {
+        key: "vow.packsong_pup",
+        scryfall_id: "d43d9686-a5e4-413b-8a34-3430788dd1b9",
+        printed: PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: Some(another_wolf_or_werewolf()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::gain_life(EffectValue::SourcePower)],
+                },
+            ],
+            ..creature(
+                "Packsong Pup",
+                "{1}{G}",
+                &["Wolf"],
+                1,
+                1,
+                "At the beginning of combat on your turn, if you control another Wolf or Werewolf, put a +1/+1 counter on this creature.\nWhen this creature dies, you gain life equal to its power.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn lightning_wolf() -> CardDefinition {
+    CardDefinition {
+        key: "vow.lightning_wolf",
+        scryfall_id: "7211e4c3-e940-41da-88e4-4630eab447a6",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                sorcery_timing: true,
+                ..gains_until_end_of_turn("{1}{R}", Keyword::FirstStrike)
+            }],
+            ..creature(
+                "Lightning Wolf",
+                "{3}{R}",
+                &["Wolf"],
+                4,
+                3,
+                "{1}{R}: This creature gains first strike until end of turn. Activate only as a sorcery.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn snarling_wolf() -> CardDefinition {
+    CardDefinition {
+        key: "vow.snarling_wolf",
+        scryfall_id: "ecd271d7-a3c8-4448-b8e2-bcef5d7e9118",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}"),
+                once_each_turn: true,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(2, 2),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Snarling Wolf",
+                "{G}",
+                &["Wolf"],
+                1,
+                1,
+                "{1}{G}: This creature gets +2/+2 until end of turn. Activate only once each turn.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn sporeback_wolf() -> CardDefinition {
+    CardDefinition {
+        key: "vow.sporeback_wolf",
+        scryfall_id: "3fb04879-9348-4d4f-9a23-c82fd99d04c6",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::pump(0, 2)],
+            )],
+            ..creature(
+                "Sporeback Wolf",
+                "{1}{G}",
+                &["Wolf"],
+                2,
+                2,
+                "During your turn, this creature gets +0/+2.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn runebound_wolf() -> CardDefinition {
+    CardDefinition {
+        key: "vow.runebound_wolf",
+        scryfall_id: "6f9615f0-376f-4ac0-b269-5f497f2b5223",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{R}"),
+                tap_source: true,
+                effects: vec![Effect::deal_damage(
+                    ObjectSelector::each_you_control(wolf_or_werewolf()).count(),
+                    ObjectSelector::Target(TargetSpec::Opponent),
+                )],
+                ..Default::default()
+            }],
+            ..creature(
+                "Runebound Wolf",
+                "{1}{R}",
+                &["Wolf"],
+                2,
+                2,
+                "{3}{R}, {T}: This creature deals damage equal to the number of Wolves and Werewolves you control to target opponent.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn ascendant_packleader() -> CardDefinition {
+    let mana_value_four = |predicate: CardPredicate| CardPredicate {
+        min_mana_value: Some(4),
+        ..predicate
+    };
+    CardDefinition {
+        key: "vow.ascendant_packleader",
+        scryfall_id: "142c5b67-5de9-41da-b57f-7ce771457a3e",
+        printed: PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1.into(),
+                condition: Some(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    another: false,
+                    count: 1,
+                    predicate: mana_value_four(CardPredicate::permanent()),
+                }),
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: mana_value_four(CardPredicate::default()),
+                    nth: None,
+                    targets: SpellTargetFilter::Any,
+                },
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            ..creature(
+                "Ascendant Packleader",
+                "{G}",
+                &["Wolf"],
+                2,
+                1,
+                "This creature enters with a +1/+1 counter on it if you control a permanent with mana value 4 or greater.\nWhenever you cast a spell with mana value 4 or greater, put a +1/+1 counter on this creature.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn flourishing_hunter() -> CardDefinition {
+    CardDefinition {
+        key: "vow.flourishing_hunter",
+        scryfall_id: "2abc54df-773d-4f46-b241-e1f42af8ab95",
+        printed: PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::gain_life(
+                    ObjectSelector::each_other_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Toughness, Aggregate::Max),
+                )],
+            )],
+            ..creature(
+                "Flourishing Hunter",
+                "{4}{G}{G}",
+                &["Wolf", "Spirit"],
+                6,
+                6,
+                "When this creature enters, you gain life equal to the greatest toughness among other creatures you control.",
+            )
+        },
+        back_face: None,
+    }
+}
+
+fn howling_moon() -> CardDefinition {
+    let text_box = "At the beginning of combat on your turn, target Wolf or Werewolf you control gets +2/+2 until end of turn.\nWhenever an opponent casts their second spell each turn, create a 2/2 green Wolf creature token.";
+    let wolf = TargetSpec::PermanentYouControl {
+        predicate: wolf_or_werewolf(),
+    };
+    CardDefinition {
+        key: "vow.howling_moon",
+        scryfall_id: "ca50b6a5-2e58-4de3-b0e1-0b33536f69a6",
+        printed: PrintedCharacteristics {
+            name: "Howling Moon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(wolf),
+                        Modification::pump(2, 2),
+                    )],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Casts {
+                        who: Actor::Opponent,
+                        predicate: CardPredicate::default(),
+                        nth: Some(2),
+                        targets: SpellTargetFilter::Any,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: None,
+    }
+}
+
+fn desperate_farmer() -> CardDefinition {
+    let lifelink = Keywords::of(&[Keyword::Lifelink]);
+    CardDefinition {
+        key: "vow.desperate_farmer",
+        scryfall_id: "467c566e-7f6a-40c9-8fd7-da6ae96df56c",
+        printed: PrintedCharacteristics {
+            keywords: lifelink,
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::TransformSource],
+            }],
+            ..creature(
+                "Desperate Farmer",
+                "{2}{B}",
+                &["Human", "Peasant"],
+                2,
+                2,
+                "Lifelink\nWhen another creature you control dies, transform this creature.",
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            keywords: lifelink,
+            ..back_face(
+                "Depraved Harvester",
+                Color::Black,
+                &["Human", "Knight"],
+                4,
+                3,
+                "Lifelink",
+            )
+        })),
+    }
+}
+
+fn panicked_bystander() -> CardDefinition {
+    let mourn = || Ability::Triggered {
+        condition: TriggerCondition::Dies {
+            subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
+                CardPredicate::creature(),
+            ))),
+        },
+        intervening_if: None,
+        effects: vec![Effect::gain_life(1)],
+    };
+    let mourn_text =
+        "Whenever this creature or another creature you control dies, you gain 1 life.";
+    CardDefinition {
+        key: "vow.panicked_bystander",
+        scryfall_id: "031c5cff-e579-432a-bcee-864b12eb0558",
+        printed: PrintedCharacteristics {
+            abilities: vec![
+                mourn(),
+                end_step_transform(Condition::compare(
+                    EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                    CompareOp::Ge,
+                    3,
+                )),
+            ],
+            ..creature(
+                "Panicked Bystander",
+                "{1}{W}",
+                &["Human", "Peasant"],
+                2,
+                2,
+                &format!("{mourn_text}\nAt the beginning of your end step, if you gained 3 or more life this turn, transform this creature."),
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            abilities: vec![mourn()],
+            activated_abilities: vec![gains_until_end_of_turn("{1}{B}", Keyword::Deathtouch)],
+            ..back_face(
+                "Cackling Culprit",
+                Color::Black,
+                &["Human", "Rogue"],
+                3,
+                5,
+                &format!("{mourn_text}\n{{1}}{{B}}: This creature gains deathtouch until end of turn."),
+            )
+        })),
+    }
+}
+
+fn ulvenwald_oddity() -> CardDefinition {
+    let trample_haste = Keywords::of(&[Keyword::Trample, Keyword::Haste]);
+    CardDefinition {
+        key: "vow.ulvenwald_oddity",
+        scryfall_id: "5fdf5fc4-69c8-4a59-9095-c2feefb64371",
+        printed: PrintedCharacteristics {
+            keywords: trample_haste,
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{G}{G}"),
+                effects: vec![Effect::TransformSource],
+                ..Default::default()
+            }],
+            ..creature(
+                "Ulvenwald Oddity",
+                "{2}{G}{G}",
+                &["Beast"],
+                4,
+                4,
+                "Trample, haste\n{5}{G}{G}: Transform this creature.",
+            )
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            keywords: trample_haste,
+            statics: vec![StaticAbility::continuous(
+                StaticScope::OtherYouControl(CardPredicate::creature()),
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::AddKeywords(trample_haste),
+                ],
+            )],
+            ..back_face(
+                "Ulvenwald Behemoth",
+                Color::Green,
+                &["Beast", "Horror"],
+                8,
+                8,
+                "Trample, haste\nOther creatures you control get +1/+1 and have trample and haste.",
+            )
         })),
     }
 }

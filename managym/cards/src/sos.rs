@@ -810,6 +810,7 @@ fn emeritus_of_abundance() -> CardDefinition {
                 intervening_if: Some(Condition::ControlsAtLeast {
                     count: 8,
                     distinct_names: false,
+                    another: false,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()

@@ -7482,11 +7482,11 @@ fn preparation_resolution_waypoint_preserves_existing_link_after_payment() {
     assert_eq!(root.prepared_copy(source), None);
     let mut fork = root.clone();
     use crate::flow::card_capture::{snapshots, CaptureMode, CardCapture};
-    fork.card_capture = Some(CardCapture::new(
+    fork.card_capture = Some(Box::new(CardCapture::new(
         &fork,
         snapshots(&fork),
         CaptureMode::Cards,
-    ));
+    )));
     fork.prepare_inset(source);
     assert_eq!(fork.card_capture.as_ref().unwrap().moves.len(), 1);
     let grants = fork.state.cast_permissions.grants.clone();
@@ -7742,11 +7742,11 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 }
             }
             let grants = game.state.cast_permissions.grants.clone();
-            game.card_capture = Some(CardCapture::new(
+            game.card_capture = Some(Box::new(CardCapture::new(
                 &game,
                 snapshots(&game),
                 CaptureMode::Cards,
-            ));
+            )));
             let mut restored = game.rollback_snapshot();
             game.resolve_top_of_stack();
             restored.resolve_top_of_stack();

@@ -652,7 +652,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 37] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 38] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -692,6 +692,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 37] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
+        cards_discarded: _,
 
         life_lost: _,
     } = history[0];
@@ -760,6 +761,9 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 37] {
         ),
         (
             "history.loyalty_abilities_activated", Seen::Via("player turn state"),
+        ),
+        (
+            "history.cards_discarded", Seen::Via("player turn state"),
         ),
         (
             "history.mana_spent_casting",
@@ -1126,6 +1130,7 @@ fn effect_witnesses() -> Vec<Effect> {
             face_down: true,
             condition: Some(Condition::ControlsAtLeast {
                 distinct_names: false,
+                another: false,
                 count: 1,
                 predicate: CardPredicate::subtype("Wizard"),
             }),
@@ -1575,6 +1580,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AnyGraveyardAtLeast { count: 20 },
         Condition::ControlsAtLeast {
             distinct_names: false,
+            another: false,
             count: 1,
             predicate: CardPredicate::creature(),
         },
@@ -3658,6 +3664,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
+        cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

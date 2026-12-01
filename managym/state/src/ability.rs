@@ -436,10 +436,13 @@ pub enum Condition {
         count: usize,
     },
     /// "if you control `count` or more [predicate] permanents" (`count` 1:
-    /// "if you control a [predicate]").
+    /// "if you control a [predicate]"); `another` leaves out the source
+    /// itself, whatever its characteristics (CR 109.4: "another").
     ControlsAtLeast {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
         count: usize,
         predicate: CardPredicate,
     },
@@ -1072,6 +1075,9 @@ pub enum EffectValue {
     /// Loyalty abilities the players activated this turn (CR 606,
     /// `PlayerTurnHistory::loyalty_abilities_activated`).
     LoyaltyActivationsThisTurn(PlayerSelector),
+    /// Cards the players discarded this turn (CR 701.9,
+    /// `PlayerTurnHistory::cards_discarded`).
+    CardsDiscardedThisTurn(PlayerSelector),
     /// How much more life the players have than their starting life totals
     /// (CR 103.4): "at least 10 life more than your starting life total";
     /// negative when below it.
@@ -3259,6 +3265,7 @@ impl Effect {
             Self::If {
                 condition: Condition::not(Condition::ControlsAtLeast {
                     distinct_names: false,
+                    another: false,
                     count: 1,
                     predicate: jace.clone(),
                 }),
@@ -3519,6 +3526,7 @@ impl EffectValue {
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
             | Self::LoyaltyActivationsThisTurn(who)
+            | Self::CardsDiscardedThisTurn(who)
             | Self::LifeAboveStarting(who) => {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
             }

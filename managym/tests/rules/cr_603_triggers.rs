@@ -348,6 +348,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: Some(Condition::ControlsAtLeast {
             distinct_names: false,
+            another: false,
             count: 2,
             predicate: CardPredicate::creature(),
         }),

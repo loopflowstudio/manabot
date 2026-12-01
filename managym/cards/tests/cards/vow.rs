@@ -7,7 +7,9 @@ use crate::support::{
         force_new_card_in_hand, move_card, pin_top, plant_in_graveyard, until_end_of_turn,
         Scenario,
     },
-    inspect::{can_activate, hand, keywords, now, offered_cards, offered_cards_with_aliases},
+    inspect::{
+        can_activate, counters, hand, keywords, now, offered_cards, offered_cards_with_aliases,
+    },
     play::{
         activate, attack_with, cast, cast_card, castable, pass_until, select_card, settle,
         spend_colorless, target_opponent,
@@ -527,6 +529,252 @@ fn voltaic_visionary_after_a_flicker_is_not_linked_to_its_exiled_card() {
     settle(&mut s);
     assert_eq!(name(&s, returned), "Voltaic Visionary");
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Wolves and transforming humans
+// ---------------------------------------------------------------------------
+
+/// Into the Night's discard counts toward the turn's discards: Ragged
+/// Recluse transforms at your end step only after one. Odious Witch drains 1
+/// when it attacks.
+#[test]
+fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
+    for discard in [false, true] {
+        let mut s = five_color_setup(&["Ragged Recluse", "Into the Night", "Gray Ogre"]);
+        let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Into the Night");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        if discard {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.history[0].cards_discarded,
+            u32::from(discard)
+        );
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let expected = if discard {
+            "Odious Witch"
+        } else {
+            "Ragged Recluse"
+        };
+        assert_eq!(name(&s, recluse), expected);
+    }
+
+    let mut s = five_color_setup(&["Ragged Recluse"]);
+    let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
+    s.game_mut().transform_permanent(recluse);
+    clear_summoning_sickness(&mut s, recluse);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, recluse);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}
+
+/// "Another Wolf or Werewolf" never counts the source: a lone Hungry
+/// Ridgewolf stays 2/2, and two Ridgewolves pump each other. Packsong Pup
+/// grows at combat only beside another one, and its death gains life equal
+/// to its last power, counter included.
+#[test]
+fn hungry_ridgewolf_and_packsong_pup_need_another_wolf() {
+    let mut s = five_color_setup(&["Hungry Ridgewolf", "Packsong Pup", "Pyroclasm"]);
+    let ridgewolf = s.force_permanent_on_battlefield(0, "Hungry Ridgewolf");
+    assert_eq!(s.game().characteristics(ridgewolf).pt(), (2, 2));
+    assert!(!keywords(&s, ridgewolf).has(Keyword::Trample));
+    let second = s.force_permanent_on_battlefield(0, "Hungry Ridgewolf");
+    for id in [ridgewolf, second] {
+        assert_eq!(s.game().characteristics(id).pt(), (3, 2));
+        assert!(keywords(&s, id).has(Keyword::Trample));
+    }
+
+    for with_wolf in [false, true] {
+        let mut s = five_color_setup(&["Packsong Pup", "Hungry Ridgewolf", "Pyroclasm"]);
+        let pup = s.force_permanent_on_battlefield(0, "Packsong Pup");
+        if with_wolf {
+            s.force_permanent_on_battlefield(0, "Hungry Ridgewolf");
+        }
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters(&s, pup), i32::from(with_wolf));
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert!(s.game().state.permanents[pup].is_none());
+        s.assert_life(0, 20 + 1 + i32::from(with_wolf));
+    }
+}
+
+/// Lightning Wolf gains first strike only at sorcery speed; Snarling Wolf
+/// pumps once each turn; Sporeback Wolf has +0/+2 only during your turn.
+#[test]
+fn lightning_snarling_and_sporeback_wolves() {
+    let mut s = five_color_setup(&["Lightning Wolf", "Snarling Wolf", "Sporeback Wolf"]);
+    let lightning = s.force_permanent_on_battlefield(0, "Lightning Wolf");
+    let snarling = s.force_permanent_on_battlefield(0, "Snarling Wolf");
+    let sporeback = s.force_permanent_on_battlefield(0, "Sporeback Wolf");
+    assert_eq!(s.game().characteristics(sporeback).pt(), (2, 4));
+
+    activate(&mut s, lightning, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, lightning).has(Keyword::FirstStrike));
+
+    activate(&mut s, snarling, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(snarling).pt(), (3, 3));
+    assert!(!can_activate(&s, snarling), "only once each turn");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(sporeback).pt(), (2, 2));
+    s.set_player_mana_pool(0, "RRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, lightning), "sorcery speed");
+}
+
+/// Runebound Wolf deals damage equal to the Wolves and Werewolves you
+/// control, itself included.
+#[test]
+fn runebound_wolf_counts_wolves_and_werewolves() {
+    let mut s = five_color_setup(&["Runebound Wolf", "Snarling Wolf", "Fearful Villager"]);
+    let runebound = s.force_permanent_on_battlefield(0, "Runebound Wolf");
+    s.force_permanent_on_battlefield(0, "Snarling Wolf");
+    s.force_permanent_on_battlefield(0, "Fearful Villager");
+    clear_summoning_sickness(&mut s, runebound);
+    activate(&mut s, runebound, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Ascendant Packleader enters with a counter only beside a permanent of
+/// mana value 4 or greater, and grows when you cast such a spell.
+#[test]
+fn ascendant_packleader_grows_with_big_permanents_and_spells() {
+    for big in [false, true] {
+        let mut s = five_color_setup(&["Ascendant Packleader", "Lightning Wolf", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, if big { "Lightning Wolf" } else { "Gray Ogre" });
+        cast(&mut s, "Ascendant Packleader");
+        settle(&mut s);
+        let packleader = only(&s, 0, "Ascendant Packleader");
+        assert_eq!(counters(&s, packleader), i32::from(big));
+        cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, packleader), i32::from(big));
+        cast(&mut s, "Lightning Wolf");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, packleader), i32::from(big) + 1);
+    }
+}
+
+/// Flourishing Hunter gains life equal to the greatest toughness among the
+/// other creatures you control: none alone, never its own 6.
+#[test]
+fn flourishing_hunter_gains_the_greatest_other_toughness() {
+    for others in [false, true] {
+        let mut s = five_color_setup(&["Flourishing Hunter", "Gray Ogre", "Hill Giant"]);
+        if others {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.force_permanent_on_battlefield(0, "Hill Giant");
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+        }
+        cast(&mut s, "Flourishing Hunter");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, if others { 23 } else { 20 });
+    }
+}
+
+/// Howling Moon pumps a Wolf or Werewolf you control at your combat, and
+/// makes a 2/2 Wolf when an opponent casts their second spell in a turn.
+#[test]
+fn howling_moon_pumps_a_wolf_and_answers_a_second_spell() {
+    let mut s = five_color_setup(&["Howling Moon", "Snarling Wolf", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Howling Moon");
+    let wolf = s.force_permanent_on_battlefield(0, "Snarling Wolf");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wolf).pt(), (3, 3));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    for spells in 1..=2 {
+        s.set_player_mana_pool(1, "RRR");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Wolf").len();
+        assert_eq!(tokens, usize::from(spells == 2));
+    }
+}
+
+/// Two other creatures dying together trigger Desperate Farmer twice, but it
+/// transforms only once (CR 701.27f).
+#[test]
+fn desperate_farmer_transforms_once_for_simultaneous_deaths() {
+    let mut s = five_color_setup(&["Desperate Farmer", "Gray Ogre", "Pyroclasm"]);
+    let farmer = s.force_permanent_on_battlefield(0, "Desperate Farmer");
+    until_end_of_turn(&mut s, farmer, Modification::pump(0, 5));
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(name(&s, farmer), "Depraved Harvester");
+    assert!(keywords(&s, farmer).has(Keyword::Lifelink));
+}
+
+/// Panicked Bystander gains 1 life for each creature you control that dies,
+/// and transforms at your end step after 3 or more life gained this turn.
+#[test]
+fn panicked_bystander_transforms_after_three_life() {
+    for deaths in [2usize, 3] {
+        let mut s = five_color_setup(&["Panicked Bystander", "Gray Ogre", "Pyroclasm"]);
+        let bystander = s.force_permanent_on_battlefield(0, "Panicked Bystander");
+        until_end_of_turn(&mut s, bystander, Modification::pump(0, 5));
+        for _ in 0..deaths {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        cast(&mut s, "Pyroclasm");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 20 + deaths as i32);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let expected = if deaths == 3 {
+            "Cackling Culprit"
+        } else {
+            "Panicked Bystander"
+        };
+        assert_eq!(name(&s, bystander), expected);
+    }
+}
+
+/// Ulvenwald Oddity transforms for {5}{G}{G} into Ulvenwald Behemoth, whose
+/// other creatures get +1/+1, trample and haste.
+#[test]
+fn ulvenwald_oddity_becomes_a_behemoth_leading_the_pack() {
+    let mut s = five_color_setup(&["Ulvenwald Oddity", "Gray Ogre"]);
+    let oddity = s.force_permanent_on_battlefield(0, "Ulvenwald Oddity");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, oddity, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(name(&s, oddity), "Ulvenwald Behemoth");
+    assert_eq!(s.game().characteristics(oddity).pt(), (8, 8));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
 }
 
 // ---------------------------------------------------------------------------

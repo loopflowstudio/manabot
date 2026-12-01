@@ -603,18 +603,22 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::ControlsAtLeast {
             distinct_names: false,
+            another,
             count: 1,
             predicate,
         } => format!(
-            "you control a {}",
+            "you control {} {}",
+            if *another { "another" } else { "a" },
             predicate_description(predicate, "permanent")
         ),
         Condition::ControlsAtLeast {
             count,
             predicate,
             distinct_names,
+            another,
         } => format!(
-            "you control {count} or more {}s{}",
+            "you control {count} or more {}{}s{}",
+            if *another { "other " } else { "" },
             predicate_description(predicate, "permanent"),
             if *distinct_names {
                 " with different names"
@@ -1388,6 +1392,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::LifeLostThisTurn(who) => {
             format!("life lost this turn by {}", player_description(who))
         }
+        EffectValue::CardsDiscardedThisTurn(who) => {
+            format!("cards discarded this turn by {}", player_description(who))
+        }
         EffectValue::SpellManaValue(of) => {
             format!("mana value of {}", selector_description(triggering, of))
         }
@@ -2152,6 +2159,7 @@ mod tests {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
             distinct_names: true,
+            another: false,
         };
         assert_eq!(
             condition_text("permanent", &condition),

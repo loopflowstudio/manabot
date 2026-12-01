@@ -23,3 +23,6 @@
 - Wildsong Howler "enters or transforms into" is two triggered abilities with the same effects; no event is both.
 - `PlaysExiledWithThis` matches links whose ability set is the source's current printed face (`Game::printed_ability_set`); a trigger granted by a Layer-6 effect would not pair with a linked exile. No installed card grants it.
 - Graveyard-exile cost exiles each chosen card immediately (like forage's graveyard branch) and is offered only while the mana still owed is payable, so a committed payment never strands.
+- Slice 5: `cards_discarded` pushed `Game` 8 bytes past its 5248 inline ceiling; `Game::card_capture` (opt-in recording, ~150 bytes inline) is now `Option<Box<CardCapture>>` instead of raising the ceiling.
+- Odious Witch's "defending player" is `PlayerSelector::EachOpponent` (two players; planeswalker attacks still have the opponent as defending player). No `DefendingPlayer` selector exists; add one with a multiplayer world.
+- `ControlsAtLeast.another` excludes the source permanent by identity; when the source has left the battlefield the condition counts every match (Packsong Pup's intervening-if then has nothing to put a counter on).
