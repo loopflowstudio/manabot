@@ -1,0 +1,9 @@
+at: 51cf79eb10413bed60fba28ec6f9ee2ccb199f9d
+first:
+  - path: manabot/backends/mlx.md
+    why: Compiled default, numerical parity, and eager opt-out
+  - path: manabot/backends/mlx/learner.py
+    why: Adam arithmetic and state handed to the compiled graph
+  - path: tests/training/test_mlx_compiled_adam.py
+    why: CPU and Metal parity, restore, and rejected steps
+hide: []
