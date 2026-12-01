@@ -494,7 +494,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seats[0].add("Hall of Echoes", 1);
             seats[0].add("Loot, the Anomaly", 1);
             seats[0].add("Plains", 5);
-            seats[0].cycle(CREATURES, size);
+            seats[0].cycle(&["Gray Ogre", "Bear Cub", "Hill Giant"], size);
         }
         "karn-batch-entry" => {
             seats[0].add("Plains", 9);

@@ -202,10 +202,69 @@ snapshot.
 
 ### Pass 9 — Complete in `bce6191ec`. Seven HOB, KTK and TLA fixtures announce hybrid colors explicitly and check forced spends in the payment receipts. All seven focused checks passed, and the combined debug gate passed 1,867 tests with two skipped. Full timing belongs to card-perf.
 
-**Next:** no implementation work remains (realign, decision pass 5). Pass 9
-did what it set out to do: the seven regressions are fixed and the combined
-debug gate is green. Deferred to CI and ship-review: full `card-perf` timing,
-the Engine Budget run and the remaining CI jobs.
+The combined debug gate is green after Pass 9. The Engine Budget run and
+remaining CI jobs are pending.
+
+## Card performance gate
+
+Measured `a4541a294` against its synced merge base `ac2b7d6bb` on the same
+Apple M4 Max (Darwin arm64, rustc 1.98.1). Built each revision separately in
+release without the `benchmark` feature and measured the default curated
+workloads. `/usr/bin/time -l` counted retired instructions around each binary.
+
+| Workload | Base instructions | Candidate instructions | Change |
+| --- | ---: | ---: | ---: |
+| `bench_steps` | 37,060,538,734 | 38,053,415,698 | +2.68% |
+| `bench_search` | 632,268,772,481 | 664,514,950,010 | +5.10% |
+
+Both step runs played 119,453 steps across 512 games with no cap hits, digest
+`9897414478134187774`. Search matched all legal-action counts and scores over
+40 decisions per seed, with zero cap hits in both builds.
+
+| Search seed | Simulations | Digest | Full BLAKE3 score digest |
+| ---: | ---: | --- | --- |
+| 1 | 6,208 | `16432375288198849020` | `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45` |
+| 2 | 7,424 | `12945150739141146268` | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
+| 3 | 6,976 | `200128212830785895` | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
+
+The release `bench_states` build used `--features benchmark` and
+`--layers actions,step,characteristics`. Each size ran in its own process.
+The totals below include fixture construction and receipt hashing.
+
+| FRA shape | Size 4 (M instructions) | Size 8 | Size 16 |
+| --- | ---: | ---: | ---: |
+| `behold-hand-board` | 79.64 | 80.77 | 82.74 |
+| `extrapolate-sideboard` | 103.78 | 104.09 | 104.61 |
+| `hall-of-echoes` | 106.76 | 107.99 | 110.02 |
+| `karn-batch-entry` | 104.69 | 106.25 | 109.19 |
+| `karn-twobrid` | 79.43 | 80.19 | 81.45 |
+| `loot-variable-mana` | 76.89 | 76.96 | 77.78 |
+| `molten-mountains` | 102.99 | 103.43 | 104.45 |
+| `return-auras` | 103.47 | 105.16 | 108.55 |
+| `tam-proliferate` | 103.59 | 104.07 | 105.52 |
+| `thalia-omnipresence` | 76.21 | 76.71 | 77.66 |
+| `uldaros-graveyard` | 101.72 | 101.81 | 102.93 |
+| `warrior-equip-counters` | 101.42 | 101.98 | 105.83 |
+
+Loot recorded 5 payment calls and 3 expanded states at each size. All other
+measured rows had zero search calls and states. Karn's batch resolution
+examined 4, 8 and 16 trigger sources. Choice-only instruction readings in
+millions were 99.47/100.00/101.42 for Tam, 98.91/98.69/99.26 for Uldaros and
+97.98/98.73/100.14 for Warrior's Blades. The Warrior's Blades `actions` and
+`step:activate` follow-up read 77.47/79.49/78.80 million. These checks did
+not confirm superlinear growth at the measured sizes. Hall stalled before
+resolution with the mixed TLA board at size 16. The revised fixture reaches
+the final copy resolution at all three sizes with Loot as the legendary
+target and vanilla creatures as the other targets.
+
+The stress receipts hash to SHA-256
+`49ef804cc24772349126a6997eb36ab5454a15dbe6b87bfa1e4531fbfea4a74d`
+over lines of `shape size digest` sorted by shape and then numeric size.
+
+**Next:** `optimize`. Both curated workloads exceed the 2% threshold with
+identical behavior digests. Scope `engine-measure` to the added instruction
+cost in default `bench_steps` and `bench_search` against `ac2b7d6bb`.
+Carry pre-existing global hotspots to `engine-performance` Tasks.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether

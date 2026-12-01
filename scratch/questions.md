@@ -68,3 +68,6 @@
   test to the current definition IDs again.
 - Pass 9 announces blue for both faces of Thranduil, following the funded
   fixture's former automatic payment order when blue and green were available.
+- Card performance uses the current merge base with main for the curated
+  comparison. Hall's stress board uses vanilla creatures beside the legendary
+  target so the fixture reaches the copy resolution at every measured size.
