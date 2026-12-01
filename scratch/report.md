@@ -143,6 +143,11 @@ directs contributors to mark a row `tested` when they remove its test's ignore.
 Cycling still fires the card's own `YouCycleThis` ability. The unused generic
 cycle action is retired from live learning vocabulary.
 
+All 118 selected debug tests passed, including the ledger, combat and cycling
+scenarios, Stronghold, Future Sight, and the observability witnesses. The
+private library-top casting regression also passed. The semantic-kernel
+recorder reproduced all 14 cases, 3,161 commands and 15 Phase rows byte for byte.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

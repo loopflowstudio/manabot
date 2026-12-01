@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–4 are implemented; results are in [the report](report.md). The as-built concept review (`scratch/concept-review.html`, at `71893a402`) queued Pass 5 below.
+**Status (2026-12-01).** Passes 1–5 are implemented. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -50,7 +50,7 @@ Nobody answered the review's questions; each recommended direction is taken and 
 2. **CR 111.4 token names are a separate outcome** (review Q2 → a). About fifty token names would change and they feed the naming vocabulary checkpoints record. Here: write the 111.4 #1 test faithfully, `#[ignore = "MTG-<n>: …"]`, file the bug Task (derive unnamed token names from subtypes + "Token"; only named tokens store a name). No rename attempt in Pass 2. *Passed over*: renaming here.
 3. **Ledger shape** (review Q3 → a): single bug-id owner, `unreviewed`, reviewed-section list, rules date — folded into the taxonomy above.
 4. **`LayerCount::CardsInHand`** is added for Maro as planned; unifying `LayerCount` with `EffectValue` is deferred (see Deferred findings).
-5. **Triggers get subjects**: `TriggerCondition::Blocks { subject }` and `BecomesBlocked { subject }`, shaped like `Attacks`.
+5. **Block triggers get subjects and occurrence counts**. `Blocks` and `BecomesBlocked` carry `subject` and `per`, like `Attacks`.
 6. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
 
 ## Done when
@@ -192,7 +192,7 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
 
 ## What goes
 
-- Nothing is removed; all existing tests, frozen conformance corpora (`semantic-kernel-w17-v2`), existing token definitions/names, and published API contracts survive intact.
+- The per-assignment trigger event becomes a completed blocker declaration. The unused generic cycling keyword action is retired. Card-specific cycling uses `YouCycleThis`.
 
 ## Passes
 
@@ -225,20 +225,9 @@ Academy openings, and recorded current semantic-kernel, authority and parity
 receipts. The report gives the verification results, coverage counts,
 first-run failures, and proposed follow-on Tasks.
 
-### Pass 5 — As-built concept review fixes (next)
+### Pass 5 — As-built concept review fixes in `95a7841ba`
 
-Second concept review (at `71893a402`) left its four questions unanswered; headless, the recommended answers are taken (review Q1 a, Q2 a, Q3 all four), each reversible before ship and listed for `ship-review`.
-
-1. **Block triggers get `per`** (finding 1, Q1 → a). `TriggerCondition::Blocks { subject, per: Per }` and `BecomesBlocked { subject, by, per: Per }`, shaped like `Attacks`. `Per::Object` = "blocks a creature" / "becomes blocked by a creature" (today's behavior); `Per::Batch` = "blocks" / "becomes blocked", once per declaration for that subject (CR 509.3). Skip-serialize `per` when `Object` if that keeps tokens stable. Wall of Tears and the 509.3f test write `Per::Object`. Add one directed test: a creature with plain "becomes blocked" double-blocked triggers once. Update the description template and both arms in `managym/src/flow/triggers.rs`. *Passed over*: adding `per` with the first plain-form card (possible additively, but the variants are new now).
-2. **Guard recovery message** (finding 2). In `managym/tests/rules/cr_examples_ledger.rs`, a `bug` row whose test has no `#[ignore]` says "the test is no longer ignored; change this row to `tested`"; an ignore without an `MTG-n:` reason keeps today's message.
-3. **Exhaustive "has no abilities"** (finding 3). The layered (`Characteristics`), printed (`PrintedCharacteristics`) and LKI (`BattlefieldFacts.has_no_abilities`) checks each fully destructure their struct with no `..`, so a new ability field fails to compile. Drop the basic-land-type clause from the printed check (definitions declare their mana ability; Dryad Arbor was fixed so). *Passed over*: one shared function over both structs (different shapes; layered one runs mid-evaluation).
-4. **One owner for library-top visibility** (finding 4). Add `Game::sees_library_top(viewer, owner)` (revealed, or viewer shares owner's information and owner may look) and call it from `observation.rs`, `knowledge.rs` and `selection_sampling.rs`.
-5. **Delete `KeywordAction::Cycle`** (finding 5, Q2 → a). No card prints it; remove the variant, trigger-index wiring, runtime token registration and observability row. 115.1a #1 keeps `YouCycleThis`. Check `test_pinned_pilot.py` and record vocabulary tests (the Pass 3 typecycling token change is unaffected). *Passed over*: keeping it with a directed test.
-6. **Rename slug** (finding 6). `ordered-optional-multiplayer-payment` → `any-player-may-pay` in `cr_examples.jsonl` and the report table (it is a two-player need). README sample rows and the three out-of-scope reasons were corrected in this realign step.
-
-Smaller notes A–D (loyalty delta carried on payment, `colors_any` onto `ColorMask`, `StaticPlayPermissions` name, hand-registered tokens for printless rules types) go to Deferred findings.
-
-Checks for the pass: ledger guard, `rules_tests` block/trigger and Muraganda/Void Winnower/Garruk's Horde scenarios, `cards` (sth, fut, observability), clippy on changed files, rebuild cp313 and run `test_pinned_pilot.py` + `scripts/public_api.py check`. If token-catalog bytes move, rerun the semantic and parity receipts' source-hash refresh as in Pass 4.
+Block occurrence counts, exhaustive ability predicates, library-top visibility, cycling vocabulary retirement, and ledger corrections. The review choices are in [questions 13–14](questions.md).
 
 ## Deferred findings
 

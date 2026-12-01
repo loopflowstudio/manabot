@@ -52,5 +52,5 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
 14. **Block declaration event.** Pass both trigger forms the completed
     declaration. Batch occurrences bind the creature named by the trigger
     subject. Per-object occurrences bind its counterpart in the assignment,
-    and their conditions retain their serialized shape. The regression exercises the same
-    distinction as CR 700.1, whose ledger section stays deferred.
+    and their conditions retain their serialized shape. The regression
+    exercises the same distinction as CR 700.1. Its ledger section is deferred.
