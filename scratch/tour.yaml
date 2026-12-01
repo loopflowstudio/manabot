@@ -1,4 +1,4 @@
-at: 9c78a449399cebe063a686a2c574e8ae5a92ed7c
+at: b463b1983e975ef0ca1d569266fbe8b2c4e86a24
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -16,6 +16,10 @@ first:
     why: Announced costs, behold, and exact payment objects
   - path: managym/src/flow/play.rs
     why: Hybrid announcement, permission, and targeting authority
+  - path: managym/src/flow/decision.rs
+    why: Resolution payments, entry answers, and child frames
+  - path: managym/src/flow/statics.rs
+    why: StaticKinds lets scans skip absent rare statics
   - path: managym/src/flow/game.rs
     why: Tracks damage history alongside other life inputs
   - path: managym/src/flow/damage.rs
