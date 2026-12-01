@@ -1,0 +1,26 @@
+at: 64e4383ed149d16f527a218ceddcae3fe56ef38a
+first:
+  - path: docs/engine.md
+    why: Catalog fields and deck entry rules
+  - path: managym/src/cards/content_pack.rs
+    why: Kind and fixture metadata at registration
+  - path: managym/state/src/card.rs
+    why: Authored meld result definition
+  - path: managym/cards/src/fin.rs
+  - path: managym/src/cards/pool.rs
+    why: Deck eligibility and keyed row regressions
+  - path: managym/src/flow/state_edit.rs
+    why: Battlefield edits require a front face
+  - path: managym/src/python/bindings.rs
+    why: Catalog classification in Python
+  - path: managym/__init__.pyi
+  - path: scripts/refresh_card_fixture.py
+    why: Conformance reads registered printed names
+  - path: managym/cards/tests/cards/coverage.py
+  - path: managym/cards/tests/cards/check_scryfall.py
+  - path: managym/tests/conformance_tests.rs
+  - path: tests/semantic/test_current_content.py
+    why: Pool metadata and conformance names through Python
+hide:
+  - path: scratch/concept-review.html
+    why: Rendered copy of the concept review source

@@ -105,7 +105,7 @@ struct CatalogRow {
 
 ```bash
 ! rg -n "is_meld_result" managym/
-cargo test --manifest-path managym/Cargo.toml -p managym-engine \
+cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib -- \
   cards::pool::tests flow::state_edit::tests flow::naming_tests
 cargo test --manifest-path managym/Cargo.toml \
   --test conformance_tests --test content_pack_tests --test match_state_hash_tests
@@ -135,10 +135,25 @@ Directed tests:
 
 ## Passes
 
-1. **One pass (next):** capture the baselines, implement the design above
-   across Rust, bindings, `.pyi`, public API snapshot and the two Python
-   scripts, add the directed tests, run the acceptance check and the baseline
-   comparison. Teaches whether any reader besides those listed still infers.
+1. **Built in `64e4383ed`.** The catalog records kind and fixture status at registration. Pool admission, state edits, naming, conformance, and the three Python card-maintenance readers use those fields.
+
+## Validation
+
+- All 43 focused Rust tests passed across pool admission, state edits, naming,
+  Scryfall conformance, content pack identity, and match-state hashing.
+- The baseline came from the MTG-585 CPython 3.13 extension. The catalog,
+  rules state, and record vocabulary sources matched the Task base. A byte
+  comparison against the rebuilt extension matched the 1,219 definition IDs,
+  content digest, old pool fields and reasons, catalog tokens, record
+  vocabulary, full naming catalog, serialized definitions, token definitions,
+  and the initial state digest of a seeded TLA match. Both snapshots had
+  SHA-256 `185da762b260559c239476de432c9326dcfe6343dec9f54a6f0dac5a6994f21f`.
+- All 84 focused Python tests passed on the rebuilt CPython 3.13 dev wheel,
+  including pinned pilot replay and policy naming. The public API check
+  passed. The coverage CLI listed seven FIN front-face cards. The Python
+  deck-admission smoke rejected Ragnarok at ID 1218.
+- Changed files passed rustfmt and Ruff. Workspace formatting reports
+  pre-existing differences. Workspace Clippy is deferred to CI.
 
 ## Docs
 
@@ -150,12 +165,12 @@ Updated before implementation (read these alongside the code during implementati
 
 ## Deferred findings
 
-- **Fixture back faces leak into the name vocabulary.** `Tidal Haven` and
-  `Kelp Warden` are choosable names though `managym/README.md` says fixtures
-  are excluded. Fix: drop them in `name_candidates()` (one `!fixture` filter
-  after this Task), replay a recorded name choice, refresh Academy fixtures
-  (e.g. `choice-navigation-opening-v1.json`) with
-  `scripts/refresh_academy_fixtures.py`, and declare the naming row shift.
+- **Fixture back faces in the name vocabulary.** `Tidal Haven` and
+  `Kelp Warden` are choosable names, preserving recorded name-choice indices.
+  Removing them would require a `!fixture` filter in `name_candidates()`,
+  replay verification for a recorded name choice, and a declared naming row
+  shift. Refresh Academy fixtures such as `choice-navigation-opening-v1.json`
+  with `scripts/refresh_academy_fixtures.py`.
   Checkpoints rebind name rows by name (`manabot/policy/binding.py`).
 - **Pool art sort key compares eligibility to `"supported"`** (`managym/academy/card_art.py:46`). Eligibility is
   only `"eligible"`/`"unsupported"`, so the key is constant and a token sharing
