@@ -12,7 +12,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, PaymentCost},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
@@ -277,7 +277,7 @@ impl Drop for BoardScan<'_> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct StaticPlayPermissions {
     pub look_at_top: bool,
-    pub free_from_hand: bool,
+    pub free_from_hand: Vec<Option<EffectValue>>,
     pub opponents_hand_only: bool,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<CardPredicate>,
@@ -346,6 +346,41 @@ impl StaticSources {
     }
 }
 
+/// Which rarely present static kinds function somewhere on the board, so a
+/// reader that scans every functioning static for one skips the scan when
+/// none exists. Conditions are still read when one does.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct StaticKinds {
+    pub(super) combat_rules: bool,
+    pub(super) entry_trigger_suppression: bool,
+    /// Forbids casting spells and activating nonmana abilities (CR 101.2).
+    pub(super) nonmana_lock: bool,
+    /// Makes spells cost more (CR 601.2f).
+    pub(super) spell_cost_increase: bool,
+    /// Grants keywords to its controller's spells.
+    pub(super) spell_keyword_grant: bool,
+}
+
+impl StaticKinds {
+    fn note(&mut self, ability: &StaticAbility) {
+        match ability {
+            StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
+            StaticAbility::Prohibit {
+                what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
+                ..
+            } => self.nonmana_lock = true,
+            StaticAbility::SpellsCostMore { .. } => self.spell_cost_increase = true,
+            StaticAbility::KeywordGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                self.spell_keyword_grant = true
+            }
+            _ => {}
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<Modification>; 2],
@@ -357,6 +392,7 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
+    pub(super) static_kinds: StaticKinds,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -490,6 +526,7 @@ impl Game {
             let mut land_plays_each_player = 0;
             let mut play_permissions: [StaticPlayPermissions; 2] = Default::default();
             let mut dynamic_activations = false;
+            let mut static_kinds = StaticKinds::default();
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -515,7 +552,9 @@ impl Game {
                         .graveyard_type_sources
                         .push((object_id, public_id)),
                     StaticAbility::LookAtLibraryTop => permissions.look_at_top = true,
-                    StaticAbility::CastFromHandWithoutManaCost => permissions.free_from_hand = true,
+                    StaticAbility::CastFromHandWithoutManaCost { max_mv } => {
+                        permissions.free_from_hand.push(max_mv.clone())
+                    }
                     StaticAbility::OpponentsCastOnlyFromHand => {
                         permissions.opponents_hand_only = true
                     }
@@ -552,7 +591,7 @@ impl Game {
                         dynamic_activations || entry.view.has_dynamic_activations();
                     arithmetic.merge(BoardArithmeticProfile::of(
                         &entry.view,
-                        &self.state[permanent.object].replacement_effects,
+                        &self.copiable_printed(permanent.object).replacement_effects,
                     ));
                 }
                 if !entry.view.static_abilities.is_empty() {
@@ -566,6 +605,7 @@ impl Game {
                         &entry.view.static_abilities,
                     ) {
                         has_static = true;
+                        static_kinds.note(ability);
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -597,6 +637,7 @@ impl Game {
                 let record_id = self.state[object].id;
                 for ability in self.functioning_object_statics(object) {
                     arithmetic.add_static(ability);
+                    static_kinds.note(ability);
                     apply_play_static(
                         ability,
                         object,
@@ -653,6 +694,7 @@ impl Game {
                 arithmetic,
                 restrictions,
                 static_sources,
+                static_kinds,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,
@@ -1204,10 +1246,17 @@ impl Game {
             return false;
         };
         let object = &self.state[object_id];
+        // Few predicates compare mana value; a copy or melded card makes it
+        // costly to read, so it is computed only when compared.
+        let mana_value = if predicate.reads_mana_value() {
+            self.object_mana_value(object_id)
+        } else {
+            0
+        };
         predicate.matches_printing_with_choice(
             object,
             object.kind(),
-            self.object_mana_value(object_id),
+            mana_value,
             if predicate.reads_power() { power() } else { 0 },
             &[],
             chosen,
@@ -1420,19 +1469,29 @@ impl Game {
                     .map_or(0, |cost| cost.mana_value),
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
+            LayerValue::Scaled {
+                factor,
+                divisor,
+                value,
+            } => EffectValue::scale(
+                self.off_battlefield_layer_value(value, printing, controller),
+                *factor,
+                *divisor,
+            ),
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::Distinct {
+                    predicate,
+                    property,
+                } => Aggregate::Distinct.properties(
+                    controlled(predicate)
+                        .map(|(id, view)| self.permanent_property(id, *property, || view)),
+                ),
                 LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
                     .filter(|player| who.includes(controller, *player))
                     .map(|player| self.count_graveyard_matching(player, predicate) as i32)
                     .sum(),
-                LayerCount::ColorsAmong(predicate) => controlled(predicate)
-                    .fold(BTreeSet::new(), |mut colors, (_, view)| {
-                        colors.extend(view.colors.iter().copied());
-                        colors
-                    })
-                    .len() as i32,
                 LayerCount::CountersOn { kind, predicate } => controlled(predicate)
                     .filter_map(|(id, _)| self.state.permanents[id].as_ref())
                     .map(|p| p.counter_count(*kind))
@@ -1447,6 +1506,9 @@ impl Game {
         // Mana spent on the spell can give it a keyword (CR 106.6).
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
+        }
+        if !self.layer_board().static_kinds.spell_keyword_grant {
+            return keywords;
         }
         self.for_each_functioning_static(Some(controller), |_, ability| {
             if let StaticAbility::KeywordGrant(grant) = ability {
@@ -1596,7 +1658,13 @@ impl Game {
     }
 
     /// Static prohibitions follow the source's current name in its zone.
-    pub(super) fn nonmana_activation_prohibited(&self, object: ObjectId) -> bool {
+    pub(super) fn nonmana_activation_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.nonmana_priority_locked(player) || self.nonmana_source_prohibited(object)
+    }
+
+    /// The source-specific half of `nonmana_activation_prohibited`, for
+    /// offer scans that answer the player-wide lock once.
+    pub(super) fn nonmana_source_prohibited(&self, object: ObjectId) -> bool {
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }
@@ -1753,6 +1821,9 @@ impl Game {
                 )
             }
             Condition::Always => true,
+            Condition::DuringCombat => {
+                self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
+            }
             Condition::YourTurn => self.active_player() == controller,
             Condition::CardsDrawnAtLeast { count } => {
                 self.state.turn.history[controller.0].cards_drawn >= *count
@@ -1815,6 +1886,15 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
+            Condition::WasDealtNoncombatDamageThisTurn(who) => self
+                .state
+                .turn
+                .history
+                .iter()
+                .enumerate()
+                .any(|(seat, history)| {
+                    who.includes(controller, PlayerId(seat)) && history.was_dealt_noncombat_damage
+                }),
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
             Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
                 .iter()
@@ -1874,10 +1954,16 @@ impl Game {
                 |frame| frame.kicked,
             ),
             Condition::TargetMatches(predicate) => frame
-                .and_then(|frame| self.present_primary_target(frame))
-                .is_some_and(|target| {
-                    matches!(target, Target::Permanent(id)
-                        if self.permanent_matches_predicate(id, predicate))
+                .and_then(EffectFrame::primary_target)
+                .is_some_and(|target| match target {
+                    Target::Permanent(id) => self
+                        .with_permanent_or_lki(
+                            id,
+                            |_| self.permanent_matches_predicate(id, predicate),
+                            |lki| super::layers::matches_departure(lki, predicate),
+                        )
+                        .unwrap_or(false),
+                    _ => false,
                 }),
             // A departed source answers from its last known information
             // (CR 603.10a; Nine-Lives Familiar's intervening-if).

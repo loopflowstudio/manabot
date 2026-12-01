@@ -578,6 +578,8 @@ impl<'a> ReferenceCensus<'a> {
             flash_surcharge: _,
             kicked: _,
             x: _,
+            additional_cost: _,
+            hybrid: _,
             free: _,
             resolving: _,
         } = cast;
@@ -802,6 +804,7 @@ impl<'a> ReferenceCensus<'a> {
             | DelayedTriggerEvent::EndStep { .. }
             | DelayedTriggerEvent::YouCastSpell(_)
             | DelayedTriggerEvent::Upkeep
+            | DelayedTriggerEvent::TappedForMana(_)
             | DelayedTriggerEvent::Whenever(_) => {}
         }
         self.mark_object(source_identity.object());
@@ -818,6 +821,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CardDrawn { .. }
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
+            | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -996,6 +1000,16 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 cast,
             }
+            | PendingChoice::AnnounceHybrid {
+                player: _,
+                object,
+                cast,
+            }
+            | PendingChoice::AdditionalCost {
+                object,
+                player: _,
+                cast,
+            }
             | PendingChoice::KickerChoice {
                 player: _,
                 object,
@@ -1096,7 +1110,19 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
-            | CostComponent::Source(_) => {}
+            | CostComponent::Source(_)
+            | CostComponent::Exile { .. }
+            | CostComponent::Remove { .. } => {}
+            CostComponent::AnyOf(choices) => {
+                for component in choices.iter().flatten() {
+                    self.walk_cost_component(component);
+                }
+            }
+            CostComponent::Behold { chosen, .. } => {
+                for &object in chosen {
+                    self.mark_object(object);
+                }
+            }
             CostComponent::Mana { cost: _, help } => {
                 let Help {
                     waterbend: _,
@@ -1126,9 +1152,11 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
+            entry,
             spends,
             counters_on_decline,
         } = progress;
+        self.mark_opt_object(*entry);
         for component in owed {
             self.walk_cost_component(component);
         }
@@ -1162,7 +1190,10 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             spent,
             excess_damage: _,
+            chosen_value: _,
+            accepting: _,
             life_lost: _,
+            cards_drawn: _,
             this_way,
             selected,
             unselected,
@@ -1297,6 +1328,8 @@ impl<'a> ReferenceCensus<'a> {
                 applied,
                 copy_chosen: _,
                 second_card_first: _,
+                entry_payment: _,
+                prevented: _,
             } = pending;
             match event {
                 ProposedEvent::Damage {
@@ -1311,7 +1344,7 @@ impl<'a> ReferenceCensus<'a> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { .. } => {}
+                ProposedEvent::LifeChange { .. } | ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),
@@ -1346,6 +1379,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled
             | EventBinding::Discard { .. }
@@ -1492,11 +1526,31 @@ impl<'a> ReferenceCensus<'a> {
                     self.walk_decision(&question.decision, false);
                 }
             }
+            Decision::Proliferate {
+                candidates, chosen, ..
+            } => {
+                for &target in candidates.iter().chain(chosen) {
+                    self.mark_target(target);
+                }
+            }
+            Decision::AttachOnEntry {
+                aura, candidates, ..
+            } => {
+                self.mark_object(*aura);
+                for &id in candidates {
+                    self.mark_permanent(id);
+                }
+            }
+            Decision::EachPlayerMay { .. } => {}
             Decision::ChooseEntryValue {
                 player: _,
                 question: EntryQuestion { object, kind: _ },
                 scope: _,
-            } => self.mark_object(*object),
+            } => {
+                if let Some(object) = object {
+                    self.mark_object(*object);
+                }
+            }
             Decision::NameCard {
                 player: _,
                 after,
@@ -1506,7 +1560,11 @@ impl<'a> ReferenceCensus<'a> {
                 AfterNaming::Exile { count: _ } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },
-                } => self.mark_object(*object),
+                } => {
+                    if let Some(object) = object {
+                        self.mark_object(*object);
+                    }
+                }
             },
             Decision::ChoosePaymentX { .. }
             | Decision::SearchNamed { .. }
@@ -1515,7 +1573,9 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::Modal { .. }
             | Decision::Learn { .. }
             | Decision::Discard { .. } => {}
-            Decision::Payment(progress) => self.walk_payment_progress(progress),
+            Decision::Payment(progress) | Decision::Behold(progress) => {
+                self.walk_payment_progress(progress)
+            }
             Decision::ManaSpend {
                 player: _,
                 cost: _,
@@ -1581,6 +1641,8 @@ impl<'a> ReferenceCensus<'a> {
                 from: _,
                 pool,
                 inspected: _,
+                may: _,
+                distinct_names: _,
                 candidates,
                 selected,
                 min: _,
@@ -1668,6 +1730,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             Decision::OpponentSplitsRevealed {
+                to_hand: _,
                 player: _,
                 owner: _,
                 revealed,
@@ -1691,7 +1754,7 @@ impl<'a> ReferenceCensus<'a> {
                         source,
                         predicate: _,
                     } => self.mark_linked_ability_source(*source),
-                    ResolutionCastOffer::AmongExiled { objects }
+                    ResolutionCastOffer::AmongExiled { objects, .. }
                     | ResolutionCastOffer::ChooseExiled {
                         objects,
                         if_declined: _,
@@ -2507,7 +2570,9 @@ impl Game {
                 PendingChoice::Pay { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
+                | PendingChoice::AnnounceHybrid { .. }
                 | PendingChoice::KickerChoice { .. }
+                | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::DivideAmongTargets { .. }
@@ -2522,6 +2587,7 @@ impl Game {
             Decision::EnterAsCopy { .. }
             | Decision::SearchNamed { .. }
             | Decision::Payment(_)
+            | Decision::Behold(_)
             | Decision::ManaUpfront { .. }
             | Decision::ChooseObject { .. }
             | Decision::SelectCards { .. }
@@ -2535,6 +2601,9 @@ impl Game {
             Decision::OrderEntryChoices { .. }
             | Decision::EnterAttacking { .. }
             | Decision::ChooseEntryValue { .. }
+            | Decision::Proliferate { .. }
+            | Decision::EachPlayerMay { .. }
+            | Decision::AttachOnEntry { .. }
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }

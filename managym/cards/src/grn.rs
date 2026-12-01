@@ -44,9 +44,7 @@ fn midnight_reaper() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![
                     Effect::deal_damage(1, ObjectSelector::You),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
             }],
             text_box: text_box.into(),
@@ -192,6 +190,8 @@ fn affectionate_indrik() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::ExactSource,
                     predicate: CardPredicate::creature(),
                     max_mana_value: None,

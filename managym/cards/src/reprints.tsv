@@ -77,6 +77,7 @@ dom.muldrotha_the_gravetide	2x2 cmr ecc fca fdn pdom pfdn plst prm
 dom.run_amok	khm plst tle trc
 dom.tatyova_benthic_druid	cmm dmr dsc fdn lcc m3c pdom plst sds
 dom.tempest_djinn	fdn pdom plst
+dom.tetsuko_umezawa_fugitive	fra
 drk.ball_lightning	4bb 4ed 5ed a25 btd fdn g01 jmp m10 mb2 me1 p30a pd2 prm ren wc98
 dst.darksteel_colossus	fdn m10 pw24 sld
 dtk.clone_legion	c17 ncc tle
@@ -216,6 +217,7 @@ frf.valorous_stance	2xm afc cmr cp3 dbl fdc fdn gn3 inr j22 j25 jmp msc otc pip 
 fut.akroma_s_memorial	ha3 m13 plst sld spg tsr
 fut.rites_of_flourishing	blc c16 m12 sld tle znc
 fut.scout_s_warning	tle
+fut.tarmogoyf	fra ha6 mm2 mm3 mma pfra pip plst puma tsr uma
 fut.thornweald_archer	c14 cma ddr ema fdn gn3 j25 plst tsr
 gpt.mortify	40k acr c16 c17 c18 cm2 cma cmd cns ddk dmc e02 fdn fic ltc moc onc p07 plst prm prna rna sch sld tsr
 gpt.shattering_spree	gk1 plst rvr tle
@@ -396,8 +398,13 @@ mh2.vile_entomber	fdn
 mid.bloodtithe_collector	dbl fdn j25
 mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
+mid.deserted_beach	fra
 mid.eaten_alive	dbl fdn inr j22 j25
+mid.haunted_ridge	fra
 mid.join_the_dance	dbl inr tle
+mid.overgrown_farmland	fra
+mid.rockfall_vale	fra
+mid.shipwreck_marsh	fra
 mid.stromkirk_bloodthief	dbl fdn
 mir.pacifism	10e 6ed 7ed 8ed 9ed a25 anb ath bbd brb ddc dmr dtk dvd ema fdn iko j25 jmp m10 m11 m12 m13 m14 m20 msc ons plst ps11 psal tmp tpr usg wc04
 mkm.make_your_move	fdn msc tmt

@@ -244,6 +244,7 @@ keywords! {
     Hexproof => "hexproof",
     Indestructible => "indestructible",
     Changeling => "changeling",
+    SplitSecond => "split_second",
 }
 
 impl Keyword {
@@ -444,6 +445,9 @@ pub struct StaticTriggeredGrant {
 pub struct TargetCostReduction {
     pub predicate: CardPredicate,
     pub generic: u8,
+    /// Multiply the reduction by the number of these counters on the target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per_counter: Option<CounterKind>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -587,6 +591,12 @@ pub enum EntryChoiceKind {
     CardName,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntryUnless {
+    Condition(Condition),
+    Pay(PaymentCost),
+}
+
 /// Declarative replacement/prevention effects supported by the curated
 /// proposed-event slice (CR 614-616).
 ///
@@ -631,11 +641,9 @@ pub enum ReplacementEffect {
     },
     /// This object enters the battlefield tapped (CR 614.1c).
     EntersTapped,
-    /// This object enters tapped unless its entering controller already
-    /// controls a permanent matching `predicate` (CR 614.1c, 614.12).
-    EntersTappedUnlessControls {
-        predicate: CardPredicate,
-    },
+    /// This object enters tapped unless its entering controller meets the
+    /// stated exception (CR 614.1c, 614.12).
+    EntersTappedUnless(EntryUnless),
     EntersWithCounters {
         on: EntryScope,
         kind: CounterKind,
@@ -663,6 +671,11 @@ pub enum ReplacementEffect {
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {
         multiplier: i32,
+    },
+    ReplaceTokenCreation {
+        predicate: CardPredicate,
+        #[serde(rename = "token_name")]
+        token: String,
     },
     /// "You may have this creature enter as a copy of [a creature in
     /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
@@ -1015,9 +1028,15 @@ impl ActivationZone {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SacrificeCost {
+    #[serde(skip_serializing_if = "sacrifices_one")]
+    pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
     pub or_mana: Option<ManaCost>,
+}
+
+fn sacrifices_one(count: &usize) -> bool {
+    *count == 1
 }
 
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
@@ -1078,6 +1097,10 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub costs: Vec<PaymentCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_cost_reduction: Option<TargetCostReduction>,
     /// A loyalty symbol in the activation cost (CR 606.2).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty: Option<LoyaltyCost>,
@@ -1219,12 +1242,15 @@ fn fixed_as_number<S: serde::Serializer>(
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LayerCount {
+    Distinct {
+        predicate: CardPredicate,
+        property: crate::ability::ObjectProperty,
+    },
     YouControl(CardPredicate),
     Graveyard {
         who: crate::ability::Actor,
         predicate: CardPredicate,
     },
-    ColorsAmong(CardPredicate),
     CreatureTypes {
         max: i32,
     },
@@ -1247,6 +1273,12 @@ pub enum LayerValue {
     },
     /// A battlefield, graveyard or counter count read in the current layer context.
     Count(Box<LayerCount>),
+    Scaled {
+        factor: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        divisor: Option<std::num::NonZeroU16>,
+        value: Box<LayerValue>,
+    },
 }
 
 impl LayerValue {
@@ -1352,6 +1384,13 @@ impl SourceQuality {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CombatRule {
+    AttacksDespiteDefender,
+    AssignDamageWithToughnessWhenGreater,
+    AssignDamageWithAbsolutePower,
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
@@ -1371,7 +1410,10 @@ pub enum StaticAbility {
     /// Lotus).
     GraveyardSpellsHaveFlashback,
     /// The controller may cast spells from hand without paying their mana costs.
-    CastFromHandWithoutManaCost,
+    CastFromHandWithoutManaCost {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_mv: Option<EffectValue>,
+    },
     /// The controller may cast spells as though they had flash.
     CastSpellsAsThoughFlash(CardPredicate),
     /// Each matching permanent you control has "{T}: Add one mana of any
@@ -1389,6 +1431,17 @@ pub enum StaticAbility {
     /// "[predicate] spells you cast cost {generic} less" while its condition
     /// holds.
     SpellsCostLess(SpellCostReduction),
+    /// CR 601.2f: apply increases before reductions, including to free casts.
+    SpellsCostMore {
+        who: crate::ability::Actor,
+        predicate: CardPredicate,
+        mana: ManaCost,
+    },
+    Prohibit {
+        who: crate::ability::Actor,
+        what: ProhibitedAction,
+        condition: Condition,
+    },
     /// "This spell costs {1} less to cast for each [predicate] you control"
     /// (CR 601.2f); functions while casting, generic floor 0.
     CostsLessPerPermanent(CardPredicate),
@@ -1419,7 +1472,11 @@ pub enum StaticAbility {
     FlashIf(Condition),
     /// Printed flashback (CR 702.34): castable from its owner's graveyard for
     /// this cost, then exiled instead of going anywhere else.
-    Flashback(ManaCost),
+    Flashback {
+        mana: ManaCost,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        extra: Vec<PaymentCost>,
+    },
     /// "You may cast this card from your graveyard by removing N counters
     /// from among creatures you control in addition to paying its other
     /// costs" (Quilled Greatwurm): a printed graveyard cast whose additional
@@ -1478,9 +1535,15 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// "This creature can attack as though it didn't have defender" while
-    /// the condition holds for its controller (Platypus-Bear).
-    AttacksDespiteDefender(Condition),
+    /// An exception to attack declaration or combat damage assignment.
+    CombatRule {
+        scope: StaticScope,
+        rule: CombatRule,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
+    SuppressEntersTriggers(CardPredicate),
     /// "[predicate] permanents enter tapped" (Zhao, the Moon Slayer's
     /// nonbasic lands), for every player (CR 614.1c).
     EntersTapped(CardPredicate),
@@ -1518,6 +1581,13 @@ pub enum StaticAbility {
         action: StateBasedAction,
         scope: StaticScope,
     },
+}
+
+/// Casting and activation restrictions, distinct from timing permissions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ProhibitedAction {
+    CastSource,
+    CastOrActivateNonmana,
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -1592,6 +1662,7 @@ pub enum BlockRestriction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalCost {
+    Pay(PaymentCost),
     /// "As an additional cost, sacrifice [predicate]", or pay `or_mana`
     /// (boxed: clippy's enum-size bound).
     Sacrifice(Box<SacrificeCost>),
@@ -1607,7 +1678,10 @@ pub enum AdditionalCost {
     /// [mana]": chosen like kicker, the mana marks the spell kicked;
     /// otherwise the life is paid as it is cast (CR 119.4: only from a life
     /// total of at least that much).
-    PayLifeOrMana { life: u32, mana: ManaCost },
+    PayLifeOrMana {
+        life: u32,
+        mana: ManaCost,
+    },
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -1785,18 +1859,6 @@ pub struct EmblemDefinition {
     pub label: &'static str,
     pub key: &'static str,
     pub printed: PrintedCharacteristics,
-}
-
-/// Catalogs and printing indexes supplied by the linked card sets.
-#[derive(Clone, Copy)]
-pub struct CardSets {
-    pub cards: fn() -> &'static [CardDefinition],
-    pub tokens: fn() -> &'static [TokenDefinition],
-    pub emblems: fn() -> &'static [EmblemDefinition],
-    /// The combined back-face definitions of meld pairs (CR 713.5c).
-    pub meld_results: fn() -> Vec<ObjectDefinition>,
-    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
-    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
 }
 
 /// A registered row of the engine's catalog, the definition a [`CardDefId`]
@@ -2138,7 +2200,8 @@ impl PrintedCharacteristics {
             | AdditionalCost::ForageOr(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Discard
-            | AdditionalCost::ExileFromHandAlternative { .. } => None,
+            | AdditionalCost::ExileFromHandAlternative { .. }
+            | AdditionalCost::Pay(_) => None,
         })
     }
 
@@ -2235,9 +2298,16 @@ impl PrintedCharacteristics {
         })
     }
 
-    pub fn flashback(&self) -> Option<&ManaCost> {
+    pub fn payment_costs(&self) -> impl Iterator<Item = &PaymentCost> {
+        self.additional_costs.iter().filter_map(|cost| match cost {
+            AdditionalCost::Pay(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    pub fn flashback(&self) -> Option<(&ManaCost, &[PaymentCost])> {
         self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Flashback(cost) => Some(cost),
+            StaticAbility::Flashback { mana, extra } => Some((mana, extra.as_slice())),
             _ => None,
         })
     }

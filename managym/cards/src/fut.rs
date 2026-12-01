@@ -5,7 +5,7 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
         SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
@@ -18,6 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thornweald_archer(),
         rites_of_flourishing(),
         scout_s_warning(),
+        tarmogoyf(),
         akroma_s_memorial(),
     ]
 }
@@ -77,9 +78,7 @@ fn scout_s_warning() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(ObjectSelector::You, Modification::NextCreatureCastFlash),
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -100,11 +99,9 @@ fn rites_of_flourishing() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
-                effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                effects: vec![Effect::DrawCards {
+                    who: PlayerSelector::TriggeringPlayer,
+                    count: 1.into(),
                 }],
             }],
             statics: vec![StaticAbility::AdditionalLandPlayEachPlayer],
@@ -129,6 +126,27 @@ fn thornweald_archer() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Reach, Keyword::Deathtouch]),
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tarmogoyf() -> CardDefinition {
+    let text_box = "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.";
+    CardDefinition {
+        key: "fut.tarmogoyf",
+        scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+        printed: PrintedCharacteristics {
+            name: "Tarmogoyf".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Lhurgoyf".into()],
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
+                toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+            }])],
             ..Default::default()
         },
         ..Default::default()

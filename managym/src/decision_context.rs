@@ -433,7 +433,7 @@ impl Game {
                     }
                 }
                 for pair in &frame.hybrid {
-                    let colors = ["W", "U", "B", "R", "G", "C"];
+                    let colors = ["W", "U", "B", "R", "G", "C", "2"];
                     symbols.push_str(&format!(
                         "{{{}/{}}}",
                         colors[pair[0] as usize], colors[pair[1] as usize]
@@ -483,6 +483,14 @@ impl Game {
                     ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
                 CostComponent::Mana { .. } =>
                     ("payment", "Produce mana or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
+                CostComponent::Behold { .. } =>
+                    ("additional_cost", "Choose a permanent you control or reveal an eligible card from your hand."),
+                CostComponent::Exile { .. } =>
+                    ("additional_cost", "Choose a card to exile as a cost."),
+                CostComponent::Remove { .. } =>
+                    ("additional_cost", "Choose where to remove the stated counters."),
+                CostComponent::AnyOf(_) =>
+                    ("additional_cost", "Choose how to pay the cost."),
                 CostComponent::ExileFromHand =>
                     ("additional_cost", "Choose a card in hand to exile instead of paying the spell's mana cost."),
                 CostComponent::Discard if payment.operation.spell().is_some() =>
@@ -515,9 +523,11 @@ impl Game {
             Some(PendingChoice::DivideAmount { .. }) =>
                 ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
             Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+            Some(PendingChoice::AnnounceHybrid { .. }) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
             Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),
+            Some(PendingChoice::AdditionalCost { .. }) => ("additional_cost", "Choose how to pay the additional cost."),
             Some(PendingChoice::AnnounceX { object: object_id, cast, .. }) if cast.spell(&self.state[*object_id]).replicate().is_some() => ("mode", "Announce how many times to pay the replicate cost; each offer's mode index is that count, and the spell is copied once per payment."),
             Some(PendingChoice::AnnounceX { .. }) => ("mode", "Announce the value of X; each offer's mode index is that value."),
             None => match space.kind {
@@ -532,7 +542,12 @@ impl Game {
             let (stage, instruction) = match &suspended.decision {
                 Decision::EnterAttacking { .. } => ("resolution_choice", "Choose who or what the entering creature attacks."),
                 Decision::OrderEntryChoices { .. } => ("order_entry_choices", "Choose the entering permanent whose choice you want to make next."),
+                Decision::Behold(_) => ("behold", "Choose a permanent you control or reveal an eligible card from your hand. Decline when offered."),
+                Decision::Proliferate { .. } => ("proliferate", "Choose permanents or players with counters, then finish to add one of each kind they already have."),
+                Decision::ChooseEntryValue { question, .. } if question.object.is_none() => ("resolution_choice", "Choose a value for this effect."),
                 Decision::ChooseEntryValue { .. } => ("entry_choice", "Choose for the entering permanent."),
+                Decision::AttachOnEntry { .. } => ("attach_on_entry", "Choose what the Aura enters attached to."),
+                Decision::EachPlayerMay { .. } => ("each_player_may", "Choose whether to take the optional effect."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a creature for the entering permanent to enter as a copy of, or decline so it enters as itself."),
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
@@ -574,6 +589,7 @@ impl Game {
                 Decision::ExileLinked { .. } => ("linked_exile", "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows."),
                 Decision::PartitionPiles { .. } => ("partition_piles", "Put the indicated card into the face-up or face-down pile. Your opponent sees the face-up cards once the piles are complete."),
                 Decision::ChoosePile { .. } => ("choose_pile", "Choose which pile its owner puts into their hand. The other pile goes to their graveyard."),
+                Decision::OpponentSplitsRevealed { to_hand: true, .. } => ("choose_revealed", "Choose a revealed card for its owner's hand."),
                 Decision::OpponentSplitsRevealed { .. } => ("split_revealed", "Choose revealed cards for their owner's graveyard; the rest enter the battlefield tapped."),
             };
             view.stage = stage.into();

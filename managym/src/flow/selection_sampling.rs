@@ -808,11 +808,8 @@ impl Game {
         let pinned = self.pinned_objects(viewer);
         let mut slots = BTreeMap::<ObjectId, RetainedSlot>::new();
         let mut minimums = Vec::new();
-        let mut retain = |source: &Option<ZoneSelection>, selected: &[ObjectId]| {
-            let Some(source) = source
-                .as_ref()
-                .filter(|source| hidden_from(self, source, viewer))
-            else {
+        let mut retain = |source: Option<&ZoneSelection>, selected: &[ObjectId]| {
+            let Some(source) = source.filter(|source| hidden_from(self, source, viewer)) else {
                 return;
             };
             for object in selected {
@@ -833,17 +830,19 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => retain(&frame.selected_from, &frame.selected),
+                    ResolutionRef::Frame(frame) => {
+                        retain(frame.selected_from.as_deref(), &frame.selected)
+                    }
                     ResolutionRef::Decision(Decision::SelectCards {
                         from,
                         selected,
                         min,
                         ..
                     }) => {
-                        retain(from, selected);
+                        retain(from.as_deref(), selected);
                         if let Some(source) = from {
                             minimums.push(SelectionMinimum {
-                                source: source.clone(),
+                                source: source.as_ref().clone(),
                                 min: *min,
                                 hidden: hidden_from(self, source, viewer)
                                     && !self.inspects_zone(viewer, source.owner, source.zone),
@@ -857,28 +856,31 @@ impl Game {
                 let Some((owner, object_ids)) = decision.library_inspection() else {
                     continue;
                 };
-                let source = Some(ZoneSelection {
+                let source = ZoneSelection {
                     owner,
                     zone: ZoneType::Library,
                     predicate: Default::default(),
-                });
+                };
                 let objects: Vec<_> = object_ids
                     .iter()
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
-                retain(&source, &objects);
+                retain(Some(&source), &objects);
                 if let Decision::OrderLibrary {
                     object_ids, next, ..
                 } = decision
                 {
-                    retain(&source, &object_ids[..*next]);
+                    retain(Some(&source), &object_ids[..*next]);
                 }
                 // A private LookAndSelect can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
         }
         for binding in self.captured_bindings() {
-            retain(&binding.selection, std::slice::from_ref(&binding.object));
+            retain(
+                binding.selection.as_ref(),
+                std::slice::from_ref(&binding.object),
+            );
         }
         // A hidden pending move retains its source zone. A top departure also
         // retains its rank, as recorded in inspection_slots.

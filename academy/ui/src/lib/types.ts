@@ -219,6 +219,7 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  was_dealt_noncombat_damage?: boolean;
   permanents_left?: number;
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;

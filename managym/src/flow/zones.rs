@@ -238,6 +238,25 @@ impl Game {
         self.remember_hand(player);
     }
 
+    /// Reveal chosen hand cards and retain their public definition minima.
+    pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        let mut counts = std::collections::BTreeMap::new();
+        for &object in objects {
+            let definition = self.state[object].definition_id;
+            *counts.entry(definition).or_insert(0_u32) += 1;
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+        let known = self.state.known_hand_mut(player);
+        for (definition, count) in counts {
+            let minimum = known.entry(definition).or_default();
+            *minimum = (*minimum).max(count);
+        }
+        self.remember_decklist(player, objects);
+    }
+
     /// In a two-player game, inspecting the opponent's hand establishes the
     /// same definition minima as revealing it, without a reveal event.
     pub(crate) fn remember_hand(&mut self, player: PlayerId) {
@@ -486,18 +505,19 @@ impl Game {
         self.state.zones.allocate()
     }
 
-    /// A spell copy starts on the stack at incarnation zero. Capture its
+    /// A spell copy starts in its creation zone at incarnation zero. Capture its
     /// creation without emitting a rules zone-change event.
     pub(crate) fn create_spell_copy(
         &mut self,
         source: Object,
         id: PublicId,
         controller: PlayerId,
+        zone: ZoneType,
     ) -> ObjectId {
         let copy = Object::spell_copy(source, id, controller);
         let object = self.add_object(copy);
-        self.state.place_object(object, controller, ZoneType::Stack);
-        self.capture_object_move(object, None, Some(ZoneType::Stack), controller);
+        self.state.place_object(object, controller, zone);
+        self.capture_object_move(object, None, Some(zone), controller);
         object
     }
 
@@ -529,7 +549,8 @@ impl Game {
 
     pub(super) fn prepare_inset(&mut self, source: ObjectId) {
         use crate::{flow::cast_permission::PlayGrant, state::card::InsetSpell};
-        let Some(InsetSpell::Prepared(program)) = &self.state[source].inset else {
+        let face = self.copiable_object(source);
+        let Some(InsetSpell::Prepared(program)) = &face.inset else {
             return;
         };
         if self.prepared_copy(source).is_some() {
@@ -540,11 +561,12 @@ impl Game {
         };
         let controller = self.state.permanents[id].as_ref().unwrap().controller;
         let program = program.clone();
+        let definition = face.definition_id;
         let id = self.state.id_gen.next_id();
         let copy = Object::from_definition(
             id,
             controller,
-            self.state[source].definition_id,
+            definition,
             program,
             crate::state::game_object::ObjectKind::Card,
         );
@@ -1024,8 +1046,7 @@ impl Game {
                     lki.copiable = Some(std::sync::Arc::new(
                         crate::state::stack_object::CopiableSpell {
                             spell: spell.clone(),
-                            values: default_content_pack()
-                                .copiable_values(&self.state[spell.object]),
+                            values: self.copiable_values(spell.object),
                         },
                     ));
                 }
@@ -1298,7 +1319,7 @@ impl Game {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         lki.copiable =
-            default_content_pack().retain_copiable_values(self.state.entry_object(lki.object));
+            default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);

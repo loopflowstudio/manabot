@@ -57,7 +57,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}{U}"),
-                effects: vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 ..Default::default()
             }],
             text_box: "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.".into(),
@@ -105,9 +105,7 @@ fn elemental_bond() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -166,7 +164,7 @@ fn demonic_pact() -> CardDefinition {
                     modes: vec![
                         vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
                         vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
-                        vec![Effect::DrawCards { count: EffectValue::Fixed(2) }],
+                        vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
                 }],
@@ -255,6 +253,8 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Target(target),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,

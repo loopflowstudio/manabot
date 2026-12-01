@@ -10,6 +10,32 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "LayerCount::ColorsAmong",
+        Some("LayerCount::Distinct"),
+    ),
+    (
+        Structure,
+        "/LayerCount::ColorsAmong",
+        Some("/LayerCount::Distinct"),
+    ),
+    (
+        Variant,
+        "ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (Variant, "EffectValue::DistinctManaValues", None),
+    (Variant, "StaticAbility::AttacksDespiteDefender", None),
+    (Structure, "/StaticAbility::AttacksDespiteDefender", None),
+    (Structure, "/EffectValue::DistinctManaValues", None),
+    (Variant, "EffectValue::Half", None),
+    (Structure, "/EffectValue::Half", None),
+    (
+        Variant,
         "ReplacementEffect::PreventCombatDamageToOrFromSelf",
         None,
     ),

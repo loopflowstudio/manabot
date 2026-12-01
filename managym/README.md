@@ -211,23 +211,17 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 1. **`src/agent/`**: RL-facing API (`Env`, action spaces, observations)
 2. **`src/flow/`**: Game progression (turns, priority, combat)
-3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
-   types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
+3. **`state/`**: the `managym-state` crate — rules vocabulary and game-state
+   types (cards, zones, mana, effects), re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
 4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
-   and their tests; exports the single link-time `managym_card_sets() -> CardSets`
-   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
-   provider to register definitions and serve set and booster printing lookups.
-   **`src/cards/`** also holds rules fixtures, authored setups, pool support and
-   learning tokens
+   and their tests, reached by the engine only through `managym_cards::catalog()` and `token_catalog()`;
+   **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
-8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
-   `rlib`), binaries, examples and integration tests that re-export `managym-engine`
-   and link `managym-cards`
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -252,18 +246,13 @@ filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
-Across crates, `managym` depends on both `managym-engine` (`src/`) and
-`managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
-`managym-engine` has no compile-time library dependency on `managym-cards`
-(only a dev-dependency for its unit tests); `managym-cards` dev-depends on
-`managym` for its card behavior tests. `cargo test` in this directory runs all
-four workspace members.
+Dependencies flow: python → agent → flow → state/infra, and across crates
+`managym` → `managym-cards` → `managym-state`. `cargo test` in this directory
+runs all three (the workspace's default members).
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
-by the `pack_key` frozen evidence records). The setup resolves each card key
-against eligible rows in the world pool. Carry that complete config
+by the `pack_key` frozen evidence records). Carry that complete config
 when swapping seats or rebuilding roots: deck and sideboard together identify
 an authored setup. `PlayerConfig::new` intentionally gives custom setups an
 empty sideboard; it does not infer one from card names or a matching main deck.
@@ -380,19 +369,10 @@ not by direct calls to resolution helpers.
 ## Build and test
 
 ```bash
-cargo fmt --all -- --check
+cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
-
-For a card edit, run its directed test from this directory:
-
-```bash
-cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
-```
-
-The engine library stays fresh between card edits in the same target directory.
-[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
 
 **CI runs `cargo test` in debug — validate in debug before landing.** The
 engine guards its invariants with `debug_assert!`, which compiles out of
@@ -547,6 +527,12 @@ can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
+Hybrid mana symbols are announced one at a time before targeting (CR 601.2b).
+The caster sees each side that leaves a payable completion. A forced side
+advances immediately. The announcement fixes a concrete mana obligation, so
+taxes and reducers price the chosen colors and the two-generic sides of
+monocolored hybrid symbols. Printed mana value and colors follow the card.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -643,7 +629,8 @@ witnesses from `flow/mana.rs`. A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not
-create stack objects. The initial fixed-source witness keeps source order;
+create stack objects. A delayed mana trigger such as Molten Tide joins the
+same planner and production path through cleanup. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
@@ -692,15 +679,6 @@ answer and assert the same affordability and the same first witness. Automatic
 source preference starts from that shared witness. Adding a kind of mana
 source needs no change here unless it should join the direct class, which
 requires a test comparing both paths on that source.
-
-Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
-counts spendable pooled mana and each untapped permanent's larger contribution.
-A creature that taps for two usable mana can contribute two mana or waterbend
-for one. A shortfall rules out the activation only when the rules on both
-seats keep the payer's supply from growing. Ozai's changing keywords,
-Gran-Gran's spell discount and Ty Lee's untap-step restriction preserve that
-ceiling. A mana ability that becomes available after another tap requires an
-ordered search.
 
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
@@ -782,6 +760,11 @@ or waterbend contributions could cover the pool shortfall, conservatively
 ignoring colors and tap competition. The cache and lower bound preserve complete
 choices and first witnesses; neither substitutes a fallback for an infeasible
 payment.
+
+The same cast restriction checks priority offers and casts made during
+resolution. Split second and combat-wide prohibitions leave mana abilities
+and trigger placement available. A free cast still owes cost increases and
+additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
 `SpendPredicate`s naming any subtype a spell must have or an activation's
@@ -1248,6 +1231,20 @@ These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
 
+### Behold and other nonmana costs
+
+When Countersculpt is cast, its caster chooses a payable additional cost
+before choosing the target spell. To behold, choose a Jace you control or
+reveal an eligible Jace card from your hand. The opposing viewer learns only
+the printing you reveal. Theorist's Sanctum offers the same choice during
+entry, with decline leaving it tapped. A land that needs two other lands to
+enter untapped counts lands already on the battlefield under its entering
+controller.
+
+Warrior's Blades offers each creature its controller can afford to equip
+after reading that creature's +1/+1 counters. Twinned Vision's printed
+flashback route requires both the stated mana and a discard.
+
 ### Mana taps at priority and during payment
 
 The seat chooses when to offer mana abilities at priority, including sources
@@ -1492,6 +1489,22 @@ Supported `Decision` kinds and grouped activation thresholds:
   transitions to `ChoosePile` — complete cleanly. Surveil finishes when its
   graveyard picks commit; any following `order_library` is its own decision.
 
+### Resolution choices
+
+Proliferate offers each permanent and player with counters and a finish action.
+Finishing puts one counter of each existing kind on every chosen recipient as
+one batch. Repeated proliferations open separate choices. When an Aura would
+enter without an attachment, its controller chooses a legal permanent already
+on the battlefield. With no legal attachment, an Aura stays in its original
+zone or goes to its owner’s graveyard from the stack.
+
+Owned outside-game copies appear as candidates for Learn and Extrapolate the
+Impossible. Extrapolate keeps the selection private until two differently
+named copies are chosen, then shows both to the opponent for their choice.
+Arc of Fortune collects both players' answers in active-player order before
+any discards or draws. Ancestral Recall and Ancestral Craving each offer both
+players as targets. The chosen player draws three cards when the spell resolves.
+
 ### Combat declaration and damage rules
 
 Each offered block or decline can still complete a legal declaration satisfying
@@ -1506,6 +1519,9 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Yuriko, Blade of the Mighty gives double strike to a creature that is the sole
+attacker at a player. An attacker at that player's planeswalker has a separate
+destination.
 
 At the combat damage step, the attacking player assigns damage among the
 remaining blockers. Each choice names the attacker, the current blocker and

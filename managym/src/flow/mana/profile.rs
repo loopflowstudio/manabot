@@ -104,10 +104,11 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped
-            | ReplacementEffect::EntersTappedUnlessControls { .. }
+            | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::MultiplyTokens { .. }
+            | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }
     }

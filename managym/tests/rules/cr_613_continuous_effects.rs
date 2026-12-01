@@ -842,9 +842,9 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     saga.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     }];
     let u = layer_fixture(&mut s, "Mountain", saga);
     indefinitely(&mut s, m, Modification::LoseAllAbilities);
@@ -930,9 +930,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 subject: TriggerSubject::This,
             },
             intervening_if: None,
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         },
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -1151,9 +1149,9 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     saga.abilities.push(Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::DrawCards {
-            count: managym::state::ability::EffectValue::Fixed(1),
-        }],
+        effects: vec![Effect::draw_cards(
+            managym::state::ability::EffectValue::Fixed(1),
+        )],
     });
     let old = layer_fixture(&mut s, "Mountain", saga);
     let object = card_of(&s, old);

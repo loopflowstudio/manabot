@@ -83,7 +83,7 @@ fn lunar_convocation() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{B}"),
                 life_cost: 2,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card.".into(),
@@ -128,9 +128,7 @@ fn diresight() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::Surveil { count: 2 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),

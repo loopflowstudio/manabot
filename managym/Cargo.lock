@@ -182,30 +182,6 @@ dependencies = [
 name = "managym"
 version = "0.3.1"
 dependencies = [
- "blake3",
- "managym-cards",
- "managym-engine",
- "rand",
- "rand_chacha",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "managym-cards"
-version = "0.3.1"
-dependencies = [
- "managym",
- "managym-state",
- "serde_json",
-]
-
-[[package]]
-name = "managym-engine"
-version = "0.3.1"
-dependencies = [
  "base64",
  "blake3",
  "managym-cards",
@@ -219,6 +195,15 @@ dependencies = [
  "serde_json",
  "sha2",
  "unicode-normalization",
+]
+
+[[package]]
+name = "managym-cards"
+version = "0.3.1"
+dependencies = [
+ "managym",
+ "managym-state",
+ "serde_json",
 ]
 
 [[package]]

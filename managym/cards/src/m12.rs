@@ -53,9 +53,7 @@ fn sundial_of_the_infinite() -> CardDefinition {
 fn visions_of_beyond() -> CardDefinition {
     let text_box =
         "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead.";
-    let draw = |count| Effect::DrawCards {
-        count: EffectValue::Fixed(count),
-    };
+    let draw = |count| Effect::draw_cards(EffectValue::Fixed(count));
     CardDefinition {
         key: "m12.visions_of_beyond",
         scryfall_id: "75657d26-b0f8-4892-8684-533c103c921d",

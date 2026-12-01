@@ -81,9 +81,7 @@ fn fevered_visions() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                 effects: vec![
-                    that_player(vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }]),
+                    that_player(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                     // It is the step's active player, so an opponent only off your turn.
                     Effect::If {
                         condition: Condition::YourTurn,

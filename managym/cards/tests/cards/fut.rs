@@ -111,6 +111,48 @@ fn printed_creature_thornweald_archer() {
 }
 
 #[test]
+fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard},
+        inspect::card_of,
+    };
+    use managym::agent::observation::Observation;
+
+    let mut s = five_color_setup(&["Tarmogoyf", "Traxos, Academy Guardian", "Lightning Bolt"]);
+    let goyf = enter_battlefield(&mut s, "Tarmogoyf");
+    let goyf_object = card_of(&s, goyf);
+    assert_eq!(
+        (
+            s.game().characteristics(goyf).power,
+            s.game().characteristics(goyf).toughness
+        ),
+        (0, 1)
+    );
+    for player in [0, 1] {
+        plant_in_graveyard(&mut s, player, "Traxos, Academy Guardian");
+    }
+    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    assert_eq!(
+        (
+            s.game().characteristics(goyf).power,
+            s.game().characteristics(goyf).toughness
+        ),
+        (3, 4)
+    );
+    s.game_mut().move_object(goyf_object, ZoneType::Graveyard);
+    let viewer = Observation::for_player(s.game(), PlayerId(0));
+    let goyf = viewer
+        .agent_cards
+        .iter()
+        .find(|card| card.characteristics.name == "Tarmogoyf")
+        .unwrap();
+    assert_eq!(
+        (goyf.characteristics.power, goyf.characteristics.toughness),
+        (3, 4)
+    );
+}
+
+#[test]
 fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_sources() {
     use crate::support::{
         game::{move_card, move_from_library},

@@ -390,8 +390,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
 }
 
-/// An owned outside-game copy. The candidate is private to this viewer and
-/// binds action focus; it is not an in-game object reference or a zone.
+/// A visible outside-game copy, owned by the viewer or revealed for a choice.
+/// The candidate binds action focus without assigning a game zone.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SideboardCardData {
@@ -421,6 +421,8 @@ pub struct KeywordData {
     pub indestructible: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changeling: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub split_second: bool,
 }
 
 /// Number of evergreen keyword columns in each policy keyword block.
@@ -444,7 +446,8 @@ impl KeywordData {
             menace,
             hexproof,
             indestructible,
-            changeling: _, // Open keyword fact.
+            changeling: _, // Open keyword facts.
+            split_second: _,
         } = *self;
         [
             flying,
@@ -461,6 +464,14 @@ impl KeywordData {
             menace,
             hexproof,
             indestructible,
+        ]
+    }
+
+    /// Keywords the encoder writes as fact rows rather than columns, by name.
+    pub(super) fn open_keywords(&self) -> [(&'static str, bool); 2] {
+        [
+            ("changeling", self.changeling),
+            ("split_second", self.split_second),
         ]
     }
 
@@ -482,6 +493,7 @@ impl KeywordData {
             hexproof: keywords.has(Keyword::Hexproof),
             indestructible: keywords.has(Keyword::Indestructible),
             changeling: keywords.has(Keyword::Changeling),
+            split_second: keywords.has(Keyword::SplitSecond),
         }
     }
 }
@@ -675,7 +687,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 45] = [
+pub const MODIFICATION_NAMES: [&str; 47] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -721,6 +733,8 @@ pub const MODIFICATION_NAMES: [&str; 45] = [
     "AllCreatureTypes",
     "LoyaltyAtInstantSpeed",
     "CantBeCountered",
+    "Copy",
+    "StateBasedActionDoesntApply",
 ];
 
 impl ContinuousEffectData {
@@ -765,6 +779,18 @@ impl ContinuousEffectData {
             ..Default::default()
         };
         let name = match modification {
+            Modification::Copy(values) => {
+                data.description = Some(format!("Copy of {}", values.definition.name));
+                "Copy"
+            }
+            Modification::StateBasedActionDoesntApply(action) => {
+                data.description = Some(format!(
+                    "{action:?} does not apply to permanents you control"
+                ));
+                data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
+                    .expect("SBA token program");
+                "StateBasedActionDoesntApply"
+            }
             Modification::SetCreatureTypes(subtypes) => {
                 data.subtypes = subtypes.clone();
                 "SetCreatureTypes"
@@ -1583,23 +1609,32 @@ impl Observation {
     }
 
     fn populate_cards(&mut self, game: &Game, agent_player: PlayerId) {
-        for card in &game.state.players[agent_player.0].sideboard {
+        let revealed = game
+            .revealed_outside_game()
+            .iter()
+            .filter_map(|&object| game.outside_game_card(game.next_player(agent_player), object));
+        for card in game.state.players[agent_player.0]
+            .sideboard
+            .iter()
+            .copied()
+            .chain(revealed)
+        {
             if game
                 .state
                 .zones
-                .zone_of(game.state.object_of(*card))
+                .zone_of(game.state.object_of(card))
                 .is_none()
             {
                 let record = game
                     .state
                     .objects
-                    .retained_base(game.state.object_of(*card))
+                    .retained_base(game.state.object_of(card))
                     .expect("roster printing")
                     .1;
                 self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[*card].public_id.0 as i32,
-                    owner_id: self.agent.id,
-                    registry_key: game.state.cards[*card].definition.0 as i32,
+                    candidate_id: game.state.cards[card].public_id.0 as i32,
+                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                    registry_key: game.state.cards[card].definition.0 as i32,
                     name: record.name.clone(),
                     text_box: record.text_box.clone(),
                 });
@@ -1719,6 +1754,9 @@ impl Observation {
                     decision => decision.revealed_objects().to_vec(),
                 };
                 for object_id in objects {
+                    if game.state.zones.zone_of(object_id).is_none() {
+                        continue; // Revealed outside-game choices are projected with their owner.
+                    }
                     let zone = game
                         .state
                         .zones
@@ -1818,7 +1856,7 @@ impl Observation {
         permanent: &Permanent,
         characteristics: &Characteristics,
     ) {
-        let object = &game.state[permanent.object];
+        let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
@@ -2013,16 +2051,15 @@ impl Observation {
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
-            copy: object
-                .copy()
-                .map(|copy| CopyData::new(copy, permanent.timestamp.0 as i32)),
+            copy: object.copy().map(|copy| {
+                CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
+            }),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
                 .id
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
             characteristics: {
-                let object = &game.state[permanent.object];
                 CharacteristicsData {
                     name: characteristics.name.clone(),
                     text_box: object.text_box.clone(),
@@ -2540,6 +2577,7 @@ impl Observation {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
             | GameEvent::Scried { .. }
+            | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
@@ -2743,7 +2781,12 @@ impl Observation {
                                 ..
                             },
                         ),
-                    ) => return vec![game.state.entry_object(question.object).id],
+                    ) => {
+                        return question
+                            .object
+                            .map(|object| vec![game.state.entry_object(object).id])
+                            .unwrap_or_default()
+                    }
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderEntryChoices { questions, .. }),
@@ -2787,6 +2830,14 @@ impl Observation {
                             ..
                         }) => game.target_object(spell.targets[spell.target_shares.len()]),
                         Some(crate::flow::game::PendingChoice::SpellMode {
+                            object: object_id,
+                            ..
+                        })
+                        | Some(crate::flow::game::PendingChoice::AnnounceHybrid {
+                            object: object_id,
+                            ..
+                        })
+                        | Some(crate::flow::game::PendingChoice::AdditionalCost {
                             object: object_id,
                             ..
                         })
@@ -2923,7 +2974,7 @@ impl Observation {
             return false;
         }
         for object in &self.agent_sideboard {
-            if object.owner_id != self.agent.id {
+            if object.owner_id != self.agent.id && object.owner_id != self.opponent.id {
                 return false;
             }
         }
@@ -2978,7 +3029,7 @@ fn ward_life(cost: Option<&PaymentCost>) -> i32 {
 /// ward and for a ward whose price is its mana value.
 fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
     match cost {
-        Some(cost @ (PaymentCost::Life(_) | PaymentCost::Discard | PaymentCost::All(_))) => {
+        Some(cost) if !matches!(cost, PaymentCost::Mana(_) | PaymentCost::Waterbend { .. }) => {
             crate::cards::tokens::rules_tokens(cost, default_content_pack())
                 .expect("registered rules payload")
         }

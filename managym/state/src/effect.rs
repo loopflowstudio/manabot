@@ -14,9 +14,8 @@
 // applies both by layer, then by timestamp. Expiry is one function per
 // boundary in `flow/effects.rs`.
 //
-// A copy effect (CR 707, layer 1) is not a record: it is `CopyEffect` on
-// the copy's `Object`. Each `CopyException` changes its copiable definition
-// and retains the corresponding modification's serialized meaning.
+// Entry copies are part of an object's form. Duration-limited copies are
+// layer-1 records. Both retain the root and exceptions of the copied form.
 
 use std::collections::BTreeMap;
 
@@ -26,7 +25,7 @@ use super::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
         StaticAbility,
     },
-    game_object::{ObjectId, PlayerId, PublicId},
+    game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
 };
 
@@ -35,6 +34,10 @@ use super::{
 /// and `i32` for the resulting record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Modification<N = i32> {
+    /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
+    Copy(std::sync::Arc<super::game_object::CopiableValues>),
+    /// A state-based action is ignored for permanents the affected player controls.
+    StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
     SetName(String),
@@ -197,6 +200,10 @@ impl<N> Modification<N> {
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {
         match self {
+            Self::Copy(values) => Modification::Copy(values.clone()),
+            Self::StateBasedActionDoesntApply(action) => {
+                Modification::StateBasedActionDoesntApply(*action)
+            }
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
@@ -363,6 +370,8 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// Ends when the exact exiled source is cast (CR 611.2).
+    UntilSourceCastFromExile,
 }
 
 /// Whom a continuous effect record affects.
@@ -418,9 +427,9 @@ pub struct EffectRecords {
     /// Indices into `records` by affected player, ascending.
     by_player: [Vec<usize>; 2],
     next_spell: [Vec<usize>; 2],
-    /// How many records are `PhasedOut`, so battlefield readers skip the
-    /// per-object lookup while nothing is phased out.
-    phased_out: usize,
+    /// Common battlefield reads skip the object index when these records are absent.
+    phased_out: bool,
+    has_copy: bool,
 }
 
 impl EffectRecords {
@@ -431,7 +440,11 @@ impl EffectRecords {
             Affected::Player(player) => self.by_player[player.0].push(index),
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
-        self.phased_out += usize::from(record.modification == Modification::PhasedOut);
+        match record.modification {
+            Modification::PhasedOut => self.phased_out = true,
+            Modification::Copy(_) => self.has_copy = true,
+            _ => {}
+        }
         self.records.push(record);
     }
 
@@ -459,11 +472,25 @@ impl EffectRecords {
 
     /// Records affecting `object`, in timestamp order.
     #[inline]
-    pub fn on(&self, object: ObjectId) -> impl Iterator<Item = &ContinuousEffect> {
+    pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
         self.by_object
             .get(&object)
             .into_iter()
             .flat_map(|indices| indices.iter().map(|&index| &self.records[index]))
+    }
+
+    /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).
+    #[inline]
+    pub fn copy_on(&self, object: ObjectId) -> Option<(&CopiableValues, PublicId)> {
+        if !self.has_copy {
+            return None;
+        }
+        self.on(object)
+            .rev()
+            .find_map(|record| match &record.modification {
+                Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
+                _ => None,
+            })
     }
 
     /// Records affecting `player`, in timestamp order.
@@ -489,7 +516,7 @@ impl EffectRecords {
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
-        self.phased_out > 0
+        self.phased_out
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
@@ -498,7 +525,8 @@ impl EffectRecords {
         self.by_object.clear();
         self.by_player = Default::default();
         self.next_spell = Default::default();
-        self.phased_out = 0;
+        self.phased_out = false;
+        self.has_copy = false;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }

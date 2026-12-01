@@ -667,12 +667,13 @@ def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
     )
     _choose(env, "Cast C1 (Konstrari Improviser)")
+    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Tap for mana P1 (Forest)")
     _choose(env, "Tap for mana P2 (Forest)")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     _choose(env, "Cast C1 (Soul Tether)")
-    _choose(env, "Tap for mana P3 (Forest)")
+    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     text = capture_text_decision(env).text
@@ -2955,6 +2956,7 @@ def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
         opponent=("Wind Drake", "Llanowar Elves"),
     )
     _choose(copy_env, "(Teach by Example)")
+    _choose(copy_env, "Choose {U} for {U/R}")
     while not copy_env.is_game_over():
         actions = capture_text_decision(copy_env).actions
         if any("(Biogenic Upgrade)" in a.description for a in actions):

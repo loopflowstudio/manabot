@@ -757,16 +757,6 @@ impl ManaSource {
         self.convoke_colors = ManaTypeSet::EMPTY;
     }
 
-    fn direct_tap(&self, cost: &ManaCost, taps: Taps) -> DirectTap<'_> {
-        let output = self.fixed.as_ref().filter(|_| self.untapped);
-        DirectTap {
-            permanent: self.permanent,
-            output,
-            mana: output.map_or(0, |output| output.usable_total(cost).into()),
-            waterbend: self.untapped && self.pays_by_tap(taps),
-        }
-    }
-
     fn same_payment_profile(&self, other: &Self) -> bool {
         self.fixed == other.fixed
             && self.abilities == other.abilities
@@ -1610,12 +1600,17 @@ impl PaymentSearch {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PaymentCache {
     entries: VecDeque<Arc<CachedPayment>>,
+    // Keep unit-test instrumentation within the same inline Game budget.
     #[cfg(test)]
-    coupled_searches: usize,
-    #[cfg(test)]
-    coupled_states: usize,
-    #[cfg(test)]
-    coupled_memo_hits: usize,
+    coupled: Box<CoupledSearchCounts>,
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug, Default)]
+struct CoupledSearchCounts {
+    searches: usize,
+    states: usize,
+    memo_hits: usize,
 }
 
 #[cfg(feature = "benchmark")]
@@ -1655,17 +1650,6 @@ struct DirectPayment<'a> {
 impl DirectPayment<'_> {
     fn split_generic(&self) -> u32 {
         self.split.map_or(0, |split| u32::from(split.generic()))
-    }
-
-    /// Usable mana left after the mana-only cost, if it and the spare taps
-    /// can cover the generic split.
-    fn margin(&self, total: &Mana, spare_taps: u32) -> Option<u32> {
-        if !total.can_pay(self.cost) {
-            return None;
-        }
-        let slack =
-            u32::from(total.usable_total(self.cost)).checked_sub(self.cost.mana_value.into())?;
-        (slack + spare_taps >= self.split_generic()).then_some(slack)
     }
 }
 
@@ -2636,12 +2620,10 @@ impl PaymentModel<'_> {
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::begin_plan(self.sources.len());
-        let path = match &self.coupled {
-            Some(coupled) if coupled.waterbend_shortfall(&self.sources, &pool, &obligations) => {
-                None
-            }
-            Some(coupled) => coupled.plan(pool, obligations, policy, None),
-            None => self.cached_plan(pool, obligations, policy, None),
+        let path = if let Some(coupled) = &self.coupled {
+            coupled.plan(pool, obligations, policy, None)
+        } else {
+            self.cached_plan(pool, obligations, policy, None)
         };
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::end_plan(&path);
@@ -2943,11 +2925,11 @@ impl PaymentModel<'_> {
             }
         }
         let covers = |total: &Mana| -> bool {
-            if has_split {
-                payment.margin(total, spare_taps).is_some()
-            } else {
-                total.can_pay(payment.cost)
-            }
+            total.can_pay(payment.cost)
+                && (!has_split
+                    || u32::from(total.usable_total(payment.cost))
+                        .checked_sub(payment.cost.mana_value.into())
+                        .is_some_and(|slack| slack + spare_taps >= payment.split_generic()))
         };
         if (has_split || added) && covers(&base) {
             return true;
@@ -3047,6 +3029,43 @@ impl PaymentModel<'_> {
         (!searched).then_some(direct)
     }
 
+    fn direct_taps<'a>(
+        &'a self,
+        payment: &'a DirectPayment,
+    ) -> impl Iterator<Item = DirectTap<'a>> + Clone {
+        self.sources.iter().map(|source| {
+            let output = source.fixed.as_ref().filter(|_| source.untapped);
+            DirectTap {
+                permanent: source.permanent,
+                output,
+                mana: output.map_or(0, |output| output.usable_total(payment.cost).into()),
+                waterbend: source.untapped && source.pays_by_tap(payment.taps),
+            }
+        })
+    }
+
+    /// Affordability by arithmetic, as `(slack, spare taps)`: every fixed
+    /// source tapped for mana pays the cost with `slack` usable mana left
+    /// over, and that slack plus the spare taps covers the split. `None` when
+    /// the payment cannot be made.
+    fn direct_margin<'a>(
+        pool: &Mana,
+        taps: impl Iterator<Item = DirectTap<'a>> + Clone,
+        payment: &DirectPayment,
+    ) -> Option<(u32, u32)> {
+        let mut total = pool.clone();
+        for output in taps.clone().filter_map(|tap| tap.output) {
+            total.add(output);
+        }
+        if !total.can_pay(payment.cost) {
+            return None;
+        }
+        let slack = u32::from(total.usable_total(payment.cost))
+            .checked_sub(payment.cost.mana_value.into())?;
+        let spare_taps = taps.filter(|tap| tap.spare()).count() as u32;
+        (slack + spare_taps >= payment.split_generic()).then_some((slack, spare_taps))
+    }
+
     fn direct_payable(&self, pool: &Mana, payment: &DirectPayment) -> bool {
         self.direct_covers(pool, &[], payment, |_| false)
     }
@@ -3065,19 +3084,10 @@ impl PaymentModel<'_> {
         let cost = payment.cost;
         let owed = u32::from(cost.mana_value);
         let mut need = payment.split_generic();
-        // Moving a fixed output into the pool leaves this slack unchanged.
-        let mut total = pool.clone();
-        let mut spare_taps = 0;
-        let mut taps = Vec::with_capacity(self.sources.len());
-        for source in self.sources.iter() {
-            let tap = source.direct_tap(cost, payment.taps);
-            if let Some(output) = tap.output {
-                total.add(output);
-            }
-            spare_taps += u32::from(tap.spare());
-            taps.push(tap);
-        }
-        let slack = payment.margin(&total, spare_taps)?;
+        let taps = self.direct_taps(payment).collect::<Vec<_>>();
+        // Tapping a source for mana moves its output into the pool and
+        // leaves the slack alone.
+        let (slack, mut spare_taps) = Self::direct_margin(&pool, taps.iter().copied(), payment)?;
         // What the untapped sources can still add towards the split.
         let mut ahead = taps.iter().map(|tap| tap.worth()).sum::<u32>();
         let mut tapped = vec![false; taps.len()];
@@ -4746,6 +4756,14 @@ impl Game {
         let model = self.announced_model(player, &payment.operation, payment.help());
         self.payment_candidates(player, &payment.operation, cost)
             .into_iter()
+            .filter(move |&permanent| {
+                self.permanent_object(permanent).is_some_and(|object| {
+                    !payment
+                        .receipt
+                        .paid_as(How::Sacrificed)
+                        .any(|paid| paid == object)
+                })
+            })
             .map(Some)
             .chain(cost.or_mana.iter().map(|_| None))
             .filter(move |choice| {
@@ -4784,6 +4802,7 @@ impl Game {
             && !ability.waterbend
             && ability.sacrifice.is_none()
             && ability.chosen_tap().is_none()
+            && ability.costs.is_empty()
         {
             return self.can_pay_announced_activation(player, &ability.mana_cost, &operation);
         }
@@ -5540,7 +5559,7 @@ impl Game {
     /// Every triggered mana ability on the battlefield, with its source and
     /// controller, read from one board.
     fn mana_triggers(&self) -> Vec<ManaTrigger> {
-        self.with_layer_board(|board| {
+        let mut triggers = self.with_layer_board(|board| {
             if !board.arithmetic.triggers {
                 return Vec::new();
             }
@@ -5549,7 +5568,7 @@ impl Game {
                 for source in self.iter_battlefield_permanents(controller) {
                     for ability in &board.view(source).triggered_mana_abilities {
                         triggers.push(ManaTrigger {
-                            source,
+                            source: self.live_permanent(source).object,
                             controller,
                             ability: ability.clone(),
                         });
@@ -5557,7 +5576,31 @@ impl Game {
                 }
             }
             triggers
-        })
+        });
+        for trigger in &self.state.delayed_triggers {
+            let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
+            else {
+                continue;
+            };
+            let [Effect::AddMana {
+                mana,
+                amount: EffectValue::Fixed(1),
+                until_end_of_combat: false,
+            }] = trigger.effects.effects()
+            else {
+                unreachable!("a delayed mana trigger has a fixed immediate output");
+            };
+            triggers.push(ManaTrigger {
+                source: trigger.source_object(),
+                controller: trigger.controller,
+                ability: TriggeredManaAbility {
+                    who: crate::state::ability::Actor::You,
+                    predicate: (**predicate).clone(),
+                    output: TriggeredManaOutput::Fixed(mana.clone()),
+                },
+            });
+        }
+        triggers
     }
 
     /// The planner's estimate of the outputs of the triggered mana abilities
@@ -5620,11 +5663,9 @@ impl Game {
                 trigger.ability.who.includes(trigger.controller, producer)
                     && tapped.matched.contains(&trigger.ability.predicate)
             })
-            .filter_map(|trigger| {
-                Some(PendingManaBonus {
-                    source: self.permanent_object(trigger.source)?,
-                    output: trigger.ability.output,
-                })
+            .map(|trigger| PendingManaBonus {
+                source: trigger.source,
+                output: trigger.ability.output,
             })
             .collect()
     }
@@ -6009,15 +6050,21 @@ impl Game {
             if !object.types.is_castable() {
                 continue;
             }
-            let Some(followup) =
-                self.effective_spell_cost(player, object_id, Default::default(), None)
-            else {
-                continue;
-            };
             if paying.as_ref() == Some(&SpellSnapshot(object.copiable_definition())) {
                 paying = None;
                 continue;
             }
+            let cast = Default::default();
+            let Some(cost) = self.unpriced_spell_cost(object_id, cast) else {
+                continue;
+            };
+            let followup = if cost.monocolored_hybrid().is_empty() {
+                self.price_spell_cost(player, object_id, cast, None, cost)
+            } else if let Some(cost) = self.payable_spell_cost(player, object_id, cast, None) {
+                cost
+            } else {
+                continue;
+            };
             if followup.mana_value == 0 {
                 continue;
             }
@@ -6045,6 +6092,9 @@ impl Game {
         // ability (a basic land's mana ability is not one) costs nothing more.
         let _scan = self.board_scan();
         let board = self.layer_board();
+        if self.nonmana_priority_locked(player) {
+            return probe;
+        }
         for (index, source) in model.sources.iter().enumerate() {
             let Some(raw) = board.get(source.permanent) else {
                 continue;
@@ -6056,7 +6106,7 @@ impl Game {
                 continue;
             };
             if self.activations_prohibited(source.permanent)
-                || self.nonmana_activation_prohibited(permanent.object)
+                || self.nonmana_source_prohibited(permanent.object)
             {
                 continue;
             }
@@ -6346,7 +6396,7 @@ impl Game {
 /// A triggered mana ability on the battlefield and its controller, the
 /// "you" its `who` is relative to.
 struct ManaTrigger {
-    source: PermanentId,
+    source: ObjectId,
     controller: PlayerId,
     ability: TriggeredManaAbility,
 }

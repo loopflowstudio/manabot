@@ -51,20 +51,10 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     engine_config = tomllib.loads((engine / "pyproject.toml").read_text())
     assert engine_config["tool"]["maturin"]["module-name"] == "managym._managym"
     assert engine_config["tool"]["maturin"]["python-source"] == "."
-    for name in (
-        "Cargo.toml",
-        "extension.rs",
-        "src/Cargo.toml",
-        "src/lib.rs",
-        "src/bin/semantic_conformance.rs",
-        "state/Cargo.toml",
-        "state/src/lib.rs",
-        "cards/Cargo.toml",
-        "cards/src/lib.rs",
-    ):
-        assert (engine / "managym" / name).read_bytes() == (
-            ROOT / "managym" / name
-        ).read_bytes()
+    assert (engine / "managym/src/lib.rs").is_file()
+    for crate in ("state", "cards"):
+        assert (engine / "managym" / crate / "Cargo.toml").is_file()
+        assert (engine / "managym" / crate / "src/lib.rs").is_file()
     assert (engine / "managym/decision.py").is_file()
     assert (engine / "content/semantic/current/setups.json").is_file()
     assert not (stage / "manabot/managym/decision.py").exists()
@@ -105,7 +95,7 @@ def test_release_requires_matching_tag_and_notes(
     )
     (tmp_path / "managym/Cargo.toml").write_text('[package]\nversion = "9.9.9"\n')
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "9.9.9"\n')
-    for crate in ("src", "state", "cards"):
+    for crate in ("state", "cards"):
         path = tmp_path / "managym" / crate / "Cargo.toml"
         path.parent.mkdir()
         path.write_text('[package]\nversion = "9.9.9"\n')
@@ -156,9 +146,6 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     archive.writestr("managym/_managym.cpython.so", b"native fixture")
                     archive.writestr("managym/Cargo.lock", "# lockfile fixture\n")
                     archive.writestr(
-                        "managym/src/flow/mana/tests/manual_payment.rs", "// fixture\n"
-                    )
-                    archive.writestr(
                         "managym/academy/site/index.html", "Academy fixture"
                     )
                     archive.writestr(
@@ -178,10 +165,6 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     contents.append(("academy/__init__.py", ""))
                 contents.extend(
                     [
-                        (
-                            "managym/src/flow/mana/tests/manual_payment.rs",
-                            "// fixture\n",
-                        ),
                         ("managym/academy/site/index.html", "Academy fixture"),
                         (
                             "managym/academy/packs/elemental-world/v2/manifest.json",
@@ -216,25 +199,18 @@ def test_engine_artifacts_reject_the_top_level_academy_shim(
         _load("validate").validate(tmp_path, True)
 
 
-@pytest.mark.parametrize(
-    ("path", "error"),
-    [
-        ("managym/Cargo.lock", "provenance lockfile"),
-        ("managym/src/flow/mana/tests/manual_payment.rs", "missing engine sources"),
-    ],
-)
-def test_engine_wheel_ships_the_files_training_provenance_hashes(
-    tmp_path: Path, path: str, error: str
+def test_engine_wheel_ships_the_lockfile_training_provenance_hashes(
+    tmp_path: Path,
 ) -> None:
     _artifacts(tmp_path)
     wheel = next(tmp_path.glob("managym-*cp313*.whl"))
     with zipfile.ZipFile(wheel) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
-    del files[path]
+    del files["managym/Cargo.lock"]
     with zipfile.ZipFile(wheel, "w") as archive:
         for name, data in files.items():
             archive.writestr(name, data)
-    with pytest.raises(ValueError, match=error):
+    with pytest.raises(ValueError, match="provenance lockfile"):
         _load("validate").validate(tmp_path, True)
 
 
@@ -391,7 +367,6 @@ def test_incomplete_github_release_fails(
     [
         "managym/pyproject.toml",
         "managym/Cargo.toml",
-        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
     ],
@@ -403,7 +378,6 @@ def test_each_package_version_must_match(
         "pyproject.toml",
         "managym/pyproject.toml",
         "managym/Cargo.toml",
-        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
     ):

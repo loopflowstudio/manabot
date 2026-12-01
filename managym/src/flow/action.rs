@@ -14,7 +14,7 @@ use crate::{
     flow::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
+        payment::{CostComponent, Operation, Payment, TapPayment},
         play::CastAuthority,
     },
     state::{
@@ -50,19 +50,29 @@ impl Game {
             return opening.action_description(self, action);
         }
         match action {
-            Action::ChooseTarget { target, .. }
-                if let Some(Decision::EnterAttacking { object, .. }) =
-                    self.state.suspended_decision.as_ref().map(|s| &s.decision) =>
-            {
-                let defender = match *target {
-                    Target::Player(seat) => format!("Seat {}", seat.0 + 1),
-                    Target::Permanent(id) => self.observed_object_name(self.permanent_object(id)?),
-                    _ => return None,
+            Action::ChooseTarget { target, .. } => {
+                let decision = &self.state.suspended_decision.as_ref()?.decision;
+                let label = || match *target {
+                    Target::Player(seat) => Some(format!("Seat {}", seat.0 + 1)),
+                    Target::Permanent(id) => {
+                        Some(self.observed_object_name(self.permanent_object(id)?))
+                    }
+                    _ => None,
                 };
-                Some(format!(
-                    "Attack {defender} with {}",
-                    self.state.entry_object(*object).name
-                ))
+                match decision {
+                    Decision::EnterAttacking { object, .. } => Some(format!(
+                        "Attack {} with {}",
+                        label()?,
+                        self.state.entry_object(*object).name,
+                    )),
+                    Decision::AttachOnEntry { aura, .. } => Some(format!(
+                        "Attach {} to {}",
+                        self.state.entry_object(*aura).name,
+                        label()?,
+                    )),
+                    Decision::Proliferate { .. } => Some(format!("Proliferate {}", label()?)),
+                    _ => None,
+                }
             }
             Action::DeclareAttacker {
                 permanent,
@@ -282,9 +292,17 @@ impl Game {
             Action::SelectCard {
                 object: object_id, ..
             } => {
-                let name = &self.state[*object_id].name;
+                let name = &self.state.entry_object(*object_id).name;
                 let paying = self.paying().and_then(|(_, _, component)| match component {
-                    CostComponent::ExileFromHand => Some(format!("Exile {name} to pay")),
+                    CostComponent::ExileFromHand | CostComponent::Exile { .. } => {
+                        Some(format!("Exile {name} to pay"))
+                    }
+                    CostComponent::Remove { kind, count, .. } => Some(format!(
+                        "Remove {count} {} from {name}",
+                        counter_description(*kind)
+                    )),
+                    CostComponent::Behold { .. } => Some(self.behold_label(*object_id)),
+                    CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
                         ..
@@ -323,8 +341,21 @@ impl Game {
                     | CostComponent::ExileGrantor(_)
                     | CostComponent::TapGrantor(_) => None,
                 });
-                if paying.is_some() {
-                    paying
+                if let Some(label) = paying {
+                    Some(label)
+                } else if let Some(Decision::Payment(progress) | Decision::Behold(progress)) =
+                    self.state.suspended_decision.as_ref().map(|s| &s.decision)
+                {
+                    match progress.current() {
+                        Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
+                        Some(CostComponent::Remove { kind, count, .. }) => Some(format!(
+                            "Remove {count} {} from {name}",
+                            counter_description(*kind)
+                        )),
+                        Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
+                        Some(CostComponent::Behold { .. }) => Some(self.behold_label(*object_id)),
+                        _ => None,
+                    }
                 } else if let Some(suspended) = &self.state.suspended_decision {
                     match &suspended.decision {
                         Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => {
@@ -336,8 +367,9 @@ impl Game {
                             self.state[*object_id].name
                         )),
 
-                        Decision::SelectCards { .. } => {
-                            Some(format!("Select {}", self.state[*object_id].name))
+                        Decision::SelectCards { .. } => Some(format!("Select {name}")),
+                        Decision::OpponentSplitsRevealed { to_hand: true, .. } => {
+                            Some(format!("Put {name} into its owner's hand"))
                         }
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
@@ -385,6 +417,7 @@ impl Game {
             Action::Decline { .. } => match &self.state.suspended_decision.as_ref()?.decision {
                 Decision::SearchNamed { .. } => Some("Stop searching and shuffle".into()),
                 Decision::Surveil { .. } => Some("Keep on top".into()),
+                Decision::Proliferate { .. } => Some("Finish proliferating".into()),
                 _ => None,
             },
             _ => None,
@@ -568,6 +601,9 @@ impl Game {
             Some(Decision::ManaChoice { choices, .. }) => {
                 Some(format!("Add {}", mana_description(choices.get(mode)?)))
             }
+            Some(Decision::EachPlayerMay { effects, .. }) if mode == 0 => {
+                Some(effects_description(effects))
+            }
             Some(Decision::Modal { modes, .. }) => match modes.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
@@ -624,6 +660,38 @@ impl Game {
                         ))
                     ));
                 }
+                if let Some(PendingChoice::AdditionalCost { object, cast, .. }) =
+                    self.pending_choice
+                {
+                    return self
+                        .spell_cost_branches(object, cast)
+                        .get(mode)
+                        .map(|parts| CostComponent::branch_label(parts));
+                }
+                if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
+                    self.pending_choice
+                {
+                    use crate::state::mana::Color;
+                    let options = self.hybrid_options(object, cast)?;
+                    let symbol = |(color, amount): (Color, u8)| {
+                        if color == Color::Generic {
+                            amount.to_string()
+                        } else {
+                            color.symbol().to_string()
+                        }
+                    };
+                    return Some(format!(
+                        "Choose {{{}}} for {{{}/{}}}",
+                        symbol(*options.get(mode)?),
+                        symbol(options[if options[1].0 == Color::Generic { 1 } else { 0 }]),
+                        symbol(options[if options[1].0 == Color::Generic { 0 } else { 1 }]),
+                    ));
+                }
+                if let Some((_, _, CostComponent::AnyOf(branches))) = self.paying() {
+                    return branches
+                        .get(mode)
+                        .map(|parts| CostComponent::branch_label(parts));
+                }
                 let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
                 {
@@ -660,10 +728,11 @@ impl Game {
         let _scan = self.board_scan();
         let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
+        let locked = self.nonmana_priority_locked(player);
         let mut spell_spends = false;
         let mut actions = Vec::new();
         for object in self.priority_candidate_objects(player) {
-            self.priority_actions_for_object(player, object, |action, mana_value, cast| {
+            self.priority_actions_for_object(player, object, locked, |action, mana_value, cast| {
                 if mode == ManaFloats::Usable && !spell_spends {
                     if let Action::CastSpell { object, .. } = action {
                         let spell = cast.spell(&self.state[object]);
@@ -683,7 +752,7 @@ impl Game {
             });
         }
         let mut floats = Vec::new();
-        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats));
+        actions.extend(self.priority_activate_ability_actions(player, mode, locked, &mut floats));
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -754,10 +823,12 @@ impl Game {
             .filter(|_| printing.types.is_creature())
     }
 
+    /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
     fn priority_activate_ability_actions(
         &self,
         player: PlayerId,
         mode: ManaFloats,
+        locked: bool,
         floats: &mut Vec<Action>,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
@@ -784,7 +855,7 @@ impl Game {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
                     || (!ability.is_mana_ability()
-                        && self.nonmana_activation_prohibited(permanent.object))
+                        && (locked || self.nonmana_source_prohibited(permanent.object)))
                     || (!ability.announces_x()
                         && !self.activation_targets_available(
                             player,
@@ -822,6 +893,9 @@ impl Game {
                     }
                     continue;
                 }
+                if !self.activation_costs_payable(player, permanent.object, ability) {
+                    continue;
+                }
                 if (ability.tap_source && !self.permanent_can_tap(permanent_id))
                     || !self.can_tap_grantor(ability)
                 {
@@ -835,7 +909,15 @@ impl Game {
                 let affordable = if ability.announces_x() {
                     self.has_legal_activation_x(player, permanent_id, ability_index, ability)
                 } else {
-                    self.activation_payable(player, permanent_id, ability_index, ability, 0)
+                    // The target check above priced each candidate after its reduction.
+                    ability.target_cost_reduction.is_some()
+                        || self.activation_payable(
+                            player,
+                            permanent_id,
+                            ability_index,
+                            ability,
+                            ability.x_min,
+                        )
                 };
                 if affordable {
                     actions.push(Action::ActivateAbility {
@@ -875,6 +957,11 @@ impl Game {
                     };
                     let source = ActivationSource::Card(card);
                     if self.check_activation_terms(player, ability).is_err()
+                        || !self.activation_costs_payable(
+                            player,
+                            self.state.object_of(card),
+                            ability,
+                        )
                         || !self.activation_targets_available(
                             player,
                             source,
@@ -903,10 +990,13 @@ impl Game {
         actions
     }
 
+    /// `locked` is `nonmana_priority_locked(player)` for this enumeration:
+    /// it removes casts but not land plays.
     fn priority_actions_for_object(
         &self,
         player: PlayerId,
         object: ObjectId,
+        locked: bool,
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -937,6 +1027,7 @@ impl Game {
                         );
                     }
                 } else if types.is_castable()
+                    && !locked
                     && (self.can_cast_sorceries(player)
                         || self.has_instant_timing(player, object, cast))
                 {
@@ -958,13 +1049,17 @@ impl Game {
     }
 
     /// Mana charged by a legal cast at the given choices, or None when modes,
-    /// targets or resources prevent it. Timing and zone permission are the caller's.
+    /// targets or resources prevent it. Timing, zone permission and the
+    /// player-wide `nonmana_priority_locked` are the caller's.
     pub(crate) fn castable_mana_value(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<u8> {
+        if self.cast_source_prohibited(player, object) {
+            return None;
+        }
         let spell = cast.spell(&self.state[object]);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
         {
@@ -972,42 +1067,19 @@ impl Game {
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
 
-        // Permission opens the zone. An absent payable cost is distinct from {0}.
-        let cost = self.effective_spell_cost(player, object, cast, None)?;
-        // Castability gating sees pooled mana too — until-end-of-combat mana
-        // (firebending) must make spells castable.
-        let Some(additional) = spell.sacrifice_cost() else {
-            if self.can_pay_cast(player, object, cast) {
-                return Some(cost.mana_value);
-            }
-            return (self.alternative_cost_available(player, object, cast)
-                && self.can_pay_cast(
-                    player,
-                    object,
-                    CastChoices {
-                        kicked: true,
-                        ..cast
-                    },
-                ))
-            .then_some(0);
-        };
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
-        (self
-            .payment_candidates(player, &operation, additional)
-            .into_iter()
-            .any(|id| self.can_pay_with_mana_abilities(player, &cost, Some(id)))
-            || additional.or_mana.as_ref().is_some_and(|extra| {
-                self.can_pay_with_mana_abilities(player, &cost.plus(extra), None)
-            }))
-        .then_some(cost.mana_value)
+        if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
+            return Some(cost.mana_value);
+        }
+        (self.alternative_cost_available(player, object, cast)
+            && self.can_pay_cast(
+                player,
+                object,
+                CastChoices {
+                    kicked: true,
+                    ..cast
+                },
+            ))
+        .then_some(0)
     }
 
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
@@ -1099,6 +1171,43 @@ impl Game {
                     .map(|perm| vec![perm.id])
                     .unwrap_or_default(),
             )),
+            PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: self
+                    .payable_hybrid_options(*player, *object, *cast)
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(mode, payable)| {
+                        payable.then_some(Action::ChooseMode {
+                            player: *player,
+                            mode,
+                        })
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
+            PendingChoice::AdditionalCost {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: self
+                    .spell_cost_options(*player, *object, *cast)
+                    .into_iter()
+                    .map(|mode| Action::ChooseMode {
+                        player: *player,
+                        mode,
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
             PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::PayOrNot,
@@ -1240,6 +1349,37 @@ impl Game {
                 select(self.discard_candidates(player, payment.operation.spell())),
                 Vec::new(),
             ),
+            component @ (CostComponent::Exile { .. }
+            | CostComponent::Remove { .. }
+            | CostComponent::Behold { .. }) => (
+                ActionSpaceKind::LookAndSelect,
+                select(self.announced_cost_objects(player, payment, component)),
+                source_focus(),
+            ),
+            CostComponent::AnyOf(branches) => {
+                let source = self.payment_source_object(&payment.operation);
+                let frame = self.cost_frame(player, source);
+                (
+                    ActionSpaceKind::Modal,
+                    branches
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, branch)| {
+                            branch.iter().all(|cost| {
+                                self.can_pay_component(
+                                    player,
+                                    source,
+                                    &frame,
+                                    cost,
+                                    &payment.receipt,
+                                )
+                            })
+                        })
+                        .map(|(mode, _)| Action::ChooseMode { player, mode })
+                        .collect(),
+                    source_focus(),
+                )
+            }
             CostComponent::ExileFromHand => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
@@ -1515,6 +1655,28 @@ impl Game {
                 ) =>
             {
                 self.divide_target_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))
+                    && self.state.suspended_decision.is_none() =>
+            {
+                self.choose_announced_payment_branch(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::AnnounceHybrid { .. })
+                ) =>
+            {
+                self.announce_hybrid_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::AdditionalCost { .. })
+                ) =>
+            {
+                self.choose_spell_cost(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.pending_choice, Some(PendingChoice::SpellMode { .. })) =>
@@ -1951,6 +2113,7 @@ mod identity_tests {
                 paid: false,
                 spends: None,
                 offer: ResolutionCastOffer::AmongExiled {
+                    budget: None,
                     objects: vec![exiled],
                 },
             },

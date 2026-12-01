@@ -89,24 +89,24 @@ Audit findings on `jack/mtg-543-close-fra-part-2-choices` (PR #670):
   `EffectValue::{CardsDrawnThisWay, CreaturesDiedThisTurn}`, and `Game::permanent_property`,
   and already retired `EffectValue::Half` and `EffectValue::DistinctManaValues`
   (with `token_renames.rs` entries).
-- `MTG-543` is currently syncing onto `main` (`639441834`, which split
-  `managym/state` and `managym/cards`) and has Passes 10–12 queued:
+- The sync brings in `MTG-543` at `330e73322` alongside `main`'s crate split
+  (`639441834`). The parent plan at `330e73322:scratch/plan.md` queues
+  Passes 10–12:
   - Pass 11 migrates activation costs onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`.
-  - Pass 12 merges `LayerValue`/`LayerCount` into `EffectValue`.
-- Checked 2026-12-01 (realign): `origin/jack/mtg-543-close-fra-part-2-choices`
-  at `330e73322` still defines `LayerCount`/`LayerValue` (`managym/state/src/card.rs:1244,1266`)
-  and `PaymentCost` (`ability.rs:1241`); Pass 12 has not landed.
-- **Plan**: Pass 1 begins with `lf sync MTG-543`.
+  - Pass 12 includes the value algebra merge, cast-free verbs, each-player
+    effects, distinct-name search and fixture updates. The incoming code
+    still defines `LayerCount`, `LayerValue` and `PaymentCost`.
+- **Plan**
   - Wherever a cost carries an amount (`SpellCostReduction.generic`,
     `StaticAbility::CostsLess`, or `MTG-543`'s `PaymentCost`), use `MTG-543`'s
     cost types and composed `EffectValue`.
   - **This Task merges `LayerValue`/`LayerCount` into `EffectValue`** (review
     Q2, recommended option taken headless; marked for ship-review). It owns
     the evaluator they move onto; two Tasks editing `StaticContinuous` is the
-    conflict to avoid. Alternative passed over: leave it to MTG-543 Pass 12,
-    which makes this Task's outcome depend on timing. **Needs coordination:**
-    MTG-543 Pass 12 should be dropped — recorded in `scratch/questions.md`,
-    not steered from here.
+    conflict to avoid. The overlapping value algebra work in MTG-543 Pass 12
+    needs coordination before either task lands. The parent plan also calls
+    for preserving MTG-542's turn-history reads and MTG-578's distinct-keyword
+    behavior when those changes integrate. See `scratch/questions.md`.
 
 ## Target `EffectValue` design
 
@@ -395,8 +395,8 @@ Proves the riskiest part first: that ONE monomorphized `ValueEnv` +
 LKI target reads, `chosen` entry-choice threading, `Attached`/`Zone`/`ZoneMatching`
 support, and zero-allocation set aggregates (`Distinct`, `MostCommon`).
 
-- Run `lf sync MTG-543` and reconcile `MTG-543`'s exact `PaymentCost`,
-  `EffectValue`, and (if merged) `LayerValue` state.
+- Start from the sync onto MTG-543 at `330e73322` and use its `PaymentCost`,
+  `EffectValue`, and `LayerValue` definitions.
 - Add `ArithmeticOp`, `PlayerQuantity`, `ObjectProperty::{Keywords, CardTypes, ManaSpent}`,
   `Aggregate::{Min, MostCommon}`, `Scope::YouOwnOpponentsControl`,
   `EffectValue::{Arithmetic, Player}`, and ergonomic builder methods in

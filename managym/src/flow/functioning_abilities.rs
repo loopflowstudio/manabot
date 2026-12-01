@@ -111,7 +111,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
+        StaticAbility::Flashback { .. } | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
             FunctionZones::Graveyard
         }
         StaticAbility::CostsLessPerPermanent(_)
@@ -120,14 +120,18 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CostsLessByGreatestPower(_)
         | StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_) => FunctionZones::Casting,
+        | StaticAbility::FlashIf(_)
+        | StaticAbility::Prohibit {
+            what: crate::state::card::ProhibitedAction::CastSource,
+            ..
+        } => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
         | StaticAbility::ControllerHas(_)
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::GraveyardSpellsHaveFlashback
-        | StaticAbility::CastFromHandWithoutManaCost
+        | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::CantBeBlockedIf(_)
@@ -135,6 +139,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::SpellsCostLess(_)
+        | StaticAbility::SpellsCostMore { .. }
+        | StaticAbility::Prohibit { .. }
         | StaticAbility::NoMaximumHandSize
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
@@ -152,7 +158,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::AttacksDespiteDefender(_)
+        | StaticAbility::CombatRule { .. }
+        | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped(_)
         | StaticAbility::OpponentsEnterTapped(_)
         | StaticAbility::SetsLandType(_)
@@ -224,7 +231,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::EntersTapped
-        | ReplacementEffect::EntersTappedUnlessControls { .. }
+        | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..
@@ -244,6 +251,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::ModifyCounters { .. }
+        | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
     }
 }
@@ -367,7 +375,7 @@ impl Game {
         })
     }
 
-    fn try_for_each_functioning_static(
+    pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
@@ -451,7 +459,10 @@ impl Game {
             .flat_map(|&seat| self.iter_battlefield_permanents(seat))
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if self.state[permanent.object].replacement_effects.is_empty()
+                if self
+                    .copiable_printed(permanent.object)
+                    .replacement_effects
+                    .is_empty()
                     || board.get(id)?.abilities_lost
                 {
                     return None;
@@ -462,7 +473,7 @@ impl Game {
             .chain(self.functioning_command_objects(controller))
             .flat_map(|(seat, object)| {
                 let context = self.object_function_context(object);
-                self.state[object]
+                self.copiable_printed(object)
                     .replacement_effects
                     .iter()
                     .enumerate()

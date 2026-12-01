@@ -86,7 +86,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
                     subject: TriggerSubject::you_control(CardPredicate::creature()),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             activated_abilities: vec![
                 loyalty(1, vec![Effect::create_tokens("token.zombie_2_2_b", 1)]),
@@ -130,10 +130,10 @@ fn finale_of_revelation() -> CardDefinition {
                     condition: Condition::compare(EffectValue::X, CompareOp::Ge, 10),
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
-                        Effect::DrawCards {
-                            count: EffectValue::X,
-                        },
+                        Effect::draw_cards(EffectValue::X),
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::each(Scope::Battlefield, land),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -146,9 +146,7 @@ fn finale_of_revelation() -> CardDefinition {
                         },
                         Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
                     ],
-                    otherwise: vec![Effect::DrawCards {
-                        count: EffectValue::X,
-                    }],
+                    otherwise: vec![Effect::draw_cards(EffectValue::X)],
                 },
                 Effect::exile(ObjectSelector::This),
             ],

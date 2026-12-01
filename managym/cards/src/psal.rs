@@ -1,8 +1,8 @@
 //! Salvat 2005.
 use managym_state::{
     ability::{
-        Ability, DistinctSearchEnd, Effect, ObjectSelector, PaymentCost, Per, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, DistinctSearchEnd, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     effect::Modification,
@@ -60,7 +60,7 @@ fn three_dreams() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::SearchDistinctNames {
                 predicate: CardPredicate::subtype("Aura"),
-                count: 3,
+                count: Box::new(EffectValue::Fixed(3)),
                 end: DistinctSearchEnd::Hand,
             }],
             text_box: text_box.into(),

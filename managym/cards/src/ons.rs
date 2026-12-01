@@ -109,7 +109,7 @@ fn arcanis_the_omnipotent() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     tap_source: true,
-                    effects: vec![Effect::DrawCards { count: 3.into() }],
+                    effects: vec![Effect::draw_cards(3.into())],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {

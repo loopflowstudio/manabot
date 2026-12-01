@@ -17,8 +17,9 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
-        PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
+        CardData, CastPermissionData, ContinuousEffectData, EventData, KeywordData, Observation,
+        PermanentData, PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData,
+        TurnData,
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
@@ -426,7 +427,8 @@ pub fn encode_rows(
             for (i, card) in obs.agent_sideboard.iter().enumerate() {
                 let slot = cards.len() + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                for column in [card::IS_MINE, card::OUTSIDE, card::VALID] {
+                row[card::IS_MINE] = flag(card.owner_id == obs.agent.id);
+                for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
                 out.write(card_table, 0, slot, &row)?;
@@ -558,6 +560,7 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::LIFE_GAINED] = Integer(i64::from(history.life_gained));
     row[turn_state::MANA_SPENT_CASTING] = Integer(i64::from(history.mana_spent_casting));
     row[turn_state::CREATURES_DIED] = Integer(i64::from(history.creatures_died));
+    row[turn_state::WAS_DEALT_NONCOMBAT_DAMAGE] = flag(history.was_dealt_noncombat_damage);
     row[turn_state::PERMANENTS_LEFT] = Integer(i64::from(history.permanents_left));
     row[turn_state::NONLAND_PERMANENTS_LEFT] = Integer(i64::from(history.nonland_permanents_left));
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
@@ -952,27 +955,28 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     for item in &obs.stack_objects {
-        if item
-            .spell
-            .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
-        {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+        // A spell's printed and granted keywords are one fact each.
+        let mut open = item.spell.as_ref().map_or_else(
+            || KeywordData::default().open_keywords(),
+            |s| s.keywords.open_keywords(),
+        );
+        if let Some(granted) = &item.granted_keywords {
+            for (slot, (_, present)) in open.iter_mut().zip(granted.open_keywords()) {
+                slot.1 |= present;
+            }
+        }
+        for (name, present) in open {
+            if present {
+                push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
+            }
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
+    // Counters and open keyword facts on visible cards off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+        for (name, present) in card.keywords.open_keywords() {
+            if present {
+                push(card.id, FactKind::Keyword, name_value(name), 1);
+            }
         }
         for (kind, count) in &card.counters {
             push(
@@ -986,8 +990,10 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for (name, present) in permanent.keywords.open_keywords() {
+            if present {
+                push(object, FactKind::Keyword, name_value(name), 1);
+            }
         }
         if permanent.plus1_counters > 0 {
             push(
@@ -1996,11 +2002,8 @@ mod tests {
                 },
                 keywords: KeywordData::default(),
                 mana_cost: ManaCost {
-                    purpose: Default::default(),
-                    cost: [0; 7],
                     mana_value,
-                    hybrid: Vec::new(),
-                    x: 0,
+                    ..Default::default()
                 },
             },
             zone,

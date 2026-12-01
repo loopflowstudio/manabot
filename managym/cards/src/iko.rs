@@ -53,6 +53,7 @@ fn fiend_artisan() -> CardDefinition {
                 mana_cost: ManaCost::parse("{X}{B/G}"),
                 tap_source: true,
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
                     or_mana: None,
@@ -64,6 +65,8 @@ fn fiend_artisan() -> CardDefinition {
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     min: 0,
                     max: 1.into(),
+                    may: false,
+                    distinct_names: false,
                     effects: vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::ShuffleLibrary,
@@ -129,6 +132,7 @@ fn weaponize_the_monsters() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()

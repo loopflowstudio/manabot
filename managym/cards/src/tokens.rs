@@ -9,7 +9,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, TokenDefinition,
+        ManaAbility, PrintedCharacteristics, StaticAbility, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -67,6 +67,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         cadet(),
         fractal(),
         heartwood(),
+        forest_tentacle(),
         blue_red_elemental(),
         inkling(),
         red_white_spirit(),
@@ -174,7 +175,7 @@ fn jace() -> TokenDefinition {
             color_override: Some(Colors::from_iter([Color::Blue])),
             activated_abilities: vec![
                 loyalty(-1, vec![Effect::Surveil { count: 1 }]),
-                loyalty(-3, vec![Effect::DrawCards { count: 1.into() }]),
+                loyalty(-3, vec![Effect::draw_cards(1.into())]),
             ],
             ..face("Jace", [CardType::Planeswalker], &["Jace"], text_box)
         },
@@ -307,9 +308,7 @@ fn clue() -> TokenDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             ..face(
@@ -990,4 +989,22 @@ fn cat_beast_2_2_w() -> TokenDefinition {
             [Color::White],
         ),
     )
+}
+
+fn forest_tentacle() -> TokenDefinition {
+    TokenDefinition {
+        key: "token.forest_tentacle",
+        scryfall_id: Some("fc924972-5014-45d1-9676-6a76d862b205"),
+        printed: PrintedCharacteristics {
+            name: "Forest Tentacle".into(),
+            types: CardTypes::new([CardType::Land, CardType::Creature]),
+            subtypes: vec!["Forest".into(), "Tentacle".into()],
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("G") }],
+            color_override: Some(Colors::from_iter([Color::Green])),
+            power: Some(3),
+            toughness: Some(3),
+            text_box: "(This token has \"{T}: Add {G}.\" It's affected by summoning sickness until your next turn.)".into(),
+            ..Default::default()
+        },
+    }
 }

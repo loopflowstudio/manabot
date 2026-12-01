@@ -47,9 +47,7 @@ fn spectral_sailor() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}"),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -88,9 +86,7 @@ fn agent_of_treachery() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: Some(Condition::ControlsUnownedAtLeast { count: 3 }),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(3),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
                 },
             ],
             text_box: text_box.into(),
@@ -183,9 +179,7 @@ fn gnarlback_rhino() -> CardDefinition {
                     targets: SpellTargetFilter::TargetsThis,
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -217,9 +211,7 @@ fn cryptic_caves() -> CardDefinition {
                     },
                     distinct_names: false,
                 }),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),

@@ -26,6 +26,7 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
     let text_box = "Deathtouch\n{1}, Sacrifice another creature: You gain life equal to the sacrificed creature's toughness.\n{1}{W}{B}, Sacrifice another creature: Exile target nonland permanent. Activate only if you have at least 10 life more than your starting life total.";
     let another_creature = || {
         Some(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::creature(),
             another: true,
             or_mana: None,

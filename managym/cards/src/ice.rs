@@ -38,12 +38,7 @@ fn pyroclasm() -> CardDefinition {
 fn mystic_remora() -> CardDefinition {
     let text_box = "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.";
     let you_may_draw = Effect::Modal {
-        modes: vec![
-            vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
-            vec![],
-        ],
+        modes: vec![vec![Effect::draw_cards(EffectValue::Fixed(1))], vec![]],
     };
     CardDefinition {
         key: "ice.mystic_remora",

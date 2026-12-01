@@ -1256,6 +1256,9 @@ graveyard restores Monica Rambeau.
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
   variant with a directed test, never a special case for one card.
+- `DrawCards { who, count }` names the players receiving cards. `EachPlayer`
+  draws in active-player order. Use `ForPlayer` when an instruction needs a
+  different “you”, such as searching another player's library.
 - Later instructions can read what an earlier instruction accomplished.
   Fumigate counts the creatures its destruction moved, including a creature
   exiled by a finality counter. Exsanguinate reads `LifeLostThisWay` after
@@ -1398,7 +1401,7 @@ graveyard restores Monica Rambeau.
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
 - Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id. Run `cargo test` in `managym/` to cover all four crates.
+  printing's Scryfall id; `cargo test` in `managym/` covers all three crates.
 - Tokens are not cards. A token is a `TokenDefinition` in
   [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same
@@ -1646,12 +1649,19 @@ in the graveyard. Changing the trigger's target uses the same restrictions.
 [Foundations release notes](https://magic.wizards.com/en/news/feature/foundations-release-notes)
 
 Token creation replacements finish before the allocator assigns the token's
-viewer id, owner and kind. Spell copies use `Object::spell_copy`. The zone
+viewer id, owner and kind. Draconic Visitor can replace a token's copiable
+characteristics while Doubling Season can replace the count. The affected
+player chooses the order and every resulting token keeps the entry
+instructions. Spell copies use `Object::spell_copy`. The zone
 allocator supplies each copy's `ObjectId`.
 
-A Clone is still a card. A copy effect changes an object's copiable values
-(CR 707.2) and is recorded on that object (`copy`); it does not make a copy
-object, and it does not survive the object leaving its zone.
+A Clone is still a card. An entry copy changes its copiable form, and a
+duration-limited copy such as Hall of Echoes stores the copied values in a
+layer-1 record bound to the same appearance (CR 707.2). Both supply the base
+before type, color, ability and power/toughness effects. A copy of Hall uses
+the values visible at layer 1 when it copies. At cleanup Hall's record and
+the activating player's legend-rule exemption expire together.
+[Reality Fracture release notes](https://magic.wizards.com/en/news/feature/reality-fracture-release-notes)
 
 ### Identity
 
@@ -1815,9 +1825,11 @@ is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
 the spell has neither. Observations, the v11 stack row (`from_prepared`,
 `flashback`), the text and Academy's stack entries show them to both viewers.
 
-Entry replacements supply instructions for the new object, rather than facts
-carried from the old one. An "enters as a copy" choice (CR 614.1c) supplies
-copiable values before the other entry replacements are considered (CR
+Entry replacements prepare the new object before it enters. Karn, Argent
+Defender suppresses triggers from artifact and creature entries after the
+whole batch has entered and its entry replacements have applied.
+
+An "enters as a copy" choice (CR 614.1c) supplies copiable values before the other entry replacements are considered (CR
 614.12). While those choices are pending, the entering row shows that
 prospective copy to replacements and observations. The pending entry owns it;
 minting consumes those values in place. Without a new copy choice, minting
@@ -2212,6 +2224,22 @@ engine's definitions. A checkpoint loads when the engine still supplies its reco
 contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkpoint-is-bound-to));
 keep frozen runs on their recorded revision. New card support does not expand
 saved training corpora or change their split assignments.
+
+## Resolution from the stack
+
+Sphinx's Approach draws two cards before offering its optional exile. With at
+least four other copies in your graveyard, you can select exactly four. They
+stay in the graveyard and the resolving spell stays on the stack until the
+selection commits. All five move together, then you may find a Sphinx creature
+in your library. The printed copy-limit exception applies to Constructed
+deck submission. Limited pools retain their supplied copy counts.
+
+If opponents take combat damage during your turn, Fblthp, Impossibly Lost
+triggers once per damage step. It draws two cards and checks for an empty
+library before the game checks for a loss from an attempted empty draw.
+If the game continues, its owner shuffles that battlefield appearance into
+their library. If Fblthp left before the ability resolved, its owner still
+shuffles.
 
 ## What we know
 

@@ -103,9 +103,7 @@ fn fists_of_flame() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::ModifyPt {
@@ -174,9 +172,7 @@ fn sunbaked_canyon() -> CardDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     tap_source: true,
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
             ],

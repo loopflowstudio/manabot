@@ -53,10 +53,7 @@ fn opt() -> CardDefinition {
             name: "Opt".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::Scry { count: 1 },
-                Effect::DrawCards { count: 1.into() },
-            ],
+            spell_effects: vec![Effect::Scry { count: 1 }, Effect::draw_cards(1.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

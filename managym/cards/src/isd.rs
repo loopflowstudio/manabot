@@ -45,9 +45,7 @@ fn mentor_of_the_meek() -> CardDefinition {
                 },
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
-                    if_paid: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
                 }],
             }],

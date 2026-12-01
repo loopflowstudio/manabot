@@ -7,6 +7,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
+        combat::AttackTarget,
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         game::Game,
         trigger::{
@@ -16,8 +17,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
+            Ability, Actor, AttackSize, AttackedKind, DamageRecipientFilter, DelayedFrequency,
+            Effect, EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
@@ -217,6 +218,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Search => EventKind::LibrarySearched,
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
+        KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
         | KeywordAction::Firebend
@@ -231,6 +233,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
+        GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::Bent { player, kind } => Some((
             *player,
             match kind {
@@ -354,9 +357,14 @@ impl Game {
     }
 
     fn trigger_requirements(&self, trigger: &PendingTrigger) -> Option<Vec<TargetRequirement>> {
-        Some(crate::state::ability::effect_target_requirements(
+        let mut requirements = crate::state::ability::effect_target_requirements(
             &self.pending_trigger_effects(trigger)?,
-        ))
+        );
+        for requirement in &mut requirements {
+            requirement.min = requirement.min_for(trigger.x, trigger.kicked);
+            requirement.max = requirement.max_for(trigger.x, trigger.kicked);
+        }
+        Some(requirements)
     }
 
     /// Distinctness, the announced X budget and "that share a creature
@@ -389,6 +397,8 @@ impl Game {
                         .map(|target| self.target_mana_value(target))
                         .sum::<u32>()
                     <= x as u32)
+            && (!requirement.distinct_card_types
+                || self.targets_have_distinct_card_types(chosen.clone().chain([target])))
             && (!requirement.shares_creature_type
                 || self.targets_share_creature_type(chosen.chain([target])))
     }
@@ -1248,6 +1258,25 @@ impl Game {
     }
 
     fn check_triggers_for_event(&mut self, event: &GameEvent, sources: &[TriggerSourceSnapshot]) {
+        if let GameEvent::CardMoved {
+            object_id,
+            to: ZoneType::Battlefield,
+            ..
+        } = event
+        {
+            if self.layer_board().static_kinds.entry_trigger_suppression && self
+                .lookup_current_permanent(*object_id)
+                .ok()
+                .is_some_and(|id| {
+                    self.has_functioning_static(None, |ability| {
+                        matches!(ability, crate::state::card::StaticAbility::SuppressEntersTriggers(predicate)
+                        if self.permanent_matches_predicate(id, predicate))
+                    })
+                })
+            {
+                return;
+            }
+        }
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         self.graveyard_triggers(event);
@@ -1375,9 +1404,6 @@ impl Game {
                     permanent_defenders,
                 },
             ) => {
-                if !size.matches(attackers.len()) {
-                    return;
-                }
                 let permanent_defenders = permanent_defenders
                     .as_deref()
                     .map(Vec::as_slice)
@@ -1392,6 +1418,8 @@ impl Game {
                         source_controller,
                         *player,
                         permanent_defenders,
+                        *size,
+                        attackers,
                         id,
                     )
                 };
@@ -2360,20 +2388,21 @@ impl Game {
                     .as_deref()
                     .map(Vec::as_slice)
                     .unwrap_or_default();
-                size.matches(attackers.len())
-                    && attackers.iter().any(|&id| {
-                        self.attacker_matches(
-                            subject,
-                            *nth,
-                            *attacked,
-                            *attacked_kind,
-                            source_object,
-                            source_controller,
-                            *player,
-                            permanent_defenders,
-                            id,
-                        )
-                    })
+                attackers.iter().any(|&id| {
+                    self.attacker_matches(
+                        subject,
+                        *nth,
+                        *attacked,
+                        *attacked_kind,
+                        source_object,
+                        source_controller,
+                        *player,
+                        permanent_defenders,
+                        *size,
+                        attackers,
+                        id,
+                    )
+                })
             }
             (
                 TriggerCondition::DealsCombatDamage {
@@ -2578,7 +2607,12 @@ impl Game {
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
                             actor.includes(source_controller, *player)
                         }
-                        (DamageRecipientFilter::Player(_), _) => false,
+                        (DamageRecipientFilter::This, DamageTarget::Permanent(id)) => {
+                            self.permanent_object(*id)
+                                .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
+                                == Some(source_object)
+                        }
+                        _ => false,
                     }
                     && self.subject_matches_damage_source(
                         source,
@@ -2665,13 +2699,31 @@ impl Game {
         source: ObjectId,
         controller: PlayerId,
         active: PlayerId,
-        permanent_defenders: &[(PermanentId, crate::flow::combat::AttackTarget)],
+        permanent_defenders: &[(PermanentId, AttackTarget)],
+        size: AttackSize,
+        attackers: &[PermanentId],
         attacker: PermanentId,
     ) -> bool {
         let defender = self.next_player(active);
-        attacked.includes(controller, defender)
+        let destination = |id| {
+            permanent_defenders
+                .iter()
+                .find_map(|&(source, target)| (source == id).then_some(target))
+                .unwrap_or(AttackTarget::Player(defender))
+        };
+        let target = destination(attacker);
+        let size_matches = match size {
+            AttackSize::Any => true,
+            AttackSize::Alone => attackers.len() == 1,
+            AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+            AttackSize::AloneAtDefender => !attackers
+                .iter()
+                .any(|&other| other != attacker && destination(other) == target),
+        };
+        size_matches
+            && attacked.includes(controller, defender)
             && (attacked_kind == AttackedKind::PlayerOrPlaneswalker
-                || !permanent_defenders.iter().any(|(a, _)| *a == attacker))
+                || matches!(target, AttackTarget::Player(_)))
             && nth.is_none_or(|ordinal| {
                 self.permanent_object(attacker)
                     .is_some_and(|object| self.state.turn.attack_count(object) == ordinal)

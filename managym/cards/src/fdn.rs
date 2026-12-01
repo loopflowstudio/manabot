@@ -198,9 +198,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
                     },
                     intervening_if: None,
                     effects: vec![
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(2),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(2)),
                         Effect::Discard {
                             what: ObjectSelector::You,
                             count: 2,
@@ -261,7 +259,10 @@ fn revenge_of_the_rats() -> CardDefinition {
             name: "Revenge of the Rats".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{B}{B}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{B}{B}"),
+                extra: Vec::new(),
+            }],
             // Counted as it resolves; cast with flashback, the spell is on
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
@@ -370,9 +371,7 @@ fn exemplar_of_light() -> CardDefinition {
                         }),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
             ],
             text_box: text_box.into(),
@@ -425,6 +424,7 @@ fn hungry_ghoul() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
@@ -601,6 +601,8 @@ fn chandra_flameshaper() -> CardDefinition {
                         Effect::add_mana(Mana::parse("RRR")),
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(3.into()))),
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Moved,
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -734,6 +736,7 @@ fn ravenous_amulet() -> CardDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     tap_source: true,
                     sacrifice: Some(SacrificeCost {
+                        count: 1,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
@@ -743,9 +746,7 @@ fn ravenous_amulet() -> CardDefinition {
                     }),
                     sorcery_timing: true,
                     effects: vec![
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::Soul, 1),
                     ],
                     ..Default::default()
@@ -803,17 +804,10 @@ fn lunar_insight() -> CardDefinition {
             name: "Lunar Insight".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::DistinctManaValues {
-                    of: Box::new(ObjectSelector::each(
-                        Scope::YouControl,
-                        CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
-                    )),
-                },
-            }],
+            spell_effects: vec![Effect::draw_cards(
+                ObjectSelector::each_you_control(CardPredicate::nonland())
+                    .property(ObjectProperty::ManaValue, Aggregate::Distinct),
+            )],
             text_box:
                 "Draw a card for each different mana value among nonland permanents you control."
                     .into(),
@@ -837,6 +831,7 @@ fn luminous_rebuke() -> CardDefinition {
             ))],
             targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
             statics: vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
+                per_counter: None,
                 predicate: CardPredicate {
                     tapped: true,
                     card_type: Some(CardType::Creature),
@@ -1048,9 +1043,7 @@ fn high_society_hunter() -> CardDefinition {
                         }),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
             ],
             ..Default::default()
@@ -1201,9 +1194,7 @@ fn chart_a_course() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::If {
                     condition: Condition::AttackedThisTurn,
                     then: vec![],
@@ -1324,7 +1315,7 @@ fn skyship_buccaneer() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1572,7 +1563,10 @@ fn bulk_up() -> CardDefinition {
             name: "Bulk Up".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{4}{R}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{4}{R}{R}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::Target(TargetSpec::Creature),
                 Modification::ModifyPt {
@@ -1788,9 +1782,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     modes: vec![
                         vec![Effect::gain_life(2)],
                         vec![
-                            Effect::DrawCards {
-                                count: EffectValue::Fixed(1),
-                            },
+                            Effect::draw_cards(EffectValue::Fixed(1)),
                             Effect::LoseLife {
                                 player: PlayerSelector::You,
                                 amount: EffectValue::Fixed(1),
@@ -1824,12 +1816,9 @@ fn scrawling_crawler() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                     intervening_if: None,
-                    // Each player draws in APNAP order (CR 101.4).
-                    effects: vec![Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }],
+                    effects: vec![Effect::DrawCards {
+                        who: PlayerSelector::EachPlayer,
+                        count: 1.into(),
                     }],
                 },
                 Ability::Triggered {
@@ -1917,9 +1906,7 @@ fn archmage_of_runes() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, instant_or_sorcery()),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1973,9 +1960,7 @@ fn niv_mizzet_visionary() -> CardDefinition {
                     to: DamageRecipientFilter::Player(Actor::Opponent),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::TriggeringAmount,
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::TriggeringAmount)],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2216,9 +2201,7 @@ fn helpful_hunter() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                vec![Effect::draw_cards(EffectValue::Fixed(1))],
             )],
             text_box: "When this creature enters, draw a card.".into(),
             ..Default::default()
@@ -2801,7 +2784,7 @@ fn icewind_elemental() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                vec![Effect::draw_cards(1.into()), Effect::discard()],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -2826,7 +2809,7 @@ fn strix_lookout() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{U}"),
                 tap_source: true,
-                effects: vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -2868,6 +2851,7 @@ fn faebloom_trick() -> CardDefinition {
             spell_effects: vec![
                 Effect::create_tokens("token.faerie_1_1_u_flying", 2),
                 Effect::WhenYouDo {
+                    x: None,
                     effects: vec![Effect::tap(ObjectSelector::Target(
                         TargetSpec::CreatureOpponentControls,
                     ))],
@@ -2945,7 +2929,7 @@ fn refute() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::Spell),
                     exile: false,
                 },
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
                 Effect::discard(),
             ],
             text_box: text_box.into(),
@@ -2966,6 +2950,7 @@ fn uncharted_voyage() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::OwnerPutsIntoLibrary {
+                    if_top: Vec::new(),
                     target: TargetSpec::Creature,
                     top: true,
                 },
@@ -3872,7 +3857,10 @@ fn electroduplicate() -> CardDefinition {
             name: "Electroduplicate".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{R}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{R}{R}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -4198,7 +4186,7 @@ fn kaito_cunning_infiltrator() -> CardDefinition {
                                 Modification::CantBeBlocked,
                             )],
                         },
-                        Effect::DrawCards { count: 1.into() },
+                        Effect::draw_cards(1.into()),
                         Effect::discard(),
                     ],
                 ),
@@ -4401,6 +4389,8 @@ fn gutless_plunderer() -> CardDefinition {
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -4443,6 +4433,8 @@ fn strongbox_raider() -> CardDefinition {
                 effects: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Moved,
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -4634,7 +4626,10 @@ fn inspiration_from_beyond() -> CardDefinition {
             name: "Inspiration from Beyond".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{U}{U}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{U}{U}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![
                 Effect::MillCards {
                     count: 3.into(),
@@ -4642,6 +4637,8 @@ fn inspiration_from_beyond() -> CardDefinition {
                     player: None,
                 },
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::instant_or_sorcery(),
                     max_mana_value: None,
@@ -4716,6 +4713,7 @@ fn arbiter_of_woe() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: None,
@@ -4734,7 +4732,7 @@ fn arbiter_of_woe() -> CardDefinition {
                         player: PlayerSelector::EachOpponent,
                         amount: 2.into(),
                     },
-                    Effect::DrawCards { count: 1.into() },
+                    Effect::draw_cards(1.into()),
                     Effect::gain_life(2),
                 ],
             )],
@@ -4781,7 +4779,7 @@ fn crystal_barricade() -> CardDefinition {
 }
 
 fn dreadwing_scavenger() -> CardDefinition {
-    let loot = vec![Effect::DrawCards { count: 1.into() }, Effect::discard()];
+    let loot = vec![Effect::draw_cards(1.into()), Effect::discard()];
     let text_box = "Flying\nWhenever this creature enters or attacks, draw a card, then discard a card.\nThreshold — This creature gets +1/+1 and has deathtouch as long as there are seven or more cards in your graveyard.";
     CardDefinition {
         key: "fdn.dreadwing_scavenger",
@@ -4835,7 +4833,7 @@ fn vampire_gourmand() -> CardDefinition {
                 effects: vec![
                     Effect::may_sacrifice(CardPredicate::creature(), true),
                     Effect::if_you_do(vec![
-                        Effect::DrawCards { count: 1.into() },
+                        Effect::draw_cards(1.into()),
                         Effect::until_end_of_turn(
                             ObjectSelector::This,
                             Modification::CantBeBlocked,
@@ -4913,7 +4911,7 @@ fn arcane_epiphany() -> CardDefinition {
                     predicate: CardPredicate::subtype("Wizard"),
                 }),
             }],
-            spell_effects: vec![Effect::DrawCards { count: 3.into() }],
+            spell_effects: vec![Effect::draw_cards(3.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

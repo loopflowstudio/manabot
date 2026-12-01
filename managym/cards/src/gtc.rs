@@ -248,9 +248,7 @@ fn prime_speaker_zegana() -> CardDefinition {
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::DrawCards {
-                    count: EffectValue::SourcePower,
-                }],
+                vec![Effect::draw_cards(EffectValue::SourcePower)],
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -121,6 +121,8 @@ fn fabled_passage() -> CardDefinition {
                 tap_source: true,
                 sacrifice_source: true,
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::basic_land(),
                     max_mana_value: None,
@@ -171,11 +173,9 @@ fn return_of_the_wildspeaker() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Modal {
                 modes: vec![
-                    vec![Effect::DrawCards {
-                        count: EffectValue::GreatestPowerYouControl {
-                            predicate: non_human(),
-                        },
-                    }],
+                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
+                        predicate: non_human(),
+                    })],
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(non_human()),
                         Modification::pump(3, 3),
@@ -223,9 +223,7 @@ fn the_great_henge() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
             }],
             text_box: text_box.into(),
@@ -258,6 +256,7 @@ fn wildborn_preserver() -> CardDefinition {
                 },
                 effects: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
+                        x: None,
                         effects: vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,
@@ -283,9 +282,7 @@ fn thrill_of_possibility() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Discard],
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(2),
-            }],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             text_box: text_box.into(),
             ..Default::default()
         },

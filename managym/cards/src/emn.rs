@@ -158,9 +158,7 @@ fn cemetery_recruitment() -> CardDefinition {
                         CompareOp::Ge,
                         1,
                     ),
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],

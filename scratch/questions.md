@@ -1,10 +1,12 @@
 # Open questions (MTG-622)
 
-- **MTG-543 Pass 12 should be dropped.** This Task now merges
+- **Coordinate the value algebra work in MTG-543 Pass 12.** This Task merges
   `LayerValue`/`LayerCount` into `EffectValue` (concept review Q2, option a,
-  taken headless). MTG-543's plan still queues Pass 12 for the same merge;
-  someone needs to steer MTG-543 off it before either lands. Reversible until
-  one of them ships.
+  taken headless). The parent plan at `330e73322:scratch/plan.md` still queues
+  the same merge among its other Pass 12 work. Coordinate ownership before
+  either task lands.
+- **Sync choice.** Keep MTG-622's plan, questions and concept review at the
+  shared scratch paths. The MTG-543 versions are available at `330e73322`.
 - **Review Q1 (taken: a)** — conditions and cost reductions converted here,
   not in a follow-up. Alternative: costs here, conditions later (second round
   of token retirements).

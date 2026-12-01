@@ -146,6 +146,9 @@ pub struct PlayerTurnHistory {
     /// A land entered the battlefield under this player's control.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub land_entered: bool,
+    /// This player was dealt damage outside combat this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub was_dealt_noncombat_damage: bool,
     /// Cards this player drew ("your Nth card each turn").
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: u32,

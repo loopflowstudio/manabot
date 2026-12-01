@@ -5,7 +5,8 @@ use managym_state::{
     },
     card::{
         AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount,
-        LayerValue, PrintedCharacteristics, SourceQuality, StaticAbility, StaticScope,
+        LayerValue, PrintedCharacteristics, Restriction, SourceQuality, StaticAbility,
+        StaticRestriction, StaticScope,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -15,6 +16,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         tempest_djinn(),
+        tetsuko_umezawa_fugitive(),
         knight_of_malice(),
         knight_of_grace(),
         adamant_will(),
@@ -105,7 +107,7 @@ fn tatyova_benthic_druid() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box:
                 "Landfall — Whenever a land you control enters, you gain 1 life and draw a card."
@@ -311,6 +313,43 @@ fn tempest_djinn() -> CardDefinition {
                 }],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tetsuko_umezawa_fugitive() -> CardDefinition {
+    CardDefinition {
+        key: "dom.tetsuko_umezawa_fugitive",
+        scryfall_id: "16185c50-f7b8-4cea-a129-dfad8e9df781",
+        printed: PrintedCharacteristics {
+            name: "Tetsuko Umezawa, Fugitive".into(),
+            types: CardTypes::new([CardType::Creature]),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(1),
+            toughness: Some(3),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::YouControl(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            max_power: Some(1),
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            max_toughness: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..CardPredicate::creature()
+                }),
+                kind: Restriction::CantBeBlocked,
+                unless: None,
+            })],
+            text_box: "Creatures you control with power or toughness 1 or less can't be blocked."
+                .into(),
             ..Default::default()
         },
         ..Default::default()

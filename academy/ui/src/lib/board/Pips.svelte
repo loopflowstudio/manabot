@@ -17,12 +17,13 @@
   }
   const GLYPHS: Record<string, string> = { W: 'W', U: 'U', B: 'B', R: 'R', G: 'G', C: '◇' };
   function glyph(symbol: string): string {
+    if (symbol.startsWith('2/')) return '2';
     if (symbol.includes('/')) return '';
     return GLYPHS[symbol] ?? symbol;
   }
   function style(symbol: string): string | undefined {
     if (!symbol.includes('/')) return undefined;
-    const [left, right] = symbol.split('/').map(part => `var(--pip-${COLORS[part] ?? 'c'})`);
+    const [left, right] = symbol.split('/').map(part => `var(--pip-${COLORS[part] ?? 'generic'})`);
     return `background: linear-gradient(135deg, ${left} 50%, ${right} 50%)`;
   }
 </script>

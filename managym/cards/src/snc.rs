@@ -139,7 +139,7 @@ fn inspiring_overseer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box: text_box.into(),
             ..Default::default()

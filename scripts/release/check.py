@@ -16,7 +16,6 @@ def check(tag: str | None) -> None:
     for path, table in (
         ("managym/pyproject.toml", "project"),
         ("managym/Cargo.toml", "package"),
-        ("managym/src/Cargo.toml", "package"),
         ("managym/state/Cargo.toml", "package"),
         ("managym/cards/Cargo.toml", "package"),
     ):

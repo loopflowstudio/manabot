@@ -39,9 +39,7 @@ fn prophetic_prism() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
@@ -155,7 +153,7 @@ fn fleeting_distraction() -> CardDefinition {
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::pump(-1, 0),
                 ),
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -184,7 +182,7 @@ fn pelakka_wurm() -> CardDefinition {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    effects: vec![Effect::draw_cards(1.into())],
                 },
             ],
             text_box: text_box.into(),

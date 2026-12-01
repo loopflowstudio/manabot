@@ -908,9 +908,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             condition: TriggerCondition::Dies {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(2),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
         },
         Ability::Triggered {
             intervening_if: None,
@@ -1135,6 +1133,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::WhenYouDo {
+            x: None,
             effects: vec![Effect::GainLife {
                 amount: EffectValue::Fixed(1),
             }],

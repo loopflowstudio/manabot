@@ -113,7 +113,7 @@ fn fang() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::CardsLeaveYourGraveyard) },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }, Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
             }],
             text_box: "Whenever one or more cards leave your graveyard, you draw a card and you lose 1 life. This ability triggers only once each turn.\n(Melds with Vanille, Cheerful l'Cie.)".into(),
             ..Default::default()
@@ -152,6 +152,8 @@ fn vanille() -> CardDefinition {
                             target: None,
                         },
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Zone(ZoneType::Graveyard),
                             predicate: CardPredicate::permanent(),
                             max_mana_value: None,
@@ -189,7 +191,7 @@ fn vanille() -> CardDefinition {
     }
 }
 
-/// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
+/// The single face shown by the two melded cards (CR 713).
 pub fn ragnarok() -> managym_state::card::ObjectDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
     let destroy = TargetSpec::Permanent {
@@ -272,7 +274,10 @@ fn esper_origins() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{G}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

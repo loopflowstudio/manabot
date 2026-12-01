@@ -340,7 +340,12 @@ impl Game {
         let copy = match original {
             StackObject::Spell(mut spell) => {
                 let source = departed.unwrap_or_else(|| self.state[spell.object].clone());
-                spell.object = self.create_spell_copy(source, id, controller);
+                spell.object = self.create_spell_copy(
+                    source,
+                    id,
+                    controller,
+                    crate::state::zone::ZoneType::Stack,
+                );
                 // A stack copy was never cast using the original’s permission.
                 spell.flashback = false;
                 spell.from_prepared = false;

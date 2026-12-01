@@ -667,13 +667,17 @@ fn abandoned_air_temple() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -734,21 +738,20 @@ fn agna_qel_a() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 mana_cost: ManaCost::parse("{2}{U}"),
-                effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
-                    Effect::discard(),
-                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -910,9 +913,7 @@ fn airbending_lesson() -> CardDefinition {
                         },
                     }),
                 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -935,9 +936,7 @@ fn airship_engine_room() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -1140,9 +1139,7 @@ fn avatar_aang() -> CardDefinition {
                         any_of: KeywordAction::BENDING.to_vec(),
                     },
                     effects: vec![
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::If {
                             condition: Condition::BentAllFourThisTurn,
                             then: vec![Effect::TransformSource],
@@ -1173,9 +1170,7 @@ fn avatar_aang() -> CardDefinition {
                         vec![
                             Effect::TransformSource,
                             Effect::gain_life(4),
-                            Effect::DrawCards {
-                                count: EffectValue::Fixed(4),
-                            },
+                            Effect::draw_cards(EffectValue::Fixed(4)),
                             Effect::put_counters(
                                 ObjectSelector::This,
                                 CounterKind::PlusOnePlusOne,
@@ -1240,6 +1235,8 @@ fn avatar_destiny() -> CardDefinition {
                     },
                     Effect::move_to(ObjectSelector::This, ZoneType::Hand),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -1529,13 +1526,17 @@ fn ba_sing_se() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1680,9 +1681,7 @@ fn beetle_headed_merchants() -> CardDefinition {
                         true,
                     ),
                     Effect::if_you_do(vec![
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     ]),
                 ],
@@ -1803,9 +1802,7 @@ fn bitter_work() -> CardDefinition {
                     }),
                     Per::Batch,
                 ),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 exhaust: true,
@@ -1867,9 +1864,7 @@ fn boiling_rock_prison() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -1957,9 +1952,7 @@ fn boomerang_basics() -> CardDefinition {
                 })),
                 Effect::if_you_do(vec![Effect::If {
                     condition: Condition::TargetControlledByYou,
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 }]),
             ],
@@ -2156,9 +2149,7 @@ fn buzzard_wasp_colony() -> CardDefinition {
                             },
                             false,
                         ),
-                        Effect::if_you_do(vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }]),
+                        Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                     ],
                 },
                 Ability::Triggered {
@@ -2774,6 +2765,7 @@ fn deadly_precision() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
@@ -2905,9 +2897,7 @@ fn dragonfly_swarm() -> CardDefinition {
                         ..Default::default()
                     },
                 }),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             statics: vec![
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}"))),
@@ -3158,6 +3148,7 @@ fn earth_rumble() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 },
                 Effect::WhenYouDo {
+                    x: None,
                     effects: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::up_to(
@@ -3304,6 +3295,7 @@ fn earthbender_ascension() -> CardDefinition {
                                 count: 4,
                             },
                             then: vec![Effect::WhenYouDo {
+                                x: None,
                                 effects: vec![
                                     Effect::put_counters(
                                         ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -3377,10 +3369,13 @@ fn earthen_ally() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::ColorsAmong(CardPredicate {
-                        subtype: Some("Ally".into()),
-                        ..Default::default()
-                    })),
+                    power: LayerValue::count(LayerCount::Distinct {
+                        predicate: CardPredicate {
+                            subtype: Some("Ally".into()),
+                            ..Default::default()
+                        },
+                        property: ObjectProperty::Colors,
+                    }),
                     toughness: LayerValue::Fixed(0),
                 }],
             )],
@@ -3407,7 +3402,7 @@ fn elemental_teachings() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 },
-                count: 4,
+                count: Box::new(EffectValue::Fixed(4)),
                 end: DistinctSearchEnd::OpponentSplits { picks: 2 },
             }],
             text_box: text_box.into(),
@@ -3479,9 +3474,7 @@ fn energybending() -> CardDefinition {
                         "Forest".into(),
                     ]),
                 ),
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -3735,7 +3728,10 @@ fn fire_nation_attacks() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens("token.soldier", 2)],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{8}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{8}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3884,13 +3880,17 @@ fn fire_nation_palace() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4250,9 +4250,7 @@ fn foggy_bottom_swamp() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -4474,12 +4472,7 @@ fn geyser_leaper() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 waterbend: true,
-                effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
-                    Effect::discard(),
-                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -4639,12 +4632,7 @@ fn gran_gran() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
-                    Effect::discard(),
-                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -5271,9 +5259,7 @@ fn invasion_tactics() -> CardDefinition {
                         per: Per::Batch,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
             ],
             text_box: text_box.into(),
@@ -5389,6 +5375,7 @@ fn iroh_tea_master() -> CardDefinition {
                                         duration: EffectDuration::Indefinite,
                                     },
                                     Effect::WhenYouDo {
+                                        x: None,
                                         effects: vec![
                                             Effect::create_tokens("token.ally", 1),
                                             Effect::put_counters(
@@ -5694,6 +5681,7 @@ fn june_bounty_hunter() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
@@ -5739,9 +5727,7 @@ fn katara_bending_prodigy() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),
                 waterbend: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -5940,6 +5926,8 @@ fn kyoshi_battle_fan() -> CardDefinition {
                 effects: vec![
                     Effect::create_tokens("token.ally", 1),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CreatedThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -6030,9 +6018,7 @@ fn kyoshi_village() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -6127,9 +6113,7 @@ fn leaves_from_the_vine() -> CardDefinition {
                                 ..Default::default()
                             },
                         },
-                        then: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }],
+                        then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                         otherwise: vec![],
                     }],
                 ),
@@ -6245,6 +6229,7 @@ fn lost_days() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::OwnerPutsIntoLibrary {
+                    if_top: Vec::new(),
                     top: false,
                     target: TargetSpec::Permanent {
                         predicate: CardPredicate {
@@ -6424,9 +6409,7 @@ fn meditation_pools() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -6551,9 +6534,7 @@ fn misty_palms_oasis() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -6718,9 +6699,7 @@ fn north_pole_gates() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -6941,9 +6920,7 @@ fn omashu_city() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -7026,6 +7003,8 @@ fn ostrich_horse() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         max_mana_value: None,
                         min: 0,
@@ -7346,15 +7325,17 @@ fn platypus_bear() -> CardDefinition {
                     player: None,
                 }],
             }],
-            statics: vec![StaticAbility::AttacksDespiteDefender(
-                Condition::GraveyardAtLeast {
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: managym_state::card::CombatRule::AttacksDespiteDefender,
+                condition: Some(Condition::GraveyardAtLeast {
                     count: 1,
                     predicate: CardPredicate {
                         subtype: Some("Lesson".into()),
                         ..Default::default()
                     },
-                },
-            )],
+                }),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7420,9 +7401,7 @@ fn price_of_freedom() -> CardDefinition {
                         if_declined: vec![],
                     }],
                 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -7449,9 +7428,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     discard_card: true,
                     tap_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -7743,13 +7720,17 @@ fn realm_of_koh() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.spirit", 1)],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7834,7 +7815,10 @@ fn rockalanche() -> CardDefinition {
                 },
                 what: ObjectSelector::Target(TargetSpec::LandYouControl),
             }],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{G}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{G}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8081,6 +8065,7 @@ fn sandbender_scavengers() -> CardDefinition {
                         if_paid: vec![
                             Effect::move_to(ObjectSelector::This, ZoneType::Exile),
                             Effect::if_you_do(vec![Effect::WhenYouDo {
+                                x: None,
                                 effects: vec![Effect::put_onto_battlefield(
                                     ObjectSelector::Target(within_power()),
                                     false,
@@ -8288,9 +8273,7 @@ fn serpents_pass() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -8476,9 +8459,7 @@ fn sokka_lateral_strategist() -> CardDefinition {
                     attacked_kind: Default::default(),
                     nth: None,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8506,9 +8487,7 @@ fn sokka_s_haiku() -> CardDefinition {
                         exile: false,
                     }],
                 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::MillCards {
                     count: EffectValue::Fixed(3),
                     target: None,
@@ -8557,7 +8536,10 @@ fn solstice_revelations() -> CardDefinition {
                     },
                 },
             }],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{6}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{6}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8590,9 +8572,7 @@ fn south_pole_voyager() -> CardDefinition {
                     Effect::gain_life(1),
                     Effect::OnNthResolutionThisTurn {
                         n: 2,
-                        effect: Box::new(Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }),
+                        effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
                     },
                 ],
             }],
@@ -8699,6 +8679,8 @@ fn sparring_dummy() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Land),
@@ -8740,14 +8722,10 @@ fn spirit_water_revival() -> CardDefinition {
                     condition: Condition::Kicked,
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(7),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(7)),
                         Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
                     ],
-                    otherwise: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(2),
-                    }],
+                    otherwise: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 },
                 Effect::exile(ObjectSelector::This),
             ],
@@ -8847,9 +8825,7 @@ fn sun_blessed_peak() -> CardDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
                     sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -8917,6 +8893,7 @@ fn swampsnare_trap() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
             statics: vec![
                 StaticAbility::CostsLessIfTargets(TargetCostReduction {
+                    per_counter: None,
                     predicate: CardPredicate {
                         keyword: Some(Keyword::Flying),
                         card_type: Some(CardType::Creature),
@@ -9026,9 +9003,7 @@ fn teo_spirited_glider() -> CardDefinition {
                 ),
                 intervening_if: None,
                 effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                     Effect::discard(),
                     Effect::If {
                         condition: Condition::CardsThisWayMatch(CardPredicate {
@@ -9036,6 +9011,7 @@ fn teo_spirited_glider() -> CardDefinition {
                             ..Default::default()
                         }),
                         then: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::put_counters(
                                 ObjectSelector::Target(TargetSpec::CreatureYouControl),
                                 CounterKind::PlusOnePlusOne,
@@ -9204,6 +9180,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     if_paid: vec![
                         Effect::tap(ObjectSelector::This),
                         Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::destroy(ObjectSelector::Target(
                                 TargetSpec::Permanent {
                                     predicate: CardPredicate {
@@ -9285,9 +9262,7 @@ fn the_legend_of_kuruk() -> CardDefinition {
     let scry_then_draw = || {
         vec![
             Effect::Scry { count: 2 },
-            Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            },
+            Effect::draw_cards(EffectValue::Fixed(1)),
         ]
     };
 
@@ -9347,11 +9322,9 @@ fn the_legend_of_kyoshi() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    vec![Effect::DrawCards {
-                        count: EffectValue::GreatestPowerYouControl {
-                            predicate: CardPredicate::default(),
-                        },
-                    }],
+                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
+                        predicate: CardPredicate::default(),
+                    })],
                 ),
                 Ability::chapter(
                     2,
@@ -9457,9 +9430,7 @@ fn the_legend_of_roku() -> CardDefinition {
 fn the_legend_of_yangchen() -> CardDefinition {
     let text_box = "(As this Saga enters and after your draw step, add a lore counter.)\nI — Starting with you, each player chooses up to one permanent with mana value 3 or greater from among permanents your opponents control. Exile those permanents.\nII — You may have target opponent draw three cards. If you do, draw three cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.";
     let back_text = "Flying\nWhenever you cast your second spell each turn, airbend up to one other target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)";
-    let draw_three = || Effect::DrawCards {
-        count: EffectValue::Fixed(3),
-    };
+    let draw_three = || Effect::draw_cards(EffectValue::Fixed(3));
     let nonland_permanent = || TargetSpec::Permanent {
         predicate: CardPredicate {
             not_card_types: vec![CardType::Land],
@@ -9731,6 +9702,7 @@ fn the_rise_of_sozin() -> CardDefinition {
                     },
                     effects: vec![Effect::OptionalManaPaymentX {
                         if_paid: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::TargetClause {
                                 requirement: TargetRequirement {
                                     min: 0,
@@ -9773,14 +9745,12 @@ fn the_spirit_oasis() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                subtype: Some("Shrine".into()),
-                                ..Default::default()
-                            },
+                    effects: vec![Effect::draw_cards(EffectValue::BattlefieldMatching {
+                        predicate: CardPredicate {
+                            subtype: Some("Shrine".into()),
+                            ..Default::default()
                         },
-                    }],
+                    })],
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -9790,9 +9760,7 @@ fn the_spirit_oasis() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
             ],
             text_box: text_box.into(),
@@ -9824,9 +9792,7 @@ fn the_unagi_of_kyoshi_island() -> CardDefinition {
                     nth: Some(2),
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10363,6 +10329,7 @@ fn ty_lee_artful_acrobat() -> CardDefinition {
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                         if_paid: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::Creature),
                                 Modification::CantBlock,
@@ -10520,6 +10487,8 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                     effects: vec![Effect::Modal {
                         modes: vec![
                             vec![Effect::SelectCards {
+                                may: false,
+                                distinct_names: false,
                                 from: ObjectSelector::Zone(ZoneType::Library),
                                 predicate: CardPredicate::basic_land(),
                                 max_mana_value: None,
@@ -10691,9 +10660,11 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                             CounterKind::PlusOnePlusOne,
                             EffectValue::X,
                         ),
-                        Effect::DrawCards {
-                            count: EffectValue::Half(Box::new(EffectValue::X)),
-                        },
+                        Effect::draw_cards(EffectValue::Scaled {
+                            factor: 1,
+                            divisor: std::num::NonZeroU16::new(2),
+                            value: Box::new(EffectValue::X),
+                        }),
                     ],
                 },
                 Ability::Triggered {
@@ -10704,9 +10675,7 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
-                        Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        },
+                        Effect::draw_cards(EffectValue::Fixed(1)),
                     ],
                 },
             ],
@@ -10933,9 +10902,7 @@ fn waterbender_ascension() -> CardDefinition {
                             kind: CounterKind::Quest,
                             count: 4,
                         },
-                        then: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }],
+                        then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                         otherwise: vec![],
                     },
                 ],
@@ -10968,9 +10935,7 @@ fn waterbending_lesson() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(3),
-                },
+                Effect::draw_cards(EffectValue::Fixed(3)),
                 Effect::OptionalPayment {
                     cost: PaymentCost::Waterbend { generic: 2 },
                     if_paid: vec![],
@@ -11001,9 +10966,7 @@ fn waterbending_scroll() -> CardDefinition {
                 }),
                 tap_source: true,
                 mana_cost: ManaCost::parse("{6}"),
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -11398,9 +11361,7 @@ fn zuko_conflicted() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     modes: vec![
-                        mode(vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(1),
-                        }]),
+                        mode(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                         mode(vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,

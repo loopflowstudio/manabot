@@ -140,3 +140,67 @@ fn bloodtithe_collector_makes_each_opponent_discard_after_a_loss() {
         s.assert_zone_size(1, ZoneType::Hand, hand - usize::from(lost));
     }
 }
+
+#[test]
+fn slow_lands_count_only_preexisting_lands_you_control() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands},
+        inspect::tapped,
+        play::play_and_settle,
+    };
+    for name in [
+        "Deserted Beach",
+        "Haunted Ridge",
+        "Overgrown Farmland",
+        "Rockfall Vale",
+        "Shipwreck Marsh",
+    ] {
+        for existing in 0..=2 {
+            let mut s = five_color_unfunded_setup(&[name]);
+            force_lands(&mut s, 0, "Mountain", existing);
+            force_lands(&mut s, 1, "Island", 2);
+            play_and_settle(&mut s, name);
+            assert_eq!(
+                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+                existing < 2
+            );
+        }
+    }
+}
+
+#[test]
+fn slow_lands_do_not_count_their_simultaneous_entrants() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        inspect::tapped,
+        play::{cast_card, choose, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::player::ManaPayment,
+    };
+    for existing in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", "Deserted Beach", "Haunted Ridge"]);
+        force_lands(&mut s, 0, "Mountain", existing);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2GGG");
+        let top = pin_top(&mut s, &["Deserted Beach", "Haunted Ridge"]);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        for name in ["Deserted Beach", "Haunted Ridge"] {
+            assert_eq!(
+                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+                existing == 1
+            );
+        }
+    }
+}

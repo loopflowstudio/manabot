@@ -81,39 +81,3 @@ pub(crate) fn cache(hit: bool) {
         metrics.cache_misses += u64::from(!hit);
     });
 }
-
-/// Start the Kuruk recipes on Avatar Kuruk's face, after Ty Lee's optional
-/// entry trigger has resolved on the opponent's only creature.
-pub fn prepare_kuruk(game: &mut crate::Game) {
-    use crate::state::{
-        effect::{Affected, EffectDuration, Modification},
-        game_object::PlayerId,
-    };
-    let payer = PlayerId(0);
-    let find = |name: &str| {
-        game.state
-            .zones
-            .battlefield_objects(payer)
-            .iter()
-            .copied()
-            .find(|object| game.state[*object].name == name)
-    };
-    let kuruk = find("The Legend of Kuruk").unwrap();
-    let ty_lee = find("Ty Lee, Chi Blocker");
-    game.transform_permanent(game.lookup_current_permanent(kuruk).unwrap());
-    if let Some(source) = ty_lee {
-        let [target] = *game.state.zones.battlefield_objects(PlayerId(1)) else {
-            panic!("Kuruk recipe needs one opposing creature");
-        };
-        game.state
-            .tap(game.lookup_current_permanent(target).unwrap());
-        game.record_continuous(
-            Some(source),
-            Some(source),
-            payer,
-            [Affected::Object(target)],
-            Modification::DoesntUntap,
-            EffectDuration::WhileYouControlSource,
-        );
-    }
-}

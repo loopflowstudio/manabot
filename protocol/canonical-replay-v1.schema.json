@@ -2269,6 +2269,10 @@
         },
         "warped_this_turn": {
           "type": "boolean"
+        },
+        "was_dealt_noncombat_damage": {
+          "description": "This player was dealt damage outside combat this turn.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false

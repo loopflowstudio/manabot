@@ -108,6 +108,10 @@ pub struct CardPredicate {
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_toughness: Option<i32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacked_this_turn: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -219,6 +223,13 @@ impl CardPredicate {
             || self.any_of.iter().any(CardPredicate::reads_power)
     }
 
+    /// Whether matching compares mana value, here or in an alternative.
+    pub fn reads_mana_value(&self) -> bool {
+        self.min_mana_value.is_some()
+            || self.max_mana_value.is_some()
+            || self.any_of.iter().any(CardPredicate::reads_mana_value)
+    }
+
     /// Whether an object named `name` satisfies `named` (CR 201.2).
     pub fn accepts_name(&self, name: &str) -> bool {
         self.named
@@ -274,6 +285,7 @@ impl CardPredicate {
         if self.namesake
             || self.with_counter
             || self.attacking
+            || self.attacked_this_turn
             || self.tapped
             || self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
@@ -282,6 +294,9 @@ impl CardPredicate {
             || self
                 .min_toughness
                 .is_some_and(|min| object.toughness.unwrap_or(0) < i32::from(min))
+            || self
+                .max_toughness
+                .is_some_and(|max| object.toughness.unwrap_or(0) > max)
         {
             return false;
         }

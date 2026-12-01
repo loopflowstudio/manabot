@@ -1,6 +1,6 @@
 //! Limited Edition Alpha.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, Scope, TargetRequirement, TargetSpec},
+    ability::{Effect, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -52,7 +52,8 @@ fn ancestral_recall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(3),
+                who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                count: 3.into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

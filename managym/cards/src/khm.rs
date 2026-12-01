@@ -34,6 +34,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
         sacrifice: Some(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
             or_mana: None,
@@ -115,6 +116,7 @@ fn immersturm_predator() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
                     or_mana: None,
@@ -151,9 +153,7 @@ fn seize_the_spoils() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Discard],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),
