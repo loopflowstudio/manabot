@@ -1,13 +1,45 @@
 # MTG-575 · Kickstarting teacher forward
 
-## Measurement status
+## Current experiment
 
-The frozen teacher dominates the retained CUDA learner profile. Actor-only
-teacher forwarding reduced the work but changed the teacher targets on the
-same rollout and diverged in training. The candidate fails the behavior gate
-and was removed from the learner in `e6d137308`. Prepared sharing and
-multi-epoch caching were inactive in the actor-only experiment. The cache
-comparison below tests reuse independently.
+Jack Heart reopened actor-only forwarding on 2026-12-01 with the direction
+“yeahbi think we need to judge it by player strength”. The candidate returns
+in `ebd2155cc` with separate teacher admission, the existing loss weights
+and denominators, and focused Torch and MLX functional coverage. It forwards
+only the selected rows when the teacher supplies policy targets and the critic
+still trains on every row. The full candidate diff is against the dense
+control `0602bc78d5c2d8c4449e337df2babd80e7bb61cd`. Five teacher fixtures
+passed and the public API snapshot matched. The experiment uses playing
+strength and time saved for review.
+
+The L4 float32 probe passed tolerance and the BF16 mean KL was close to
+the dense re-chunking control. Four of 449 BF16 argmaxes changed. The
+[experiment report](../experiments/reports/tla_teacher_actor_rows.md)
+records the diagnostics and the pre-score prediction.
+
+### Next pass · Paired-seed strength trial
+
+Declare `experiments/tla_teacher_actor_rows.py` and freeze it with the
+pre-score report before scoring. Use the
+one-epoch w384l8 configuration and pinned teacher and deck corpus described
+below. Compare the dense and actor-only revisions with paired training
+seeds 40901 and 40902 on an isolated rented GPU. The first planned horizon
+is u40 with raw checkpoints every four updates. Keep the teacher fade,
+precision, batch composition, and capacity settings aligned. Balance the
+arm order by seed and log per-update work, recovery and elapsed time.
+Record monotonic wall time from the first update to each saved checkpoint,
+including checkpoint writes, and keep active learner and collection
+seconds for attribution.
+
+Use the existing TLA trophy held-out deal and four-leg crossover machinery.
+Pair raw policies within each training seed on the same held-out decks and
+shuffle seeds. Score the u40 pair and the pair nearest the latest shared
+wall-time endpoint, using earlier checkpoints to align the latter and
+reporting the actual time gap. Select checkpoints before scoring games.
+Record wins, draws, losses and paired-deal uncertainty by seed, plus the
+time difference at u40. The remaining experiment and evaluation rental
+must fit under the total USD25 authorization. Send the
+measured strength and time results to review for adoption.
 
 ## Frozen-target cache comparison
 
@@ -23,7 +55,7 @@ one-epoch and inactive-teacher paths allocate no cache.
 The two-epoch workload uses the retained adapter with the profiled e2 run's
 actor-and-critic filter, two Torch threads and six producers. Both arms use
 the prior CUDA pin `9187912abdf70ab362b119a8ee2c5ef0067d0d84`, whose
-`damped_policy.py` matched the current Task base byte for byte. The only
+`damped_policy.py` matched the original dense control byte for byte. The only
 candidate change to that source tree is `epochs/cache.patch`, SHA-256
 `f1abef391c136daa816b50ae52b9e9298461f29de9d432920eea4f5418bdd4ae`.
 The ABBA attempts use one dedicated RunPod L4, seed 40902, the pinned inputs
@@ -46,10 +78,11 @@ $0.49. RunPod confirmed deletion with HTTP 404.
 To reproduce the cache comparison, use `epochs/l4-setup.sh` with the
 retained base pack and input files, then run `epochs/l4-run.sh` in
 `base-1 candidate-1 candidate-2 base-2` order on that host. The reader saves
-the sealed timings and the behavior and parameter digests. Run
-`epochs/verify_targets.py` from the candidate source with the same inputs
-and shared environment after timing. It compares both learners on a single
-collected rollout and records each epoch's used teacher targets.
+the sealed timings and the behavior and parameter digests. The original
+fixed-rollout target probe, now at `epochs/verify_targets-original.py`,
+runs from the candidate source with the same inputs and shared environment.
+It compares both learners on one rollout and records the legal teacher
+targets used in each epoch.
 
 | Sealed u2 metric | Base 1 | Cache 1 | Cache 2 | Base 2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -96,7 +129,7 @@ including exact student weights and Adam state against two uncached passes
 with fixed rollout targets and a first-epoch teacher numerical incident. The
 public API snapshot matched. Full-size MLX verification remains deferred.
 
-### Pass 2 review and next comparison
+### Review of the cache timings
 
 The four sealed receipts agree on the host, build and settings. Their u2
 collection clocks show how much the workload varied within this one model size.
@@ -113,20 +146,32 @@ The uncached arms already differed in reported u1 loss (0.63375 and 0.55996)
 at identical decision, exposure and step counts. Only cumulative u2 action
 and outcome digests were retained, so the first differing choice is unknown.
 
-Iterate on the two-epoch cache. Extend
-`.runs/mtg-575/epochs/verify_targets.py` to restore the same initial student,
-optimizer and RNG state for two uncached learners on one fixed CUDA rollout.
-Verify initial digests, then compare the loss, gradients, updated weights
-and Adam moments at each step until the first difference. If the controls
-repeat, compare the cache from `.runs/mtg-575/epochs/cache-with-tests.patch`
-under the same conditions, including step and skip counts. A divergence in
-both uncached learners identifies where repeatability first fails. Matching
-controls and cache justify returning to the ordinary interleaved u2 runs
-for matched choices, outcomes, saved state and timing. Keep diagnostic
-synchronization and hashing outside the timing runs. Cache adoption remains
-open pending that evidence.
+### Uncached fixed-rollout repeat
 
-## Actor-only performance review and cache direction
+On a fresh shared rollout of 58,052 decisions with 14,513 retained rows,
+the two uncached learners restored matching student, Adam and host and
+device RNG state. Step 1 matched exactly. The first difference was step 2.
+The legal teacher targets, student policy and value logits, loss, pre-clip
+norm, and updated student weights matched. The pre-clip gradient bytes
+and both Adam moments differed. The reference completed 454 steps with
+zero skips. The repeat stopped after accepting step 2. This localizes
+the first difference to the backward calculation before Adam and leaves
+the responsible kernel unidentified. The cache candidate and end-to-end
+timing were deferred.
+
+Run `.runs/mtg-575/epochs/repeat-run.sh` on the pinned CUDA setup to
+invoke the extended `verify_targets.py`. The retained
+`epoch-repeat.json`, `repeat-host.txt` and `repeat-probe.log` contain the
+step hashes, environment and run output. Both December 1 probes used
+RunPod lease `exp73-layout-gpu-5b53aa5ed52a` (`--hours 2 --max-usd 4`),
+GPU UUID `GPU-2566d6e4-b9fc-268b-47e3-076af3699eeb`, Torch 2.15.0+cu132,
+and the same native extension with SHA-256
+`8b97112f188550f0aa9b346a3c7491845162bf4d8187edac6458fcc06ec3207b`.
+The probes synchronize for hashing and produce no timing claims. Etude
+recorded the L4 deleted at 20:52 UTC for about USD0.25. RunPod confirmed
+deletion with HTTP 404.
+
+## Earlier actor-only performance review
 
 Keep the dense teacher forward. On the same L4, the two sealed u2 receipts
 give 5.22 / 4.81 s in native stepping and 1.18 / 1.23 s in observation
@@ -136,9 +181,9 @@ games. The different decision counts and saved-state digests below prevent
 crediting the 248.24 / 151.96 s update times as an equivalent-work speedup.
 The fixed-rollout probe reproduces different targets before a student update.
 The adapter ran no evaluation and produced no `performance.json`.
-Reconsidering the changed targets as a learning method would require
-matched multi-seed training and held-out paired-deal evaluation at equal
-updates and equal time, followed by a human adoption decision.
+The current strength trial pairs training seeds and held-out deals to
+measure whether those target changes affect play at equal updates and
+equal time.
 
 **Frozen targets across epochs.** At u2–u6 the existing
 `w384l8-ks-e2@40902` rows show 65.72–89.49 s/update in teacher forward
@@ -325,12 +370,12 @@ failure and keep the declared workload.
 
 ## Candidate and focused checks
 
-The rejected candidate forwarded selected actor rows with actor-only
+The original candidate forwarded selected actor rows with actor-only
 filtering and zero effective teacher value weight. It skipped chunks with no
 actor rows, kept the student work and loss denominators, and used independent
-teacher admission for the pinned checkpoint pair. The fixed-rollout probe
-refutes the assumption that the compact teacher input preserves BF16 policy
-targets. The candidate remains reproducible from the retained patch.
+teacher admission for the pinned checkpoint pair. The original fixed-rollout probe measured a BF16 difference. The
+characterization above compares it with ordinary re-chunking noise. The
+original version remains reproducible from the retained patch.
 
 - Prepared reuse stays outside the candidate slice. The retained student
   and teacher differ in saved columns and readings across ten buffers
