@@ -4,6 +4,8 @@ Does the frozen tactics suite rank checkpoints the way the held-out TLA trophy t
 
 ## Result
 
+2026-12-01. The recorded tactics scores used closed decklists. The retained Colab cohort also trained with closed decklists, inherited from the trophy training settings at `82c5d1d1b7cf`.
+
 **Calibration failed.** Update 0 had the lowest solve rate in each size.
 The `w64` rank correlation was below the refutation threshold. The `w160l8`
 correlation fell between the refutation threshold and the prediction.

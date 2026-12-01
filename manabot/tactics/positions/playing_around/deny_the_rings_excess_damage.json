@@ -43,14 +43,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Plains"
-    ],
-    [
-      "Razor Rings"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 3,
   "win": [
     {

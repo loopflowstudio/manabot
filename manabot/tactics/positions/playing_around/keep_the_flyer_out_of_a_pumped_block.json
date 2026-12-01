@@ -42,14 +42,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Plains"
-    ],
-    [
-      "Yip Yip!"
-    ]
-  ],
+  "villain_hand": 1,
   "prelude": [
     {
       "kind": "decline"

@@ -157,7 +157,7 @@ def score_worlds(
         check_length(lead, position)
         index = solver(lead.env, lead.obs)
         after = [Member(m.world, commit(m.play, index)) for m in belief]
-        refutation = refute(after, position, search)
+        refutation = refute(after, position, search, events=True)
         replies = refutation.replies if refutation is not None else {}
         groups: dict[str, list[Member]] = {}
         for member in after:

@@ -46,14 +46,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Island"
-    ],
-    [
-      "Octopus Form"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 1,
   "win": [
     {

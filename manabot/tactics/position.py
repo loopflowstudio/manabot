@@ -1,6 +1,7 @@
 """The authored facts of a tactics position and its one-decision choices."""
 
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -117,6 +118,27 @@ class Decks(StrictModel):
     villain: dict[str, PositiveInt]
 
 
+def remaining_cards(deck: dict[str, int], setup: SeatSetup) -> Counter[str]:
+    """Copies left after setup, with negative counts for missing setup cards."""
+    counts = Counter(deck)
+    counts.subtract(setup.hand)
+    counts.subtract(perm.name for perm in setup.battlefield)
+    return counts
+
+
+def possible_hands(cards: list[tuple[str, int]], size: int) -> Iterator[Hand]:
+    """Choose by card name and multiplicity, visiting each distinct hand once."""
+    available = sum(count for _, count in cards)
+    if not size:
+        yield ()
+    elif size <= available:
+        for i, (name, count) in enumerate(cards):
+            available -= count
+            for copies in range(min(count, size), max(1, size - available) - 1, -1):
+                for rest in possible_hands(cards[i + 1 :], size - copies):
+                    yield (name,) * copies + rest
+
+
 class Position(StrictModel):
     name: Annotated[str, Field(pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")]
     category: Category
@@ -130,12 +152,8 @@ class Position(StrictModel):
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
     win_by: PositiveInt
     """The last turn on which the hero's game win counts; play stops after it."""
-    villain_hands: tuple[Hand, ...] | None = None
-    """`playing_around` only: the hidden villain hands, one world each.
-
-    The hands have one size and differ as multisets, so the hero's view of
-    the root is the same in every world.
-    """
+    villain_hand: PositiveInt | None = None
+    """`playing_around` only: the number of hidden cards dealt at the tested root."""
 
     @property
     def key(self) -> str:
@@ -147,31 +165,33 @@ class Position(StrictModel):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
-        hands = self.villain_hands
-        if (hands is not None) != (self.category == "playing_around"):
+        if (self.villain_hand is not None) != (self.category == "playing_around"):
             raise ValueError(
-                "villain_hands is required on playing_around and only there"
+                "villain_hand is required on playing_around and only there"
             )
-        if hands is not None:
-            if len(hands) < 2 or len({len(hand) for hand in hands}) != 1:
-                raise ValueError("villain_hands needs two or more hands of one size")
-            if not hands[0]:
-                raise ValueError("villain_hands cannot be empty hands")
-            if len({tuple(sorted(hand)) for hand in hands}) != len(hands):
-                raise ValueError("villain_hands repeats a hand")
         return self
 
     @property
     def worlds(self) -> tuple[Hand, ...]:
         """The villain hand dealt in each world; public positions have one, empty."""
-        return self.villain_hands if self.villain_hands is not None else ((),)
+        if self.villain_hand is None:
+            return ((),)
+        return tuple(
+            possible_hands(list(self.villain_reserve().items()), self.villain_hand)
+        )
 
-    def hand_union(self) -> Counter[str]:
-        """Each card's largest count in one world's hand: the copies the deck needs."""
-        union: Counter[str] = Counter()
-        for hand in self.worlds:
-            union |= Counter(hand)
-        return union
+    def villain_reserve(self) -> dict[str, int]:
+        """Copies to reserve for any root hand, with the most plentiful card first."""
+        if self.villain_hand is None:
+            return {}
+        remaining = remaining_cards(self.decks.villain, self.setup.villain)
+        return {
+            name: min(count, self.villain_hand)
+            for name, count in sorted(
+                remaining.items(), key=lambda item: (-item[1], item[0])
+            )
+            if count > 0
+        }
 
 
 def read_position(path: Path) -> Position:

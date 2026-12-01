@@ -4,6 +4,8 @@ Does the 40-position TLA launch suite rank the retained raw checkpoints in the s
 
 ## Result
 
+2026-12-01. The recorded tactics scores used closed decklists. The retained Colab cohort also trained with closed decklists, inherited from the trophy training settings at `82c5d1d1b7cf`.
+
 The calibration refuted the declared prediction.
 
 | Model | Spearman ρ | Update 0 strictly last | Result |

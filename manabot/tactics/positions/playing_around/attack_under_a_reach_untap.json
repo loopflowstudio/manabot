@@ -38,14 +38,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Forest"
-    ],
-    [
-      "Pillar Launch"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 2,
   "win": [
     {

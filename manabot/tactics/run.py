@@ -35,6 +35,7 @@ class PositionResult:
     band: Band
     deals: tuple[DealResult, ...] = ()
     failed: str | None = None
+    villain_hand: int | None = None
 
     @property
     def solved(self) -> int:
@@ -86,7 +87,12 @@ def position_result(
 ) -> PositionResult:
     position = entry.position
     return PositionResult(
-        position.key, position.category, entry.admission.band, deals, failed
+        position.key,
+        position.category,
+        entry.admission.band,
+        deals,
+        failed,
+        villain_hand=position.villain_hand,
     )
 
 
@@ -320,7 +326,7 @@ def render_report(result: SuiteResult) -> str:
             lines.append(
                 f"| {band} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
-    hidden = any(row.category == "playing_around" for row in result.positions)
+    hidden = any(row.villain_hand is not None for row in result.positions)
     if hidden:
         lines.extend(
             (

@@ -40,14 +40,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Plains"
-    ],
-    [
-      "Invasion Reinforcements"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 3,
   "win": [
     {

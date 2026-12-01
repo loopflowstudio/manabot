@@ -1,4 +1,4 @@
-"""Score win-or-lose tactics against every legal reply and, for playing_around, across declared hidden hands."""
+"""Score win-or-lose tactics against every legal reply and every possible hidden hand."""
 
 import argparse
 import json
@@ -102,8 +102,9 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
         help="Prove the win, allowed prefixes and trap losses, then run the ladder",
         description=(
             "Prove a game win by the deadline against every legal reply. "
-            "For playing_around, prove one strategy across all declared hidden hands "
-            "and check that each trap wins against one hand and fails against another."
+            "For playing_around, derive the possible hidden hands from the deck and "
+            "prove one strategy across all hands. Each trap must win with at least "
+            "one hand known and fail when the hand is hidden."
         ),
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
         help="Score the suite against a refuting villain",
         description=(
             "Score game wins against a refuting villain. A playing_around position "
-            "is solved only when hero wins in every declared hidden-hand world."
+            "is solved only when hero wins in every possible hidden-hand world."
         ),
     )
     source = score_parser.add_mutually_exclusive_group(required=True)

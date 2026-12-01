@@ -43,14 +43,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Mountain"
-    ],
-    [
-      "Firebending Lesson"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 2,
   "win": [
     {

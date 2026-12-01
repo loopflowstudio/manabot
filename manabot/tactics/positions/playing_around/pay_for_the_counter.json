@@ -50,14 +50,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Island"
-    ],
-    [
-      "It'll Quench Ya!"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 2,
   "allow_prefixes": [
     [

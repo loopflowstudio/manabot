@@ -90,10 +90,15 @@ def build_worlds(
     A public-information position has one world, the root itself.
     """
     root = build_position(position, seed, setup)
-    if position.villain_hands is None:
+    if position.villain_hand is None:
         return (root,)
+    hands = position.worlds
+    if len(hands) < 2:
+        raise PositionError(
+            f"{position.key}: villain_hand needs at least two possible hands"
+        )
     worlds: list[Play] = []
-    for hand in position.villain_hands:
+    for hand in hands:
         env = root.env.clone_env()
         for name in hand:
             env.scenario_force_card_in_hand(VILLAIN, name)
@@ -126,10 +131,11 @@ def build_position(
         (VILLAIN, position.setup.villain),
     ):
         env.scenario_clear_hand(seat)
-        if seat == VILLAIN and position.villain_hands is not None:
+        if seat == VILLAIN and position.villain_hand is not None:
             # Park every hidden hand's cards under the library for the forks.
-            for name in position.hand_union().elements():
-                env.scenario_force_card_in_hand(seat, name)
+            for name, count in position.villain_reserve().items():
+                for _ in range(count):
+                    env.scenario_force_card_in_hand(seat, name)
             env.scenario_clear_hand(seat)
         for name in authored.hand:
             env.scenario_force_card_in_hand(seat, name)
@@ -272,11 +278,11 @@ def hero_view_key(obs: managym.Observation, *, events: bool = False) -> str:
     so a card id that differs only because villain drew or played another
     copy in another world does not reveal which world it is.
 
-    The proof leaves out `recent_events`: they batch everything since the
+    The win proof leaves out `recent_events`: they batch everything since the
     last stop, and trivial-decision skipping drops villain's stop only in a
     world where villain holds nothing castable, so their batching would tell
-    the proof villain's hand. Scoring passes `events=True` because the
-    policy reads them.
+    the proof villain's hand. Trap, cook and scoring searches include events
+    because the policy reads them.
     """
     view = json.loads(obs.toJSON())
     if not events:

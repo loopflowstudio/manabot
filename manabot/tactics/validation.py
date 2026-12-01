@@ -1,6 +1,5 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
-from collections import Counter
 from typing import Literal
 
 from pydantic import PositiveInt
@@ -13,7 +12,7 @@ from manabot.tactics.play import (
     deck_issues,
     matchup,
 )
-from manabot.tactics.position import Hand, Position
+from manabot.tactics.position import Hand, Position, remaining_cards
 from manabot.tactics.proof import NODE_LIMIT, NodeLimit, Proof, ProofCode, prove
 import managym
 
@@ -85,22 +84,11 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
         return tuple(Reason(code="build_error", message=issue) for issue in issues)
     errors: list[Reason] = []
     basics = set(managym.format.Limited.basic_cards())
-    for side, deck, seat, hidden in (
-        ("hero", position.decks.hero, position.setup.hero, Counter[str]()),
-        (
-            "villain",
-            position.decks.villain,
-            position.setup.villain,
-            position.hand_union(),
-        ),
+    for side, deck, seat in (
+        ("hero", position.decks.hero, position.setup.hero),
+        ("villain", position.decks.villain, position.setup.villain),
     ):
-        # Every authored setup card, and each hidden hand's copies, moves out
-        # of the deck before play.
-        counts = Counter(deck)
-        counts.subtract(
-            (*seat.hand, *(permanent.name for permanent in seat.battlefield))
-        )
-        counts.subtract(hidden)
+        counts = remaining_cards(deck, seat)
         missing = sorted(name for name, count in counts.items() if count < 0)
         if missing:
             errors.append(
@@ -110,6 +98,8 @@ def construction_errors(position: Position) -> tuple[Reason, ...]:
                 )
             )
             continue
+        if side == "villain":
+            counts.subtract(position.villain_reserve())
         filler = +counts
         if len(filler) != 1 or not filler.keys() <= basics:
             errors.append(

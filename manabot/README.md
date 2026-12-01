@@ -987,10 +987,11 @@ check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
-The tactics suite scores 115 win-or-lose positions against a refuting villain
-across eleven categories. Each position has a proof against every legal reply.
-On `playing_around`, one strategy must force a win across all declared hidden
-opponent hands. Use `--subset tla` for the 91 TLA-legal positions, including all
+The tactics suite scores 115 win-or-lose positions with closed decklists against
+a refuting villain across eleven categories. Each position has a proof against
+every legal reply. On `playing_around`, one strategy must force a win across all
+possible hidden opponent hands derived from the position's deck and hand size.
+Use `--subset tla` for the 91 TLA-legal positions, including all
 ten `playing_around` puzzles. Use `--subset tla-launch` to reproduce the frozen
 40-position calibration roster. [Tactics suite](../docs/evaluation.md#tactics-suite)
 

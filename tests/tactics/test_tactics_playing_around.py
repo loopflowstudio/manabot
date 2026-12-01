@@ -48,27 +48,29 @@ def codes(position: Position) -> list[str]:
     return [failure.code for failure in prove(position, 0).failures]
 
 
-def test_villain_hands_belong_to_playing_around_only() -> None:
+def test_villain_hand_belongs_to_playing_around_only() -> None:
     position = read_position(PAY)
     record = position.model_dump()
     with pytest.raises(ValueError, match="playing_around"):
-        Position.model_validate({**record, "villain_hands": None})
-    with pytest.raises(ValueError, match="one size"):
-        Position.model_validate(
-            {**record, "villain_hands": [["Island"], ["Island", "Island"]]}
-        )
-    with pytest.raises(ValueError, match="repeats"):
-        Position.model_validate(
-            {**record, "villain_hands": [["Island", "Island"], ["Island", "Island"]]}
-        )
+        Position.model_validate({**record, "villain_hand": None})
+    with pytest.raises(ValueError, match="greater than 0"):
+        Position.model_validate({**record, "villain_hand": 0})
     public = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
     with pytest.raises(ValueError, match="playing_around"):
-        Position.model_validate(
-            {**public.model_dump(), "villain_hands": [["Island"], ["Plains"]]}
-        )
+        Position.model_validate({**public.model_dump(), "villain_hand": 1})
     # Unset hands leave the public positions' admitted digests unchanged.
     admitted = read_index(SUITE_ROOT / "admitted.json").positions[public.key]
     assert position_digest(public) == admitted.digest
+
+
+def test_worlds_use_every_distinct_hand_from_copies_left_after_setup() -> None:
+    position = read_position(PAY).model_copy(update={"villain_hand": 2})
+    assert position.worlds == (("Island", "Island"), ("Island", QUENCH[0]))
+    worlds = build_worlds(position, 0, matchup(position))
+    assert [world.env.hand_snapshot(VILLAIN).cards for world in worlds] == [
+        {"Island": 2},
+        {"Island": 1, QUENCH[0]: 1},
+    ]
 
 
 def test_worlds_share_the_hero_view_and_differ_only_in_villain_hand() -> None:
@@ -147,7 +149,7 @@ def test_the_trap_as_the_win_fails_in_the_counter_world() -> None:
     assert [(f.code, f.hand) for f in proof.failures] == [("win_failed", QUENCH)]
 
 
-def test_separate_world_wins_do_not_prove_a_shared_strategy() -> None:
+def test_opposite_removal_trap_wins_separately_but_loses_the_shared_strategy() -> None:
     # Both instants can wait for the pump target. The Flyer survives Heartless
     # Act thanks to its counter, and only Sokka survives Lightning Strike.
     position = Position.model_validate(
@@ -157,10 +159,11 @@ def test_separate_world_wins_do_not_prove_a_shared_strategy() -> None:
             "note": "Choose a pump target before seeing the removal.",
             "decks": {
                 "hero": {
-                    "Mountain": 37,
+                    "Mountain": 36,
                     "First-Time Flyer": 1,
                     "Sokka, Lateral Strategist": 1,
                     "Cunning Maneuver": 1,
+                    "Lightning Strike": 1,
                 },
                 "villain": {
                     "Mountain": 1,
@@ -171,7 +174,7 @@ def test_separate_world_wins_do_not_prove_a_shared_strategy() -> None:
             },
             "setup": {
                 "hero": {
-                    "hand": ["Cunning Maneuver"],
+                    "hand": ["Cunning Maneuver", "Lightning Strike"],
                     "battlefield": [
                         {"name": "Mountain"},
                         {"name": "Mountain"},
@@ -183,21 +186,31 @@ def test_separate_world_wins_do_not_prove_a_shared_strategy() -> None:
                     ],
                 },
                 "villain": {
-                    "life": 5,
+                    "life": 3,
                     "battlefield": [{"name": "Mountain"}, {"name": "Swamp"}],
                 },
             },
-            "villain_hands": [["Lightning Strike"], ["Heartless Act"]],
-            "win": [{"kind": "cast", "card": "Cunning Maneuver"}],
-            "traps": [[{"kind": "pass"}]],
+            "villain_hand": 1,
+            "win": [STRIKE, FACE],
+            "allow_prefixes": [[Pass()]],
+            "traps": [[{"kind": "cast", "card": "Cunning Maneuver"}]],
             "win_by": 1,
         }
     )
     worlds = build_worlds(position, 0, matchup(position))
     assert len({hero_view_key(world.obs, events=True) for world in worlds}) == 1
-    assert all(adversary(world, position, Search()).won for world in worlds)
-    belief = tuple(Member(index, world) for index, world in enumerate(worlds))
-    assert refute(belief, position, Search()) is not None
+    belief = tuple(
+        Member(i, play_line(world, position, position.traps[0]))
+        for i, world in enumerate(worlds)
+    )
+    assert all(adversary(m.play, position, Search()).won for m in belief)
+    assert refute(belief, position, Search(), events=True) is not None
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert not proof.refutations[0].won
+    assert proof.trap_hands[0].wins == ("Swamp",)
+    assert proof.trap_hands[0].loses in (("Heartless Act",), ("Lightning Strike",))
+    assert review(validate(position)).decision == "accept"
 
 
 def test_prefixes_traps_and_cooks_are_checked_over_the_belief() -> None:
@@ -282,12 +295,13 @@ def test_scoring_one_belief_credits_only_the_line_that_wins_every_world() -> Non
     assert any("villain/It'll Quench Ya!" in a.subjects for a in villain)
 
 
-def test_report_adds_the_lost_hand_column_only_with_playing_around() -> None:
+def test_report_adds_the_lost_hand_column_for_hidden_cards() -> None:
     hidden = PositionResult(
         "playing_around/pay_for_the_counter",
         "playing_around",
         "heuristic_solvable",
         (DealResult(0, False, (), (QUENCH,)),),
+        villain_hand=1,
     )
     public = PositionResult(
         "lethal/burn_the_blocker",
@@ -312,6 +326,10 @@ def test_report_adds_the_lost_hand_column_only_with_playing_around() -> None:
         )
 
     assert "Lost hand" not in report((public,))
+    with_hidden_hand = PositionResult(
+        public.position, public.category, public.band, public.deals, villain_hand=1
+    )
+    assert "Lost hand" in report((with_hidden_hand,))
     text = report((public, hidden))
     assert (
         "| playing_around/pay_for_the_counter | playing_around | heuristic_solvable | 0.0% | It'll Quench Ya! |"

@@ -39,14 +39,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Mountain"
-    ],
-    [
-      "Lightning Strike"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 1,
   "win": [
     {

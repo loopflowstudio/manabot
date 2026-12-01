@@ -53,14 +53,7 @@
       ]
     }
   },
-  "villain_hands": [
-    [
-      "Swamp"
-    ],
-    [
-      "Ruinous Waterbending"
-    ]
-  ],
+  "villain_hand": 1,
   "tactic_steps": 1,
   "win": [
     {
