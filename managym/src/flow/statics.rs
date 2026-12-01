@@ -5,7 +5,7 @@ use crate::{
     flow::{
         decision::EffectFrame,
         game::{Game, Revisions},
-        layers::{evaluate_board, matches_view, PredicateSource, SourceSeed, StateReads},
+        layers::{evaluate_board, matches_view, SourceSeed, StateReads},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         triggers::TriggerIndex,
@@ -22,7 +22,7 @@ use crate::{
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         mana::Color,
         permanent::CounterKind,
-        predicate::CardPredicate,
+        predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
     },
@@ -280,8 +280,8 @@ pub(super) struct StaticPlayPermissions {
     pub free_from_hand: bool,
     pub opponents_hand_only: bool,
     pub graveyard_flashback: bool,
-    pub library_spells: Vec<CardPredicate>,
-    pub flash_spells: Vec<CardPredicate>,
+    pub library_spells: Vec<(ObjectId, CardPredicate)>,
+    pub flash_spells: Vec<(ObjectId, CardPredicate)>,
     /// Each permanent letting this player play a permanent spell or land of
     /// each permanent type from their graveyard once per turn (Muldrotha):
     /// its object and public id.
@@ -357,7 +357,7 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
-    pub(super) land_type_overwrites: Vec<CardPredicate>,
+    pub(super) land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -522,12 +522,12 @@ impl Game {
                     StaticAbility::GraveyardSpellsHaveFlashback => {
                         permissions.graveyard_flashback = true
                     }
-                    StaticAbility::CastFromLibraryTop(predicate) => {
-                        permissions.library_spells.push(predicate.clone())
-                    }
-                    StaticAbility::CastSpellsAsThoughFlash(predicate) => {
-                        permissions.flash_spells.push(predicate.clone())
-                    }
+                    StaticAbility::CastFromLibraryTop(predicate) => permissions
+                        .library_spells
+                        .push((object_id, predicate.clone())),
+                    StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
+                        .flash_spells
+                        .push((object_id, predicate.clone())),
                     StaticAbility::ActivatedAbilitiesCostLess { .. } => {
                         *has_cost_reduction = true;
                     }
@@ -1028,6 +1028,7 @@ impl Game {
                 permanent.controller,
                 &mut ability.mana_cost,
                 ability.cost_reduction_per.as_ref(),
+                permanent.object,
             );
             let floor = ability.mana_cost.mana_value.saturating_sub(1);
             ability.mana_cost = ability.mana_cost.reduced_generic(reduction.min(floor));
@@ -1133,29 +1134,110 @@ impl Game {
     /// placeholder. Layer computation itself uses its explicit board context.
     pub(crate) fn object_matches_predicate(
         &self,
-        object_id: ObjectId,
+        object: ObjectId,
         predicate: &CardPredicate,
+        source: ObjectId,
     ) -> bool {
-        self.object_matches_with_source(object_id, predicate, None)
+        self.object_matches_in_context(object, predicate, Some(source), None)
     }
 
-    pub(super) fn object_matches_with_source(
+    pub(crate) fn object_matches_rules_predicate(
         &self,
-        object_id: ObjectId,
+        object: ObjectId,
         predicate: &CardPredicate,
-        source: Option<PermanentId>,
     ) -> bool {
-        if let Some(permanent) = self.state.permanent_of(object_id) {
-            return self.permanent_matches_with_source(permanent, predicate, source);
+        self.object_matches_in_context(object, predicate, None, None)
+    }
+
+    pub(super) fn object_matches_in_context(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: Option<ObjectId>,
+        chosen: Option<&crate::state::permanent::EntryChoice>,
+    ) -> bool {
+        if let Some(id) = self.state.permanent_of(object) {
+            return self.with_layer_board(|board| {
+                let source = self.board_predicate_source(board, source, predicate, chosen);
+                matches_view(self, id, predicate, board.view(id), source)
+            });
         }
-        self.off_battlefield_matches_choice(
-            object_id,
-            predicate,
-            || self.object_pt(object_id).0,
-            source
-                .filter(|_| predicate.reads_source())
-                .and_then(|s| self.live_permanent(s).chosen.as_deref()),
-        )
+        self.with_predicate_source(source, predicate, chosen, |source| {
+            self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
+        })
+    }
+
+    /// Supply the source's effective name and entry choice for this appearance.
+    /// A layer computation passes its own current view of the source's name.
+    pub(super) fn object_predicate_source<'a>(
+        &'a self,
+        source: ObjectId,
+        layered_name: Option<&'a str>,
+        chosen: Option<&'a crate::state::permanent::EntryChoice>,
+    ) -> PredicateSource<'a> {
+        PredicateSource {
+            name: layered_name
+                .or_else(|| {
+                    self.object_lki(source)
+                        .map(|lki| lki.battlefield.name.as_str())
+                })
+                .unwrap_or_else(|| self.state.source_base(source).1.name.as_str()),
+            chosen: chosen.or_else(|| {
+                self.state
+                    .permanent_of(source)
+                    .and_then(|id| self.live_permanent(id).chosen.as_deref())
+            }),
+        }
+    }
+
+    fn board_predicate_source<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+        chosen: Option<&'a crate::state::permanent::EntryChoice>,
+    ) -> Option<PredicateSource<'a>> {
+        source.filter(|_| predicate.reads_source()).map(|source| {
+            let name = self
+                .state
+                .permanent_of(source)
+                .map(|id| board.view(id).name.as_str());
+            self.object_predicate_source(source, name, chosen)
+        })
+    }
+
+    pub(super) fn with_predicate_source<R>(
+        &self,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+        chosen: Option<&crate::state::permanent::EntryChoice>,
+        evaluate: impl FnOnce(Option<PredicateSource<'_>>) -> R,
+    ) -> R {
+        let Some(source) = source.filter(|_| predicate.reads_source()) else {
+            return evaluate(None);
+        };
+        if let Some(id) = self.state.permanent_of(source) {
+            let board = self.layer_board();
+            return evaluate(Some(self.object_predicate_source(
+                source,
+                Some(&board.view(id).name),
+                chosen,
+            )));
+        }
+        evaluate(Some(self.object_predicate_source(source, None, chosen)))
+    }
+
+    fn graveyard_arrival(&self, object: ObjectId, predicate: &CardPredicate) -> GraveyardArrival {
+        if predicate.reads_graveyard_arrival()
+            && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+        {
+            GraveyardArrival {
+                from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
+                put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
+            }
+        } else {
+            GraveyardArrival::default()
+        }
     }
 
     /// A layer calculation supplies the card's CDA power from its partial board.
@@ -1164,87 +1246,83 @@ impl Game {
         object_id: ObjectId,
         predicate: &CardPredicate,
         power: impl FnOnce() -> i32,
+        source: Option<PredicateSource<'_>>,
     ) -> bool {
-        self.off_battlefield_matches_choice(object_id, predicate, power, None)
-    }
-
-    /// Check graveyard-arrival flags and return `predicate` with them cleared
-    /// for printing-level matching, or `None` if the object fails them.
-    fn strip_graveyard_arrival<'a>(
-        &self,
-        object: ObjectId,
-        predicate: &'a CardPredicate,
-    ) -> Option<std::borrow::Cow<'a, CardPredicate>> {
-        if !predicate.from_battlefield_this_turn && !predicate.put_into_graveyard_this_turn {
-            return Some(std::borrow::Cow::Borrowed(predicate));
-        }
-        if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard)
-            || (predicate.from_battlefield_this_turn
-                && !self.state.turn.in_graveyard_from_battlefield(object))
-            || (predicate.put_into_graveyard_this_turn
-                && !self.state.turn.in_graveyard_this_turn(object))
-        {
-            return None;
-        }
-        Some(std::borrow::Cow::Owned(CardPredicate {
-            from_battlefield_this_turn: false,
-            put_into_graveyard_this_turn: false,
-            ..predicate.clone()
-        }))
-    }
-
-    fn off_battlefield_matches_choice(
-        &self,
-        object_id: ObjectId,
-        predicate: &CardPredicate,
-        power: impl FnOnce() -> i32,
-        chosen: Option<&crate::state::permanent::EntryChoice>,
-    ) -> bool {
-        let Some(predicate) = self.strip_graveyard_arrival(object_id, predicate) else {
-            return false;
-        };
         let object = &self.state[object_id];
-        predicate.matches_printing_with_choice(
+        predicate.matches_printing_with_source(
             object,
             object.kind(),
             self.object_mana_value(object_id),
             if predicate.reads_power() { power() } else { 0 },
-            &[],
-            chosen,
+            self.graveyard_arrival(object_id, predicate),
+            source,
         )
     }
 
-    pub(crate) fn lki_matches_predicate(
+    pub(super) fn lki_matches_predicate(
         &self,
         lki: &crate::state::game_object::ObjectLki,
         predicate: &CardPredicate,
+        source: ObjectId,
     ) -> bool {
-        super::layers::matches_departure(lki, predicate)
+        self.with_predicate_source(Some(source), predicate, None, |source| {
+            super::layers::matches_departure(lki, predicate, source)
+        })
     }
 
     /// A recorded event can still ask what its departed card was. Read the
-    /// retained base and LKI, never the later appearance occupying its slot.
-    pub(crate) fn recorded_object_matches_predicate(
+    /// retained base and LKI independently of the object's later appearances.
+    pub(super) fn recorded_object_matches_predicate(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: ObjectId,
+    ) -> bool {
+        self.recorded_object_matches_in_context(object, predicate, Some(source))
+    }
+
+    fn recorded_object_matches_in_context(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: Option<ObjectId>,
+    ) -> bool {
+        if self.state.live(object).is_some() {
+            return self.object_matches_in_context(object, predicate, source, None);
+        }
+        self.with_predicate_source(source, predicate, None, |source| {
+            if let Some(lki) = self.object_lki(object) {
+                return super::layers::matches_departure(lki, predicate, source);
+            }
+            self.printing_matches_with_source(object, predicate, source)
+        })
+    }
+
+    /// Sampling checks a retained printing without an asking ability.
+    pub(crate) fn printing_matches_rules_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
     ) -> bool {
-        if self.state.live(object).is_some() {
-            return self.object_matches_predicate(object, predicate);
-        }
-        if let Some(lki) = self.object_lki(object) {
-            return super::layers::matches_departure(lki, predicate);
-        }
-        self.printing_matches_predicate(object, predicate)
+        self.printing_matches_with_source(object, predicate, None)
     }
 
-    /// Match the printing an object's card retains, not its current
-    /// appearance: a face-down manifest's hidden card, or a departed object
-    /// without last known information. Sampling reads a hidden slot this way.
-    pub(crate) fn printing_matches_predicate(
+    pub(super) fn printing_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
+        source: ObjectId,
+    ) -> bool {
+        self.with_predicate_source(Some(source), predicate, None, |source| {
+            self.printing_matches_with_source(object, predicate, source)
+        })
+    }
+
+    fn printing_matches_with_source(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: Option<PredicateSource<'_>>,
     ) -> bool {
         let (_, printing) = self
             .state
@@ -1261,7 +1339,7 @@ impl Game {
         } else {
             0
         };
-        predicate.matches_printing(
+        predicate.matches_printing_with_source(
             printing,
             kind,
             printing
@@ -1269,35 +1347,53 @@ impl Game {
                 .as_ref()
                 .map_or(0, |cost| cost.mana_value),
             power,
-            &[],
+            GraveyardArrival::default(),
+            source,
         )
     }
 
-    /// A cast this turn asks what was cast: while the spell is on the stack
-    /// its appearance answers; once it departs, the profile it was cast as
-    /// selects the printed spell from the card's retained base, never the
-    /// front face the card shows again (an Adventure that resolved).
-    pub(crate) fn recorded_cast_matches_predicate(
+    /// A cast this turn asks what was cast. A departed Adventure still
+    /// matches as the inset spell recorded at cast time.
+    pub(super) fn recorded_cast_matches_predicate(
         &self,
         cast: RecordedCast,
         predicate: &CardPredicate,
+        source: ObjectId,
     ) -> bool {
-        self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate)
+        self.recorded_cast_matches_in_context(cast, predicate, Some(source))
     }
 
-    /// Live spells already show their chosen printing. After departure, read
-    /// the profile of that exact stack incarnation from its last known information.
+    pub(super) fn recorded_cast_matches_in_context(
+        &self,
+        cast: RecordedCast,
+        predicate: &CardPredicate,
+        source: Option<ObjectId>,
+    ) -> bool {
+        self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, source)
+    }
+
+    /// A departed spell uses the profile of that exact stack incarnation.
     pub(super) fn spell_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
+        source: ObjectId,
+    ) -> bool {
+        self.spell_matches_in_context(object, predicate, Some(source))
+    }
+
+    fn spell_matches_in_context(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> bool {
         let profile = self
             .state
             .spell_lki
             .get(&object)
             .map_or(SpellProfile::Front, |spell| spell.profile);
-        self.recorded_spell_matches_predicate(object, profile, predicate)
+        self.recorded_spell_matches_predicate(object, profile, predicate, source)
     }
 
     /// The printed spell `object` was cast as (front face, inset Adventure or
@@ -1317,16 +1413,27 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> bool {
         if profile.is_front() || self.state.live(object).is_some() {
-            return self.recorded_object_matches_predicate(object, predicate);
+            return self.recorded_object_matches_in_context(object, predicate, source);
         }
         let (_, _, kind) = self
             .state
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        predicate.matches_printed_spell(self.recorded_spell_printing(object, profile), kind)
+        let spell = self.recorded_spell_printing(object, profile);
+        self.with_predicate_source(source, predicate, None, |source| {
+            predicate.matches_printing_with_source(
+                spell,
+                kind,
+                spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+                spell.power.unwrap_or(0),
+                GraveyardArrival::default(),
+                source,
+            )
+        })
     }
 
     /// Match the face entering under its prospective controller (CR 614.12).
@@ -1336,10 +1443,8 @@ impl Game {
         object: ObjectId,
         entry: &ZoneEntry,
         predicate: &CardPredicate,
+        source: ObjectId,
     ) -> bool {
-        let Some(predicate) = self.strip_graveyard_arrival(object, predicate) else {
-            return false;
-        };
         let Some(face) = self.battlefield_entry_face(object, entry) else {
             return false;
         };
@@ -1372,7 +1477,16 @@ impl Game {
         } else {
             row.kind()
         };
-        predicate.matches_printing(face, kind, mana_value, power, &[])
+        self.with_predicate_source(Some(source), predicate, None, |source| {
+            predicate.matches_printing_with_source(
+                face,
+                kind,
+                mana_value,
+                power,
+                self.graveyard_arrival(object, predicate),
+                source,
+            )
+        })
     }
 
     fn creature_count(&self, controller: PlayerId) -> usize {
@@ -1425,7 +1539,7 @@ impl Game {
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
                     .filter(|player| who.includes(controller, *player))
-                    .map(|player| self.count_graveyard_matching(player, predicate) as i32)
+                    .map(|player| self.count_graveyard_matching(player, predicate, None) as i32)
                     .sum(),
                 LayerCount::ColorsAmong(predicate) => controlled(predicate)
                     .fold(BTreeSet::new(), |mut colors, (_, view)| {
@@ -1448,10 +1562,10 @@ impl Game {
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
         }
-        self.for_each_functioning_static(Some(controller), |_, ability| {
+        self.for_each_functioning_static(Some(controller), |source, ability| {
             if let StaticAbility::KeywordGrant(grant) = ability {
                 if let StaticScope::SpellsYouControl(predicate) = &grant.scope {
-                    if self.object_matches_predicate(object, predicate)
+                    if self.object_matches_predicate(object, predicate, source.object)
                         && grant
                             .condition
                             .as_ref()
@@ -1481,7 +1595,13 @@ impl Game {
             self.attached_permanent(source),
             target,
             permanent.controller,
-            |predicate| self.permanent_matches_with_source(target, predicate, Some(source)),
+            |predicate| {
+                self.permanent_matches_predicate(
+                    target,
+                    predicate,
+                    self.live_permanent(source).object,
+                )
+            },
         )
     }
 
@@ -1603,7 +1723,7 @@ impl Game {
         self.layer_board().restrictions.iter().any(|(source, controller, rule)| {
             rule.kind == Restriction::CantActivateNonmanaAbilities &&
             rule.unless.as_ref().is_none_or(|c| !self.check_static_condition(c, *controller)) &&
-            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_with_source(object,p,Some(*source)))
+            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_predicate(object, p, self.live_permanent(*source).object))
         })
     }
 
@@ -1649,7 +1769,9 @@ impl Game {
                 && self.layer_board().play_permissions[player.0]
                     .flash_spells
                     .iter()
-                    .any(|predicate| cast.matches_spell(self, object, predicate)))
+                    .any(|(source, predicate)| {
+                        cast.matches_spell(self, object, predicate, Some(*source))
+                    }))
             || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
             || spell.flash_if().is_some_and(|condition| {
                 self.object_ability_functions(
@@ -1758,7 +1880,7 @@ impl Game {
                 self.state.turn.history[controller.0].cards_drawn >= *count
             }
             Condition::GraveyardAtLeast { count, predicate } => {
-                self.count_graveyard_matching(controller, predicate) >= *count
+                self.count_graveyard_matching(controller, predicate, source) >= *count
             }
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
@@ -1768,7 +1890,7 @@ impl Game {
                 predicate,
                 distinct_names,
             } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source_id(), predicate);
+                let predicate_source = self.board_predicate_source(board, source, predicate, None);
                 let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
                     matches_view(self, id, predicate, board.view(id), predicate_source)
                 });
@@ -1780,7 +1902,7 @@ impl Game {
                 self.creature_count(PlayerId(1 - controller.0)) > self.creature_count(controller)
             }
             Condition::BattlefieldAtLeast { count, predicate } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source_id(), predicate);
+                let predicate_source = self.board_predicate_source(board, source, predicate, None);
                 [PlayerId(0), PlayerId(1)]
                     .into_iter()
                     .flat_map(|player| self.iter_battlefield_permanents(player))
@@ -1818,7 +1940,7 @@ impl Game {
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
             Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
                 .iter()
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate)),
+                .any(|&cast| self.recorded_cast_matches_in_context(cast, predicate, source)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state.turn.any_history(*who, controller, |history| {
@@ -1877,7 +1999,7 @@ impl Game {
                 .and_then(|frame| self.present_primary_target(frame))
                 .is_some_and(|target| {
                     matches!(target, Target::Permanent(id)
-                        if self.permanent_matches_predicate(id, predicate))
+                        if self.permanent_matches_in_context(id, predicate, source))
                 }),
             // A departed source answers from its last known information
             // (CR 603.10a; Nine-Lives Familiar's intervening-if).
@@ -1889,14 +2011,9 @@ impl Game {
                         .map(|lki| lki.counters.get(*kind))
                 })
                 .is_some_and(|n| n >= *count),
-            Condition::SourceMatches(predicate) => {
-                source.is_some_and(|object| match self.lookup_current_permanent(object) {
-                    Ok(id) => self.permanent_matches_predicate(id, predicate),
-                    Err(_) => self
-                        .object_lki(object)
-                        .is_some_and(|lki| super::layers::matches_departure(lki, predicate)),
-                })
-            }
+            Condition::SourceMatches(predicate) => source.is_some_and(|object| {
+                self.recorded_object_matches_predicate(object, predicate, object)
+            }),
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
             }
@@ -1914,8 +2031,10 @@ impl Game {
                 matches!(triggering, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(
                     id,
-                    |_| self.permanent_matches_predicate(id, predicate),
-                    |lki| self.lki_matches_predicate(lki, predicate),
+                    |_| self.permanent_matches_in_context(id, predicate, source),
+                    |lki| self.with_predicate_source(source, predicate, None, |source| {
+                        super::layers::matches_departure(lki, predicate, source)
+                    }),
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
@@ -1932,10 +2051,9 @@ impl Game {
                 self.last_known_controller(permanent_id) == Some(controller)
             }
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
-                frame
-                    .this_way
-                    .iter()
-                    .any(|object| self.recorded_object_matches_predicate(*object, predicate))
+                frame.this_way.iter().any(|object| {
+                    self.recorded_object_matches_in_context(*object, predicate, source)
+                })
             }),
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
                 // Multiple target clauses can name the same object.
@@ -1952,7 +2070,7 @@ impl Game {
             }),
             Condition::TriggeringSpellMatches(predicate) => matches!(
                 triggering,
-                Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate)
+                Some(Target::StackSpell(object_id)) if self.spell_matches_in_context(object_id, predicate, source)
             ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
@@ -1963,7 +2081,7 @@ impl Game {
                 // CR 400.7j: the exiled object the targeted card became.
                 self.state.zones.successor(object).is_some_and(|exiled| {
                     self.state.zones.zone_of(exiled) == Some(ZoneType::Exile)
-                        && self.object_matches_predicate(exiled, predicate)
+                        && self.object_matches_in_context(exiled, predicate, source, None)
                 })
             }
             Condition::TargetDealtDamageThisTurn => {
@@ -1990,21 +2108,17 @@ impl Game {
         &self,
         id: PermanentId,
         predicate: &CardPredicate,
+        source: ObjectId,
     ) -> bool {
-        self.permanent_matches_with_source(id, predicate, None)
+        self.permanent_matches_in_context(id, predicate, Some(source))
     }
-    fn board_predicate_source<'a>(
-        &'a self,
-        board: &'a LayerBoard,
-        source: Option<PermanentId>,
+
+    pub(crate) fn permanent_matches_rules_predicate(
+        &self,
+        id: PermanentId,
         predicate: &CardPredicate,
-    ) -> Option<PredicateSource<'a>> {
-        source
-            .filter(|_| predicate.reads_source())
-            .map(|id| PredicateSource {
-                name: board.view(id).name.as_str(),
-                chosen: self.live_permanent(id).chosen.as_deref(),
-            })
+    ) -> bool {
+        self.permanent_matches_in_context(id, predicate, None)
     }
 
     pub(super) fn cast_from_matches(
@@ -2020,14 +2134,14 @@ impl Game {
                 .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
     }
 
-    pub(super) fn permanent_matches_with_source(
+    pub(super) fn permanent_matches_in_context(
         &self,
         id: PermanentId,
         predicate: &CardPredicate,
-        source: Option<PermanentId>,
+        source: Option<ObjectId>,
     ) -> bool {
         self.with_layer_board(|board| {
-            let predicate_source = self.board_predicate_source(board, source, predicate);
+            let predicate_source = self.board_predicate_source(board, source, predicate, None);
             matches_view(self, id, predicate, board.view(id), predicate_source)
         })
     }
@@ -2706,7 +2820,7 @@ mod cache_tests {
     }
 
     #[test]
-    fn static_source_index_scales_with_generators_and_is_condition_independent() {
+    fn static_source_index_scales_and_checks_command_zone_predicates() {
         use crate::state::card::{CardType, LayerValue};
 
         let mut game = Game::new(
@@ -2749,7 +2863,7 @@ mod cache_tests {
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(0));
         game.state[emblem].statics = vec![StaticAbility::continuous(
             StaticScope::YouControl(CardPredicate::creature()),
-            None,
+            Some(Condition::SourceMatches(CardPredicate::namesake())),
             vec![Modification::ModifyPt {
                 power: LayerValue::Fixed(0),
                 toughness: LayerValue::Fixed(1),

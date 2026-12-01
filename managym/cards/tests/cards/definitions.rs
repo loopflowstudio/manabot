@@ -65,7 +65,7 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
                 let child = format!("{path}/{key}");
                 let misplaced = match key.as_str() {
                     "TargetMatches" => place != Place::IfCondition,
-                    "SourceCountersAtLeast" | "namesake" => !source_allowed,
+                    "SourceCountersAtLeast" => !source_allowed,
                     _ => false,
                 };
                 if misplaced {
@@ -121,6 +121,92 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// These predicate slots also run after their asking ability's source has
+/// been discarded: pending rules choices, stored mana/combat restrictions,
+/// and the sampling constraints kept for private selections.
+fn sourceless_predicate_slot(path: &[String]) -> bool {
+    let [.., kind, field] = path else {
+        return false;
+    };
+    matches!(
+        (kind.as_str(), field.as_str()),
+        (
+            "EachPlayerChoosesToExile"
+                | "EachPlayerSacrifices"
+                | "CastFromHandFree"
+                | "CastFromGraveyard"
+                | "CastExiledWithSource"
+                | "RevealHandDiscardChosen"
+                | "SearchDistinctNames"
+                | "SelectCards"
+                | "Graveyard",
+            "predicate"
+        ) | ("AdditionalCombatPhase", "attackers")
+            | ("SpellGainsKeyword" | "CopySpell", "spell")
+    )
+}
+
+fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String> {
+    fn visit(value: &Value, path: &mut Vec<String>, sourceless: bool, found: &mut Vec<String>) {
+        let sourceless = sourceless || sourceless_predicate_slot(path);
+        match value {
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    path.push(index.to_string());
+                    visit(child, path, sourceless, found);
+                    path.pop();
+                }
+            }
+            Value::Object(fields) => {
+                for (key, child) in fields {
+                    path.push(key.clone());
+                    let sourceless = sourceless || key == "triggered_mana_abilities";
+                    if sourceless && key == "source_relation" {
+                        found.push(format!("/{}", path.join("/")));
+                    } else {
+                        visit(child, path, sourceless, found);
+                    }
+                    path.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+    let value = serde_json::to_value(definition).expect("definitions serialize");
+    let mut found = Vec::new();
+    visit(&value, &mut Vec::new(), false, &mut found);
+    found
+}
+
+#[test]
+fn authored_predicates_only_read_source_where_available() {
+    for definition in authored_definitions() {
+        let misplaced = misplaced_source_relations(definition);
+        assert!(misplaced.is_empty(), "{}: {misplaced:?}", definition.name);
+    }
+}
+
+#[test]
+fn rejects_nested_source_relation_in_sourceless_choice() {
+    let mut definition = PrintedCharacteristics {
+        spell_effects: vec![Effect::EachPlayerChoosesToExile {
+            predicate: CardPredicate::not(CardPredicate::namesake()),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation"]
+    );
+    definition.spell_effects.clear();
+    definition
+        .statics
+        .push(StaticAbility::SpellsCantBeCountered(
+            CardPredicate::namesake(),
+        ));
+    assert!(misplaced_source_relations(&definition).is_empty());
 }
 
 /// The printed characteristics of every card face, token and emblem.

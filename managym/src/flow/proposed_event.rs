@@ -1354,7 +1354,7 @@ impl Game {
                     .scope_players(&scope, player, Some(object), None)
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|id| self.permanent_matches_predicate(*id, predicate))
+                    .filter(|id| self.permanent_matches_predicate(*id, predicate, object))
                     .collect();
                 if !candidates.is_empty() {
                     return Some(MemberQuestion {
@@ -1505,7 +1505,9 @@ impl Game {
                 .layer_board()
                 .land_type_overwrites
                 .iter()
-                .any(|predicate| self.entry_matches_predicate(object, entry, predicate))
+                .any(|(source, predicate)| {
+                    self.entry_matches_predicate(object, entry, predicate, *source)
+                })
             {
                 return &[];
             }
@@ -1829,9 +1831,9 @@ impl Game {
             } => {
                 face.is_card()
                     && if in_hand {
-                        self.printing_matches_predicate(object, predicate)
+                        self.printing_matches_predicate(object, predicate, source)
                     } else {
-                        self.object_matches_predicate(object, predicate)
+                        self.object_matches_predicate(object, predicate, source)
                     }
             }
             _ => false,
@@ -1886,9 +1888,9 @@ impl Game {
                 self.counter_replacements(
                     controller,
                     provenance.is_effect(),
-                    |affected, predicate| {
+                    |source, affected, predicate| {
                         affected.is_none_or(|k| k == *kind)
-                            && self.permanent_matches_predicate(id, predicate)
+                            && self.permanent_matches_predicate(id, predicate, source)
                     },
                 )
                 .collect()
@@ -1912,10 +1914,10 @@ impl Game {
                 let Some(permanent) = &self.state.permanents[id] else {
                     return Vec::new();
                 };
-                self.matching_replacements(None, |_, controller, effect| {
+                self.matching_replacements(None, |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate }
                         if controlled_by.includes(controller, permanent.controller)
-                            && self.permanent_matches_predicate(id, predicate))
+                            && self.permanent_matches_predicate(id, predicate, source))
                 })
                 .collect()
             }
@@ -1931,12 +1933,12 @@ impl Game {
             candidates.extend(self.counter_replacements(
                 self.entry_controller(object, entry),
                 true,
-                |affected, predicate| {
+                |source, affected, predicate| {
                     entry
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && self.entry_matches_predicate(object, entry, predicate)
+                        && self.entry_matches_predicate(object, entry, predicate, source)
                 },
             ));
         }
@@ -1947,11 +1949,12 @@ impl Game {
         &'a self,
         controller: PlayerId,
         from_effect: bool,
-        applies: impl Fn(Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool + 'a,
+        applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
+            + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
-        self.matching_replacements(Some(controller), move |_, _, effect| {
+        self.matching_replacements(Some(controller), move |source, _, effect| {
             matches!(effect, ReplacementEffect::ModifyCounters { kind, predicate, effects_only, .. }
-                if (!effects_only || from_effect) && applies(*kind, predicate))
+                if (!effects_only || from_effect) && applies(source, *kind, predicate))
         })
     }
 
@@ -2066,7 +2069,7 @@ impl Game {
                     ReplacementEffect::EntersTappedUnlessControls { predicate }
                         if !self
                             .iter_battlefield_permanents(entering_controller)
-                            .any(|id| self.permanent_matches_predicate(id, predicate)) =>
+                            .any(|id| self.permanent_matches_predicate(id, predicate, object)) =>
                     {
                         ReplacementEffect::EntersTapped
                     }
@@ -2109,7 +2112,7 @@ impl Game {
                         condition,
                         ..
                     } if source != object
-                        && self.entry_matches_predicate(object, entry, predicate)
+                        && self.entry_matches_predicate(object, entry, predicate, source)
                         && self.entry_condition(condition.as_ref(), object, entry, entering_controller)
                 )
             },
@@ -2124,7 +2127,7 @@ impl Game {
                 }
                 _ => return,
             };
-            if self.entry_matches_predicate(object, entry, predicate) {
+            if self.entry_matches_predicate(object, entry, predicate, source.object) {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
@@ -2184,7 +2187,9 @@ impl Game {
         (filter.by == Actor::AnyPlayer
             || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
             && filter.predicate.as_ref().is_none_or(|predicate| {
-                damage_source.is_some_and(|dmg| self.spell_matches_predicate(dmg, predicate))
+                damage_source.is_some_and(|dmg| {
+                    self.spell_matches_predicate(dmg, predicate, replacement_source)
+                })
             })
     }
 
@@ -2205,7 +2210,7 @@ impl Game {
                 ProposedDamageTarget::Object(object) => {
                     (!recipient.except_source || object != replacement_source)
                         && recipient.permanents.as_ref().is_some_and(|predicate| {
-                            self.object_matches_predicate(object, predicate)
+                            self.object_matches_predicate(object, predicate, replacement_source)
                         })
                 }
             }

@@ -467,7 +467,7 @@ fn rocket_volley() -> PrintedCharacteristics {
             TargetSpec::Permanent {
                 predicate: CardPredicate {
                     card_type: Some(CardType::Land),
-                    nonbasic: true,
+                    none_of: vec![CardPredicate::supertype("basic")],
                     ..Default::default()
                 },
             },
@@ -507,7 +507,7 @@ fn all_aboard() -> PrintedCharacteristics {
             Effect::move_to(
                 ObjectSelector::Target(TargetSpec::PermanentYouControl {
                     predicate: CardPredicate {
-                        not_subtypes: vec!["Pilot".into()],
+                        none_of: vec![CardPredicate::subtype("Pilot")],
                         ..CardPredicate::creature()
                     },
                 }),

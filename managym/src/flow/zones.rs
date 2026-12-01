@@ -153,9 +153,10 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_in_context(*id, predicate, source))
             .collect()
     }
 
@@ -566,9 +567,10 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> usize {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_in_context(*id, predicate, source))
             .count()
     }
 
@@ -578,10 +580,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> usize {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
-            .filter(|card| self.object_matches_predicate(self.state.object_of(*card), predicate))
+            .filter(|card| {
+                self.object_matches_in_context(self.state.object_of(*card), predicate, source, None)
+            })
             .count()
     }
 

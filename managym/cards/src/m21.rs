@@ -178,13 +178,7 @@ fn heartfire_immolator() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
@@ -276,7 +270,7 @@ fn wildwood_scourge() -> CardDefinition {
                     who: Actor::AnyPlayer,
                     kind: CounterKind::PlusOnePlusOne,
                     subject: TriggerSubject::another_you_control(CardPredicate {
-                        not_subtypes: vec!["Hydra".into()],
+                        none_of: vec![CardPredicate::subtype("Hydra")],
                         ..CardPredicate::creature()
                     }),
                 },

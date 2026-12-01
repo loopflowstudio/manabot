@@ -9,7 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
-use managym_state::predicate::CardPredicate;
+use managym_state::predicate::{CardPredicate, SourceRelation};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -141,7 +141,7 @@ fn lathliss_dragon_queen() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate {
-                    token: Some(false),
+                    none_of: vec![CardPredicate::token()],
                     ..CardPredicate::subtype("Dragon")
                 }),
                 vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
@@ -193,10 +193,7 @@ fn meteor_golem() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     },
                 ))],
             )],
@@ -504,7 +501,7 @@ fn diamond_mare() -> CardDefinition {
                 condition: TriggerCondition::casts(
                     Actor::You,
                     CardPredicate {
-                        chosen_color: true,
+                        source_relation: Some(SourceRelation::ChosenColor),
                         ..Default::default()
                     },
                 ),

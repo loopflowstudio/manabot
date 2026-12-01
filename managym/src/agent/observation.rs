@@ -1488,6 +1488,7 @@ impl Observation {
             graveyard_lessons: game.count_graveyard_matching(
                 player,
                 &crate::state::predicate::CardPredicate::subtype("Lesson"),
+                None,
             ) as i32,
             combat_mana: pool.expiry_total(crate::state::mana::ManaExpiry::EndOfCombat) as i32,
             mana,

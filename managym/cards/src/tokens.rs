@@ -484,7 +484,7 @@ fn spirit() -> TokenDefinition {
     let text_box = "This token can't block or be blocked by non-Spirit creatures.";
     let base = face("Spirit", [CardType::Creature], &["Spirit"], text_box);
     let non_spirit = || CardPredicate {
-        not_subtypes: vec!["Spirit".into()],
+        none_of: vec![CardPredicate::subtype("Spirit")],
         ..Default::default()
     };
     token(

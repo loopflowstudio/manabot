@@ -3317,9 +3317,10 @@ impl Game {
         controller: PlayerId,
         cost: &mut ManaCost,
         reduction_per: Option<&CardPredicate>,
+        source: ObjectId,
     ) {
         if let Some(predicate) = reduction_per {
-            let count = self.count_battlefield_matching(controller, predicate);
+            let count = self.count_battlefield_matching(controller, predicate, Some(source));
             *cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
         }
     }
@@ -3541,12 +3542,17 @@ impl Game {
                             automatic,
                             tap_source: ability.tap_source,
                             tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
-                            tap_candidates: ability
-                                .tap_cost
-                                .as_ref()
-                                .map_or_else(Default::default, |cost| {
-                                    self.tap_candidates(player, &cost.predicate).into()
-                                }),
+                            tap_candidates: ability.tap_cost.as_ref().map_or_else(
+                                Default::default,
+                                |cost| {
+                                    self.tap_candidates(
+                                        player,
+                                        &cost.predicate,
+                                        Some(source.object),
+                                    )
+                                    .into()
+                                },
+                            ),
                             limited: ability.is_use_limited() || ability.remove_counters.is_some(),
                             sacrifice_source: ability.sacrifice_source,
                             counter_cost: ability.remove_counters.map(|(kind, amount)| {
@@ -3743,7 +3749,13 @@ impl Game {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("outstanding tap cost");
                         result.push(Obligation::Tap {
-                            candidates: self.tap_candidates(player, &tap.predicate).into(),
+                            candidates: self
+                                .tap_candidates(
+                                    player,
+                                    &tap.predicate,
+                                    source.map(|source| source.object),
+                                )
+                                .into(),
                             remaining: *tap_remaining,
                         });
                     }
@@ -5593,7 +5605,7 @@ impl Game {
         for trigger in self.mana_triggers() {
             let predicate = trigger.ability.predicate;
             if !matched.contains(&predicate)
-                && self.permanent_matches_predicate(permanent, &predicate)
+                && self.permanent_matches_rules_predicate(permanent, &predicate)
             {
                 matched.push(predicate);
             }

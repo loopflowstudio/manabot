@@ -63,12 +63,23 @@ impl CastChoices {
         game: &Game,
         object: ObjectId,
         predicate: &CardPredicate,
+        source: Option<ObjectId>,
     ) -> bool {
         if self.profile.is_front() {
-            return game.object_matches_predicate(object, predicate);
+            return game.object_matches_in_context(object, predicate, source, None);
         }
         let card = &game.state[object];
-        predicate.matches_printed_spell(self.spell(card), card.kind())
+        let spell = self.spell(card);
+        game.with_predicate_source(source, predicate, None, |source| {
+            predicate.matches_printing_with_source(
+                spell,
+                card.kind(),
+                spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+                spell.power.unwrap_or(0),
+                Default::default(),
+                source,
+            )
+        })
     }
 
     pub(super) fn grant(
@@ -371,7 +382,9 @@ impl Game {
                     && self.layer_board().play_permissions[player.0]
                         .library_spells
                         .iter()
-                        .any(|predicate| cast.matches_spell(self, object, predicate))
+                        .any(|(source, predicate)| {
+                            cast.matches_spell(self, object, predicate, Some(*source))
+                        })
             }
             PlayRoute::GraveyardType { kind, .. } => {
                 (kind == crate::state::card::CardType::Land) == land
@@ -550,16 +563,18 @@ impl Game {
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
                 StaticAbility::CostsLessPerPermanent(predicate) => {
-                    self.count_battlefield_matching(player, predicate)
+                    self.count_battlefield_matching(player, predicate, Some(object))
                 }
                 StaticAbility::CostsLessPerPermanentOnBattlefield(predicate) => {
                     [PlayerId(0), PlayerId(1)]
                         .into_iter()
-                        .map(|controller| self.count_battlefield_matching(controller, predicate))
+                        .map(|controller| {
+                            self.count_battlefield_matching(controller, predicate, Some(object))
+                        })
                         .sum()
                 }
                 StaticAbility::CostsLessPerGraveyardCard(predicate) => {
-                    self.count_graveyard_matching(player, predicate)
+                    self.count_graveyard_matching(player, predicate, Some(object))
                 }
                 StaticAbility::CostsLess { amount, condition } => {
                     if condition
@@ -586,7 +601,7 @@ impl Game {
         if let Some(reduction) = card_ref.cost_reduction_if_targets() {
             let earns = |target: &Target| {
                 matches!(target, Target::Permanent(id)
-                    if self.permanent_matches_predicate(*id, &reduction.predicate))
+                    if self.permanent_matches_predicate(*id, &reduction.predicate, object))
             };
             let applies = match targets {
                 Some(targets) => targets.iter().any(earns),
@@ -606,7 +621,7 @@ impl Game {
             || cast.grant(self, object).is_some_and(|grant| grant.any_mana);
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpendAnyManaToCast(predicate) = ability {
-                any_mana |= cast.matches_spell(self, object, predicate);
+                any_mana |= cast.matches_spell(self, object, predicate, Some(source.object));
                 return;
             }
             if let StaticAbility::SpellsFromOutsideHandCostLess(amount) = ability {
@@ -625,12 +640,16 @@ impl Game {
             if reduction.first_on_own_turn
                 && (self.active_player() != player
                     || self.state.turn.spells_cast[player.0].iter().any(|cast| {
-                        self.recorded_cast_matches_predicate(*cast, &reduction.predicate)
+                        self.recorded_cast_matches_predicate(
+                            *cast,
+                            &reduction.predicate,
+                            source.object,
+                        )
                     }))
             {
                 return;
             }
-            if cast.matches_spell(self, object, &reduction.predicate)
+            if cast.matches_spell(self, object, &reduction.predicate, Some(source.object))
                 && self.check_static_condition(&reduction.condition, player)
             {
                 let generic = source.permanent.map_or_else(
@@ -827,7 +846,7 @@ impl Game {
         }
         if cast.kicked && card.bargain() {
             return self
-                .sacrifice_candidates(player, &bargain_cost().predicate)
+                .sacrifice_candidates(player, &bargain_cost().predicate, Some(object))
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, &cost, Some(id), life));
         }
@@ -1097,9 +1116,9 @@ impl Game {
             .additional_costs
             .iter()
             .for_each(&mut grant);
-        self.for_each_functioning_static(Some(player), |_, ability| {
+        self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpellsHave { predicate, cost } = ability {
-                if cast.matches_spell(self, object, predicate) {
+                if cast.matches_spell(self, object, predicate, Some(source.object)) {
                     grant(cost);
                 }
             }
@@ -1616,7 +1635,9 @@ impl Game {
         self.state
             .zone_cards(ZoneType::Hand, player)
             .map(|card| self.state.object_of(card))
-            .filter(|&other| other != object && self.object_matches_predicate(other, predicate))
+            .filter(|&other| {
+                other != object && self.object_matches_predicate(other, predicate, object)
+            })
             .collect()
     }
 
@@ -1938,7 +1959,7 @@ impl Game {
                 self.player_effects(player)
                     .any(|record| match &record.modification {
                         Modification::LoyaltyAtInstantSpeed(predicate) => {
-                            self.permanent_matches_predicate(source, predicate)
+                            self.permanent_matches_rules_predicate(source, predicate)
                         }
                         _ => false,
                     });
@@ -2027,7 +2048,12 @@ impl Game {
                 definition.types.is_creature(),
             ),
         };
-        self.price_activation(player, &mut cost, ability.cost_reduction_per.as_ref());
+        self.price_activation(
+            player,
+            &mut cost,
+            ability.cost_reduction_per.as_ref(),
+            self.state.object_of(card),
+        );
         cost
     }
 

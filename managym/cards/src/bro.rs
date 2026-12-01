@@ -59,7 +59,7 @@ fn demolition_field() -> CardDefinition {
                         TargetSpec::PermanentOpponentControls {
                             predicate: CardPredicate {
                                 card_type: Some(CardType::Land),
-                                nonbasic: true,
+                                none_of: vec![CardPredicate::supertype("basic")],
                                 ..Default::default()
                             },
                         },
@@ -113,10 +113,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
 fn cityscape_leveler() -> CardDefinition {
     let text_box = "Trample\nWhen you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.\nUnearth {8}";
     let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     // The token's creator is the target's controller as it last existed, so
     // an indestructible or already-destroyed permanent's controller still

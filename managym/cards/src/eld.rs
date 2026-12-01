@@ -12,7 +12,7 @@ use managym_state::{
     effect::Modification,
     mana::{Mana, ManaCost},
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -159,7 +159,7 @@ fn return_of_the_wildspeaker() -> CardDefinition {
     let text_box = "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn.";
     let non_human = || CardPredicate {
         card_type: Some(CardType::Creature),
-        not_subtypes: vec!["Human".into()],
+        none_of: vec![CardPredicate::subtype("Human")],
         ..Default::default()
     };
     CardDefinition {
@@ -213,7 +213,7 @@ fn the_great_henge() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
+                        none_of: vec![CardPredicate::token()],
                         ..CardPredicate::creature()
                     }),
                 },
@@ -252,7 +252,7 @@ fn wildborn_preserver() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate {
-                        not_subtypes: vec!["Human".into()],
+                        none_of: vec![CardPredicate::subtype("Human")],
                         ..CardPredicate::creature()
                     }),
                 },
@@ -415,7 +415,7 @@ fn heraldic_banner() -> CardDefinition {
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::YouControl(CardPredicate {
-                    chosen_color: true,
+                    source_relation: Some(SourceRelation::ChosenColor),
                     ..CardPredicate::creature()
                 }),
                 condition: None,

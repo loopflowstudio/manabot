@@ -316,10 +316,6 @@ impl Game {
         chosen: Option<&crate::state::permanent::EntryChoice>,
     ) -> i32 {
         let primary = || slot.map(|s| s.target).or_else(|| frame.primary_target());
-        let pred_source = chosen.map(|choice| super::layers::PredicateSource {
-            name: "",
-            chosen: Some(choice),
-        });
         let controller = frame.controller;
         let paid_properties = |how, property| {
             frame
@@ -375,19 +371,12 @@ impl Game {
                 .filter(|object| {
                     in_zone.is_none_or(|zone| self.state.zones.zone_of(*object) == Some(zone))
                         && predicate.as_ref().is_none_or(|predicate| {
-                            if let (Some(_), Some(id)) =
-                                (pred_source, self.state.permanent_of(*object))
-                            {
-                                super::layers::matches_view(
-                                    self,
-                                    id,
-                                    predicate,
-                                    &self.layer_view(id),
-                                    pred_source,
-                                )
-                            } else {
-                                self.object_matches_predicate(*object, predicate)
-                            }
+                            self.object_matches_in_context(
+                                *object,
+                                predicate,
+                                frame.source(),
+                                chosen,
+                            )
                         })
                 })
                 .count() as i32,
@@ -479,15 +468,18 @@ impl Game {
             EffectValue::AttachedCreaturePower => self
                 .source_permanent_id(frame)
                 .map_or(0, |source| self.attached_creature_power(source)),
-            EffectValue::AttackingMatching { predicate } => self
-                .layer_views(self.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    self.state.permanents[*id]
-                        .as_ref()
-                        .is_some_and(|permanent| permanent.attacking)
-                        && super::layers::matches_view(self, *id, predicate, view, pred_source)
+            EffectValue::AttackingMatching { predicate } => {
+                self.with_predicate_source(frame.source(), predicate, chosen, |source| {
+                    self.layer_views(self.iter_battlefield_permanents(controller))
+                        .filter(|(id, view)| {
+                            self.state.permanents[*id]
+                                .as_ref()
+                                .is_some_and(|permanent| permanent.attacking)
+                                && super::layers::matches_view(self, *id, predicate, view, source)
+                        })
+                        .count() as i32
                 })
-                .count() as i32,
+            }
             EffectValue::Half(inner) => self
                 .effect_value_in(inner, frame, slot, chosen)
                 .div_euclid(2),
@@ -504,15 +496,18 @@ impl Game {
                             .is_some_and(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
                 })
                 .count() as i32,
-            EffectValue::BattlefieldMatching { predicate } => self
-                .layer_views(self.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    super::layers::matches_view(self, *id, predicate, view, pred_source)
+            EffectValue::BattlefieldMatching { predicate } => {
+                self.with_predicate_source(frame.source(), predicate, chosen, |source| {
+                    self.layer_views(self.iter_battlefield_permanents(controller))
+                        .filter(|(id, view)| {
+                            super::layers::matches_view(self, *id, predicate, view, source)
+                        })
+                        .count() as i32
                 })
-                .count() as i32,
-            EffectValue::GraveyardMatching { base, predicate } => {
-                base.saturating_add(self.count_graveyard_matching(controller, predicate) as i32)
             }
+            EffectValue::GraveyardMatching { base, predicate } => base.saturating_add(
+                self.count_graveyard_matching(controller, predicate, frame.source()) as i32,
+            ),
             EffectValue::CardsDrawnMinus { subtract } => self.state.turn.history[controller.0]
                 .cards_drawn
                 .saturating_sub(*subtract)
@@ -520,16 +515,19 @@ impl Game {
             EffectValue::GreatestSharedCreatureType => {
                 self.greatest_shared_creature_type(controller) as i32
             }
-            EffectValue::GreatestPowerYouControl { predicate } => self
-                .layer_views(self.iter_battlefield_permanents(controller))
-                .filter(|(id, view)| {
-                    view.is_creature()
-                        && super::layers::matches_view(self, *id, predicate, view, pred_source)
+            EffectValue::GreatestPowerYouControl { predicate } => {
+                self.with_predicate_source(frame.source(), predicate, chosen, |source| {
+                    self.layer_views(self.iter_battlefield_permanents(controller))
+                        .filter(|(id, view)| {
+                            view.is_creature()
+                                && super::layers::matches_view(self, *id, predicate, view, source)
+                        })
+                        .map(|(_, view)| view.power)
+                        .max()
+                        .unwrap_or(0)
+                        .max(0)
                 })
-                .map(|(_, view)| view.power)
-                .max()
-                .unwrap_or(0)
-                .max(0),
+            }
             EffectValue::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
             EffectValue::PermanentsSacrificedThisTurn => {
                 self.state.turn.history[controller.0].permanents_sacrificed as i32
@@ -544,7 +542,13 @@ impl Game {
                     .map_or(0, |casts| {
                         casts
                             .iter()
-                            .filter(|cast| self.recorded_cast_matches_predicate(**cast, predicate))
+                            .filter(|cast| {
+                                self.recorded_cast_matches_in_context(
+                                    **cast,
+                                    predicate,
+                                    frame.source_ref(),
+                                )
+                            })
                             .count() as i32
                     })
             }
@@ -707,9 +711,17 @@ impl Game {
         {
             return false;
         }
-        !self.has_functioning_static(Some(spell.controller), |ability| {
-            matches!(ability, StaticAbility::SpellsCantBeCountered(predicate) if self.object_matches_predicate(object, predicate))
-        })
+        !self
+            .try_for_each_functioning_static(Some(spell.controller), |source, ability| {
+                if matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
+                if self.object_matches_predicate(object, predicate, source.object))
+                {
+                    std::ops::ControlFlow::Break(())
+                } else {
+                    std::ops::ControlFlow::Continue(())
+                }
+            })
+            .is_break()
     }
 
     /// CR 607.1a, 607.5: exact creating object and ability set for a linked
@@ -1200,7 +1212,8 @@ impl Game {
                     optional,
                     effect: Box::new(effect.clone()),
                 };
-                return (!self.choice_candidates(&decision).is_empty()).then_some(decision);
+                return (!self.choice_candidates(&decision, frame.source()).is_empty())
+                    .then_some(decision);
             }
         }
         match effect {
@@ -1593,7 +1606,12 @@ impl Game {
                             definition,
                         });
                         object_ids.push(object_id);
-                        if self.object_matches_predicate(object_id, predicate) {
+                        if self.object_matches_in_context(
+                            object_id,
+                            predicate,
+                            frame.source_ref(),
+                            None,
+                        ) {
                             break;
                         }
                     }
@@ -1636,7 +1654,12 @@ impl Game {
                     .copied()
                     .filter(|&object| {
                         (!cards_only || self.state.card_of(object).is_some())
-                            && self.object_matches_predicate(object, predicate)
+                            && self.object_matches_in_context(
+                                object,
+                                predicate,
+                                frame.source_ref(),
+                                None,
+                            )
                             && max_mv.is_none_or(|limit| {
                                 i32::from(self.object_mana_value(object)) <= limit
                             })
@@ -2140,7 +2163,9 @@ impl Game {
                 None
             }
             Effect::RevealUntil { predicate, to } => {
-                if let Some(event) = self.reveal_until(frame.controller, predicate, *to) {
+                if let Some(event) =
+                    self.reveal_until(frame.controller, predicate, *to, frame.source())
+                {
                     frame.batch = Some(self.event_batch(EventBinding::None, [event]));
                 }
                 None
@@ -2611,7 +2636,9 @@ impl Game {
                 let modes: Vec<Vec<Effect>> = self
                     .state
                     .exiled_with(source)
-                    .filter(|object| self.object_matches_predicate(*object, predicate))
+                    .filter(|object| {
+                        self.object_matches_in_context(*object, predicate, frame.source(), None)
+                    })
                     .map(|object_id| {
                         vec![Effect::HaveAbilitiesOf {
                             definition: self.state[object_id].definition_id,
@@ -3187,7 +3214,7 @@ impl Game {
                             .into_iter()
                             .flat_map(|player| self.iter_battlefield_permanents(player))
                             .filter(|id| *id != target)
-                            .filter(|id| self.permanent_matches_predicate(*id, &named)),
+                            .filter(|id| self.permanent_matches_rules_predicate(*id, &named)),
                     )
                     .filter_map(|id| self.permanent_object(id))
                     .collect()
@@ -3245,7 +3272,9 @@ impl Game {
             ObjectSelector::Matching { of, predicate } => self
                 .select(of, frame)
                 .into_iter()
-                .filter(|object| self.object_matches_predicate(*object, predicate))
+                .filter(|object| {
+                    self.object_matches_in_context(*object, predicate, frame.source(), None)
+                })
                 .collect(),
             ObjectSelector::Moved
             | ObjectSelector::CardsThisWay
@@ -3297,7 +3326,7 @@ impl Game {
                     self.present_primary_target(frame),
                 );
                 let excepted = self.excluded_objects(except.as_ref(), frame);
-                let source = self.source_permanent_id(frame);
+                let source = frame.source_ref();
                 let exact = exact_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
@@ -3308,7 +3337,7 @@ impl Game {
                     .into_iter()
                     .flat_map(|player| self.iter_battlefield_permanents(player))
                     .filter(|id| !self.permanent_matches_except(*id, except.as_ref(), frame))
-                    .filter(|id| self.permanent_matches_with_source(*id, predicate, source))
+                    .filter(|id| self.permanent_matches_in_context(*id, predicate, source))
                     .filter(|id| {
                         exact.is_none_or(|value| self.permanent_mana_value(*id) == value)
                             && max_mana_value
@@ -3339,7 +3368,9 @@ impl Game {
                     .flat_map(|player| self.state.zone_cards(*zone, player))
                     .map(|card| self.state.object_of(card))
                     .filter(|object| !excluded.clone().any(|id| id == *object))
-                    .filter(|object| self.object_matches_predicate(*object, predicate))
+                    .filter(|object| {
+                        self.object_matches_in_context(*object, predicate, frame.source(), None)
+                    })
                     .collect()
             }
         }
@@ -3411,7 +3442,7 @@ impl Game {
         self.state.permanents[id]
             .as_ref()
             .is_some_and(|permanent| controlled_by.includes(frame.controller, permanent.controller))
-            && self.permanent_matches_with_source(id, predicate, self.source_permanent_id(frame))
+            && self.permanent_matches_in_context(id, predicate, frame.source_ref())
     }
 
     /// A battlefield permanent's mana value (CR 202.3): that of its card;
@@ -3562,6 +3593,7 @@ impl Game {
                 colors: 0,
                 types: 0,
             },
+            None,
         )
     }
 
@@ -3572,6 +3604,7 @@ impl Game {
         target: Target,
         spec: &TargetSpec,
         source: &TargetingSource,
+        source_object: Option<ObjectId>,
     ) -> bool {
         let controller = source.controller;
         match target {
@@ -3592,7 +3625,7 @@ impl Game {
                 self.state.zones.zone_of(permanent.object) == Some(ZoneType::Battlefield)
                     && !self.is_phased_out(id)
                     && !disallowed
-                    && self.permanent_matches_spec(id, spec, controller)
+                    && self.permanent_matches_spec(id, spec, controller, source_object)
             }
             // Protection from everything: no spell or ability can target
             // the player, theirs included (CR 702.16b, 702.16j).
@@ -3614,9 +3647,12 @@ impl Game {
                 self.spell_on_stack(object_id)
                     .is_some_and(|spell| match spec {
                         TargetSpec::Spell | TargetSpec::CreatureOrSpell => true,
-                        TargetSpec::SpellMatching { predicate } => {
-                            self.object_matches_predicate(object_id, predicate)
-                        }
+                        TargetSpec::SpellMatching { predicate } => self.object_matches_in_context(
+                            object_id,
+                            predicate,
+                            source_object,
+                            None,
+                        ),
                         TargetSpec::SpellOrPermanent { min_mana_value } => {
                             self.object_mana_value(object_id) >= *min_mana_value
                         }
@@ -3655,7 +3691,7 @@ impl Game {
                 self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
                     && (!you_own || self.state[object].owner == controller)
-                    && self.object_matches_predicate(object, predicate)
+                    && self.object_matches_in_context(object, predicate, source_object, None)
             }
         }
     }
@@ -3669,7 +3705,7 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
     ) -> bool {
-        if !self.target_is_legal(target, &requirement.spec, targeting)
+        if !self.target_is_legal(target, &requirement.spec, targeting, Some(source.object()))
             || (requirement.another && self.target_is_source(target, source))
         {
             return false;
@@ -3711,23 +3747,26 @@ impl Game {
         id: PermanentId,
         spec: &TargetSpec,
         controller: PlayerId,
+        source: Option<ObjectId>,
     ) -> bool {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
         match spec {
-            TargetSpec::Permanent { predicate } => self.permanent_matches_predicate(id, predicate),
+            TargetSpec::Permanent { predicate } => {
+                self.permanent_matches_in_context(id, predicate, source)
+            }
             TargetSpec::PermanentYouOwn { predicate } => {
                 self.state[permanent.object].owner == controller
-                    && self.permanent_matches_predicate(id, predicate)
+                    && self.permanent_matches_in_context(id, predicate, source)
             }
             TargetSpec::PermanentYouControl { predicate } => {
                 permanent.controller == controller
-                    && self.permanent_matches_predicate(id, predicate)
+                    && self.permanent_matches_in_context(id, predicate, source)
             }
             TargetSpec::PermanentOpponentControls { predicate } => {
                 permanent.controller != controller
-                    && self.permanent_matches_predicate(id, predicate)
+                    && self.permanent_matches_in_context(id, predicate, source)
             }
             TargetSpec::AnyTarget => {
                 let types = &self.characteristics(id).types;

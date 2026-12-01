@@ -46,7 +46,7 @@ fn scavenger_regent() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::until_end_of_turn(
             ObjectSelector::each(Scope::Battlefield, CardPredicate {
-                not_subtypes: vec!["Dragon".into()], ..CardPredicate::creature()
+                none_of: vec![CardPredicate::subtype("Dragon")], ..CardPredicate::creature()
             }),
             Modification::ModifyPt { power: EffectValue::NegativeX, toughness: EffectValue::NegativeX },
         )],
@@ -166,7 +166,7 @@ fn charring_bite() -> PrintedCharacteristics {
     use managym_state::ability::{ObjectSelector, TargetSpec};
     let target = TargetSpec::Permanent {
         predicate: CardPredicate {
-            not_flying: true,
+            none_of: vec![CardPredicate::keyword(Keyword::Flying)],
             ..CardPredicate::creature()
         },
     };
@@ -508,10 +508,7 @@ fn marang_river_regent() -> CardDefinition {
     let spell_text =
         "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)";
     let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     let inset = PrintedCharacteristics {
         name: "Coil and Catch".into(),
@@ -648,10 +645,7 @@ fn runescale_stormbrood() -> CardDefinition {
                     Actor::You,
                     CardPredicate {
                         any_of: vec![
-                            CardPredicate {
-                                not_card_types: vec![CardType::Creature],
-                                ..Default::default()
-                            },
+                            CardPredicate::noncreature(),
                             CardPredicate::subtype("Dragon"),
                         ],
                         ..Default::default()

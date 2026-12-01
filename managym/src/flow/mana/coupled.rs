@@ -666,6 +666,7 @@ impl CoupledSearch<'_, '_> {
                     };
                 }
                 Decision::ManaUpfront {
+                    permanent,
                     activation,
                     tap_remaining,
                     ..
@@ -673,7 +674,11 @@ impl CoupledSearch<'_, '_> {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
                         return game
-                            .tap_candidates(player, &tap.predicate)
+                            .tap_candidates(
+                                player,
+                                &tap.predicate,
+                                game.permanent_object(*permanent),
+                            )
                             .into_iter()
                             .find_map(|candidate| {
                                 let source = model.sources.iter().find(|source| {

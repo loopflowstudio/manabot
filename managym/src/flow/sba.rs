@@ -460,7 +460,12 @@ impl Game {
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)
-                && self.permanent_matches_spec(object, enchant, permanent.controller)
+                && self.permanent_matches_spec(
+                    object,
+                    enchant,
+                    permanent.controller,
+                    Some(permanent.object),
+                )
         })
     }
 }

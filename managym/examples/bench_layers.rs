@@ -59,7 +59,7 @@ fn root() -> (Env, PermanentId) {
                 statics: vec![StaticAbility::SetsLandType(StaticLandType {
                     predicate: CardPredicate {
                         card_type: Some(CardType::Land),
-                        nonbasic: true,
+                        none_of: vec![CardPredicate::supertype("basic")],
                         ..Default::default()
                     },
                     subtype: "Mountain".into(),

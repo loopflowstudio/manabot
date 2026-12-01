@@ -197,7 +197,7 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
     };
     let reanimate = TargetSpec::GraveyardCardYouOwn {
         predicate: CardPredicate {
-            nonlegendary: true,
+            none_of: vec![CardPredicate::supertype("legendary")],
             ..CardPredicate::permanent()
         },
     };

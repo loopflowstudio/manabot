@@ -226,7 +226,7 @@ fn seismic_rupture() -> CardDefinition {
                 ObjectSelector::each(
                     Scope::Battlefield,
                     CardPredicate {
-                        not_flying: true,
+                        none_of: vec![CardPredicate::keyword(Keyword::Flying)],
                         ..CardPredicate::creature()
                     },
                 ),

@@ -367,7 +367,7 @@ impl Game {
         })
     }
 
-    fn try_for_each_functioning_static(
+    pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,

@@ -438,7 +438,7 @@ impl SpendEffect {
                 spell: predicate, ..
             }
             | Self::CopySpell { spell: predicate } => {
-                predicate.matches_printed_spell(spell, ObjectKind::Card)
+                predicate.matches_printed_spell_rules_predicate(spell, ObjectKind::Card)
             }
         }
     }
