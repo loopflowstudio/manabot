@@ -29,3 +29,10 @@ the first clause, so the bite reaches it only while that target is still
 legal. Craterclaw Colossus and Aerid Konstrari count artifacts once, as the
 instruction resolves. A token enchanted by Ferocity of the Hunt leaves no card
 to return.
+
+Slice 8 uses one optional target for Hapatra's "for each opponent" clause,
+since games are two-player. Yoshimaru and Vigorbloom Charm declare one
+`TargetClause` per creature and fight with `fight_last_target`. The six
+lea.rs cards gained directed tests in `tests/cards/lea.rs` as ledger
+evidence. The extension for the Python checks was built with the dev
+profile rather than `--release`, to keep the shared machine's load down.

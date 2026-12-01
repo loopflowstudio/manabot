@@ -55,26 +55,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 7 — Built in `736a51dc1`. Added 22 red, green and multicolor FRA cards; all 24 directed scenarios, eight printing checks and Scryfall conformance passed. The ledger is 66/93 for existing composition and 40/40 for event history. Implicit target inference binds only the first `ObjectSelector::Target` it finds, so a spell with two targets needs explicit `TargetClause`s (Twisted Fates); Slice 8's multi-target cards should use clauses too.
 
-### Slice 8 — Composing `01_existing_composition` batch 3: Artifacts & Legendary cycle + ledger backfill & branch-wide refresh (21 cards, incl. 1 reprint)
-- **Cards (20 in `fra.rs`, 1 in `dom.rs`):**
-  - **Multicolor & Colorless (4):** `Vigorbloom Charm`, `Afterthought Sentry`, `Archive Arbiter`, `Murmuring Volume`.
-  - **Legendary cycle (17):** `Rescue Girl, First Responder`, `Arni, Humble Scribe`, `Hapatra, the Desert Frost`, `Ruric Thar, Biomagus`, `Yargle, Goliath of Otaria`, `Yargle, Glutton of Urborg` (`dom.rs` + `reprints.tsv`), `Arni, Renowned Champion`, `Kiora of Fire and Ashes`, `Pia, Determined Rebuilder`, `Samut, Hazoret's Champion`, `Jiang Yanggu, Never Alone`, `Marwyn, the Preserver`, `Yoshimaru, Scrappy Stray`, `Saheeli, Jewel of Avishkar`, `Vraska, Soul of Stone`, `Vraska, the Cutting Glare`, `Traxos, Scourge Eternal`.
-- **Ledger backfill & branch-wide checks (deferred until this final slice):**
-  - Run the native `every_token_is_referenced_by_its_creator_and_observed_with_its_characteristics` witness after adding Jiang Yanggu and Vraska, which supply the remaining Mowu and Sculpture Treasure creator references.
-  - Backfill `implementation` entries in `fra.jsonl` for the 6 `lea.rs` cards (`Unsummon`, `Plains`, `Island`, `Swamp`, `Mountain`, `Forest`) so `01_existing_composition` is 93/93 and `03_event_history` is 40/40.
-  - Run `scripts/refresh_academy_fixtures.py` (if Academy/protocol snapshots changed), `uv run python scripts/public_api.py check`, `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/env/test_named_observation_layout.py -q`, and full Rust `cargo test -p managym-cards --test cards fra::`.
-  - Run the Python text and row witness in `tests/semantic/test_text_observation.py` with `-k turn_and_lifetime_history` after the native rebuild.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards dom::yargle_ fra::vigorbloom_charm fra::afterthought_sentry fra::archive_arbiter fra::murmuring_volume fra::rescue_girl fra::arni_ fra::hapatra_ fra::ruric_thar_biomagus fra::yargle_goliath fra::kiora_of_fire fra::pia_determined fra::samut_ fra::jiang_yanggu_never_alone fra::marwyn_ fra::yoshimaru_scrappy fra::saheeli_jewel fra::vraska_ fra::traxos_`
-- **Constructed interactions:**
-  - `Ruric Thar, Biomagus` has **two** separate `Ability::prowess()` instances (each triggers independently on noncreature cast, giving +2/+2 total) plus opponent-target draw trigger (and ward/removal targeting it draws before resolving).
-  - `Vraska, Soul of Stone` creates `Sculpture Treasure` artifact creatures with vigilance; summoning sickness blocks tapping a fresh Sculpture Treasure for mana on the turn it enters, whereas `Saheeli, Jewel of Avishkar` grants haste to Thopters and `Samut, Hazoret's Champion` grants haste to all own creatures (allowing immediate tap-sacrifice mana on Sculpture Treasure!).
-  - `Vraska, the Cutting Glare` with ≥ 6 lands destroys opponent's permanent and opponent creates a Treasure even when the target is indestructible (still legal target); with 5 lands, intervening-if does not trigger.
-  - `Jiang Yanggu, Never Alone` creates legendary `Mowu` (second copy triggers legend rule) and end-step untaps all tokens (creatures and noncreatures like Heartwood/Treasure/Lotus, consuming stun counters first per CR 122.1d).
-  - `Traxos, Scourge Eternal` stays tapped during untap step; casting an artifact creature untaps it **once**, not twice.
-  - `Yoshimaru, Scrappy Stray` ETB works both with 1 opponent creature chosen and with 0 chosen (up-to-one second clause).
-- **Surfaces changed:** `managym/cards/src/{fra,dom}.rs`, `managym/cards/src/reprints.tsv`, `managym/cards/tests/cards/{fra,dom}.rs`, `fra.jsonl`, refreshed Academy/conformance fixtures if affected.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 8 — Built in `ace9f44cb`. Twenty FRA cards and Yargle, Glutton of Urborg (dom.rs and a reprint row) close existing composition at 93/93; event history remains 40/40. The six lea.rs cards gained directed evidence. All 22 directed tests passed, along with the full `fra::`, `dom::` and `scryfall::` filters (180 tests) and the token creator-reference witness. Branch-wide checks passed on a dev-profile extension: `public_api.py check`, pinned pilot plus record coverage and named layout (17 passed), and the turn and lifetime history text test. The pinned game was recorded again because lifetime `damage_history` keeps copies with different damage histories from folding into one combat offer (decision 44 of the Gray Ogre/Badgermole Cub game). The Academy fixtures were refreshed and only their digests changed.
 
 ---
 
