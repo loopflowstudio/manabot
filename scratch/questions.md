@@ -156,3 +156,13 @@ Assumptions taken with nobody present; each is reversible.
   `--subset tla`, and the frozen 40-row `tla-launch` roster is not extended.
 - `position_digest` omits `villain_hands` when unset so the 105 admissions and
   the `tla-launch` identity keep their bytes.
+
+## Realign after the 65f87f9d0 concept review (2026-11-30, headless)
+
+- Took 1a (belief-synchronized scoring with a concealing villain), 2a
+  (`villain_hands` only on `playing_around`) and 3a (`first_losing_step` on
+  the witness tail). 2a is a file-format boundary once positions are checked
+  in; still reversible before merge.
+- Pass 12 admits a second, prelude-based blocking position beside *pay for
+  the counter* so the first slice exercises the turn-2 land-play and
+  prelude-fork cases on a real puzzle.

@@ -59,7 +59,7 @@ competency diagnosis, not a substitute for paired tournaments.
 6. Up to ~100 new card definitions total (10 built so far), each in its first
    printing's set file with a directed test, only where the catalog needs them.
 
-## What exists (HEAD `21243bb10`, PR #672)
+## What exists (HEAD `65f87f9d0`, PR #672)
 
 105 admitted public-information positions, 10 categories ≥10 each, two-sided
 proof, 10 new cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295,
@@ -102,101 +102,109 @@ A forced win must be decidable from what the hero sees:
 
 ### Multi-world proof (`playing_around`)
 
-A `playing_around` position declares `villain_hands`: ≥2 distinct hands of
-equal size (`setup.villain.hand` stays empty; the field exists exactly when the
-category is `playing_around`). Each hand is one world. Everything below was
-probed on HEAD `21243bb10` with Otter-Penguin against `[["Island"], ["It'll
-Quench Ya!"]]`.
+A `playing_around` position declares `villain_hands`: ≥2 hands of equal size,
+distinct as multisets (`setup.villain.hand` stays empty). The field is required
+on `playing_around` and forbidden on the other ten categories (review Q2a).
+Each hand is one world. Probes on HEAD `21243bb10` used Otter-Penguin against
+`[["Island"], ["It'll Quench Ya!"]]`; the 65f87f9d0 concept review
+(`scratch/concept-review.html`) re-probed and corrected the plan below.
 
-**World construction — one villain deck, unheld alternates parked.**
-`decks.villain` contains the union of the hands (per-name maximum) plus the
-board and one basic filler, so there is one decklist, one `matchup` and one
-shuffle for every world. For world `h`, `build_position` injects the villain
-battlefield first, then forces the unheld alternates into hand,
-`scenario_clear_hand` (which moves a hand to the library bottom,
-`managym/src/flow/scenario.rs:104`), then forces `h`. The alternates sit under
-~30 filler cards, so the drawable library is still one basic type; passing to
-turn 5 drew only Islands. No engine change. `nonuniform_library` checks
-deck − board − union.
-- Passed over: a separate villain deck per world. Its shuffle differs, so the
-  villain's battlefield card ids differ in hero's viewer JSON (probe: ids
-  69/59 vs 44/69) and a hero-view comparison would need id canonicalization.
+**World construction — prelude once, then fork and deal at the root.**
+`decks.villain` contains the multiset union of the hands plus the board and
+one basic filler: one decklist, one `matchup`, one shuffle. `build_worlds`
+injects the board, parks the whole union on the library bottom
+(force into hand, `scenario_clear_hand`, `managym/src/flow/scenario.rs:104`),
+runs `prelude` **once** with villain's hand empty, then forks the root per
+world: clear hand, force `h`, and read hero's observation with
+`scenario_refresh()` at a priority root or `decision_observation()` otherwise.
+Root ids are equal by construction; equal canonical hero views are still
+checked (`worlds_distinguishable`).
+- Replaced: injecting `h` on turn 1 and replaying the prelude per world. Review
+  probe (F3) on `take_the_small_hit_to_keep_the_lord` with
+  `[["Forest"], ["Pillar Launch"]]`: world 1 stops at turn-1 villain priority
+  (cast / pass) and the prelude's next choice fails to resolve.
+- Passed over: a deck per world (card ids diverge) and an engine edit to
+  remove cards.
 
-**Hero's view is the same in every world — measured.** With that
-construction the root `semantic_observation_json(HERO)` is identical across
-worlds, and so are the default policy-input bytes
-(`encode_policy_batch(ObservationSpace(), …).to_bytes()`). After hero casts and
-villain passes, the villain holding Quench gets a priority decision the blank
-villain does not; hero's next policy input is still byte-identical, and the
-viewer JSON differs only in `identity.revision`, `decision.revision` and
-`decision.fingerprint` (a decision counter, absent from policy input).
-So the **hero view key** is the hero viewer JSON without `identity` and
-without the decision's `revision`/`fingerprint`. Viewer JSON costs 0.35 ms
-against 0.075 ms for `state_digest`.
+**Hero view key — canonical, from `play.obs`.** Two states are one hero
+decision iff everything hero observes is equal *up to renaming entity ids*.
+`hero_view_key(play.obs)` hashes the viewer-visible fields with `card.id`,
+permanent ids, stack object ids and every reference to them (focus,
+attachments, events, offers) renamed by first appearance in a fixed traversal.
+Raw ids leak: the review probe (F2) has villain's turn-2 land play take the
+starting-hand Island (`card.id` 59) in world 0 and the drawn Island (56) in
+world 1, so on turn 3 both stripped viewer JSON and native
+`semantic_viewer_state_hash(HERO)` differ only in `opponent_permanents[2].card.id`
+and split the belief, leaking the hand on every `win_by ≥ 3` puzzle. Building
+the key from `play.obs` also avoids the 0.35 ms/node viewer-JSON round trip.
+Earlier measurement still holds: at the root and after a silent villain pass,
+default policy-input bytes are identical across worlds.
 
-**Why per-world proofs are not enough.** That same probe is the unsound case:
-villain passes silently holding the counter, and hero's view equals the blank
-world's. Running the existing perfect-information `adversary` once per world
-lets the hero's continuation differ between states the hero cannot tell apart,
-so it can "prove" a win no real player can execute. The plan's earlier
-"common opening prefix, then per-world proof" is replaced by an
-information-set search for the win and the cook check.
+**Why per-world proofs are not enough.** Villain can pass silently holding the
+counter and hero's view equals the blank world's. A per-world
+perfect-information `adversary` lets hero's continuation differ between states
+hero cannot tell apart.
 
 **Belief search (`∃` hero strategy on what hero has seen, `∀` world and
-villain).** A belief is a set of plays, one or more per world, all at a hero
-decision with the same hero view key (so the same offers). `belief_wins`:
+villain).** A `Belief` is a tuple of world plays at one hero decision with one
+hero view key. `belief_wins`:
 
-- A singleton belief is the existing `adversary` (same table and budget).
+- A singleton belief is the existing `adversary` (same table and budget); the
+  105 public-information positions take only this path.
 - Any member already lost under `adversary` loses the belief (cheap prune).
 - Otherwise some hero action index must work: apply it to every member,
-  expand every villain choice in each to the next hero decision or the end
-  (deduplicated by state digest), fail on any unsolved terminal, group the
-  rest by hero view key, and require every group to win.
-- Memo on the sorted member digests; every expansion counts against the
-  position's one `NODE_LIMIT` (200k), so over budget stays
-  `adversary_incomplete`.
+  expand every villain choice to the next hero decision or the end
+  (deduplicated by state digest), fail on any unsolved terminal, group by hero
+  view key, and require every group to win.
+- On a loss it records the refutation: the losing group `V*` (or the unsolved
+  terminal) and the villain choices reaching it, so scoring can replay it.
+- Memo on sorted member digests; every expansion counts against the
+  position's one `NODE_LIMIT` (200k); over budget is `adversary_incomplete`.
 
-Grouping only ever refines, so the hero has perfect recall. A memoryless
-checkpoint is weaker than that hero; the puzzle's truth is the game-theoretic
-one and the checkpoint is scored on whether it wins.
+Grouping only refines, so hero has perfect recall. A memoryless checkpoint is
+weaker; the puzzle's truth is the game-theoretic one.
 
-**What admission proves.**
+**What admission proves** (Pass-10 contract carried onto beliefs, review F4/Q3a).
 
 - **Tested window.** `win`'s first `tactic_steps` choices, every
-  `allow_prefixes` entry and every trap replay in every world as hero-only
-  choices with equal hero view keys at each step (a `prelude` may hold villain
-  moves; it must replay in every world to equal hero views). Otherwise
-  `worlds_distinguishable` (fatal): the root is not one decision.
-- **Win.** After the window the belief of all worlds wins (`win_failed`
-  otherwise). The rest of `win` is the reader's variation in
-  `villain_hands[0]` and must replay to a win there.
-- **Trap.** After each trap, perfect information per world: it wins in ≥1
-  world (`trap_never_wins`, modify — it is a plain blunder, not a
-  playing-around test) and loses in ≥1 (`trap_wins` when it wins everywhere).
-  Both are stronger than the belief statement and reuse `adversary`; the
-  recorded refutation names the hand that beats it.
-- **Cook.** No root departure from the prefixes has a belief win
-  (`unintended_line`).
-- Unequal sizes, fewer than two hands, duplicates or a hand on a
-  non-`playing_around` position fail `Position` validation; a deck lacking the
-  union is `build_error`.
+  `allow_prefixes` entry and every trap replay as hero-only choices with equal
+  hero view keys in every world; otherwise `worlds_distinguishable` (fatal).
+- **Win.** `belief_wins` holds after every hero step of `win[:tactic_steps]`
+  (`win_failed`). The rest of `win` is the reader's variation in
+  `villain_hands[0]`: it replays to a win there and passes
+  `first_losing_step` (no cooperative villain in the witness).
+- **Allowed prefixes.** Each passes `belief_wins` after every step
+  (`prefix_loses`).
+- **Trap.** Per world with perfect information: wins in ≥1 world
+  (`trap_never_wins`, modify) and loses in ≥1 (`trap_wins`). The recorded
+  refutation names the hand that beats it.
+- **Cook.** Walk the whole hero prefix tree to `tactic_steps` (not only root
+  departures); any node outside `win`/`allow_prefixes` with a belief win is
+  `unintended_line`.
+- Unequal sizes, <2 hands, multiset duplicates, or a hand on another category
+  fail `Position` validation; a deck lacking the union is `build_error`.
 
-**Scoring.** One trial plays every world from the same solver seed against
-that world's existing `villain_reply`; solved iff every world is won. A miss
-records the world it lost in, so the report says which hidden hand beat the
-checkpoint. The random gate (≤0.20 over 32 seeds) and heuristic band use the
-same all-worlds rule.
-- Known limit: `villain_reply` judges "hero is lost" with perfect information
-  per world. Outside the tested window a hero move that wins each world
-  separately but has no single strategy for both is met by a villain who does
-  not conceal optimally, so it can be over-credited. A solve is still a real
-  win in every world. Passed over for now: a concealing villain driven by the
-  belief refutation.
+**Scoring — belief-synchronized, against a concealing villain (review F1/Q1a).**
+A trial carries the belief, not independent worlds. At each shared hero view
+the solver is called **once** and its index applied in every world. Villain
+then plays, per belief:
+- if `belief_wins` finds hero lost, the recorded refutation (worlds in `V*`
+  follow the villain path that reaches it, concealing whenever concealing
+  refutes);
+- otherwise each world's existing plan-free `villain_reply`.
+Worlds then partition by hero view key; a singleton continues on the
+existing single-world loop. Solved iff every world is won. Over budget is
+`failed`. One `DealResult` per trial with an optional per-world outcome field
+naming the lost hand, so `Aggregate.trials` is unchanged. The random gate
+(≤0.20 over 32 seeds) and heuristic band use the same rule.
+- Replaced: independent per-world `villain_reply`. It over-credits a
+  proved-losing root move: when each world wins alone, villain does not
+  conceal, `passive_rollout` reveals the card, and the checkpoint branches.
 
-**Frozen identities survive.** `position_digest` hashes the whole model dump,
-so a new field would restamp all 105 admissions and the `tla-launch` identity
-`c9eff96b…`. The digest omits `villain_hands` when it is unset;
-`admitted.json` loads unchanged for the 105.
+**Frozen identities survive.** `position_digest` omits `villain_hands` when
+unset; the 105 admissions and `tla-launch` identity `c9eff96b…` keep their
+bytes. `Proof`/`Reason` gain optional per-world fields (winning and refuting
+hand per trap).
 
 ### Position record shrinks
 
@@ -262,9 +270,21 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - **Information-set proof for `playing_around`, not one proof per world.**
   Passed over: per-world AND-OR after a common opening move — cheaper, and
   unsound whenever villain can decline to reveal the card.
-- **One villain deck with the unheld alternates parked on the library
-  bottom.** Passed over: a deck per world (card ids diverge) and an engine
-  edit to remove cards.
+- **One villain deck; prelude once, then fork and deal each hand at the
+  root.** Passed over: injecting hands before a per-world prelude (crashes on
+  villain instant stops, F3), a deck per world (card ids diverge) and an
+  engine edit to remove cards.
+- **Canonical hero view key with alpha-renamed entity ids.** Passed over:
+  stripped viewer JSON or `semantic_viewer_state_hash` (both leak `card.id`
+  after a turn-2 land play, F2).
+- **Belief-synchronized scoring against a concealing villain** (review Q1a).
+  Passed over: independent per-world `villain_reply` — cheaper, but credits
+  proved-losing moves when the villain reveals the card it should hide.
+- **`villain_hands` only on `playing_around`** (Q2a). Passed over: allowing it
+  on any category — no schema change later, but blurs the public-information
+  categories. A file-format boundary once positions are checked in.
+- **Witness tail checked with `first_losing_step` in `villain_hands[0]`**
+  (Q3a). Passed over: replay-to-win only.
 - **Score against the refuting villain**, so conversion counts. Passed over:
   scoring only the key move in the window (cheaper, but credits a right move
   that never wins).
@@ -288,14 +308,23 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   These solve counts used the index-0 villain below and are not comparable to
   scores after pass 8.
 
-## Concept review at `b6a5565b1` (`scratch/concept-review.html`)
+## Concept review at `65f87f9d0` (`scratch/concept-review.html`, pre-build)
 
-No in-scope findings: F1–F3 from the `71a82d726` review verified fixed in
-pass 10 (plan-free `villain_reply`, one inference scope per checkpoint with
-fail-closed `legal_argmax`, shared `first_losing_step` for `win` and
-`allow_prefixes`; 105 positions re-prove in CI, 110,689 nodes). The only
-unaligned concept is unjournaled `scenario_*` setup (Academy replay), already
-a deferred engine Task below. Implementation is complete; next is ship-review.
+Reviewed the `playing_around` design before code. All five in-scope findings
+are folded into the design above and pass 12; recommended options 1a/2a/3a
+taken headless.
+- F1 split-brain scoring (perfect-information villain vs. information-set
+  proof) → belief-synchronized scoring.
+- F2 raw `card.id` in the hero view key splits beliefs after a turn-2 land
+  play (live probe 59 vs. 56) → canonical key.
+- F3 hands injected before the prelude crash on villain instant stops (live
+  probe on `take_the_small_hit_to_keep_the_lord`) → prelude once, then fork.
+- F4 Pass-10 contract missing on beliefs → prove `allow_prefixes`, full
+  prefix-tree cook, `first_losing_step` on the witness tail.
+- F5 multiset duplicate check; per-world fields on `DealResult`/`Proof`/`Reason`
+  without changing trial weight.
+- F6 (journaled setup) and F7 (recalibration incl. TLA `playing_around`) stay
+  deferred below.
 
 ## Next passes
 
@@ -312,21 +341,33 @@ a deferred engine Task below. Implementation is complete; next is ship-review.
     extension rebuild: `calibrate --subset tla-launch` with the pass-10
     villain reproduced all 16 frozen rows (ρ 0.667 / 0.295) in 13 s;
     whole-suite `validate` 105 accepts, 110,689 nodes, 40 s.
-12. **Multi-world proof, scoring and one admitted TLA position.** The pass
-    that could prove the plan wrong: it shows a win-or-lose playing-around
-    puzzle exists in TLA and that the belief search fits the node budget.
-    `Position.villain_hands`, the `playing_around` category, world
-    construction, hero view key, `belief_wins`, the admission rules and
-    all-worlds scoring above; `validate` prints per-world evidence. Tests on
-    constructed positions, one per new outcome: a position whose win needs to
-    know the hand is `win_failed` although each world proves alone (the
-    silent-pass case); `worlds_distinguishable`; `trap_never_wins`;
-    `trap_wins`; a root move that wins every world is `unintended_line`;
-    a solver that wins only the blank world scores unsolved; the 105 digests
-    are unchanged. Admit the first position: *pay for the counter* (villain
-    `{1}{U}` open, `[["Island"], ["It'll Quench Ya!"]]`; casting the lethal
-    spell with two mana spare wins both worlds, tapping out for the extra
-    spell first wins only against the Island).
+12. **Multi-world proof, scoring and two admitted TLA positions.** The pass
+    that could prove the plan wrong: a win-or-lose playing-around puzzle
+    exists in TLA, the belief search fits the node budget, and the design
+    survives a prelude and a `win_by ≥ 3` horizon. Builds everything in
+    [Multi-world proof](#multi-world-proof-playing_around): `villain_hands`
+    (Q2a, multiset check), `build_worlds` (prelude once, fork), canonical
+    `hero_view_key`, `Belief` + `belief_wins` with recorded refutation, the
+    admission rules (F4), belief-synchronized scoring with per-world
+    outcome fields; `validate` prints per-world evidence.
+    Directed tests on constructed positions, one per outcome:
+    - silent-pass win that needs the hand → `win_failed` though each world
+      proves alone;
+    - a root move that wins each world alone but fails `belief_wins` scores
+      **unsolved** against the concealing villain (F1);
+    - `win_by = 3` with villain playing a basic on turn 2 stays one belief on
+      turn 3 (F2);
+    - a turn-2 declare-blockers root reached by prelude with an instant in
+      `villain_hands[1]` builds both worlds with equal views (F3);
+    - losing `allow_prefixes` → `prefix_loses`; a `tactic_steps = 2` non-root
+      cook → `unintended_line` (F4);
+    - `worlds_distinguishable`, `trap_never_wins`, `trap_wins`; a solver that
+      wins only the blank world scores unsolved; the 105 digests unchanged.
+    Admit *pay for the counter* (villain `{1}{U}` open,
+    `[["Island"], ["It'll Quench Ya!"]]`; cast the lethal spell with two
+    spare, not the extra spell first) and one prelude/blocking position
+    (Pillar Launch or Yip Yip! as the hidden trick) so the first slice
+    exercises F2/F3 on a real puzzle. Record proof nodes per position.
 13. **Author and admit the category (≥10, ≥6 TLA-only).** TLA villain
     instants that exist in the engine (fixture text checked): Firebending
     Lesson (2 to a creature), Lightning Strike (3 anywhere), Razor Rings (4 to
@@ -386,9 +427,11 @@ Then delete `scratch/` in the pre-land commit.
   `managym/src/flow/state_edit.rs`, exposing `CreateToken`, `ready`,
   `attached_to`, `controller` on `Position.setup`. Merges with the hand-moves
   item above as one engine Task.
-- **Recalibration on 81 TLA positions** (review f7). New report with a
-  committed paragraph, scored against the pass-8 villain; ask whether
-  38-basic shells explain the flat `w64` curve (ρ 0.295). Separate experiment.
+- **Recalibration on the TLA positions** (reviews f7, 65f87f9d0 F7). New
+  report with a committed paragraph over 81 public-info + the TLA
+  `playing_around` positions, scored against the current villain; ask whether
+  38-basic shells explain the flat `w64` curve (ρ 0.295). The frozen 40-row
+  report stays. Separate experiment.
 - **Belief-weighted EV playing-around puzzles (and revealed-hand puzzles).**
   Puzzles where playing around Card X genuinely *loses* in the blank-hand world
   (requiring a prior distribution over `H`, connecting to
