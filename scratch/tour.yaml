@@ -1,22 +1,34 @@
-at: 997c3f367ba9992e3f8ef1e49c5f13e28e729343
+at: f8b7d75380b37900fde6f1ab43d361e896dbd5cf
 first:
   - path: manabot/recipes/tla_trophy.md
-    why: Census outcomes and the trophy cohort's budgets
+    why: FDN census and trophy cohort capacities
   - path: docs/observation-and-model.md
     why: Checkpoint compatibility and fact memory costs
+  - path: docs/evaluation.md
+    why: Mixed checkpoint deals and recorded encoder budgets
   - path: managym/src/agent/observation_limits.rs
-    why: Native row budgets and object strides
+    why: Native fact limit used by fresh configurations
   - path: manabot/recipes/tla_trophy.py
     why: Capacities selected for trophy training
   - path: manabot/env/observation.py
-    why: Field-specific reasons a checkpoint cannot read a layout
+    why: Reader compatibility and shared encoder sizing
   - path: manabot/training/loops/self_play.py
-    why: Shared admission for pretrained policies and teachers
+    why: Shared admission for warm starts and teachers
   - path: manabot/backends/mlx/runtime.py
     why: Fresh learner with published weights and readings
   - path: manabot/eval/vector.py
-    why: Per-deal encoder sizing and shared vector slots
+    why: Per-deal encoder sizing and vector backfill
+  - path: manabot/sim/native_game.py
+    why: Shared sizing for scalar evaluation
+  - path: manabot/eval/agents.py
+    why: Direct scalar turns use the recorded deal layout
+  - path: manabot/sim/search/flat_mc.py
+    why: Direct checkpoint turns in local matchup play
+  - path: manabot/sim/sim.py
+    why: Simulation admission and direct checkpoint play
   - path: tests/model/test_fdn_capacity.py
-    why: Retained failures, archive round trips and policy scores
+    why: Retained errors, archive round trips and checkpoint scores
   - path: tests/eval/test_vector_eval.py
     why: Mixed-budget checkpoint play and recorded seat settings
+  - path: tests/semantic/test_decklist_import.py
+    why: Imported decks use the same simulation player contract

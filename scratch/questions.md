@@ -32,3 +32,26 @@
    encoding to the deal's row budgets, matching the recorded layout. Single
    checkpoint deals use their recorded budget. Checkpoint-guided search keeps
    its registered policy configuration.
+
+## Ship review decision, 2026-12-01
+
+Headless disposition: keep the 2,048-fact default and the 32-slot trophy
+stack through `tla-v2`. A fixed stack stride is part of checkpoint
+compatibility, and the census leaves 11 typed stack stops at that stride.
+Treat this tail as a cohort decision for `tla-v3`. The parent experiment
+owns any FDN-only stride change.
+
+Filed MTG-615 for a common observation budget in new tournaments so
+frozen controls and new trials can play the same deep positions. Retained
+tournaments keep their recorded behavior. Existing MTG-556 owns
+cross-stride play and exact-shape registrations. The native action-role
+cleanup and architecture-identity change have no separate Task.
+
+No participant response was received. The review page records the
+headless choices as 1a and 2a.
+
+The PR's Academy contracts job caught a test recording player that failed
+to forward the shared layout. The fixture repair is `f8b7d7538`; the
+imported-deck, simulation and FDN capacity checks passed locally together.
+The paired Engine Budget artifact is from the same production source at
+`01daaf0e5`. Its digests match and the page records the timing breakdown.
