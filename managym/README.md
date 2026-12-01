@@ -679,8 +679,10 @@ mana can change Ozai's keywords. Before searching tap orders for Waterbend
 untapped sources can reach twenty. A creature that taps for two usable mana
 contributes at most two, even though it can also tap to waterbend. The planner
 rejects a shortfall only when both seats' rules establish that supply cannot
-grow during payment. If floating mana could grant a new mana ability, for
-example, the planner searches the payment in order.
+grow during payment. Gran-Gran can tap to waterbend, and her discount applies
+when pricing a spell, so she contributes one tap toward Kuruk's activation.
+If floating mana could grant a new mana ability, the planner searches the
+payment in order.
 
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching

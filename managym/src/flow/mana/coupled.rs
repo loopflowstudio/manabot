@@ -248,9 +248,8 @@ impl<'a> CoupledPayment<'a> {
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
-    /// abilities that are inactive now. With only fixed production, combat
-    /// restrictions and these keyword grants, taps cannot grant mana abilities,
-    /// change controllers or tap eligibility, or untap another source.
+    /// abilities that are inactive now. Each permitted static leaves mana
+    /// production, control and the set of eligible taps unchanged during payment.
     fn fixed_waterbend_sources(&self) -> bool {
         let game = self.game;
         game.state.effects.is_empty()
@@ -264,6 +263,8 @@ impl<'a> CoupledPayment<'a> {
                         .any(ActivatedAbilityDefinition::is_mana_ability)
                     && object.statics.iter().all(|ability| match ability {
                         StaticAbility::BlockRestriction(_) => true,
+                        // Spell discounts apply when pricing a cast, before payment.
+                        StaticAbility::SpellsCostLess(_) => true,
                         StaticAbility::KeywordGrant(grant) => {
                             grant.keywords.iter().all(|keyword| {
                                 matches!(keyword, Keyword::Flying | Keyword::Indestructible)

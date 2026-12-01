@@ -34,7 +34,7 @@ const STATES: &[(&str, &str)] = &[
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
     ("counted-tap", "Forest, Supportive Parents, Compassionate Healer; counted tap scans stop once a single use is funded. Residual rollout replanning spans changing tapped resources and saved callers; sharing answers across steps needs a separate cache/invalidation design"),
     ("waterbend-x", "Forest, Katara, Bender's Waterskin, Herbalist; one payment per X"),
-    ("kuruk-waterbend", "Avatar Kuruk, Spirits, Islands and Swamps; N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
+    ("kuruk-waterbend", "Avatar Kuruk, Islands and Swamps, then Gran-Gran and Spirits in the remaining creature slots; N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
     ("kuruk-waterbend-ozai", "Same sources as kuruk-waterbend, with opposing Ozai, the Phoenix King, whose abilities depend on unspent mana. Defaults 4,6,8"),
     ("duplicate-creatures", "Gray Ogre on both sides; attack, block and damage checkpoints"),
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
@@ -330,7 +330,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
             let seat = &mut seats[0];
             seat.add("The Legend of Kuruk", 1);
             seat.cycle(&["Island", "Swamp"], size / 2);
-            seat.cycle(&["token.spirit"], size.div_ceil(2) - 1);
+            let other_creatures = size.div_ceil(2) - 1;
+            if other_creatures > 0 {
+                seat.add("Gran-Gran", 1);
+                seat.cycle(&["token.spirit"], other_creatures - 1);
+            }
             // A castable instant keeps priority with this seat after the land drop.
             seat.hand.extend(["Swamp".into(), "Unsummon".into()]);
             if name == "kuruk-waterbend-ozai" {
@@ -2260,8 +2264,8 @@ mod tests {
             ("kuruk-waterbend", 18),
             ("kuruk-waterbend", 19),
             ("kuruk-waterbend", 25),
-            ("kuruk-waterbend-ozai", 4),
-            ("kuruk-waterbend-ozai", 20),
+            ("kuruk-waterbend-ozai", 18),
+            ("kuruk-waterbend-ozai", 19),
         ] {
             let mut before = build(&recipe(name, size));
             let mut after = follow(&before, &[("land", 0)]);

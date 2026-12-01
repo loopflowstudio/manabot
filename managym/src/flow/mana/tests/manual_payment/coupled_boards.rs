@@ -807,17 +807,25 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
 
 #[test]
 fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
-    let mut game = payment_game(368, [("Forest", 39), ("Ozai, the Phoenix King", 1)]);
+    let mut game = payment_game(
+        368,
+        [
+            ("Forest", 38),
+            ("Gran-Gran", 1),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
     game.keep_opening_hands();
     put(&mut game, "Forest");
+    put(&mut game, "Gran-Gran");
     let ozai = put(&mut game, "Ozai, the Phoenix King");
     let object = game.permanent_object(ozai).unwrap();
     game.state[object].mana_abilities.push(ManaAbility {
         mana: Mana::parse("GG"),
     });
-    let cost = ManaCost::parse("4");
+    let cost = ManaCost::parse("5");
     let permissions = CostPermissionContext::from_help(Help {
-        waterbend: 4,
+        waterbend: 5,
         ..Default::default()
     });
     let states = game.payment_cache.borrow().coupled_states;
