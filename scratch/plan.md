@@ -62,20 +62,49 @@ pub struct PublicFactLog {
 
 ## Concept reviews
 
-- `cdc5c33c0` review: all five recommendations built in `bc1fb85e2` (pass
-  joins its commitment's group; boards cut only before/at commitments and at
-  passes, both mid-resolution guards removed; `choice` + `amount2` columns;
-  reveal is a `Choice` group; `PublicFactLog`/`group_*` names). Marked for
-  ship-review: the reading of the lock "both passers share one PassRun entry"
-  as satisfied by the commitment's group carrying the passers (alternative
-  passed over: raise the budget to 340/666).
-- `587fed994` review: three games played to lethal still ended their reads
-  on the blockers' commit boards with open tail groups. The review also
-  found that a spell could remain on the last exported board after resolving.
-  Pass 3 implements the headless choices for ship-review: a current public
-  board with a closed tail at game over, and `TriggerPlaced` as a stack fact.
-  PR 3 still needs to decide whether the delta is the open tail or everything
-  since the viewer last acted. It can use `last_decision_cursor` for the latter.
+- `cdc5c33c0` and `587fed994` recommendations are built (`bc1fb85e2`,
+  `78e7a140a`). Marked for ship-review: "both passers share one PassRun
+  entry" read as met by the commitment's group carrying the passers
+  (alternative passed over: raise the budget to 340/666); a current board
+  with a closed tail at game over; `TriggerPlaced` as a stack fact.
+- `9f19ad3fb` review (read to now): the concepts all exist, but the read
+  has no single owner. `Env::public_facts` (`env.rs:1737`) and
+  `PublicGroupSlice::include_now` (`public_facts.rs:1137`) are
+  `#[cfg(feature = "python")]`, so a Rust caller of `PublicFactLog::slice`
+  still gets no current board and an open tail on a finished game. Q1
+  answered headless with 1a: no `GameEnded` fact in this PR (finishing
+  sites are `flow/sba.rs` x3 and the loop draw in `flow/tick.rs`; add a
+  public fact kind, never a `GameEvent`, when a reader holds a log without
+  its game). Q2 (delta = open tail vs. since the viewer last acted) stays
+  open for PR 3; `last_decision_cursor` stays until then.
+
+## Next pass (4): one Rust read to now
+
+Delivers the `9f19ad3fb` findings 1 and 2 as one change:
+
+- One always-compiled `Game::public_groups(since, viewer, limits) ->
+  Result<PublicGroupSlice, _>` owns capture, slice, tail closure and the
+  current row. `PublicGroupSlice` carries `game_over` and `won` as fields;
+  `boards.last()` is now (`board_ids` one shorter when it is not a
+  checkpoint). `PublicFactLog::slice` becomes private to it.
+- Delete `Env::public_facts` and `include_now`; `_public_groups` in
+  `python/observation_batch.rs` only translates the struct (dict keys kept;
+  `now` equals the last row).
+- Delete the empty-slice fallback (`public_facts.rs:1175`): an empty read
+  is one board, the present.
+- Drop `PublicBoard.winner` from stored boards and `same_pass_position`;
+  read the outcome from the game once, at the read.
+- Port the resolved-permanent and lethal-combat end-of-read checks to Rust
+  beside the grouping; move the Rust tests that call `log.slice` to the one
+  read; keep one Python test for the dict. A fork from
+  `fork_with_public_facts` reads its own present.
+- Checks: focused debug Rust public-fact tests, rebuilt cp313 wheel with
+  `tests/belief/test_public_facts.py` and the public API check. No census
+  rerun needed unless group or board counts change (they should not except
+  the empty-read case).
+
+Teaches: whether anything else depended on the python-only read; then the
+loop can advance to ship-review.
 
 ## PR 1 Verification
 
@@ -178,10 +207,17 @@ measurement is recorded at `6b13eb8a7`.
 
 - **Each pass builds a full board to learn nothing moved** (`record_public_pass`,
   `public_facts.rs:447`). Census: 656 pass descriptors vs 219 stored boards
-  per game; capture on 859.8 vs off 142.2 µs/step. Fix: reuse the last board
+  per game; capture on 859.8 vs off 142.2 µs/step. The `9f19ad3fb` review adds
+  the same cost shape per read (capture plus full `Observation` compare to
+  learn now equals the last checkpoint); size both together. Fix: reuse the last board
   id when no `TrackedState` revision advanced, after confirming every field
   `same_pass_position` compares has a counter; re-run census timing. Due
   before PR 3 turns capture on during collection; not needed for PR 2.
+
+- **End of game as a fact** (`9f19ad3fb` Q1, answered 1a): a
+  `PublicFactKind::GameEnded` at the four finishing sites closing the tail
+  in `groups_since`; due when a reader of a stored log without its game
+  appears.
 
 - **Typed Python reader** for the packed groups (named columns, one dataclass per slice; today a dict of positional tuples) — PR 2's first slice. It also meets: enabling capture after reset silently starts mid-game with no marker; no vector path (PR 3's).
 - **PR message wording:** the title's "fix decision_memory viewer-safety leak" is documented and bypassed, not fixed, per the patch-clean lock.

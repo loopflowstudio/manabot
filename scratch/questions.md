@@ -80,3 +80,10 @@
   Pass grouping can combine positions across steps, while `now` needs the
   current step. Rows appended for a read have no journal identity. The v11
   layout omits outcome flags, so the read supplies `game_over` and `won`.
+
+# Read-to-now review (`9f19ad3fb`), answered headless with recommendations
+
+- Q1 1a: no `GameEnded` fact in this PR; the read takes the outcome from the
+  live game. Alternative 1b (record at the four finishing sites now) passed
+  over because every reader through PR 4 holds a live game.
+- Q2 still open for PR 3.
