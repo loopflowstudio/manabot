@@ -134,42 +134,9 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 
 ### Slice 5 — DONE `695acb378`: 18 Blood makers and sacrifice payoffs composed from existing types (Syphon Essence … Vampires' Vengeance), 13 tests. Findings: multi-target returns use `ObjectSelector::Targets` (not `Target`); conformance compares fixture `keywords` with printed keywords, so a card that only *mentions* keywords (Odric) gets `[]` in its fixture row. Assumptions in `scratch/questions.md`.
 
-### Slice 6 — Remaining Vampire/Blood Payoffs & DFCs (Pure Composition Cohort 2) + Branch-Wide Verification — 16 cards
-- **Primitive:** None — composes entirely from existing types + `token.blood` + `token.insect_1_1_g`.
-- **Cards (`managym/cards/src/vow.rs`):**
-  30. `Voldaren Epicure` (`vow #182`, `ae154e64-f626-45fb-bd52-840c1c27b2d3`)
-  31. `Anje, Maid of Dishonor` (`vow #231`, `1bfac4ab-97f1-448c-8554-42ed03eb5656`)
-  32. `Bloodtithe Harvester` (`vow #232`, `f0192cf7-3391-4720-b9c8-72dec5dde01e`)
-  33. `Old Rutstein` (`vow #244`, `625b8023-2ef1-4b7b-9e48-4f774fee14e0`)
-  34. `Blood Servitor` (`vow #252`, `87845cc2-bf5d-491d-bfa2-b33b034557a4`)
-  35. `Ceremonial Knife` (`vow #254`, `9ccb4b1e-ef8f-4c5f-8b5b-6148455442f7`)
-  36. `Voldaren Estate` (`vow #267`, `2577e5fd-903a-44ce-989a-d53d56511ad3`)
-  37. `Welcoming Vampire` (`vow #46`, `d8f69cea-823c-482b-a605-8138b3d950e6`)
-  38. `Bloodsworn Squire // Bloodsworn Knight` (`vow #97`, `a7cbdd54-7685-4921-ab60-dc36e647a4c5`)
-  39. `Henrika Domnathi // Henrika, Infernal Seer` (`vow #119`, `946ca338-5f43-4cff-bd93-1b28449c5fdc`)
-  40. `Innocent Traveler // Malicious Invader` (`vow #121`, `13a5e5fd-a67a-4c0e-97ae-923bdbc1be20`)
-  41. `Skulking Killer` (`vow #130`, `497b94b9-c5d7-4e94-87c2-ca1342588d79`)
-  42. `Markov Retribution` (`vow #171`, `48d3840c-db27-4512-bfe3-92249094e5b4`)
-  43. `Markov Purifier` (`vow #241`, `bb95d34a-0b13-4533-9efc-08381c81e6cd`)
-  44. `Markov Waltzer` (`vow #242`, `c2f45bc0-36ed-44ec-9bc8-31ea7c7fafdb`)
-  45. `Wedding Invitation` (`vow #260`, `ddc22ff6-4081-47ce-bc8a-e063f5f4d044`)
-- **Focused test filter & branch-wide gates:**
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`
-  - Rebuild native extension, run `uv run python scripts/refresh_academy_fixtures.py` (new definitions shift name-ordered `CardDefId`s), update `scratch/tour.yaml`.
-  - Run `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/academy/test_learn_setup.py -q`.
-- **Constructed interactions:**
-  - `Anje, Maid of Dishonor` + `Bloodtithe Harvester` + `Voldaren Estate`: Anje ETB creates Blood (once per turn; second Vampire entering same turn does not re-trigger); Anje `{2}, Sac another creature or Blood` drains 2 (cannot sacrifice herself); Harvester `{T}, Sac this` (sorcery) gives `-2X/-2X` (`Scaled { factor: -2, .. }`); Voldaren Estate `{T}, Pay 1 life` adds Vampire-only any-color mana (rejected for non-Vampire spells) and `{5}, {T}` costs `{1}` less per Vampire controlled (free `{T}` with 5 Vampires).
-  - `Old Rutstein`: ETB and upkeep mill 1 — land -> Treasure, creature -> 1/1 green Insect, instant/sorcery/artifact/enchantment -> Blood; a Land Creature (`Dryad Arbor`) creates BOTH a Treasure and an Insect; works under graveyard exile replacement (CR 701.13c).
-  - `Welcoming Vampire`: triggers once per turn when one or more other creatures with layered power ≤ 2 enter (anthem pushing a 2/2 to 3/3 does NOT trigger; two 1/1s entering simultaneously draw 1 card).
-  - `Bloodsworn Squire // Bloodsworn Knight`: discarding the 4th creature card as the activation cost makes the graveyard contain 4 creature cards at resolution and transforms it into a 4/4 `Bloodsworn Knight` whose CDA updates dynamically as creature cards enter/leave graveyard.
-  - `Henrika Domnathi // Henrika, Infernal Seer`: beginning-of-combat `TriggerModes { unchosen: true }` tracks chosen modes across turns; back face `{1}{B}{B}` pumps creatures with flying, deathtouch, and/or lifelink `+1/+0` (each matching creature once even if it has all three).
-  - `Innocent Traveler // Malicious Invader`: upkeep offers opponent optional creature sacrifice via `ForPlayer(EachOpponent, [may_sacrifice])`; sacrificing prevents transform; declining or having 0 creatures transforms into `Malicious Invader` which gets `+2/+0` while opponent controls a Human.
-  - `Skulking Killer`: always targets opponent's creature on ETB; resolves `-2/-2` only if opponent controls no other creatures at resolution.
-  - `Markov Retribution`: "choose both" applies `+1/+0` to your creatures FIRST, so the Vampire deals its boosted power to another target creature (distinct-target relation enforced).
-  - `Ceremonial Knife`: `+1/+0` and granted `SourceDealsCombatDamage` (triggers once per combat damage step even when split across multiple blockers).
-  - `Wedding Invitation`: ETB draws 1; `{T}, Sac` makes target creature unblockable this turn, and also grants lifelink iff it's a Vampire.
-- **Surfaces changed:** `managym/cards/src/vow.rs`, `managym/cards/tests/cards/vow.rs`, refreshed Academy fixtures (`managym/academy/fixtures/*.json`), `scratch/tour.yaml`.
-- **Obsolete symbols deleted:** None (pure card additions).
+### Slice 6 — CARDS DONE `0cd99e433`, `2dcbdf50c`: 16 Vampire payoffs and DFCs (Voldaren Epicure … Wedding Invitation) + `token.insect_1_1_g`, 21 tests; vow::/observability::/scryfall:: 169/169. Findings: floating mana empties between steps, so tests refloat where they pay; a mana ability (Voldaren Estate) is offered only while paying, so its restriction is tested through castability.
+- **Remaining branch-wide gates:** rebuild the extension once; `uv run python scripts/refresh_academy_fixtures.py`; `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/academy/test_learn_setup.py -q`; managym conformance_tests; write `scratch/tour.yaml`.
+- Cost-field refactor is MTG-543 Pass 11's (steer 2026-12-01); this branch keeps current cost fields and rebases if it lands second.
 
 ---
 
