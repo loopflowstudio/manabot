@@ -9,6 +9,70 @@ time saved, under 0.48 at equal updates, or at most 0.50 at equal wall time
 refutes the corresponding prediction. The cost cap is USD25
 including the diagnostic rentals. Held-out strength scoring is pending.
 
+## Strength comparison
+
+Train the dense control and actor-row candidate on one dedicated RunPod L4,
+in the order dense then actor for seed 40901 and actor then dense for seed
+40902. The experiment uses the pinned w160l8 u2000 teacher, the trophy pool
+snapshot, the w384l8 student and one learning epoch. Both arms use the same
+locked dependencies, native build, observation capacities and bounded game
+recovery from the trophy recipe. Retain game errors, discarded samples and
+completed work per update with active phase timings. Save raw checkpoints
+at u0 and every four updates through u40. Measure elapsed monotonic time
+from the first update until each checkpoint publication returns.
+
+For each seed, score the two u40 policies and the checkpoints nearest to
+the earlier of the two u40 wall times. An elapsed-time tie selects the
+earlier update. Each comparison includes head-to-head and both checkpoints
+against the versioned trophy heuristic. All three matchups use the same
+32 held-out trophy deals, 128 games each across four deck and seat assignments,
+at float32 evaluation precision. Identical matchup and checkpoint pairs are
+scored once and shared by both endpoint readings. Report wins, draws,
+losses and the 95% interval resampling whole deals for each seed, alongside
+both endpoints' checkpoint updates and wall times. Review weighs the
+equal-update and equal-time readings after seeing the results.
+
+On the launch checkout, set `actor` to the frozen candidate experiment
+commit. Create the dense control from the same tree using a temporary Git
+index and the dense update module from `0602bc78d`. The command leaves the
+checkout and its index untouched.
+
+```sh
+actor=FROZEN_EXPERIMENT_COMMIT
+update=manabot/training/updates/damped_policy.py
+index_dir=$(mktemp -d)
+export GIT_INDEX_FILE="$index_dir/index"
+git read-tree "$actor"
+git update-index --cacheinfo "100644,$(git rev-parse "0602bc78d:$update"),$update"
+dense_tree=$(git write-tree)
+dense=$(git commit-tree "$dense_tree" -p "$actor" -m 'Freeze the dense teacher control')
+unset GIT_INDEX_FILE
+rm "$index_dir/index"
+rmdir "$index_dir"
+git diff --name-only "$actor" "$dense"
+```
+
+Stage both exact commits and the two pinned inputs on the same rented L4.
+Use a fresh shared `ETUDE_HOME` with `MTG575_INPUTS` pointing to the staged
+input files. Build the engine once from the common tree and keep the locked
+environment while switching revisions. The L4 window is up to 14 hours with
+`--max-usd 21`, including scoring. Run the jobs serially and select the
+evaluation from the resulting saved checkpoint times.
+
+```sh
+file=experiments/tla_teacher_actor_rows.py
+git switch --detach "$dense"
+uv run --no-sync etude train "$file" --job dense --seed 40901
+git switch --detach "$actor"
+uv run --no-sync etude train "$file" --job actor --seed 40901
+uv run --no-sync etude train "$file" --job actor --seed 40902
+git switch --detach "$dense"
+uv run --no-sync etude train "$file" --job dense --seed 40902
+git switch --detach "$actor"
+ETUDE_EVAL_DEVICE=cuda uv run --no-sync etude eval "$file"
+uv run --no-sync etude report "$file"
+```
+
 ## Fixed-rollout characterization
 
 The pinned dense and candidate teacher forwards read a shared CUDA rollout
