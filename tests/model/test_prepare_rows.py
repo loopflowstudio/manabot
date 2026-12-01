@@ -1,13 +1,15 @@
 """Host preparation preserves the admitted observation's joins and coordinates."""
 
+from copy import deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.arrays import array_fields, on_device, transfer
 from manabot.backends.torch.policy import ActorCritic
 from manabot.belief.encoding import BeliefRows
 from manabot.env.match import Match
@@ -19,23 +21,28 @@ from manabot.env.observation import (
     encode_policy_batch,
 )
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.admission import Spec, admit
+from manabot.policy.admission import admit
 from manabot.policy.buckets import MIN_BUCKET, bucket
 from manabot.policy.prepare import (
+    FACT_LAYOUTS,
     OBJECT_KEYS,
     OBJECT_VALIDITY_KEYS,
     AttentionLayout,
-    Layout,
     Prepared,
-    Tables,
     prepare,
-    select_attention_columns,
 )
 from manabot.policy.readings import fresh_readings, legacy_readings, read_numeric
-from manabot.policy.spans import ObservationSpans, RowSpans, observation_spans
+from manabot.policy.spans import (
+    ObservationSpans,
+    RowSpans,
+    batch_layout,
+    observation_spans,
+)
 from manabot.verify.representation import shared_effect_root
 from manabot.verify.text_observation import priority_root
 import managym
+from scripts.bench_policy_input import tla_batch
+from tests.fixtures.observation_rows import packed_batch
 from tests.model.prepared_routes import device_input
 
 
@@ -55,13 +62,6 @@ def _effect_batch(space: ObservationSpace, rows: int = 2) -> managym.Observation
     env = shared_effect_root(1)
     obs = env.observation_for_player(env.current_agent_index())
     return encode_policy_batch(space, [obs] * rows)
-
-
-def _tables(agent: ActorCritic) -> Tables:
-    return Tables.from_buffers(
-        {name: value.detach().numpy() for name, value in agent.named_buffers()},
-        Layout(agent.readings),
-    )
 
 
 def _spans(
@@ -114,19 +114,21 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
         record_vocabulary="hashed" if kind == "hashed" else "catalog",
     )
     agent = ActorCritic(space, config, bucketed_shapes=bucketed)
-    tables = _tables(agent)
-    spec = Spec(
-        config,
-        space,
-        tables,
-        0 if agent.card_definitions is None else agent.card_definitions.num_embeddings,
-    )
+    spec = agent._admission_spec()
+    tables = spec.tables
     device_input(agent, obs)
     measured = admit(obs, spec, bucketed=bucketed)
     assert (measured.buckets is not None) == bucketed
+    assert "tables" not in vars(measured)
     full = _spans(obs, space)
     slots = kept_object_slots(space, measured)
-    prepared = prepare(measured, tables, binding=spec.binding, attention="live_tokens")
+    prepared = prepare(
+        measured,
+        spec.packed_input,
+        binding=spec.binding,
+        attention="live_tokens",
+    )
+    assert "tables" not in vars(measured)
 
     def trimmed(key: str) -> np.ndarray:
         return measured.dense(key)
@@ -175,7 +177,7 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
     np.testing.assert_array_equal(prepared.is_agent, owners[:, slots])
     compact = prepare(
         measured,
-        tables,
+        spec.packed_input,
         attention="used_columns",
         facts="padded" if bucketed else "used_columns",
     )
@@ -208,10 +210,15 @@ def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> Non
         ],
     )
     spans = _spans(obs, space)
-    tables = _tables(
-        ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    spec = ActorCritic(
+        space, ModelConfig(hidden_dim=8, num_attention_heads=2)
+    )._admission_spec()
+    prepared = prepare(
+        spans,
+        spec.packed_input,
+        attention="live_tokens",
+        value_token=True,
     )
-    prepared = prepare(spans, tables, attention="live_tokens", value_token=True)
     compact = prepared.compact_attention
     assert compact is not None and prepared.live_index is not None
     assert all(
@@ -240,7 +247,7 @@ def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> Non
         compact.key_mask, np.where(slots >= 0, 0.0, -np.inf)[:, None, None, :]
     )
     assert on_device(prepared, "cpu").compact_attention is compact
-    assert prepare(spans, tables).compact_attention is None
+    assert prepare(spans, spec.packed_input).compact_attention is None
 
 
 def test_padded_numeric_features_match_dense_readings_at_each_slot() -> None:
@@ -292,11 +299,14 @@ def test_belief_rows_extend_all_flat_object_coordinates() -> None:
         belief_card_vocab_size=3,
     )
     agent = ActorCritic(space, config)
-    tables = _tables(agent)
-    spec = Spec(config, space, tables, agent.card_definitions.num_embeddings)
+    spec = agent._admission_spec()
     spans = admit(obs, spec, bucketed=False, belief=belief)
     batch = prepare(
-        spans, tables, belief=belief, attention="live_tokens", value_token=True
+        spans,
+        spec.packed_input,
+        belief=belief,
+        attention="live_tokens",
+        value_token=True,
     )
     assert batch.belief is belief
     visible_objects = sum(space.shapes[key][0] for key in OBJECT_VALIDITY_KEYS)
@@ -315,7 +325,10 @@ def test_belief_rows_extend_all_flat_object_coordinates() -> None:
     np.testing.assert_array_equal(np.diff(batch.live_offsets), expected.sum(1))
     for attention in ("used_columns", "bucketed_columns"):
         columns = prepare(
-            spans, tables, belief=belief, attention=attention
+            spans,
+            spec.packed_input,
+            belief=belief,
+            attention=attention,
         ).attention_columns
         assert columns is not None
         assert set(np.flatnonzero(batch.validity.any(0))).issubset(columns)
@@ -403,9 +416,9 @@ def test_effect_routes_preserve_memberships(catalog: bool) -> None:
         record_vocabulary="catalog" if catalog else "hashed",
     )
     agent = ActorCritic(space, config)
-    tables = _tables(agent)
-    spans = admit(obs, Spec(config, space, tables, 0), bucketed=False)
-    batch = prepare(spans, tables)
+    spec = agent._admission_spec()
+    spans = admit(obs, spec, bucketed=False)
+    batch = prepare(spans, spec.packed_input)
     effects = batch.effects
     assert effects is not None
     headers = spans.tables["effects"]
@@ -428,7 +441,7 @@ def test_effect_routes_preserve_memberships(catalog: bool) -> None:
 
 
 def _with_table(spans: ObservationSpans, key: str, table: RowSpans) -> ObservationSpans:
-    return replace(spans, tables={**spans.tables, key: table})
+    return replace(spans, batch=packed_batch(spans.batch, {key: table}))
 
 
 def test_program_integers_stay_raw_and_sequences_keep_their_boundaries() -> None:
@@ -452,7 +465,8 @@ def test_program_integers_stay_raw_and_sequences_keep_their_boundaries() -> None
     )
     config = ModelConfig(hidden_dim=8, num_attention_heads=2)
     agent = ActorCritic(space, config)
-    batch = prepare(programs_input, _tables(agent))
+    spec = agent._admission_spec()
+    batch = prepare(programs_input, spec.packed_input)
     programs = batch.facts.programs
     assert programs is not None
     np.testing.assert_array_equal(
@@ -486,7 +500,8 @@ def test_object_buckets_keep_turn_rows_aligned() -> None:
     turn_state = measured.dense("card_turn_state")
     assert turn_state.shape[2] == measured.capacities["agent_cards"]
     assert turn_state.any()
-    batch = prepare(measured, _tables(agent))
+    spec = agent._admission_spec()
+    batch = prepare(measured, spec.packed_input)
     np.testing.assert_array_equal(batch.agent_cards[..., -1], turn_state[:, 0])
     np.testing.assert_array_equal(batch.opponent_cards[..., -1], turn_state[:, 1])
 
@@ -519,9 +534,10 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
                 objects=model.object_trimming(),
             )
         )
+        spec = model._admission_spec()
         host = prepare(
             spans,
-            model._admission_spec().tables,
+            spec.packed_input,
             binding=model._binding(),
             value_token=model.value_token is not None,
         )
@@ -549,15 +565,24 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
 
 
 @pytest.mark.parametrize("bucketed", [False, True])
-def test_native_batch_binds_to_the_policy_layout_and_catalog(bucketed: bool) -> None:
-    space = ObservationSpace()
+@pytest.mark.parametrize("history", [False, True])
+def test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition(
+    bucketed: bool,
+    history: bool,
+) -> None:
+    space = ObservationSpace(ObservationConfig(policy_history_version=int(history)))
     env = shared_effect_root(2)
     branch = env.clone_env()
     branch.step(0)
     batch = managym.encode_observation_batch([branch, env, branch], space.layout)
     policy = ActorCritic(
         space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+        ModelConfig(
+            hidden_dim=8,
+            num_attention_heads=2,
+            world=managym.WORLD_SETUP,
+            recent_events=history,
+        ),
         bucketed_shapes=bucketed,
         live_tokens=True,
     )
@@ -590,27 +615,139 @@ def test_native_batch_binds_to_the_policy_layout_and_catalog(bucketed: bool) -> 
         )
 
 
-def test_bucketed_attention_columns_pad_used_columns_to_a_bucket() -> None:
-    used = np.array([0, 3, 5, 40, 41])
-    columns = select_attention_columns(used, 234, bucketed=True)
-    assert columns is not None and len(columns) == MIN_BUCKET
-    assert set(used) <= set(columns)
-    assert (np.diff(columns) > 0).all()
-    many = np.arange(0, 2 * 40, 2)
-    many_columns = select_attention_columns(many, 234, bucketed=True)
-    assert many_columns is not None and len(many_columns) == 64
-    exact = np.arange(0, 32, 2)
-    np.testing.assert_array_equal(
-        select_attention_columns(exact, 234, bucketed=True), exact
+@pytest.mark.parametrize("rows", [0, 8])
+def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
+    space = ObservationSpace()
+    batch = (
+        tla_batch(space, rows)
+        if rows
+        else managym.encode_observation_batch([], space.layout)
     )
-    np.testing.assert_array_equal(
-        select_attention_columns(used, 234, bucketed=False), used
+    policy = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
     )
-    # Dense attention when the bucket fills the table, it is tiny, or it is empty.
-    assert select_attention_columns(np.arange(70), 128, bucketed=True) is None
-    assert select_attention_columns(np.array([1, 2]), 8, bucketed=True) is None
-    assert select_attention_columns(np.array([], np.int64), 234, bucketed=True) is None
-    assert select_attention_columns(np.arange(234), 234, bucketed=False) is None
+    spec = policy._admission_spec()
+    spec = replace(spec, tables=replace(spec.tables, fact_kinds=2))
+    spans = observation_spans(batch, space, bucketed=False, objects=False)
+    kinds = spans.tables["facts"].records["kind"]
+    known = (kinds > 0) & (kinds <= spec.tables.fact_kinds)
+    if rows:
+        assert (kinds > spec.tables.fact_kinds).any()
+    for facts in FACT_LAYOUTS:
+        actual = prepare(
+            spans,
+            spec.packed_input,
+            attention="live_tokens",
+            facts=facts,
+        )
+        np.testing.assert_array_equal(
+            actual.facts.kinds[actual.facts.kinds > 0], kinds[known]
+        )
+
+
+def test_native_cpu_forward_shares_aligned_inputs() -> None:
+    space, batch = _observations(False)
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).eval()
+    prepared = policy.prepare(batch.gather([(batch, 0)]), inference=True)
+    with (
+        patch.object(
+            torch.Tensor,
+            "clone",
+            side_effect=AssertionError("unexpected CPU input clone"),
+        ),
+        torch.no_grad(),
+    ):
+        moved, size, copies = transfer(prepared, "cpu")
+        logits, values = policy(moved)
+
+    assert (size, copies) == (0, 0)
+    assert torch.isfinite(logits).all() and torch.isfinite(values).all()
+    moved.agent_player[0, 0, 0] = 123.0
+    assert prepared.agent_player[0, 0, 0] == 123.0
+
+
+@pytest.mark.parametrize("writable", [False, True])
+def test_cpu_transfer_aligns_external_float_arrays(writable: bool) -> None:
+    space, batch = _observations(False)
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    prepared = policy.prepare(batch)
+    player = prepared.agent_player
+    stored = torch.empty(player.size + 1, dtype=torch.float32).numpy()
+    unaligned = stored[1:].reshape(player.shape)
+    unaligned[:] = player
+    unaligned.flags.writeable = writable
+    assert unaligned.ctypes.data % 64 != 0
+
+    moved = on_device(replace(prepared, agent_player=unaligned), "cpu")
+    assert moved.agent_player.data_ptr() % 64 == 0
+    assert not np.shares_memory(moved.agent_player.numpy(), unaligned)
+    np.testing.assert_array_equal(moved.agent_player.numpy(), unaligned)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires MPS")
+def test_native_transfer_moves_each_slab_once() -> None:
+    space = ObservationSpace()
+    root = shared_effect_root(2)
+    policy = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+    )
+    spec = policy._admission_spec()
+    batch = managym.encode_observation_batch([root, root], space.layout)
+    spans = observation_spans(batch, space, bucketed=True, objects=True)
+    prepared = prepare(
+        spans,
+        spec.packed_input,
+        include_programs=False,
+    )
+    host = array_fields(prepared, np.ndarray)
+    moved, size, copies = transfer(prepared, "mps")
+    device = array_fields(moved, torch.Tensor)
+    assert copies == 3  # No packed attention groups in this layout, so no int32 slab.
+    slabs = {id(array.base): memoryview(array.base).nbytes for array in host.values()}
+    assert size == sum(slabs.values())
+    assert host.keys() == device.keys()
+    for key, array in host.items():
+        np.testing.assert_array_equal(device[key].cpu().numpy(), array)
+
+    edited = replace(prepared, permanents=prepared.permanents + 1)
+    moved, edited_size, edited_copies = transfer(edited, "mps")
+    assert edited_copies == copies + 1
+    assert edited_size == size + edited.permanents.nbytes
+    np.testing.assert_array_equal(moved.permanents.cpu().numpy(), edited.permanents)
+
+
+def test_native_admission_reports_unknown_full_width_effect_keys() -> None:
+    space = ObservationSpace()
+    root = shared_effect_root(2)
+    batch = managym.encode_observation_batch([root, root], space.layout)
+    policy = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+    )
+    spec = policy._admission_spec()
+    assert spec.tables.catalog_records
+    assert not hasattr(managym, "_policy_input")
+    admit(batch, spec, bucketed=False)
+    copied = deepcopy(spec)
+    assert copied.packed_input is not spec.packed_input
+    admit(batch, copied, bucketed=False)
+    restore, (layout, count, tables) = batch.__reduce__()
+    seat_axis, offsets, original = tables["effects"]
+    dtype = batch_layout(layout).records["effects"].dtype
+    effects = np.frombuffer(original, dtype=dtype).copy()
+    starts = np.frombuffer(offsets, np.int32)[:-1]
+    assert len(starts) == 2 and starts[0] < starts[1] < len(effects)
+    # Both inputs have the same half words except for the high sign bit.
+    effects["modification"][starts] = [-1, 2**31 - 1]
+    tables["effects"] = seat_axis, offsets, effects.tobytes()
+    bad = restore(layout, count, tables)
+    missing = r"outside the record vocabulary; missing keys: \(1, 0x7fffffff\), \(1, 0xffffffff\)$"
+    with pytest.raises(ValueError, match=missing):
+        admit(bad, spec, bucketed=False)
+    with pytest.raises(ValueError, match=missing):
+        policy.prepare(bad, inference=True)
 
 
 def test_bucketed_columns_add_only_empty_columns() -> None:
@@ -623,24 +760,28 @@ def test_bucketed_columns_add_only_empty_columns() -> None:
         space,
         ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
     )
-    tables = _tables(agent)
-    spans = _spans(native, space, objects=False)
-    batch = prepare(spans, tables, attention="bucketed_columns")
+    spec = agent._admission_spec()
+    spans = observation_spans(native, space, bucketed=False, objects=False)
+    batch = prepare(
+        spans,
+        spec.packed_input,
+        attention="bucketed_columns",
+    )
     columns = batch.attention_columns
     assert columns is not None
     assert len(columns) >= MIN_BUCKET and len(columns) & (len(columns) - 1) == 0
     used = np.flatnonzero((batch.validity != 0).any(0))
     assert set(used) <= set(columns)
     assert not batch.validity[:, np.setdiff1d(columns, used)].any()
-    padded = prepare(spans, tables)
+    padded = prepare(spans, spec.packed_input)
     assert padded.attention_columns is None
     np.testing.assert_equal(
         asdict(replace(batch, attention_columns=None)), asdict(padded)
     )
     with pytest.raises(ValueError, match="attention layout"):
-        prepare(spans, tables, attention="bucketed")  # type: ignore[arg-type]
+        prepare(spans, spec.packed_input, attention="bucketed")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="fact layout"):
-        prepare(spans, tables, facts="bucketed")  # type: ignore[arg-type]
+        prepare(spans, spec.packed_input, facts="bucketed")  # type: ignore[arg-type]
 
 
 def test_torch_learners_and_dense_attention_prepare_no_columns() -> None:
@@ -696,7 +837,7 @@ def test_bucketed_columns_keep_logits_and_values(kind: str, device: str) -> None
         belief_card_vocab_size=3 if kind == "belief" else 0,
     )
     agent = ActorCritic(space, config, bucketed_shapes=kind == "bucketed_shapes")
-    tables = _tables(agent)
+    spec = agent._admission_spec()
     agent.to(device)
     rows = _spans(
         native,
@@ -710,7 +851,7 @@ def test_bucketed_columns_keep_logits_and_values(kind: str, device: str) -> None
     ) -> tuple[np.ndarray, np.ndarray, Prepared[np.ndarray]]:
         batch = prepare(
             rows,
-            tables,
+            spec.packed_input,
             attention=attention,
             belief=belief,
             value_token=agent.value_token is not None,

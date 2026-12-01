@@ -344,7 +344,7 @@ impl ObservationLayout {
     }
 
     /// Whether a live layout supplies the same model input and object coordinates.
-    fn accepts_layout(&self, other: &Self) -> bool {
+    pub(super) fn accepts_layout(&self, other: &Self) -> bool {
         self.config == other.config
             || (self.config.policy_history == other.config.policy_history
                 && self.arrays.len() == other.arrays.len()

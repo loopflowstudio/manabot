@@ -170,7 +170,7 @@ class DecisionMemory(nn.Module):
             result = summaries.new_zeros((batch, self.summaries, board_width))
             return result.index_copy(0, rows.nonempty_batches, summaries)
         assert self.transformer is not None and self.queries is not None
-        lengths = records.new_tensor(rows.lengths)
+        lengths = rows.lengths.to(records.dtype)
         recency = (lengths[rows.record_batches] - 1 - rows.record_slots)[:, None] / 128
         records = records + self.recency(recency)
         sequence = records.new_zeros((batch, rows.width, 64))

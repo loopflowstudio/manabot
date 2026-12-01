@@ -96,8 +96,10 @@ def crowded_board() -> managym.Observation:
     )
 
 
+@pytest.mark.parametrize("bucketed_shapes", [False, True])
 def test_relation_and_permanent_limits_reach_native_archive_and_policy(
     crowded_board: managym.Observation,
+    bucketed_shapes: bool,
 ) -> None:
     layout = managym.ObservationLayout()
     batch = managym.encode_observation_batch([crowded_board], layout)
@@ -122,7 +124,9 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
     space = ObservationSpace(ObservationConfig(max_actions=1, max_relations=64))
     runtime = ObservationSpace(ObservationConfig(max_actions=1))
     policy = ActorCritic(
-        space, ModelConfig(hidden_dim=16, num_attention_heads=2), bucketed_shapes=True
+        space,
+        ModelConfig(hidden_dim=16, num_attention_heads=2),
+        bucketed_shapes=bucketed_shapes,
     ).eval()
     with policy.inference_scope() as inference:
         with pytest.raises(
