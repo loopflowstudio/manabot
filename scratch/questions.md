@@ -45,3 +45,7 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     `PaymentCost` and preserve `cycling: true` and
     `FrameCompletion::Activated { cycling }`. MTG-543 has the reciprocal
     instruction if MTG-588 lands first. [PR #670](https://github.com/loopflowstudio/manabot/pull/670)
+13. **As-built concept review questions (2026-12-01, at `71893a402`)** were
+    unanswered; recommended answers taken: Q1 a (add `per` to block triggers
+    here), Q2 a (delete `KeywordAction::Cycle`), Q3 all four small fixes.
+    See plan Pass 5. Reversible until the new trigger fields ship.

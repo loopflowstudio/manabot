@@ -435,10 +435,10 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 Each line is one JSON object keyed by `(rule, n)` (1-based within the rule):
 
 ```json
-{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"blocked attacker divides combat damage freely among blockers"}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"unnamed token created without a specified name is named subtypes plus Token"}
-{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"+1/+1 and -1/-1 counters cancel only after SBA checks death LKI"}
-{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer (simultaneous control gain across multiple opponents)","summary":"Blatant Thievery gains control of each opponent's target simultaneously"}
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
+{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
+{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
 ```
 
 The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
@@ -455,8 +455,8 @@ The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
   example's card or interaction requires a whole keyword mechanic or major
   subsystem the engine lacks.
 - **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
-  competitive rules (multiplayer, tournament procedure, unmodelled casual
-  formats such as stickers).
+  competitive rules. The ledger uses three reasons: `multiplayer`,
+  `table procedure` and `unmodeled casual variant` (stickers, for example).
 - **`unreviewed`** — carries no extra fields and marks examples in CR sections
   still under review or awaiting review. The guard holds the reviewed-section
   list and fails if any `unreviewed` row falls inside it, or if the entry

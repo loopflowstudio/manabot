@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** All four passes are implemented. The verification results and follow-on mechanics are in [the report](report.md).
+**Status (2026-12-01).** Passes 1–4 are implemented; results are in [the report](report.md). The as-built concept review (`scratch/concept-review.html`, at `71893a402`) queued Pass 5 below.
 
 ## User-visible outcome
 
@@ -225,9 +225,28 @@ Academy openings, and recorded current semantic-kernel, authority and parity
 receipts. The report gives the verification results, coverage counts,
 first-run failures, and proposed follow-on Tasks.
 
+### Pass 5 — As-built concept review fixes (next)
+
+Second concept review (at `71893a402`) left its four questions unanswered; headless, the recommended answers are taken (review Q1 a, Q2 a, Q3 all four), each reversible before ship and listed for `ship-review`.
+
+1. **Block triggers get `per`** (finding 1, Q1 → a). `TriggerCondition::Blocks { subject, per: Per }` and `BecomesBlocked { subject, by, per: Per }`, shaped like `Attacks`. `Per::Object` = "blocks a creature" / "becomes blocked by a creature" (today's behavior); `Per::Batch` = "blocks" / "becomes blocked", once per declaration for that subject (CR 509.3). Skip-serialize `per` when `Object` if that keeps tokens stable. Wall of Tears and the 509.3f test write `Per::Object`. Add one directed test: a creature with plain "becomes blocked" double-blocked triggers once. Update the description template and both arms in `managym/src/flow/triggers.rs`. *Passed over*: adding `per` with the first plain-form card (possible additively, but the variants are new now).
+2. **Guard recovery message** (finding 2). In `managym/tests/rules/cr_examples_ledger.rs`, a `bug` row whose test has no `#[ignore]` says "the test is no longer ignored; change this row to `tested`"; an ignore without an `MTG-n:` reason keeps today's message.
+3. **Exhaustive "has no abilities"** (finding 3). The layered (`Characteristics`), printed (`PrintedCharacteristics`) and LKI (`BattlefieldFacts.has_no_abilities`) checks each fully destructure their struct with no `..`, so a new ability field fails to compile. Drop the basic-land-type clause from the printed check (definitions declare their mana ability; Dryad Arbor was fixed so). *Passed over*: one shared function over both structs (different shapes; layered one runs mid-evaluation).
+4. **One owner for library-top visibility** (finding 4). Add `Game::sees_library_top(viewer, owner)` (revealed, or viewer shares owner's information and owner may look) and call it from `observation.rs`, `knowledge.rs` and `selection_sampling.rs`.
+5. **Delete `KeywordAction::Cycle`** (finding 5, Q2 → a). No card prints it; remove the variant, trigger-index wiring, runtime token registration and observability row. 115.1a #1 keeps `YouCycleThis`. Check `test_pinned_pilot.py` and record vocabulary tests (the Pass 3 typecycling token change is unaffected). *Passed over*: keeping it with a directed test.
+6. **Rename slug** (finding 6). `ordered-optional-multiplayer-payment` → `any-player-may-pay` in `cr_examples.jsonl` and the report table (it is a two-player need). README sample rows and the three out-of-scope reasons were corrected in this realign step.
+
+Smaller notes A–D (loyalty delta carried on payment, `colors_any` onto `ColorMask`, `StaticPlayPermissions` name, hand-registered tokens for printless rules types) go to Deferred findings.
+
+Checks for the pass: ledger guard, `rules_tests` block/trigger and Muraganda/Void Winnower/Garruk's Horde scenarios, `cards` (sth, fut, observability), clippy on changed files, rebuild cp313 and run `test_pinned_pilot.py` + `scripts/public_api.py check`. If token-catalog bytes move, rerun the semantic and parity receipts' source-hash refresh as in Pass 4.
+
 ## Deferred findings
 
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
 - **Unify `LayerCount` and `EffectValue`** (finding 5): one enum for "a number read from the game"; needs a review of which values are safe inside layer evaluation.
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
+- **Carry the loyalty delta on the payment** (as-built review note A): `payment.rs` recovers it by subtraction; needs a check of the payment record cost.
+- **`colors_any` onto `ColorMask`** (note B): no token rename (serializes as names); needs a check that no definition relies on color order or repeats.
+- **Rename `StaticPlayPermissions`** (note C): it now also holds prohibitions and a loyalty cost change; rename when next touched.
+- **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked`, `Restriction::BlocksEachCombat` and `not_colors` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
 - **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
