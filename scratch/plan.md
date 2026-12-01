@@ -29,40 +29,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
 7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
 8. One two-sided proof, early refutation, explicit validation mode, and bounded payment search — `d927070f0`.
-
-9. **Next: library-order soundness and boundary drifts** (concept review
-   of `854d0b982`, headless picks 2a and 3a; alternatives 2b widen
-   `probe_draws()` into a separate `probe_library()` DFS, 2c always prove
-   eight deals, passed over for cost and because `prove()` already holds
-   the full two-sided certificate):
-   - f1: `probe_draws()` checks only `turn_history.cards_drawn`, so
-     non-draw library access (Accumulate Wisdom, Master Piandao, scry,
-     surveil, mill) is accepted on one deal. Repro from the review: an
-     Accumulate Wisdom prelude wins on seed 0, `prove(pos, 4)` raises
-     `ChoiceError`, and `validate(mode="reconstructed")` accepts with
-     `DrawProbe(draws_possible=False, nodes=90)`. It also spent 14,640
-     extra nodes over the eight outputs (6,075 vs 46 on
-     `tla_61bf358b656e4ff5_t7`). Record `Proof.library_accessed` inside
-     `prove()` from library zone counts against the post-injection start
-     (allowing the villain's draw on each crossed turn), `known_library`,
-     `cards_drawn`, and SCRY decisions, including prelude steps. Confirm
-     seven more deals only when it is true. Delete `DrawProbe`,
-     `probe_draws()`, `Play.drew`, `track_draws`, `step_position()`,
-     `has_draw()`, `enable_presentation()` use, `draw_limit` and the 3/4
-     budget split; restore `commit(play, index)`. Add the Accumulate
-     Wisdom regression (must fail with `probe_draws()` restored).
-   - f2: drop `Verification.prelude_length`; it always equals
-     `tested_move` under the win-only schema. Update `docs/evaluation.md`.
-   - f3: catch `NodeLimit` before `(ValueError, AgentError)` in
-     `verify_completion()` so a timeout reports `adversary_incomplete`;
-     have `confirm_deals()` reuse `prove_deals()` and score
-     `heuristic_solved` over the proved deals as `ladder.py` does; make
-     `validate(mode="reconstructed")` require `deck_format`.
-   - Then rerun the cached 6 MB funnel and offline `ingest verify --set
-     TLA` on the eight outputs; record nodes and wall time in the report.
-   This pass teaches whether any of the eight outputs depends on library
-   order beyond the two that draw (`tla_a1d7587bc439f21e_t6`,
-   `tla_e8edb245bc9b9e4f_t6`).
+9. Library access inside the shared proof, one deal loop, and candidate evidence cleanup — `4707b8edf`.
 
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
@@ -82,7 +49,11 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   coupled payment search (`managym/src/flow/mana*`) and grew to about
   14 GB RSS in 10 minutes. Repro: reverse `37fd87d5e`'s land-order
   restriction and run `ingest verify` on that file. This needs a Rust fix,
-  which falls outside this Task.
+  which falls outside this Task. Pass 9 also reached
+  `CoupledSearch::visit` with growing RSS on the byte-identical
+  `tla_fe825bf413d3f152_t9` file using the synced native extension.
+  See the [report](../experiments/reports/pro_game_ingest.md) for the direct
+  repro and the run directory for the stack sample.
 
 - **Review f4 extras** for the same cleanup PR below: `back_faces` keys
   on an English reason string (`reconstruct.py:61`); `hero_cards_outside_deck`
@@ -98,6 +69,16 @@ Source rows retain the Limited set. Offline verification takes `--set`.
 
 ## Evidence
 
+- Pass 9 ingested the 6 MB cache in 445.47 wall seconds and 127.61 user CPU
+  seconds. The funnel and all eight position files match pass 8. The same two
+  positions need confirmation. The 22 retained deals used 27,123 proof nodes.
+  Library tracking eliminated the 14,640-node draw probe. The Accumulate
+  Wisdom regression rejects on deal 1 and fails at the verdict assertion
+  with the old probe. Fourteen focused tests and seven offline checks
+  passed. The Ally position's offline Flat MC check was stopped after
+  growing to 1.76 GB RSS in the native mana-payment search. See the
+  [report](../experiments/reports/pro_game_ingest.md) and
+  `.runs/mtg539-library.xPe0Ac/`.
 - Pass 8 kept the funnel at 921 games, 109 turns, 34 reconstructions, 12
   consistent replays, and eight byte-identical positions in 354.58 seconds
   wall and 139.03 seconds user CPU. All eight passed offline verification.

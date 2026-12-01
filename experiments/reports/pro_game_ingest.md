@@ -48,7 +48,7 @@ excluding Forge token keys and precast scripts.
 | Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 |
-| Passes 5–7, same prefix | 921 | 109 | 34 | 12 | 8 |
+| Passes 5–8, same prefix | 921 | 109 | 34 | 12 | 8 |
 | Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 |
 | Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 |
 | Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 |
@@ -94,15 +94,16 @@ the test starts, the traps from that point, and the full reconstructed
 winning line. The shared proof follows that reference once and searches
 each alternate opponent reply for a winning continuation. A refuting defense
 ends verification of that completion before a later cut can move past it.
-Controls, the draw probe, and additional deals share 50,000 proof nodes per
-turn. A reachable draw or a probe timeout requires seven more deals.
-Offline validation stops on a first-deal control proof timeout. The random
-screen uses the proved deals.
+The first proof and any confirmation deals share 50,000 proof nodes per
+turn. If the first proof touches a library during the prelude, reference,
+or a searched branch, the same controls must hold on seven more deals.
+Offline validation stops on a control proof timeout. The random and
+heuristic screens use the proved deals.
 
 All eight reference replays reproduced the recorded blocker multiset. Six
 also reproduced the final life exactly. The second Lightning Strike example
 and the Crashing Wave example both ended at −1 life in the engine. The
-archive records −2 for both. All eight position files match pass 7 byte for
+archive records −2 for both. All eight position files match pass 8 byte for
 byte. The win-only schema records choices for both players, including the
 blocks in the Ally, Aang, and Jeong Jeong's Deserters lines.
 
@@ -118,15 +119,16 @@ blocks in the Ally, Aang, and Jeong Jeong's Deserters lines.
   `tla_addf8b510e1ac5f0_t6` stayed replay-consistent. Its first proof
   found a refuting defense at cut 0 after 1,163 nodes and recorded
   `win_failed`. Pass 7 reported `adversary_incomplete`.
-- The separated draw budget kept the Ally attack on
-  `tla_fe825bf413d3f152_t9` at cut 7. The previous run reached only
-  Earth Kingdom Jailer at cut 8.
+- The Ally attack on `tla_fe825bf413d3f152_t9` remains at cut 7.
+  The earlier budget reached only Earth Kingdom Jailer at cut 8.
 
 ### Suite validation
 
-All eight emitted files passed `ingest verify` with exit status 0. The cut
-indexes the tested hero choice from zero in the full reconstructed line
-for both seats. Offline random counts use the validated deal seeds.
+Seven emitted files passed `ingest verify --set TLA` with exit status 0 in
+pass 9. The Ally position passed the proof and random screen. Its offline
+Flat MC check was stopped during native mana-payment search. The cut indexes
+the tested hero choice from zero in the full reconstructed line for both
+seats. Random counts use the proved deal seeds.
 
 | Position | Tested choice and cut | Suite random solves | Proof deals | Suite verdict |
 | --- | --- | ---: | ---: | --- |
@@ -135,9 +137,13 @@ for both seats. Offline random counts use the validated deal seeds.
 | `tla_61bf358b656e4ff5_t7` | Attack with Vengeful Villagers, 6 | 0/32 | 1 | Accept, `beyond_flat_mc` |
 | `tla_9e1b14d4da8ec7a1_t10` | Attack with Jeong Jeong's Deserters, 14 | 3/32 | 1 | Accept, `beyond_flat_mc` |
 | `tla_a1d7587bc439f21e_t6` | Target the opponent with Lightning Strike, 6 | 0/32 | 8 | Accept, `search_solvable` |
-| `tla_c85210e95c82a7b6_t6` | Target Master Piandao with Sold Out, 2 | 5/32 | 1 | Accept, `beyond_flat_mc` |
+| `tla_c85210e95c82a7b6_t6` | Target Master Piandao with Sold Out, 2 | 5/32 | 1 | Accept, `search_solvable` |
 | `tla_e8edb245bc9b9e4f_t6` | Attack with Aang, the Last Airbender, 9 | 3/32 | 8 | Accept, `search_solvable` |
-| `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | 0/32 | 1 | Accept, `search_solvable` |
+| `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | 0/32 | 1 | Stopped during Flat MC |
+
+The Sold Out position moved from `beyond_flat_mc` in pass 8 to
+`search_solvable`. The pass 8 validator also solved 1/1 Flat MC deals on
+the native extension used for pass 9.
 
 The source rows retain `turn.limited_set`. Offline verification takes
 `--set` for deck checks and hidden-deck sampling and defaults to TLA. In a
@@ -183,18 +189,29 @@ the same deck.
 
 ## Scaling the same TLA workload
 
-The latest cached 6 MB run took 354.58 seconds of wall time and 139.03
-seconds of user CPU time on the shared host, about 44 wall seconds or 17
-user CPU seconds per verified position. Pass 7 took 698.35 wall seconds
-and 151.11 user CPU seconds. The runs shared the host with other jobs.
-The eight offline commands totaled 268.36 per-file wall seconds and 105.71
-user CPU seconds, compared with 528.21 wall and 108.71 user CPU seconds in
-pass 7.
+Pass 9 ingested the cached 6 MB in 445.47 wall seconds and 127.61 user CPU
+seconds on the shared host. Pass 8 took 354.58 wall seconds and 139.03
+user CPU seconds. Pass 7 took 698.35 wall seconds and 151.11 user CPU
+seconds.
 
-On the same 22 position-deals, the revised shared proof visited 27,123
-nodes, down from 27,870, before counting the former extra response check.
-The greedy-block regression found the refutation in four nodes where the
-previous proof used 16.
+The seven completed offline checks totaled 305.12 per-file wall seconds
+and 109.73 user CPU seconds. The Ally check was stopped at 126.50 wall
+seconds and 44.35 user CPU seconds after RSS reached 1.76 GB. A process
+sample placed it in native `CoupledSearch::visit` during a Flat MC random
+playout. The same position file passed the pass 8 offline check. To
+reproduce with the pass 9 engine, run
+
+```sh
+uv run python -m manabot.tactics.ingest verify --set TLA \
+  .runs/mtg539-library.xPe0Ac/tla/positions/tla_fe825bf413d3f152_t9.json
+```
+
+The eight retained positions used 27,123 proof nodes across 22 deals.
+Tracking library access inside the shared proof eliminated 14,640 separate
+draw-probe nodes on those positions. As in pass 8, only the Jet's Brainwashing
+and Aang positions needed eight deals. The Accumulate Wisdom regression
+passed the old verifier on deal 0. The library check now attempts deal 1
+and finds that Lightning Strike cannot be selected from the offered cards.
 
 Pass 6 took 97.28 wall seconds and 88.29 user CPU seconds for ingestion,
 then 69.65 wall seconds and 65.73 user CPU seconds for offline verification.
@@ -226,9 +243,9 @@ measurements.
 
 | Mythic TLA games | Compressed prefix | Cached wall time | User CPU time | Candidate turns | Verified |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.65 MB | 39 s | 15 s | ~12 | ~1 |
-| 1,000 | 6.5 MB | 6.4 min | 2.5 min | ~118 | ~9 |
-| 5,000 | 32.6 MB | 32 min | 12.6 min | ~592 | ~43 |
+| 100 | 0.65 MB | 48 s | 14 s | ~12 | ~1 |
+| 1,000 | 6.5 MB | 8.1 min | 2.3 min | ~118 | ~9 |
+| 5,000 | 32.6 MB | 40 min | 11.5 min | ~592 | ~43 |
 
 For 100 games, run one bounded replay prefix and inspect the full funnel,
 including the recorded evidence for rejected turns. For 1,000, extend the
@@ -253,8 +270,11 @@ The defense and difficulty gates were introduced in `07d6c783d` and
 `37fd87d5e`. Bounded collection and the shared proof budget are in
 `1655e6231`. Pass 7 follows the MTG-535 sync at `7ead52ad4` and adds
 completion deduplication and budget reservations in `f9ab393b9`. Pass 8
-uses the shared proof and stops refuted completions in `d927070f0`. All four
-eight-position runs used Python 3.13.15 on arm64 macOS.
+uses the shared proof and stops refuted completions in `d927070f0`. Pass 9
+tracks library access in the shared proof in `4707b8edf`. The eight-position
+runs used Python 3.13.15 on arm64 macOS.
+Pass 9 used managym extension SHA-256
+`2312a5fb419e19c38b5bbe4ec0804a58eaa1e3d904b7768733f675d53f049ce3`.
 Passes 6–8 used managym extension SHA-256
 `ebe112d45c64e82bed93b3109e7dd8fb454d794485274c3b1a727d539d819faf`.
 Pass 5 used
@@ -265,19 +285,20 @@ replies. The cached 6 MB archive SHA-256 is
 `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
 The source survey script and metrics are in `.runs/mtg539-survey.RkdqgI/`.
 The latest funnel, replay audit, proof-node comparison, and per-file
-verification logs are in `.runs/mtg539-deviations.ORNpxE/`. Pass 7 is in
+verification logs are in `.runs/mtg539-library.xPe0Ac/`. Pass 8 is in
+`.runs/mtg539-deviations.ORNpxE/`, pass 7 is in
 `.runs/mtg539-distinct.qegaQH/`, pass 6 is in `.runs/mtg539-ranked.GtvZ7G/`,
 and pass 5 is in `.runs/mtg539-faithful.AEZRGY/`.
 
 | Latest TLA output | SHA-256 |
 | --- | --- |
-| Checksum list | `21d6c4940229e27650326e563201ab05dfe0db597f2a593b9dd3d0d53a7bc155` |
-| `candidates.jsonl` | `6ae2ba57a53d90970389ad6dd38bffc0f86d8fb4dd4d35cb94987ab60129939a` |
+| Checksum list | `44dd3cf02f576f3a68174ba59bd12d66edab67c40d086be74b8cc81ee0dce685` |
+| `candidates.jsonl` | `e408705edfdf6e421e570326cea2727a3ac5203057cab2caf28d47b12d3b2ea6` |
 | `gaps.json` | `c33d9548e7975b276275550d23a6c6cc9a4c4bc6f3996b95ce7ba481ab4391f2` |
 
 ```sh
 mkdir -p .runs
-run_dir=$(mktemp -d .runs/mtg539-deviations.XXXXXX)
+run_dir=$(mktemp -d .runs/mtg539-library.XXXXXX)
 uv run python -m manabot.tactics.ingest run \
   --source 17lands --set TLA --rank mythic --max-bytes 6000000 \
   --out "$run_dir/tla"
