@@ -20,3 +20,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
    existing effect changes a spell's color and carries it into its successor
    appearance. The row records `stack-continuous-effects` as a missing
    subsystem, leaving the other Pass 1 examples independent of it.
+
+8. **Pass 2 printing selection.** Use the regular printing when a card has
+   showcase or etched variants in its debut set. Use the earliest paper
+   token with the same characteristics, including the 2001 Magic Player
+   Rewards Saproling.

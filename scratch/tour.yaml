@@ -1,4 +1,4 @@
-at: 8f51a9ad13a5a7b4d1752d30104f67e00f2af3b3
+at: 548bf31445d47cfc7bd791e360dfe1508649856b
 first:
   - path: managym/README.md
     why: Ledger format and how to run an example
@@ -6,9 +6,24 @@ first:
     why: Rule ordinals, summaries, statuses, and test paths
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Edition, scope, and test references checked offline
+  - path: managym/cards/src/m3c.rs
+    why: Disa's two triggers show both new card paths
+  - path: managym/cards/src/fut.rs
+    why: The shared printing supplies Tarmogoyf's Oracle characteristics
+  - path: managym/cards/src/tokens.rs
+    why: Four token printings, including Tarmogoyf's shared characteristics
+  - path: managym/src/flow/triggers.rs
+    why: Graveyard arrival triggers can exclude one origin zone
+  - path: managym/src/flow/mana.rs
+    why: Immediate mana quantities now evaluate with a source
   - path: managym/src/flow/play.rs
     why: Cast admission checks the number of required targets
+  - path: managym/cards/tests/cards/m3c.rs
+    why: Combat batch creates one token with dynamic characteristics
   - path: managym/tests/rules/cr_601_casting.rs
-    why: Distinct targets within clauses and sharing across clauses
-  - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: Examples for event timing and delayed triggers
+    why: Target counts and Altar's Reap's locked discount
+  - path: managym/cards/tests/cards/khm.rs
+    why: Both unnamed tokens exercise the tracked naming defect
+hide:
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall snapshot rows checked by card conformance

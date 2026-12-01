@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Pass 1 is committed. Pass 2 adds 12 cards and 4 tokens using existing rules types.
+**Status (2026-12-01).** Passes 1 and 2 are committed. Pass 3 adds the shared primitives and the remaining card examples.
 
 ## User-visible outcome
 
@@ -202,14 +202,11 @@ CR 603.8 #1 exposed a missed state trigger during discard then draw.
 tracks the ignored test. The state-trigger contrast in CR 704.4 #1 must stay
 in the Maro scenario and may reproduce the same bug.
 
-### Pass 2 — 12 new real cards + 4 tokens using existing rules types (10 examples)
+### Pass 2 — Added 12 cards and four tokens in `548bf3144` (nine examples pass, CR 111.4 #1 tracked by MTG-612)
 
-*Exercises the full card-authoring pipeline (Scryfall first printings, tokens, conformance, card tests) with minimal engine surface change.*
-
-- Download Scryfall `default-cards` `.jsonl.gz` once to `/tmp/` to look up exact first-printing set codes, Scryfall IDs, and token printings for all 28 cards + 4 tokens.
-- Add the 4 new tokens (`token.saproling`, `token.dwarf_berserker`, `token.boo`, `token.tarmogoyf`) in `managym/cards/src/tokens.rs`.
-- Author the 12 zero-primitive cards in their first-printing set files (`mrd`, `mor`, `m12`, `khm`, `afr`, new `m3c`, `fut`, `isd`, `pls`, `zen`, `tsp`) — plus tiny `not_from_zone` check on `TriggerCondition::PutIntoGraveyard` / `FromZone` if Disa needs it.
-- Update `managym/tests/fixtures/scryfall_cards.json` for these 12 cards and run `conformance_tests`, `cards::scryfall`, and all 10 CR example tests (`107.1b#2`, `107.1b#3`, `111.3#1`, `111.4#1`, `111.4#2`, `111.11#1`, `601.2h#1`, `603.4#1`, `607.4#1`, `608.2b#1`). Record every first-run failure (including negative-power clamping on Viridian Joiner / Chameleon Colossus) and fix or file bug Tasks per the rule. CR 111.4 #1 is written faithfully, ignored, and its bug Task filed (decision 2).
+The Scryfall bulk file is at `/tmp/default-cards.jsonl.gz`. The sixteen
+remaining cards' debut-set records are in `/tmp/mtg588-pass3-printings.json`,
+keyed by Scryfall name. Pass 2 first-run findings are in `scratch/report.md`.
 
 ### Pass 3 — Small shared primitives + 16 remaining real cards (16 examples)
 
