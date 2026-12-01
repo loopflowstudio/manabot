@@ -113,3 +113,21 @@ Both recipes, using `--layers actions,step:land`, matched the synced baseline on
 All 82 debug payment tests passed, including the zero-state shortfall and the tap-dependent mana cases. The layer payment oracle and all three benchmark fixture tests passed on the synced branch. The Kuruk fixture checked the legal exhaust offer before and after the land drop.
 
 The uninstrumented release controls on the synced base and candidate matched the step digest, all three search behavior and full-score digests, action counts, simulations and zero caps recorded above. Under varying host load, 512 games took 13.85 / 20.46 wall seconds and retired 37,038,677,475 / 37,035,881,861 instructions (base / candidate, −0.008%). Search took 398.23 / 386.89 wall seconds and retired 633,812,598,920 / 634,210,860,098 instructions (+0.063%).
+
+## Decision pass 2
+
+The Gran-Gran change met pass 1's target on the retained recipes. An independent release run of the 18→19 and 19→20 Ozai land drops took 0.368 and 0.423 ms and reproduced the threshold digest above. All 82 debug payment tests, three benchmark fixture tests and the layer payment test passed again. The payable land steps at 32, 48 and 64 still rebuilt 38, 54 and 70 boards, consistent with the superlinear cost of constructing the witness measured in pass 1.
+
+The synced uninstrumented controls above show less than 0.1% change in retired instructions in either workload. A two-second CPU sample of candidate `bench_steps` found layer evaluation, observation construction and trigger indexing among the leading leaves. No frame named either new shortfall function. The profiled run reproduced all 119,453 steps, digest `9897414478134187774` and zero capped games. The longer step wall time under contention has no corresponding increase in measured work.
+
+**Iterate for Ty Lee's untap restriction.** The stall report names Ty Lee, Chi Blocker. In a temporary release harness on `1fa520b10`, Ty Lee took the first Spirit slot after Gran-Gran. The opposing seat had one tapped creature, Gray Ogre or Ozai. On each board I toggled the resolved `DoesntUntap` record on that creature, with duration `WhileYouControlSource` and Ty Lee as its exact source. This holds the cards, available taps and acting seat constant. The missing update-309 actions leave the historical target and effect unknown.
+
+| Sources before land | Ozai land rebuilds without / with the effect | Ozai land median with the effect, ms |
+| ---: | ---: | ---: |
+| 8 | 8 / 1,288 | 14.41 |
+| 9 | 8 / 2,568 | 33.44 |
+| 10 | 9 / 6,153 | 73.40 |
+
+At 10 sources, the complete Ozai actions and land-step run retired 75,035,498 instructions without the effect and 2,074,878,723 with it. The Gray Ogre board rebuilt two boards per land step in both arms. With the effect at 12 sources, the Ozai land step rebuilt 28,682 boards. A one-second CPU sample had 470 stacks on one priority-actions path, 465 of them in `CoupledSearch::visit`. Both boards offered three actions at 8–10 and four at 20 and 25 in both arms. With the effect active, the combined two-recipe `actions,step:land` digests were `0f15fbcbd3b776de7e5bf43e9e196d0492b1e30ccd3a871cd48a847ad80cb285` (8,9,10) and `8fb5848b520b88e2c1b99b1616d7e1536936d7a70753c8edd1c674dad1fecb8f` (20,25).
+
+The opening `game.state.effects.is_empty()` in `fixed_waterbend_sources` sends this position to ordered search. Ty Lee's record only applies during the untap step. In `managym/src/flow/mana/coupled.rs`, allow that record in the fixed-source proof while preserving the fallback for effects that can change supply. Exercise the active record in `managym/examples/bench_states.rs` and `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Require zero coupled visits on the shortfall, matching offers and first witnesses, and sub-millisecond land steps at 18→19 and 19→20.

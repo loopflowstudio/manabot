@@ -5,3 +5,5 @@ I chose to inspect both seats' underlying rules only when the source count sugge
 For review I replaced one Spirit with Gran-Gran, which the stall report places on the battlefield, and held the source count and opposing Ozai constant. This isolates one known card rule while the opponent's original board remains unknown.
 
 I used that substitution in both retained Kuruk recipes so opposing Ozai remains their only difference. At sizes one and two, Kuruk occupies the only creature slot.
+
+The report names Ty Lee, Chi Blocker but does not identify a target for her optional entry trigger. For decision pass 2 I used a tapped opposing creature in both arms and varied whether Ty Lee's untap restriction was active. The target and effect are assumptions for the comparison.
