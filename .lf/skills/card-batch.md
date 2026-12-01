@@ -16,8 +16,16 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    have to rewrite it: small orthogonal pieces (selectors, conditions,
    triggers, effects, replacements) that compose—reshaping cramped existing
    types when needed—instead of specialized variants that fuse multiple axes
-   for one card. State direct Comprehensive Rules ownership and wire/observation
-   shapes up front rather than derived flags or card-specific fields.
+   for one card. Before choosing a representation for any new or reshaped
+   shared mechanism, check how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
+   — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
+   `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
+   [Forge](https://github.com/Card-Forge/forge) and
+   [XMage](https://github.com/magefree/mage) solve the same rules problem, and
+   record in `scratch/plan.md` what you adopt or deliberately diverge from
+   (skip parser, IR or storage rewrites). State direct Comprehensive Rules
+   ownership and wire/observation shapes up front rather than derived flags or
+   card-specific fields.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
    30–50 minutes of implementation each (one shared primitive with every card
    in the batch it unlocks, or 10–30 cards that already compose). Avoid tiny

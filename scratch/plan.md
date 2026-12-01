@@ -61,9 +61,26 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 10 — Built in `38549b6ce` (F6). A `Discards { per: Batch }` trigger filters the batch in the per-event emit and binds `TriggerMember::Cards(matching)`: `TriggeringAmount` counts only matching cards and `Remembered` binds them (as `AttackBatch` does); the old any-match arm is gone. Directed test `fra::discard_batch_trigger_binds_only_matching_cards` (cleanup discard of Hill Giant + Plains gains 1 and returns only the Giant; two Plains do not fire) fails on the old matcher (gained 2). Checks: `fra::`+`observability::` (259) and engine `trigger` debug filters passed; `public_api.py check` passed. Tinybones, the only batch discard card, uses an any-card subject, so no game changes: pinned pilot and engine budget left to CI without an extension rebuild.
 
-## Status (realign after Slice 10)
+### Slice 11 — Ship-review cleanup pass: turn-history unification (F3), `Game` inline size ceiling, and prior-art audit against `phase-rs`, Forge, and XMage (next pass)
+- **Trigger:** Ship-review direction (`scratch/ship-review-decisions.md`, 2026-12-01). Run one focused cleanup pass on MTG-542's own mechanisms, then let `card-review` inspect the result against `phase-rs/phase`, Forge, and XMage.
+- **1. Unify player turn-history readers and write authority (F3, informed by `phase-rs`'s `crates/engine/src/game/ledger.rs`):**
+  - Replace per-field `EffectValue::{LifeGained,LifeLost,LoyaltyActivations,CardsDiscarded,CardsFromLibraryToGraveyard}ThisTurn`, `CreaturesDiedThisTurn`, and the `Condition::*ThisTurn` / `*AtLeast` family (where they read `PlayerTurnHistory` counters/flags) with one `EffectValue::TurnHistory { who, count: TurnCount, turn: HistoryTurn }` (and comparison `Condition`, keeping every `LastTurn` reader policy-visible—only admit `LastTurn` for projected observation fields or assert projection coverage).
+  - Route `PlayerTurnHistory` writes (`zones.rs`, `proposed_event.rs`, `damage.rs`, `resolution.rs`, `turn.rs`) through one authoritative `TrackedState` recording entry point so revision invalidation (`Revisions::history` vs `Revisions::life`) and canonical hashing have one owner.
+  - Record every replaced learning token in `managym/src/cards/token_renames.rs`, update ability descriptions and `observability.rs`, and re-record `tests/fixtures/pinned_pilot/v11/game.json` if needed (`scripts/pinned_pilot.py record --reason`).
+- **2. Fix `size_of::<Game>() <= 5248` on Linux x86_64 without raising the ceiling (informed by `phase-rs`'s `crates/engine/src/types/game_state_size.rs`):**
+  - CI failed at `managym/src/flow/game.rs:1244` (`assert!(size_of::<Game>() <= 5248)`) on `x86_64-unknown-linux-gnu`.
+  - Pack `PlayerTurnHistory`'s boolean turn flags (`scried`, `surveilled`, `searched_library`, `warped`, etc.) into a compact bitflag byte (like `PermanentDamageHistory`), narrow counts where lossless (`u16` if safe across serialization/overflow), and/or box cold sub-structs so `size_of::<Game>()` has comfortable margin below 5248 (and `GameState <= 4096`, `TrackedState <= 4136`) on both 64-bit x86_64 Linux and aarch64 macOS without raising ceilings.
+- **3. Audit MTG-542's trigger indexing & discard/blocker triggers against `phase-rs` (`crates/engine/src/game/trigger_index.rs`, `triggers.rs`), Forge, and XMage:**
+  - Verify exhaustive event-kind / trigger classification (no silent wildcard `_` drops), live-zone / hand-only gating (`CardMoved.visible`, `trigger_functions_in_hand`), and zero unnecessary scans on non-discard / non-blocker events. Document any adoptable finding or deliberate divergence in `scratch/questions.md`.
+- **4. Refresh branch-wide contracts after the pass:**
+  - `uv run python scripts/public_api.py check`, `tests/model/test_pinned_pilot.py`, `tests/model/test_record_coverage.py`, `tests/env/test_named_observation_layout.py`, `tests/semantic/test_text_observation.py`, `scripts/refresh_academy_fixtures.py` (if digests move), `scratch/tour.yaml`, and focused Rust tests (`fra::`, `observability::`, `trigger`, `turn`, and `cargo check --manifest-path managym/Cargo.toml --lib` to verify the non-test `size_of::<Game>()` compile-time assert!).
+- **Out of scope for Slice 11 (separate Tasks):**
+  - Hybrid mana (`AnnounceHybrid`, `monocolored_hybrid`) and F15 (`PaymentCost` migration) live on sibling `MTG-543` (already running Passes 10–12).
+  - Engine-wide `StaticSourceIndex` (layer generator indexing from `phase-rs`) belongs in its own `engine-performance` Task.
 
-All 103 cards are built (existing composition 93/93, event history 40/40) and every in-scope review finding is fixed or dropped with its reason. No implementation work remains. Slice 10 had no separate concept review (the latest is `c354d6dc2`, before it). Realign read the diff: the batch filter moved into the per-event emit, the old any-match arm is deleted, and `Remembered` binds `TriggerMember::Cards` the way it binds `AttackBatch`. Left to CI: pinned pilot, engine budget and the full Python suite on the final source.
+## Status (reopening for Slice 11 after ship-review)
+
+All 103 cards are built (existing composition 93/93, event history 40/40). One cleanup pass remains: **Slice 11** above, followed by `card-review` (with `phase-rs/phase`, Forge, and XMage prior-art check), `realign`, `card-perf`, `compress`, `pr-publish`, and `ship-review`.
 
 ## Review findings settled (concept review `c354d6dc2`)
 
@@ -75,7 +92,8 @@ All 103 cards are built (existing composition 93/93, event history 40/40) and ev
 
 ## Deferred findings
 
-- **F3, turn-history readers (separate Task).** `EffectValue::{LifeGained,LifeLost,LoyaltyActivations,CardsDiscarded,CardsFromLibraryToGraveyard}ThisTurn`, `CreaturesDiedThisTurn` and the `Condition::*ThisTurn`/`*AtLeast` family each reach one `PlayerTurnHistory` field; only `DealtNoncombatDamage` takes `turn: HistoryTurn`. Proposed: `EffectValue::TurnHistory { who, count: TurnCount, turn }` plus a comparison condition, with every `LastTurn` reader visible to the policy (open choice: project the full previous history as a `last_turn_` column block, or admit `LastTurn` only for projected fields). Cost: token renames for each replaced variant, pinned-pilot record, description templates. Predates this branch; would also give history writes (zones.rs:604-616, the zone mover, proposed_event.rs:1324) one `record(event)` entry point.
+- **F3, turn-history readers:** promoted into **Slice 11** above.
+- **Engine-wide `StaticSourceIndex` (from `phase-rs` comparison):** candidate separate `engine-performance` Task (index continuous-effect generators at the top of `evaluate_layers` so layer evaluation scales with generators instead of `|battlefield|`).
 - Nit kept: `min_toughness: Option<u8>` beside `max_toughness: Option<i32>` is defensible (negative toughness); revisit only if F3's comparison form lands.
 
 ---

@@ -1,4 +1,4 @@
-at: 7ff07093d4298c743882e0ba4827d4ba0ec0202d
+at: eaf79edb667e6d44234a04c19ea2884cddc76498
 first:
   - path: docs/engine.md
     why: Event-history and discard rules this Task adds
@@ -23,8 +23,13 @@ first:
     why: Five new FRA tokens
   - path: managym/cards/src/fra.rs
     why: The FRA cards, composed from rules types
+  - path: managym/cards/src/rav.rs
+    why: FRA reprints in first-printing modules
+  - path: managym/cards/src/one.rs
+  - path: managym/cards/src/dom.rs
+  - path: managym/cards/src/reprints.tsv
   - path: managym/cards/tests/cards/fra.rs
-    why: One directed game per card
+    why: Directed card behavior tests
   - path: managym/cards/tests/cards/observability.rs
     why: Exhaustive mechanic guards for new variants
 hide:
@@ -32,6 +37,10 @@ hide:
     why: Appended Scryfall rows for the new cards
   - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl
     why: Ledger implementation entries
+  - path: managym/academy/fixtures/
+    why: Academy fixtures refreshed for v37 digests
+  - path: conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json
+    why: Re-recorded semantic-kernel evidence for FRA catalog
   - path: protocol/experience-v1.schema.json
     why: Schema regenerated from Rust types
   - path: protocol/canonical-replay-v1.schema.json
