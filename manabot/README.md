@@ -685,7 +685,7 @@ from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
 hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
-hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
+hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read (model, observation, head)
 
 backend = resolve("torch")  # or resolve("mlx") on Apple Silicon
 hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
@@ -700,18 +700,22 @@ assert result.hand_belief_identity == hands.identity
 ```
 
 `OpponentHandPredictor` encodes the viewer's policy observation once per root
-with its own object encoder (width 64, two attention layers, four heads by
-default). For each draw, the head scores the remaining copies given the board,
-the proposed deck and the counts already drawn. This includes cards in the
-public constraints outside the deck belief's format. The final scoring
-weights start at zero, so a fresh predictor samples the physical deal. Each
-deck retains its pooling weight.
+with its own object encoder (width 64, two attention layers, four heads, and
+`stream_norm=True` by default). Its head scores candidate hands from the encoded
+board, the proposed deck, public counts, and the root's unknown hand size,
+including cards in the public constraints outside the deck belief's format. The
+final scoring weights start at zero, so a fresh predictor matches the physical
+deal. Each deck retains its pooling weight.
 
-`read_hand_predictor_metadata` reads the model and observation settings from
-the `opponent-hand-predictor/v1` header without loading a backend.
-`load_hand_predictor` checks the observation schema, column prefixes and
-catalog keys, then caches card programs for serving. Torch and MLX can score
-the same checkpoint. Search records its SHA-256 in `result.hand_belief_identity`.
+`read_hand_predictor_metadata` reads the model, observation, and head settings
+from the `opponent-hand-predictor/v1` header without loading a backend.
+`load_hand_predictor` checks the head architecture, observation schema, column
+prefixes and catalog keys, then caches card programs for serving. A checkpoint
+naming a retired head — or a pre-bake-off v1 checkpoint without a `head` header
+once the incumbent `additive` head is retired — fails on load with a
+`ValueError` naming the head and commit `b97334650` as the last revision that
+reads it. Torch and MLX can score the same checkpoint. Search records its
+SHA-256 in `result.hand_belief_identity`.
 
 If the checkpoint uses decision memory, enable capture on `managym.Env` and
 match its `decision_memory_include_own` setting. Either `decision_memory=True`
@@ -724,9 +728,9 @@ Set `SelfPlay.hand_belief` to a `HandBeliefTraining` from
 and deck co-training require `run_settings.record_games > 0` and a closed
 match or a deck source with `decklists="closed"` or `"mixed"`. The hand
 trainer retains up to 512 closed games with eight roots per seat by default.
-Fitting starts after 16 games contribute eligible roots. The random-prefix
-loss averages over the possible next target cards and weights each prefix by
-the root's hidden hand size.
+Fitting starts after 16 games contribute eligible roots and minimizes negative
+log-likelihood normalized per hidden hand card under the predictor head's
+factorization.
 
 The predictor's separate AdamW optimizer and private random streams preserve
 the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
@@ -734,9 +738,10 @@ the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
 Continuation restores the optimizer, private RNG, journal cursor and replay
 buffer, including decision-memory prefixes, on either backend.
 
-To measure held-out exact nats per hidden hand card against the physical deal
-and a shuffled-observation control, or to inspect sampled hands and action
-scores at one closed TLA root, follow the
+To reproduce the opponent-hand head bake-off tables or check the adopted head
+across heuristic and `w64` closed TLA games, follow the
+[opponent hand head bake-off](../experiments/README.md#opponent-hand-head-bake-off).
+For single-run offline fitting and the fixed-world closed-root demo, see the
 [hand belief experiment commands](../experiments/README.md#conditional-opponent-hand-belief-experiment).
 
 ### Evidence, protocols, and limits
@@ -758,9 +763,14 @@ When `hands` is omitted (`None`), each `DeckWorld` keeps the native deal from
 counts against the branch's constraints, re-deals with `materialize_sampled_hand`, and
 records the materialized counts on `world.hand` as a `HandDraw` (counts only,
 without an ordered-draw log-probability). `HandBelief.sample` takes the
-chooser's native `Observation` and one `HandConditions` per proposed deck.
-`LearnedHandBelief` encodes that observation and calls the Torch-free
-`HandPredictionModel` methods `encode_for_sampling` and `next_card`.
+chooser's native `Observation` and one `HandConditions` per proposed deck. `LearnedHandBelief` encodes that
+observation once for the batch's candidate definition IDs via
+`HandPredictionModel.encode_for_sampling`, keeping the returned `HandEncoding`
+opaque outside the backend, and calls the Torch-free multiset method
+`HandPredictionModel.draw(encoded, row_indices, inputs, rng, *, check=None)`
+(reading `inputs.hidden_sizes` and forwarding `check` so search cancellation
+stops mid-draw). Offline evaluation scores target multisets through
+`HandPredictionModel.nll(encoded, row, inputs, target, rng) -> HandLikelihood`.
 
 - **Format scope (`Format`).** Use a scoped Limited or Constructed format.
   All three beliefs keep the observed main and sideboard sizes, even for custom
@@ -810,6 +820,8 @@ chooser's native `Observation` and one `HandConditions` per proposed deck.
 | `hands` on a non-acting viewer, or decision-memory predictor on a memoryless `Env` | `ValueError` before sampling or opening branches |
 | Root with `foretold > 0`, `face_down_exile > 0`, or `retained_selection` when `hands` is given | Keeps the branch's native deal (`world.hand` is `None`); skipped in training extraction and exact NLL |
 | Sampled hand fails constraint validation or `materialize_sampled_hand` | Counts that world as `infeasible`; if all worlds fail, raises `EmptyDeckSupport` |
+| Hand predictor checkpoint naming a retired head (or missing `head` once `additive` is retired) | `ValueError` from `load_hand_predictor` naming the head and commit `b97334650` |
+| Target hand outside `available` passed to `nll` | `ValueError` via `validate_target` |
 
 ## World identity
 

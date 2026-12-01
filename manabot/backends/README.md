@@ -260,8 +260,9 @@ the framework-free `opponent-deck-hypothesizer/v1` safetensors container and
 
 For conditional hands, `backend.hand_prediction` loads an
 `OpponentHandPredictor`. Its `opponent-hand-predictor/v1` checkpoint stores
-unprefixed object encoder weights and the sequential scoring head under
-`hand.`. Wrap the loaded predictor in `LearnedHandBelief` for search.
+unprefixed object encoder weights and the hand scoring head under `hand.`,
+recording `head` in its metadata header. Wrap the loaded predictor in
+`LearnedHandBelief` for search.
 
 `backend.hand_prediction_fit` fits the predictor on journal roots selected by
 `manabot.belief.hand_training`. Both backends resume from

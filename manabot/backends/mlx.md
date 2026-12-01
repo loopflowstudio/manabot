@@ -269,8 +269,8 @@ says to fit the sampler again or read it with manabot 0.2.5.
 `resolve("mlx").hand_prediction.load_hand_predictor(path, device=...)` loads a
 hand predictor trained by either backend. The predictor runs in float32 on CPU
 by default. Pass `device="mps"` to score on Metal. It encodes the viewer's
-observation using cached catalog programs, then scores each proposed deck
-and partial hand on its own card axis.
+observation using cached catalog programs, then draws or scores hidden hands on
+each proposed deck's card axis.
 
 Set `SelfPlay.hand_belief` with MLX self-play to fit the predictor from recorded
 closed games on the configured device. Switching between Torch and MLX on

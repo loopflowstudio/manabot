@@ -105,18 +105,57 @@ uv run python -m experiments.hand_belief demo --seed 7
 - `live` plays closed-decklist TLA games on the training split, extracts
   viewer-safe roots (skipping roots with `foretold`, `face_down_exile`,
   `retained_selection`, or an observation capacity error), fits
-  `OpponentHandPredictor` with Rao-Blackwellized random-prefix cross-entropy
-  weighted by hidden hand size, and scores held-out closed TLA games with exact
-  sub-multiset dynamic programming (falling back to the multi-order bound above
-  512 states). It prints held-out exact nats per hidden hand card for the
-  physical deal, the predictor, and a shuffled-observation control by turn
-  bucket with paired bootstrap deltas plus the share of sampled worlds that
-  materialized, writing `hand_scores.json` under `--out`. For a quick CPU smoke
-  run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
+  `OpponentHandPredictor`, and scores held-out closed TLA games in 16-root
+  chunks through `HandPredictionModel.nll` (exact multiset NLL, falling back to
+  the multi-order bound above 512 states for sequential heads). It prints
+  held-out nats per hidden hand card for the physical deal, the predictor, and
+  a shuffled-observation control by turn bucket with paired bootstrap deltas
+  plus the share of sampled worlds that materialized, writing `hand_scores.json`
+  under `--out`. For a quick CPU smoke run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
 - `demo --seed 7` replays one closed TLA root, printing three sampled worlds
   (each with its deck summary, uniform hand, and predictor hand) followed by
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
+
+### Opponent hand head bake-off
+
+`experiments/hand_heads.py` renders the report tables for the six-arm
+opponent-hand head bake-off (`experiments/reports/hand_heads.md`) and verifies
+the adopted `OpponentHandPredictor` head across `heuristic` and `w64` closed
+TLA games (local CPU, no playing-strength claim):
+
+```sh
+# Render the published bake-off tables from fetched evidence:
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/hand_heads/scores.json
+uv run python -m experiments.hand_heads report
+
+# Verify the adopted head on fresh heuristic + w64 closed TLA games:
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m experiments.hand_heads check --games 64 --held-out-games 24 --steps 100 --out .runs/hand-heads-check
+```
+
+- `report` reads `scores.json` from `--in` (default
+  `experiments/data/hand_heads`) and prints the per-surface (`heuristic`,
+  `w64`, combined) tables quoted by `experiments/reports/hand_heads.md`:
+  held-out NLL by turn bucket (`1–3`, `4–6`, `7+`, and all turns) with paired
+  game-bootstrap deltas against the physical deal, shuffled-observation control,
+  and board-zeroed `no_obs` control; the public color-screw and open-mana
+  slices; p50/p95 `LearnedHandBelief.sample` latency at 1, 8, and 32 decks;
+  sampled-hand materialization rate; and Torch↔MLX parity.
+- `check` caches extracted roots per surface (`heuristic`, `w64`), trains the
+  adopted head with turn-and-surface stratified sampling and cosine learning
+  rate decay, and writes `scores.json` plus a one-row summary of NLL by turn
+  bucket, both slices, 1/8/32-deck latency, `materialized N/N`, and MLX parity
+  under `1e-4`. Playing `w64` closed games materializes the frozen `w64`
+  teacher checkpoint from R2 on first run (requiring `--extra artifacts` and R2
+  credentials, or a warm local cache). A slice or bucket with zero held-out
+  roots is omitted from its table with the count shown rather than printed as
+  zero.
+- After adoption, losing heads are removed from `manabot/backends/` and only the
+  winning head remains on `OpponentHandPredictor`; the full six-arm run
+  (`additive`, board-zeroed `no_obs`, `film`, `cross_attention`, `fisher`, and
+  `fisher` with per-deck self-attention, three seeds each) is reproducible from
+  the bake-off commit named in `experiments/reports/hand_heads.md`.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

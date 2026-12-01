@@ -81,34 +81,55 @@ Three independent reviews converged on the same root causes:
 ## 3. Research & Implementation Tracks
 
 ### Track 1 — Hand Predictor Head Architecture Bake-Off
-Run a converged 3-seed bake-off on existing heuristic journals **plus** a strong
-`w64` closed-game journal (6k–8k steps with LR decay, `prefixes_per_row >= 4`,
-turn-stratified root sampling, and `stream_norm=True`), comparing:
+Run a converged 3-seed bake-off (`experiments/hand_heads.py`, reported in
+`experiments/reports/hand_heads.md`) on 4,000 heuristic + 4,000 `w64` closed
+TLA games (7,000 steps with cosine LR decay, `prefixes_per_row=4`,
+surface-and-turn-stratified root sampling, and `stream_norm=True`), comparing
+six arms:
 
-1. **Current `HandHead`** (`additive tanh` + unweighted mean pool).
-2. **`board=0` no-obs control** (isolates pure card-semantics + count
-   survivorship ceiling cleanly).
-3. **Surgical readout fix:** FiLM and/or bilinear board×card interaction +
-   typed zone pooling (separating opponent permanents/lands, agent permanents,
-   players) + explicit `hidden_size` / `remaining` / `played` scalars.
-4. **Root-cached candidate→board cross-attention (#1 challenger):** Run
-   `ObjectEncoder` once per root (`[B, N, D]`), then run one pre-norm
-   multi-head cross-attention block once per root with the union of candidate
-   definitions `definitions[U]` as queries and board objects (plus raw memory
-   summaries when enabled) as keys/values (`num_heads` with head width `% 8 == 0`,
-   explicit `q/k/v/out` linears for identical Torch/MLX names). Cache `[U, D]`
-   in `HandEncoding` and score `M` decks × `h` draws with a cheap FiLM per-step
-   head (zero-init final scorer = exact physical deal at init).
-5. **Factorization checks:** Exact Fisher noncentral hypergeometric DP
-   ($P(H) \propto \prod_c \binom{a_c}{H_c}\exp(\phi_c(H_c))$, exact multiset NLL
-   and backward sampling with zero neural passes per draw) vs. sequential
-   (optionally with 1-layer deck-set self-attention over the `C` deck cards for
-   within-hand explaining-away).
+1. **Incumbent (`additive`)**: current `HandHead` (`additive tanh` + unweighted
+   mean pool) under the converged protocol.
+2. **No-obs control (`film`, board zeroed)**: experiment-only FiLM subclass
+   whose encoder still runs card semantics and `stream_norm["definition"]` but
+   zeroes the board context, isolating the card-semantics + counts + scalar
+   ceiling cleanly.
+3. **FiLM (`film`)**: typed zone pooling over six board vectors (both player
+   rows, opponent cards, viewer permanents, opponent permanents, stack), deck
+   and partial-hand pools, and explicit `hidden_size` / `slots_left` / `played`
+   scalars, applying per-channel FiLM modulation to `tanh(card + counts)`.
+4. **Root-cached candidate→board cross-attention (`cross_attention`)**: run
+   `ObjectEncoder` once per root (`[B, N, D]`), then one pre-norm multi-head
+   cross-attention block once per root with the union of candidate definitions
+   as queries and encoded board objects as keys/values (flat `q`/`k`/`v`/`out`
+   `Linear`s and `LayerNorm(eps=1e-5)` so Torch and MLX share parameter names).
+   Cache the attended rows in an opaque `HandEncoding` and score draws with the
+   FiLM head (zero-init final scorer = exact physical deal at init).
+5. **Fisher (`fisher`)**: exact Fisher noncentral hypergeometric DP
+   ($P(H) \propto \prod_c \binom{a_c}{H_c}\exp(\phi_c(H_c))$) whose potentials
+   $\phi_c(k)$ read the cross-attended card rows, per-card counts, and root
+   `hidden_size`, with exact multiset NLL and backward sampling (no neural pass
+   per draw).
+6. **Fisher + deck set (`fisher`, `deck_attention=True`)**: adds one per-deck
+   self-attention layer over each proposed deck's card rows inside the potential
+   pass for within-hand explaining-away without cross-deck interaction.
 
-**Diagnostics:** Paired actual-board NLL and `predictor - shuffled` /
-`predictor - no_obs` per turn bucket (`1–3`, `4–6`, `7+`), **color-screw /
-uncastable-card** slice, **open-mana instant** slice, p50/p95 root-to-hands
-latency (1 / 8 / 32 decks), materialization rate, and Torch↔MLX parity.
+**Protocol & adoption:** Factorization is owned by the head:
+`HandPredictionModel` replaces `next_card` with multiset `draw` (forwarding
+`check` into each draw step) and `nll`, `HandInputs` carries `hidden_sizes`,
+`HandEncoding` stays opaque outside the backend, and `opponent-hand-predictor/v1`
+records `head` (and `deck_attention`) in its header. After the run, the winning
+head becomes the sole head on `OpponentHandPredictor` in Torch and MLX and
+losing heads are deleted (checkpoints naming a retired head, or omitting `head`
+once `additive` is retired, raise `ValueError` naming the head and commit
+`b97334650`).
+
+**Diagnostics:** Per surface (`heuristic`, `w64`, combined), paired actual-board
+NLL and `predictor - shuffled` / `predictor - no_obs` / `predictor - physical`
+per turn bucket (`1–3`, `4–6`, `7+`), public **color-screw** slice (turn ≥ 4
+roots whose opponent deck holds a nonland whose colored cost the opponent's
+battlefield cannot produce), **open-mana** slice (viewer-turn roots with ≥ 2
+untapped opponent lands), p50/p95 `LearnedHandBelief.sample` latency (1 / 8 / 32
+decks), materialization rate, Torch↔MLX parity, and dev convergence curves.
 
 ### Track 2 — Between-Decision Public Event Stream & `decision_memory` Fix / Replacement
 Stepping memory only at the viewer's own non-trivial decisions misses crucial
