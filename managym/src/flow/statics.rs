@@ -368,6 +368,8 @@ pub(super) struct LayerBoard {
     /// Some functioning static forbids casting spells and activating
     /// nonmana abilities (CR 101.2); its condition is read when asked.
     pub(super) has_nonmana_lock: bool,
+    /// Some functioning static makes spells cost more (CR 601.2f).
+    pub(super) has_spell_cost_increase: bool,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -503,6 +505,7 @@ impl Game {
             let mut has_combat_rules = false;
             let mut has_entry_trigger_suppression = false;
             let mut has_nonmana_lock = false;
+            let mut has_spell_cost_increase = false;
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -585,6 +588,8 @@ impl Game {
                         has_entry_trigger_suppression |=
                             matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                         has_nonmana_lock |= is_nonmana_lock(ability);
+                        has_spell_cost_increase |=
+                            matches!(ability, StaticAbility::SpellsCostMore { .. });
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -620,6 +625,8 @@ impl Game {
                     has_entry_trigger_suppression |=
                         matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                     has_nonmana_lock |= is_nonmana_lock(ability);
+                    has_spell_cost_increase |=
+                        matches!(ability, StaticAbility::SpellsCostMore { .. });
                     apply_play_static(
                         ability,
                         object,
@@ -679,6 +686,7 @@ impl Game {
                 has_combat_rules,
                 has_entry_trigger_suppression,
                 has_nonmana_lock,
+                has_spell_cost_increase,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,

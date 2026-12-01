@@ -699,20 +699,22 @@ impl Game {
         mut cost: ManaCost,
     ) -> ManaCost {
         let card_ref = cast.spell(&self.state[object]);
-        self.for_each_functioning_static(None, |source, ability| {
-            if let StaticAbility::SpellsCostMore {
-                who,
-                predicate,
-                mana,
-            } = ability
-            {
-                if who.includes(source.controller, player)
-                    && cast.matches_spell(self, object, predicate)
+        if self.layer_board().has_spell_cost_increase {
+            self.for_each_functioning_static(None, |source, ability| {
+                if let StaticAbility::SpellsCostMore {
+                    who,
+                    predicate,
+                    mana,
+                } = ability
                 {
-                    cost = cost.plus(mana);
+                    if who.includes(source.controller, player)
+                        && cast.matches_spell(self, object, predicate)
+                    {
+                        cost = cost.plus(mana);
+                    }
                 }
-            }
-        });
+            });
+        }
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
                 StaticAbility::CostsLessPerPermanent(predicate) => {
