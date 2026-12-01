@@ -38,6 +38,7 @@ __all__ = [
 if TYPE_CHECKING:
     from manabot.policy.decision_memory import MemoryFeatures
     from manabot.policy.spans import ObservationSelection
+    from managym import ObservationLimits
 
 MemoryCapacities = tuple[int, int, int, int]
 _CHUNK_ROWS = 32
@@ -50,6 +51,16 @@ _RECORD_COUNTS = slice(
 )
 _REFERENCE_DETAIL_COUNT = column("decision_references", "detail_count")
 _MEMBER_REFERENCE = column("decision_members", "reference")
+
+
+def memory_capacities(limits: ObservationLimits) -> MemoryCapacities:
+    """Capacities in the field order used by retained prefixes and archives."""
+    return (
+        limits.decision_records,
+        limits.decision_reference_details,
+        limits.decision_references,
+        limits.decision_members,
+    )
 
 
 @dataclass(frozen=True, eq=False, slots=True, weakref_slot=True)
@@ -475,10 +486,7 @@ class MemoryStore:
         row: int,
         identity: PrefixIdentity,
     ) -> Prefix:
-        if (
-            tuple(buffers.space.shapes[key][0] for key in MEMORY_FIELDS)
-            != self.capacities
-        ):
+        if memory_capacities(buffers.layout.limits) != self.capacities:
             raise ValueError("decision-memory capacity mismatch")
         if buffers.memory is not None:
             return Prefix(identity, buffers.memory.prefixes[row].tail)

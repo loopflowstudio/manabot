@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -9,7 +10,7 @@ import pytest
 
 import managym
 from managym.academy import cli, launch, server
-from managym.academy.opponent import set_policy_registry
+from managym.academy.opponent import policy_registry, set_policy_registry
 from managym.policy import (
     Policy,
     PolicyDescriptor,
@@ -185,6 +186,60 @@ def test_top_level_managym_opponents_cli_and_serve_discover_false(
         assert [o["name"] for o in opps] == ["zero"]
         launched = academy.new_game(opponent="zero", order="draw")
         assert "/?launch=" in launched.url
+
+
+def test_opponents_cli_combines_explicit_policies_without_discovery(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = tmp_path / "challenger.json"
+    first.write_text('{"provider":"manabot","config":{"kind":"heuristic"}}')
+    second = tmp_path / "reference.json"
+    second.write_text('{"provider":"manabot","config":{"kind":"greedy"}}')
+    registry = PolicyRegistry(providers={})
+    monkeypatch.setattr("managym.academy.opponent._registry", registry)
+
+    def unexpected_discovery(*args: object) -> None:
+        pytest.fail("The listing tried to discover ambient policies")
+
+    monkeypatch.setattr(
+        "manabot.sim.policy_provider.BaselineProvider.discover", unexpected_discovery
+    )
+    assert (
+        cli.main(
+            [
+                "academy",
+                "--policy",
+                str(first),
+                "--no-discover",
+                "opponents",
+                "--policy",
+                str(second),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    catalog = json.loads(capsys.readouterr().out)
+    assert {tuple(entry["aliases"]) for entry in catalog["opponents"]} == {
+        ("challenger",),
+        ("reference",),
+    }
+    assert all(entry["available"] for entry in catalog["opponents"])
+    assert policy_registry() is registry
+    assert registry.descriptors() == ()
+
+    assert cli.main(["opponents", "--no-discover", "--policy", str(first)]) == 0
+    assert "challenger" in capsys.readouterr().out
+
+    assert (
+        cli.main(
+            ["opponents", "--no-discover", "--policy", str(tmp_path / "missing.json")]
+        )
+        == 2
+    )
+    assert '"code": "policy.unavailable"' in capsys.readouterr().err
 
 
 def test_file_policy_loader_supports_future_annotations_and_dataclass(

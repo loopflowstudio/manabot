@@ -6,7 +6,8 @@ Its forward uses the integer lookups in a `Prepared` batch from
 `manabot.policy.prepare`.
 
 Learner batches select the catalog programs their observations reference.
-Inference uses the full catalog schedule. The GRU keeps separate input and
+Inference uses the full schedule unless the caller supplies extra definitions
+for a selected program pass. The GRU keeps separate input and
 recurrent biases for Adam and global gradient-norm clipping.
 
 Compute precision is policy-owned. Unless given, it follows the model's width
@@ -25,7 +26,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from types import TracebackType
-from typing import Literal, cast
+from typing import ClassVar, Literal, cast
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -71,11 +72,7 @@ from manabot.policy.prepare import (
 )
 from manabot.policy.protocol import InferenceResult, Precision
 from manabot.policy.readings import Readings
-from manabot.policy.spans import (
-    ObservationSpans,
-    PolicyObservation,
-    observation_spans,
-)
+from manabot.policy.spans import PolicyObservation
 import managym
 
 # -- building blocks -----------------------------------------------------------------
@@ -304,6 +301,15 @@ class Continuation(nn.Module):
 # -- the policy ----------------------------------------------------------------------
 
 
+type ParameterLeaves = tuple[mx.array, ...]
+
+
+@dataclass(frozen=True)
+class _ProgramCache:
+    programs: mx.array
+    weights: ParameterLeaves
+
+
 @dataclass
 class _Static:
     """Per-model constants and inference caches kept off the parameter tree."""
@@ -312,18 +318,38 @@ class _Static:
     named_names: mx.array  # their name rows
     tables: Tables
     space: ObservationSpace
-    cache: dict[str, mx.array] = field(default_factory=dict)
+    admission_spec: admission.Spec | None = None
+    program_cache: _ProgramCache | None = None
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
     )
 
 
-def parameter_ids(parameters: dict[str, object]) -> tuple[int, ...]:
-    return tuple(id(value) for _, value in tree_flatten(parameters))
+@dataclass(frozen=True)
+class _EncodedObjects:
+    rows: mx.array  # original object coordinates, followed by any critic token
+    validity: mx.array
+    programs: mx.array | None
+    definitions: mx.array | None
+    shared: mx.array
+    frame_context: mx.array
+
+
+def parameter_leaves(parameters: dict[str, object]) -> ParameterLeaves:
+    # Keep the array wrappers alive so Python cannot recycle their identities.
+    return tuple(value for _, value in tree_flatten(parameters))
+
+
+def same_parameters(left: ParameterLeaves, right: ParameterLeaves) -> bool:
+    return len(left) == len(right) and all(
+        a is b for a, b in zip(left, right, strict=True)
+    )
 
 
 class MLXActorCritic(nn.Module):
-    _cast_state: tuple[tuple[int, ...], tuple[int, ...]] | None
+    _cast_state: tuple[ParameterLeaves, ParameterLeaves] | None
+
+    _object_encoder: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -363,7 +389,8 @@ class MLXActorCritic(nn.Module):
         self.player_embedding = Projection(dims.player, hidden)
         self.card_embedding = Projection(dims.card, hidden)
         self.perm_embedding = Projection(dims.permanent, hidden)
-        self.action_embedding = Projection(dims.action, hidden)
+        if not self._object_encoder:
+            self.action_embedding = Projection(dims.action, hidden)
 
         def attention_layer(*, ownership: bool) -> ObjectAttention:
             return ObjectAttention(
@@ -380,31 +407,38 @@ class MLXActorCritic(nn.Module):
 
         if config.attention_on:
             self.attention = attention_layer(ownership=True)
-        self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
-        self.policy_head = nn.Sequential(
-            nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, 1)
-        )
-        self.value_head = nn.Sequential(
-            nn.Linear(hidden, hidden),
-            nn.ReLU(),
-            nn.Identity(),  # MeanPoolingLayer's slot; pooling follows the saved mode
-            nn.Linear(hidden, hidden),
-            nn.ReLU(),
-            nn.Linear(hidden, 3 if config.value_kind == "categorical_wdl" else 1),
-        )
+        if not self._object_encoder:
+            self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
+            self.policy_head = nn.Sequential(
+                nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, 1)
+            )
+            self.value_head = nn.Sequential(
+                nn.Linear(hidden, hidden),
+                nn.ReLU(),
+                nn.Identity(),  # MeanPoolingLayer's slot; pooling follows the saved mode
+                nn.Linear(hidden, hidden),
+                nn.ReLU(),
+                nn.Linear(hidden, 3 if config.value_kind == "categorical_wdl" else 1),
+            )
         self.extra_attention = [
             attention_layer(ownership=False) for _ in range(dims.layers - 1)
         ]
-        if config.value_aggregation == "value_token":
+        if config.value_aggregation == "value_token" and not self._object_encoder:
             self.value_token = mx.random.normal((1, 1, hidden)) * hidden**-0.5
-        if config.policy_film:
+        if config.policy_film and not self._object_encoder:
             self.policy_film = zero_projection(hidden)
         self.link_from_target = [nn.Linear(hidden, hidden) for _ in range(dims.links)]
         self.link_to_target = [nn.Linear(hidden, hidden) for _ in range(dims.links)]
         hashed_buckets = 0 if config.catalog_records() else tables.record_buckets
         self.facts = Facts(dims, hashed_buckets)
         self.shared_effects = SharedEffects(dims, hashed_buckets)
-        self.name_candidates = NameCandidates(dims)
+        self.name_candidates = None
+        if (
+            not self._object_encoder
+            or config.definition_names
+            or config.decision_memory != "none"
+        ):
+            self.name_candidates = NameCandidates(dims)
         if config.decision_memory != "none":
             self.decision_memory = DecisionMemory(
                 config.decision_memory, config.decision_memory_summaries, hidden
@@ -443,15 +477,15 @@ class MLXActorCritic(nn.Module):
                 config.belief_count_buckets, hidden
             )
             self.belief_global_embedding = Projection(2, hidden)
-        if config.focus_film:
+        if config.focus_film and not self._object_encoder:
             self.focus_film = nn.Linear(dims.focus * hidden, hidden, bias=False)
         # Draw the critic query last so the actor starts from the same weights
         # as a masked-mean policy constructed with the same seed.
-        if config.value_aggregation == "attention_readout":
+        if config.value_aggregation == "attention_readout" and not self._object_encoder:
             self.value_readout = AttentionReadout(hidden, dims.heads)
         named = (
             np.flatnonzero(tables.name_definitions)
-            if self.has_programs
+            if self.has_programs and self.name_candidates is not None
             else np.empty(0, np.int64)
         )
         # Underscore attributes outside the module tree: never parameters.
@@ -475,6 +509,10 @@ class MLXActorCritic(nn.Module):
         tables = self._static.tables
         exported: dict[str, np.ndarray] = {}
         for field_name, buffer_name in Tables.BUFFERS.items():
+            if self.name_candidates is None and buffer_name.startswith(
+                "name_candidates."
+            ):
+                continue
             value = getattr(tables, field_name)
             if value is None or (value.size == 0 and field_name != "is_agent"):
                 continue
@@ -654,12 +692,23 @@ class MLXActorCritic(nn.Module):
         try:
             # A frozen inference scope can recognize these casts of its own masters.
             object.__setattr__(
-                self, "_cast_state", (parameter_ids(masters), parameter_ids(casts))
+                self,
+                "_cast_state",
+                (parameter_leaves(masters), parameter_leaves(casts)),
             )
             yield
         finally:
             self.update(masters)
             object.__setattr__(self, "_cast_state", None)
+
+    def _master_parameters(self) -> ParameterLeaves:
+        """Identify the underlying weights while their original casts are installed."""
+        current = parameter_leaves(self.parameters())
+        if self._cast_state is not None:
+            masters, casts = self._cast_state
+            if same_parameters(current, casts):
+                return masters
+        return current
 
     def memory_gates(self) -> dict[str, float]:
         """Effective memory gates at the update reporting boundary."""
@@ -682,10 +731,12 @@ class MLXActorCritic(nn.Module):
         inference: bool = False,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
-        """Admit and index raw host observations; malformed inputs are refused."""
-        measured = self._admit_observation(obs, belief)
-        return self._prepare_rows(measured, inference, belief, memory_roots)
+        """Admit and index host observations and optional extra transport IDs."""
+        return self._prepare_observation(
+            obs, inference, belief, memory_roots, program_definitions
+        )
 
     def prepare_admitted(
         self,
@@ -697,23 +748,30 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index unchanged rows previously checked for this policy's configuration."""
-        space = self._static.space
-        rows = observation_spans(
-            obs,
-            space,
-            bucketed=self.bucketed_shapes,
-            objects=self.object_trimming(),
-            minimum_needs=needs,
+        return self._prepare_observation(
+            obs, inference, belief, memory_roots, admit=False, needs=needs
         )
-        return self._prepare_rows(rows, inference, belief, memory_roots)
 
-    def _prepare_rows(
+    def _prepare_observation(
         self,
-        obs: ObservationSpans,
+        obs: PolicyObservation,
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
+        program_definitions: np.ndarray | None = None,
+        *,
+        admit: bool = True,
+        needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
+        spec = self._admission_spec()
+        rows = admission.native_rows(
+            obs,
+            spec,
+            bucketed=self.bucketed_shapes,
+            admit=admit,
+            belief=belief,
+            minimum_needs=needs,
+        )
         # Learner compaction requires inert object padding.
         compact_learner = (
             not inference and self.bucketed_shapes and self.object_trimming()
@@ -730,39 +788,50 @@ class MLXActorCritic(nn.Module):
             facts = "used_columns"
         elif compact_learner:
             facts = "live_rows"
+        if inference and not self.training and self._static.program_cache is not None:
+            program_definitions = None
         return prepare(
-            obs,
-            self._static.tables,
+            rows,
+            spec.packed_input,
+            admit=admit,
             attention=attention,
             belief=belief,
             facts=facts,
-            select_programs=not inference,
+            select_programs=not inference or program_definitions is not None,
+            program_definitions=program_definitions,
             binding=self._binding(),
             memory_summaries=self.config.decision_memory_summaries
             if self.config.decision_memory != "none"
             else 0,
             memory_fold=self.config.decision_memory == "gru",
             memory_roots=memory_roots,
-            value_token=self.config.value_aggregation == "value_token",
+            value_token="value_token" in self,
         )
 
     def check_observation(
         self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
     ) -> np.ndarray | None:
         """The shared admission checks on raw rows, before booleans or lookups."""
-        measured = self._admit_observation(obs, belief)
-        return measured.needs
+        return admission.admit(
+            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+        ).needs
 
-    def _admit_observation(
-        self, obs: PolicyObservation, belief: BeliefRows[np.ndarray] | None
-    ) -> ObservationSpans:
+    def _admission_spec(self) -> admission.Spec:
         definition_count = (
             0 if self.has_programs else self.card_definitions.weight.shape[0]
         )
-        spec = admission.Spec(
-            self.config, self._static.space, self._static.tables, definition_count
-        )
-        return admission.admit(obs, spec, bucketed=self.bucketed_shapes, belief=belief)
+        static: _Static = self._static
+        spec = static.admission_spec
+        if (
+            spec is None
+            or spec.model is not self.config
+            or spec.definition_count != definition_count
+        ):
+            spec = admission.Spec(
+                self.config, static.space, static.tables, definition_count
+            )
+            static.admission_spec = spec
+        return spec
 
     # Programs ----------------------------------------------------------------------
 
@@ -791,18 +860,23 @@ class MLXActorCritic(nn.Module):
             return table.at[mx.array(programs.rows)].add(encoded)
 
     def cache_programs(self) -> None:
-        """Encode the catalog once on the inference device for fixed weights."""
+        """Encode the catalog once on the inference device in evaluation mode."""
+        if self.training:
+            raise RuntimeError("cache_programs requires evaluation mode")
         with mx.stream(self.inference_device):
             programs = self.programs()
             if programs is not None:
                 mx.eval(programs)
-                self._static.cache["programs"] = programs
+                self._static.program_cache = _ProgramCache(
+                    programs, self._master_parameters()
+                )
 
     def clear_cache(self) -> None:
-        self._static.cache.clear()
+        self._static.program_cache = None
 
     def prepare_inference(self) -> None:
-        """Cast fixed weights to the compute dtype and cache the encoded catalog."""
+        """Enter evaluation mode, cast fixed weights and cache their catalog."""
+        self.eval()
         self.clear_cache()
         with mx.stream(self.inference_device):
             self.set_dtype(precision_dtype(self.precision))
@@ -846,6 +920,7 @@ class MLXActorCritic(nn.Module):
         if not self.config.definition_names:
             return programs
         static: _Static = self._static
+        assert self.name_candidates is not None
         names = _take(self.name_candidates.embedding.weight, static.named_names)
         return programs.at[static.named_rows].add(names)
 
@@ -886,8 +961,7 @@ class MLXActorCritic(nn.Module):
             return logits, expected_outcome(outcome_probabilities(raw))
         return logits, raw.squeeze(-1)
 
-    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
-        """Inside forward_precision, expose the critic before its host-facing float32 cast."""
+    def _encode_objects(self, batch: Prepared[np.ndarray]) -> _EncodedObjects:
         if not isinstance(batch, Prepared):
             raise TypeError("policy forward requires a Prepared batch")
         if batch.guard is not None:
@@ -897,9 +971,15 @@ class MLXActorCritic(nn.Module):
             raise ValueError("prepared batch belongs to another policy configuration")
         hidden = self.dims.hidden
         b = batch.batch
-        programs = static.cache.get("programs")
-        if programs is None:
+        cached = None if self.training else static.program_cache
+        if cached is None:
             programs = self.programs(batch.programs)
+        else:
+            if not same_parameters(cached.weights, self._master_parameters()):
+                raise RuntimeError(
+                    "cached inference policy changed; clear_cache before reuse"
+                )
+            programs = cached.programs
         # Every object reader sees the normalized table; raw `programs` keep
         # scoring naming candidates.
         cards = self.semantic_cards
@@ -1051,6 +1131,7 @@ class MLXActorCritic(nn.Module):
         summaries = None
         if self.config.decision_memory != "none":
             assert batch.memory is not None and programs is not None
+            assert self.name_candidates is not None
             summaries = self.decision_memory(
                 batch.memory,
                 cards.token_embedding.weight,
@@ -1058,9 +1139,23 @@ class MLXActorCritic(nn.Module):
                 self.name_candidates.embedding.weight,
             )
         encoded = self._attend_objects(objects, validity, batch, summaries)
-        values = self._value_from_objects(encoded, validity)
+        return _EncodedObjects(
+            encoded,
+            validity,
+            programs,
+            definitions if cards is not None else None,
+            shared,
+            frame_context,
+        )
+
+    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
+        """Inside forward_precision, expose the critic before its host-facing float32 cast."""
+        state = self._encode_objects(batch)
+        values = self._value_from_objects(state.rows, state.validity)
+        b, count = state.validity.shape
+        hidden = self.dims.hidden
         # The neutral critic token has no object coordinates for focus or FiLM.
-        encoded_objects = encoded[:, :count]
+        encoded_objects = state.rows[:, :count]
         # A horizon bootstrap can contain only non-acting viewers.
         if not batch.legal_batches.size:
             return mx.full(batch.legal.shape, -1e8, dtype=mx.float32), values
@@ -1070,9 +1165,10 @@ class MLXActorCritic(nn.Module):
         actions = self.action_embedding(self._floating(batch.action_features))
         actions = (
             actions
-            + _take(frame_context, mx.array(batch.action_frames))
+            + _take(state.frame_context, mx.array(batch.action_frames))
             * self._floating(batch.action_frame_mask)[:, None]
         )
+        assert self.name_candidates is not None
         names = self.name_candidates.embedding.weight
         actions = (
             actions
@@ -1091,9 +1187,9 @@ class MLXActorCritic(nn.Module):
             / self._floating(batch.group_counts)[:, None]
             * self._floating(batch.group_mask)[:, None]
         )
-        if programs is not None:
-            actions = actions + _take(programs, mx.array(batch.candidate_rows))
-        actions = actions + _take(shared, legal_batches)
+        if state.programs is not None:
+            actions = actions + _take(state.programs, mx.array(batch.candidate_rows))
+        actions = actions + _take(state.shared, legal_batches)
         post = encoded_objects.reshape(b * count, hidden)
         focus = batch.focus
         focused = _take(post, mx.array(focus.reshape(-1))).reshape(*focus.shape, hidden)
@@ -1104,7 +1200,7 @@ class MLXActorCritic(nn.Module):
             actions = actions * (1 + self.focus_film(focused))
         informed = self.action_layer(mx.concatenate([actions, focused], axis=-1))
         if "policy_film" in self:
-            valid_mask = validity[..., None]
+            valid_mask = state.validity[..., None]
             pooled_state = (encoded_objects * valid_mask).sum(1) / mx.maximum(
                 valid_mask.sum(1), 1
             )
@@ -1421,6 +1517,27 @@ def frozen_state(states: mx.array, index: int) -> mx.array:
     return mx.stop_gradient(mx.take(states, mx.array(index), axis=0))
 
 
+class ObjectEncoder(MLXActorCritic):
+    """The shared object trunk for a model with its own prediction head."""
+
+    _object_encoder = True
+
+    def encode_objects(
+        self, batch: Prepared[np.ndarray]
+    ) -> tuple[mx.array, mx.array, mx.array | None]:
+        """Return object rows, validity and the semantic definitions those rows read."""
+        with self.forward_precision():
+            state = self._encode_objects(batch)
+        return (
+            state.rows[:, : state.validity.shape[1]],
+            state.validity,
+            state.definitions,
+        )
+
+    def __call__(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
+        raise TypeError("ObjectEncoder requires encode_objects")
+
+
 class PolicyInference:
     """An unchanged inference policy and its optional weight-only program cache."""
 
@@ -1430,37 +1547,33 @@ class PolicyInference:
         self.agent = agent
         self.cache_catalog = cache_catalog
         self._closed = False
-        self._weights = parameter_ids(agent.parameters())
+        self._weights = agent._master_parameters()
         self._device = agent.inference_device
         self.memory = CollectionMemory[mx.array](
             mx.concatenate, mx.stack, frozen_state, mx.async_eval
         )
         self._precision = agent.precision
         self._binding = agent._binding()
+        self._was_training = agent.training
+        agent.eval()
         agent.clear_cache()
 
     def _check(self) -> None:
         if self._closed:
             raise RuntimeError("inference scope is closed")
-        current = parameter_ids(self.agent.parameters())
-        cast_state = self.agent._cast_state
-        same_weights = (
-            current == self._weights
-            if cast_state is None
-            else cast_state == (self._weights, current)
-        )
         if (
-            self._binding != self.agent._binding()
+            self.agent.training
+            or self._binding != self.agent._binding()
             or self._precision != self.agent.precision
             or self._device != self.agent.inference_device
-            or not same_weights
+            or not same_parameters(self._weights, self.agent._master_parameters())
         ):
             self.memory.clear()
             raise RuntimeError("inference policy changed within its scope")
 
     def cache_programs(self) -> None:
         self._check()
-        if self.cache_catalog and "programs" not in self.agent._static.cache:
+        if self.cache_catalog and self.agent._static.program_cache is None:
             self.agent.cache_programs()
 
     def __enter__(self) -> "PolicyInference":
@@ -1473,9 +1586,13 @@ class PolicyInference:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        if self._closed:
+            return
         self._closed = True
+        self._weights = ()
         self.memory.clear()
         self.agent.clear_cache()
+        self.agent.train(self._was_training)
 
     def prepare(self, obs: PolicyObservation) -> Prepared[np.ndarray]:
         self._check()

@@ -17,7 +17,7 @@ from manabot.env.observation import (
 from manabot.infra.config import RewardConfig
 from manabot.policy.buckets import BucketSizes, bucket, sizes_of
 from manabot.policy.prepare import MIN_LIVE_FACT_ROWS, PROGRAM_KINDS
-from manabot.policy.spans import ObservationSelection, observation_spans
+from manabot.policy.spans import ObservationSelection, batch_layout, observation_spans
 from manabot.training.rollout.collection import Collector, collect, open_collector
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
@@ -164,7 +164,7 @@ def test_outputs_and_gradients_match_default(history: bool, streams: bool) -> No
         assert (
             sizes_of(
                 prepared.bucket_needs,
-                agent.observation_space,
+                buckets.capacities,
                 objects=True,
             )
             == buckets
@@ -190,9 +190,9 @@ def test_row_needs_regroup_to_the_measured_buckets(objects: bool) -> None:
     rng = np.random.default_rng(0)
     for _ in range(20):
         rows = rng.choice(len(needs), size=rng.integers(1, len(needs)), replace=False)
-        assert sizes_of(needs[rows], space, objects=objects) == _buckets(
-            obs.select(rows), space, objects=objects
-        )
+        assert sizes_of(
+            needs[rows], batch_layout(obs.layout).axis_capacities, objects=objects
+        ) == _buckets(obs.select(rows), space, objects=objects)
 
 
 def test_collection_records_each_rows_measured_needs() -> None:

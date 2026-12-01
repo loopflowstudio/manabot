@@ -19,7 +19,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Literal, Optional, Tuple
+from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Tuple
 
 import numpy as np
 import torch
@@ -47,7 +47,7 @@ from manabot.policy import admission
 from manabot.policy.buckets import (
     object_trimming,
 )
-from manabot.policy.catalog import fresh_policy_tables
+from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.prepare import (
@@ -62,9 +62,7 @@ from manabot.policy.protocol import InferenceResult
 from manabot.policy.readings import Readings, fresh_readings
 from manabot.policy.spans import (
     ObservationSelection,
-    ObservationSpans,
     PolicyObservation,
-    observation_spans,
 )
 import managym
 
@@ -91,6 +89,7 @@ class EmbeddedObservation:
     frame_context: torch.Tensor
     # Raw executable programs; object inputs separately add public name identity.
     programs: torch.Tensor | None
+    definitions: torch.Tensor | None
 
 
 def sample_rows(
@@ -135,6 +134,8 @@ class ActorCritic(nn.Module):
     Debug logging uses explicit category tags to help diagnose issues,
     such as why the model appears to always select the default action.
     """
+
+    _object_encoder: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -197,13 +198,14 @@ class ActorCritic(nn.Module):
         self.player_embedding = ProjectionLayer(dims.player, embed_dim)
         self.card_embedding = ProjectionLayer(dims.card, embed_dim)
         self.perm_embedding = ProjectionLayer(dims.permanent, embed_dim)
-        # Embed policy features; validity only masks legal rows.
-        self.action_embedding = ProjectionLayer(dims.action, embed_dim)
+        if not self._object_encoder:
+            # Embed policy features; validity only masks legal rows.
+            self.action_embedding = ProjectionLayer(dims.action, embed_dim)
+            self.logger.info(f"Action embedding: ({dims.action} -> {embed_dim})")
 
         self.logger.info(f"Player embedding: ({dims.player} -> {embed_dim})")
         self.logger.info(f"Card embedding: ({dims.card} -> {embed_dim})")
         self.logger.info(f"Permanent embedding: ({dims.permanent} -> {embed_dim})")
-        self.logger.info(f"Action embedding: ({dims.action} -> {embed_dim})")
 
         # Global game state processor via attention.
         def attention_layer(*, ownership: bool) -> GameObjectAttention:
@@ -228,28 +230,27 @@ class ActorCritic(nn.Module):
         else:
             self.logger.info("Attention is off")
 
-        # Action processing: Concatenate action embedding with focus object embeddings.
-        actions_with_focus_dim = (self.max_focus_objects + 1) * embed_dim
-        self.action_layer = ProjectionLayer(actions_with_focus_dim, embed_dim)
-        self.logger.info(f"Action layer: ({actions_with_focus_dim} -> {embed_dim})")
-
-        # Policy and value heads.
-        self.policy_head = nn.Sequential(
-            layer_init(nn.Linear(embed_dim, embed_dim)),
-            nn.ReLU(),
-            layer_init(nn.Linear(embed_dim, 1), gain=0.01),
-        )
-        value_dim = 3 if config.value_kind == "categorical_wdl" else 1
-        self.value_head = nn.Sequential(
-            layer_init(nn.Linear(embed_dim, embed_dim)),
-            nn.ReLU(),
-            MeanPoolingLayer(dim=1),
-            layer_init(nn.Linear(embed_dim, embed_dim)),
-            nn.ReLU(),
-            layer_init(nn.Linear(embed_dim, value_dim)),
-        )
-        self.logger.info(f"Policy head: ({embed_dim} -> 1)")
-        self.logger.info(f"Value head: ({embed_dim} -> {value_dim})")
+        if not self._object_encoder:
+            # Concatenate each action embedding with its focus object embeddings.
+            actions_with_focus_dim = (self.max_focus_objects + 1) * embed_dim
+            self.action_layer = ProjectionLayer(actions_with_focus_dim, embed_dim)
+            self.logger.info(f"Action layer: ({actions_with_focus_dim} -> {embed_dim})")
+            self.policy_head = nn.Sequential(
+                layer_init(nn.Linear(embed_dim, embed_dim)),
+                nn.ReLU(),
+                layer_init(nn.Linear(embed_dim, 1), gain=0.01),
+            )
+            value_dim = 3 if config.value_kind == "categorical_wdl" else 1
+            self.value_head = nn.Sequential(
+                layer_init(nn.Linear(embed_dim, embed_dim)),
+                nn.ReLU(),
+                MeanPoolingLayer(dim=1),
+                layer_init(nn.Linear(embed_dim, embed_dim)),
+                nn.ReLU(),
+                layer_init(nn.Linear(embed_dim, value_dim)),
+            )
+            self.logger.info(f"Policy head: ({embed_dim} -> 1)")
+            self.logger.info(f"Value head: ({embed_dim} -> {value_dim})")
 
         self.belief_count_buckets = int(config.belief_count_buckets)
         if self.belief_count_buckets > 0:
@@ -292,7 +293,7 @@ class ActorCritic(nn.Module):
         )
         self.value_token = (
             nn.Parameter(torch.randn(1, 1, embed_dim) / embed_dim**0.5)
-            if config.value_aggregation == "value_token"
+            if not self._object_encoder and config.value_aggregation == "value_token"
             else None
         )
         self.decision_memory = (
@@ -322,7 +323,7 @@ class ActorCritic(nn.Module):
         # start. Zero weights keep the initial function additive, and skip_init
         # draws no RNG, so earlier parameters keep their historical values.
         self.policy_film: nn.Linear | None = None
-        if config.policy_film:
+        if config.policy_film and not self._object_encoder:
             self.policy_film = torch.nn.utils.skip_init(nn.Linear, embed_dim, embed_dim)
             nn.init.zeros_(self.policy_film.weight)
             nn.init.zeros_(self.policy_film.bias)
@@ -362,18 +363,24 @@ class ActorCritic(nn.Module):
             numeric=dims.effect,
             vocabulary=record_vocabulary,
         )
-        self.name_candidates = NameCandidateEncoder(
-            tables.definitions,
-            embed_dim,
-            tables.program_rows,
-            onto_definitions=config.definition_names,
-        )
+        self.name_candidates = None
+        if (
+            not self._object_encoder
+            or config.definition_names
+            or self.decision_memory is not None
+        ):
+            self.name_candidates = NameCandidateEncoder(
+                tables.definitions,
+                embed_dim,
+                tables.program_rows,
+                onto_definitions=config.definition_names,
+            )
+            self.name_candidates.bucketed = bucketed_shapes
 
         # An execution choice of the training stage, never model state: no
         # parameter, buffer or configuration field records it.
         self.bucketed_shapes = bucketed_shapes
         self.live_tokens = live_tokens
-        self.name_candidates.bucketed = self.bucketed_shapes
 
         # Spells and abilities read the definition's program. A zero-initialized
         # source projection adds the source object's pre-attention embedding.
@@ -387,7 +394,8 @@ class ActorCritic(nn.Module):
         # under the same seed, so the two readouts start from one shared model.
         self.value_readout = (
             AttentionReadout(embed_dim, config.num_attention_heads)
-            if config.value_aggregation == "attention_readout"
+            if not self._object_encoder
+            and config.value_aggregation == "attention_readout"
             else None
         )
 
@@ -414,7 +422,7 @@ class ActorCritic(nn.Module):
         # until W moved. Built last so every other parameter keeps the draws
         # of the model without it.
         self.focus_film: nn.Linear | None = None
-        if config.focus_film:
+        if config.focus_film and not self._object_encoder:
             self.focus_film = layer_init(
                 nn.Linear(self.max_focus_objects * embed_dim, embed_dim, bias=False)
             )
@@ -455,6 +463,8 @@ class ActorCritic(nn.Module):
             parent, _, field = name.rpartition(".")
             module = self.get_submodule(parent) if parent else self
             buffers[name] = to_numpy(buffer_on(module, field, torch.device("cpu")))
+        if self.name_candidates is None:
+            buffers.update(name_buffers(buffers.get("semantic_cards.definition_rows")))
         spec = admission.Spec(
             self.config,
             self.observation_space,
@@ -480,25 +490,29 @@ class ActorCritic(nn.Module):
         inference: bool = False,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
-        """Validate host buffers and build the shared policy input exactly once."""
-        bucketed, tables = self._admit_observation(obs, belief)
-        return self._prepare_rows(bucketed, tables, inference, belief, memory_roots)
+        """Validate host buffers and build the shared policy input exactly once.
+
+        `program_definitions` supplies extra one-based transport definition IDs
+        for a consumer that scores cards outside the observation.
+        """
+        return self._prepare_observation(
+            obs,
+            self._admission_spec(),
+            inference,
+            belief,
+            memory_roots,
+            program_definitions,
+        )
 
     def check_observation(
         self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
     ) -> np.ndarray | None:
-        """Validate the current rows and return their measured extents when bucketed."""
-        bucketed, _ = self._admit_observation(obs, belief)
-        return bucketed.needs
-
-    def _admit_observation(
-        self, obs: PolicyObservation, belief: BeliefRows[np.ndarray] | None
-    ) -> tuple[ObservationSpans, Tables]:
-        spec = self._admission_spec()
+        """Validate the rows and return their measured extents when bucketed."""
         return admission.admit(
-            obs, spec, bucketed=self.bucketed_shapes, belief=belief
-        ), spec.tables
+            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+        ).needs
 
     def prepare_admitted(
         self,
@@ -516,25 +530,37 @@ class ActorCritic(nn.Module):
         MPS uses bucketed object columns for inference and bucketed live fact
         routes for both inference and learning.
         """
-        rows = observation_spans(
+        return self._prepare_observation(
             obs,
-            self.observation_space,
-            bucketed=self.bucketed_shapes,
-            objects=self.object_trimming(),
-            minimum_needs=needs,
-        )
-        return self._prepare_rows(
-            rows, self._admission_spec().tables, inference, belief, memory_roots
+            self._admission_spec(),
+            inference,
+            belief,
+            memory_roots,
+            admit=False,
+            needs=needs,
         )
 
-    def _prepare_rows(
+    def _prepare_observation(
         self,
-        obs: ObservationSpans,
-        tables: Tables,
+        obs: PolicyObservation,
+        spec: admission.Spec,
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
+        program_definitions: np.ndarray | None = None,
+        *,
+        admit: bool = True,
+        needs: np.ndarray | None = None,
+        include_programs: bool = True,
     ) -> Prepared[np.ndarray]:
+        rows = admission.native_rows(
+            obs,
+            spec,
+            bucketed=self.bucketed_shapes,
+            admit=admit,
+            belief=belief,
+            minimum_needs=needs,
+        )
         device = self.device_type
         # Learners and CUDA inference keep padded attention; power-of-two
         # column counts on MPS bound the distinct Metal attention graphs.
@@ -551,10 +577,16 @@ class ActorCritic(nn.Module):
             facts = "bucketed_live_rows"
         elif inference and device == "cpu" and not self.bucketed_shapes:
             facts = "used_columns"
-        full_catalog = inference or (self.bucketed_shapes and device == "cuda")
+        if inference and self._program_cache is not None:
+            program_definitions = None
+        full_catalog = program_definitions is None and (
+            inference or (self.bucketed_shapes and device == "cuda")
+        )
         return prepare(
-            obs,
-            tables,
+            rows,
+            spec.packed_input,
+            admit=admit,
+            include_programs=include_programs,
             attention=attention,
             belief=belief,
             facts=facts,
@@ -564,6 +596,7 @@ class ActorCritic(nn.Module):
             memory_roots=memory_roots,
             binding=self._binding(),
             select_programs=not full_catalog,
+            program_definitions=program_definitions,
         )
 
     def _evaluate_outputs(
@@ -677,12 +710,15 @@ class ActorCritic(nn.Module):
             for value in (*self.parameters(), *self.buffers())
         )
 
-    @torch.no_grad()
     def cache_programs(self) -> None:
         """Cache the full catalog for an unchanged inference policy."""
+        self._cache_programs(self._admission_spec())
+
+    @torch.no_grad()
+    def _cache_programs(self, spec: admission.Spec) -> None:
         self._program_cache = (
             self.semantic_cards.definitions(
-                on_device(self._admission_spec().tables.full_programs, device_of(self))
+                on_device(spec.tables.full_programs, device_of(self))
             )
             if self.semantic_cards is not None
             else None
@@ -717,51 +753,9 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
-        if not isinstance(obs, Prepared) or not isinstance(obs.legal, torch.Tensor):
-            raise TypeError(
-                "policy forward requires device Prepared rows from prepare/on_device"
-            )
-        if obs.guard is not None:
-            obs.guard(self)
-        if obs.binding != self._binding():
-            raise ValueError(
-                "observation was admitted for a different policy configuration"
-            )
-        programs = None
-        if not torch.is_grad_enabled() and self._program_cache is not None:
-            if self._cache_versions != self._parameter_versions():
-                raise RuntimeError(
-                    "cached inference policy changed; clear_cache before reuse"
-                )
-            programs = self._program_cache
+        encoded, state = self._encode_objects(obs)
         capacity = obs.legal.shape
-        state = self._gather_object_embeddings(obs, programs)
         batches, slots = obs.legal_batches, obs.legal_slots
-        live = None
-        if obs.live_index is not None and obs.live_offsets is not None:
-            live = LiveTokens(
-                obs.live_index,
-                obs.live_offsets,
-                obs.batch,
-                state.objects.shape[1] + int(self.value_token is not None),
-            )
-        summaries = None
-        if self.decision_memory is not None:
-            assert obs.memory is not None and self.semantic_cards is not None
-            summaries = self.decision_memory(
-                obs.memory,
-                self.semantic_cards.token_embedding,
-                self.name_candidates.public_definitions(state.programs),
-                self.name_candidates.embedding,
-            )
-        encoded = self._attend_objects(
-            state.objects,
-            state.is_agent,
-            state.validity,
-            obs.attention_columns,
-            live,
-            summaries,
-        )
         # The optional trailing token is a critic input, never an action focus.
         post_attention_objects = encoded[:, : state.validity.shape[1]]
         informed_actions = self._gather_informed_actions(
@@ -786,6 +780,58 @@ class ActorCritic(nn.Module):
             self.last_raw_logits = logits.detach().cpu()
         return logits, self._value_from_objects(encoded, state.validity)
 
+    def _encode_objects(
+        self, obs: Prepared[torch.Tensor]
+    ) -> tuple[torch.Tensor, EmbeddedObservation]:
+        if not isinstance(obs, Prepared) or not isinstance(obs.legal, torch.Tensor):
+            raise TypeError(
+                "policy forward requires device Prepared rows from prepare/on_device"
+            )
+        if obs.guard is not None:
+            obs.guard(self)
+        if obs.binding != self._binding():
+            raise ValueError(
+                "observation was admitted for a different policy configuration"
+            )
+        programs = None
+        if not torch.is_grad_enabled() and self._program_cache is not None:
+            if (
+                not isinstance(getattr(obs.guard, "__self__", None), PolicyInference)
+                and self._cache_versions != self._parameter_versions()
+            ):
+                raise RuntimeError(
+                    "cached inference policy changed; clear_cache before reuse"
+                )
+            programs = self._program_cache
+        state = self._gather_object_embeddings(obs, programs)
+        live = None
+        if obs.live_index is not None and obs.live_offsets is not None:
+            live = LiveTokens(
+                obs.live_index,
+                obs.live_offsets,
+                obs.batch,
+                state.objects.shape[1] + int(self.value_token is not None),
+            )
+        summaries = None
+        if self.decision_memory is not None:
+            assert obs.memory is not None and self.semantic_cards is not None
+            assert self.name_candidates is not None
+            summaries = self.decision_memory(
+                obs.memory,
+                self.semantic_cards.token_embedding,
+                self.name_candidates.public_definitions(state.programs),
+                self.name_candidates.embedding,
+            )
+        encoded = self._attend_objects(
+            state.objects,
+            state.is_agent,
+            state.validity,
+            obs.attention_columns,
+            live,
+            summaries,
+        )
+        return encoded, state
+
     def encode_decision_memory(self, obs: Prepared[torch.Tensor]) -> torch.Tensor:
         """Differentiable summaries for offline probes, from admitted policy input.
 
@@ -803,6 +849,7 @@ class ActorCritic(nn.Module):
         if self.decision_memory is None or self.semantic_cards is None:
             raise ValueError("policy has no decision memory encoder")
         assert obs.memory is not None and obs.programs is not None
+        assert self.name_candidates is not None
         return self.decision_memory(
             obs.memory,
             self.semantic_cards.token_embedding,
@@ -973,6 +1020,7 @@ class ActorCritic(nn.Module):
         actions = actions + linked.masked_fill(
             (obs.action_frame_mask == 0).unsqueeze(-1), 0
         )
+        assert self.name_candidates is not None
         actions = actions + self.name_candidates(obs)
         if self.semantic_cards is not None and state.programs is not None:
             actions = actions + state.programs[obs.candidate_rows]
@@ -1027,6 +1075,8 @@ class ActorCritic(nn.Module):
             # `programs` keep scoring naming candidates and decision memory.
             definitions = self._definition_table(
                 self.name_candidates.public_definitions(programs)
+                if self.name_candidates is not None
+                else programs
             )
             cards, known = self.semantic_cards(obs, definitions)
             enc_agent_player = enc_agent_player + known[:, 0, None]
@@ -1103,7 +1153,13 @@ class ActorCritic(nn.Module):
             ) * present.unsqueeze(-1).to(shared_context.dtype)
         objects = objects + shared_context.unsqueeze(1) * obs.validity.unsqueeze(-1)
         return EmbeddedObservation(
-            objects, obs.is_agent, obs.validity, shared_context, frame_context, programs
+            objects,
+            obs.is_agent,
+            obs.validity,
+            shared_context,
+            frame_context,
+            programs,
+            definitions,
         )
 
     def _join_stack_sources(
@@ -1201,12 +1257,37 @@ class ActorCritic(nn.Module):
             return value
 
 
+class ObjectEncoder(ActorCritic):
+    """The shared object trunk for a model with its own prediction head."""
+
+    _object_encoder = True
+
+    def encode_objects(
+        self, obs: Prepared[torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Return object rows, validity and the definitions those rows read.
+
+        Semantic definitions have the prepared catalog coverage.
+        """
+        encoded, state = self._encode_objects(obs)
+        return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
+
+    def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+        raise TypeError("ObjectEncoder requires encode_objects")
+
+
+def collection_memory() -> CollectionMemory[torch.Tensor]:
+    return CollectionMemory(
+        torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
+    )
+
+
 class PolicyInference:
     """One unchanged behavior policy; batches expire with the scope.
 
     Preparation consumes owned NumPy buffers. A guard on the resulting Prepared
     batch rejects closed scopes, weight/configuration changes and autograd use.
-    The policy owns its lazy catalog cache; neither cache nor guard is serialized.
+    The policy owns its catalog cache; neither cache nor guard is serialized.
     """
 
     def __init__(self, agent: ActorCritic, *, cache_catalog: bool = True) -> None:
@@ -1214,12 +1295,24 @@ class PolicyInference:
         self.cache_catalog = cache_catalog
         self.device = device_of(agent)
         self._closed = False
-        self._versions = agent._parameter_versions()
-        self._modes = tuple(module.training for module in agent.modules())
-        self._binding = agent._binding()
-        self.memory = CollectionMemory[torch.Tensor](
-            torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
+        self._modes = tuple((module, module.training) for module in agent.modules())
+        self._tensor_groups = tuple(
+            (fields, len(fields))
+            for module, _ in self._modes
+            for fields in (module._parameters, module._buffers)
         )
+        self._tensor_fields = tuple(
+            (fields, name, value, value._version if value is not None else 0)
+            for fields, _ in self._tensor_groups
+            for name, value in fields.items()
+        )
+        self._module_groups = tuple(
+            (module._modules, tuple(module._modules.items()))
+            for module, _ in self._modes
+        )
+        self._binding = agent._binding()
+        self._spec = agent._admission_spec()
+        self.memory = collection_memory()
         self.transfers = 0
         self.transfer_bytes = 0
         agent.clear_cache()
@@ -1229,12 +1322,21 @@ class PolicyInference:
             raise RuntimeError("inference scope is closed")
         if (
             agent is not self.agent
-            or self._versions != self.agent._parameter_versions()
+            or any(len(fields) != count for fields, count in self._tensor_groups)
+            or any(
+                fields.get(name) is not value
+                or (value is not None and value._version != version)
+                for fields, name, value, version in self._tensor_fields
+            )
         ):
-            self.memory.clear()
             raise RuntimeError("inference policy changed within its scope")
         if (
-            self._modes != tuple(module.training for module in self.agent.modules())
+            any(module.training != mode for module, mode in self._modes)
+            or any(
+                len(children) != len(expected)
+                or any(children.get(name) is not child for name, child in expected)
+                for children, expected in self._module_groups
+            )
             or self._binding != self.agent._binding()
         ):
             raise RuntimeError("inference policy mode/configuration changed")
@@ -1252,10 +1354,11 @@ class PolicyInference:
 
     def _cache_programs(self) -> None:
         if self.cache_catalog and not self.agent._cache_versions:
-            self.agent.cache_programs()
+            self.agent._cache_programs(self._spec)
 
     def __enter__(self) -> "PolicyInference":
-        self.check(self.agent)
+        _ = self._spec.packed_input
+        self.cache_programs()
         return self
 
     def __exit__(
@@ -1287,23 +1390,37 @@ class PolicyInference:
 
     @torch.no_grad()
     def prepare(self, obs: PolicyObservation) -> Prepared[torch.Tensor]:
-        self.check(self.agent)
-        if type(obs) not in (managym.ObservationBatch, ObservationSelection):
-            raise TypeError(
-                "inference preparation requires a native ObservationBatch or ObservationSelection"
-            )
-        roots = (
-            self.memory.roots(obs)
-            if self.agent.config.decision_memory == "gru"
-            else None
+        return prepare_inference(self, obs, self.memory)
+
+
+def prepare_inference(
+    inference: PolicyInference,
+    obs: PolicyObservation,
+    memory: CollectionMemory[torch.Tensor],
+) -> Prepared[torch.Tensor]:
+    """Prepare frozen policy rows with the supplied GRU state cache."""
+    inference.check(inference.agent)
+    if type(obs) not in (managym.ObservationBatch, ObservationSelection):
+        raise TypeError(
+            "inference preparation requires a native ObservationBatch or ObservationSelection"
         )
-        batch = self.agent.prepare(obs, inference=True, memory_roots=roots)
-        if self.cache_catalog:
-            batch = replace(batch, programs=None)
-        moved, self.transfer_bytes, self.transfers = transfer(batch, self.device)
-        if roots is not None:
-            moved = self.memory.bind(moved, obs, roots)
-        return replace(moved, guard=self._forward_check)
+    roots = (
+        memory.roots(obs) if inference.agent.config.decision_memory == "gru" else None
+    )
+    batch = inference.agent._prepare_observation(
+        obs,
+        inference._spec,
+        inference=True,
+        belief=None,
+        memory_roots=roots,
+        include_programs=not inference.cache_catalog,
+    )
+    moved, inference.transfer_bytes, inference.transfers = transfer(
+        batch, inference.device
+    )
+    if roots is not None:
+        moved = memory.bind(moved, obs, roots)
+    return replace(moved, guard=inference._forward_check)
 
 
 # -----------------------------------------------------------------------------

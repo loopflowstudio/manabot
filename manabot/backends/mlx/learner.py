@@ -1,7 +1,7 @@
 """The MLX learner: optimizer state and the guarded update step.
 
-`Learner` bundles an `MLXActorCritic` with its Adam optimizer (eps 1e-5, bias
-correction, the rate set per iteration) and a profiler; the updates in
+`Learner` bundles an `MLXActorCritic` with its compiled Adam optimizer (eps 1e-5,
+bias correction, the rate set per iteration) and a profiler. The updates in
 `manabot.training.updates` step it through `loss` and `step`, as they step the
 torch backend's. It carries no loss of its own: an update hands `loss` its
 minibatch objective as a closure over the policy forward, which MLX
@@ -32,6 +32,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from manabot.backends.mlx.arrays import all_finite, flat_numpy
+from manabot.backends.mlx.optimizer import Adam
 from manabot.backends.mlx.rl import NumericalError, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
@@ -71,35 +72,6 @@ def update_ema(ema: "MLXActorCritic", agent: "MLXActorCritic", decay: float) -> 
     ema.update(updated)
     ema.clear_cache()
     mx.eval(ema.parameters())
-
-
-class Adam(optim.Optimizer):
-    """Bias-corrected Adam on float32 masters with each leaf's saved update count.
-
-    MLX supplies a dense gradient tree. Each leaf advances with the global
-    clock, so its lag at import stays constant. Fresh leaves share the global
-    clock. The arithmetic follows mlx.optimizers.Adam with bias correction.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.learning_rate = 2.5e-4
-
-    def init_single(self, parameter: mx.array, state: dict[str, mx.array]) -> None:
-        state["m"] = mx.zeros_like(parameter)
-        state["v"] = mx.zeros_like(parameter)
-
-    def apply_single(
-        self, gradient: mx.array, parameter: mx.array, state: dict[str, mx.array]
-    ) -> mx.array:
-        step = self.step if "lag" not in state else self.step - state["lag"]
-        beta1, beta2 = 0.9, 0.999
-        m = beta1 * state["m"] + (1 - beta1) * gradient
-        v = beta2 * state["v"] + (1 - beta2) * mx.square(gradient)
-        state["m"], state["v"] = m, v
-        rate = self.learning_rate / (1 - beta1**step)
-        correction = mx.rsqrt(1 - beta2**step)
-        return parameter - (rate * m) / (mx.sqrt(v) * correction + 1e-5)
 
 
 class Learner:
@@ -175,8 +147,7 @@ class Learner:
         return outputs
 
     def accumulate(self, loss: mx.array, *, first: bool) -> None:
-        """Accumulate chunk gradients without stepping; clip and Adam stay at the logical boundary."""
-        check_objective(loss)
+        """Accumulate chunk gradients and leave clipping and Adam to the logical step."""
         gradients = self._gradients(loss)
         self._pending = None
         if first:
@@ -199,6 +170,8 @@ class Learner:
         *,
         recorder: StepRecorder | None = None,
         accumulated: bool = False,
+        validate: Callable[[], None] | None = None,
+        learning_rate: float | None = None,
     ) -> mx.array:
         """Clip the global gradient norm to `max_grad_norm` and apply Adam;
         return the pre-clip norm.
@@ -220,7 +193,11 @@ class Learner:
             self._pending = None
         recorder = recorder if recorder is not None else UNRECORDED_STEP
         with recorder.rejecting():
-            check_objective(loss)
+            if validate is None:
+                check_objective(loss)
+            else:
+                with recorder.track("Minibatch readback"):
+                    validate()
             with recorder.track("Backward and gradient clipping"):
                 clipped, norm = optim.clip_grad_norm(gradients, max_grad_norm)
                 if not bool(mx.isfinite(norm)):
@@ -237,6 +214,8 @@ class Learner:
                     sample = step_health(gradients, clipped, self.agent, before)
                     recorder.record_sample(sample)
             with recorder.track("Optimizer step"):
+                if learning_rate is not None:
+                    self.set_learning_rate(learning_rate)
                 self.optimizer.update(self.agent, clipped)
                 self.agent.clear_cache()
                 updated = self.agent.parameters()
