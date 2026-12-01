@@ -1,7 +1,7 @@
 # Crucible closure
 
 The December 1 list has 250 copies and 250 Oracle identities. Main admits
-nine. Of the 241 missing, Stage 1 delivers 18 and Elemental delivers 10,
+nine. Of the 241 missing, Standard accounts for 18 and Elemental for 10,
 leaving 213 for Crucible. Thirteen identities overlap Elemental across all
 owners. Sixty-two missing identities are outside both current Standard and
 the paper-Arena inventory. [Card ledger](crucible.jsonl) · [CubeCobra list](https://cubecobra.com/cube/list/auto) · [Inventory provenance](../inventory.md)
@@ -11,7 +11,7 @@ the paper-Arena inventory. [Card ledger](crucible.jsonl) · [CubeCobra list](htt
 | December snapshot | 164 | 69 | 8 | 241 |
 | Crucible PRs | 142 | 63 | 8 | 213 |
 
-Tiers use the [Elemental definitions](elemental.md). Stage 1 contributions
+Tiers use the [Elemental definitions](elemental.md). December Standard allocations
 are ECL 8, FIN 2, TDM 2, EOE 2, SPM 2, SOS 1 and DFT 1. Elemental contributes
 Aven Interrupter, Bonecrusher Giant, Brazen Borrower, Marionette Apprentice,
 Mockingbird, Nightpack Ambusher, Restoration Angel, Slickshot Show-Off,

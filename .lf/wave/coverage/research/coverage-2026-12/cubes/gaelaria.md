@@ -1,7 +1,7 @@
 # Gaelaria closure
 
 The December 1 list has 545 copies across 511 Oracle identities. Main admits
-41. Of 470 missing, Stage 1 delivers 78, Elemental 24 and Crucible 42,
+41. Of 470 missing, Standard accounts for 78, Elemental 24 and Crucible 42,
 leaving 326 for Gaelaria. The total pairwise overlaps with Elemental and
 Crucible are 52 and 54 respectively. The ledger attributes a shared
 identity to its first delivery owner, including cards in all three lists.
@@ -12,7 +12,7 @@ identity to its first delivery owner, including cards in all three lists.
 | December snapshot | 360 | 98 | 12 | 470 |
 | Gaelaria PRs | 247 | 69 | 10 | 326 |
 
-Tiers use the [Elemental definitions](elemental.md). Stage 1 contributions
+Tiers use the [Elemental definitions](elemental.md). December Standard allocations
 are EOE 15, ECL 12, DFT 8, TDM 8, SOS 7, MSH 6, TRK 5, TMT 5, FRA 4, SPM 4
 and FIN 4. The four FRA cards fall in MTG-543's published batch scope.
 Elemental contributes the first Hunter's Talent and Stormchaser's Talent

@@ -1,7 +1,7 @@
 # Elemental closure
 
 The December 1 list has 542 copies across 401 Oracle identities. Main admits
-191. Stage 1 accounts for 46 of the 210 missing identities, leaving 164 for
+191. Standard accounts for 46 of the 210 missing identities, leaving 164 for
 Elemental. The [card ledger](elemental.jsonl) records each identity, all
 faces, copies, its delivery owner and a directed obligation for each missing
 card. [CubeCobra list](https://cubecobra.com/cube/list/elemental) · [Inventory provenance](../inventory.md)
@@ -15,8 +15,8 @@ Composition means existing rule types appear sufficient. Shared machinery
 means a rules capability needs work and has multiple consumers. A single
 mechanic is a distinct uncovered rule in this three-list scope. Each tier is
 a source review at `bde0e6578`. The ledger's uncertainty notes call out
-specific combinations to check before committing a cohort. Main admission
-still requires the roadmap's verification gates. [Engine principles](../../../../../../managym/PRINCIPLES.md) · [Roadmap](../roadmap.md)
+specific combinations to check before committing a cohort. Use the roadmap's
+verification gates to close the list. [Engine principles](../../../../../../managym/PRINCIPLES.md) · [Roadmap](../roadmap.md)
 
 The 40 missing Adventure cards include two scheduled in Standard. The
 existing cast profile and linked exile permission from
@@ -48,12 +48,12 @@ assigned by the ledger.
 | `elemental-choices-payment` | 41 | Cataclysmic Gearhulk for a shared keep-set across types, then Water Whip for exact contribution and a zero-target paid spell. Reuse FRA choice work and Stage 1 payment witnesses. |
 | `elemental-combat-history` | 31 | Bill the Pony and Plagon for toughness-based damage assignment, then Yorion for the companion setup and retrieval action used by Crucible and Gaelaria. Keep setup and ordinary blink separate. |
 
-Stage 1 ownership in the ledger lists all eligible released set codes and
-assigns delivery to the first relevant closure in roadmap order. The 46
+Standard ownership in the December ledger lists all eligible released set
+codes and assigns delivery to the first relevant set in snapshot order. The 46
 are DFT 12, FIN 7, SOS 6, EOE 5, HOB 4, ECL 4, TDM 3, TMT 2, MSH 2 and
 TRK 1. Example handoffs are the FIN land Adventure Zanarkand, Ancient
 Metropolis and the TMT departure witness Super Shredder. Reconcile whose
-batch supplies a card when the Standard sequence changes.
+batch supplies a card when the target order changes.
 
 ## Cards with their own mechanic
 
