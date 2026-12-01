@@ -9,3 +9,7 @@
 3. Sustained slowdown after the first escalation: took **adapt** (fold the
    triggering sample into the trailing rate; escalations stop after a few
    updates). Alternatives: keep alternating standard/detailed, or stay detailed.
+4. Pinned (detailed) run that slows down: took **write row, snapshot and
+   stacks as on base** (concept review 2026-12-01). Alternative: journal only.
+5. Stand-down row event name: took **`stand_down`** over `disarm` before it
+   reaches retained `escalations.jsonl` files.

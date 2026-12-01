@@ -10,7 +10,8 @@ operation completes a clean run. After that, captures stop journaling, stop
 `semantic_decision_frames_json` on isolated steps, turn off the native profiler
 they turned on, and `per_step=True` operations stop writing `operation.json`.
 Explicit `level="detailed"`, `escalate()` and `diagnostics.request` stay
-detailed for the run. A hang, raise or `os._exit` while escalated never stands
+detailed for the run; the watchdog still writes automatic rows, snapshots and
+stacks for their stalls and slowdowns, as on base. A hang, raise or `os._exit` while escalated never stands
 down and leaves the snapshot and journal on disk.
 
 Evidence: the slow step took 333.6 s against `stall_seconds=600`, so slow-rate
@@ -91,7 +92,7 @@ with the shapes below. Headless run: recommended directions taken; marked
   (same outcome on every walked case, more state, new public surface). Known
   consequence: a one-off stalled phase with no repeat and no `progress()`
   stays detailed (today's behavior).
-- Rows: `{"event": "escalate" | "disarm", "automatic": bool, "reason",
+- Rows: `{"event": "escalate" | "stand_down" (pass 4 rename), "automatic": bool, "reason",
   "timestamp", "operation"}`; an old row without `event` reads as an
   escalation. Existing readers index `reason`/`operation`/`timestamp` only.
 
@@ -137,6 +138,26 @@ no change was needed; the review showed otherwise).
 - Pass 1, native toggle, capture ownership and diagnostics recovery, built in `7600daf50`.
 - Pass 2, recovery, re-arm, pinned detail and crash tests plus operator docs, built in `7600daf50`.
 - Pass 3, sustained-slowdown adaptation **[review]** and same-path journal continuity, built in `3a4c7b5a1`.
+- Pass 4 (next): two findings from the post-pass-3 `scratch/concept-review.html`
+  (walk on HEAD `d8ca51ef6` confirmed pass 3: 60-update 10× slowdown settled
+  after 5 escalate/stand-down pairs, trailing rate 1000 → 100.4).
+  1. **Pinned runs lost slow-rate rows.** Base returned early from
+     `Diagnostics._progress` only for `off`; pass 1 narrowed both guards to
+     `requested != "standard"`, so a run started detailed or pinned by
+     `diagnostics.request` writes no row, snapshot or stacks for a 50× slow
+     collection (stalls still do). Restore `self.requested == "off"` as the
+     early return and drop the in-lock `requested` guard;
+     `_escalate(automatic=True)` already refuses to open an `Escalation` on a
+     pinned run, and samples keep folding into the trailing rate. Test: a run
+     started detailed reports a slow collection → `escalations.jsonl` gains an
+     `"automatic": true` row, level stays detailed, no stand-down row follows.
+  2. **Rename `disarm` → `stand_down` [review]** before the string reaches
+     retained files: row `"event": "stand_down"`, `_disarm` → `_stand_down`,
+     and "re-arms the watchdog" → "escalates again" in `docs/engine-python.md`,
+     `docs/training.md` and `manabot/README.md`; update tests. The watchdog is
+     never off, so "disarm" misleads. Passed over: keeping `disarm` and
+     rewording the prose.
+  Rerun the acceptance pytest set, `scripts/public_api.py check` and Ruff.
 
 With an injected 10× slowdown, the review saw 40 events across 40 updates
 with the trailing rate frozen at 1000. The pass 3 fixture recorded five
@@ -160,6 +181,8 @@ edited Rust files as `origin/main`. Clippy stopped at the existing
 - Sustained slowdown: trailing rate absorbs the triggering sample so escalations
   stop (alternative: keep alternating, or stay detailed).
 
+- Snapshot per escalation: latest wins (built; alternative numbered files per
+  escalation, still open for `ship-review`).
 - Second escalation: latest snapshot and one journal per producer, with the
   journal continuing if stand-down and re-arm happen between native calls.
 - `diagnostics.request` pins detailed until the run ends; a way to stand a live
