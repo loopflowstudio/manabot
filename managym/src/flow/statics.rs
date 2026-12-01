@@ -342,19 +342,39 @@ impl StaticSources {
     }
 }
 
-fn is_spell_keyword_grant(ability: &StaticAbility) -> bool {
-    matches!(ability, StaticAbility::KeywordGrant(grant)
-        if matches!(grant.scope, StaticScope::SpellsYouControl(_)))
+/// Which rarely present static kinds function somewhere on the board, so a
+/// reader that scans every functioning static for one skips the scan when
+/// none exists. Conditions are still read when one does.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct StaticKinds {
+    pub(super) combat_rules: bool,
+    pub(super) entry_trigger_suppression: bool,
+    /// Forbids casting spells and activating nonmana abilities (CR 101.2).
+    pub(super) nonmana_lock: bool,
+    /// Makes spells cost more (CR 601.2f).
+    pub(super) spell_cost_increase: bool,
+    /// Grants keywords to its controller's spells.
+    pub(super) spell_keyword_grant: bool,
 }
 
-fn is_nonmana_lock(ability: &StaticAbility) -> bool {
-    matches!(
-        ability,
-        StaticAbility::Prohibit {
-            what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
-            ..
+impl StaticKinds {
+    fn note(&mut self, ability: &StaticAbility) {
+        match ability {
+            StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
+            StaticAbility::Prohibit {
+                what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
+                ..
+            } => self.nonmana_lock = true,
+            StaticAbility::SpellsCostMore { .. } => self.spell_cost_increase = true,
+            StaticAbility::KeywordGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                self.spell_keyword_grant = true
+            }
+            _ => {}
         }
-    )
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -368,15 +388,7 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
-    pub(super) has_combat_rules: bool,
-    pub(super) has_entry_trigger_suppression: bool,
-    /// Some functioning static forbids casting spells and activating
-    /// nonmana abilities (CR 101.2); its condition is read when asked.
-    pub(super) has_nonmana_lock: bool,
-    /// Some functioning static makes spells cost more (CR 601.2f).
-    pub(super) has_spell_cost_increase: bool,
-    /// Some functioning static grants keywords to its controller's spells.
-    pub(super) has_spell_keyword_grant: bool,
+    pub(super) static_kinds: StaticKinds,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -509,11 +521,7 @@ impl Game {
             let mut land_plays_each_player = 0;
             let mut play_permissions: [StaticPlayPermissions; 2] = Default::default();
             let mut dynamic_activations = false;
-            let mut has_combat_rules = false;
-            let mut has_entry_trigger_suppression = false;
-            let mut has_nonmana_lock = false;
-            let mut has_spell_cost_increase = false;
-            let mut has_spell_keyword_grant = false;
+            let mut static_kinds = StaticKinds::default();
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -592,13 +600,7 @@ impl Game {
                         &entry.view.static_abilities,
                     ) {
                         has_static = true;
-                        has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
-                        has_entry_trigger_suppression |=
-                            matches!(ability, StaticAbility::SuppressEntersTriggers(_));
-                        has_nonmana_lock |= is_nonmana_lock(ability);
-                        has_spell_keyword_grant |= is_spell_keyword_grant(ability);
-                        has_spell_cost_increase |=
-                            matches!(ability, StaticAbility::SpellsCostMore { .. });
+                        static_kinds.note(ability);
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -630,13 +632,7 @@ impl Game {
                 let record_id = self.state[object].id;
                 for ability in self.functioning_object_statics(object) {
                     arithmetic.add_static(ability);
-                    has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
-                    has_entry_trigger_suppression |=
-                        matches!(ability, StaticAbility::SuppressEntersTriggers(_));
-                    has_nonmana_lock |= is_nonmana_lock(ability);
-                    has_spell_keyword_grant |= is_spell_keyword_grant(ability);
-                    has_spell_cost_increase |=
-                        matches!(ability, StaticAbility::SpellsCostMore { .. });
+                    static_kinds.note(ability);
                     apply_play_static(
                         ability,
                         object,
@@ -693,11 +689,7 @@ impl Game {
                 arithmetic,
                 restrictions,
                 static_sources,
-                has_combat_rules,
-                has_entry_trigger_suppression,
-                has_nonmana_lock,
-                has_spell_cost_increase,
-                has_spell_keyword_grant,
+                static_kinds,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,
@@ -1483,7 +1475,7 @@ impl Game {
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
         }
-        if !self.layer_board().has_spell_keyword_grant {
+        if !self.layer_board().static_kinds.spell_keyword_grant {
             return keywords;
         }
         self.for_each_functioning_static(Some(controller), |_, ability| {

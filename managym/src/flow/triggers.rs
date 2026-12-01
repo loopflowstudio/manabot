@@ -1264,7 +1264,7 @@ impl Game {
             ..
         } = event
         {
-            if self.layer_board().has_entry_trigger_suppression && self
+            if self.layer_board().static_kinds.entry_trigger_suppression && self
                 .lookup_current_permanent(*object_id)
                 .ok()
                 .is_some_and(|id| {

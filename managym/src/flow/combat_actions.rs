@@ -41,7 +41,7 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
-        if !self.layer_board().has_combat_rules {
+        if !self.layer_board().static_kinds.combat_rules {
             return false;
         }
         self.try_for_each_functioning_static(None, |source, ability| {

@@ -373,7 +373,7 @@ impl Game {
         }) {
             return true;
         }
-        if !self.layer_board().has_nonmana_lock {
+        if !self.layer_board().static_kinds.nonmana_lock {
             return false;
         }
         self.try_for_each_functioning_static(None, |source, rule| {
@@ -699,7 +699,7 @@ impl Game {
         mut cost: ManaCost,
     ) -> ManaCost {
         let card_ref = cast.spell(&self.state[object]);
-        if self.layer_board().has_spell_cost_increase {
+        if self.layer_board().static_kinds.spell_cost_increase {
             self.for_each_functioning_static(None, |source, ability| {
                 if let StaticAbility::SpellsCostMore {
                     who,
@@ -983,7 +983,7 @@ impl Game {
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
-        let mut branches = self.spell_cost_branches(object, cast);
+        let branches = self.spell_cost_branches(object, cast);
         if cast.additional_cost.is_none() && branches.len() > 1 {
             return branches.iter().enumerate().find_map(|(index, extra)| {
                 self.payable_spell_branch(
@@ -998,12 +998,10 @@ impl Game {
                 )
             });
         }
-        let selected = cast.additional_cost.unwrap_or(0);
-        let extra = if selected < branches.len() {
-            branches.swap_remove(selected)
-        } else {
-            Vec::new()
-        };
+        let extra = branches
+            .into_iter()
+            .nth(cast.additional_cost.unwrap_or(0))
+            .unwrap_or_default();
         self.payable_spell_branch(player, object, cast, targets, &extra)
     }
 
