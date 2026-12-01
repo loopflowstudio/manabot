@@ -337,8 +337,9 @@ for LLM text, and `test_input_scales.py` checks every published observation
 column's reading). The final `card-implement` slice runs these checks and
 records the results with the tested commit in `scratch/plan.md`.
 A check is stale if files outside `scratch/` differ from its tested commit.
-`card-review` and the last code-editing step before `pr-publish` run missing
-checks, rerun stale checks and update the record.
+`card-review` runs missing and stale checks and reports a failure as a
+finding. `card-implement` on a fix pass and the last code-editing step before
+`pr-publish` do the same and update the record.
 
 ## CI
 

@@ -12,6 +12,11 @@ review uses measured new-card stress states and branch regressions.
 - Pass 1 at `810776320` updates the five skills and makes the handoff record reusable across notes-only commits.
 
 - Pass 2 at `1994c7a9b` gives the rule one home, preserves the review skip, and refreshes stale handoff checks before publishing.
+- Post-Pass-2 concept review F4: `docs/development.md` named `card-review` as a
+  writer of the handoff record, but the review step writes only its page.
+  Realign corrected the doc: `card-review` runs missing and stale checks and
+  reports failures; `card-implement` on a fix pass and the last code-editing
+  step before `pr-publish` record. No skill change was needed.
 
 ## Acceptance
 

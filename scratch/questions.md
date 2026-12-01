@@ -19,3 +19,6 @@
 9. F3: `compress` reruns stale handoff checks in the `coverage` graph, including
    after earlier edits when compress itself makes none. The alternatives were a
    new graph step or CI as backstop.
+10. F4: a passing rerun at `card-review` is recorded by nobody; `compress` reruns
+   and records it. The alternatives were `realign` carrying it from the page or
+   `card-review` editing the plan.
