@@ -980,49 +980,45 @@ Every report using `manabot.training.panels.PERF` (`self_play_report()`,
 `control_report`, TLA trophy trials) renders a **Peak VRAM** card
 (`coordinates/vram_peak_bytes`) beside **Process memory**
 (`coordinates/rss_bytes`) whenever any included run logs it, and omits the card
-without warning notes on CPU, Torch MPS, or older runs that do not. Read the
-series directly from Etude rows:
+when the included runs lack the metric. Etude averages updates into chart
+buckets and combines seeds within a job. For an exact per-process guard reading,
+take the maximum directly from each run's Etude rows:
 
 ```python
 from etude.train.read import read
 from manabot.reports.update_metrics import updates_from_run
 
 updates = updates_from_run(read(runs_dir, experiment, run_id))
-vram_gib = [
-    (u, round(row["coordinates/vram_peak_bytes"] / 2**30, 2))
+vram_bytes = [
+    (u, row["coordinates/vram_peak_bytes"])
     for u, row in updates.items()
     if "coordinates/vram_peak_bytes" in row
 ]
-vram_gib[:3], max(gib for _, gib in vram_gib)
+peak_bytes = max((value for _, value in vram_bytes), default=None)
+within_guard = None if peak_bytes is None else peak_bytes <= 11 * 2**30
 ```
 
-```text
-([(1, 1.38), (2, 1.46), (3, 1.46)], 1.46)
-```
-
-The self-play loop resets the backend's peak counter immediately after reading
-each update's row, so consecutive windows tile the process lifetime: update 1
-includes startup and restore, a failed update's peak lands in the next logged
-row, and between-update work (checkpoint publishing, continuation export) falls
-in the following row. The maximum across rows equals the process peak on every
-supported backend.
+The self-play loop resets the backend's peak counter after collecting each
+update's metrics. The first update in a process includes startup and restore.
+Checkpoint publishing and continuation export fall in the next update's window.
+If a failed update is retried in the same process, the next row includes its
+peak. Use the series maximum for the peak through the last logged update.
 
 What `coordinates/vram_peak_bytes` measures depends on the backend:
 
-- **Torch CUDA:** `torch.cuda.max_memory_reserved()`—the allocator-**reserved**
-  peak, excluding the per-process CUDA context (a few hundred MiB). Because
-  training never calls `torch.cuda.empty_cache()`, PyTorch's caching allocator
-  pool does not shrink; the series is a non-decreasing staircase whose latest
-  value is the process's allocator-reserved peak. Per-update live tensor spikes
-  appear in `memory/peak_allocated_cuda_bytes`.
+- **Torch CUDA** reports `torch.cuda.max_memory_reserved()`, the allocator's
+  reserved peak in bytes. The per-process CUDA context is outside the allocator.
+  The series can fall when PyTorch reclaims cached memory. Per-update live
+  tensor peaks appear in `memory/peak_allocated_cuda_bytes`.
+  [PyTorch CUDA memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html#memory-management)
 - **MLX GPU (`mps` / `gpu`):** `max(mx.get_peak_memory(), mx.get_active_memory())`—a
   true per-window peak that can rise and fall between updates, so the run's peak
   is the series maximum.
 - **CPU (either backend) and Torch MPS:** omitted (never zero and never a
   non-peak proxy, because `torch.mps` exposes no peak counter).
 
-Rows recorded before 2026-12-01 (pre-MTG-568, including the `tla-v1` control
-cohort) have no `coordinates/vram_peak_bytes` and store process-lifetime
+Rows recorded before this metric was added, including the `tla-v1` control
+cohort, have no `coordinates/vram_peak_bytes` and store process-lifetime
 high-water marks in `memory/peak_allocated_cuda_bytes` and
 `memory/peak_reserved_cuda_bytes`. Newer rows omit
 `memory/peak_reserved_cuda_bytes` and reset `memory/peak_allocated_cuda_bytes`

@@ -1065,7 +1065,7 @@ def step(
             belief_metrics.update(
                 backend.hand_prediction_fit.step_from_games(hand_belief, out / "games")
             )
-    return (
+    row = (
         metric_row(metrics)
         | rates
         | {f"coordinates/{k}": v for k, v in counts.coordinates().items()}
@@ -1079,22 +1079,28 @@ def step(
             "execution/precision": settings.precision,
         }
     )
+    # The next window includes work between updates, including checkpoints.
+    backend.runtime.reset_peak_memory(device)
+    return row
 
 
 def resource_metrics(
     device: str, *, backend: SelfPlayBackend | None = None
 ) -> dict[str, float | int]:
-    """Process RSS/load and device allocator observations, sampled after each update.
+    """Sample process RSS/load and device memory without resetting counters.
 
-    CUDA values are process high-water marks since process start; MPS values
-    are current tensor/driver allocations, not peaks. No sampling thread.
+    Peak VRAM measures allocator-reserved bytes on Torch CUDA and active bytes
+    on MLX GPU, since startup or the preceding update's reset.
     """
     backend = backend or default_backend()
     values: dict[str, float | int] = {
         "coordinates/rss_bytes": psutil.Process().memory_info().rss,
         "coordinates/host_load_1m": os.getloadavg()[0],
     }
-    return values | backend.runtime.memory_metrics(device)
+    values.update(backend.runtime.memory_metrics(device))
+    if (peak := backend.runtime.vram_peak_bytes(device)) is not None:
+        values["coordinates/vram_peak_bytes"] = peak
+    return values
 
 
 # ---------------------------------------------------------------------------

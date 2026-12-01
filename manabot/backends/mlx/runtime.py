@@ -58,8 +58,22 @@ def synchronize(device: str) -> None:
 
 def memory_metrics(device: str) -> dict[str, int]:
     return (
-        {"memory/active_mlx_bytes": mx.get_active_memory()} if device == "mps" else {}
+        {"memory/active_mlx_bytes": mx.get_active_memory()}
+        if device in {"mps", "gpu"}
+        else {}
     )
+
+
+def vram_peak_bytes(device: str) -> int | None:
+    if device in {"mps", "gpu"}:
+        # MLX resets the peak to zero even while allocations are still live.
+        return max(mx.get_peak_memory(), mx.get_active_memory())
+    return None
+
+
+def reset_peak_memory(device: str) -> None:
+    if device in {"mps", "gpu"}:
+        mx.reset_peak_memory()
 
 
 def create_learner(
@@ -94,6 +108,8 @@ class Runtime:
     preserve_rng = staticmethod(preserve_rng)
     synchronize = staticmethod(synchronize)
     memory_metrics = staticmethod(memory_metrics)
+    vram_peak_bytes = staticmethod(vram_peak_bytes)
+    reset_peak_memory = staticmethod(reset_peak_memory)
     create_learner = staticmethod(create_learner)
 
     @staticmethod

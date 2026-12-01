@@ -462,16 +462,88 @@ def test_live_ppo_requires_a_horizon_but_retained_records_omit_it() -> None:
 
 
 def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = resolve("torch")
+    resets: list[bool] = []
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 123)
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", lambda: 456)
+    monkeypatch.setattr(
+        torch.cuda, "reset_peak_memory_stats", lambda: resets.append(True)
+    )
     monkeypatch.setattr(torch.mps, "current_allocated_memory", lambda: 12)
     monkeypatch.setattr(torch.mps, "driver_allocated_memory", lambda: 45)
-    cuda = loop.resource_metrics("cuda")
+    cuda = loop.resource_metrics("cuda", backend=backend)
     assert cuda["memory/peak_allocated_cuda_bytes"] == 123
-    assert cuda["memory/peak_reserved_cuda_bytes"] == 456
-    mps = loop.resource_metrics("mps")
+    assert cuda["coordinates/vram_peak_bytes"] == 456
+    assert "memory/peak_reserved_cuda_bytes" not in cuda
+    mps = loop.resource_metrics("mps", backend=backend)
     assert mps["memory/allocated_mps_bytes"] == 12
     assert mps["memory/driver_allocated_mps_bytes"] == 45
+    assert "coordinates/vram_peak_bytes" not in mps
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(
+        "cpu", backend=backend
+    )
+    backend.runtime.reset_peak_memory("mps")
+    backend.runtime.reset_peak_memory("cpu")
+    backend.runtime.reset_peak_memory("cuda")
+    assert resets == [True]
+
+
+@pytest.mark.parametrize("device", ["mps", "gpu"])
+def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
+    mx = pytest.importorskip("mlx.core")
+    backend = resolve("mlx")
+    monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
+    monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
+
+    def reset() -> None:
+        monkeypatch.setattr(mx, "get_peak_memory", lambda: 0)
+
+    monkeypatch.setattr(mx, "reset_peak_memory", reset)
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(
+        "cpu", backend=backend
+    )
+    backend.runtime.reset_peak_memory("cpu")
+    gpu = loop.resource_metrics(device, backend=backend)
+    assert gpu["coordinates/vram_peak_bytes"] == 456
+    assert gpu["memory/active_mlx_bytes"] == 123
+    backend.runtime.reset_peak_memory(device)
+    assert (
+        loop.resource_metrics(device, backend=backend)["coordinates/vram_peak_bytes"]
+        == 123
+    )
+
+
+def test_self_play_reads_peak_before_resetting_each_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = resolve("torch")
+    calls: list[str] = []
+    peak = 456
+
+    def read_peak(device: str) -> int:
+        calls.append("read")
+        return peak
+
+    def reset_peak(device: str) -> None:
+        nonlocal peak
+        calls.append("reset")
+        peak = 123
+
+    monkeypatch.setattr(backend.runtime, "vram_peak_bytes", read_peak)
+    monkeypatch.setattr(backend.runtime, "reset_peak_memory", reset_peak)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    track = tmp_path / "track"
+    with recording(
+        experiment="test", run="vram", clocks=CLOCKS, directory=track
+    ) as run:
+        self_play(gray_ogre_self_play(horizon=2), run, updates=2, backend=backend)
+
+    points = read(track, "test", "vram").points(
+        "coordinates/vram_peak_bytes", "updates"
+    )
+    assert list(points.x) == [1, 2]
+    assert list(points.y) == [456, 123]
+    assert calls == ["read", "reset", "read", "reset"]
 
 
 def test_damped_forward_floor_records_two_updates(
