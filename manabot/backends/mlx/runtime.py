@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import mlx.core as mx
 from mlx.utils import tree_flatten
@@ -58,7 +58,9 @@ def synchronize(device: str) -> None:
 
 def memory_metrics(device: str) -> dict[str, int]:
     return (
-        {"memory/active_mlx_bytes": mx.get_active_memory()} if device == "mps" else {}
+        {"memory/active_mlx_bytes": mx.get_active_memory()}
+        if device in {"mps", "gpu"}
+        else {}
     )
 
 
@@ -84,17 +86,30 @@ def create_learner(
     )
 
 
-@dataclass(frozen=True)
+@dataclass
 class Runtime:
-    """The same configured precision constructs fresh and restored policies."""
+    """Coherent policy precision and memory windows for one MLX backend."""
 
     precision: MLXPrecision | None
+    _memory_at_reset: int = field(default=0, init=False)
     configure = staticmethod(configure)
     scoped = staticmethod(scoped)
     preserve_rng = staticmethod(preserve_rng)
     synchronize = staticmethod(synchronize)
     memory_metrics = staticmethod(memory_metrics)
     create_learner = staticmethod(create_learner)
+
+    def vram_peak_bytes(self, device: str) -> int | None:
+        if device in {"mps", "gpu"}:
+            return max(mx.get_peak_memory(), self._memory_at_reset)
+        return None
+
+    def reset_peak_memory(self, device: str) -> None:
+        if device in {"mps", "gpu"}:
+            # MLX resets to zero even while buffers are still live. Those
+            # buffers can be freed before the next allocation or reading.
+            self._memory_at_reset = mx.get_active_memory()
+            mx.reset_peak_memory()
 
     @staticmethod
     def admit_execution(device: str, *, live_tokens: bool) -> None:

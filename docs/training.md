@@ -908,14 +908,14 @@ uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 `coordinates/learner_transitions`, phase seconds under `time/`
 (`time/collection`, `time/learning/minibatches/forward_and_loss`,
-`time/combat_probe`), CUDA high-water marks
-(`memory/peak_allocated_cuda_bytes`, `memory/peak_reserved_cuda_bytes`),
-MPS current tensor/driver allocations (`memory/allocated_mps_bytes`,
-`memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`),
-one-minute host load (`coordinates/host_load_1m`) and
-`selection_groups/<action type>/<terminal distance>/rows`. Device metrics are
-absent on other devices. CUDA peaks cover the process lifetime; MPS allocations
-are current observations, not peaks. Completed self-play
+`time/combat_probe`), CUDA per-update tensor peak
+(`memory/peak_allocated_cuda_bytes`), Torch MPS current tensor/driver
+allocations (`memory/allocated_mps_bytes`,
+`memory/driver_allocated_mps_bytes`), MLX GPU current active allocation
+(`memory/active_mlx_bytes`), process RSS (`coordinates/rss_bytes`), per-update
+peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
+(`coordinates/host_load_1m`) and
+`selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
 and `opponent_deck` (deck identities), `seat` (the native seat of `deck`, 0 on
@@ -971,6 +971,39 @@ PPO value loss is half the squared lambda-target residual; categorical move
 learning records its own. Loss, entropy and KL describe the last optimized
 minibatch. RSS, device allocation and host load are resource observations, not
 learning quality. Throughput is cumulative work over observed elapsed cost.
+
+#### Peak VRAM
+
+Self-play reports show **Peak VRAM** beside **Process memory** for runs that
+record `coordinates/vram_peak_bytes`. Each row covers the interval since the
+previous update's read and reset. The first interval includes startup and
+restore. Work between updates, including checkpoint exports and failed
+attempts retried in the same process, counts toward the next completed update.
+
+- **Torch CUDA** records the allocator's peak reserved bytes. This excludes
+  the CUDA context and can fall between updates when PyTorch releases cached
+  blocks. `memory/peak_allocated_cuda_bytes` tracks the live tensor peak over
+  the same interval. [PyTorch CUDA memory management](https://docs.pytorch.org/docs/stable/notes/cuda.html#memory-management)
+- **MLX GPU** (`mps` or `gpu`) records peak live-array bytes, excluding MLX's
+  buffer cache. CUDA's reserved-byte limit applies only to CUDA runs.
+- **CPU and Torch MPS** omit the coordinate. Torch MPS exposes current
+  allocations only.
+
+Etude charts average updates within buckets and seeds within a job. To check
+the Colab L4 memory guard, take each run’s maximum through its last logged
+update. An empty series yields `None`. [Trial guards](experiments.md#objective-and-guards)
+
+```python
+from etude.train.read import read
+
+run = read(runs_dir, experiment, run_id)
+peak_bytes = max(run.points("coordinates/vram_peak_bytes", "updates").y, default=None)
+```
+
+Older CUDA runs, including the `tla-v1` controls, have no **Peak VRAM** series.
+Their `memory/peak_reserved_cuda_bytes` and `memory/peak_allocated_cuda_bytes`
+both report lifetime peaks. New runs use `coordinates/vram_peak_bytes` for
+reserved memory and keep the allocated key for per-update peaks.
 
 #### Combat probe
 
