@@ -1,53 +1,39 @@
-at: 7ff4cb0ac36e6e81c076ee1adb3d5bae9ac6c359
+at: 34e11f00cb3048991b7e5e6ea4e20a76f91d9d3b
 first:
   - path: experiments/reports/hand_belief.md
-    why: Held-out likelihoods and fixed-world demo results
+    why: Held-out likelihoods and sampled-world results
   - path: manabot/README.md
-    why: Loading, closed search, and co-training usage
-  - path: manabot/backends/mlx.md
-    why: Loading and caching an MLX policy for inference
+    why: Using the predictor in search and self-play
   - path: manabot/belief/hand_prediction.py
-    why: Proposed deck axes, sampling protocol, and multiset likelihood
-  - path: manabot/belief/hand_checkpoint.py
-    why: Portable object encoder, hand weights, and checkpoint identity
-  - path: manabot/sim/search/deck_worlds.py
-    why: Preserve native deals or roll out sampled hands
-  - path: managym/src/agent/env.rs
-    why: Fixed-world rollouts and decision-memory capture mode
+    why: Card counts, conditional sampling and multiset likelihood
   - path: manabot/belief/hand_trajectories.py
-    why: Viewer observations paired with labels from closed journals
+    why: Viewer inputs and hidden targets from closed games
   - path: manabot/belief/hand_training.py
-    why: Replay archives, prefix batches, and portable optimizer state
+    why: Shared journal update, warmup, replay buffer and continuation
+  - path: manabot/belief/hand_checkpoint.py
+    why: Portable weights, input contract and checkpoint identity
   - path: manabot/backends/torch/policy.py
-    why: Shared object encoder and policy-only modules
-  - path: manabot/backends/mlx/policy.py
-    why: Object encoding, scoped evaluation, and weight-bound catalog caching
-  - path: manabot/backends/mlx/checkpoint.py
-    why: Portable policies load in evaluation mode
-  - path: manabot/eval/agent_loader.py
-    why: Managed evaluation uses the loaded MLX policy directly
+    why: Shared object encoder and policy heads
   - path: manabot/backends/torch/hand_prediction.py
-    why: Conditional logits on each proposed deck's card axis
-  - path: manabot/backends/mlx/hand_prediction.py
-    why: MLX scoring and portable checkpoint admission
+    why: Scoring each available card given the partial hand
   - path: manabot/backends/torch/hand_prediction_fit.py
-    why: Per-card loss, independent optimizer, and evaluation after fitting
+    why: Seeded updates and the per-card training objective
+  - path: manabot/backends/mlx/policy.py
+    why: Object encoding and catalog cache lifetime on MLX
   - path: manabot/backends/mlx/hand_prediction_fit.py
-    why: Matching MLX objective and portable Adam state
+    why: MLX fitting and portable AdamW moments
+  - path: manabot/sim/search/deck_worlds.py
+    why: Installing a predicted hand on each eligible branch
+  - path: managym/src/agent/env.rs
+    why: Rolling out the sampled deal
   - path: manabot/training/loops/self_play.py
-    why: Early validation, recorded-game co-training, and hand checkpoints
-  - path: manabot/training/state/continuation.py
-    why: Bind hand state into the Etude save
+    why: Co-training, checkpoint publication and resume
   - path: experiments/hand_belief.py
-    why: Exact likelihood, shuffled control, and fixed-world comparison
+    why: Held-out scoring, shuffled controls and materialization checks
   - path: tests/belief/test_hand_prediction.py
-    why: Checkpoint parity, fine-tuning, and closed-game validation
-  - path: tests/model/test_mlx_backend.py
-    why: Scope lifetime, stale-weight refusal, and EMA cache invalidation
-  - path: tests/training/test_update_backends.py
-    why: Cached inference followed by a differentiable MLX update
+    why: Backend parity, independent updates and continuation
   - path: tests/sim/test_closed_deck_search.py
-    why: Viewer safety, capture modes, and native-deal fallbacks
+    why: Viewer safety and native-deal fallbacks
 hide:
   - path: scratch/concept-review.html
-    why: Compiled concept review with embedded diff
+    why: Compiled review with embedded diff
