@@ -296,6 +296,49 @@ service reaps the other and the browser runner. Exercise orchestration with
 native preparation initially unavailable, since pack validation imports the
 engine and a warm launch cannot expose serialized startup.
 
+### Card-batch handoff checks
+
+These checks enumerate the whole engine vocabulary across repo-wide consumers
+(every registered card, Scryfall/set table, native decision code, observed
+field, policy input column and state-edit surface). When a new test enumerates
+the whole vocabulary, add it here.
+
+Before handing a card batch from `card-implement` to `card-review`, first
+[rebuild the native extension](../AGENTS.md#commands) from the repository root
+and replace `managym/_managym*.so` atomically—the Python checks below import
+`managym` and pass against a stale `.so`:
+
+```bash
+uv run --extra play maturin build --release -i .venv/bin/python \
+  -m managym/Cargo.toml -o managym/target/wheels
+# Extract the matching interpreter/platform .so into managym/ via write + rename.
+```
+
+Then run the whole-vocabulary guards from the repository root:
+
+```bash
+cargo test --manifest-path managym/Cargo.toml --test conformance_tests
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards scryfall::
+cargo test --manifest-path managym/Cargo.toml --lib state_edit
+uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
+uv run --extra dev pytest tests/model/test_input_scales.py -q
+```
+
+When Python edit surfaces also changed, run:
+
+```bash
+uv run --extra dev pytest tests/env/test_game_state_edits.py -q
+```
+
+Each command exits 0 with zero failures (`conformance_tests` checks every real
+card against `tests/fixtures/scryfall_cards.json`, `scryfall::` checks printed
+IDs and set/booster tables, `state_edit` checks native edit invariants,
+`test_text_observation.py` checks every native decision code and observed field
+for LLM text, and `test_input_scales.py` checks every published observation
+column's reading). The final `card-implement` slice runs these checks and
+records the results with its commit in `scratch/plan.md`; `card-review` reads
+that record and runs only what is missing or older than `HEAD`.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to main and manual

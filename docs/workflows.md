@@ -125,19 +125,47 @@ observation versions and recipes remain unchanged.
 
 ## Coverage
 
+Card cohorts exist to surface and resolve engine vocabulary gaps alongside
+faithful rules: engine clarity, simplicity, elegance and performance are
+top-level goals of coverage work, not cleanup deferred out of PRs.
+
 `coverage` is a narrow fork of the builtin code lifecycle with two passes before
 a single `compress` → `pr-publish` → `ship-review` → `deliver` handoff:
 
-1. **Build and review:** `card-batch` cuts the cohort into ~30–50 minute
-   mechanism slices and names the large-board stress shapes the new cards could
-   make expensive. An inner `sync` → `card-implement` loop builds slice after
-   slice (with `card-implement` collapsing finished slices in `scratch/plan.md`
-   and deciding directly whether more slices remain). Once the slices are built,
-   read-only `card-review` (`extends: concept-review`) checks outward
-   concepts/wire contracts, inward Rust composability, dead-code/duplication
-   simplifications and workspace behavior on `scratch/concept-review.html`, and
-   `realign` reconciles findings into one batched fix pass in `scratch/plan.md`
-   and decides whether to return to `card-implement` or advance.
+1. **Build and review:** `card-batch` cuts the cohort into ~30–50 minute slices
+   (shared primitives with the cards they unlock, unification slices for split
+   vocabularies or cramped owners, or 10–30 cards that already compose),
+   records prior-art adopt/diverge notes in `scratch/plan.md`, and names the
+   large-board stress shapes the new cards could make expensive. An inner
+   `sync` → `card-implement` loop builds slice after slice, collapsing finished
+   slices in `scratch/plan.md`, adding a unification slice or prior-art note
+   when one surfaces mid-build, and running the
+   [card-batch handoff checks](development.md#card-batch-handoff-checks) on the
+   final slice with results recorded against its commit. Once the slices are
+   built, read-only `card-review` (`extends: concept-review`) checks outward
+   concepts/wire contracts, inward Rust composability, prior-art citations,
+   dead-code/duplication simplifications and any missing or stale handoff
+   checks on `scratch/concept-review.html`. It decides each finding's
+   disposition once:
+   - Clarity, simplicity and duplication findings on a type, owner or list the
+     diff adds to or edits are `Fix here`, whatever the PR size (for example,
+     adding another turn-history reader to a split family, or leaving a
+     single-purpose `CostComponent` beside a general one). Routine token
+     renames in `managym/src/cards/token_renames.rs` do not block fixing here.
+   - `File Task` or `Drop` requires one written reason on the finding: another
+     open Task is changing the same type (named on the finding), the diff
+     neither adds to nor edits the mechanism, or the fix needs a declared break
+     (`pinned_pilot.py record`, `public_api.py record --allow-break`,
+     `engine_budget.py record`), which a person decides. "No player-visible
+     gain" and "keeps the PR small" are not reasons.
+   - Performance is treated as design in `card-batch` and `card-review` (cache
+     ownership, board scaling and stress shapes); measured routing belongs to
+     `card-perf`.
+
+   `realign` transcribes those dispositions—turning every `Fix here` finding
+   into a planned pass in `scratch/plan.md` and placing only `File Task` or
+   `Drop` findings with their reasons under `## Deferred findings`—and decides
+   whether to return to `card-implement` or advance.
 2. **Targeted new-card performance gate (`card-perf`):** after `card-review`
    advances, the `card-perf` `xor` router measures the new cards' `bench_states`
    stress shapes for superlinear scaling and checks uninstrumented release
@@ -152,9 +180,10 @@ After `card-perf`, a single `compress` pass simplifies the settled diff before
 `pr-publish` and interactive `ship-review`, followed by `deliver`.
 
 A slice is a cohort, not a card: a shared primitive with every card in the
-batch it unlocks, or 10–30 cards that already compose. Defer branch-wide Academy
-fixture refreshes and `scratch/tour.yaml` updates until the end of the build
-pass or review fix pass rather than running them on every intermediate slice.
+batch it unlocks, a unification slice that closes a split vocabulary or cramped
+owner, or 10–30 cards that already compose. Defer branch-wide Academy fixture
+refreshes and `scratch/tour.yaml` updates until the end of the build pass or
+review fix pass rather than running them on every intermediate slice.
 
 A semantic counterexample invalidates dependent evidence and requires repairing
 the working contract. Artificial load and narrowed choices/observations are
