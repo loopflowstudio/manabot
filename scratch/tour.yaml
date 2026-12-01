@@ -1,9 +1,9 @@
-at: a99d69258e2c2ee191b17ad57aae21abd5352b9b
+at: 2fbc0d35afb73988035c524d015808b9f1b27817
 first:
   - path: managym/README.md
     why: Mode choices, targets and intervening conditions
   - path: managym/state/src/ability.rs
-    why: Shared trigger rule, chosen modes and inline program projection
+    why: Shared trigger rule, chosen modes and conditional programs
   - path: managym/src/flow/trigger.rs
     why: Captured condition and pending snapshot serialization
   - path: managym/src/flow/triggers.rs
@@ -12,6 +12,8 @@ first:
     why: Stack projection and resolution use the same rule
   - path: managym/src/agent/ability_description.rs
     why: Stack text describes chosen modes and their condition
+  - path: managym/cards/tests/cards/fra.rs
+    why: Face Yourself shows the condition through suspended resolution
   - path: managym/cards/tests/cards/tla.rs
     why: Koh plays the inherited rules end to end
   - path: managym/tests/rules/cr_603_triggers.rs
