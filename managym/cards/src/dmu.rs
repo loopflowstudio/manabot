@@ -205,6 +205,7 @@ fn pilfer() -> CardDefinition {
                     not_card_types: vec![CardType::Land],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Pilfer".into(),
             types: CardTypes::new([CardType::Sorcery]),

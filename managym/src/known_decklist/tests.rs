@@ -528,6 +528,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 player: VIEWER,
                 owner: OWNER,
                 predicate: CardPredicate::creature(),
+                optional: false,
             }
         } else {
             Decision::SelectCards {

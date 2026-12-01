@@ -86,6 +86,7 @@ fn duress() -> CardDefinition {
                     not_card_types: vec![CardType::Land, CardType::Creature],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Duress".into(),
             types: CardTypes::new([CardType::Sorcery]),

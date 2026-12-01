@@ -3,13 +3,14 @@
 
 use crate::support::{
     game::{
-        five_color_setup, five_color_unfunded_setup, force_lands, force_new_card_in_hand,
-        until_end_of_turn, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
+        force_new_card_in_hand, pin_top, until_end_of_turn, Scenario,
     },
     inspect::{hand, keywords},
-    play::{activate, cast, cast_card, castable, select_card, settle, spend_colorless},
+    play::{activate, cast, cast_card, castable, pass_until, select_card, settle, spend_colorless},
 };
 use managym::{
+    agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
         ability::DayNight,
@@ -174,6 +175,125 @@ fn into_the_night_makes_it_night_and_draws_one_more_than_it_discards() {
         let kept = if discard { 0 } else { 2 };
         assert_eq!(hand(&s, 0).len(), drawn + kept);
         s.assert_zone_size(0, ZoneType::Graveyard, 1 + 2 - kept);
+    }
+}
+
+/// Howlpack Piper puts a creature card from your hand onto the battlefield
+/// and untaps only if it put a Wolf or Werewolf; declining puts nothing.
+#[test]
+fn howlpack_piper_untaps_only_for_a_wolf_or_werewolf() {
+    for (card, untaps) in [
+        (Some("Fearful Villager"), true),
+        (Some("Gray Ogre"), false),
+        (None, false),
+    ] {
+        let mut s = five_color_setup(&["Howlpack Piper", "Fearful Villager", "Gray Ogre"]);
+        let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+        clear_summoning_sickness(&mut s, piper);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let villager = force_new_card_in_hand(&mut s, 0, "Fearful Villager");
+        activate(&mut s, piper, 0);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        match card {
+            Some("Gray Ogre") => select_card(&mut s, ogre),
+            Some(_) => select_card(&mut s, villager),
+            None => {}
+        }
+        settle(&mut s);
+        if let Some(card) = card {
+            only(&s, 0, card);
+        }
+        assert_eq!(hand(&s, 0).len(), 2 - usize::from(card.is_some()));
+        assert_eq!(
+            s.game().state.permanents[piper].as_ref().unwrap().tapped,
+            !untaps
+        );
+    }
+}
+
+/// Wildsong Howler's ability triggers when night turns Howlpack Piper over
+/// and when the card enters at night, never when day turns it back.
+#[test]
+fn wildsong_howler_triggers_on_entering_or_transforming_into_it() {
+    let stack = |s: &Scenario| s.game().state.stack_objects.len();
+    let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
+    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, piper), "Wildsong Howler");
+    s.pass_priority();
+    assert_eq!(stack(&s), 1, "turning to Wildsong Howler triggers");
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    assert_eq!(name(&s, piper), "Howlpack Piper");
+    s.pass_priority();
+    assert_eq!(stack(&s), 0, "turning back to the front face does not");
+
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    settle(&mut s);
+    cast(&mut s, "Howlpack Piper");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Wildsong Howler").len(),
+        2
+    );
+    assert_eq!(stack(&s), 1, "entering as Wildsong Howler triggers");
+}
+
+/// Concealing Curtains transforms at sorcery speed into Revealing Eye, whose
+/// trigger reveals the opponent's hand; choosing a nonland card discards it
+/// and its owner draws, and declining does neither.
+#[test]
+fn revealing_eye_may_make_the_opponent_discard_and_draw() {
+    for choose in [true, false] {
+        let mut s = five_color_setup(&["Concealing Curtains", "Gray Ogre"]);
+        let curtains = s.force_permanent_on_battlefield(0, "Concealing Curtains");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Swamp");
+        let library = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
+            .len();
+        activate(&mut s, curtains, 0);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(name(&s, curtains), "Revealing Eye");
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        let offered: Vec<_> = s.action_space().actions.clone();
+        assert_eq!(
+            offered
+                .iter()
+                .filter(|action| matches!(action, Action::SelectCard { .. }))
+                .count(),
+            1,
+            "only the nonland card is offered"
+        );
+        assert!(offered
+            .iter()
+            .any(|action| matches!(action, Action::Decline { .. })));
+        if choose {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Graveyard, usize::from(choose));
+        assert_eq!(hand(&s, 1).len(), 2);
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
+                .len(),
+            library - usize::from(choose)
+        );
     }
 }
 

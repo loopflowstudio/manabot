@@ -1403,6 +1403,7 @@ fn solve_for_disappointment() -> CardDefinition {
             not_card_types: vec![CardType::Land, CardType::Instant, CardType::Sorcery],
             ..Default::default()
         },
+        optional: false,
     }];
     effects.extend(Effect::empower_jace(1));
     CardDefinition {

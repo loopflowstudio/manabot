@@ -118,19 +118,9 @@ None.
 ### Slice 1 — Day/Night + 13 core cards — built (`c492e283b` + surfaces commit)
 Engine in `managym/src/flow/day_night.rs` (`TurnState::day_night`/`previous_turn_spells`, untap check, `sync_day_night` at stabilization, enter-transformed at night, transform lock); player columns 76–77 `is_day`/`is_night`; daybound/nightbound keyword facts via `KeywordData::open_keywords`; `day_night` on observation JSON, experience protocol, Python `Turn`, LLM text, Academy turn line. Choices recorded in `scratch/questions.md`. Not yet covered by tests: Volatile Arsonist targeting, Riphook block restriction, Blossom-Clad two-mana output, Oakshade flash surcharge (all composed from existing primitives). Slice 2 should emit `PermanentTransformed` from `turn_over_permanent` (the shared path of `transform_permanent` and `sync_day_night`).
 
-### Slice 2 — Transform Triggers & Hand-Reveal Composition (2 Cards)
-- **Primitives:** P2 (`GameEvent::PermanentTransformed`, `TriggerCondition::Transforms`, `Effect::Reveal` hand-reveal + `SelectionOrigin::Hand` for `TargetPlayersZone`).
-- **Cards (2):** Howlpack Piper // Wildsong Howler, Concealing Curtains // Revealing Eye.
-- **Surfaces changed:**
-  - Native: `managym/state/src/ability.rs`, `managym/src/flow/{event.rs,zones.rs,triggers.rs,resolution.rs,interchangeable.rs}`, `managym/src/agent/ability_description.rs`, `managym/cards/src/vow.rs`, `managym/cards/tests/cards/{vow.rs,observability.rs}`.
-  - Learning tokens: `TriggerCondition::Transforms` auto-registered via catalog; no observation layout or Python API changes.
-- **Focused test filters:**
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test cards -E 'test(vow::howlpack_piper) | test(vow::concealing_curtains) | test(observability::)'`
-- **Constructed interaction tests:**
-  1. Howlpack Piper cannot be countered (`CantBeCountered`); sorcery-speed `{1}{G}, {T}` puts a Wolf/Werewolf from hand onto battlefield and untaps Piper, whereas putting a non-Wolf creature leaves Piper tapped; declining puts nothing and does not untap.
-  2. Howlpack Piper transforming into Wildsong Howler during the Untap step (Day -> Night) queues its trigger during Untap and puts it on the stack at the beginning of Upkeep (CR 502.4), looking at top 6, optionally revealing a creature into hand, bottoming rest randomly; entering directly at Night also triggers Wildsong Howler; flipping back Wildsong Howler -> Howlpack Piper at Day does NOT trigger.
-  3. Concealing Curtains `{2}{B}` sorcery-speed transform triggers Revealing Eye; opponent's hand is revealed (`known_hand` updated, viewer privacy verified for non-active/opponent perspectives and search sampling); choosing a nonland card makes opponent discard it and draw 1; declining (or opponent holding only lands) causes no discard and no draw.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 2 — Transform triggers + Howlpack Piper, Concealing Curtains — built, tests unverified
+`GameEvent::PermanentTransformed` emitted from `turn_over_permanent`; `TriggerCondition::Transforms { subject }`. Revealing Eye reuses `RevealHandDiscardChosen` with a new `optional` flag (Decline offered; the discard binds `Condition::Moved` so `if_you_do` draws) instead of the plan's SelectCards-over-opponent-hand composition, which would have needed new privacy/sampling paths. Wildsong Howler's "enters or transforms" is two triggered abilities. Tests in `cards/tests/cards/vow.rs` (`howlpack_piper_*`, `wildsong_howler_*`, `revealing_eye_*`) were written but their first nextest run had not finished when the step ended: run `-E 'test(vow::) | test(observability::)'` first next pass.
+NOTE: Into the Night's discard is `Move(Selected, Graveyard)` from hand, which the engine commits as a discard (`resolution.rs` Move sets `discard` for hand→graveyard), so Slice 5's discard count will see it.
 
 ### Slice 3 — Recipient Damage Trigger & `DamagedThisWay` Binding (2 Cards)
 - **Primitives:** P3 (`GameEvent::PermanentDealtDamage`, `TriggerCondition::IsDealtDamage`, `check_recipient_damage_triggers`, `EffectFrame::damaged`, `ObjectSelector::DamagedThisWay`).

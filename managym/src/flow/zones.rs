@@ -1222,6 +1222,9 @@ impl Game {
     }
 
     /// Transform `permanent`, counting the transformation (CR 701.27f).
+    /// "When this transforms" abilities (CR 701.27e) see the event after
+    /// the permanent shows its new face, so an ability printed on the back
+    /// face triggers only on turning to that face.
     pub(crate) fn turn_over_permanent(&mut self, permanent: PermanentId) {
         let Some(object) = self.state.permanents[permanent].as_ref().map(|p| p.object) else {
             return;
@@ -1231,6 +1234,7 @@ impl Game {
                 .as_mut()
                 .unwrap()
                 .transforms += 1;
+            self.emit(GameEvent::PermanentTransformed { permanent });
         }
     }
 

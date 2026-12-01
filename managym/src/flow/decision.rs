@@ -827,12 +827,14 @@ pub enum Decision {
         end: DistinctSearchEnd,
     },
     /// `player` chooses a card matching `predicate` from `owner`'s revealed
-    /// hand; `owner` discards it. Candidates are read from the current hand;
-    /// indistinguishable copies fold through the shared action-space folder.
+    /// hand (or, when `optional`, none); `owner` discards it. Candidates are
+    /// read from the current hand; indistinguishable copies fold through the
+    /// shared action-space folder.
     DiscardFromRevealedHand {
         player: PlayerId,
         owner: PlayerId,
         predicate: CardPredicate,
+        optional: bool,
     },
     /// During the private split, the next unanswered card is looked[next].
     PartitionPiles {
@@ -2215,13 +2217,15 @@ impl Game {
                 ),
                 focus: source_focus,
             },
-            Decision::DiscardFromRevealedHand { player, .. } => ActionSpace {
+            Decision::DiscardFromRevealedHand {
+                player, optional, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
                     self.card_objects(self.revealed_hand_candidates(&suspended.decision)),
-                    false,
+                    *optional,
                 ),
                 focus: source_focus,
             },
@@ -3412,10 +3416,19 @@ impl Game {
                     ));
                 }
                 suspended.frame.batch = Some(self.discard_batch(
-                    EventBinding::None,
+                    EventBinding::Moved {
+                        linked: None,
+                        shuffle: false,
+                        library_end: None,
+                        reveal: false,
+                    },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
                 ));
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (Decision::DiscardFromRevealedHand { optional: true, .. }, Action::Decline { .. }) => {
                 self.run_frame(suspended.frame);
                 Ok(())
             }

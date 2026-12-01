@@ -177,6 +177,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
+        TriggerCondition::Transforms { .. } => EventKinds::of(EventKind::PermanentTransformed),
         TriggerCondition::BecomesTargeted { .. } => EventKinds::of(EventKind::PermanentTargeted),
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
@@ -2405,6 +2406,10 @@ impl Game {
             | (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
+            )
+            | (
+                TriggerCondition::Transforms { subject },
+                GameEvent::PermanentTransformed { permanent },
             )
             | (
                 TriggerCondition::TappedForMana { subject },

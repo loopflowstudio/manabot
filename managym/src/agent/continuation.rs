@@ -1737,6 +1737,7 @@ mod tests {
                 player,
                 owner: player,
                 predicate: predicate.clone(),
+                optional: false,
             },
             Decision::PartitionPiles {
                 player,

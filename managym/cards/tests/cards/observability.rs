@@ -1177,6 +1177,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 not_card_types: vec![CardType::Land, CardType::Instant, CardType::Sorcery],
                 ..Default::default()
             },
+            optional: true,
         },
         Effect::SearchDistinctNames {
             predicate: CardPredicate::subtype("Aura"),
@@ -1308,6 +1309,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
+        TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
         TriggerCondition::PutsCounters { .. } => "TriggerCondition::PutsCounters",
@@ -1419,6 +1421,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::Attached,
         },
         TriggerCondition::TappedForMana { subject: this() },
+        TriggerCondition::Transforms { subject: this() },
         TriggerCondition::BecomesTargeted { subject: this() },
         TriggerCondition::PutsCounters {
             who: Actor::You,

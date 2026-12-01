@@ -2149,7 +2149,13 @@ impl Game {
                 }
                 None
             }
-            Effect::RevealHandDiscardChosen { predicate, .. } => {
+            Effect::RevealHandDiscardChosen {
+                predicate,
+                optional,
+                ..
+            } => {
+                frame.moved.clear();
+                frame.moved_from.clear();
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
                     return None;
                 };
@@ -2158,6 +2164,7 @@ impl Game {
                     player: frame.controller,
                     owner,
                     predicate: predicate.clone(),
+                    optional: *optional,
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
             }

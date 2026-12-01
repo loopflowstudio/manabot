@@ -1,9 +1,9 @@
 //! Innistrad: Crimson Vow.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, DayNight, Effect, EffectValue, ObjectProperty,
-        ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, DayNight, Effect, EffectValue,
+        ObjectProperty, ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
@@ -34,6 +34,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         volatile_arsonist(),
         wolf_strike(),
         into_the_night(),
+        howlpack_piper(),
+        concealing_curtains(),
     ]
 }
 
@@ -603,6 +605,152 @@ fn into_the_night() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Transform triggers (CR 701.27)
+// ---------------------------------------------------------------------------
+
+fn howlpack_piper() -> CardDefinition {
+    let piper = "This spell can't be countered.\n{1}{G}, {T}: You may put a creature card from your hand onto the battlefield. If it's a Wolf or Werewolf, untap this creature. Activate only as a sorcery.";
+    let howler = "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
+    let look = || {
+        vec![Effect::LookAndSelect {
+            random_order: true,
+            reveal: true,
+            to_battlefield: false,
+            look: EffectValue::Fixed(6),
+            min_select: 0,
+            max_select: 1,
+            predicate: CardPredicate::creature(),
+            max_mana_value: None,
+        }]
+    };
+    let put_wolf = Effect::SelectCards {
+        from: ObjectSelector::Zone(ZoneType::Hand),
+        predicate: CardPredicate::creature(),
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(1),
+        effects: vec![
+            Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield),
+            Effect::If {
+                condition: Condition::Compare {
+                    left: Box::new(
+                        ObjectSelector::Matching {
+                            of: Box::new(ObjectSelector::Moved),
+                            predicate: wolf_or_werewolf(),
+                        }
+                        .count(),
+                    ),
+                    op: CompareOp::Ge,
+                    right: Box::new(EffectValue::Fixed(1)),
+                },
+                then: vec![Effect::untap(ObjectSelector::This)],
+                otherwise: vec![],
+            },
+        ],
+        if_declined: vec![],
+    };
+    werewolf(
+        "vow.howlpack_piper",
+        "c7ceaf83-09c0-4492-a75d-4c47bd421858",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::CantBeCountered],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}"),
+                tap_source: true,
+                sorcery_timing: true,
+                effects: vec![put_wolf],
+                ..Default::default()
+            }],
+            ..day_face(
+                "Howlpack Piper",
+                "{3}{G}",
+                2,
+                2,
+                &format!("{piper}\n{DAYBOUND}"),
+            )
+        },
+        PrintedCharacteristics {
+            // "Enters or transforms into" is one ability with two trigger
+            // events; no event is both, so two abilities trigger alike.
+            abilities: vec![
+                Ability::when_enters(TriggerSubject::This, look()),
+                Ability::Triggered {
+                    condition: TriggerCondition::Transforms {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    effects: look(),
+                },
+            ],
+            ..night_face(
+                "Wildsong Howler",
+                &[Color::Green],
+                4,
+                4,
+                &format!("{howler}\n{NIGHTBOUND}"),
+            )
+        },
+    )
+}
+
+fn concealing_curtains() -> CardDefinition {
+    let curtains = "Defender\n{2}{B}: Transform this creature. Activate only as a sorcery.";
+    let eye = "Menace\nWhen this creature transforms into Revealing Eye, target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card, then draws a card.";
+    CardDefinition {
+        key: "vow.concealing_curtains",
+        scryfall_id: "612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1",
+        printed: PrintedCharacteristics {
+            name: "Concealing Curtains".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wall".into()],
+            power: Some(0),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Defender]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{B}"),
+                sorcery_timing: true,
+                effects: vec![Effect::TransformSource],
+                ..Default::default()
+            }],
+            text_box: curtains.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Revealing Eye".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Eye".into(), "Horror".into()],
+            power: Some(3),
+            toughness: Some(4),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Transforms {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::RevealHandDiscardChosen {
+                        target: TargetSpec::Opponent,
+                        predicate: CardPredicate {
+                            not_card_types: vec![CardType::Land],
+                            ..Default::default()
+                        },
+                        optional: true,
+                    },
+                    Effect::if_you_do(vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                        effects: vec![Effect::DrawCards { count: 1.into() }],
+                    }]),
+                ],
+            }],
+            text_box: eye.into(),
+            ..Default::default()
+        })),
     }
 }
 

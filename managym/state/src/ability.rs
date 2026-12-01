@@ -218,6 +218,12 @@ pub enum TriggerCondition {
     BecomesTapped {
         subject: TriggerSubject,
     },
+    /// "Whenever [subject] transforms" (CR 701.27). Matched after the
+    /// permanent turns over, so "when this creature transforms into [back
+    /// face]", printed on that face, triggers only on turning to it.
+    Transforms {
+        subject: TriggerSubject,
+    },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
     /// (CR 122.1d) is no untapping.
@@ -1900,10 +1906,13 @@ pub enum Effect {
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
-    /// discards it.
+    /// discards it. With `optional` ("you may choose"), the controller may
+    /// choose none; the discard binds `Condition::Moved` ("if you do").
     RevealHandDiscardChosen {
         target: TargetSpec,
         predicate: CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
     /// Search your library for up to `count` [predicate] cards with
     /// different names, revealing each, then `end` places them (Elemental
@@ -3709,6 +3718,7 @@ impl TriggerCondition {
             | Self::Attacks { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
+            | Self::Transforms { .. }
             | Self::TappedForMana { .. }
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers

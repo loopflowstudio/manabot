@@ -19,3 +19,5 @@
   observation/Python wire name is lowercase via `DayNight::name`.
 - VOW has no set ledger under `.lf/wave/coverage/research/standard-2026-11/sets/`
   (not a Standard set); none written.
+- Revealing Eye: `RevealHandDiscardChosen { optional: true }` + `if_you_do`, not a SelectCards over the opponent's hand; the discard now binds `EventBinding::Moved` for every user (Duress, Pilfer, etc. have no follow-up reading it).
+- Wildsong Howler "enters or transforms into" is two triggered abilities with the same effects; no event is both.

@@ -252,6 +252,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
         }
+        TriggerCondition::Transforms { subject } => {
+            format!("When {} transforms", subject_description(subject, attached))
+        }
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
@@ -1765,7 +1768,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => "into your hand",
             }
         ),
-        RevealHandDiscardChosen { target, predicate } => format!("{} reveals their hand. You choose a {} from it; that player discards it", target_description(target), predicate_description(predicate, "card")),
+        RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         SearchDistinctNames { predicate, count, end } => {
             let search = format!("Search your library for up to {count} {} with different names and reveal them", predicate_description(predicate, "card"));
             match end {

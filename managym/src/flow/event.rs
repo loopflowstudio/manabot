@@ -163,6 +163,11 @@ pub enum GameEvent {
     PermanentUntapped {
         permanent: PermanentId,
     },
+    /// A permanent transformed (CR 701.27): it turned over and now shows
+    /// its other face.
+    PermanentTransformed {
+        permanent: PermanentId,
+    },
     /// A permanent became the target of a spell or ability (ward, CR
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
@@ -297,6 +302,7 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    PermanentTransformed,
 }
 
 impl GameEvent {
@@ -327,6 +333,7 @@ impl GameEvent {
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
+            GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
