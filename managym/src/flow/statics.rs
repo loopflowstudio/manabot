@@ -222,7 +222,7 @@ impl Characteristics {
         } = details.as_ref();
         *keywords != Keywords::default()
             || !triggered_abilities.is_empty()
-            || statics_present.unwrap_or_else(|| !static_abilities.is_empty())
+            || statics_present.unwrap_or(!static_abilities.is_empty())
             || (!abilities_lost && !printing.replacement_effects.is_empty())
             || !mana_abilities.is_empty()
             || !triggered_mana_abilities.is_empty()

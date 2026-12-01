@@ -12,7 +12,7 @@
         },
         {
           "path": "conformance/authored_match_parity.py",
-          "sha256": "f5f8aca0eeff9ae88e47beb9c766190339dd5fe05be50fe7d8b8adc9085cb20d"
+          "sha256": "cc4a8990007d2994beb0b5d953a1d1b4a4a0a3acfc469d1eddbdedbc7959cadc"
         },
         {
           "path": "conformance/authored_match_receipt.py",
@@ -28,11 +28,11 @@
         },
         {
           "path": "managym/Cargo.lock",
-          "sha256": "c2b95bebac62139a4426c253612247d0781d11a6f3dba301a77cd053f0f3d034"
+          "sha256": "67b186232ace371b76f43531f426f5dd59a187f36dec7425515cc5cbc42e817f"
         },
         {
           "path": "managym/Cargo.toml",
-          "sha256": "81982a197d768e160ac4119440ae4bb83ba7794dc7ba5da7001da371c453c990"
+          "sha256": "8408adeb235908756f457628aab865bab6ee8e359b950479b1e80f2521a800af"
         },
         {
           "path": "managym/academy/curated_pack.py",
@@ -224,7 +224,7 @@
         },
         {
           "path": "managym/cards/src/fin.rs",
-          "sha256": "b3a1098b337ee67f3204b3f376c0e3cdecc2b8c0880ee828644538bd8325419c"
+          "sha256": "69b7e6cf5136932b30b89172e32ef8c3399f2906c42123a62c8cadcf37fceb96"
         },
         {
           "path": "managym/cards/src/fra.rs",
@@ -316,7 +316,7 @@
         },
         {
           "path": "managym/cards/src/lib.rs",
-          "sha256": "d177ff39c334a2d350e256d6beecbbb572eb54d9ea7964c9e169bf3e5246a7e7"
+          "sha256": "b5d0f1d08a9c0ffc843f77d9380b3eaac9a95ccf1503eb46292917bb71813729"
         },
         {
           "path": "managym/cards/src/lrw.rs",
@@ -536,7 +536,7 @@
         },
         {
           "path": "managym/cards/src/sth.rs",
-          "sha256": "62e85545ca28dd874c6696fc9fd5b0c19ecc92268fabc37db1361d806aaa812e"
+          "sha256": "c366437fc05cad4e874898b596ddd692d92492a6d9bb4311a590d2821b6592c7"
         },
         {
           "path": "managym/cards/src/stx.rs",
@@ -639,8 +639,16 @@
           "sha256": "7a44193cc06ac067efd0adde6b6ab67181551d7669554d1e96a175db7029a6da"
         },
         {
+          "path": "managym/extension.rs",
+          "sha256": "459057fae81608e8240dbe8ea4ab8ae2307e237534ffe0b48db5404818f35fe7"
+        },
+        {
+          "path": "managym/src/Cargo.toml",
+          "sha256": "1d5d2dca2ed90cb5a7da05a2f23fc29191931abfbbd4c56e22240817a9aa6a3e"
+        },
+        {
           "path": "managym/src/agent/ability_description.rs",
-          "sha256": "07e4f1170508fd7063d7f39f67f6a4f963b441e2c8c83a149dc1457f94d6e857"
+          "sha256": "8c725d7651afd13fa7f6d2aa90ba217d0fa60cbc89f5854332271442d36444ec"
         },
         {
           "path": "managym/src/agent/action.rs",
@@ -728,7 +736,7 @@
         },
         {
           "path": "managym/src/agent/observation.rs",
-          "sha256": "b2faa542faa01d275d409f6eea01816315f9f43349dd96f9a5288cb4745a7c6c"
+          "sha256": "c8896ef1510eab56810a02c26e1e4709621579b574cc3825ca68613444fe5f83"
         },
         {
           "path": "managym/src/agent/observation_encoder.rs",
@@ -740,7 +748,7 @@
         },
         {
           "path": "managym/src/agent/observation_json.rs",
-          "sha256": "c86269b8667564b8b7350138bdb0bacf504bd6a5d2e1c815fe8523fe59ec2a26"
+          "sha256": "50e85e7e5d1dd19add079d527e2a0a2d33bb9eb8d0ca2d4db5218da40c1e16f0"
         },
         {
           "path": "managym/src/agent/observation_layout.rs",
@@ -748,7 +756,7 @@
         },
         {
           "path": "managym/src/agent/observation_limits.rs",
-          "sha256": "4b6e4330cc29efcf61e7716bc8ee1dc94d9941a107b04f5b6fad395b596d4db6"
+          "sha256": "f95a7774f25f7c4811c151be9f0970a7fd4ec969d992a46a72b02ec87d3bb83b"
         },
         {
           "path": "managym/src/agent/observation_rows.rs",
@@ -764,7 +772,7 @@
         },
         {
           "path": "managym/src/agent/record_vocabulary.rs",
-          "sha256": "6dc1fbde0c723eab8b9e54c2671540410562cbb3b940ef6f9b8b799076a3db7a"
+          "sha256": "0760b2f2e1da4b3d3e3a41fefe9f09f93caef0ffcd9f74984186fb706f7d73f6"
         },
         {
           "path": "managym/src/agent/rollout_pool.rs",
@@ -796,7 +804,7 @@
         },
         {
           "path": "managym/src/benchmark_payments.rs",
-          "sha256": "0ba60c94e4e1f1a2308e382731da653d245ef7ef166ac33d9753acb7edde4396"
+          "sha256": "e535b905e83b7f24521408d7ca86b37d3d299629f89aef7498e61321d028bb7d"
         },
         {
           "path": "managym/src/benchmark_search.rs",
@@ -812,7 +820,7 @@
         },
         {
           "path": "managym/src/cards/content_pack.rs",
-          "sha256": "04674d81b54f19089c778dc25685c5d49d5765c9e0efebf6116c17eaa865c90b"
+          "sha256": "bdff840259ba09c6cf09fb8829acd489c3723cfdc8598fae21bccdeca98d6cfe"
         },
         {
           "path": "managym/src/cards/deck_admission.rs",
@@ -840,11 +848,11 @@
         },
         {
           "path": "managym/src/cards/setups.rs",
-          "sha256": "ea637dc09858554b8a4717481b1db46e23f8a932195068a7085a6897d83d7570"
+          "sha256": "f30ba02c8724beaad8d24a6e4ed4231997eb5c4378872e0bf9ce1d10b1a7b286"
         },
         {
           "path": "managym/src/cards/token_renames.rs",
-          "sha256": "23df76a70fab1b4de3c42d87c564067e6f594c6454071f058da5cabe7dba85bc"
+          "sha256": "f8a4d5f16905bd488771c6a4b8279da2042a50dde818e527de915863e658ab87"
         },
         {
           "path": "managym/src/cards/tokens.rs",
@@ -920,7 +928,7 @@
         },
         {
           "path": "managym/src/flow/event.rs",
-          "sha256": "2e0790c4c6703429f04a76e5d30430eb565cd110b6ea2b9fe3da3fae638deaa5"
+          "sha256": "cc4856891f2ed13c06d4471474c7b89054f83a8480e9ae834aec6d93cc5a22fb"
         },
         {
           "path": "managym/src/flow/functioning_abilities.rs",
@@ -936,19 +944,19 @@
         },
         {
           "path": "managym/src/flow/interchangeable.rs",
-          "sha256": "a862098c2cb30fdf99f61f4c3490911119d2c9178893df609a4bbd95403a146c"
+          "sha256": "acb82682f52be0ef8a3432a8c1509c040e227d375e9055181d4bf31e08433e47"
         },
         {
           "path": "managym/src/flow/knowledge.rs",
-          "sha256": "3e75aa0937728fdae585f3399bd1b33c247d2596162cd5882641a9857bd41f39"
+          "sha256": "a8018ad2cba8f46033b88f79b4a1b8e53eb840b0147a78e387d967340a85a4bd"
         },
         {
           "path": "managym/src/flow/layers.rs",
-          "sha256": "df4e633d3e322b0702e7f21d3d133d63de44921be65e4bccc7e1bac8f248cacb"
+          "sha256": "a7be3871130f4a501d1766c004ca1d96ea7c02fc9788c4658280fcd66d615c74"
         },
         {
           "path": "managym/src/flow/mana.rs",
-          "sha256": "4f47e77f25788f0649fcd41d93749bede07c3762e4aced4705ee51e8fecee047"
+          "sha256": "6d38165a90f3a7d7f17f9dbe7b3844f5789ac5d4b0e3b3e2d19aaf9b1d9853f0"
         },
         {
           "path": "managym/src/flow/mana/autotapper.rs",
@@ -956,7 +964,7 @@
         },
         {
           "path": "managym/src/flow/mana/coupled.rs",
-          "sha256": "a2bbfab454c4d37f60a88c28b8adc805c56c84bc0c7f2f2748564270fcc5ab3c"
+          "sha256": "e92823826789c87db80674df4071e2bc41aa52ac836d43b1c6e2b9e9b5b84def"
         },
         {
           "path": "managym/src/flow/mana/help.rs",
@@ -984,7 +992,7 @@
         },
         {
           "path": "managym/src/flow/mana/tests/manual_payment/coupled_boards.rs",
-          "sha256": "ed8789b4e9957fc56d58f6eb22b7d823b365f0b75320e4df4d97f5cb5d6f6ea1"
+          "sha256": "528122961a103d8b3035e6c1784746d9b36ce4a67c7f1846d47605b94598e432"
         },
         {
           "path": "managym/src/flow/mod.rs",
@@ -1028,7 +1036,7 @@
         },
         {
           "path": "managym/src/flow/resolution_tests.rs",
-          "sha256": "c13634ddf9f10c547f9c10e20180015007db458efae55cab434e4e447dc785cf"
+          "sha256": "eee377107c25ba0b3e3855d6c6304166dfcf5a31ee5ec4583ac7e6e71db40784"
         },
         {
           "path": "managym/src/flow/retarget.rs",
@@ -1048,7 +1056,7 @@
         },
         {
           "path": "managym/src/flow/selection_sampling.rs",
-          "sha256": "33e0a91f5a01b941a577fedf4819597d6d5acdd809c6bf7855fb7952b7f8e5b9"
+          "sha256": "b1ddb1dfda10c533e7b92725b06642367acb2deed433dfc848750a20839a078a"
         },
         {
           "path": "managym/src/flow/setup.rs",
@@ -1068,7 +1076,7 @@
         },
         {
           "path": "managym/src/flow/statics.rs",
-          "sha256": "ff14927b915df21e27e93c8be7b7c42e51436a33dca5510262d761865703c942"
+          "sha256": "c405d806a2110c5c7206a2b0cb4ccb7d65e34fa3317ae6b9b94f4e9cbc76840f"
         },
         {
           "path": "managym/src/flow/statistics.rs",
@@ -1080,7 +1088,7 @@
         },
         {
           "path": "managym/src/flow/tick.rs",
-          "sha256": "71fb5120718abea7377fd5e39bc05fc8486e974ed0e15d12c13b1228e635aebc"
+          "sha256": "2ecfa623d64f6d13eb9531b303e41dedab80c95bee4ef8dc8556bb6e5425caec"
         },
         {
           "path": "managym/src/flow/trigger.rs",
@@ -1088,7 +1096,7 @@
         },
         {
           "path": "managym/src/flow/triggers.rs",
-          "sha256": "c83306c0f06f64656373d1510158d244e441f1585a78fac81131ee1a47681276"
+          "sha256": "75fabb46ea913b979696c3ec252bcd08185135a1f94b16dac1175fdb4bb40b23"
         },
         {
           "path": "managym/src/flow/turn.rs",
@@ -1188,7 +1196,7 @@
         },
         {
           "path": "managym/src/python/deck_bindings.rs",
-          "sha256": "941ccad7bc611fa1cf6bc3fcd57e525bf73fb8e600e48802936e0c1254053663"
+          "sha256": "f4af9eda821d94e0c49d6ba0d1bdcf05bda84c72c0d0a6c15b120ad41a171f21"
         },
         {
           "path": "managym/src/python/heuristic_bindings.rs",
@@ -1256,7 +1264,7 @@
         },
         {
           "path": "managym/src/world.rs",
-          "sha256": "b8d14ecc0ff356c87d7eb5e75b5437d2bfb9405888ad6a2454f15f42a5bede13"
+          "sha256": "5ddbe9584dfa901504bef102052fe507e83ecb48e8551602f7824d27a364575d"
         },
         {
           "path": "managym/state/Cargo.toml",
@@ -1264,7 +1272,7 @@
         },
         {
           "path": "managym/state/src/ability.rs",
-          "sha256": "f892a32183acf70d169c0fc74704f0893c343a22fe68fe2b3eccaa87eb73f30e"
+          "sha256": "4ebf4d251da9312ab92c4f78330e704de3da41159d6973f44da4d557108358f6"
         },
         {
           "path": "managym/state/src/binding.rs",
@@ -1272,7 +1280,7 @@
         },
         {
           "path": "managym/state/src/card.rs",
-          "sha256": "400e72bd8ef9ba9a02b3d926350e7847b68cdca523c9c41a4f9c3428d7410b26"
+          "sha256": "c38f01e5c39468fe2d1c9bc1e6d79932c6b14dc7fd95fcef6a9cb06d42c6bbb2"
         },
         {
           "path": "managym/state/src/effect.rs",
@@ -1331,7 +1339,7 @@
           "sha256": "a393e1b289aa5dd602178838c51c7257b9410949969a0db5d606359e6f4ac21b"
         }
       ],
-      "sha256": "0eb4ae25e332b0fb55d0c25188d3592ae2fe5f74723a4b741fcbf35017a74e25"
+      "sha256": "904758df9da062d63dfb3c8a7be90ec212a42ba2acdc8e5b1dc860b250ffce30"
     },
     "seed": 0
   },
