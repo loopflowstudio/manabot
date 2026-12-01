@@ -83,12 +83,18 @@ baseline and 2,189 MiB after the split. These samples cover compilation and
 linking on the shared Mac. The directed timings above include running the
 tests.
 
+The first Ubuntu PR [Rust Tests job][rust-tests-job] took 6 min 45 s from
+start to finish, 75 s under the eight-minute budget. This is a CI job
+duration, including setup and test execution, on a different machine from
+the local compilation and linking samples.
+
+[rust-tests-job]: https://github.com/loopflowstudio/manabot/actions/runs/46771758550/job/143086899843
+
 ### Measurement limits
 
 One-minute system load at command boundaries ranged from 230.4 to 341.5 on
 the shared Mac's 16 logical CPUs. The per-set timings and cold workspace
-build use one sample per revision. The first PR CI run will measure the
-Ubuntu Rust Tests job duration.
+build use one sample per revision.
 
 [Per-set measurement receipt](card-rebuild-per-set.json)
 
