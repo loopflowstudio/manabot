@@ -1004,8 +1004,8 @@ capacities in the v11 policy input. It is a frozen value with equality, hashing,
 
 ```python
 limits = managym.ObservationLimits(permanents_per_player=96, relations=512)
-print(limits.permanents_per_player, limits.relations)
-# 96 512
+print(limits.permanents_per_player, limits.relations, limits.facts, limits.stack_objects)
+# 96 512 2048 32
 print(limits.as_dict()["effects"])
 # 128
 ```
@@ -1017,7 +1017,7 @@ print(limits.as_dict()["effects"])
 | `stack_objects` | 32 | `stack` | object stride |
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
-| `facts` | 512 | `facts` | row limit |
+| `facts` | 2048 | `facts` | row limit |
 | `relations` | 256 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |

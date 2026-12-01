@@ -80,6 +80,7 @@ managym-cards = { path = "cards" }
 managym-engine = { path = "src", default-features = false }
 
 [dev-dependencies]
+blake3 = "1"
 rand = "0.8"
 rand_chacha = "0.3"
 schemars = "1"
