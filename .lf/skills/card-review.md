@@ -3,7 +3,8 @@ extends: concept-review
 ---
 ## Card coverage
 
-Complete the card coverage checks even when the inherited concept pass skips.
+When the inherited pass skips, still do item 5. In that case, rewrite the page
+only if a check fails.
 Record every finding with narrow reproductions and file/symbol targets on
 `scratch/concept-review.html` so `realign` can plan one batched fix pass.
 
@@ -42,8 +43,6 @@ Record every finding with narrow reproductions and file/symbol targets on
    tests, listing the deepest obsolete owner first.
    Apply the inherited disposition rule to cost flag bags, parallel value
    or layer algebras, duplicate cast-free verbs and hand-paired keyword lists.
-   Check whether a rename in `token_renames.rs` can preserve the pinned pilot
-   binding.
 5. **Workspace cross-consumer checks.** Read the recorded
    [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
    and run only the missing or stale checks from that list. Also run affected

@@ -33,7 +33,8 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
 - The diff neither adds to nor edits the mechanism.
 - The fix needs a declared break (`pinned_pilot.py record`,
   `public_api.py record --allow-break` or `engine_budget.py record`).
-  A person decides whether to declare it.
+  A person decides whether to declare it. A compatible rename entry
+  (`token_renames.rs`) is not a break.
 
 Apply this rule regardless of PR size or immediate player-visible gain.
 

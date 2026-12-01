@@ -303,10 +303,9 @@ These checks enumerate the whole engine vocabulary across repo-wide consumers
 field, policy input column and state-edit surface). When a new test enumerates
 the whole vocabulary, add it here.
 
-Before handing a card batch from `card-implement` to `card-review`, first
-[rebuild the native extension](../AGENTS.md#commands) from the repository root
-and replace `managym/_managym*.so` atomically—the Python checks below import
-`managym` and pass against a stale `.so`:
+Before running the Python checks, [rebuild the native extension](../AGENTS.md#commands)
+from the repository root and replace `managym/_managym*.so` atomically.
+The checks import `managym` and can pass against a stale `.so`.
 
 ```bash
 uv run --extra play maturin build --release -i .venv/bin/python \
@@ -337,8 +336,9 @@ IDs and set/booster tables, `state_edit` checks native edit invariants,
 for LLM text, and `test_input_scales.py` checks every published observation
 column's reading). The final `card-implement` slice runs these checks and
 records the results with the tested commit in `scratch/plan.md`.
-`card-review` runs any missing checks and reruns them if files outside
-`scratch/` changed between the tested commit and `HEAD`.
+A check is stale if files outside `scratch/` differ from its tested commit.
+`card-review` and the last code-editing step before `pr-publish` run missing
+checks, rerun stale checks and update the record.
 
 ## CI
 
