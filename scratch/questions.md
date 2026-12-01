@@ -20,3 +20,12 @@
 8. Self-play loads teachers and warm starts through one checkpoint loader.
    The role selects the path and identifies admission errors. Teacher-specific
    distillation checks stay with the teacher.
+9. QA found `manabot sim` and the scalar evaluation child (`sim/native_game.py`)
+   refusing a 2048-fact checkpoint against a 512-fact one ("different observation
+   ABIs", exact-shape equality). Both now use `shared_space` (one reader rule,
+   larger row budgets). The scalar child is now also strict on `action_overflow`
+   and `decision_memory_include_own`, which shapes never compared; a pair that
+   differed there was already refused by the vector path. `card_evaluation._entrants`
+   still compares shapes: its runtime fingerprint is checked against each
+   registration, so widening there needs its own look (no current caller mixes
+   generations there).

@@ -278,6 +278,30 @@ def policy_input_mismatch(
     return None
 
 
+def shared_space(
+    first: ObservationSpace, *others: ObservationSpace, seat_mana: bool
+) -> ObservationSpace:
+    """One encoder every seat's policy admits: `first` widened to each seat's row budgets.
+
+    Object strides and the decision contract must already agree
+    (`policy_input_mismatch`); only row budgets differ, and a policy reads rows
+    encoded at a larger budget. `seat_mana=False` when each seat's mana settings
+    travel in its `MatchConfig` rather than the shared encoder.
+    """
+    limits = first.layout.limits.as_dict()
+    for other in others:
+        if mismatch := policy_input_mismatch(other, first, seat_mana=seat_mana):
+            raise ValueError(f"players have different observation layouts ({mismatch})")
+        for name, count in other.layout.limits.as_dict().items():
+            limits[name] = max(limits[name], count)
+    wider = {
+        f"max_{name}": count
+        for name, count in limits.items()
+        if count > getattr(first.layout.limits, name)
+    }
+    return ObservationSpace(first.config.model_copy(update=wider)) if wider else first
+
+
 def step_buffers(n: int) -> dict[str, np.ndarray]:
     """Per-stream outcomes the native vector writes beside its observation rows."""
     return {

@@ -1311,7 +1311,7 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
         error = outcomes[match.key]
         assert isinstance(error, ValueError)
         assert (
-            str(error) == f"players have different vector observation layouts ({field})"
+            str(error) == f"players have different observation layouts ({field})"
         )
     assert len(opened) == 1 and opened[0].config == manual.config
     games = read_trace(

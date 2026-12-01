@@ -34,7 +34,7 @@ from manabot.env.failures import PolicyActionCutoffs
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import (
     ObservationSpace,
-    policy_input_mismatch,
+    shared_space,
     step_buffers,
 )
 from manabot.eval.agents import (
@@ -140,31 +140,6 @@ class SlotState[M: Match]:
         return sum(self.decision_counts.values())
 
 
-def vector_space(
-    candidate: ObservationSpace, opponent: ObservationSpace | None
-) -> ObservationSpace:
-    """Size the shared encoder for both seats, retaining the candidate's settings."""
-    if opponent is None:
-        return candidate
-    if mismatch := policy_input_mismatch(opponent, candidate, seat_mana=False):
-        raise ValueError(
-            f"players have different vector observation layouts ({mismatch})"
-        )
-
-    # Admission fixes object strides and action capacity. Only row budgets can grow.
-    limits = candidate.layout.limits
-    wider = {
-        f"max_{name}": count
-        for name, count in opponent.layout.limits.as_dict().items()
-        if count > getattr(limits, name)
-    }
-    return (
-        ObservationSpace(candidate.config.model_copy(update=wider))
-        if wider
-        else candidate
-    )
-
-
 def admit_active_match[M: Match](
     match: M,
     spec: PairingSpec,
@@ -193,7 +168,12 @@ def admit_active_match[M: Match](
     player_spaces = {
         name: inputs[name].space if name in inputs else None for name in players
     }
-    space = vector_space(inputs["candidate"].space, player_spaces["opponent"])
+    opponent = player_spaces["opponent"]
+    space = shared_space(
+        inputs["candidate"].space,
+        *([opponent] if opponent is not None else []),
+        seat_mana=False,
+    )
 
     plan = build_cell_plan(
         key=admitted.request.key,

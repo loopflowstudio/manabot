@@ -84,6 +84,9 @@ tensors per `+512` fact slots.
   recommended (a). `sim/search/local_update.py` reads `world_binding` off a
   checkpoint it loads itself, never a warm-started learner. Its other findings
   are the Deferred findings below. No implementation work remains.
+- QA (`scratch/qa.page.html`) found `manabot sim` and scalar evaluation games
+  refusing mixed fact budgets; `shared_space` beside `policy_input_mismatch`
+  now sizes the vector runner, `manabot sim` and the scalar evaluation child.
 - The retained witnesses live in `tests/fixtures/fdn-stack-and-facts-capacity.jsonl`.
   `tests/model/test_fdn_capacity.py` uses them for typed overflow, archive round
   trip, Torch and MLX scoring, and mixed-budget checkpoint admission.

@@ -763,15 +763,18 @@ Preparation, bucketing and decision-memory capture use the producing batch's
 row limits. Empty selections retain their producer layout and overflow mode through capture. When a decision has more offers than the supplied action capacity,
 `evaluate_observation` widens it to score every legal offer.
 
-For self-play warm starts, kickstart teachers and shared vector evaluation,
-checkpoints must also agree on policy history, decision-memory table presence,
+For self-play warm starts, kickstart teachers, shared vector evaluation,
+scalar evaluation games and `manabot sim`, checkpoints must also agree on policy history, decision-memory table presence,
 `decision_memory_include_own`, `max_actions` and `action_overflow`. Admission
 raises a `ValueError` naming the incompatible field. Fact, relation, effect,
 event and positive decision-memory row budgets may differ.
 
 A self-play run supplies the row budgets. Its checkpoint and teacher must match
-the run's `mana_payment` and `mana_floats`. A vector deal takes the larger
-budget for each limit across its two seats and applies mana settings per seat.
+the run's `mana_payment` and `mana_floats`. A vector deal or scalar evaluation
+game takes the larger budget for each limit across its two seats and applies
+mana settings per seat. `manabot sim` shares one environment, so its two
+checkpoints must also match mana settings; its environment takes the larger
+budgets and each checkpoint encodes at its own.
 Arena registrations bind the exact resolved shapes. Create a new registration
 when the evaluation layout changes.
 
