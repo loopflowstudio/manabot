@@ -1,14 +1,16 @@
-at: 081dff8b7ea587fa1fdf646b6fcb177ab1ffd169
+at: b2a7c0d22e79c06f44c3b076d02f06b31f3c5822
 first:
-  - path: scratch/plan.md
-    why: Profile, payment threshold, timing and witness comparisons
   - path: managym/README.md
-    why: Which rules affect the supply for Waterbend
-  - path: managym/src/flow/mana/coupled.rs
-    why: Which boards certify a shortfall before branching
+    why: When Kuruk's activation can be ruled out
+  - path: scratch/plan.md
+    why: Threshold measurements, behavior digests and reproduction limits
   - path: managym/src/flow/mana.rs
-    why: Shared tap valuation and planner dispatch
+    why: How much a tap contributes toward payment
+  - path: managym/src/flow/mana/coupled.rs
+    why: Which rules guarantee supply stays fixed
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Dual-use taps, untap restrictions and mana grants
+    why: Shortfalls, dual-use taps and newly available mana
   - path: managym/examples/bench_states.rs
-    why: Ty Lee boards straddling the twenty-source threshold
+    why: Land drops crossing the twenty-source threshold
+  - path: managym/src/benchmark_payments.rs
+    why: Kuruk's transformation and Ty Lee's resolved restriction
