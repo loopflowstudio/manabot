@@ -173,3 +173,15 @@ Assumptions taken with nobody present; each is reversible.
   shown when the scored subset contains `playing_around` positions, preserving
   the four-column `report.md` bytes on `tla-launch` and other public-info-only
   subsets. Reversible in pass 12.
+
+## Pass 12 (playing_around, headless choices)
+
+- World fork adds the hidden hand to whatever villain holds after the prelude
+  (its turn draws stay) rather than clearing the hand first; clearing would
+  make villain's hand size disagree with the draws hero saw.
+- The proof's hero view omits `recent_events` (they reveal whether villain
+  had a priority stop); scoring partitions on the view with events, since
+  the policy reads them. A checkpoint that reads the batching can therefore
+  learn the hand after the tested window; admission does not rely on it.
+- `DealResult.lost_hands` plus the first lost world's line replace "each
+  world's outcome and action line" in results.json; docs updated.

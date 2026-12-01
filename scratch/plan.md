@@ -341,33 +341,27 @@ taken headless.
     extension rebuild: `calibrate --subset tla-launch` with the pass-10
     villain reproduced all 16 frozen rows (ρ 0.667 / 0.295) in 13 s;
     whole-suite `validate` 105 accepts, 110,689 nodes, 40 s.
-12. **Multi-world proof, scoring and two admitted TLA positions.** The pass
-    that could prove the plan wrong: a win-or-lose playing-around puzzle
-    exists in TLA, the belief search fits the node budget, and the design
-    survives a prelude and a `win_by ≥ 3` horizon. Builds everything in
-    [Multi-world proof](#multi-world-proof-playing_around): `villain_hands`
-    (Q2a, multiset check), `build_worlds` (prelude once, fork), canonical
-    `hero_view_key`, `Belief` + `belief_wins` with recorded refutation, the
-    admission rules (F4), belief-synchronized scoring with per-world
-    outcome fields; `validate` prints per-world evidence.
-    Directed tests on constructed positions, one per outcome:
-    - silent-pass win that needs the hand → `win_failed` though each world
-      proves alone;
-    - a root move that wins each world alone but fails `belief_wins` scores
-      **unsolved** against the concealing villain (F1);
-    - `win_by = 3` with villain playing a basic on turn 2 stays one belief on
-      turn 3 (F2);
-    - a turn-2 declare-blockers root reached by prelude with an instant in
-      `villain_hands[1]` builds both worlds with equal views (F3);
-    - losing `allow_prefixes` → `prefix_loses`; a `tactic_steps = 2` non-root
-      cook → `unintended_line` (F4);
-    - `worlds_distinguishable`, `trap_never_wins`, `trap_wins`; a solver that
-      wins only the blank world scores unsolved; the 105 digests unchanged.
-    Admit *pay for the counter* (villain `{1}{U}` open,
-    `[["Island"], ["It'll Quench Ya!"]]`; cast the lethal spell with two
-    spare, not the extra spell first) and one prelude/blocking position
-    (Pillar Launch or Yip Yip! as the hidden trick) so the first slice
-    exercises F2/F3 on a real puzzle. Record proof nodes per position.
+12. **Multi-world proof, scoring, two admitted TLA positions** — `4f891850a`.
+    `pay_for_the_counter` (246 nodes, random 4/32, heuristic solves) and
+    `keep_the_flyer_out_of_a_pumped_block` (turn-2 blocks after a prelude,
+    hidden Yip Yip!; 872 nodes, random 1/32, beyond heuristic). Findings for
+    pass 13:
+    - `recent_events` leak the hand: skip_trivial drops villain's priority
+      stop only when it holds nothing castable, so event batches differ by
+      world (live on the flyer position, turn 3). The proof key omits them
+      (conservative); scoring groups by the key with events, as the policy
+      reads them.
+    - Priority makes most "silent pass" lines rebuttable: hero gets priority
+      after any villain response, so baiting wins. Real dominance tests sit
+      where hero commits before villain acts — blocks, attacks, tapping out
+      at sorcery speed, the last spell before a deadline.
+    - Waiting is usually a legal delay; list `pass` in `allow_prefixes` or
+      the cook check flags it (pay_for_the_counter does).
+    - Not yet built: a directed test where every world wins alone but the
+      belief loses (no TLA construction found in this pass); the trap/scoring
+      tests cover concealment against the real position instead.
+    - Fork deals the hand on top of what villain already holds (prelude
+      draws stay), not clear-then-deal.
 13. **Author and admit the category (≥10, ≥6 TLA-only).** TLA villain
     instants that exist in the engine (fixture text checked): Firebending
     Lesson (2 to a creature), Lightning Strike (3 anywhere), Razor Rings (4 to
