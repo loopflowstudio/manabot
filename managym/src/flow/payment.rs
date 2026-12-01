@@ -450,6 +450,20 @@ impl<A> Payment<A> {
         *cost = cost.plus(extra);
     }
 
+    /// The mana alternative closes once an object is committed to this cost.
+    pub(super) fn sacrifice_mana_alternative<'a>(
+        &self,
+        cost: &'a SacrificeCost,
+        toward: Toward,
+    ) -> Option<&'a ManaCost> {
+        cost.or_mana.as_ref().filter(|_| {
+            self.receipt
+                .contributed(How::Sacrificed, toward)
+                .next()
+                .is_none()
+        })
+    }
+
     /// `object` paid one pip of the mana owed without mana: a pip of `color`,
     /// or {1} for `Color::Generic`.
     pub(crate) fn help_paid(&mut self, object: ObjectId, how: How, toward: Toward, color: Color) {
@@ -617,31 +631,10 @@ impl Game {
             .collect()
     }
 
-    /// Whether `player` could pay an activation's sacrifice `cost` at
-    /// priority beside `mana`: sacrifice `cost.count` distinct candidates,
-    /// or pay its `or_mana` instead.
-    pub(crate) fn activation_sacrifice_payable<A: Borrow<ActivatedAbilityDefinition>>(
+    pub(super) fn sacrifice_payment_candidates<A>(
         &self,
         player: PlayerId,
-        operation: &Operation<A>,
-        cost: &SacrificeCost,
-        mana: &ManaCost,
-    ) -> bool {
-        let candidates = self.payment_candidates(player, operation, cost);
-        self.sacrifice_choice_exists(player, &candidates, cost.count, |reserved| {
-            self.can_pay_announced_activation(player, mana, operation, reserved)
-        }) || cost.or_mana.as_ref().is_some_and(|extra| {
-            self.can_pay_announced_activation(player, &mana.plus(extra), operation, &[])
-        })
-    }
-
-    /// The permanents `player` may sacrifice next toward `payment`'s
-    /// sacrifice `cost`: not already chosen, and each leaves enough other
-    /// candidates for the rest of the count with the mana still payable.
-    pub(crate) fn sacrifice_payment_choices(
-        &self,
-        player: PlayerId,
-        payment: &Payment,
+        payment: &Payment<A>,
         cost: &SacrificeCost,
     ) -> Vec<PermanentId> {
         let chosen: Vec<PermanentId> = payment
@@ -649,44 +642,10 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        let candidates: Vec<PermanentId> = self
-            .payment_candidates(player, &payment.operation, cost)
+        self.payment_candidates(player, &payment.operation, cost)
             .into_iter()
             .filter(|id| !chosen.contains(id))
-            .collect();
-        let mana = payment.mana().0;
-        candidates
-            .iter()
-            .copied()
-            .filter(|id| {
-                let rest: Vec<PermanentId> = candidates
-                    .iter()
-                    .copied()
-                    .filter(|other| other != id)
-                    .collect();
-                self.sacrifice_choice_exists(player, &rest, cost.count - 1, |reserved| {
-                    let mut sacrificed = reserved.to_vec();
-                    sacrificed.push(*id);
-                    self.can_pay_with_mana_abilities(player, mana, &sacrificed)
-                })
-            })
             .collect()
-    }
-
-    /// Whether a sacrifice cost's "or pay" branch is still open: nothing has
-    /// been sacrificed toward it yet.
-    pub(crate) fn sacrifice_or_mana_open(
-        &self,
-        payment: &Payment,
-        cost: &SacrificeCost,
-        toward: Toward,
-    ) -> bool {
-        cost.or_mana.is_some()
-            && payment
-                .receipt
-                .contributed(How::Sacrificed, toward)
-                .next()
-                .is_none()
     }
 
     pub(super) fn exile_payment_objects(
@@ -1214,7 +1173,7 @@ impl Game {
                     .ok_or_else(|| {
                         AgentError("tap cost must be an untapped permanent you control".into())
                     })?;
-                if !self.tap_activation_payment_possible(player, &payment, Some(tapped)) {
+                if !self.activation_payment_possible(player, &payment, Some(tapped)) {
                     return Err(AgentError(
                         "tap cost selection cannot complete the activation".into(),
                     ));
@@ -1267,8 +1226,8 @@ impl Game {
             }
             CostComponent::Sacrifice(cost, toward) => {
                 if !permanent.is_some_and(|id| {
-                    self.sacrifice_payment_choices(player, &payment, &cost)
-                        .contains(&id)
+                    self.sacrifice_payment_choices(player, &payment, &cost, toward)
+                        .any(|choice| choice == Some(id))
                 }) {
                     return Err(AgentError("illegal sacrifice cost".into()));
                 }
@@ -1441,10 +1400,8 @@ impl Game {
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         let extra = match &payment.owed[0] {
-            CostComponent::Sacrifice(cost, toward) => cost
-                .or_mana
-                .as_ref()
-                .filter(|_| self.sacrifice_or_mana_open(payment, cost, *toward))
+            CostComponent::Sacrifice(cost, toward) => payment
+                .sacrifice_mana_alternative(cost, *toward)
                 .ok_or_else(|| AgentError("sacrifice required".into()))?,
             CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
             CostComponent::Mana { .. } => return self.finish_mana_payment(player),

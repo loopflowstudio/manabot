@@ -822,12 +822,6 @@ impl Game {
                     }
                     continue;
                 }
-                let operation = Operation::activation(source, ability_index, ability, 0);
-                if ability.sacrifice.as_ref().is_some_and(|cost| {
-                    !self.activation_sacrifice_payable(player, &operation, cost, &ability.mana_cost)
-                }) {
-                    continue;
-                }
                 if (ability.tap_source && !self.permanent_can_tap(permanent_id))
                     || !self.can_tap_grantor(ability)
                 {
@@ -838,32 +832,10 @@ impl Game {
                 }) {
                     continue;
                 }
-                let affordable = if ability.chosen_tap().is_some() {
-                    let payment = Payment {
-                        owed: self.cost_components(player, &operation),
-                        operation,
-                        receipt: Default::default(),
-                    };
-                    self.tap_activation_payment_possible(player, &payment, None)
-                        && (!ability.announces_x()
-                            || self.has_legal_activation_x(
-                                player,
-                                permanent_id,
-                                ability_index,
-                                ability,
-                            ))
-                } else if ability.announces_x() {
+                let affordable = if ability.announces_x() {
                     self.has_legal_activation_x(player, permanent_id, ability_index, ability)
-                } else if ability.waterbend {
-                    self.activation_x_payable(
-                        player,
-                        permanent_id,
-                        ability_index,
-                        ability,
-                        ability.x_min,
-                    )
                 } else {
-                    self.can_pay_announced_activation(player, &ability.mana_cost, &operation, &[])
+                    self.activation_payable(player, source, ability_index, ability, 0)
                 };
                 if affordable {
                     actions.push(Action::ActivateAbility {
@@ -913,12 +885,7 @@ impl Game {
                     {
                         continue;
                     }
-                    let operation = Operation::activation(source, ability_index, ability, 0);
-                    let mana = self.card_activation_cost(player, card, ability);
-                    if ability.sacrifice.as_ref().map_or_else(
-                        || self.can_pay_announced_activation(player, &mana, &operation, &[]),
-                        |cost| self.activation_sacrifice_payable(player, &operation, cost, &mana),
-                    ) {
+                    if self.activation_payable(player, source, ability_index, ability, 0) {
                         actions.push(Action::ActivateCardAbility {
                             player,
                             object: self.state.object_of(card),
@@ -1029,12 +996,11 @@ impl Game {
             target_shares: Vec::new(),
         });
         let candidates = self.payment_candidates(player, &operation, additional);
-        (self.sacrifice_choice_exists(player, &candidates, additional.count, |reserved| {
-            self.can_pay_with_mana_abilities(player, &cost, reserved)
-        }) || additional
-            .or_mana
-            .as_ref()
-            .is_some_and(|extra| self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])))
+        (self.can_pay_mana_with_sacrifices(player, &cost, &candidates, additional.count)
+            || additional
+                .or_mana
+                .as_ref()
+                .is_some_and(|extra| self.can_pay_with_mana_abilities(player, &cost.plus(extra), &[])))
         .then_some(cost.mana_value)
     }
 
@@ -1258,9 +1224,7 @@ impl Game {
                 select(permanents(
                     self.tap_component_candidates(player, &payment.operation, cost, *toward)
                         .into_iter()
-                        .filter(|id| {
-                            self.tap_activation_payment_possible(player, payment, Some(*id))
-                        })
+                        .filter(|id| self.activation_payment_possible(player, payment, Some(*id)))
                         .collect(),
                 )),
                 Vec::new(),
@@ -1289,17 +1253,15 @@ impl Game {
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
             CostComponent::Sacrifice(cost, toward) => {
-                let mana = payment.mana().0;
-                let mut actions = select(permanents(
-                    self.sacrifice_payment_choices(player, payment, cost),
-                ));
-                if self.sacrifice_or_mana_open(payment, cost, *toward)
-                    && cost.or_mana.as_ref().is_some_and(|extra| {
-                        self.can_pay_with_mana_abilities(player, &mana.plus(extra), &[])
+                let actions = self
+                    .sacrifice_payment_choices(player, payment, cost, *toward)
+                    .filter_map(|choice| match choice {
+                        Some(permanent) => self
+                            .permanent_object(permanent)
+                            .map(|object| Action::SelectCard { player, object }),
+                        None => Some(Action::PayCost { player }),
                     })
-                {
-                    actions.push(Action::PayCost { player });
-                }
+                    .collect();
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
             CostComponent::Mana { .. } => {

@@ -1,7 +1,7 @@
 //! Dissension.
 use managym_state::ability::{
-    Ability, Actor, Effect, ObjectSelector, PaymentCost, Per, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Actor, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost, Per,
+    PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -10,7 +10,37 @@ use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![trygon_predator(), macabre_waltz()]
+    vec![trygon_predator(), macabre_waltz(), condemn()]
+}
+
+fn condemn() -> CardDefinition {
+    let text_box = "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness.";
+    let attacker = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            attacking: true,
+            ..CardPredicate::creature()
+        },
+    };
+    CardDefinition {
+        key: "dis.condemn",
+        scryfall_id: "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
+        printed: PrintedCharacteristics {
+            name: "Condemn".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(attacker.clone())],
+            spell_effects: vec![
+                Effect::put_in_library(ObjectSelector::Target(attacker), LibraryEnd::Bottom),
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::gain_life(EffectValue::TargetToughness)],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn trygon_predator() -> CardDefinition {

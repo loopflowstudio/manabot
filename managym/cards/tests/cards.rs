@@ -107,6 +107,8 @@ mod eld;
 mod emn;
 #[path = "cards/eoe.rs"]
 mod eoe;
+#[path = "cards/eve.rs"]
+mod eve;
 #[path = "cards/fdn.rs"]
 mod fdn;
 #[path = "cards/fin.rs"]
@@ -237,6 +239,8 @@ mod rna;
 mod roe;
 #[path = "cards/rtr.rs"]
 mod rtr;
+#[path = "cards/s99.rs"]
+mod s99;
 #[path = "cards/scg.rs"]
 mod scg;
 #[path = "cards/scryfall.rs"]

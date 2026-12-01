@@ -977,7 +977,7 @@ fn fiendish_panda() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::another(spec.clone()),
-                        effects: vec![Effect::return_to_battlefield(
+                        effects: vec![Effect::put_onto_battlefield(
                             ObjectSelector::Target(spec),
                             false,
                         )],
@@ -1510,7 +1510,7 @@ fn alesha_who_laughs_at_fate() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                     intervening_if: Some(Condition::AttackedThisTurn),
-                    effects: vec![Effect::return_to_battlefield(
+                    effects: vec![Effect::put_onto_battlefield(
                         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwnWithinSourcePower {
                             predicate: CardPredicate::creature(),
                         }),
@@ -4111,7 +4111,7 @@ fn sun_blessed_healer() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: vec![Effect::return_to_battlefield(
+                effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
                             not_card_types: vec![CardType::Land],
@@ -4140,7 +4140,7 @@ fn raise_the_past() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::ZoneMatching {
                     except: None,
                     zone: ZoneType::Graveyard,

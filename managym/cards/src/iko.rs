@@ -1,14 +1,17 @@
 //! Ikoria: Lair of Behemoths.
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition,
+        TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SacrificeCost, StaticAbility,
+        LayerCount, LayerValue, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
+    effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -18,7 +21,63 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bastion_of_remembrance(),
         drannith_magistrate(),
         weaponize_the_monsters(),
+        fiend_artisan(),
     ]
+}
+
+fn fiend_artisan() -> CardDefinition {
+    let text_box = "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.";
+    let bonus = LayerValue::count(LayerCount::Graveyard {
+        who: Actor::You,
+        predicate: CardPredicate::creature(),
+    });
+    CardDefinition {
+        key: "iko.fiend_artisan",
+        scryfall_id: "6cd9d800-6d31-42e2-87d2-772db0ff95ed",
+        printed: PrintedCharacteristics {
+            name: "Fiend Artisan".into(),
+            mana_cost: Some(ManaCost::parse("{B/G}{B/G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Nightmare".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: bonus.clone(),
+                    toughness: bonus,
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}{B/G}"),
+                tap_source: true,
+                sacrifice: Some(SacrificeCost {
+                    predicate: CardPredicate::creature(),
+                    another: true,
+                    or_mana: None,
+                    count: 1,
+                }),
+                sorcery_timing: true,
+                effects: vec![Effect::SelectCards {
+                    from: ObjectSelector::Zone(ZoneType::Library),
+                    predicate: CardPredicate::creature(),
+                    max_mana_value: Some(Box::new(EffectValue::X)),
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        Effect::ShuffleLibrary,
+                    ],
+                    if_declined: vec![Effect::ShuffleLibrary],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn bastion_of_remembrance() -> CardDefinition {

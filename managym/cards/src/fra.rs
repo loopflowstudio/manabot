@@ -1369,7 +1369,7 @@ fn repurposed_enforcer() -> CardDefinition {
 
 fn rewrite_regrets() -> CardDefinition {
     let text_box = "Return target creature or planeswalker card with mana value 6 or less from your graveyard to the battlefield.\nEmpower Jace 2. (Put two loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
-    let mut effects = vec![Effect::return_to_battlefield(
+    let mut effects = vec![Effect::put_onto_battlefield(
         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
             predicate: CardPredicate {
                 card_types_any: vec![CardType::Creature, CardType::Planeswalker],
@@ -2907,7 +2907,7 @@ fn liliana_the_repentant() -> CardDefinition {
                 sorcery_timing: true,
                 mana_cost: ManaCost::parse("{5}{B}"),
                 effects: vec![
-                    Effect::return_to_battlefield(
+                    Effect::put_onto_battlefield(
                         ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                             predicate: CardPredicate::creature_or_planeswalker(),
                         }),
@@ -3131,7 +3131,7 @@ fn vindictive_triumph() -> CardDefinition {
                             3,
                         ),
                         then: vec![
-                            Effect::return_to_battlefield(ObjectSelector::Moved, true),
+                            Effect::put_onto_battlefield(ObjectSelector::Moved, true),
                             Effect::at_next_end_step(
                                 ObjectSelector::Moved,
                                 vec![Effect::exile(ObjectSelector::Remembered)],
@@ -3163,7 +3163,7 @@ fn entrust_the_spark() -> CardDefinition {
                 Effect::if_you_do(vec![Effect::search_library(
                     pw,
                     1.into(),
-                    vec![Effect::return_to_battlefield(
+                    vec![Effect::put_onto_battlefield(
                         ObjectSelector::Selected,
                         false,
                     )],

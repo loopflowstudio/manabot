@@ -146,7 +146,7 @@ fn falkenrath_forebear() -> CardDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{B}"),
                 sacrifice: sacrifice_two_blood(),
-                effects: vec![Effect::return_to_battlefield(ObjectSelector::This, false)],
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
