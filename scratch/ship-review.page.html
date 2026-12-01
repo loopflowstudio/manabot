@@ -1,0 +1,61 @@
+<h1>Ship review: compiled MLX Adam by default (MTG-555, PR #671)</h1>
+
+<h2>1. What was built</h2>
+<p>Every MLX training update now applies Adam as one compiled MLX graph: each
+parameter's moment update and step fuse into one Metal kernel instead of about
+eight separate dispatches. Nothing to opt into; training, resume, Torch→MLX
+switches and the hand predictor get it automatically. Saves keep the same
+layout and a save written on main resumes bit-identically on CPU.</p>
+<p>From QA (real <code>etude train manabot/recipes/local.py</code> runs, machine load ~24):</p>
+<pre>optimizer step, w384l8 policy (211 leaves, 40.3M params, MPS)
+eager    median 16.7 ms   min 15.9 ms
+compiled median  6.7 ms   min  5.9 ms
+
+CPU update 3, branch vs main: 142 tensors, 0 differ (raw and EMA)
+MPS update 1, branch vs branch: max abs diff 1.64e-06
+MPS update 1, branch vs main:   max abs diff 2.14e-06</pre>
+<p><b>How to try it:</b> <code>uv run --extra dev --extra mlx python -m pytest tests/training/test_mlx_compiled_adam.py -q</code></p>
+
+<h2>2. How it works</h2>
+<lf-diff path="manabot/backends/mlx/optimizer.py">
+  <lf-note line="16">A pure function of explicit arrays: state is passed in and returned, never captured, so <code>restore_adam</code> replacing <code>optimizer.state</code> after tracing still works.</lf-note>
+  <lf-note line="54">Compiled once at module level. One trace per gradient-tree structure; a lagged tree adds one; rate changes add none because the rate is a float32 array.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/backends/mlx/state.py"></lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+<ul>
+<li><code>Adam.state: dict[str, mx.array]</code>, flat, keyed by MLX tree path:
+<code>step</code> (uint64), <code>learning_rate</code> (float32), and per stepped leaf
+<code>&lt;leaf&gt;.m</code>, <code>&lt;leaf&gt;.v</code>, optionally <code>&lt;leaf&gt;.lag</code>.
+These are exactly the keys the old nested tree flattened to, so <code>learner.safetensors</code> is unchanged.</li>
+<li><code>adam_step(step, learning_rate, gradients, parameters, moments, lags, eps, weight_decay) -&gt; (next_step, weights, moments)</code>.</li>
+<li><code>Adam(learning_rate, *, eps, weight_decay, compiled=True)</code>; <code>update(model, gradients)</code> and <code>apply_gradients</code> as before.</li>
+</ul>
+
+<h2>4. Trade-offs and invariants</h2>
+<ul>
+<li><b><code>Adam</code> is no longer an <code>mlx.optimizers.Optimizer</code>.</b> Nothing used the base class beyond <code>state</code>, <code>step</code>, <code>learning_rate</code> and <code>update</code>; subclassing would have meant writing private base-class fields. <code>belief_fit.py</code> and <code>deck_hypothesis_fit.py</code> keep MLX's stock optimizers.</li>
+<li><b>Metal parameters differ from eager by up to 1 float32 ULP of |p|</b> (the fused kernel rounds <code>1 - 0.999**step</code> differently); moments and step stay bit-equal, CPU is bit-equal. This is below Metal's own run-to-run noise. Tests use rtol 1e-6 / atol 1e-7.</li>
+<li><b>Opt-out:</b> <code>learner.optimizer = Adam(compiled=False)</code> before the first step; no <code>Learner</code> keyword.</li>
+<li><b>Must hold:</b> a partial gradient tree keeps other leaves' moments; a leaf first seen later starts from zero moments; a refused nonfinite step leaves parameters and state untouched.</li>
+<li>No security-relevant code is touched.</li>
+</ul>
+
+<h2>5. Findings</h2>
+<lf-component name="decision" id="f1" title="Eager all_finite and clip scaling now cost more than Adam" recommendation="File Task">
+<p>On w384l8 the eager finiteness check (~6.9 ms) plus clip scaling (~1.2 ms) now exceeds compiled Adam (~4.5 ms); fused, they'd cost ~0.2 ms. It changes <code>Learner.step</code>'s refusal and health-sampling path, so it's outside this PR. Filed as <b>MTG-562</b> in the Infrastructure Wave.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="scratch/ is committed on the branch" recommendation="Fix here">
+<p>The PR diff includes <code>scratch/</code> (plan, QA page, tour). Delivery deletes <code>scratch/</code> in the pre-land commit.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Idle-machine timing of a full Learner.step was not taken" recommendation="Drop">
+<p>QA ran under load ~24, so the 2.5× is relative. MTG-562 takes an idle w384l8 timing as part of its own check.</p>
+</lf-component>
+
+<h2>6. Questions still yours</h2>
+<ol>
+<li>Is dropping the <code>mlx.optimizers.Optimizer</code> base class acceptable? (a) yes, (b) restore the subclass and patch around its internals.</li>
+<li>Is 1 ULP of |p| on Metal acceptable as "same training"? (a) yes, (b) require exact equality, which needs the bias-correction scalars computed outside the kernel.</li>
+<li>MTG-562 was filed unstarted. (a) leave it, (b) run it next.</li>
+</ol>

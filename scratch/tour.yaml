@@ -1,9 +1,15 @@
-at: 709d782dedab9af7c0fca4322263f19e85161d97
+at: 853a1b63247c078bf5d85e69474f32021f90f812
 first:
   - path: manabot/backends/mlx.md
-    why: Compiled default, numerical parity, and eager opt-out
-  - path: manabot/backends/mlx/learner.py
-    why: Adam arithmetic over the flat state keys handed to the compiled graph
+    why: Compiled default, numerical parity, eager opt-out
+  - path: manabot/backends/mlx/optimizer.py
+    why: Flat-state Adam and the compiled adam_step
+  - path: manabot/backends/mlx/state.py
+    why: Capture and restore read the flat dict directly
   - path: tests/training/test_mlx_compiled_adam.py
-    why: CPU and Metal parity, restore, and rejected steps
-hide: []
+    why: CPU and Metal parity, restore, rejected steps
+  - path: .lf/qa/training.md
+    why: Optimizer-change parity procedure for future QA
+hide:
+  - path: manabot/backends/mlx/learner.py
+    why: Docstring wording only
