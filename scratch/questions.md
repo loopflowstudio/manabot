@@ -34,3 +34,14 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
    has a complete definition and a separate land-play and mana test.
 10. **Color exclusion.** Store a compact mask and serialize the excluded color
     names. A vector widened the inline `Game` past its existing size limit.
+11. **Pass 4 receipt names.** The current checks had moved to the Foundations
+    Special Guests recordings when this branch synced. Use `cr-examples` for
+    the new semantic-kernel, authority and parity receipts and preserve the
+    existing recordings.
+12. **MTG-543 coordination (2026-12-01).** The coordination comment sent on
+    behalf of Jack Heart says, “`cycling: bool` stays separate as an
+    ability-kind/trigger marker (CR 702.29), NOT a cost part.” If MTG-543
+    lands first, the sync should move `discard_source` to the replacement
+    `PaymentCost` and preserve `cycling: true` and
+    `FrameCompletion::Activated { cycling }`. MTG-543 has the reciprocal
+    instruction if MTG-588 lands first. [PR #670](https://github.com/loopflowstudio/manabot/pull/670)

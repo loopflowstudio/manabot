@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–3 are implemented. Pass 4 refreshes the downstream fixtures and verifies the expanded catalog.
+**Status (2026-12-01).** All four passes are implemented. The verification results and follow-on mechanics are in [the report](report.md).
 
 ## User-visible outcome
 
@@ -69,8 +69,8 @@ Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, o
 ```bash
 # 1. Ledger guard + all rules tests + card shell conformance + card tests (debug, 2 jobs, 2 threads)
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test conformance_tests --test semantic_conformance_tests \
-  -p managym-cards --test cards --test-threads 2
+  -p managym -p managym-cards --test rules_tests --test conformance_tests \
+  --test semantic_conformance_tests --test cards --test-threads 2
 
 # 2. Focused ledger guard demo
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -81,8 +81,9 @@ cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 CARGO_BUILD_JOBS=2 cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings
 
 # 4. Python extension + cross-consumer checks (after rebuilding cp313 extension)
-uv run --no-sync python scripts/public_api.py check
-uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py tests/academy/test_play_demo.py -q
+uv run --no-sync python -m scripts.public_api check
+uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py \
+  tests/academy/test_learn_setup.py tests/academy/test_choice_navigation.py -q
 ```
 
 Expected result: all commands exit 0; the ledger guard verifies all 278 rows (all 83 in-scope resolved, 0 missing test names); `conformance_tests`, `scryfall`, `observability`, `semantic_conformance_tests`, `test_pinned_pilot.py`, and `public_api.py check` pass.
@@ -155,7 +156,7 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
 - `managym/tests/fixtures/scryfall_cards.json`
 - `managym/academy/fixtures/*-opening-v1.json`
 - `conformance/semantic-kernel-w17-v6/` and `conformance/authored_match_parity.py`
-- Python extension (`managym/_managym.*.so`), verified via `test_pinned_pilot.py`, `test_play_demo.py`, and `scripts/public_api.py check`
+- Python extension (`managym/_managym.*.so`), verified via `test_pinned_pilot.py`, `test_learn_setup.py`, `test_choice_navigation.py`, and `scripts/public_api.py check`
 
 ## Absent and error states
 
@@ -184,7 +185,7 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
 
 ## Exclusions
 
-- **Missing keyword mechanics and major subsystems (30 rows in `needs`)**: neither implemented nor filed as Tasks here; documented in the report with unlocked rows and proposed groups of ~3 per follow-on Task.
+- **Missing keyword mechanics and major subsystems (32 rows in `needs`)**: documented in the report with unlocked rows and proposed groups of about three per follow-on Task.
 - **Serial Tasks 2 & 3 sections** (Parts 2, 3, 609–616, 700–703/705+): listed in the ledger (as `unreviewed`, or `out-of-scope` for multiplayer/casual/procedure) but tests are not written in MTG-588.
 - **Content hashes and CR refresh tooling** (Vision D): excluded.
 - **Engine Budget baseline re-recording**: not planned unless a benchmark digest legitimately moves from catalog-id shifts (checked in Pass 4).
@@ -217,17 +218,12 @@ should include those two dependencies. Seven existing typecycling abilities
 now identify their cycling activations in the token catalog, so run the
 pinned-pilot check before recording any new evidence.
 
-### Pass 4 — Catalog/fixture refresh, cross-consumer verification, and final report
+### Pass 4 — Catalog and consumer refresh in `1dad49449`, `f336d01fb` and `2b2009df2`
 
-*Brings all consumers into agreement with the expanded catalog and produces the complete report.*
-
-- Rebuild the CPython 3.13 extension atomically (`maturin build --release`, atomic replace in `managym/`).
-- Refresh `managym/tests/fixtures/scryfall_cards.json` (`scripts/refresh_card_fixture.py`), `reprints.tsv` + `boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy opening fixtures (`scripts/refresh_academy_fixtures.py`), and active semantic conformance receipts (`conformance/semantic-kernel-w17-v6/` + `conformance/authored_match_parity.py`).
-- Run the full acceptance check (`rules_tests`, `conformance_tests`, `semantic_conformance_tests`, `cards`, `cargo fmt --all --check`, `cargo clippy`, `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_play_demo.py`).
-- Write `scratch/report.md` (and include in the PR/final summary):
-  1. Counts per status across all 278 rows and across the 83 in-scope rows.
-  2. Every example that failed on first run, with its fix or filed bug Task.
-  3. Every missing mechanic in `needs` with the exact ledger rows it unlocks, grouped into ~3 mechanics per proposed follow-on Task (no follow-on Tasks filed).
+Rebuilt CPython 3.13, verified the Scryfall fixture, refreshed printings and
+Academy openings, and recorded current semantic-kernel, authority and parity
+receipts. The report gives the verification results, coverage counts,
+first-run failures, and proposed follow-on Tasks.
 
 ## Deferred findings
 
