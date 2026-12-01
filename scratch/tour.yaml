@@ -1,45 +1,35 @@
-at: a05b7e21137b9f074b9cec08b38e9df0e96af875
+at: 41747e69f89a7f21d5fe40dd35f5db49dbb53643
 first:
   - path: docs/evaluation.md
     why: Scoring scopes, commands, and proof rules
+  - path: manabot/tactics/positions/playing_around/deny_the_rings_excess_damage.json
+    why: Holding back small attackers denies excess-damage lifegain
+  - path: manabot/tactics/positions/playing_around/leave_quench_for_the_sweeper.json
+    why: Keeping mana open protects the turn-three attack
+  - path: manabot/tactics/positions/playing_around/reserve_burn_for_the_burn_spell.json
+    why: A single strategy beats three possible hands
+  - path: manabot/tactics/positions/playing_around/
+    why: Ten proved hidden-hand positions
+  - path: manabot/tactics/position.py
+    why: Categories, deadlines, and declared hidden hands
+  - path: manabot/tactics/play.py
+    why: Shared prelude, world forks, and canonical hero views
+  - path: manabot/tactics/proof.py
+    why: Forced wins, villain refutations, and alternative openings
+  - path: manabot/tactics/score.py
+    why: Greedy policy play against the refuting villain
+  - path: manabot/tactics/admission.py
+    why: Admission evidence and the fixed calibration roster
+  - path: tests/tactics/test_tactics_playing_around.py
+    why: Individually winning worlds can share a losing belief
+  - path: tests/tactics/test_tactics_admission.py
+    why: Coverage floors and proofs for the full suite
   - path: experiments/reports/tactics_win_or_lose_calibration.md
     why: Frozen prediction, checkpoint cohort, and calibration results
   - path: manabot/tactics/CATALOG.md
     why: Candidate coverage and remaining card dependencies
-  - path: manabot/tactics/positions/race/leave_the_temperamental_clock_home.json
-    why: Landfall changes when Azula can attack
-  - path: manabot/tactics/positions/race/drain_before_combat_damage.json
-    why: Two draws need exact payment before combat damage
-  - path: manabot/tactics/positions/alpha_strike/fly_over_for_the_last_one.json
-    why: All three attackers beat two aerial blocks
-  - path: manabot/tactics/positions/blocking/vehicle_can_block_now.json
-    why: Crew payment and split blocks decide the crackback
-  - path: manabot/tactics/positions/holding_up/keep_swords_for_firebreathing.json
-    why: Timing removal preserves exact lethal
-  - path: manabot/tactics/position.py
-    why: Categories, deadlines, and authored choices
-  - path: manabot/tactics/choices.py
-    why: Trigger choices bind to the visible source
-  - path: manabot/tactics/proof.py
-    why: Search over winning lines and villain refutations
-  - path: manabot/tactics/admission.py
-    why: Calibration roster stays fixed as admissions grow
-  - path: manabot/tactics/positions/threat_assessment/the_blocker_should_become_small.json
-    why: First broader-catalog puzzle, with two losing targets
-  - path: managym/cards/src/m11.rs
-    why: Diminish uses the existing base-stat modification
-  - path: managym/cards/src/sth.rs
-    why: Fling reads the paid sacrifice's last known power
-  - path: managym/cards/src/tmp.rs
-    why: Goblin Bombardment uses native sacrifice payment
-  - path: managym/cards/tests/cards/
-    why: Directed tests for new card behavior
-  - path: tests/tactics/test_tactics_position_proof.py
-    why: Simultaneous trigger binding and terminal trap refutations
-  - path: tests/tactics/test_tactics_admission.py
-    why: Checked-in wins replay across the complete suite
   - path: manabot/tactics/admitted.json
-    why: Roster and proof evidence for all 105 positions
+    why: Roster and proof evidence for all 115 positions
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated Academy positions replayed through live Commands

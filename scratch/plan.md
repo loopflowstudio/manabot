@@ -202,8 +202,8 @@ naming the lost hand, so `Aggregate.trials` is unchanged. The random gate
   conceal, `passive_rollout` reveals the card, and the checkpoint branches.
 
 **Frozen identities survive.** `position_digest` omits `villain_hands` when
-unset; the 105 admissions and `tla-launch` identity `c9eff96b…` keep their
-bytes. `Proof`/`Reason` gain optional per-world fields (winning and refuting
+unset, so introducing `villain_hands` preserves the 105 public admissions
+and the frozen `tla-launch` roster identity. `Proof`/`Reason` gain optional per-world fields (winning and refuting
 hand per trap).
 
 ### Position record shrinks
@@ -362,36 +362,41 @@ taken headless.
       tests cover concealment against the real position instead.
     - Fork deals the hand on top of what villain already holds (prelude
       draws stay), not clear-then-deal.
-13. **Author and admit the category (≥10, ≥6 TLA-only).** TLA villain
-    instants that exist in the engine (fixture text checked): Firebending
-    Lesson (2 to a creature), Lightning Strike (3 anywhere), Razor Rings (4 to
-    an attacker or blocker), Airbender's Reversal (destroy an attacker),
-    Heartless Act, It'll Quench Ya!, Octopus Form, Pillar Launch, Yip Yip!,
-    Cunning Maneuver, Fancy Footwork, Azula Always Lies, and flash bodies
-    Invasion Reinforcements and Ty Lee, Chi Blocker. Concepts to prove, each
-    against a same-color land as the blank:
-    - pump the attacker that survives the burn in response (toughness 3 vs
-      Lesson, 4 vs Strike), not the bigger hit;
-    - spread lethal across attackers so losing any one to Reversal / Razor
-      Rings still kills, instead of one all-in body;
-    - attack with enough to beat two flash chump blockers (Reinforcements);
-    - keep a tapper's target or a second evasion source for Ty Lee;
-    - pay for Quench (above) and bait it with the lesser spell first;
-    - hold hexproof (Octopus Form) for the response instead of the extra
-      damage it could add;
-    - block so a villain pump (Pillar Launch, Yip Yip!, Cunning Maneuver)
-      cannot make the attack lethal, then win the crackback;
-    - burn the blocker only after villain's untap trick is spent (Fancy
-      Footwork), and keep counters off a creature against Heartless Act;
-    - three-hand positions (land, removal, trick) where one line beats all.
-    Sweepers and bounce need cards outside TLA; add definitions only if a
-    proved concept needs one (budget ~100, 10 used). No instant-speed TLA
-    sweeper exists, so "don't overcommit" is a broader-catalog position or is
-    dropped. Then: whole-suite `validate`; `score --subset tla` on `w160l8`
-    u2000 twice byte-identical with the `playing_around` solve rate and the
-    losing hands recorded here; `tla-launch` roster and identity untouched;
-    `docs/evaluation.md#tactics-suite`, `manabot/README.md` and CLI help
-    describe the eleventh category.
+13. **Complete the hidden-hand category** — `41747e69f`. Eight added, ten
+    total, all TLA-legal. The category covers flash blockers, an untap with
+    reach, Razor Rings' excess-damage lifegain, opposing burn, pump targeting,
+    hexproof, protection on a blocker, and Ruinous Waterbending on turn two.
+    No new card definitions were needed. The opposite-removal regression
+    proves a win in each hand by itself and a refutation in the shared belief.
+
+## Pass 13 evidence
+
+- Whole-suite `validate` accepted all 115 positions in 113,371 nodes. Deal
+  seeds, node counts and ladder results match all 115 stored admissions.
+  All 107 prior admissions match the entry commit `04a28b3fe`, including the
+  40-row `tla-launch` roster and its identity
+  `ad3f29185bfb9cb922c08afb50d55e0d8de71719f034c14b1444d2119f6f60d3`.
+- `w160l8` update 2000, CPU Torch, four workers, SHA-256
+  `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`.
+  `tla` solved 39/91 in 2.30 s and 2.83 s. `all` solved 44/115 in 3.17 s
+  and 3.97 s. Each pair produced byte-identical `results.json` and
+  `report.md`. `tla-launch` solved 20/40 in 1.76 s.
+- `playing_around` solved 3/10 in both scopes. Lost hands from the reports
+  (each names a world where the checkpoint missed the deadline).
+
+  | Position | Lost hand |
+  | --- | --- |
+  | `deny_the_rings_excess_damage` | Razor Rings |
+  | `fly_over_the_protected_blocker` | Octopus Form |
+  | `keep_the_flyer_out_of_a_pumped_block` | Yip Yip! |
+  | `leave_quench_for_the_sweeper` | Ruinous Waterbending |
+  | `pay_for_the_counter` | Island and It'll Quench Ya! |
+  | `pump_the_attacker_that_survives_burn` | Mountain |
+  | `reserve_burn_for_the_burn_spell` | Firebending Lesson |
+
+- The validation output and score reports are under `.runs/tactics-pass13/`.
+  Focused pytest ran 26 checks, including the opposite-removal regression
+  and all ten hidden-hand admission proofs.
 
 ## Demo
 

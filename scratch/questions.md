@@ -185,3 +185,14 @@ Assumptions taken with nobody present; each is reversible.
   learn the hand after the tested window; admission does not rely on it.
 - `DealResult.lost_hands` plus the first lost world's line replace "each
   world's outcome and action line" in results.json; docs updated.
+
+## Pass 13 (hidden-hand catalog)
+
+- All eight new positions use existing TLA cards. The sweeper puzzle uses
+  Ruinous Waterbending on the opponent's turn, when both Islands must stay
+  open for It'll Quench Ya! Pirate Peddlers keeps that position eligible for
+  the retained TLA checkpoint.
+- The opposite-removal test uses Heartless Act and Lightning Strike, each
+  held until the hero picks a Cunning Maneuver target. A counter protects
+  First-Time Flyer from the destroy mode. Sokka's toughness protects him
+  from Strike. Each world has a winning target, and the shared belief loses.
