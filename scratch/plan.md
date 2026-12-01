@@ -173,6 +173,10 @@ measurement is recorded at `6b13eb8a7`.
 
 ## Contract Checks
 
+- Compression at `d650de2af` passed all 31 focused debug Rust tests. The
+  suffix check starts at journal board 1 and verifies both exported row
+  coordinates. Verification used the Rust library target.
+
 - Pass 4 passed 31 focused debug Rust tests and the Python dict test on a
   rebuilt CPython 3.13 debug wheel. The public API snapshot matched.
   Native tests cover the resolved board, lethal combat from both seats,

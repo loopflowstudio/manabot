@@ -1,25 +1,29 @@
-at: 54b63ece798c3eb4895d4f33d214e4f5e3a19590
+at: d650de2af7b26cd02dd48f1bc838399cc15cfcd9
 first:
   - path: docs/belief-and-memory.md
-    why: Public checkpoints and the current board
+    why: Public history contract and legacy pass disclosure
   - path: managym/src/agent/public_facts.rs
-    why: Commitment boards, pass grouping, and the current board
+    why: Immutable facts, checkpoint cuts and payment roles
   - path: managym/src/agent/observation.rs
-    why: Common-knowledge board and viewer rebasing
-  - path: managym/src/python/observation_batch.rs
-    why: Native slices translated to the private Python dict
+    why: Common knowledge on each public board
+  - path: managym/src/agent/public_facts/groups.rs
+    why: Pass grouping and viewer-relative checkpoint rows
   - path: managym/src/flow/tick.rs
-    why: Priority transfers and complete combat declarations
+    why: Both pass paths and complete combat declarations
   - path: managym/src/flow/payment.rs
-    why: Payment boundaries shared by manual and automatic spending
-  - path: managym/src/flow/triggers.rs
-    why: Checkpoints around public stack placement
+    why: Capture at the first committed payment component
+  - path: managym/src/python/observation_batch.rs
+    why: Private Python export of the native slice
+  - path: manabot/belief/deck_gameplay.py
+    why: Dispatch-independent history for the existing deck predictor
+  - path: managym/src/agent/public_facts/tests.rs
+    why: Hidden-information invariance, payment roles and cursor boundaries
   - path: tests/belief/test_public_facts.py
-    why: Python dict, viewer roles, and merged passes
+    why: Both seats reading the same land and passes
   - path: scratch/plan.md
-    why: Twenty-action audit and before-and-after census
+    why: Twenty-action audit and frontier census results
   - path: scratch/public_fact_census.py
-    why: Replay the frontier census on the private export
+    why: Replays the census and compares capture modes
 hide:
-  - path: scratch/concept-review.page.html
-    why: Compiled copy of the preceding review
+  - path: scratch/concept-review.html
+    why: Generated rendering of the concept review source
