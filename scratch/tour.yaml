@@ -1,7 +1,9 @@
-at: 4a70755eb3900dbcdc1ed2d5baf71c8e8368c2aa
+at: 1569a224a38a353288f1fb2f9bb1d5eba078f1cd
 first:
   - path: docs/training.md
-    why: Backend measurements and exact per-run peak lookup
+    why: Device measurements and per-run peak lookup
+  - path: manabot/recipes/tla_trophy.md
+    why: Colab L4 guard and historical cohort readings
   - path: manabot/training/panels.py
     why: Peak VRAM beside process memory
   - path: manabot/training/state/backend.py
@@ -12,6 +14,8 @@ first:
     why: CUDA reserved and allocated peaks
   - path: manabot/backends/mlx/runtime.py
     why: Live-array peak across MLX resets
+  - path: manabot/backends/mlx/checkpoint.py
+    why: Keep the MLX runtime across updates
   - path: tests/training/test_self_play_loop.py
     why: Device readings and recorded update windows
   - path: tests/training/test_report_helpers.py

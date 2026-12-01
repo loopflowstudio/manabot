@@ -16,3 +16,5 @@
    means and averages across seeds. Keep the shared Perf chart and document
    the per-run row lookup. A chart-only guard needs per-run extrema from Etude.
 10. **Read the guard with Etude’s single-metric API.** Checked `RunData.points` on two local records. A falling series of 456 and 123 bytes returned a maximum of 456; an absent coordinate returned `None` with `max(..., default=None)`.
+11. **Keep the existing 11 GiB reserved-byte limit for delivery.** The CUDA context needs a representative two-process measurement before changing the limit. Defer the two-update CUDA smoke to MTG-574, which tracks the trial guard reader and report.
+12. **Leave the Etude footer wording as-is.** The CPU and Torch MPS pages already omit the card. The footer alone did not warrant a separate Task.

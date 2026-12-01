@@ -1,0 +1,75 @@
+<h1>Peak VRAM in self-play</h1>
+
+<h2>What was built</h2>
+<p>Open a training or trophy trial report and find <strong>Peak VRAM</strong> in Perf, immediately after <strong>Process memory</strong>. Torch CUDA and MLX GPU runs contribute one reading per update. Reports with only CPU or Torch MPS runs omit the card. <a href="https://github.com/loopflowstudio/manabot/pull/678">Published change in PR #678</a></p>
+
+<p>The publication smoke on Apple Silicon recorded these Etude rows. Update 3 ran after resuming in a new process.</p>
+<pre>updates    coordinates/vram_peak_bytes
+      1                        348999174
+      2                        358256580
+      3                        358275758</pre>
+<figure>
+  <img src="qa/mlx-perf.png" alt="Etude Perf report with Process memory followed by Peak VRAM" style="max-width:100%">
+  <figcaption>The rendered MLX Perf section from QA. <a href="qa.html">QA record with resume, CPU and Torch MPS evidence</a></figcaption>
+</figure>
+<p><strong>How to try it</strong> (Apple Silicon, from the repository root) <code>mkdir -p .runs &amp;&amp; ETUDE_HOME="$(mktemp -d .runs/peak-vram.XXXXXX)" &amp;&amp; export ETUDE_HOME &amp;&amp; uv run --extra mlx etude train manabot/recipes/local.py --config '{"backend":"mlx","device":"mps","updates":2}' &amp;&amp; uv run --extra mlx etude report manabot/recipes/local.py --source "$ETUDE_HOME/track" --out "$ETUDE_HOME/report" --open</code></p>
+
+<h2>How it works</h2>
+<p>Each completed self-play step reads the current window's peak as it assembles the row, then resets the backend's counters. The caller logs the row to Etude using the existing update clock.</p>
+<lf-diff path="manabot/training/loops/self_play.py" lines="1069-1102">
+  <lf-note line="1084">Reset after the read so checkpoint work between updates counts toward the next reading.</lf-note>
+</lf-diff>
+<lf-file path="manabot/training/loops/self_play.py" lines="1423-1426"></lf-file>
+
+<p>CUDA reads the high-water mark of the PyTorch allocator's reserved pool. MLX remembers live bytes at reset so arrays that survive one update and are freed early in the next still count. The cached runtime keeps that reading across steps.</p>
+<lf-diff path="manabot/backends/torch/runtime.py" lines="123-141"></lf-diff>
+<lf-diff path="manabot/backends/mlx/runtime.py" lines="89-112">
+  <lf-note line="111">Live arrays at the beginning of the window supply its minimum possible peak.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/backends/mlx/checkpoint.py" lines="282-290"></lf-diff>
+<lf-diff path="manabot/training/panels.py" lines="44-49"></lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<lf-diff path="manabot/training/state/backend.py" lines="124-130"></lf-diff>
+<ul>
+  <li><code>SelfPlayRuntime.vram_peak_bytes(device)</code> returns integer bytes or <code>None</code>. The self-play row owns the shared key <code>coordinates/vram_peak_bytes</code> and omits it for <code>None</code>. <code>memory_metrics(device)</code> supplies the backend's diagnostics.</li>
+  <li>Etude's <code>Series</code> uses that key and the <code>bytes</code> unit. For a guard, take <code>max(run.points("coordinates/vram_peak_bytes", "updates").y, default=None)</code> for each run. The chart groups updates into buckets and averages across seeds. <a href="../docs/training.md#peak-vram">Training guide and per-run reader</a></li>
+</ul>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+  <li>Torch CUDA reports allocator-reserved bytes, excluding the CUDA context. The series can fall as PyTorch gives up cached blocks. The existing live-tensor key <code>memory/peak_allocated_cuda_bytes</code> now has the same per-update window, and the new coordinate replaces <code>memory/peak_reserved_cuda_bytes</code> on fresh rows. Retained CUDA rows carry their original lifetime counters.</li>
+  <li>MLX reports live-array bytes, excluding the buffer cache. Adding cached bytes to the live peak would count some freed arrays twice. Torch MPS supplies current allocations only, so its peak coordinate is absent. The 11 GiB trophy limit applies to the CUDA reading.</li>
+  <li>The first window includes process startup and restore. Later windows include checkpoint work and retries within the same process. The series covers work through the last logged update. A process that exits mid-update leaves that window unrecorded.</li>
+  <li>The telemetry change adds one numeric device-memory field to the existing Etude run log and displays it through the shared report. Run <code>lf security-review</code> before delivery to review that data path.</li>
+</ul>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="guards" title="Evaluate trial guards from each run’s update rows" recommendation="File Task">
+  <p>The chart supports inspection. The trophy verdict still takes a raw-row lookup and a manual comparison. A cohort-owned ceiling and one reader can report memory, numerical incidents and combat saturation together, with missing VRAM marked “not measured.” This changes the trophy report across several guards. Filed as <a href="https://linear.app/loopflow/issue/MTG-574/evaluate-tla-trophy-trial-guards-from-each-runs-update-rows">MTG-574 in the experiments Wave</a>.</p>
+</lf-component>
+<lf-component name="decision" id="footer" title="Etude lists expected absences in the report footer" recommendation="Drop">
+  <p>CPU and Torch MPS reports skip the card and still name the coordinate in the missing-metric footer. This is Etude copy and diagnostics work. The panel and data are correct for these runs, so this finding has no follow-up Task.</p>
+</lf-component>
+<lf-component name="decision" id="cuda-context" title="CUDA context headroom for two L4 processes" recommendation="Drop">
+  <p>Keep the current 11 GiB allocator-reserved limit for delivery. Reducing it without a measured context cost would exclude some candidates by an arbitrary amount. A concurrent two-process measurement can inform a later change to the guard.</p>
+</lf-component>
+<lf-component name="decision" id="cuda-smoke" title="Confirm the CUDA series on a Colab L4" recommendation="File Task">
+  <p>The available CUDA evidence is mocked. The two-update hardware check is deferred to the guard follow-up when an L4 is available. The prior plan estimated under USD 3 for the smoke. A short smoke confirms the data path. Sizing context headroom takes a separate, representative two-process run. <a href="https://linear.app/loopflow/issue/MTG-574/evaluate-tla-trophy-trial-guards-from-each-runs-update-rows">Hardware verification in MTG-574</a></p>
+</lf-component>
+<lf-component name="decision" id="history" title="Pin the CUDA metric cutoff to the landed revision" recommendation="Fix here">
+  <p>The guide describes both meanings today. Record the merge revision in <code>docs/training.md</code> once it exists. This is a delivery follow-up for the current change.</p>
+</lf-component>
+<lf-component name="decision" id="last-window" title="A fatal update leaves no peak row" recommendation="Drop">
+  <p>The documentation gives the guard's coverage through the last logged update. Measuring the final window of a killed process would require a different observation path.</p>
+</lf-component>
+<lf-component name="decision" id="runtime-methods" title="The runtime keeps three memory methods" recommendation="Drop">
+  <p>The runtime owns device diagnostics, peak measurement and reset. The shared coordinate name stays in the loop that writes the row. Keep the existing contract.</p>
+</lf-component>
+
+<h2>Numbered questions</h2>
+<p>Delivery proceeds with the defaults below. The choice to revise the guard or prioritize an L4 run remains yours.</p>
+<ol>
+  <li><strong>Which limit should the trophy guard apply?</strong> <strong>1a</strong> Keep 11 GiB against allocator-reserved bytes as logged (delivery default). <strong>1b</strong> Measure full device usage with two L4 processes and recalibrate the reserved-byte limit to budget for their CUDA contexts.</li>
+  <li><strong>When should the L4 smoke run?</strong> <strong>2a</strong> Run it after landing with MTG-574 (delivery default). <strong>2b</strong> Prioritize it ahead of the guard report so the next trophy run has hardware confirmation sooner.</li>
+</ol>
