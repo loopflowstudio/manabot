@@ -2528,6 +2528,7 @@ mod tests {
                 spent: PaymentReceipt::default(),
                 chosen_modes: Vec::new(),
                 inline_effects: None,
+                intervening_if: None,
                 acquired: None,
             }));
 
