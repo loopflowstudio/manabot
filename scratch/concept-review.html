@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-558 public step stream (before Pass 1)</title>
+<title>Concept review: MTG-558 public stream, as built</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,210 +848,189 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-558 public step stream (before Pass 1)</h1>
+<h1>Concept review: MTG-558 public stream, as built</h1>
 
-<p><strong>Area taken:</strong> every record the engine keeps of "what happened in this game, as a
-player at the table could tell it": the rules event ledger, the per-step observation events,
-<code>policy_history</code>, Academy's <code>PresentationSink</code>, <code>DecisionLog</code>, Python's
-<code>PublicEventLog</code>, and the <code>PublicStepLog</code> the plan adds. The plan is reviewed as the
-seventh member of that family, not on its own. Nothing native is built yet; the branch holds the plan,
-the two counterexamples and the <code>PublicEventLog</code> fix.</p>
+<p><strong>Area taken:</strong> the native public history as it stands at <code>6b13eb8a7</code> against
+<code>9187912ab</code>: what the engine records (<code>PublicFact</code>), the boards it keeps
+(<code>PublicBoard</code>), the grouped reading it exports (<code>step_header</code>,
+<code>step_roles</code>), and the reader PR 2 will build on it. The earlier page reviewed the plan
+before any native code; its findings 1 to 4 are built. This page reviews the result as someone meeting
+it for the first time, with the census numbers and the missed sequence budget in hand.</p>
 
-<p><strong>Answer:</strong> the concepts do not line up yet. The plan records what a seat was
-<em>asked</em> (dispatched <code>Action</code>s, mapped 18 → 6). A player at the table knows what
-<em>happened</em>. The engine already has one owner for what happened, <code>Game::emit</code>, and both
-counterexamples in the plan are what you get from recording the other thing. Recording at the rules
-boundary removes both, removes the board fingerprint question, and makes the stream the thing the other
-six histories can read from.</p>
+<p><strong>Answer:</strong> the record is right and the reading is not yet. Facts are immutable, come
+from rules sites and partition cleanly by id. What does not line up is the <em>position</em>. A player
+knows a position as a moment someone could act: a commitment, or a chance declined. The code cuts a
+board at every fact, including states in the middle of a resolution that nobody is ever shown, and
+makes a separate group for a pass even when it happens on the board of the commitment it answers.
+Both cost something measurable: 41% of packed boards are read by no group, and 32% of groups repeat a
+board the previous group already carried. Fixing the second brings the sequence back inside the
+250 / 512 budget without dropping a pass.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>Seat 1 casts Shared Roots with two Forests out. Seat 0 is the viewer and wants to know, at its next
-decision, everything public since its last one.</p>
+<p>Seat 1 has four lands, taps two and casts a creature with an enter trigger. Seat 0 has no response.</p>
 
 <ul>
-  <li><strong>Normal.</strong> Lands tap, the spell reaches the stack, both seats pass, it resolves, seat 1
-  searches, shuffles, both pass through to the next step. A person would tell this as: tapped two, cast
-  Shared Roots, both passed, it resolved, searched and found nothing, both passed. Six told things on
-  three boards.</li>
-  <li><strong>Failure.</strong> Under the plan the "searched" row comes from the <code>Decline</code>
-  action, which exists only when a Forest is in the library. The row's presence tells seat 0 what is in
-  seat 1's library. Same shape as the leak the Task was filed for.</li>
-  <li><strong>Recovery.</strong> Seat 0 reads at a decision while a pass run is still open, then reads
-  again after seat 1 extends it. An entry-index cursor either skips the new pass or repeats the old one.
-  A fork or rollback in between must give the same answer.</li>
+  <li><strong>Normal.</strong> A person tells it as three things: cast with two up, no response; trigger,
+  no response; then both passed on the new board. The export tells it as five groups
+  (<code>CastOrActivate</code>, <code>PassRun</code>, <code>ResolveChoice</code>, <code>PassRun</code>,
+  <code>PassRun</code>) over about nine stored boards: one per untap, move, damage and life fact as
+  well as the three a reader uses. The first two pass runs carry exactly the board of the group
+  before them.</li>
+  <li><strong>Failure.</strong> The creature later dies with an until-end-of-turn effect on it. The
+  move fact cuts a board before cleanup removes the effect, so the board holds an effect joined to an
+  object that is gone and the packed export fails. <code>f32a90d33</code> fixed this by filtering such
+  effects out of public boards. The same shape produced the concealed-exile tracking in
+  <code>e5b4026ee</code>. Both are boards cut at a state no player is ever shown.</li>
+  <li><strong>Recovery.</strong> Seat 0 reads at its decision while seat 1's pass run is open, then reads
+  again. Fact ids make both slices exact. The grouping is relative to the slice, though: two reads give
+  two <code>PassRun</code> groups where one whole-game read gives one. That is fine for a reader that
+  knows it, and it is the thing PR 3 has to hold fixed between offline training and play (question 6).</li>
 </ul>
 
 <h2>Domain concepts against code concepts</h2>
 
 <table>
   <thead>
-    <tr><th>What a person knows</th><th>What the code has (today + plan)</th><th>Line up?</th><th>What is wrong</th></tr>
+    <tr><th>What a person knows</th><th>What the code has</th><th>Line up?</th><th>What is wrong</th></tr>
   </thead>
   <tbody>
     <tr>
       <td>Something public happened</td>
-      <td><code>GameEvent</code> via <code>Game::emit</code>; plan: <code>ConsolidatedPublicAction</code> from dispatched <code>Action</code>s</td>
-      <td><strong>No</strong></td>
-      <td>Two sources for one idea. The plan's source depends on private candidates, <code>skip_trivial</code> and auto-payment, then needs three invariance suites to prove that dependence was erased.</td>
+      <td><code>PublicFact</code>, appended at rules sites, id is the cursor</td>
+      <td><strong>Yes</strong></td>
+      <td></td>
     </tr>
     <tr>
       <td>A player passed</td>
-      <td><code>PriorityState::on_pass</code>, called from two places; told by <code>presentation_passed</code> at one of them; captured by <code>decision_memory::capture</code> only when <code>actions.len() &gt; 1</code></td>
-      <td><strong>No</strong></td>
-      <td>An action with no single owner. Three recorders, three different answers to "did they pass".</td>
-    </tr>
-    <tr>
-      <td>Both players passed in a row</td>
-      <td>Plan: a stored, mutable <code>PassRun</code> entry</td>
-      <td><strong>No</strong></td>
-      <td>A reading stored as a record. It is why the cursor cannot partition the stream.</td>
-    </tr>
-    <tr>
-      <td>The board when it happened</td>
-      <td>Plan: <code>board_before: PublicObservation</code> on every step; Academy: <code>positions</code> cut after facts, passes never cut</td>
-      <td>Partly</td>
-      <td>One idea, two names and two rules. The plan stores a board per step and asks for a fingerprint to tell when boards are equal; the sink already knows a board changes only when a non-pass fact lands.</td>
+      <td><code>Game::pass_priority</code>, the one caller of <code>on_pass</code>, records <code>Passed</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Academy's "passed" line and legacy decision memory still record at dispatch (finding 7).</td>
     </tr>
     <tr>
       <td>What I have not seen yet</td>
-      <td>Plan: <code>last_decision_cursor</code> and <code>last_exchange_cursor</code> on <code>Game</code>, as entry indices</td>
+      <td><code>last_decision_cursor[viewer]</code>, slice <code>[since, len)</code></td>
+      <td><strong>Yes</strong></td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>A position: the board when someone could act</td>
+      <td><code>PublicBoard</code>, captured for every fact; stored when it differs from the last</td>
       <td><strong>No</strong></td>
-      <td>Two cursors for one idea; the second is one experiment arm's window baked into the engine.</td>
+      <td>A concept the code has and the person never sees: boards between the parts of one resolution or one untap step. 367 stored per game, 216.5 read by a group.</td>
     </tr>
     <tr>
-      <td>A cast, with what paid for it</td>
-      <td><code>SpellCast</code> + <code>PermanentTapped{for_mana}</code> events; plan: staged <code>CastOrActivate</code> entry</td>
-      <td>Yes, as a reading</td>
-      <td>Fine as a grouping at read time; no staged mutable entry or cancel path is needed if rollback restores the log length.</td>
+      <td>"No response"</td>
+      <td>A separate <code>PassRun</code> group with its own header and board reference</td>
+      <td><strong>No</strong></td>
+      <td>One idea told twice. 109.5 of 205.5 pass runs per game sit on the previous group's commit board.</td>
     </tr>
     <tr>
-      <td>An attack or a block</td>
-      <td><code>CombatAttackersDeclared</code> / <code>BlockersDeclared</code>, emitted only when non-empty</td>
+      <td>A thing a player did</td>
+      <td><code>PublicGroup</code> in Rust; <code>step_header</code>, <code>step_roles</code>, <code>step_positions</code> in the export; the log is <code>PublicSteps</code></td>
+      <td><strong>No</strong></td>
+      <td>One idea under two names, and "step" already means the turn step (<code>first_step</code> inside <code>step_header</code>) and an <code>env.step</code> (the census's "external steps").</td>
+    </tr>
+    <tr>
+      <td>Kept a hand; put a trigger on the stack; scried</td>
+      <td><code>PublicFactKind::Choice</code>, family <code>ResolveChoice</code>; which one is in the low byte of <code>flags</code></td>
+      <td><strong>No</strong></td>
+      <td>One name for thirteen ideas. Three quarters of the family is a trigger going on the stack, which is not a resolution choice.</td>
+    </tr>
+    <tr>
+      <td>What happened as a result: damage, a death, a reveal</td>
+      <td><code>PublicFactKind::Changed</code>, exported as JSON in absolute seats with raw ids; no group</td>
       <td>Partly</td>
-      <td>"Attacked with nothing" and "blocked with nothing" have no fact. The plan is right to want them.</td>
+      <td>Most results show on the next board. A reveal into hand shows on none, and it is the most direct evidence a hand predictor gets.</td>
     </tr>
     <tr>
-      <td>Kept, or took a mulligan</td>
-      <td>No event (<code>flow/opening.rs</code> emits none)</td>
-      <td><strong>No</strong></td>
-      <td>A public action with no record anywhere.</td>
+      <td>What paid for it</td>
+      <td><code>Paid</code> and <code>CostRemoved</code> roles joined to commit and before boards</td>
+      <td><strong>Yes</strong></td>
+      <td></td>
     </tr>
     <tr>
-      <td>The history of the game</td>
-      <td>Six structures today, seven with the plan (table below)</td>
-      <td><strong>No</strong></td>
-      <td>One idea under seven names, with viewer safety decided separately in each.</td>
+      <td>The public board itself</td>
+      <td><code>Observation::public</code>: an <code>Observation</code> whose <code>agent</code> is seat 0, built by the viewer builders with <code>viewer: None</code></td>
+      <td>Partly</td>
+      <td>One type for two ideas. Acceptable while it stays inside <code>PublicBoard</code> (finding 6).</td>
     </tr>
   </tbody>
 </table>
 
-<h3>The seven histories</h3>
+<h2>The biggest mismatch: a position is where someone could act</h2>
+
+<p>Measured on the census workload (64 seeded games on the frozen frontier deals, read through
+<code>_public_steps</code>; nothing rebuilt or changed):</p>
 
 <table>
-  <thead><tr><th>Record</th><th>Source</th><th>Passes</th><th>Board</th><th>Reader</th></tr></thead>
+  <thead><tr><th>Per game</th><th>Median</th><th>p90</th><th>p99</th><th>Max</th><th>Budget</th></tr></thead>
   <tbody>
-    <tr><td><code>state.events</code></td><td><code>emit</code></td><td>none</td><td>none</td><td>triggers, replay</td></tr>
-    <tr><td><code>observation_events</code></td><td><code>emit</code> + <code>emit_observation_event</code></td><td>none</td><td>none</td><td>per-step observation</td></tr>
-    <tr><td><code>policy_history</code></td><td><code>emit</code>, own public-zone check, last 32</td><td>none</td><td>none</td><td>policy history buffer</td></tr>
-    <tr><td><code>PresentationSink</code></td><td><code>emit</code> + notes, per-viewer lines</td><td>dispatched only</td><td>positions cut after facts</td><td>Academy</td></tr>
-    <tr><td><code>DecisionLog</code></td><td>published decisions</td><td>when <code>len &gt; 1</code></td><td>counts per decision</td><td>decision memory</td></tr>
-    <tr><td><code>PublicEventLog</code> (Python)</td><td>published actions</td><td>none since <code>ee375a617</code></td><td>scalars</td><td>deck predictor</td></tr>
-    <tr><td><code>PublicStepLog</code> (plan)</td><td>dispatched + skipped actions</td><td>all</td><td>snapshot per step</td><td>hand predictor</td></tr>
+    <tr><td>Groups today</td><td>340</td><td>481</td><td>665.7</td><td>735</td><td>250 / 512</td></tr>
+    <tr><td>Pass runs on the previous group's commit board</td><td>109.5</td><td>150.2</td><td>194.1</td><td>208</td><td></td></tr>
+    <tr><td>Groups with those passes carried by that group</td><td>230.5</td><td>331.7</td><td>471.6</td><td>527</td><td>250 / 512</td></tr>
+    <tr><td>Boards stored and packed</td><td>367</td><td>566.6</td><td>787.8</td><td>813</td><td></td></tr>
+    <tr><td>Boards a group reads</td><td>216.5</td><td>329.9</td><td>479.3</td><td>548</td><td></td></tr>
+    <tr><td>Consequence facts (each captures a board)</td><td>287.5</td><td>417.6</td><td>527.6</td><td>583</td><td></td></tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: the stream records questions, the table sees answers</h2>
+<p>107 of the consequence facts in an average game are single permanents untapping, each one a full
+<code>Observation::public</code> and usually a stored board.</p>
 
-<p>The search instruction already commits the public fact on both executions, before it looks at
-candidates:</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:1646-1654</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1646"><td class="lf-ln lf-ln-single">1646</td><td>                let min = (*min).min(max).min(candidates.len());</td></tr>
-<tr class="lf-code-row" data-line="1647"><td class="lf-ln lf-ln-single">1647</td><td>                if *from == ObjectSelector::Zone(ZoneType::Library) {</td></tr>
-<tr class="lf-code-row" data-line="1648"><td class="lf-ln lf-ln-single">1648</td><td>                    frame.complete_with_event(GameEvent::LibrarySearched {</td></tr>
-<tr class="lf-code-row" data-line="1649"><td class="lf-ln lf-ln-single">1649</td><td>                        player: frame.controller,</td></tr>
-<tr class="lf-code-row" data-line="1650"><td class="lf-ln lf-ln-single">1650</td><td>                    });</td></tr>
-<tr class="lf-code-row" data-line="1651"><td class="lf-ln lf-ln-single">1651</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="1652"><td class="lf-ln lf-ln-single">1652</td><td>                if max == 0 || candidates.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="1653"><td class="lf-ln lf-ln-single">1653</td><td>                    frame.select_scope(Vec::new(), pool, None, if_declined.clone());</td></tr>
-<tr class="lf-code-row" data-line="1654"><td class="lf-ln lf-ln-single">1654</td><td>                    None</td></tr>
+<p>Every fact captures a board:</p>
+<div class="lf-codeblock" data-path="managym/src/agent/public_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_steps.rs:400-409</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>    fn record_public_fact(&amp;mut self, kind: PublicFactKind, roles: Vec&lt;RoleBinding&gt;) {</td></tr>
+<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>        let board = PublicBoard::capture(self);</td></tr>
+<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>        self.public_steps.as_mut().expect(&quot;capture enabled&quot;).append(</td></tr>
+<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            kind,</td></tr>
+<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>            board,</td></tr>
+<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>            None,</td></tr>
+<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>            roles,</td></tr>
+<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>            Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>        );</td></tr>
+<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>    }</td></tr>
 </tbody></table></div></div>
 
-<p>A record made from that event is identical in the plan's two deals by construction. The pass has the
-same single boundary; it is called from the dispatched path and from the automatic one:</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/tick.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/tick.rs:622-631</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="622"><td class="lf-ln lf-ln-single">622</td><td></td></tr>
-<tr class="lf-code-row" data-line="623"><td class="lf-ln lf-ln-single">623</td><td>            let player = self.state.priority.holder;</td></tr>
-<tr class="lf-code-row" data-line="624"><td class="lf-ln lf-ln-single">624</td><td>            self.capture_priority_mana(player);</td></tr>
-<tr class="lf-code-row" data-line="625"><td class="lf-ln lf-ln-single">625</td><td>            let space = self.priority_action_space(player);</td></tr>
-<tr class="lf-code-row" data-line="626"><td class="lf-ln lf-ln-single">626</td><td>            if self.skip_trivial &amp;&amp; space.actions.len() == 1 {</td></tr>
-<tr class="lf-code-row" data-line="627"><td class="lf-ln lf-ln-single">627</td><td>                self.skipped_priority_passes += 1;</td></tr>
-<tr class="lf-code-row" data-line="628"><td class="lf-ln lf-ln-single">628</td><td>                let next = self.next_player(player);</td></tr>
-<tr class="lf-code-row" data-line="629"><td class="lf-ln lf-ln-single">629</td><td>                self.state.priority_mut().on_pass(next);</td></tr>
-<tr class="lf-code-row" data-line="630"><td class="lf-ln lf-ln-single">630</td><td>                continue;</td></tr>
-<tr class="lf-code-row" data-line="631"><td class="lf-ln lf-ln-single">631</td><td>            }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/action.rs:1523-1531</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1523"><td class="lf-ln lf-ln-single">1523</td><td>            Action::PassPriority { player } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1524"><td class="lf-ln lf-ln-single">1524</td><td>                if self.state.priority.holder != *player {</td></tr>
-<tr class="lf-code-row" data-line="1525"><td class="lf-ln lf-ln-single">1525</td><td>                    return Err(AgentError(&quot;player does not have priority&quot;.to_string()));</td></tr>
-<tr class="lf-code-row" data-line="1526"><td class="lf-ln lf-ln-single">1526</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="1527"><td class="lf-ln lf-ln-single">1527</td><td>                self.presentation_passed(*player);</td></tr>
-<tr class="lf-code-row" data-line="1528"><td class="lf-ln lf-ln-single">1528</td><td>                let next = self.next_player(*player);</td></tr>
-<tr class="lf-code-row" data-line="1529"><td class="lf-ln lf-ln-single">1529</td><td>                self.state.priority_mut().on_pass(next);</td></tr>
-<tr class="lf-code-row" data-line="1530"><td class="lf-ln lf-ln-single">1530</td><td>                Ok(())</td></tr>
-<tr class="lf-code-row" data-line="1531"><td class="lf-ln lf-ln-single">1531</td><td>            }</td></tr>
-</tbody></table></div></div>
-
-<p>And every committed rules fact already goes through one function that feeds three of the seven
-histories:</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:588-609</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="588"><td class="lf-ln lf-ln-single">588</td><td>    pub(crate) fn emit(&amp;mut self, mut event: GameEvent) {</td></tr>
-<tr class="lf-code-row" data-line="589"><td class="lf-ln lf-ln-single">589</td><td>        crate::agent::policy_history::record(self, &amp;event);</td></tr>
-<tr class="lf-code-row" data-line="590"><td class="lf-ln lf-ln-single">590</td><td>        // A pending gain keeps its ordinal even if more gains commit before</td></tr>
-<tr class="lf-code-row" data-line="591"><td class="lf-ln lf-ln-single">591</td><td>        // trigger matching. Life loss counts the applied amount (CR 119.3).</td></tr>
-<tr class="lf-code-row" data-line="592"><td class="lf-ln lf-ln-single">592</td><td>        if let GameEvent::LifeChanged {</td></tr>
-<tr class="lf-code-row" data-line="593"><td class="lf-ln lf-ln-single">593</td><td>            player,</td></tr>
-<tr class="lf-code-row" data-line="594"><td class="lf-ln lf-ln-single">594</td><td>            old,</td></tr>
-<tr class="lf-code-row" data-line="595"><td class="lf-ln lf-ln-single">595</td><td>            new,</td></tr>
-<tr class="lf-code-row" data-line="596"><td class="lf-ln lf-ln-single">596</td><td>            gain_ordinal,</td></tr>
-<tr class="lf-code-row" data-line="597"><td class="lf-ln lf-ln-single">597</td><td>        } = &amp;mut event</td></tr>
-<tr class="lf-code-row" data-line="598"><td class="lf-ln lf-ln-single">598</td><td>        {</td></tr>
-<tr class="lf-code-row" data-line="599"><td class="lf-ln lf-ln-single">599</td><td>            if let Some(ordinal) = self.state.record_life_change(*player, *old, *new) {</td></tr>
-<tr class="lf-code-row" data-line="600"><td class="lf-ln lf-ln-single">600</td><td>                *gain_ordinal = ordinal;</td></tr>
-<tr class="lf-code-row" data-line="601"><td class="lf-ln lf-ln-single">601</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="602"><td class="lf-ln lf-ln-single">602</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="603"><td class="lf-ln lf-ln-single">603</td><td>        if let GameEvent::LoyaltyAbilityActivated { player, .. } = &amp;event {</td></tr>
-<tr class="lf-code-row" data-line="604"><td class="lf-ln lf-ln-single">604</td><td>            self.state.turn.history[player.0].loyalty_abilities_activated += 1;</td></tr>
-<tr class="lf-code-row" data-line="605"><td class="lf-ln lf-ln-single">605</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>        self.presentation_event(&amp;event);</td></tr>
-<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>        self.state.pending_events_mut().push(event.clone());</td></tr>
-<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>        self.state.observation_events_mut().push(event.clone());</td></tr>
-<tr class="lf-code-row" data-line="609"><td class="lf-ln lf-ln-single">609</td><td>        self.state.events_mut().push(event);</td></tr>
+<p>and a pass joins a run only when the group before it is already a pass run:</p>
+<div class="lf-codeblock" data-path="managym/src/agent/public_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_steps.rs:349-363</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>                PublicFactKind::Passed(pass) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>                    passers = 1 &lt;&lt; pass.actor.0;</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>                    if let Some(prior) = groups.last_mut() {</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>                        if prior.kind == PublicGroupKind::PassRun</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>                            &amp;&amp; prior.fact.board_after == fact.board_after</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>                        {</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>                            prior.passers |= passers;</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>                            prior.passes.push(pass);</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>                            prior.last_fact = fact.id;</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>                            continue;</td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>                        }</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>                    passes.push(pass);</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>                    PublicGroupKind::PassRun</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>                }</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Plan as written (proposed, not built)</strong></p>
-    <pre><code>// one stored entry per consolidated group
-pub struct ConsolidatedStep {
-    pub board_before: PublicObservation,
-    pub action: ConsolidatedPublicAction, // 18 Actions -> 6
-}
-// PassRun is mutable until the board changes
-// cursors: [u32; 2] x 2, entry indices
-// hooks: tick.rs, flow/action.rs, flow/combat, flow/decision
-// safety: proven by hidden-hand, dispatch and
-//         manual-vs-auto invariance suites</code></pre>
+    <p><strong>As built</strong></p>
+    <pre><code>// boards: one capture per fact, kept when it differs
+record_public_fact -> PublicBoard::capture(self)
+
+// groups: a pass extends only a PassRun
+if prior.kind == PassRun
+    &amp;&amp; prior.fact.board_after == fact.board_after
+
+cast X (board 7)            CastOrActivate
+both pass (board 7)         PassRun
+trigger placed (board 9)    ResolveChoice
+both pass (board 9)         PassRun
+both pass (board 12)        PassRun</code></pre>
     <ul>
-      <li>Shared Roots: row exists only when a decision was dispatched.</li>
-      <li>Pass run: cursor cannot name a place inside an entry.</li>
-      <li>Needs a board equality fingerprint to split runs.</li>
+      <li>340 groups, 367 boards per game.</li>
+      <li>Boards exist for states inside a resolution; two fixes so far keep them encodable.</li>
     </ul>
   
   </div>
@@ -1059,76 +1038,73 @@ pub struct ConsolidatedStep {
     <div class="lf-before-after-label">After</div>
     
     <p><strong>Recommended (proposed)</strong></p>
-    <pre><code>// one immutable record per public fact, appended at
-// the rules boundary; ids are never reused
-pub struct PublicFact {
-    pub id: u32,          // the cursor unit
-    pub board: u32,       // board as it stood before this fact
-    pub kind: PublicFactKind, // exhaustive over GameEvent
-                              // + Passed, Activated, Kept,
-                              //   Mulliganed, NoAttack, NoBlock
-}
-// boards: cut only when a non-pass fact has landed
-// groups (pass run, cast, declaration): a reading
-//   over [since, len), never stored
-// hooks: Game::emit and the two on_pass callers</code></pre>
+    <pre><code>// boards: cut at a commitment (before and at commit)
+// and at a pass; a consequence fact cuts none
+
+// groups: a pass extends whatever group already
+// carries its board
+if prior.fact.board_after == fact.board_after
+
+cast X (board 3), then both passed    CastOrActivate
+trigger (board 4), then both passed   Choice
+both pass (board 5)                   PassRun</code></pre>
     <ul>
-      <li>Shared Roots: one <code>Searched</code> fact in both deals.</li>
-      <li>Pass run: each pass has its own id; a slice from any id is exact.</li>
-      <li>Passes never change the board, so a run ends at the next non-pass fact. No fingerprint.</li>
+      <li>230.5 groups (p99 471.6), about 217 boards per game.</li>
+      <li>A standalone <code>PassRun</code> now means one thing: a new board on which nobody acted.</li>
     </ul>
   
   </div>
 </div>
 
 
-<p><strong>What survives.</strong> Both locked conditions hold, restated: (1) a group's board is the
-board of its first fact, so "cast with two up" still shows the two untapped lands; (2) nothing a player
-did publicly is dropped, checked the other way round: an exhaustive <code>match</code> over
-<code>GameEvent</code> with no wildcard classifies every event as told, told with identity withheld, or
-not public, and a test walks all 18 <code>Action</code> variants asserting each appends at least one fact
-or is listed as private with a named public outcome. Seat-neutral storage, opt-in recording, clone and
-rollback rules, the internal <code>setattr</code> surface and the census all stay.</p>
+<p><strong>What survives.</strong> Every pass keeps its fact, its id, its step and its seat; the
+ordered descriptors and the <code>passers</code> bitmask already exist on every group and are simply
+zero on non-pass groups today. The locked split rule is unchanged: a run still ends on a public
+change or a turn boundary. "Passed with two up at my end step" keeps its own board, because that
+board differs from the one before it. Before and commit boards for a cast, with <code>Paid</code>
+roles, are untouched.</p>
 
-<p><strong>What changes on purpose.</strong> The stored unit is the fact, not the group. The six
-consolidated kinds become the reader's grouping, which PR 2 can change without a native change. Private
-sub-steps (which card went to the bottom, how many clicks a payment took) are never seen by the
-recorder, so there is nothing to scrub.</p>
+<p><strong>What changes on purpose.</strong> The response to a commitment is read on the commitment.
+Consequence facts keep their order and content in the journal but no longer own boards, so the net
+effect of a resolution is the difference between a commit board and the next cut. A commitment must
+then capture its own before board at its start; payments already do
+(<code>start_public_payment</code>), and land plays and declarations would.</p>
 
-<p><strong>Passed over.</strong> Keeping action-driven capture and adding a rules-boundary record only
-for searches. It fixes Shared Roots and leaves every other "resolved without asking" path (empty scry,
-zero candidates for a "may", a forced single target) to be found one at a time by tests.</p>
+<p><strong>Passed over.</strong> Raising the budget to the measured 340 / 666: it prices every later
+PR for rows that repeat a board. Dropping passes in steps where nothing can happen: that reads private
+legality, which is the leak this Task exists to remove.</p>
 
-<p><strong>Counterexamples to keep against the recommendation.</strong></p>
+<p><strong>Counterexamples kept.</strong></p>
 <ul>
-  <li>A cast cancelled after tapping: tap facts are in the log. Rollback must truncate to the pre-cast
-  length; a test should cancel mid-payment and compare the log with one that never started.</li>
-  <li><code>CardDrawn</code>, <code>CardMoved</code> to hand or library, <code>CardRevealed</code>: public as
-  a count, private as an identity. <code>policy_history</code> and <code>presentation_lines</code> each
-  decide this today; the new classifier must be the one place, or it becomes a third.</li>
-  <li>Changes with no event (mana pool emptying, an until-end-of-turn effect ending) happen at a step
-  boundary, which <code>StepStarted</code> already marks. If the census finds a board change inside a pass
-  run with no fact between, that is a missing event, and the debug build can assert it.</li>
-  <li><code>emit_trigger_event</code> restates facts for triggers only and must stay out, as it does for
-  the other ledgers.</li>
+  <li>The maximum is still 527 against a 512 budget. One game in 64.</li>
+  <li>Choices made during a resolution (scry, a public mode, a "pay unless" cost, a retarget) still cut
+  boards mid-resolution. They are at decision boundaries, where a viewer observation is also built, so
+  the state must already be coherent there. If the dangling effect join or the concealment gap can
+  occur at one, it is a defect in the viewer observation too and belongs at that shared authority.
+  Removing the two guards is a test, not an assumption: delete them and run the 26 stream tests and
+  the census.</li>
+  <li>A read that ends between a commitment and its passes sees the passes later as a standalone
+  <code>PassRun</code>. Same as a split run today (question 6).</li>
+  <li>The departure fixture from <code>f32a90d33</code> asserts a checkpoint at the move. It would
+  assert the fact and the next cut instead.</li>
 </ul>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Record public facts at the rules boundary, not dispatched actions</span>
+    <span class="lf-decision-title">A pass joins the group that already carries its board</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. Source the stream from <code>Game::emit</code> plus the pass boundary, with one exhaustive
-  public classifier over <code>GameEvent</code>. Resolves the plan's first counterexample without a
-  special case and replaces the three dispatch-invariance suites with one structural guard plus the
-  hidden-hand pair. Add the facts no event carries today: pass, ability activated (now only a
-  presentation note at <code>flow/decision.rs:1644</code>), keep and mulligan, empty attack, empty block,
-  chosen modes. Cannot be undone cheaply once PR 2 trains on the stream's vocabulary.</p>
+  <p>This work: the plan names the budget miss as the thing to carry into review. Remove the
+  <code>prior.kind == PassRun</code> condition in <code>groups_since</code>; non-pass groups then fill
+  the <code>passers</code> and pass-descriptor columns they already have. 340 → 230.5 median,
+  665.7 → 471.6 p99. Turns on a choice Jack Heart locked ("both passers share one <code>PassRun</code>
+  entry"), so it is question 1. Cheap to change now, expensive once PR 2 has trained on the
+  vocabulary.</p>
 </div>
-  <div data-choice="f1" data-label="Record public facts at the rules boundary, not dispatched actions">
+  <div data-choice="f1" data-label="A pass joins the group that already carries its board">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1138,16 +1114,69 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Store immutable facts with ids; make PassRun and the other groups a reading</span>
+    <span class="lf-decision-title">Cut boards at commitments and passes, not at consequences</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. Resolves the second counterexample: a cursor is a fact id, a slice is
-  <code>[since, len)</code>, and a run that is still growing is simply more facts. Removes the staged
-  cast entry and its cancel path, the mutable last entry, and the fingerprint question in
-  <code>scratch/questions.md</code>.</p>
+  <p>This work. A model that keeps boards for states nobody is shown is the cause of two of this
+  branch's fixes and of rules truth living in an opt-in recorder:</p>
+  <div class="lf-codeblock" data-path="managym/src/agent/shared_effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/shared_effects.rs:100-121</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -84,20 +84,40 @@ pub struct SharedEffectData {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="96" data-line="100"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign"> </td><td>                EffectObject::player(game, player)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="101"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="98" data-line="102"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign"> </td><td>            Affected::Object(object) =&gt; EffectObject::object(game, object),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="103"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>        let source = record</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>            .source_object</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>            .map(|object| EffectObject::object(game, object));</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>        // A zone move can cut a checkpoint before housekeeping erases</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>        // effects on the departed incarnation or tied to its presence.</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>        if public</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>            &amp;&amp; (target.object_id.is_none()</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>                || source</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>                    .as_ref()</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>                    .is_some_and(|source| source.object_id.is_none()))</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>            continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>        let effect = ContinuousEffectData::new(record);</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>        let controller_id = game.state.players[record.controller.0].id.0 as i32;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="100" data-line="119"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>        let membership = EffectMembership { target, order };</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>        order += 1;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="101" data-line="121"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign"> </td><td>        if let Some(payload) = shared.iter_mut().find(|payload| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="102" data-line="122"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign"> </td><td>            payload.effect == effect</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="123"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>                &amp;&amp; payload.controller_id == controller_id</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:1218-1235</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1218"><td class="lf-ln lf-ln-single">1218</td><td>    pub(super) fn public_card_zone(game: &amp;Game, object: ObjectId) -&gt; Option&lt;ZoneType&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1219"><td class="lf-ln lf-ln-single">1219</td><td>        let zone = game.state.zones.zone_of(object)?;</td></tr>
+<tr class="lf-code-row" data-line="1220"><td class="lf-ln lf-ln-single">1220</td><td>        match zone {</td></tr>
+<tr class="lf-code-row" data-line="1221"><td class="lf-ln lf-ln-single">1221</td><td>            ZoneType::Exile</td></tr>
+<tr class="lf-code-row" data-line="1222"><td class="lf-ln lf-ln-single">1222</td><td>                if !game.is_face_down_in_exile(object)</td></tr>
+<tr class="lf-code-row" data-line="1223"><td class="lf-ln lf-ln-single">1223</td><td>                    &amp;&amp; !game</td></tr>
+<tr class="lf-code-row" data-line="1224"><td class="lf-ln lf-ln-single">1224</td><td>                        .public_steps</td></tr>
+<tr class="lf-code-row" data-line="1225"><td class="lf-ln lf-ln-single">1225</td><td>                        .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="1226"><td class="lf-ln lf-ln-single">1226</td><td>                        .is_some_and(|steps| steps.conceals_exiled(object)) =&gt;</td></tr>
+<tr class="lf-code-row" data-line="1227"><td class="lf-ln lf-ln-single">1227</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="1228"><td class="lf-ln lf-ln-single">1228</td><td>                Some(zone)</td></tr>
+<tr class="lf-code-row" data-line="1229"><td class="lf-ln lf-ln-single">1229</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1230"><td class="lf-ln lf-ln-single">1230</td><td>            ZoneType::Battlefield | ZoneType::Stack | ZoneType::Graveyard | ZoneType::Command =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1231"><td class="lf-ln lf-ln-single">1231</td><td>                Some(zone)</td></tr>
+<tr class="lf-code-row" data-line="1232"><td class="lf-ln lf-ln-single">1232</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1233"><td class="lf-ln lf-ln-single">1233</td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-code-row" data-line="1234"><td class="lf-ln lf-ln-single">1234</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1235"><td class="lf-ln lf-ln-single">1235</td><td>    }</td></tr>
+</tbody></table></div></div>
+  <p><code>Observation::public</code> asks the log whether an exiled card is concealed. The public
+  board of a game should not depend on a recorder's private set. With boards cut only where someone
+  could act, about 150 boards per game and their packing go away, capture stops building an
+  observation for each untap, and both guards can be tested for removal. The in-flight fields on
+  <code>PublicSteps</code> (<code>payment</code>, <code>priority_mana</code>, <code>land_play</code>,
+  <code>surveil</code>) stay: they mark where a commitment starts, which is exactly where a before
+  board is wanted. <code>land_play</code> duplicates <code>PresentationSink.land_play</code>; one tag
+  on the move would serve both, and is not required here.</p>
 </div>
-  <div data-choice="f2" data-label="Store immutable facts with ids; make PassRun and the other groups a reading">
+  <div data-choice="f2" data-label="Cut boards at commitments and passes, not at consequences">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1157,17 +1186,40 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Boards are cut once per whole state and referenced, not snapshotted per step</span>
+    <span class="lf-decision-title">One name for the grouped unit, and not &#39;step&#39;</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. A fact names the board it happened on; a board is cut only when a non-pass fact has
-  landed since the last cut, the rule <code>PresentationSink</code> already uses. The census then counts
-  boards per game, which is the number that prices PR 2's encoder, and steps per board. Passed over: a
-  <code>PublicObservation</code> on every entry, which stores the same board for every pass run and
-  every sub-step of a cast.</p>
+  <p>This work, and nearly free while the export is private. "Step" is the turn step in the same
+  tuple (<code>first_step</code>, <code>last_step</code>), the environment step in the census, and the
+  stream unit in <code>step_header</code>, <code>step_roles</code>, <code>step_positions</code>,
+  <code>PublicStepSlice</code> and <code>PublicSteps</code>. Rust already calls the unit a group.</p>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_steps.rs:1033-1048</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1033"><td class="lf-ln lf-ln-single">1033</td><td>pub(crate) struct PublicStepSlice {</td></tr>
+<tr class="lf-code-row" data-line="1034"><td class="lf-ln lf-ln-single">1034</td><td>    pub(crate) board_ids: Vec&lt;u32&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1035"><td class="lf-ln lf-ln-single">1035</td><td>    pub(crate) boards: Vec&lt;Observation&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1036"><td class="lf-ln lf-ln-single">1036</td><td>    pub(crate) lands_played: Vec&lt;u32&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1037"><td class="lf-ln lf-ln-single">1037</td><td>    /// Kind, actor, passers, first step, last step, turn, amount, flags.</td></tr>
+<tr class="lf-code-row" data-line="1038"><td class="lf-ln lf-ln-single">1038</td><td>    pub(crate) step_header: Vec&lt;(i32, usize, u8, i32, i32, u32, i64, u32)&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1039"><td class="lf-ln lf-ln-single">1039</td><td>    /// First fact, last fact (inclusive), before board, commit board.</td></tr>
+<tr class="lf-code-row" data-line="1040"><td class="lf-ln lf-ln-single">1040</td><td>    pub(crate) step_positions: Vec&lt;(u32, u32, usize, usize)&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1041"><td class="lf-ln lf-ln-single">1041</td><td>    pub(crate) role_offsets: Vec&lt;usize&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1042"><td class="lf-ln lf-ln-single">1042</td><td>    /// Object coordinate, role, ordinal. CostRemoved joins the before board.</td></tr>
+<tr class="lf-code-row" data-line="1043"><td class="lf-ln lf-ln-single">1043</td><td>    pub(crate) step_roles: Vec&lt;(i32, i32, u32)&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1044"><td class="lf-ln lf-ln-single">1044</td><td>    /// One-based catalog key for CostRemoved, zero where no definition is known.</td></tr>
+<tr class="lf-code-row" data-line="1045"><td class="lf-ln lf-ln-single">1045</td><td>    pub(crate) role_definitions: Vec&lt;u32&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1046"><td class="lf-ln lf-ln-single">1046</td><td>    pub(crate) pass_offsets: Vec&lt;usize&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1047"><td class="lf-ln lf-ln-single">1047</td><td>    pub(crate) passes: Vec&lt;(i32, usize)&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1048"><td class="lf-ln lf-ln-single">1048</td><td>}</td></tr>
+</tbody></table></div></div>
+  <p>Recommended: the log is <code>PublicFactLog</code> (it holds facts, and the docs already call it
+  the public fact log), the unit is a group everywhere (<code>group_header</code>,
+  <code>group_roles</code>, <code>group_positions</code>, <code>PublicGroupSlice</code>), the module is
+  <code>public_facts.rs</code>, and the Python hooks are <code>_enable_public_facts</code> and
+  <code>_public_groups</code>. Passed over: "move" and "play", both taken by zone moves and by playing
+  cards.</p>
 </div>
-  <div data-choice="f3" data-label="Boards are cut once per whole state and referenced, not snapshotted per step">
+  <div data-choice="f3" data-label="One name for the grouped unit, and not &#39;step&#39;">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1177,17 +1229,47 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">One read mark per viewer; the exchange window is derived</span>
+    <span class="lf-decision-title">&#39;Choice&#39; is thirteen things and the header hides which</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. <code>last_exchange_cursor</code> is the stateless <code>delta</code> arm's window. With
-  fact ids the reader walks back from the mark to the first opponent fact of the exchange; no second
-  cursor is stored, forked or rolled back. Keeping the one decision mark on <code>Game</code> is right:
-  forks, rollback and reconnect need it, and <code>DecisionLog</code>'s <code>last_position</code> is the
-  precedent.</p>
+  <p>This work. The six-way <code>kind</code> is what a reader will embed, and the fifth family is not
+  one thing:</p>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_steps.rs:179-195</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
+<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>#[repr(u32)]</td></tr>
+<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>pub(crate) enum PublicChoice {</td></tr>
+<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>    Searched = 1,</td></tr>
+<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>    Scried,</td></tr>
+<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>    Surveilled,</td></tr>
+<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>    Kept,</td></tr>
+<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>    Mulliganed,</td></tr>
+<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>    Foretold,</td></tr>
+<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>    TurnedFaceUp,</td></tr>
+<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>    ManaProduced,</td></tr>
+<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>    CostPaid,</td></tr>
+<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>    TriggerPlaced,</td></tr>
+<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>    TargetsChosen,</td></tr>
+<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>    ModeChosen,</td></tr>
+<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>    CardNamed,</td></tr>
+<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>}</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="managym/src/agent/public_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_steps.rs:1109-1114</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1109"><td class="lf-ln lf-ln-single">1109</td><td>                PublicFactKind::Choice {</td></tr>
+<tr class="lf-code-row" data-line="1110"><td class="lf-ln lf-ln-single">1110</td><td>                    actor,</td></tr>
+<tr class="lf-code-row" data-line="1111"><td class="lf-ln lf-ln-single">1111</td><td>                    choice,</td></tr>
+<tr class="lf-code-row" data-line="1112"><td class="lf-ln lf-ln-single">1112</td><td>                    amount,</td></tr>
+<tr class="lf-code-row" data-line="1113"><td class="lf-ln lf-ln-single">1113</td><td>                    flags,</td></tr>
+<tr class="lf-code-row" data-line="1114"><td class="lf-ln lf-ln-single">1114</td><td>                } =&gt; (actor, i64::from(amount), (choice as u32) | (flags &lt;&lt; 8)),</td></tr>
+</tbody></table></div></div>
+  <p>On the census workload the family is 16.7 trigger placements, 2.0 keeps, 1.5 scries, 1.2 mode
+  choices, 1.1 searches and 0.5 mana productions per game. The <code>flags</code> column holds the
+  choice id in its low byte and a second count (cards bottomed, cards milled) above it; it never holds
+  a flag. Recommended: give the header a <code>choice</code> column and a second amount column, name
+  the family <code>Choice</code> as the fact does, and move <code>TriggerPlaced</code> to the family
+  for things put on the stack, where its subject and target roles already match a cast. Question 3.</p>
 </div>
-  <div data-choice="f4" data-label="One read mark per viewer; the exchange window is derived">
+  <div data-choice="f4" data-label="&#39;Choice&#39; is thirteen things and the header hides which">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1197,43 +1279,20 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">The pass rule is unapplied on two surfaces callers still reach</span>
+    <span class="lf-decision-title">A public reveal reaches no board and no group</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work, by the Task's own rule that public history must not depend on private action count or
-  <code>skip_trivial</code>.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/presentation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/presentation.rs:336-343</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="336"><td class="lf-ln lf-ln-single">336</td><td>    /// Priority passes are told on the track without cutting a board position.</td></tr>
-<tr class="lf-code-row" data-line="337"><td class="lf-ln lf-ln-single">337</td><td>    pub(crate) fn presentation_passed(&amp;mut self, player: PlayerId) {</td></tr>
-<tr class="lf-code-row" data-line="338"><td class="lf-ln lf-ln-single">338</td><td>        let Some(sink) = self.presentation.as_deref_mut() else {</td></tr>
-<tr class="lf-code-row" data-line="339"><td class="lf-ln lf-ln-single">339</td><td>            return;</td></tr>
-<tr class="lf-code-row" data-line="340"><td class="lf-ln lf-ln-single">340</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>        let lines = [PlayerId(0), PlayerId(1)].map(|_| Self::pass_line(player));</td></tr>
-<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td>        sink.push(None, None, None, lines, false);</td></tr>
-<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>    }</td></tr>
-</tbody></table></div></div>
-  <p><strong>Academy.</strong> <code>presentation_passed</code> runs only for a dispatched
-  <code>PassPriority</code>; the automatic pass in <code>tick_priority</code> tells nothing. With
-  <code>skip_trivial</code> on, which is everywhere, a person sees "passed" from the opponent only when
-  the opponent had something else legal. Found by reading the two call sites; not run. Moving the note
-  to both <code>on_pass</code> callers fixes it and changes Academy's track and fixtures, so runs of
-  passes need collapsing in the reading.</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/decision_memory.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/decision_memory.rs:873-880</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="873"><td class="lf-ln lf-ln-single">873</td><td>/// on rejection; publication appends only after successful execution.</td></tr>
-<tr class="lf-code-row" data-line="874"><td class="lf-ln lf-ln-single">874</td><td>pub(crate) fn capture(</td></tr>
-<tr class="lf-code-row" data-line="875"><td class="lf-ln lf-ln-single">875</td><td>    game: &amp;Game,</td></tr>
-<tr class="lf-code-row" data-line="876"><td class="lf-ln lf-ln-single">876</td><td>    space: &amp;ActionSpace,</td></tr>
-<tr class="lf-code-row" data-line="877"><td class="lf-ln lf-ln-single">877</td><td>    action: &amp;Action,</td></tr>
-<tr class="lf-code-row" data-line="878"><td class="lf-ln lf-ln-single">878</td><td>) -&gt; Option&lt;PendingDecision&gt; {</td></tr>
-<tr class="lf-code-row" data-line="879"><td class="lf-ln lf-ln-single">879</td><td>    if !game.decision_memory_enabled || space.actions.len() &lt;= 1 {</td></tr>
-<tr class="lf-code-row" data-line="880"><td class="lf-ln lf-ln-single">880</td><td>        return None;</td></tr>
-</tbody></table></div></div>
-  <p><strong>Decision memory.</strong> The plan leaves this as is until <code>0.(Y+1).0</code>. The Task
-  title names it. Any run that turns decision memory on between now and then still reads the leak. See
-  question 3.</p>
+  <p>This work, by the plan's own rule that no public outcome is dropped: the fact is recorded, and the
+  packed reading drops it. <code>CardRevealed</code> is a <code>Changed</code> fact with a definition;
+  the card then sits in a hand that <code>Observation::public</code> shows only as a count, and
+  <code>known_hand</code> is rightly kept out of the public board. So "revealed a Lesson and took it"
+  exists only in the JSON payload, in absolute seats, with ids that do not join packed rows. The
+  recommendation is one more <code>Choice</code> (<code>Revealed</code>, definition in the existing
+  definition column) so the reading PR 2 trains on carries it. The other consequences (damage, deaths,
+  draws, counters) do show on the next board and need nothing. Question 4.</p>
 </div>
-  <div data-choice="f5" data-label="The pass rule is unapplied on two surfaces callers still reach">
+  <div data-choice="f5" data-label="A public reveal reaches no board and no group">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1243,19 +1302,18 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Name the end state for the other six histories</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">Observation::public reuses the viewer type and builders</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Separate outcome. Once the public fact log exists, <code>policy_history</code> is its last-32
-  window, <code>PresentationSink</code> is per-viewer labels and causes over it,
-  <code>PublicEventLog</code> is a Python reader of it (Track 3.2 already says so), and
-  <code>DecisionLog</code> is deleted. Each is its own change with its own frozen-evidence check
-  (pinned pilot, Academy fixtures, saved event vocabulary). PR 1 should only avoid making that harder:
-  one classifier, in <code>managym/src/agent/</code>, that those readers can adopt. It would take one
-  Task per reader after PR 2 settles the vocabulary.</p>
+  <p>No change. The top-level struct is an explicit allowlist; the rows are the viewer builders called
+  with <code>viewer: None</code>, so a private row field added later is public unless its author
+  handles <code>None</code>. The <code>Option&lt;PlayerId&gt;</code> parameter forces that question at
+  each viewer-dependent call, and the hidden-hand pair tests catch a miss. A separate
+  <code>PublicObservation</code> type would duplicate the v11 encoder path for no reader. Worth
+  revisiting only if a second consumer reads public boards outside <code>PublicBoard</code>.</p>
 </div>
-  <div data-choice="f6" data-label="Name the end state for the other six histories">
+  <div data-choice="f6" data-label="Observation::public reuses the viewer type and builders">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1265,75 +1323,38 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <div class="lf-decision" data-decision-id="f7">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">The PublicEventLog fix removes the signal the Task asked to keep</span>
+    <span class="lf-decision-title">The Task title&#39;s second half is not in this PR</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>No change needed now. <code>ee375a617</code> is correct for a reader that sees only published
-  actions: it cannot see automatic passes, so it must see none.</p>
-  <div class="lf-codeblock" data-path="manabot/belief/deck_gameplay.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_gameplay.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -28,7 +28,8 @@ from managym.recording import GameInputs, GameRecord</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="28" data-line="28"><td class="lf-ln lf-ln-old">28</td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign"> </td><td>BOARD_SCALAR_DIM = 20</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="29" data-line="29"><td class="lf-ln lf-ln-old">29</td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign"> </td><td>MAX_GAMEPLAY_EVENTS = 64</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="30" data-line="30"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="31"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td># Canonical viewer-visible public commitment kinds (index 0 is padding).</td></tr>
-<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td># Stable event indices for saved models. Index 0 is padding and the pass</td></tr>
-<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td># index is reserved because the action reader cannot see automatic passes.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="33"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>EVENT_KINDS: tuple[str, ...] = (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="34"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td>    &quot;pad&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="35"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign"> </td><td>    &quot;play_land&quot;,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -46,7 +47,6 @@ NUM_EVENT_KINDS = len(EVENT_KINDS)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="46" data-line="47"><td class="lf-ln lf-ln-old">46</td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign"> </td><td>_PUBLIC_ACTION_MAP: dict[int, str] = {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="47" data-line="48"><td class="lf-ln lf-ln-old">47</td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign"> </td><td>    int(ActionEnum.PRIORITY_PLAY_LAND): &quot;play_land&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="48" data-line="49"><td class="lf-ln lf-ln-old">48</td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign"> </td><td>    int(ActionEnum.PRIORITY_CAST_SPELL): &quot;cast_spell&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="49"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    int(ActionEnum.PRIORITY_PASS_PRIORITY): &quot;pass_priority&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="50" data-line="50"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign"> </td><td>    int(ActionEnum.PRIORITY_ACTIVATE_ABILITY): &quot;activate_ability&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="51" data-line="51"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign"> </td><td>    int(ActionEnum.DECLARE_ATTACKER): &quot;declare_attacker&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="52" data-line="52"><td class="lf-ln lf-ln-old">52</td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign"> </td><td>    int(ActionEnum.DECLARE_BLOCKER): &quot;declare_blocker&quot;,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -225,20 +225,14 @@ def extract_board_features(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="225"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="226"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="227" data-line="227"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign"> </td><td>def _public_card_from_action(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="228"><td class="lf-ln lf-ln-old">228</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    obs: managym.Observation, action_index: int, kind: str</td></tr>
-<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td>    obs: managym.Observation, action: managym.Action</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="229" data-line="229"><td class="lf-ln lf-ln-old">229</td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign"> </td><td>) -&gt; str | None:</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="230"><td class="lf-ln lf-ln-old">230</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;&quot;&quot;Resolve the publicly visible card name committed by `action_index`.</td></tr>
-<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Resolve the publicly visible card name committed by the action.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="231" data-line="231"><td class="lf-ln lf-ln-old">231</td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="232" data-line="232"><td class="lf-ln lf-ln-old">232</td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign"> </td><td>    Only called for actions whose card identity becomes public upon commitment</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="233" data-line="233"><td class="lf-ln lf-ln-old">233</td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign"> </td><td>    (playing a land, casting a spell, activating/attacking/blocking with a</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="234" data-line="234"><td class="lf-ln lf-ln-old">234</td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign"> </td><td>    face-up permanent). Never inspects unchosen offers.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="235" data-line="235"><td class="lf-ln lf-ln-old">235</td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign"> </td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="236"><td class="lf-ln lf-ln-old">236</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if kind == &quot;pass_priority&quot;:</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="237"><td class="lf-ln lf-ln-old">237</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return None</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="238"><td class="lf-ln lf-ln-old">238</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    actions = obs.action_space.actions</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="239"><td class="lf-ln lf-ln-old">239</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if not 0 &lt;= action_index &lt; len(actions):</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="240"><td class="lf-ln lf-ln-old">240</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return None</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="241"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    action = actions[action_index]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="236"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign"> </td><td>    focus = getattr(action, &quot;focus&quot;, ())</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="243" data-line="237"><td class="lf-ln lf-ln-old">243</td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign"> </td><td>    if not focus:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="244" data-line="238"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign"> </td><td>        return None</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -286,12 +280,12 @@ class PublicEventLog:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="286" data-line="280"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign"> </td><td>        actions = obs.action_space.actions</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="287" data-line="281"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign"> </td><td>        if not 0 &lt;= action_index &lt; len(actions):</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="288" data-line="282"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign"> </td><td>            return</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="289"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        act_type = int(actions[action_index].action_type)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        kind_name = _PUBLIC_ACTION_MAP.get(act_type)</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>        action = actions[action_index]</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>        kind_name = _PUBLIC_ACTION_MAP.get(int(action.action_type))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="291" data-line="285"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign"> </td><td>        if kind_name is None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="292" data-line="286"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign"> </td><td>            return</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="293" data-line="287"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign"> </td><td>        acting = int(obs.agent.player_index)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="294"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        card_name = _public_card_from_action(obs, action_index, kind_name)</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        card_name = _public_card_from_action(obs, action)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="295" data-line="289"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign"> </td><td>        card_idx = self.name_to_idx.get(card_name, -1) if card_name is not None else -1</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="296" data-line="290"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign"> </td><td>        _, agent_untapped, _, _ = _count_permanents(obs.agent_permanents)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="297" data-line="291"><td class="lf-ln lf-ln-old">297</td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign"> </td><td>        _, opp_untapped, _, _ = _count_permanents(obs.opponent_permanents)</td></tr>
-</tbody></table></div></div>
-  <p>It does mean the deck predictor has no open-mana pass until it reads the native stream. That is
-  finding 6's Task, and the doc line added in the same commit says so.</p>
+  <p>No change to the code; a change to what the PR says. The title reads "fix
+  <code>decision_memory</code> viewer-safety leak". The locked decision keeps legacy decision memory
+  untouched until <code>0.(Y+1).0</code>, and the doc now says so. The PR message should say the leak
+  is documented and bypassed, not fixed. The plan also defers Academy's dispatch-dependent "passed"
+  line to a bug Task and records no Task id for it.</p>
 </div>
-  <div data-choice="f7" data-label="The PublicEventLog fix removes the signal the Task asked to keep">
+  <div data-choice="f7" data-label="The Task title&#39;s second half is not in this PR">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f8">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">The Python reading is a dict of positional tuples, scalar only</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>Separate outcome, and PR 2's first slice. <code>_public_steps</code> returns thirteen keys;
+  <code>step_header</code> is an eight-integer tuple whose order lives in a Rust comment. PR 2 needs a
+  typed reader (named columns, one dataclass per slice) before a model reads it. Two more things that
+  reader will meet: <code>_enable_public_steps</code> works only after reset and silently starts from
+  the current board, so enabling late yields a partial history with no marker; and there is no vector
+  path, which is fine for offline replay in PR 2 and is PR 3's to add.</p>
+</div>
+  <div data-choice="f8" data-label="The Python reading is a dict of positional tuples, scalar only">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1343,41 +1364,49 @@ zero candidates for a "may", a forced single target) to be found one at a time b
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Source of the stream">
-  <p>1. The locked condition says no action is dropped. Recording rules facts keeps every public
-  outcome and never sees private sub-steps. Is that the condition you meant?</p>
-  <button data-value="a">1a. Yes: rules facts, exhaustive over GameEvent, with the 18-action coverage test (recommended)</button>
-  <button data-value="b">1b. No: keep action-driven capture and add rules-boundary records where it leaks</button>
+<div data-choice="q1" data-label="1. Response passes">
+  <p>1. A pass on the board of the commitment before it: carried by that group, or its own
+  <code>PassRun</code>?</p>
+  <button data-value="a">1a. Carried by the group; standalone PassRun only on a new board (recommended; 230.5 median, 471.6 p99)</button>
+  <button data-value="b">1b. Keep as built and raise the budget to the measured 340 / 666</button>
 </div>
 
-<div data-choice="q2" data-label="2. Stored unit">
-  <p>2. Store facts and derive groups at read, or store consolidated groups with a cursor that can
-  address inside a run?</p>
-  <button data-value="a">2a. Facts stored, groups derived (recommended)</button>
-  <button data-value="b">2b. Groups stored, cursor is (entry, offset)</button>
+<div data-choice="q2" data-label="2. Where boards are cut">
+  <p>2. Cut boards only at commitments and passes?</p>
+  <button data-value="a">2a. Yes, in this PR, and test removing the two guards (recommended)</button>
+  <button data-value="b">2b. Yes, as a follow-up Task before PR 3 needs capture speed</button>
+  <button data-value="c">2c. No: keep a board per consequence</button>
 </div>
 
-<div data-choice="q3" data-label="3. DecisionLog leak before 0.(Y+1).0">
-  <p>3. What happens to the <code>decision_memory</code> pass leak in this PR?</p>
-  <button data-value="a">3a. Stop capturing opponent passes there, as the deck log now does, and declare the pinned-pilot break (recommended)</button>
-  <button data-value="b">3b. Leave the code; document that decision memory is leaky and off for new runs</button>
-  <button data-value="c">3c. Record every pass there too, from <code>on_pass</code></button>
+<div data-choice="q3" data-label="3. The Choice family">
+  <p>3. What happens to <code>ResolveChoice</code>?</p>
+  <button data-value="a">3a. Separate choice column, rename the family Choice, move TriggerPlaced to the stack family (recommended)</button>
+  <button data-value="b">3b. Separate choice column and rename only; six families keep their members</button>
+  <button data-value="c">3c. Leave as built; PR 2 unpacks the low byte</button>
 </div>
 
-<div data-choice="q4" data-label="4. Academy pass lines">
-  <p>4. Fix Academy's dispatch-dependent "passed" line in this PR?</p>
-  <button data-value="a">4a. Here: tell every pass, collapse runs in the track (recommended; it is the same rule)</button>
-  <button data-value="b">4b. Separate bug Task</button>
-  <button data-value="c">4c. Here, by telling no passes at all</button>
+<div data-choice="q4" data-label="4. Reveals">
+  <p>4. Should a public reveal be a group in the packed reading?</p>
+  <button data-value="a">4a. Yes, here (recommended)</button>
+  <button data-value="b">4b. PR 2 reads it from the JSON facts</button>
 </div>
 
-<div data-question="q5" data-label="5. Anything the reading-time groups must guarantee for PR 2">
-  <p>5. If groups are a reading, is there anything about the six kinds PR 2 needs fixed natively rather
-  than in the reader (for example, cast grouping done in Rust so Torch and MLX cannot disagree)?</p>
+<div data-choice="q5" data-label="5. Names">
+  <p>5. Rename before PR 2 reads the keys?</p>
+  <button data-value="a">5a. PublicFactLog, group_header / group_roles / group_positions (recommended)</button>
+  <button data-value="b">5b. Keep "step" in the export; rename only the Rust log type</button>
+  <button data-value="c">5c. Leave all names</button>
+</div>
+
+<div data-question="q6" data-label="6. Closed groups for PR 3">
+  <p>6. Grouping depends on where a slice ends, so a whole-game read and a read at each decision
+  group the same facts differently. For <code>latent_plus_delta</code>, is the intended rule that the
+  latent consumes only groups a later fact has closed and the open tail is the delta? If so the reader
+  should say which groups in a slice are closed, and that belongs in this PR's export.</p>
   <textarea></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-558"},"directory":"/Users/jack/src/manabot.mtg-558-build-public-between","base":"9187912abdf70ab362b119a8ee2c5ef0067d0d84","head":"1447a85a1","path":"scratch/concept-review.html","build_id":"8053845bbf0697b2","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-558"},"directory":"/Users/jack/src/manabot.mtg-558-build-public-between","base":"9187912abdf70ab362b119a8ee2c5ef0067d0d84","head":"6b13eb8a7","path":"scratch/concept-review.html","build_id":"90c45531eef0bc19","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
