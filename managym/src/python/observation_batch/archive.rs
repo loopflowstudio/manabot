@@ -3,14 +3,14 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    continuation::RELATION_ROWS,
-    observation_encoder::{FactKind, ObservationEncoderConfig},
+    observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout, Storage,
+        detail, effect, fact, history, member, name, relation, ArrayLayout,
+        ObservationLayoutConfig, Storage,
     },
-    shared_effects::MEMBER_ROWS,
+    observation_limits::ObservationLimits,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyBytes};
 use serde::{Deserialize, Serialize};
@@ -34,8 +34,50 @@ struct Header {
 struct SavedConfig {
     layout: String,
     turn_state: bool,
-    #[serde(flatten)]
-    encoder: ObservationEncoderConfig,
+    policy_history: bool,
+    action_overflow: ActionOverflow,
+    max_focus_objects: usize,
+    #[serde(flatten, with = "FormatOneLimits")]
+    limits: ObservationLimits,
+}
+
+// Format 1 spells capacities as flat max_* keys. Missing newer keys describe
+// the fixed extents used by the original format-1 writer.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ObservationLimits")]
+struct FormatOneLimits {
+    #[serde(rename = "max_cards_per_player")]
+    cards_per_player: usize,
+    #[serde(rename = "max_permanents_per_player")]
+    permanents_per_player: usize,
+    #[serde(rename = "max_stack_objects")]
+    stack_objects: usize,
+    #[serde(rename = "max_actions")]
+    actions: usize,
+    #[serde(rename = "max_events")]
+    events: usize,
+    #[serde(rename = "max_facts")]
+    facts: usize,
+    #[serde(rename = "max_decision_records")]
+    decision_records: usize,
+    #[serde(rename = "max_decision_references")]
+    decision_references: usize,
+    #[serde(rename = "max_decision_reference_details")]
+    decision_reference_details: usize,
+    #[serde(rename = "max_decision_members")]
+    decision_members: usize,
+    #[serde(rename = "max_relations", default = "legacy_capacity::<64>")]
+    relations: usize,
+    #[serde(rename = "max_effects", default = "legacy_capacity::<128>")]
+    effects: usize,
+    #[serde(rename = "max_effect_details", default = "legacy_capacity::<4096>")]
+    effect_details: usize,
+    #[serde(rename = "max_effect_members", default = "legacy_capacity::<2048>")]
+    effect_members: usize,
+}
+
+fn legacy_capacity<const ROWS: usize>() -> usize {
+    ROWS
 }
 
 const FORMAT: &str = if cfg!(target_endian = "little") {
@@ -77,7 +119,10 @@ pub(super) fn encode<'py>(
         config: SavedConfig {
             layout: "OneToken".into(),
             turn_state: true,
-            encoder: layout.config,
+            policy_history: layout.config.policy_history,
+            action_overflow: batch.action_overflow,
+            max_focus_objects: layout.config.focus_objects,
+            limits: layout.config.limits,
         },
         batch_size: batch.batch_size,
         schema: schema(&layout),
@@ -225,7 +270,11 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         header.config.layout == "OneToken" && header.config.turn_state,
         "observation batch requires policy input v11; v0.2.7 is the last release supporting v9-v10",
     )?;
-    let layout = ObservationLayout::from_config(header.config.encoder)?;
+    let layout = ObservationLayout::from_config(ObservationLayoutConfig {
+        policy_history: header.config.policy_history,
+        focus_objects: header.config.max_focus_objects,
+        limits: header.config.limits,
+    })?;
     require(
         header.schema == schema(&layout),
         "incompatible packed observation layout",
@@ -264,6 +313,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         .collect();
     Ok(ObservationBatch {
         layout: Py::new(py, layout)?,
+        action_overflow: header.config.action_overflow,
         batch_size: header.batch_size,
         tables,
     })
@@ -334,19 +384,20 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     }
 
     let relations = &tables["relations"];
-    let mut frames = BTreeSet::new();
+    // Frame headers are numbered consecutively from one in relation order.
+    let mut last_frame = 0_i32;
     for row in relations.rows(game) {
         let frame = relations.integer(row, relation::FRAME);
         let kind = relations.integer(row, relation::KIND);
         if matches!(kind, 1 | 11) {
             require(
-                frame == frames.len() as i32 + 1,
+                last_frame.checked_add(1) == Some(frame),
                 "invalid continuation frame header",
             )?;
-            frames.insert(frame);
+            last_frame = frame;
         }
         require(
-            frames.contains(&frame) && frame <= RELATION_ROWS as i32,
+            (1..=last_frame).contains(&frame),
             "invalid continuation frame reference",
         )?;
     }
@@ -357,10 +408,7 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
         let table = &tables[key];
         for row in table.rows(game) {
             let id = table.integer(row, col);
-            require(
-                id == 0 || frames.contains(&id),
-                "missing continuation frame",
-            )?;
+            require((0..=last_frame).contains(&id), "missing continuation frame")?;
         }
     }
     let names = &tables["name_candidates"];
@@ -408,7 +456,10 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                 | FactKind::TriggeringAmount
         ) || (*kind == FactKind::Transforms && id != 0)
         {
-            require(frames.contains(&id), "invalid fact frame reference")?;
+            require(
+                (1..=last_frame).contains(&id),
+                "invalid fact frame reference",
+            )?;
         }
     }
     if policy_history {
@@ -486,7 +537,8 @@ fn validate_effects(tables: &Tables, game: usize) -> PyResult<()> {
         let order = members.integer(row, member::ORDER);
         require(
             members.integer(row, member::OBJECT) > 0
-                && (1..=MEMBER_ROWS as i32).contains(&order)
+                && order > 0
+                && order as usize <= members.capacity
                 && orders.insert(order),
             "invalid effect membership",
         )?;

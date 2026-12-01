@@ -22,11 +22,13 @@ import managym
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 
 
-def _checkpoint(tmp_path: Path, name: str, *, max_actions: int = 64) -> Path:
+def _checkpoint(
+    tmp_path: Path, name: str, *, config: ObservationConfig | None = None
+) -> Path:
     torch.set_num_threads(1)
     torch.manual_seed(17)
     scenario = SCENARIOS[name]
-    space = ObservationSpace(ObservationConfig(max_actions=max_actions))
+    space = ObservationSpace(config or ObservationConfig(max_actions=64))
     agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
     path = tmp_path / f"{name}.pt"
     save_checkpoint(
@@ -89,10 +91,40 @@ def test_wrong_world_setup_and_capacity_fail_admission(tmp_path: Path) -> None:
     score, game = score_checkpoint(name, path, backend=resolve("torch"))
     assert score.status == "failed" and game is None
     assert "policy_input_version" in (score.error or "")
-    path = _checkpoint(tmp_path, name, max_actions=1)
+    path = _checkpoint(tmp_path, name, config=ObservationConfig(max_actions=1))
     score, _ = score_checkpoint(name, path, backend=resolve("torch"))
     assert score.status == "failed" and score.correct is None
     assert "capacity" in (score.error or "").lower()
+
+
+def test_replay_accepts_a_scenario_trace_with_historical_relation_capacity(
+    tmp_path: Path,
+) -> None:
+    name = next(iter(SCENARIOS))
+    path = _checkpoint(
+        tmp_path,
+        name,
+        config=ObservationConfig(
+            max_actions=64, max_permanents_per_player=40, max_relations=64
+        ),
+    )
+    score, game = score_checkpoint(name, path, backend=resolve("torch"))
+    assert score.status == "scored", score.error
+    assert game is not None
+    schema = game["world_binding"]["input_schema"]
+    assert schema["relations"]["shape"][0] == 64
+    # Before relations became configurable, the trace recorded only their shape.
+    del game["observation_hypers"]["max_relations"]
+    del game["game_trace_sha256"]
+    game["game_trace_sha256"] = canonical_sha256(game)
+    receipt = replay_games([game], require_terminal=False)
+    assert receipt.passed and receipt.decisions == score.decisions > 0
+
+    schema["agent_permanents"]["shape"][0] += 1
+    with pytest.raises(
+        ValueError, match="scenario world/setup/input mismatch.+agent_permanents"
+    ):
+        replay_games([game], require_terminal=False)
 
 
 def test_cli_report_regenerates_without_checkpoint(

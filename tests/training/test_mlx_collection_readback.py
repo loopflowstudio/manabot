@@ -36,10 +36,10 @@ def selection(*, empty_tail: bool = False) -> ObservationSelection:
     middle = managym.encode_observation_batch([env], space.layout)
     tail = batch
     if empty_tail:
-        restore, (layout, count, tables) = batch.__reduce__()
+        restore, (layout, count, tables, first_legal) = batch.__reduce__()
         for key in ("actions", "action_focus", "name_candidates"):
             tables[key] = False, bytes(8), b""
-        tail = restore(layout, count, tables)
+        tail = restore(layout, count, tables, first_legal)
     return ObservationSelection(space, ((batch, 0), (middle, 0), (tail, 0)))
 
 

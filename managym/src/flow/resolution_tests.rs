@@ -4700,10 +4700,8 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
         };
         let obs = Observation::for_player(game, player);
-        let config = ObservationEncoderConfig {
-            max_facts: 4096,
-            ..Default::default()
-        };
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.limits.facts = 4096;
         let encoded = InputRows::read(&obs, &config).unwrap();
         let facts = encoded.count("facts");
         let relations = encoded.count("relations");
@@ -4885,6 +4883,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
     };
     let player = PlayerId(0);
     let (base, first, second) = fixture(player);
+    // Match the object coordinates in the Python execution evidence fixture.
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.permanents_per_player = 40;
+    config.layout.limits.relations = 64;
     let mut evidence = Vec::new();
     for case in [
         "selected",
@@ -4991,21 +4993,16 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let obs = Observation::for_player(&game, player);
-            let config = ObservationEncoderConfig::default();
             let input = InputRows::read(&obs, &config).unwrap();
             let relations: Vec<_> = input
                 .rows("relations")
                 .into_iter()
                 .flat_map(|row| row[..relation::SPELL_PROFILE].iter().copied())
                 .collect();
+            let mut small = config;
+            small.layout.limits.facts = 1;
             assert!(matches!(
-                InputRows::read(
-                    &obs,
-                    &ObservationEncoderConfig {
-                        max_facts: 1,
-                        ..config
-                    }
-                ),
+                InputRows::read(&obs, &small),
                 Err(ObservationEncodeError::Capacity { field: "facts", .. })
             ));
             let capture = game.capture_decision(player, 0).unwrap();

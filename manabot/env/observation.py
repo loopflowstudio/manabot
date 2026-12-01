@@ -125,7 +125,6 @@ STACK_DEFINITION_INDEX = column("stack", "definition")
 STACK_SOURCE_INDEX = column("stack", "source")  # object index + 1: a join
 STACK_DIM = width("stack")
 
-RELATION_ROWS = V11_LAYOUT["relations"]["shape"][0]
 RELATION_DIM = width("relations")
 RELATION_VALID_INDEX = column("relations", "valid")
 RELATION_ELIGIBILITY_INDEX = column("relations", "legal_at_resolution_start")
@@ -207,17 +206,8 @@ class ObservationSpace(gym.spaces.Space):
         self.layout = managym.ObservationLayout(
             policy_input_version=config.policy_input_version,
             policy_history=config.policy_history_version == 1,
-            max_cards_per_player=config.max_cards_per_player,
-            max_permanents_per_player=config.max_permanents_per_player,
-            max_stack_objects=config.max_stack_objects,
-            max_actions=config.max_actions,
-            max_focus_objects=config.max_focus_objects,
-            max_events=config.max_events,
-            max_facts=config.max_facts,
-            max_decision_records=config.max_decision_records,
-            max_decision_references=config.max_decision_references,
-            max_decision_reference_details=config.max_decision_reference_details,
-            max_decision_members=config.max_decision_members,
+            limits=config.limits,
+            focus_objects=config.max_focus_objects,
         )
         self.shapes = self.layout.shapes
         self.axis_buffers = self.layout.axis_buffers

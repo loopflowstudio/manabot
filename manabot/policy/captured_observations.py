@@ -12,6 +12,7 @@ from manabot.env.memory_store import (
     PrefixIdentity,
     RetainedMemory,
     archive_memory,
+    memory_capacities,
     restore_memory,
 )
 from manabot.env.observation import ObservationSpace
@@ -58,23 +59,17 @@ def unpack_observation(
     if data.dtype != np.uint8 or data.ndim != 1:
         raise ValueError("expected observation batch bytes")
     batch = managym.ObservationBatch.from_bytes(data.tobytes())
-    if batch.layout.shapes != space.shapes:
+    if not space.layout.accepts_layout(batch.layout):
         raise ValueError("captured batch layout differs from policy")
     memory = None
     if "memory" in arrays:
         metadata = json.loads(str(arrays["memory"].item()))
         identities = tuple(PrefixIdentity(**row) for row in metadata["identities"])
-        if len(identities) != batch.batch_size or not all(
-            k in space.shapes for k in MEMORY_FIELDS
-        ):
+        limits = batch.layout.limits
+        if len(identities) != batch.batch_size or not limits.decision_records:
             raise ValueError("captured decision memory differs from batch")
         keys = tuple(metadata["keys"])
-        capacities = (
-            space.config.max_decision_records,
-            space.config.max_decision_reference_details,
-            space.config.max_decision_references,
-            space.config.max_decision_members,
-        )
+        capacities = memory_capacities(limits)
         archive = MemoryArchive(
             capacities,
             identities,
@@ -87,6 +82,4 @@ def unpack_observation(
             arrays["memory/indexes"],
         )
         memory = RetainedMemory(restore_memory(archive), capacities)
-    return ObservationSelection(
-        space, tuple((batch, i) for i in range(batch.batch_size)), memory
-    )
+    return ObservationSelection.from_batch(space, batch, memory)
