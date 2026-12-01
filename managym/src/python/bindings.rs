@@ -3790,14 +3790,30 @@ impl PyEnv {
 
     fn enable_profiler(&self) -> PyResult<()> {
         self.reject_guarded_mutation("Env.enable_profiler")?;
-        let mut env = self
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .set_profiler_enabled(true);
+        Ok(())
+    }
+
+    fn disable_profiler(&self) -> PyResult<()> {
+        self.reject_guarded_mutation("Env.disable_profiler")?;
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .set_profiler_enabled(false);
+        Ok(())
+    }
+
+    #[getter]
+    fn profiler_enabled(&self) -> PyResult<bool> {
+        Ok(self
             .inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        if !env.profiler.is_enabled() {
-            env.profiler = crate::infra::profiler::Profiler::new(true, 64);
-        }
-        Ok(())
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .profiler
+            .is_enabled())
     }
 
     fn enable_exposure_capture(&self) -> PyResult<()> {

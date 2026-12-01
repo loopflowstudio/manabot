@@ -245,6 +245,12 @@ impl PreparedPossibleWorldMaterializer {
 }
 
 impl Env {
+    pub(crate) fn set_profiler_enabled(&mut self, enabled: bool) {
+        if self.profiler.is_enabled() != enabled {
+            self.profiler = Profiler::new(enabled, 64);
+        }
+    }
+
     pub fn new(seed: u64, skip_trivial: bool, enable_profiler: bool) -> Self {
         Self {
             game: None,
