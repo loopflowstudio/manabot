@@ -39,7 +39,10 @@ pub struct PublicStepLog {
 - Facts not carried by `GameEvent` emit at their rules sites: `Passed` (both `on_pass` callers), `Activated` (`flow/decision.rs:1644`), `CostPaid` (tapped payment sources / consumed costs, identical across manual and auto-tapper), `Kept`/`Mulliganed` (`flow/opening.rs`), `NoAttack`, `NoBlock`, `ModesChosen`.
 - Opt-in (`public_steps_enabled: bool`, default `false`), zero overhead when off (`bench_steps` and Engine Budget digests must not move).
 - `rollback_snapshot()` restores `facts` / `boards` lengths and `last_decision_cursor` (a cast cancelled mid-payment must equal one never started). Default `Game::clone()` disables recording; provide an explicit internal `fork_with_public_steps()` (or flag) that shares existing `Arc` chunks copy-on-write without mutating parent history.
-- Debug assertion: a material public-board change inside a pass run with no intervening non-pass fact flags a missing event.
+- Pass-run boundaries compare material public positions. `clear_mana_pools`
+  can change a position at a step boundary without emitting an event. An
+  assertion that requires an intervening fact for every material change would
+  also require a rules-site fact for mana expiry.
 - Internal Python export via `setattr` on `managym._managym` only: export a `[since, len)` slice as viewer-rebased packed `ObservationBatch` boards + `step_header` + ragged `step_roles` + raw facts. Never archive packed snapshots as frozen evidence (regenerate from seed-and-action replays).
 
 ## Full 4-PR Roadmap (Context Only — PR 1 Builds Native Stream + Census + Leak Fix)
@@ -55,15 +58,21 @@ pub struct PublicStepLog {
 - `d60073412` — Native absolute-seat boards and the opt-in journal capture both priority-pass paths, spell commits and Shared Roots. Five focused stream tests and three existing observation regressions passed.
 
 - `1819a4c9a` — Six group families, commit roles, payment tap/float attribution, exhaustive event classification, and private v11 packed export. Ten native stream tests and seven encoder regressions passed.
+- `e5b4026ee` — Empty suffix checkpoints, trigger placement and retarget commits, special-action and resolution payments, and concealment before an exile grant. All 18 stream tests and 12 adjacent native rules tests passed.
+- Matching CPython 3.13 extension tested the packed export, belief, public
+  API and pinned pilot. Across the run and the API snapshot retry, 24
+  passed and two MLX tests skipped because `mlx.core` was unavailable. The
+  API subprocess passed with the checkout on `PYTHONPATH`; this local
+  environment has no installed `manabot` package.
 
 ## Passes Remaining for PR 1
 
-1. **Close the rules-site audit and edge cases.** The table below covers all
-   20 native `Action` variants. Add executable coverage for the remaining
-   outcomes and preserve an initial board on an empty packed suffix. Verify
-   the reader rejects or represents more than 32 roles explicitly. Test a
-   rollback after the first actual payment tap, a cost-removed object, and
-   pass splits on a material change and across turns.
+1. **Close the rules-site audit.** Add direct positive controls for committed
+   trigger order and retargeting, off-board activation, and turning a manifest
+   face up. Verify land replacements and the selection and modal cases in the
+   table. A priority mana activation that sacrifices its source still needs a
+   packed pre-production row for that source. Its current raw `Subject` binding
+   resolves to zero after the sacrifice.
 2. **TLA census and contracts.** Run ≥40 games on `tla_frontier` pairs plus
    the seed-14, 600-step curated game in
    `tests/semantic/test_text_observation.py` (`test_curated_long_game_decision_memory_preserves_distinct_snapshots`).
@@ -71,34 +80,33 @@ pub struct PublicStepLog {
    boards, groups by family, pass descriptors and roles. Measure packed
    bytes and construction plus encoding time per step. Compare
    `bench_steps` with recording off and on, and verify Engine Budget
-   digests with capture off. Run the public API snapshot, pinned pilot and
-   belief regressions on the matching extension. Target median ≤250
-   groups/game and p99 ≤512.
+   digests with capture off. Repeat the private export and contract checks
+   for any further native change. Target median ≤250 groups/game and p99 ≤512.
 
 ### Native Action audit
 
 | Native action | Public outcome or private substep |
 |---|---|
-| `ChooseTrigger` | Stack placement yields `AbilityTriggered`; the chosen stack order is public. |
+| `ChooseTrigger` | `AbilityTriggered` yields a `TriggerPlaced` group with stack subject and targets. |
 | `PlayLand` | The tagged land's arrival binds the one land play. Check replacement outcomes. |
 | `CastSpell` | `SpellCast` binds the stack spell, targets and cost after payment. |
-| `ActivateAbility` | Stack activation carries the source and targets. The priority mana-choice path still needs its committed production hook. |
+| `ActivateAbility` | Stack activation carries the source and targets. Priority mana choice records completed production, including the selected pool. |
 | `ActivateCardAbility` | Stack activation and publicly visible costs. Verify source metadata is empty when an off-battlefield source stays hidden. |
-| `Foretell` | Public exile count and cost, with no card identity. Verify literal packed parity at the grant boundary and group with other special actions. |
-| `TurnFaceUp` | Commit binds the now-visible permanent. Group with other special actions. |
+| `Foretell` | Commits exile count and payment roles; two hidden cards produce identical raw facts and packed rows. |
+| `TurnFaceUp` | One special-action group binds the now-visible permanent and payment roles. |
 | `PassPriority` | Both engine paths call the shared pass rules hook. |
 | `DeclareAttacker` | Complete attack/defender pairs, including an empty declaration. |
 | `DeclareBlocker` | Complete blocker/blocked pairs, including an empty declaration. |
-| `ChooseTarget` | Cast, activation or trigger placement owns announcement targets. Check resolution retargets with no later event. |
+| `ChooseTarget` | Cast, activation or trigger placement owns announcement targets. Resolution retargets bind final targets at publication. |
 | `ScryCard` | A completed scry gives counts. Ordering and selections are private. |
 | `LearnTakeLesson` | Public reveal gives the printing. The sideboard offer set is private. |
 | `LearnDiscard` | Committed discard and draw carry their respective visibility. |
 | `SelectCard` | Search and surveil have completion facts. Bottoming and reordering carry no card identity. Audit remaining public selection outcomes at their rule boundaries. |
 | `Decline` | Public outcomes come from the enclosing rule, including empty search and combat. A declinable private offer carries no independent fact. |
-| `PayCost` | Announced spends bind through the operation. Resolution payments record the result and amount and still need source roles. |
+| `PayCost` | Announced spends bind through the operation. Resolution payments bind their receipt and scoped taps; previously floated mana remains attribution. |
 | `ChooseMode` | Opening choices and the selected spell/trigger modes are public. Audit standalone public modal outcomes without using the index of a private-dependent menu. |
-| `WaterbendTap` | Track announced payment taps. Resolution payment still needs scoped source roles. |
-| `TapForMana` | Fixed priority production has its own commit; announced payment taps join the operation. |
+| `WaterbendTap` | Announced and resolution payments bind actual tap transitions. |
+| `TapForMana` | Fixed and modal priority production commit after output. Announced payment taps join the operation. |
 
 ## Done When
 

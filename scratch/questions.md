@@ -37,3 +37,10 @@
 - The planned 32-role limit is an export capacity. It raises a capacity
   error on a wider declaration, while the native journal keeps all roles.
   Include the maximum role count in the TLA census.
+- A tap while an optional resolution payment is still uncommitted can float
+  mana and be followed by a decline. Scope resolution payment roles from
+  acceptance or the first committed component; retain earlier mana as
+  receipt attribution.
+- The face-down move marker covers the interval before a play grant exists.
+  An intervening life event in that interval captured a hidden printing
+  through the grant lookup alone. Track concealment by exact exile appearance.
