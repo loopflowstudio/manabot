@@ -238,6 +238,10 @@ logical columns for readings. Tests read padded fields through
 `ObservationSelection.project` (`tests/fixtures/observation_rows.py`); Rust
 tests read one observation's rows through
 `managym::agent::observation_rows::InputRows`.
+Packed observation archives retain the column widths written in their header.
+An unstated width in format 1 comes from the frozen first-writer table in
+`observation_batch/archive.rs`. Check required fields with
+`layout.supplies_column` and use exact widths when gathering packed bytes.
 
 Execution row limits bound prefix materialization before preparation, independently
 of stream counts and logical optimizer minibatches. Accumulate actor and critic

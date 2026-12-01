@@ -1648,6 +1648,9 @@
           "active_clause": {
             "kind": "attribute"
           },
+          "asks": {
+            "kind": "attribute"
+          },
           "attackers": {
             "kind": "attribute"
           },
@@ -1676,6 +1679,9 @@
             "kind": "attribute"
           },
           "effect_execution_description": {
+            "kind": "attribute"
+          },
+          "effect_execution_reference_positions": {
             "kind": "attribute"
           },
           "effect_execution_references": {
@@ -2997,6 +3003,10 @@
           },
           "shapes": {
             "kind": "property"
+          },
+          "supplies_column": {
+            "kind": "method",
+            "signature": "(self, key, column)"
           }
         }
       },

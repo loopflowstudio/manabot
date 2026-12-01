@@ -1067,6 +1067,14 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     game.set_unfolded_action_space(space);
     let context = game.decision_context(PlayerId(0)).unwrap();
     assert_eq!(context.stage, "trigger_mode");
+    let frames = game.continuation_frames(PlayerId(0));
+    let asking: Vec<_> = frames.iter().filter(|frame| frame.asks != 0).collect();
+    assert_eq!(asking.len(), 1);
+    assert_eq!((asking[0].kind, asking[0].asks), (8, 3));
+    assert!(game
+        .continuation_frames(PlayerId(1))
+        .iter()
+        .all(|frame| frame.asks == 0));
     assert!(context.instruction.contains("Gray Ogre"));
     assert_eq!(game.action_space().unwrap().actions.len(), 1);
     game.choose_trigger_mode(PlayerId(0), 0).unwrap();
@@ -1074,6 +1082,10 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     game.set_unfolded_action_space(space);
     let context = game.decision_context(PlayerId(0)).unwrap();
     assert_eq!(context.stage, "trigger_targets");
+    let frames = game.continuation_frames(PlayerId(0));
+    let asking: Vec<_> = frames.iter().filter(|frame| frame.asks != 0).collect();
+    assert_eq!(asking.len(), 1);
+    assert_eq!((asking[0].kind, asking[0].asks), (8, 1));
     assert!(context.instruction.contains("Gray Ogre"));
     game.choose_trigger_target(PlayerId(0), Target::StackSpell(bolt))
         .unwrap();

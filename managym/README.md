@@ -854,6 +854,10 @@ For offline parity captures and probes, `batch.to_bytes()` serializes an
 `ObservationBatch` and `ObservationBatch.from_bytes(data)` reloads it after
 validating the layout, CSR offsets, capacities and native joins once in Rust
 (raising `ValueError` on corrupt, truncated, out-of-bounds or non-v11 bytes).
+Each archive records its packed tables' logical column counts. Earlier
+format-1 archives reload with their original columns.
+`batch.layout.supplies_column(key, column)` checks whether a named feature is
+available in the loaded layout.
 
 `layout.csr_fields[key]` lists each record field's name, dtype and logical
 column index in byte order. IDs, joins, enums, unscaled counts and full signed
@@ -929,11 +933,14 @@ fail explicitly if used for a choice-bearing event. Sacrifice facts match their
 pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
-name/value facts, with viewer-safe reference slots in relation kind 10 and
-explicit per-token `reference`, `reference_definition` and `is_reference` join
-columns on the fact rows (backed by
-`ContinuationFrame.effect_execution_reference_positions`); a frame
-that retains nothing emits no occurrence. Academy's pending-resolution summary
+name/value facts. `ContinuationFrame.effect_execution_reference_positions`
+marks the zero-based token positions whose payload names a one-based,
+viewer-safe reference slot. The corresponding fact rows set `is_reference`.
+The frame's kind-10 relation row supplies the slot's object or card-definition
+join. A frame with no retained work emits no occurrence. `ContinuationFrame.asks`
+and `relations.asks` mark the frame asking the acting viewer for a decision
+(0 inactive, 1 general decision, 2 spell mode, 3 triggered mode).
+Academy's pending-resolution summary
 and LLM text are rendered by the same walk only through `describe_effect_execution`
 (decision context and capture), never by a policy observation.
 

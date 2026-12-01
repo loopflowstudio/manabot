@@ -12,7 +12,10 @@ use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    agent::{
+        action::ActionSpaceKind,
+        observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    },
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, Game, PendingChoice},
@@ -34,6 +37,12 @@ use crate::{
 /// for selectors. Granted keywords follow `KeywordData` field order.
 pub const RELATION_DIM: usize = relation::WIDTH;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
+
+mod asks {
+    pub(super) const DECISION: u8 = 1;
+    pub(super) const SPELL_MODE: u8 = 2;
+    pub(super) const TRIGGER_MODE: u8 = 3;
+}
 
 /// Stable continuation frame kinds used by the viewer projection.
 pub(crate) mod kind {
@@ -144,6 +153,9 @@ pub struct ContinuationFrame {
     /// Kind-10 relation rows link the one-based slots in effect execution tokens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
+    /// Zero-based token positions of one-based slots in the frame's reference table.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effect_execution_reference_positions: Vec<usize>,
     /// Every retained fact as `name: value` text. Filled only by
     /// `Game::describe_effect_execution` (decision context and capture); a policy
     /// observation leaves it absent.
@@ -182,6 +194,9 @@ pub struct ContinuationFrame {
     /// ordering class (1 ordinary, 2 ability-triggered). Kind 9: placement
     /// group plus one. Kind 10: delayed event code. Zero otherwise.
     pub decision: u8,
+    /// 0 inactive, 1 asking, 2 asking for a spell mode, 3 for a triggered mode.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub asks: u8,
     pub parent: Option<usize>,
     pub controller: usize,
     pub source: VisibleReference,
@@ -513,8 +528,10 @@ impl Game {
         for object in self.state.stack_objects.iter().rev() {
             frames.push(self.stack_frame(object, viewer));
         }
-        if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames);
+        if let Some(space) = self.action_space().filter(|s| s.player == Some(viewer)) {
+            if !self.is_game_over() {
+                self.append_private_frames(viewer, space.kind, &mut frames);
+            }
         }
         frames.extend(
             self.state
@@ -658,7 +675,16 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
+    fn append_private_frames(
+        &self,
+        viewer: PlayerId,
+        decision: ActionSpaceKind,
+        frames: &mut Vec<ContinuationFrame>,
+    ) {
+        // Match the turn loop's ownership order. A cast caller or retained
+        // payment can be present behind the question that currently owns play.
+        let suspended = self.state.suspended_decision.as_ref();
+        let can_ask = self.state.opening().is_none();
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
             self.append_suspended_frames(caller, viewer, frames, None);
@@ -666,19 +692,35 @@ impl Game {
         }
         if let Some(pending) = &self.pending_choice {
             let mut announcement = self.announcement_frame(pending, viewer);
+            if can_ask && suspended.is_none() {
+                announcement.asks = match pending {
+                    PendingChoice::SpellMode { .. } => asks::SPELL_MODE,
+                    _ => asks::DECISION,
+                };
+            }
             announcement.parent = parent;
             frames.push(announcement);
             parent = frames.len().checked_sub(1);
         }
-        if let Some(suspended) = &self.state.suspended_decision {
+        if let Some(suspended) = suspended {
             self.append_suspended_frames(suspended, viewer, frames, parent);
+            if can_ask {
+                // The last frame is the active obligation after its retained callers.
+                frames.last_mut().expect("active obligation").asks = asks::DECISION;
+            }
         }
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
+            let can_ask = can_ask && suspended.is_none() && self.pending_choice.is_none();
             frames.push(ContinuationFrame {
                 kind: kind::TRIGGER_PLACEMENT,
                 decision: placement.group + 1,
                 controller: placement.controller().0,
+                asks: if can_ask && decision == ActionSpaceKind::OrderTriggers {
+                    asks::DECISION
+                } else {
+                    0
+                },
                 ..ContinuationFrame::default()
             });
             for trigger in placement
@@ -695,12 +737,12 @@ impl Game {
                     .pending_trigger_definition(trigger)
                     .catalog_id()
                     .map(|id| id.0);
+                let placing = placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|t| t.id == trigger.id);
                 let mut frame = ContinuationFrame {
-                    kind: if placement
-                        .placing
-                        .as_ref()
-                        .is_some_and(|t| t.id == trigger.id)
-                    {
+                    kind: if placing {
                         kind::PLACING_TRIGGER
                     } else {
                         kind::WAITING_TRIGGER
@@ -713,6 +755,11 @@ impl Game {
                         crate::flow::trigger::TriggerOrderingClass::AbilityTriggered => 2,
                     },
                     ability: Some(trigger.ability_index),
+                    asks: match (can_ask && placing, decision) {
+                        (true, ActionSpaceKind::Modal) => asks::TRIGGER_MODE,
+                        (true, ActionSpaceKind::ChooseTarget) => asks::DECISION,
+                        _ => 0,
+                    },
                     kicked: trigger.kicked,
                     x: trigger.x,
                     triggering_amount: trigger.triggering_amount,
@@ -1394,6 +1441,7 @@ fn relation_rows(
         header[relation::SPELL_PROFILE] = i64::from(frame.spell_profile);
         header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
         header[relation::DIVISION] = i64::from(frame.division_remaining);
+        header[relation::ASKS] = i64::from(frame.asks);
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,

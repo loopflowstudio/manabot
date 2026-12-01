@@ -671,6 +671,7 @@ columns! { fact {
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
+    12: IS_REFERENCE => ("is_reference", ValueLayout::FLAG),
 } }
 
 columns! { effect {
@@ -758,6 +759,7 @@ columns! { relation {
     49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
+    52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 3 }, "0 inactive, 1 asking, 2 spell mode, 3 triggered mode", "0..3")),
 } }
 
 #[derive(Clone, Debug)]
@@ -1188,8 +1190,8 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 52),
-                ("facts", FACT_DIM, 12),
+                ("relations", super::super::continuation::RELATION_DIM, 53),
+                ("facts", FACT_DIM, 13),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),
                 ("effect_members", member::WIDTH, 2),
@@ -1211,9 +1213,8 @@ mod tests {
                 "valid"
             );
             assert_eq!(layout["agent_cards"].columns[card::VALID].name, "valid");
-            for key in ["facts", "effects"] {
-                assert_eq!(layout[key].columns.last().unwrap().name, "valid", "{key}");
-            }
+            assert_eq!(layout["facts"].columns[fact::VALID].name, "valid");
+            assert_eq!(layout["effects"].columns[effect::VALID].name, "valid");
             assert_eq!(layout["actions"].columns[action::VALID].name, "valid");
         }
     }

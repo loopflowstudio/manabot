@@ -924,6 +924,7 @@ struct Fact {
     detail: i32,
     values: [i64; 2],
     effect: Option<(i64, i32, Option<i32>)>,
+    is_reference: bool,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
@@ -939,6 +940,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
+            is_reference: false,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1095,7 +1097,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     }
     for (index, frame) in obs.continuation.iter().enumerate() {
         let controller = frame_controller(frame);
-        for program in [&frame.program, &frame.effect_execution] {
+        for (program, references) in [
+            (frame.program.as_slice(), &[][..]),
+            (
+                frame.effect_execution.as_slice(),
+                frame.effect_execution_reference_positions.as_slice(),
+            ),
+        ] {
+            let mut references = references.iter().peekable();
             for (ordinal, &(kind, value)) in program.iter().enumerate() {
                 out.push(Fact {
                     object: controller,
@@ -1104,6 +1113,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    is_reference: references
+                        .next_if(|&&position| position == ordinal)
+                        .is_some(),
                 });
             }
         }
@@ -1115,6 +1127,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
+                is_reference: false,
             });
         }
     }
@@ -1129,6 +1142,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [0; 2],
             effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
+            is_reference: false,
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1143,6 +1157,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: 0,
                 values: [0; 2],
                 effect: Some((0, timestamp, None)),
+                is_reference: false,
             });
         }
     }
@@ -1156,6 +1171,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
+                is_reference: false,
             });
         }
     }
@@ -1178,6 +1194,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                         ordinal as i64,
                     ],
                     effect: None,
+                    is_reference: false,
                 });
             }
         }
@@ -1194,6 +1211,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    is_reference: false,
                 });
             }
         }
@@ -1329,6 +1347,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
+                is_reference: false,
             });
         }
     };
@@ -1393,6 +1412,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            is_reference: false,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1403,6 +1423,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             detail,
             values,
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            is_reference: false,
         });
     }
 }
@@ -1463,6 +1484,7 @@ fn encode_facts(
             row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
         }
         row[fact::VALID] = Integer(1);
+        row[fact::IS_REFERENCE] = Integer(i64::from(fact.is_reference));
         out.write(Table::Facts, 0, slot, &row)?;
     }
     Ok(())

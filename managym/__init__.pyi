@@ -146,6 +146,7 @@ class ObservationLayout:
         self, key: str, shape: Sequence[int], *, column_prefix: bool = False
     ) -> bool: ...
     def accepts_layout(self, other: ObservationLayout) -> bool: ...
+    def supplies_column(self, key: str, column: str) -> bool: ...
     @property
     def arrays(self) -> dict[str, ObservationArrayLayout]: ...
     @property
@@ -1473,6 +1474,7 @@ class ClauseTarget:
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
+    effect_execution_reference_positions: list[int]
     effect_execution_description: str | None
     effect_execution_summary: list[str]
     program: list[tuple[int, int]]
@@ -1484,6 +1486,7 @@ class ContinuationFrame:
     source_transforms: int
     kind: int
     decision: int
+    asks: int
     parent: int | None
     controller: int
     source: VisibleReference

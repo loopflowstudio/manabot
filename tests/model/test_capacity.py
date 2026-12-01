@@ -210,7 +210,7 @@ def test_fact_capacity_checkpoint_contract(tmp_path: Path) -> None:
     assert serialized["policy_input_version"] == 11
     assert ObservationConfig.from_checkpoint(serialized) == config
     space = ObservationSpace(config)
-    assert space.shapes["facts"] == (512, 12)
+    assert space.shapes["facts"] == (512, 13)
     agent = ActorCritic(space, ModelConfig(hidden_dim=16, num_attention_heads=2))
     path = tmp_path / "policy.pt"
     save_checkpoint(agent, space, path, player_configs=Match().to_rust())

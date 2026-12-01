@@ -158,11 +158,43 @@ pub struct ObservationLayout {
     pub config: ObservationLayoutConfig,
     pub arrays: BTreeMap<String, ArrayLayout>,
     pub packed: BTreeMap<String, PackedTableLayout>,
+    column_prefixes: BTreeMap<String, usize>,
 }
 
 impl ObservationLayout {
     pub fn from_config(config: ObservationLayoutConfig) -> PyResult<Self> {
         let arrays = native_layout::configured_arrays(&config).map_err(PyValueError::new_err)?;
+        Self::from_arrays(config, arrays, BTreeMap::new())
+    }
+
+    pub(super) fn with_column_prefixes(
+        mut self,
+        column_prefixes: BTreeMap<String, usize>,
+    ) -> PyResult<Self> {
+        if column_prefixes.is_empty() {
+            return Ok(self);
+        }
+        super::observation_batch::archive::validate_column_prefixes(
+            &column_prefixes,
+            self.config.policy_history,
+        )?;
+        for (key, &width) in &column_prefixes {
+            let array = self
+                .arrays
+                .get_mut(key)
+                .filter(|a| width < a.columns.len())
+                .ok_or_else(|| PyValueError::new_err("invalid observation column prefix"))?;
+            array.columns.truncate(width);
+            *array.shape.last_mut().expect("feature axis") = Some(width);
+        }
+        Self::from_arrays(self.config, self.arrays, column_prefixes)
+    }
+
+    fn from_arrays(
+        config: ObservationLayoutConfig,
+        arrays: BTreeMap<String, ArrayLayout>,
+        column_prefixes: BTreeMap<String, usize>,
+    ) -> PyResult<Self> {
         let packed = arrays
             .iter()
             .filter(|(key, _)| !key.ends_with("_valid"))
@@ -172,7 +204,12 @@ impl ObservationLayout {
             config,
             arrays,
             packed,
+            column_prefixes,
         })
+    }
+
+    pub(super) fn same_layout(&self, other: &Self) -> bool {
+        self.config == other.config && self.column_prefixes == other.column_prefixes
     }
     fn accepts_extents(
         &self,
@@ -284,12 +321,13 @@ impl ObservationLayout {
     }
 
     fn __eq__(&self, other: &Self) -> bool {
-        self.config == other.config
+        self.same_layout(other)
     }
 
     fn __hash__(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         self.config.hash(&mut hasher);
+        self.column_prefixes.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -310,7 +348,23 @@ impl ObservationLayout {
     // Spaces travel with policies through deepcopy, pickle (all protocols) and spawned workers.
     fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<PyObject> {
         let py = slf.py();
-        let c = slf.borrow().config;
+        let layout = slf.borrow();
+        let c = layout.config;
+        if !layout.column_prefixes.is_empty() {
+            let restore = py
+                .import_bound("managym._managym")?
+                .getattr("_restore_observation_layout")?;
+            return Ok((
+                restore,
+                (
+                    c.policy_history,
+                    c.focus_objects,
+                    Py::new(py, c.limits)?,
+                    layout.column_prefixes.clone(),
+                ),
+            )
+                .into_py(py));
+        }
         let kwargs = PyDict::new_bound(py);
         kwargs.set_item("policy_input_version", 11)?;
         kwargs.set_item("policy_history", c.policy_history)?;
@@ -343,18 +397,26 @@ impl ObservationLayout {
         })
     }
 
-    /// Whether a live layout supplies the same model input and object coordinates.
+    /// Whether a layout supplies compatible model input and object coordinates.
+    /// Archived feature tables may supply a prefix of the current columns.
     pub(super) fn accepts_layout(&self, other: &Self) -> bool {
-        self.config == other.config
+        self.same_layout(other)
             || (self.config.policy_history == other.config.policy_history
                 && self.arrays.len() == other.arrays.len()
                 && self.arrays.iter().all(|(key, array)| {
                     other.arrays.get(key).is_some_and(|source| {
                         array.axes == source.axes
                             && array.dtype == source.dtype
-                            && self.accepts_extents(array, source.shape.iter().copied(), false)
+                            && self.accepts_extents(array, source.shape.iter().copied(), true)
                     })
                 }))
+    }
+
+    /// Whether this layout supplies the named logical feature column.
+    fn supplies_column(&self, key: &str, column: &str) -> bool {
+        self.arrays
+            .get(key)
+            .is_some_and(|array| array.columns.iter().any(|field| field.name == column))
     }
 
     /// Buffers on each variable axis and their row dimensions before batching.
@@ -427,9 +489,28 @@ impl ObservationLayout {
     }
 }
 
+#[pyfunction]
+fn _restore_observation_layout(
+    policy_history: bool,
+    focus_objects: usize,
+    limits: ObservationLimits,
+    column_prefixes: BTreeMap<String, usize>,
+) -> PyResult<ObservationLayout> {
+    ObservationLayout::from_config(ObservationLayoutConfig {
+        policy_history,
+        focus_objects,
+        limits,
+    })?
+    .with_column_prefixes(column_prefixes)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ObservationLimits>()?;
     module.add_class::<ObservationLayout>()?;
     module.add_function(wrap_pyfunction!(observation_layout, module)?)?;
+    module.setattr(
+        "_restore_observation_layout",
+        wrap_pyfunction!(_restore_observation_layout, module)?,
+    )?;
     Ok(())
 }

@@ -291,6 +291,8 @@ pub(crate) struct TokenWriter<'p> {
     tokens: Vec<(u16, i32)>,
     /// Positions of definition reference tokens and their target rows.
     references: Vec<(usize, i32)>,
+    /// Ordinals of frame-local reference slots in an execution program.
+    execution_references: Vec<usize>,
     /// Context for strings that denote definition references or chosen names.
     field: Option<StringField>,
     /// Depth of nested structs; the top-level row (serialized as
@@ -307,6 +309,7 @@ impl<'p> TokenWriter<'p> {
             pack,
             tokens: Vec::new(),
             references: Vec::new(),
+            execution_references: Vec::new(),
             field: None,
             depth: 0,
             in_definition_id: false,
@@ -355,6 +358,11 @@ impl<'p> TokenWriter<'p> {
             }
         }
         self.tokens
+    }
+
+    pub(crate) fn into_execution_tokens(mut self) -> (Vec<(u16, i32)>, Vec<usize>) {
+        let positions = std::mem::take(&mut self.execution_references);
+        (self.into_rules_tokens(), positions)
     }
 
     fn span(self) -> Span {
@@ -539,6 +547,14 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         name: &'static str,
         value: &T,
     ) -> Result<(), ContentError> {
+        if name == crate::agent::effect_execution::REFERENCE_SLOT {
+            let position = self.tokens.len();
+            value.serialize(&mut *self)?;
+            debug_assert_eq!(self.tokens.len(), position + 1);
+            debug_assert_eq!(self.tokens[position].0, TokenKind::Integer as u16);
+            self.execution_references.push(position);
+            return Ok(());
+        }
         self.open(name);
         let outer = std::mem::replace(&mut self.in_definition_id, name == "CardDefId");
         let written = value.serialize(&mut *self);

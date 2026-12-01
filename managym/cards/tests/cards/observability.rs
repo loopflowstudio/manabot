@@ -3897,6 +3897,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     fields.extend(encoding!(ContinuationFrame {
         effect_execution => [FactOccurrence(FactKind::ContinuationProgram)],
         effect_execution_references => [Rows("v8 effect execution reference slots, relation kind 10")],
+        effect_execution_reference_positions => [column(Facts, fact::IS_REFERENCE)],
         effect_execution_description => [Definition],
         effect_execution_summary => [Definition],
         program => [Fact(FactKind::ContinuationProgram)],
@@ -3908,6 +3909,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         source_transforms => [Rows("Transforms fact rows, id = frame index + 1")],
         kind => [column(Relation, relation::FRAME_KIND)],
         decision => [column(Relation, relation::DECISION)],
+        asks => [column(Relation, relation::ASKS)],
         parent => [column(Relation, relation::PARENT)],
         controller => [column(Relation, relation::CONTROLLER)],
         source => [Join(Relation, relation::SOURCE_DEFINITION), Join(Relation, relation::SOURCE)],

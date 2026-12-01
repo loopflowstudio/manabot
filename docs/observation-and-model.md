@@ -41,11 +41,8 @@ frozen input version never silently falls behind the rules.
 
 Before a forward, `agent.prepare(obs)` admits the input on the host and
 builds the integer lookups in a `Prepared` batch shared by every backend.
-For a dense mapping it checks shapes, references, programs and legal-action
-masks. For a native v11 batch it reads the exact spans and checks the
-model layout and vocabulary. The
-forward reads only a prepared batch on its device, raises `TypeError` for an
-observation dictionary and does no validation or lookups of its own
+It reads the native v11 spans and checks the model layout, joins and vocabulary.
+The forward reads only a prepared batch on its device
 ([observation admission](../manabot/model/agent.md#observation-admission)).
 
 1. **Embed.** Each visible object gets a typed projection. A card's rules tokens
@@ -296,10 +293,10 @@ this decision.**
   truncated by relation capacity raises `managym.ObservationCapacity` rather
   than dropping silently.
 - **Reference joins inside execution programs.** At each `effect_execution`
-  reference token (`facts.is_reference`), the program GRU receives the
-  referenced object's embedding — or its card-definition embedding when the
-  referenced object has left the game (last known information) — while the
-  1-based slot integer and kind-10 relation `ordinal` read zero. Swapping slot
+  reference token (`facts.is_reference`), preparation follows the 1-based slot
+  to the frame's kind-10 relation row. The program GRU receives the joined
+  object's embedding or the available card-definition embedding for a departed
+  object. The slot integer and the relation `ordinal` read zero. Swapping slot
   ordinals leaves the program encoding unchanged, while changing the referenced
   object's state or departed definition changes the encoding and propagates
   gradients back to objects and definitions. Plain numeric tokens (`kept on
@@ -309,16 +306,15 @@ this decision.**
   through a residual MLP per nesting depth (zero device work when frames are
   unnested). Cyclic, self-referential, conflicting or out-of-range parent edges
   raise `ValueError` during `prepare`. Each decision reads the propagated
-  context of the frame asking for it (`relations.asking`), falling back to the
-  mean across relation rows only when no frame asks (such as priority or combat
-  declarations).
+  context of the frame asking for it (`relations.asks`). Priority, combat
+  declarations and captures predating `asks` use the mean across relation rows.
 - **Ability, mode and clause slices.** `SemanticCardEncoder` encodes
   per-ability, per-mode and per-clause sub-programs from the card catalog,
   sharing the card token embedding and GRU (and passing through the definition
   norm when `stream_norm=True`). Legal actions, stack entries and relation
   frames gather the exact printed slice — activated and triggered abilities,
-  spell and triggered-ability modes (selected by `actions.mode_selects` plus
-  the asking frame's source, ability and spell profile), and targeting clauses —
+  spell and triggered-ability modes (selected by the frame's `asks`, source,
+  ability and spell profile together with the offered mode), and targeting clauses —
   rather than indexing a whole-card vector with an integer. Loading a
   checkpoint on a later revision rebinds slices for unseen cards automatically.
   Non-rules `ChooseMode` offers (values of X, pile partitions, combat damage
@@ -331,8 +327,10 @@ Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `ObjectEncoder`. Enabling the field adds parameters and changes
 `architecture_identity`, so it cannot be toggled on a trained checkpoint and
 readers that predate it reject the unknown field. With `explicit_joins=False`,
-default models, stored v11 checkpoints and `learning_schema.json` are
-unchanged. Playing strength with `explicit_joins=True` remains unmeasured.
+stored v11 checkpoints keep their saved column readings. The join path requires
+its structural columns in packed archives and reference positions in captures
+with execution references. Playing strength with `explicit_joins=True` remains
+unmeasured.
 
 ### Bucketed padding
 
@@ -912,13 +910,9 @@ print(np.column_stack([rows["mode"], rows["has_x"], rows["x"]]))
 #  [4.  1.  0.3]]
 ```
 
-`mode` keeps its stored value on these rows. Both columns are appended, so a
-v11 checkpoint trained before them does not read them. Column 31
-(`mode_selects`, appended) separates rules-mode choices from other `ChooseMode`
-offers: `1` for a spell mode, `2` for a triggered-ability mode, and `0` for
-everything else (X, piles, combat damage, replacement order, mid-resolution
-`Decision::Modal`). Models with `explicit_joins=True` use it together with the
-asking frame to gather the exact printed mode slice.
+`mode` keeps its stored value on these rows. A v11 checkpoint trained before
+the appended columns reads its saved prefix. The asking frame identifies which
+printed program a `ChooseMode` offer selects.
 
 When several permissions apply to one play, its action row gives the selected
 base mana value (`has_route_cost`, `route_mana_value`) and the permanent
@@ -1033,11 +1027,9 @@ game or a life-gain deck can exceed that.
 A fresh model reads a few columns according to their role in a structured row
 (`PLACED_READINGS` in `manabot/policy/readings.py`). The `valid` flags of actions,
 relations, facts and effects read `mask`: a mask already carries them, so no projection
-receives them. The structural join flags `facts.is_reference`,
-`relations.asking` and `actions.mode_selects` are likewise host-only readings
-with zero numeric input width (so default fresh models keep their projection
-widths), while `facts.reference` reads `gather` and
-`facts.reference_definition` reads `lookup`. A fact's `kind` and detail words read `lookup`; its id words
+receives them. The structural columns `facts.is_reference` and
+`relations.asks` read `gather` and contribute zero numeric input width.
+A fact's `kind` and detail words read `lookup`; its id words
 read `fact_id`, a token row for named kinds and the ordinal / 128 for frame
 and ability indexes (zeroed for continuation programs under `explicit_joins`); its `duration` reads `duration`, four flags for until end
 of turn, indefinite, while the source is controlled and until your next turn
@@ -1082,23 +1074,22 @@ A warm start keeps the policy's readings but builds the requested
 
 ### Relations and facts
 
-Relation validity is column 31, and column 52 (`asking`, appended) marks the
-rows of the continuation frame asking for the current decision (absent when no
-frame asks, such as priority or combat declarations). Only the acting viewer receives private
-continuation. Transport IDs are joins to the card catalog and object table,
+The 53-column relation table has validity at column 31 and `asks` at column
+52. Each row in the asking continuation frame carries 1 for a general
+decision, 2 for a spell mode or 3 for a triggered ability's mode. Zero means
+the frame is inactive. Only the acting viewer receives private continuation.
+Transport IDs are joins to the card catalog and object table,
 never numeric features. At `Decision::ManaChoice` the frame's source is the
 mana ability's source; a triggered mana ability's type choice (Heartbeat of
 Spring) names that ability's source, with the permanent tapped for mana as
 its context.
 
-Continuation-program facts (kind 14) carry three appended join columns on
-`effect_execution` reference tokens: `reference` (object row join for a live
-visible object), `reference_definition` (card definition id for a departed LKI
-object), and `is_reference` (distinguishing an unrevealed or resolved reference
-token from a plain integer token). On `managym.ContinuationFrame`,
+The 13-column fact table has `is_reference` at column 12. It identifies
+`effect_execution` tokens in continuation-program facts (kind 14) whose
+integer payload names a kind-10 reference slot. On `managym.ContinuationFrame`,
 `effect_execution_reference_positions` records the zero-based token positions
-in `effect_execution` that hold a 1-based reference slot (omitted from JSON
-when empty, so earlier v8 captures still deserialize untouched).
+of those one-based slots. The field is omitted from JSON when empty and
+defaults to an empty list when reading earlier v8 captures.
 
 Waiting delayed abilities (frame kind 10) carry event codes independently of
 frequency and expiry. Relation row kind 9 carries frequency in column 28 (1

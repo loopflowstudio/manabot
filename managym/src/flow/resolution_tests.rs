@@ -2749,6 +2749,8 @@ fn hypothesize_decklist_private_look_can_decline_after_eligible_card_disappears(
 #[test]
 fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     use crate::{
+        agent::observation::Observation,
+        cards::tokens::{name_value, TokenKind},
         flow::{
             decision::{Decision, EffectFrame},
             proposed_event::{DiscardCause, EventBinding},
@@ -2812,8 +2814,40 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     let batch = suspended.frame.batch.as_ref().unwrap();
     assert_eq!(batch.cursor, 0);
     assert_eq!(batch.events[1].applied.len(), 1);
+    let replacement_source = source
+        .observed_object_id(batch.events[1].applied[0].source)
+        .0 as i32;
     assert_eq!(source.state.zones.zone_of(land), Some(ZoneType::Hand));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    let observation = Observation::for_player(&source, viewer);
+    let execution = observation
+        .continuation
+        .iter()
+        .find(|frame| {
+            frame
+                .effect_execution
+                .contains(&(TokenKind::Text as u16, name_value("applied replacements")))
+        })
+        .expect("retained resolution with an applied replacement");
+    let start = execution
+        .effect_execution
+        .iter()
+        .position(|token| *token == (TokenKind::Text as u16, name_value("applied replacements")))
+        .unwrap();
+    // The tuple begins with the source slot, then writes two ordinary indexes.
+    let source_slot = start + 3;
+    let (kind, slot) = execution.effect_execution[source_slot];
+    assert_eq!(kind, TokenKind::Integer as u16);
+    assert!(execution
+        .effect_execution_reference_positions
+        .contains(&source_slot));
+    for position in [source_slot + 1, source_slot + 2] {
+        assert!(!execution
+            .effect_execution_reference_positions
+            .contains(&position));
+    }
+    let reference = execution.effect_execution_references[slot as usize - 1];
+    assert_eq!(reference.object, Some(replacement_source));
     let known = source.known_decklist(viewer).unwrap();
     assert!(known.known_main.is_empty());
     let deck = Deck::new(BTreeMap::from([("Hill Giant".into(), 20)]), BTreeMap::new());

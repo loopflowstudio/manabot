@@ -322,7 +322,7 @@ def test_fact_capacity_fills_exactly_and_rejects_overflow(capacity: int) -> None
     space = ObservationSpace(ObservationConfig(max_facts=capacity))
     native = observation_arrays(space, obs)
     facts = native["facts"]
-    assert facts.shape == (capacity, 12)
+    assert facts.shape == (capacity, 13)
     assert len(np.unique(facts, axis=0)) == capacity
     assert facts[:, FACT_VALID_INDEX].tolist() == [1] * capacity
     assert facts[:, FACT_KIND_INDEX].tolist() == [FACT_USED_ABILITY] * capacity
@@ -484,7 +484,7 @@ def test_vector_rows_derive_fact_capacity(capacity: int) -> None:
     obs, _ = env.reset_all(make_player_configs())[0]
     env.reset_seeds_into_buffers([213])
     rows = vector_arrays(space, env.observation_rows())
-    assert rows["facts"].shape == (1, capacity, 12)
+    assert rows["facts"].shape == (1, capacity, 13)
     assert_row_observation_equal(rows, 0, observation_arrays(space, obs))
     scalar = managym.Env(seed=213, skip_trivial=True)
     scalar.reset(make_player_configs())

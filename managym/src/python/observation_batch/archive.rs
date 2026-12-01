@@ -27,6 +27,103 @@ struct Header {
     batch_size: usize,
     config: SavedConfig,
     schema: String,
+    #[serde(default)]
+    columns: Option<BTreeMap<String, usize>>,
+}
+
+// Logical feature widths from the first unstated-width format-1 writer.
+// Element tables have no feature axis. The four decision tables are optional.
+const FIRST_WRITER_COLUMNS: &[(&str, usize)] = &[
+    ("action_focus", 0),
+    ("actions", 31),
+    ("agent_cards", 58),
+    ("agent_permanents", 62),
+    ("agent_player", 76),
+    ("card_turn_state", 0),
+    ("decision_members", 2),
+    ("decision_records", 74),
+    ("decision_reference_details", 6),
+    ("decision_references", 14),
+    ("decklists", 5),
+    ("effect_details", 3),
+    ("effect_members", 2),
+    ("effects", 18),
+    ("events", 7), // Public policy history has 12 columns.
+    ("facts", 12),
+    ("known_hand", 2),
+    ("known_library", 2),
+    ("name_candidates", 4),
+    ("opponent_cards", 58),
+    ("opponent_permanents", 62),
+    ("opponent_player", 76),
+    ("player_turn_state", 16),
+    ("relations", 52),
+    ("semantic_cards", 0),
+    ("stack", 48),
+];
+
+fn columns(layout: &ObservationLayout) -> BTreeMap<String, usize> {
+    layout
+        .packed
+        .keys()
+        .map(|key| (key.clone(), layout.arrays[key].columns.len()))
+        .collect()
+}
+
+fn first_writer_width(table: &str, raw_width: usize, policy_history: bool) -> usize {
+    if table == "events" && policy_history {
+        12
+    } else {
+        raw_width
+    }
+}
+
+pub(in crate::python) fn validate_column_prefixes(
+    prefixes: &BTreeMap<String, usize>,
+    policy_history: bool,
+) -> PyResult<()> {
+    require(
+        prefixes.iter().all(|(key, &width)| {
+            FIRST_WRITER_COLUMNS.iter().any(|&(table, raw_width)| {
+                table == key
+                    && raw_width > 0
+                    && width >= first_writer_width(table, raw_width, policy_history)
+            })
+        }),
+        "invalid packed observation column count",
+    )
+}
+
+fn saved_layout(
+    layout: ObservationLayout,
+    saved: Option<BTreeMap<String, usize>>,
+) -> PyResult<ObservationLayout> {
+    let current = columns(&layout);
+    let saved = saved.unwrap_or_else(|| {
+        FIRST_WRITER_COLUMNS
+            .iter()
+            .filter(|&&(key, _)| current.contains_key(key))
+            .map(|&(key, width)| {
+                (
+                    key.into(),
+                    first_writer_width(key, width, layout.config.policy_history),
+                )
+            })
+            .collect()
+    });
+    require(
+        saved.keys().eq(current.keys()),
+        "invalid packed observation tables",
+    )?;
+    let mut prefixes = BTreeMap::new();
+    for (key, width) in saved {
+        let full = current[&key];
+        require(width <= full, "invalid packed observation column count")?;
+        if width < full {
+            prefixes.insert(key, width);
+        }
+    }
+    layout.with_column_prefixes(prefixes)
 }
 
 // These wire fields identify v11 in existing format-1 archives.
@@ -126,6 +223,7 @@ pub(super) fn encode<'py>(
         },
         batch_size: batch.batch_size,
         schema: schema(&layout),
+        columns: Some(columns(&layout)),
     })
     .map_err(|e| PyValueError::new_err(e.to_string()))?;
     bytes.push(b'\n');
@@ -275,6 +373,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
+    let layout = saved_layout(layout, header.columns)?;
     require(
         header.schema == schema(&layout),
         "incompatible packed observation layout",

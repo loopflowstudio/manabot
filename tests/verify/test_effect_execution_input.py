@@ -7,9 +7,12 @@ training receipt or an admitted replay world.
 
 import json
 from pathlib import Path
+import pickle
+import sys
 
 import numpy as np
 from pydantic import BaseModel, JsonValue, TypeAdapter
+import pytest
 import torch
 
 from manabot.backends.torch.policy import ActorCritic
@@ -86,10 +89,101 @@ def test_real_fetch_search_encodes_its_pending_selection_frame() -> None:
     np.testing.assert_array_equal(headers[:-1, _relation("source_definition")], passage)
     # The innermost frame is the pending, declinable library selection.
     selection = headers[-1]
+    assert [frame.asks for frame in frames] == [0] * (len(frames) - 1) + [1]
+    assert selection[_relation("asks")] == 1
+    assert not headers[:-1, _relation("asks")].any()
+    assert not any(
+        frame.asks
+        for frame in env.observation_for_player(
+            1 - env.current_agent_index()
+        ).continuation
+    )
     assert selection[_relation("decision")] == SELECTION_OBLIGATION
     assert selection[_relation("can_decline")] == 1
     assert (rows[:, _relation("decision")] == SELECTION_OBLIGATION).sum() == 2
     assert encoded["actions_valid"].sum() == len(observation.action_space.actions)
+    is_reference = managym.observation_layout()["facts"]["columns"]["is_reference"][
+        "index"
+    ]
+    assert (
+        encoded["facts"][:, is_reference].sum()
+        == sum(len(frame.effect_execution_reference_positions) for frame in frames)
+        > 0
+    )
+
+
+def test_spell_announcement_asks_for_printed_mode() -> None:
+    env = priority_root(("Goblin Surprise",), ("Mountain",) * 3)
+    observation = env.scenario_refresh()
+    assert not any(frame.asks for frame in observation.continuation)
+    cast = next(
+        i
+        for i, action in enumerate(observation.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    observation, *_ = env.step(cast)
+    assert [action.mode_index for action in observation.action_space.actions] == [0, 1]
+    [asking] = [frame for frame in observation.continuation if frame.asks]
+    assert asking.asks == 2
+    space = ObservationSpace()
+    batch = encode_policy_batch(space, [observation])
+    restored = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    assert restored.layout.supplies_column("relations", "asks")
+    assert restored.tables() == batch.tables()
+
+
+@pytest.mark.skipif(
+    sys.byteorder != "little", reason="fixture uses native little endian"
+)
+def test_format_one_archive_retains_saved_columns() -> None:
+    # The pre-join writer packed the first two v8 evidence positions below.
+    data = (
+        Path(__file__).parents[1] / "fixtures/observation-batch-v11-before-joins.bin"
+    ).read_bytes()
+    old = managym.ObservationBatch.from_bytes(data)
+    space = ObservationSpace(ObservationConfig(policy_history_version=0))
+    observations = [_evidence_observation(record) for record in _evidence()[:2]]
+    fresh = encode_policy_batch(space, observations)
+    assert old.batch_size == 2
+    assert old.action_counts == fresh.action_counts
+    assert (
+        managym.ObservationBatch.from_bytes(fresh.to_bytes()).tables() == fresh.tables()
+    )
+    assert space.layout.accepts_layout(old.layout)
+    assert old.layout != space.layout
+    for table, column, width in (
+        ("facts", "is_reference", 12),
+        ("relations", "asks", 52),
+    ):
+        assert old.layout.shapes[table][-1] == width
+        assert not old.layout.supplies_column(table, column)
+        assert space.layout.supplies_column(table, column)
+    for restored in (
+        managym.ObservationBatch.from_bytes(old.to_bytes()),
+        pickle.loads(pickle.dumps(old)),
+    ):
+        assert restored.layout == old.layout
+        assert restored.tables() == old.tables()
+    assert old.gather([(old, 1), (old, 0)]).layout == old.layout
+    with pytest.raises(ValueError, match="coordinate or layout"):
+        fresh.gather([(old, 0)])
+    with torch.no_grad():
+        model = ActorCritic(space, ModelConfig(hidden_dim=16))
+        for saved, current in zip(
+            model(device_input(model, old)),
+            model(device_input(model, fresh)),
+            strict=True,
+        ):
+            torch.testing.assert_close(saved, current, rtol=0, atol=0)
+
+
+def _evidence_observation(record: ExecutionEvidence) -> managym.Observation:
+    capture = DecisionInput.model_validate(record.capture)
+    # The capture stores frames apart from the viewer JSON.
+    return managym.Observation.from_json(
+        json.dumps(capture.observation.viewer_state),
+        continuation_json=json.dumps(record.capture["frames"]),
+    )
 
 
 def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
@@ -111,13 +205,7 @@ def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
         texts: list[str] = []
         for record in records[start : start + 2]:
             capture_json = json.dumps(record.capture)
-            capture = DecisionInput.model_validate_json(capture_json)
-            # The receipt's arrays came from the full live observation; storage
-            # keeps its frames apart from the viewer JSON, so rejoin them.
-            obs = managym.Observation.from_json(
-                json.dumps(capture.observation.viewer_state),
-                continuation_json=json.dumps(record.capture["frames"]),
-            )
+            obs = _evidence_observation(record)
             tensors = observation_arrays(space, obs)
             for name, width, expected in (
                 ("facts", 12, record.facts),

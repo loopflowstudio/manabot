@@ -1,7 +1,7 @@
 //! Freeze the encoder's live prefixes before they cross the Python boundary.
 // PyO3 wrappers generate identity conversions for PyResult.
 #![allow(clippy::useless_conversion)]
-mod archive;
+pub(super) mod archive;
 
 use super::bindings::{map_agent_err, map_encode_err, PyEnv, PyObservation};
 use super::layout_bindings::{ObservationLayout, PackedTableLayout};
@@ -106,7 +106,7 @@ impl ObservationBatch {
             ActionOverflow::Error
         };
         for (batch, index) in &rows {
-            if *index >= batch.batch_size || batch.layout.borrow(py).config != layout.config {
+            if *index >= batch.batch_size || !layout.same_layout(&batch.layout.borrow(py)) {
                 return Err(PyValueError::new_err(
                     "invalid observation batch coordinate or layout",
                 ));

@@ -149,6 +149,7 @@ PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
     # These selectors identify relation rows used by frame pooling.
     ("relations", "frame"): Reading.GATHER,
     ("relations", "parent"): Reading.GATHER,
+    ("relations", "asks"): Reading.GATHER,
     ("relations", "valid"): Reading.MASK,
     ("facts", "kind"): Reading.LOOKUP,
     ("facts", "id_high"): Reading.FACT_ID,
@@ -157,6 +158,7 @@ PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
     ("facts", "detail_low"): Reading.LOOKUP,
     ("facts", "duration"): Reading.DURATION,
     ("facts", "valid"): Reading.MASK,
+    ("facts", "is_reference"): Reading.GATHER,
     ("effects", "detail_count"): Reading.GATHER,
     ("effects", "member_count"): Reading.GATHER,
     ("effects", "valid"): Reading.MASK,

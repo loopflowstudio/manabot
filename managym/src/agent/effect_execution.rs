@@ -44,17 +44,33 @@ use crate::{
 const KEPT_ON_TOP: &str = "kept on top";
 const CHOSEN_INSTRUCTION: &str = "chosen instruction";
 
+/// A one-based slot in this frame's viewer-safe reference table.
+struct ReferenceSlot(usize);
+
+pub(crate) const REFERENCE_SLOT: &str = "ReferenceSlot";
+
+impl std::fmt::Debug for ReferenceSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl Serialize for ReferenceSlot {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_newtype_struct(REFERENCE_SLOT, &self.0)
+    }
+}
+
 /// Visible cards already kept during this scry, in selection order.
 pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
     let label = (TokenKind::Text as u16, name_value(KEPT_ON_TOP));
     frame
-        .effect_execution
-        .windows(2)
-        .filter(move |pair| pair[0] == label)
-        .skip(1) // The writer places the count before the one-based reference slots.
-        .filter_map(|pair| {
-            let (kind, slot) = pair[1];
-            if kind != TokenKind::Integer as u16 {
+        .effect_execution_reference_positions
+        .iter()
+        .filter_map(move |&position| {
+            let previous = frame.effect_execution.get(position.checked_sub(1)?)?;
+            let &(kind, slot) = frame.effect_execution.get(position)?;
+            if *previous != label || kind != TokenKind::Integer as u16 {
                 return None;
             }
             let index = usize::try_from(slot).ok()?.checked_sub(1)?;
@@ -347,21 +363,23 @@ impl<'a> Projection<'a> {
             .expect("projected rules tokens");
     }
 
-    fn reference_slot(&mut self, reference: VisibleReference) -> usize {
-        self.references
+    fn reference_slot(&mut self, reference: VisibleReference) -> ReferenceSlot {
+        let slot = self
+            .references
             .iter()
             .position(|existing| *existing == reference)
             .map(|index| index + 1)
             .unwrap_or_else(|| {
                 self.references.push(reference);
                 self.references.len()
-            })
+            });
+        ReferenceSlot(slot)
     }
 
     fn reference(&mut self, name: &str, reference: VisibleReference) {
         let slot = self.reference_slot(reference);
         self.field(name, &slot);
-        self.note(|| format!("{name}: E{slot}"));
+        self.note(|| format!("{name}: E{}", slot.0));
     }
 
     fn label(reference: VisibleReference) -> String {
@@ -530,13 +548,19 @@ impl<'a> Projection<'a> {
                 ..Default::default()
             },
         );
-        let tokens = self.tokens.into_rules_tokens();
+        let (tokens, positions) = self.tokens.into_execution_tokens();
+        debug_assert!((1..=self.references.len()).all(|slot| {
+            positions
+                .iter()
+                .any(|&position| tokens[position].1 == slot as i32)
+        }));
         debug_assert!(
             frame.effect_execution.is_empty() || frame.effect_execution == tokens,
             "the text pass must reproduce the policy occurrence"
         );
         frame.effect_execution = tokens;
         frame.effect_execution_references = self.references;
+        frame.effect_execution_reference_positions = positions;
         if let Some(text) = self.text {
             frame.effect_execution_summary = text.summary;
             frame.effect_execution_description = Some(text.notes.join("; "));
