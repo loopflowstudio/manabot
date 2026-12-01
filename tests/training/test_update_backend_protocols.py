@@ -244,12 +244,13 @@ def test_the_conformance_check_sees_a_wrong_signature() -> None:
             return enabled
 
     assert _violations(_Wrong(), Arrays, "wrong") == [
+        "wrong.all_flags: missing",
         "wrong.float32: missing",
         "wrong.from_numpy: takes no parameter 1 (device)",
+        "wrong.read_scalars: missing",
         "wrong.to_numpy: requires 'scale', which the protocol does not pass",
     ]
     assert _violations(_Wrong(), LearnerFile, "wrong") == [
-        "wrong.check_objective: missing",
         "wrong.no_grad: requires 'enabled', which the protocol does not pass",
     ]
 

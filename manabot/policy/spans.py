@@ -20,7 +20,6 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.policy.buckets import AXES, BucketSizes, sizes_of
-from manabot.policy.readings import ColumnReading, input_width
 import managym
 
 
@@ -71,20 +70,6 @@ def full_word(rows: np.ndarray, index: int) -> np.ndarray:
     return rows[..., index].view(np.uint32).astype(np.int64)
 
 
-@lru_cache(maxsize=256)
-def numeric_fields(
-    layout: RecordLayout, readings: tuple[ColumnReading, ...] | None
-) -> tuple[tuple[str, int], ...]:
-    if readings is None:
-        return layout.fields
-    selected = {i for i, reading in enumerate(readings) if input_width(reading)}
-    return tuple(
-        (name, i)
-        for name, i in layout.fields
-        if i in selected or (i in layout.words and i + 1 in selected)
-    )
-
-
 @dataclass(frozen=True)
 class RowSpans:
     records: np.ndarray
@@ -132,17 +117,15 @@ class RowSpans:
         out.flags.writeable = False
         return out
 
-    def features(self, readings: tuple[ColumnReading, ...] | None = None) -> np.ndarray:
-        """Float projection for numeric readings. Lookups use the integer fields."""
-        width = self.layout.width if readings is None else len(readings)
-        out = np.zeros((len(self.records), width), np.float32)
-        for name, index in numeric_fields(self.layout, readings):
+    def features(self) -> np.ndarray:
+        """Export physical fields in the dense layout and decode word halves."""
+        out = np.zeros((len(self.records), self.layout.width), np.float32)
+        for name, index in self.layout.fields:
             field = self.records[name]
             if index in self.layout.words:
                 bits = field.view(np.uint32)
                 out[:, index] = bits >> 16
-                if index + 1 < width:
-                    out[:, index + 1] = bits & 65535
+                out[:, index + 1] = bits & 65535
             else:
                 out[:, index] = field
         return out
@@ -333,17 +316,29 @@ type PolicyObservation = managym.ObservationBatch | ObservationSelection
 
 @dataclass(frozen=True)
 class ObservationSpans:
-    fact_divisors: np.ndarray
-    tables: dict[str, RowSpans]
+    batch: managym.ObservationBatch
     capacities: dict[str, int]
     buckets: BucketSizes | None
     needs: np.ndarray | None
 
     memory: RetainedMemory | None = None
 
+    @cached_property
+    def tables(self) -> dict[str, RowSpans]:
+        layout = self.batch.layout
+        shapes = layout.shapes
+        records = batch_layout(layout).records
+        return {
+            key: RowSpans.from_table(
+                table, records[key], shapes[key], self.batch.batch_size
+            )
+            for key, table in self.batch.tables().items()
+        }
+
     def fact_payloads(self, rows: np.ndarray) -> np.ndarray:
         values = rows[..., FACT_VALUE_INDEX : FACT_VALUE_INDEX + 2].astype(np.float32)
-        return values / self.fact_divisors[rows[..., FACT_KIND_INDEX], None]
+        divisors = batch_layout(self.batch.layout).fact_divisors
+        return values / divisors[rows[..., FACT_KIND_INDEX], None]
 
     def dense(self, key: str) -> np.ndarray:
         name = key.removesuffix("_valid")
@@ -381,34 +376,29 @@ def observation_spans(
         or batch.layout.shapes != space.shapes
     ):
         raise ValueError("native observation layout differs from policy")
-    schema = batch_layout(batch.layout)
-    tables: dict[str, RowSpans] = {}
-    capacities: dict[str, int] = {}
-    for key, table in batch.tables().items():
-        shape = space.shapes[key]
-        capacities[key] = shape[int(table[0])]
-        tables[key] = RowSpans.from_table(
-            table, schema.records[key], shape, batch.batch_size
-        )
+    tables = batch.tables()
+    capacities = {
+        key: space.shapes[key][int(table[0])] for key, table in tables.items()
+    }
     needs = buckets = None
     if bucketed:
         needs = np.zeros((batch.batch_size, len(AXES)), dtype=np.int64)
         for axis, fields in space.axis_buffers.items():
             extent = needs[:, AXES.index(axis)]
             for key, _ in fields:
-                if key in tables:
-                    counts = tables[key].counts
-                    np.maximum(
-                        extent,
-                        counts.max(1) if counts.ndim == 2 else counts,
-                        out=extent,
-                    )
+                table = tables.get(key)
+                if table is not None:
+                    seat_axis, offsets, _ = table
+                    counts = np.diff(np.frombuffer(offsets, np.int32))
+                    if seat_axis:
+                        counts = counts.reshape(
+                            batch.batch_size, space.shapes[key][0]
+                        ).max(1)
+                    np.maximum(extent, counts, out=extent)
         if minimum_needs is not None:
             np.maximum(needs, minimum_needs, out=needs)
         buckets = sizes_of(needs, space, objects=objects)
         for axis, fields in space.axis_buffers.items():
             for key, _ in fields:
                 capacities[key] = buckets.sizes[axis]
-    return ObservationSpans(
-        schema.fact_divisors, tables, capacities, buckets, needs, memory
-    )
+    return ObservationSpans(batch, capacities, buckets, needs, memory)
