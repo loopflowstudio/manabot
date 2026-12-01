@@ -136,6 +136,31 @@ no change was needed; the review showed otherwise).
 - Pass 1, native toggle, capture ownership and diagnostics recovery, built in `7600daf50`.
 - Pass 2, recovery, re-arm, pinned detail and crash tests plus operator docs, built in `7600daf50`.
 
+- **Pass 3 (next): bound a sustained slowdown and drop the identity-keyed re-arm.**
+  From the post-build review (`scratch/concept-review.html`, 11:12): with an
+  injected clock, 20 healthy updates then a sustained 10× slowdown gave
+  `d s d s …` for 40 updates, 40 `escalations.jsonl` rows, each disarm reading
+  "recovered", and trailing rate frozen at 1000. Cause:
+  `managym/diagnostics.py:225` returns before the EMA fold, so the trailing rate
+  never learns the triggering sample (journaled samples stay unfolded — keep that).
+  1. `_progress`: escalate, then fold the triggering sample (drop the `return`
+     at :225). Expected: transient u134 still one escalate/disarm pair;
+     sustained 10× settles at standard after ~5 pairs.
+  2. `_disarm` reason `"stood down after clean …"` (`diagnostics.py:258`) and the
+     example row in `docs/training.md:1663`; any doc prose saying "recovered".
+  3. `recording.py:785,795`: store the path as given and compare by value
+     (`!=`); remove the fresh-`Path` wrapper and its comment. A stand-down and
+     re-arm with no intervening native boundary keeps the contiguous journal.
+     Adjust the re-arm test only if it asserts first-window bytes vanished with
+     no boundary in between; keep its readable/replayable assertion.
+  4. New test in `tests/env/test_diagnostics.py`: sustained slowdown with an
+     injected clock; assert escalations stop after a bounded count and level
+     ends `"standard"`.
+  Then rerun the acceptance check's Python tests.
+  **[review]** chosen: adapt (review question 1a). Passed over: backoff/cap on
+  re-arms (new state and constant) and holding detailed until an unjournaled
+  healthy rate (the pre-Task cost).
+
 Re-arming can happen before the capture observes stand-down or after play
 continued without digest recording. The new journal starts a fresh boundary
 sequence and keeps any pre-gap digests aligned with their original actions.
@@ -151,6 +176,9 @@ showed identical formatter suggestions. Clippy stops at the existing
 `reversed_empty_ranges` lint in `managym/src/flow/play.rs:1803`.
 
 ## Decisions taken headless (see `scratch/questions.md`)
+
+- Sustained slowdown: trailing rate absorbs the triggering sample so escalations
+  stop (alternative: keep alternating, or stay detailed).
 
 - Second escalation: latest wins (alternative: numbered per-escalation files —
   changes documented paths and grows without bound on a recurring slow step).
