@@ -2532,6 +2532,7 @@ impl Observation {
             | GameEvent::LoyaltyAbilityActivated { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
+            | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::SourceDealtDamage { .. }

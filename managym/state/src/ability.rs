@@ -224,6 +224,12 @@ pub enum TriggerCondition {
     BecomesUntapped {
         subject: TriggerSubject,
     },
+    /// "Whenever [subject] transforms" (CR 701.27): the permanent turned
+    /// over. The face it now shows owns the trigger, so a back face's
+    /// `This` reads "when this transforms into [this face]".
+    Transforms {
+        subject: TriggerSubject,
+    },
     /// "Whenever [subject] is tapped for mana."
     TappedForMana {
         subject: TriggerSubject,
@@ -807,11 +813,13 @@ impl DamageKind {
 }
 
 /// What a `TriggerCondition::DealsDamage` event must damage: a player the
-/// actor names, or anything (a player, creature, planeswalker or battle).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+/// actor names, a permanent the subject names (CR 120.2; "deals damage to a
+/// Vampire"), or anything (a player, creature, planeswalker or battle).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum DamageRecipientFilter {
     Player(Actor),
     Any,
+    Permanent(Box<TriggerSubject>),
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
@@ -869,6 +877,9 @@ pub enum AttackSize {
     Alone,
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
+    /// Exactly this many declared creatures ("when you attack with exactly
+    /// two creatures").
+    Exact(u8),
 }
 
 impl AttackSize {
@@ -877,6 +888,7 @@ impl AttackSize {
             Self::Any => true,
             Self::Alone => declared == 1,
             Self::AtLeast(n) => declared >= usize::from(n),
+            Self::Exact(n) => declared == usize::from(n),
         }
     }
 }
@@ -2401,6 +2413,11 @@ pub struct TargetRequirement {
     /// "controlled by different players").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relation: Option<TargetRelation>,
+    /// "With mana value less than or equal to [value]", read whenever
+    /// legality is checked: at announcement and again on resolution
+    /// (CR 601.2c, 608.2b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_mana_value: Option<Box<EffectValue>>,
 }
 
 /// A rule joining a clause's targets to an earlier clause's (CR 115.3).
@@ -2493,6 +2510,10 @@ impl TargetRequirement {
                 .division
                 .as_ref()
                 .is_some_and(|value| value.reads(ContextRead::SourcePower))
+            || self
+                .max_mana_value
+                .as_ref()
+                .is_some_and(|value| value.reads(ContextRead::SourcePower))
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -2513,6 +2534,7 @@ impl TargetRequirement {
             opponent_chooses: false,
             division: None,
             relation: None,
+            max_mana_value: None,
         }
     }
 
@@ -3734,6 +3756,7 @@ impl TriggerCondition {
             | Self::Attacks { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
+            | Self::Transforms { .. }
             | Self::TappedForMana { .. }
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers

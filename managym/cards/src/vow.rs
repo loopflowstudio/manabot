@@ -1,16 +1,17 @@
 //! Innistrad: Crimson Vow.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd,
-        ObjectProperty, ObjectSelector, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
+        DamageRecipientFilter, Effect, EffectValue, LibraryEnd, ObjectProperty, ObjectSelector,
+        Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardDefinition, CardType,
         CardTypes, Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
     },
-    effect::Modification,
-    mana::{Color, Colors, ManaCost},
+    effect::{EffectDuration, Modification},
+    mana::{Color, Colors, Mana, ManaCost, ManaExpiry},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -24,6 +25,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         restless_bloodseeker(),
         olivia_crimson_bride(),
         runo_stromkirk(),
+        alluring_suitor(),
+        vampire_slayer(),
+        dominating_vampire(),
     ]
 }
 
@@ -387,5 +391,146 @@ fn runo_stromkirk() -> CardDefinition {
             text_box: back_text.into(),
             ..Default::default()
         })),
+    }
+}
+
+fn vampire() -> CardPredicate {
+    CardPredicate {
+        subtype: Some("Vampire".into()),
+        ..Default::default()
+    }
+}
+
+fn alluring_suitor() -> CardDefinition {
+    let text_box = "When you attack with exactly two creatures, transform this creature.";
+    let back_text = "Trample\nWhen this creature transforms into Deadly Dancer, add {R}{R}. Until end of turn, you don't lose this mana as steps and phases end.\n{R}{R}: This creature and another target creature each get +1/+0 until end of turn.";
+    let other = TargetSpec::Creature;
+    CardDefinition {
+        key: "vow.alluring_suitor",
+        scryfall_id: "397ffd01-c090-4233-9f5a-5f765886d498",
+        printed: PrintedCharacteristics {
+            name: "Alluring Suitor".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Batch,
+                    attackers: AttackSize::Exact(2),
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![Effect::TransformSource],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Deadly Dancer".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Red])),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Transforms {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::add_mana(
+                    Mana::parse("RR").with_expiry(ManaExpiry::EndOfTurn),
+                )],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{R}{R}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(other.clone()),
+                    effects: vec![
+                        Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 0)),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(other),
+                            Modification::pump(1, 0),
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn vampire_slayer() -> CardDefinition {
+    let text_box = "Whenever this creature deals damage to a Vampire, destroy that creature.";
+    CardDefinition {
+        key: "vow.vampire_slayer",
+        scryfall_id: "a8f6f03b-5a4e-4532-9c9e-24c75df2769f",
+        printed: PrintedCharacteristics {
+            name: "Vampire Slayer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
+                },
+                intervening_if: None,
+                effects: vec![Effect::destroy(ObjectSelector::Triggering)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dominating_vampire() -> CardDefinition {
+    let text_box = "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.";
+    let stolen = || ObjectSelector::Target(TargetSpec::Creature);
+    CardDefinition {
+        key: "vow.dominating_vampire",
+        scryfall_id: "4b11d234-c6e4-45b2-a3c2-dcacc77cc084",
+        printed: PrintedCharacteristics {
+            name: "Dominating Vampire".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_mana_value: Some(Box::new(EffectValue::BattlefieldMatching {
+                        predicate: vampire(),
+                    })),
+                    ..TargetRequirement::one(TargetSpec::Creature)
+                },
+                effects: vec![
+                    Effect::GainControl {
+                        player: PlayerSelector::You,
+                        what: stolen(),
+                        duration: EffectDuration::EndOfTurn,
+                    },
+                    Effect::untap(stolen()),
+                    Effect::until_end_of_turn(
+                        stolen(),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
+                ],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

@@ -1215,6 +1215,7 @@ impl Game {
                 .as_mut()
                 .unwrap()
                 .transforms += 1;
+            self.emit(GameEvent::PermanentTransformed { permanent });
         }
     }
 

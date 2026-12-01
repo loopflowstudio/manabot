@@ -3712,6 +3712,19 @@ impl Game {
                 .unwrap_or_else(|| self.object_pt(source.object()).0);
             return i32::from(self.object_mana_value(card)) <= power;
         }
+        if let Some(max) = &requirement.max_mana_value {
+            let mana_value = match target {
+                Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
+                    self.target_mana_value(target)
+                }
+                Target::Player(_) | Target::StackAbility(_) => return false,
+            };
+            let frame = EffectFrame {
+                source_identity: Some(source),
+                ..EffectFrame::new(targeting.controller, Vec::new())
+            };
+            return i64::from(mana_value) <= i64::from(self.effect_value(max, &frame));
+        }
         true
     }
 

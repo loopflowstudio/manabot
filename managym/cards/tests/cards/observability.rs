@@ -1305,6 +1305,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
+        TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
         TriggerCondition::PutsCounters { .. } => "TriggerCondition::PutsCounters",
@@ -1402,6 +1403,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
         },
+        TriggerCondition::DealsDamage {
+            kind: DamageKind::Any,
+            source: this(),
+            to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(CardPredicate {
+                subtype: Some("Vampire".into()),
+                ..Default::default()
+            }))),
+        },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
         },
@@ -1415,6 +1424,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
         },
+        TriggerCondition::Transforms { subject: this() },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::BecomesTargeted { subject: this() },
         TriggerCondition::PutsCounters {
@@ -2498,7 +2508,12 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
-    for attackers in [AttackSize::Any, AttackSize::Alone, AttackSize::AtLeast(2)] {
+    for attackers in [
+        AttackSize::Any,
+        AttackSize::Alone,
+        AttackSize::AtLeast(2),
+        AttackSize::Exact(2),
+    ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: Per::Batch,
@@ -2509,6 +2524,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(match attackers {
             AttackSize::AtLeast(_) => "AttackSize::AtLeast".to_string(),
+            AttackSize::Exact(_) => "AttackSize::Exact".to_string(),
             _ => format!("AttackSize::{attackers:?}"),
         });
     }

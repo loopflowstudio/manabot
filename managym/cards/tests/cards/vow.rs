@@ -551,3 +551,183 @@ fn krothuss_alone_has_no_other_attacker_to_copy() {
         .flatten()
         .all(|permanent| s.game().state[permanent.object].is_card()));
 }
+
+fn pool_red(s: &Scenario, player: usize) -> u8 {
+    s.game().state.players[player]
+        .mana_pool
+        .unrestricted_colors()[3]
+}
+
+/// Alluring Suitor beside a Gray Ogre and a Hill Giant, all ready to attack.
+fn suitor_board() -> (Scenario, [PermanentId; 3]) {
+    let mut s = five_color_setup(&["Alluring Suitor", "Gray Ogre", "Hill Giant"]);
+    let suitor = s.force_permanent_on_battlefield(0, "Alluring Suitor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    (s, [suitor, ogre, giant])
+}
+
+#[test]
+fn alluring_suitor_transforms_only_when_exactly_two_creatures_attack() {
+    let (s, [suitor, ogre, giant]) = suitor_board();
+    for attackers in [vec![ogre], vec![suitor, ogre, giant]] {
+        let mut attack = s.clone();
+        attack_and_settle(&mut attack, &attackers, None);
+        assert_eq!(
+            attack.game().characteristics(suitor).name,
+            "Alluring Suitor",
+            "{} attackers",
+            attackers.len()
+        );
+    }
+
+    // Suitor itself need not attack.
+    let mut s = s;
+    attack_and_settle(&mut s, &[ogre, giant], None);
+    let dancer = s.game().characteristics(suitor);
+    assert_eq!(dancer.name, "Deadly Dancer");
+    assert_eq!((dancer.power, dancer.toughness), (3, 3));
+    assert_eq!(
+        pool_red(&s, 0),
+        2,
+        "transforming into Deadly Dancer adds {{R}}{{R}}"
+    );
+
+    // The mana outlasts its step and phase, then empties at cleanup.
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!(pool_red(&s, 0), 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(pool_red(&s, 0), 0);
+}
+
+#[test]
+fn deadly_dancer_pumps_itself_and_another_target_creature() {
+    let (mut s, [suitor, ogre, giant]) = suitor_board();
+    attack_and_settle(&mut s, &[ogre, giant], None);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().state.players[0]
+        .mana_pool
+        .add(&managym::state::mana::Mana::parse("RR"), None);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, suitor, 0);
+    assert!(!crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(suitor)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let pending = s.clone();
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(suitor).power, 4);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(giant).power, 3);
+
+    // With its only target gone, the ability does nothing (CR 608.2b).
+    let mut s = pending;
+    let card = crate::support::inspect::card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(suitor).power, 3);
+}
+
+#[test]
+fn vampire_slayer_destroys_a_vampire_it_damages_in_combat() {
+    let mut s = five_color_setup(&["Vampire Slayer", "Olivia, Crimson Bride"]);
+    let slayer = s.force_permanent_on_battlefield(0, "Vampire Slayer");
+    let olivia = s.force_permanent_on_battlefield(1, "Olivia, Crimson Bride");
+    let olivia_card = crate::support::inspect::card_of(&s, olivia);
+    crate::support::game::clear_summoning_sickness(&mut s, slayer);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, slayer);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, olivia_card)),
+        Some(ZoneType::Graveyard),
+        "two damage to a 3/4 Vampire, then destroyed"
+    );
+}
+
+/// Vampire Slayer, under player 0, bites player 1's `victim`.
+fn slayer_bites(victim: &str) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&["Vampire Slayer", "Bite Down", victim]);
+    s.force_permanent_on_battlefield(0, "Vampire Slayer");
+    let victim_permanent = s.force_permanent_on_battlefield(1, victim);
+    let victim_card = crate::support::inspect::card_of(&s, victim_permanent);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Bite Down");
+    crate::support::play::cast_card(&mut s, spell);
+    s.choose_target_named("Vampire Slayer");
+    s.choose_target_named(victim);
+    settle(&mut s);
+    (s, victim_card)
+}
+
+#[test]
+fn vampire_slayer_destroys_a_vampire_it_damages_outside_combat() {
+    let (s, vampire) = slayer_bites("Dominating Vampire");
+    assert_eq!(zone_of(&s, now(&s, vampire)), Some(ZoneType::Graveyard));
+
+    let (s, giant) = slayer_bites("Hill Giant");
+    let giant = permanent_of(&s, now(&s, giant)).expect("a damaged non-Vampire survives");
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
+
+/// Dominating Vampire entering beside `vampires` other Restless Bloodseekers,
+/// stopped at its target choice; player 1 controls Llanowar Elves and Gray Ogre.
+fn dominating_vampire_enters(vampires: usize) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&[
+        "Dominating Vampire",
+        "Restless Bloodseeker",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    for _ in 0..vampires {
+        s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    }
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Dominating Vampire");
+    (s, elves, ogre)
+}
+
+#[test]
+fn dominating_vampire_steals_a_creature_within_its_vampire_count() {
+    let (s, elves, ogre) = dominating_vampire_enters(0);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(elves)));
+    assert!(
+        !offered.contains(&Target::Permanent(ogre)),
+        "mana value 3 > one Vampire"
+    );
+
+    let (mut s, _, ogre) = dominating_vampire_enters(2);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let stolen = s.game().state.permanents[ogre].as_ref().unwrap();
+    assert_eq!(stolen.controller, PlayerId(0));
+    assert!(!stolen.tapped);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Haste));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let returned = s.game().state.permanents[ogre].as_ref().unwrap();
+    assert_eq!(returned.controller, PlayerId(1));
+}
+
+#[test]
+fn dominating_vampire_loses_a_target_whose_mana_value_outgrows_its_vampires() {
+    let (mut s, _, ogre) = dominating_vampire_enters(2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let seeker = s.battlefield_permanents_named(0, "Restless Bloodseeker")[0];
+    let card = crate::support::inspect::card_of(&s, seeker);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let ogre = s.game().state.permanents[ogre].as_ref().unwrap();
+    assert_eq!(
+        ogre.controller,
+        PlayerId(1),
+        "two Vampires no longer reach mana value 3"
+    );
+}

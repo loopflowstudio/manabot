@@ -203,6 +203,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
+        TriggerCondition::Transforms { .. } => EventKinds::of(EventKind::PermanentTransformed),
         TriggerCondition::BecomesTargeted { .. } => EventKinds::of(EventKind::PermanentTargeted),
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
@@ -1235,8 +1236,12 @@ impl Game {
                         if once && emitted {
                             return;
                         }
-                        let context =
-                            self.trigger_context(ability.reads_triggering_object(), &member, event);
+                        let context = self.trigger_context(
+                            ability.reads_triggering_object(),
+                            leaf,
+                            &member,
+                            event,
+                        );
                         if intervening_if.as_ref().is_some_and(|condition| {
                             !self.check_intervening_if(
                                 condition,
@@ -1512,6 +1517,7 @@ impl Game {
     fn trigger_context(
         &self,
         reads_triggering: bool,
+        leaf: &TriggerCondition,
         member: &TriggerMember,
         event: &GameEvent,
     ) -> Option<Target> {
@@ -1535,6 +1541,22 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            // "Destroy that creature" after "deals damage to a Vampire": the
+            // damaged permanent, live or as it last existed.
+            GameEvent::DamageDealt {
+                target: DamageTarget::Permanent(permanent),
+                ..
+            } if matches!(
+                leaf,
+                TriggerCondition::DealsDamage {
+                    to: DamageRecipientFilter::Permanent(_),
+                    ..
+                }
+            ) =>
+            {
+                Some(Target::Permanent(*permanent))
+            }
+            GameEvent::PermanentTransformed { permanent } => Some(Target::Permanent(*permanent)),
             // "That creature" / "that source" of a damage trigger: the dealing
             // permanent live or as it last existed, else the dealing spell,
             // as `subject_matches_damage_source` matched it.
@@ -1738,7 +1760,12 @@ impl Game {
                         |member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
-                                context: self.trigger_context(reads_triggering, &member, event),
+                                context: self.trigger_context(
+                                    reads_triggering,
+                                    leaf,
+                                    &member,
+                                    event,
+                                ),
                                 remembered: self.member_remembered(&member, reads_remembered),
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
@@ -2449,6 +2476,10 @@ impl Game {
                 GameEvent::PermanentUntapped { permanent },
             )
             | (
+                TriggerCondition::Transforms { subject },
+                GameEvent::PermanentTransformed { permanent },
+            )
+            | (
                 TriggerCondition::TappedForMana { subject },
                 GameEvent::PermanentTapped {
                     permanent,
@@ -2621,6 +2652,16 @@ impl Game {
                             actor.includes(source_controller, *player)
                         }
                         (DamageRecipientFilter::Player(_), _) => false,
+                        (
+                            DamageRecipientFilter::Permanent(recipient),
+                            DamageTarget::Permanent(permanent),
+                        ) => self.damaged_permanent_matches(
+                            recipient,
+                            source_object,
+                            source_controller,
+                            *permanent,
+                        ),
+                        (DamageRecipientFilter::Permanent(_), _) => false,
                     }
                     && self.subject_matches_damage_source(
                         source,
@@ -2865,6 +2906,41 @@ impl Game {
                         permanent,
                     )
                 }),
+        }
+    }
+
+    /// A damaged permanent matches while on the battlefield, or as it last
+    /// existed once lethal damage has already put it into a graveyard: the
+    /// damage event happened to that object (CR 608.2h).
+    fn damaged_permanent_matches(
+        &self,
+        subject: &TriggerSubject,
+        source_object: ObjectId,
+        source_controller: PlayerId,
+        permanent: PermanentId,
+    ) -> bool {
+        if self.state.permanents[permanent].is_some() {
+            return self.subject_matches_permanent(
+                subject,
+                source_object,
+                source_controller,
+                permanent,
+            );
+        }
+        let Some(lki) = self.departed_permanent_lki(permanent) else {
+            return false;
+        };
+        match subject {
+            TriggerSubject::Matching {
+                controlled_by,
+                predicate,
+                another,
+            } => {
+                controlled_by.includes(source_controller, lki.controller)
+                    && !(*another && lki.object == source_object)
+                    && self.lki_matches_predicate(lki, predicate)
+            }
+            _ => false,
         }
     }
 

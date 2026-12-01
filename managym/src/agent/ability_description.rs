@@ -236,6 +236,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
+                AttackSize::Exact(n) => {
+                    format!("{prefix} {attack} with exactly {n} attackers")
+                }
             }
         }
         TriggerCondition::FromZone { zone, condition } => format!(
@@ -251,6 +254,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         }
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
+        }
+        TriggerCondition::Transforms { subject } => {
+            format!("When {} transforms", subject_description(subject, attached))
         }
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
@@ -398,8 +404,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 DamageKind::Noncombat => "noncombat ",
             };
             let to = match to {
-                DamageRecipientFilter::Player(who) => actor_noun(*who),
-                DamageRecipientFilter::Any => "a player or permanent",
+                DamageRecipientFilter::Player(who) => actor_noun(*who).to_string(),
+                DamageRecipientFilter::Any => "a player or permanent".to_string(),
+                DamageRecipientFilter::Permanent(recipient) => {
+                    subject_description(recipient, attached)
+                }
             };
             format!(
                 "Whenever {} deals {kind}damage to {to}",
@@ -1640,7 +1649,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("Choose {min}–{} {}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
         TargetClause { requirement, effects } => format!(
-            "Choose {}–{} {}{}{}{} for this clause: {}",
+            "Choose {}–{} {}{}{}{}{} for this clause: {}",
             requirement.min,
             if requirement.max_x {
                 "X".to_string()
@@ -1654,6 +1663,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 ""
             },
             relation_description(requirement.relation),
+            requirement
+                .max_mana_value
+                .as_ref()
+                .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
+                .unwrap_or_default(),
             requirement
                 .division
                 .as_ref()

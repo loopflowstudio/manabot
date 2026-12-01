@@ -189,6 +189,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Attacks { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
+        | TriggerCondition::Transforms { .. }
         | TriggerCondition::TappedForMana { .. }
         | TriggerCondition::BecomesTargeted { .. }
         | TriggerCondition::YourAttackingCreatureTriggers

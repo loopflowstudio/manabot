@@ -15201,5 +15201,56 @@
     "power": "3",
     "toughness": "5",
     "type_line": "Legendary Creature — Kraken Horror"
+  },
+  "Alluring Suitor": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Alluring Suitor",
+    "oracle_text": "When you attack with exactly two creatures, transform this creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Deadly Dancer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "name": "Deadly Dancer",
+    "oracle_text": "Trample\nWhen this creature transforms into Deadly Dancer, add {R}{R}. Until end of turn, you don't lose this mana as steps and phases end.\n{R}{R}: This creature and another target creature each get +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
+  },
+  "Vampire Slayer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Vampire Slayer",
+    "oracle_text": "Whenever this creature deals damage to a Vampire, destroy that creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Dominating Vampire": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Dominating Vampire",
+    "oracle_text": "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Vampire"
   }
 }
