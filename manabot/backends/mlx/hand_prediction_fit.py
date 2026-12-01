@@ -25,6 +25,7 @@ from manabot.belief.hand_checkpoint import read_hand_checkpoint
 from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
+    HandTrainingBatch,
     HandTrainingData,
     open_hand_training,
     read_hand_training,
@@ -35,24 +36,10 @@ from manabot.belief.hand_training import (
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
-from manabot.policy.prepare import Prepared
 
 
-def hand_loss(
-    model: OpponentHandPredictor,
-    prepared: Prepared[np.ndarray],
-    definition_ids: mx.array,
-    counts: mx.array,
-    partial: mx.array,
-    unseen: mx.array,
-    indices: mx.array,
-    hidden_sizes: mx.array,
-) -> mx.array:
-    """Average next-card log scores across copies, weighted by full target size."""
-    logp = model(prepared, definition_ids, counts, partial, indices)
-    safe_logp = mx.where(unseen > 0, logp, 0.0)
-    prefix_loss = -(unseen * safe_logp).sum(-1) / unseen.sum(-1)
-    return (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
+def hand_loss(model: OpponentHandPredictor, batch: HandTrainingBatch) -> mx.array:
+    return model.loss(batch)
 
 
 def train_steps(
@@ -66,7 +53,7 @@ def train_steps(
     prefixes_per_row: int = 2,
     root_weights: np.ndarray | None = None,
 ) -> float:
-    """Update in place, leave the predictor in eval mode, and return mean CE per draw.
+    """Update in place, leave the predictor in eval mode, and return mean nats per card.
 
     `root_weights` ([roots], summing to one) sets each root's draw probability.
     """
@@ -85,16 +72,7 @@ def train_steps(
                 prefixes_per_row=prefixes_per_row,
                 root_weights=root_weights,
             )
-            loss, gradients = loss_and_grad(
-                model,
-                model.prepare(batch.observation, batch.inputs.definition_ids),
-                mx.array(batch.inputs.definition_ids),
-                mx.array(batch.inputs.features, dtype=mx.float32),
-                mx.array(batch.partial, dtype=mx.float32),
-                mx.array(batch.unseen, dtype=mx.float32),
-                mx.array(batch.row_indices),
-                mx.array(batch.hidden_sizes),
-            )
+            loss, gradients = loss_and_grad(model, batch)
             clipped, _ = clip_grad_norm(gradients, 1.0)
             optimizer.update(model, clipped)
             mx.eval(model.trainable_parameters(), optimizer.state, loss)

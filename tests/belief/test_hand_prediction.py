@@ -23,6 +23,7 @@ from manabot.belief.hand_prediction import (
     MAX_EXACT_STATES,
     HandBeliefTraining,
     HandInputs,
+    candidate_slots,
     draw_hidden_hands,
     hand_catalog,
     hand_conditions,
@@ -229,20 +230,23 @@ def test_train_and_load_predictor_through_native_rows(
     )
     assert (prepared.memory is not None) is memory
     with torch.no_grad():
-        encoding = model.encode(prepared)
+        encoding = model.encode(prepared, inputs.definition_ids)
         programs = model.encoder.semantic_cards.definitions(prepared.programs)
         names = model.encoder.name_candidates
         public = names.public_definitions(programs) if names is not None else programs
         expected = model.encoder.stream_norms["definition"](public[columns])
-        torch.testing.assert_close(encoding.definitions[columns], expected)
+        slots = candidate_slots(
+            encoding.queries, np.zeros(1, dtype=np.int64), inputs.definition_ids
+        )
+        torch.testing.assert_close(encoding.cards[0, slots[0]], expected[0])
 
     def next_logp(partial: np.ndarray) -> np.ndarray:
         with torch.no_grad():
-            encoded = model.encode(prepared)
+            encoded = model.encode(prepared, inputs.definition_ids)
             return model.next_card(
                 encoded,
                 np.zeros(len(partial), dtype=np.int64),
-                inputs,
+                inputs.select(np.zeros(len(partial), dtype=np.int64)),
                 partial,
             )
 
@@ -376,10 +380,13 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(
     if backend_name == "mlx":
         # Even while the serving cache is present, training only encodes the
         # programs selected by this batch.
+        prepared = loaded.prepare(root.observation, inputs.definition_ids)
+        _, _, cached_definitions = loaded.encoder.encode_objects(prepared)
         loaded.train()
-        training = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
-        cached_rows = np.any(np.asarray(cached.definitions) != 0, axis=-1)
-        training_rows = np.any(np.asarray(training.definitions) != 0, axis=-1)
+        prepared = loaded.prepare(root.observation, inputs.definition_ids)
+        _, _, training_definitions = loaded.encoder.encode_objects(prepared)
+        cached_rows = np.any(np.asarray(cached_definitions) != 0, axis=-1)
+        training_rows = np.any(np.asarray(training_definitions) != 0, axis=-1)
         assert np.any(cached_rows & ~training_rows)
         loaded.eval()
 

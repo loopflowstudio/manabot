@@ -45,7 +45,7 @@ def train_steps(
     prefixes_per_row: int = 2,
     root_weights: np.ndarray | None = None,
 ) -> float:
-    """Update in place, leave the predictor in eval mode, and return mean CE per draw.
+    """Update in place, leave the predictor in eval mode, and return mean nats per card.
 
     `root_weights` ([roots], summing to one) sets each root's draw probability.
     """
@@ -63,24 +63,8 @@ def train_steps(
             prefixes_per_row=prefixes_per_row,
             root_weights=root_weights,
         )
-        prepared = model.prepare(batch.observation, batch.inputs.definition_ids)
-        definition_ids = torch.as_tensor(batch.inputs.definition_ids, device=device)
-        counts = torch.as_tensor(
-            batch.inputs.features, device=device, dtype=torch.float32
-        )
-        prefix = torch.as_tensor(batch.partial, device=device, dtype=torch.float32)
-        remaining = torch.as_tensor(batch.unseen, device=device, dtype=torch.float32)
-        indices = torch.as_tensor(batch.row_indices, device=device)
-        hidden_sizes = torch.as_tensor(batch.hidden_sizes, device=device)
-        # Average the log score over every ground-truth next card conditional
-        # on the sampled prefix, then weight each prefix by the full target
-        # size to give each hidden hand card equal weight. Gradients flow
-        # through the viewer encoder and the hand head.
         optimizer.zero_grad(set_to_none=True)
-        logp = model(prepared, definition_ids, counts, prefix, indices)
-        safe_logp = torch.where(remaining > 0, logp, 0.0)
-        prefix_loss = -(remaining * safe_logp).sum(-1) / remaining.sum(-1)
-        loss = (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
+        loss = model.loss(batch)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()

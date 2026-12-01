@@ -64,7 +64,8 @@ class HandTrainingData:
 class HandTrainingBatch:
     observation: ObservationSelection
     row_indices: np.ndarray
-    inputs: HandInputs
+    inputs: HandInputs  # one deck row per sampled root
+    labels: np.ndarray  # [roots, cards] each root's hidden hand
     partial: np.ndarray  # [prefixes, cards] copies already drawn
     unseen: np.ndarray  # [prefixes, cards] remaining target copies
     hidden_sizes: np.ndarray  # [prefixes] original target sizes
@@ -104,7 +105,9 @@ def sample_training_batch(
     row_indices, partial, unseen, hidden_sizes = sample_random_prefixes(
         labels, rng, prefixes_per_row=prefixes_per_row
     )
-    return HandTrainingBatch(rows, row_indices, inputs, partial, unseen, hidden_sizes)
+    return HandTrainingBatch(
+        rows, row_indices, inputs, labels, partial, unseen, hidden_sizes
+    )
 
 
 def open_hand_training(

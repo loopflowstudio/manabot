@@ -1,9 +1,8 @@
 """Fit and score a conditional opponent hand predictor on closed TLA games."""
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from itertools import batched
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -15,7 +14,6 @@ from experiments.deck_belief import play_and_record_closed_games, training_pools
 from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_path
 from manabot.backends.torch.hand_prediction import (
-    HandEncoding,
     OpponentHandPredictor,
     load_hand_predictor,
     save_hand_predictor,
@@ -31,11 +29,7 @@ from manabot.belief.deck_gameplay import JournalCursor, replay_closed_game
 from manabot.belief.hand_prediction import (
     HandBeliefTraining,
     HandInputs,
-    HandLikelihood,
     LearnedHandBelief,
-    draw_hidden_hands,
-    hand_catalog,
-    hand_likelihood,
     physical_hand_nll,
 )
 from manabot.belief.hand_trajectories import (
@@ -100,32 +94,68 @@ def journal_roots(
             yield JournalTrajectory(game, skip_trivial, trajectory)
 
 
+@dataclass(frozen=True, slots=True)
+class ChunkScores:
+    predictor: list[float]  # nats per root hand
+    shuffled: list[float]
+    exact: list[bool]
+    drawn: list[dict[str, int]]
+
+
+SCORE_CHUNK = 16
+
+
 @torch.no_grad()
-def encode_roots(
-    model: OpponentHandPredictor, roots: list[tuple[str, HandTrajectoryRoot]]
-) -> HandEncoding:
-    catalog = hand_catalog().by_key
-    definition_ids = np.asarray(
-        sorted(
-            {
-                catalog[key].definition_id
-                for _, root in roots
-                for key in root.conditions.keys
-            }
+def score_chunks(
+    model: OpponentHandPredictor,
+    roots: Sequence[HandTrajectoryRoot],
+    controls: np.ndarray | None,
+    rng: np.random.Generator,
+    *,
+    draw: bool = False,
+) -> ChunkScores:
+    """Score roots 16 at a time; each chunk encodes its own and its control boards.
+
+    `controls[i]` names the root whose board replaces root `i`'s for the
+    shuffled score. A root and its control share one likelihood seed, so the
+    multi-order fallback compares the same orderings.
+    """
+    scores = ChunkScores([], [], [], [])
+    for start in range(0, len(roots), SCORE_CHUNK):
+        chunk = list(range(start, min(start + SCORE_CHUNK, len(roots))))
+        boards = [roots[i].observation for i in chunk]
+        decks = [roots[i].conditions for i in chunk]
+        if controls is not None:
+            boards += [roots[int(controls[i])].observation for i in chunk]
+            decks += decks
+        encoded = model.encode_for_sampling(
+            ObservationSelection.concatenate(boards),
+            HandInputs.batch(decks).definition_ids,
         )
-    )
-    contexts = []
-    definitions = None
-    for chunk in batched(roots, 16):
-        rows = ObservationSelection.concatenate([root.observation for _, root in chunk])
-        encoded = model.encode_for_sampling(rows, definition_ids)
-        contexts.append(encoded.context)
-        # Every chunk covers the same scoring cards. Keep one catalog for all roots.
-        if definitions is None:
-            definitions = encoded.definitions
-    if definitions is None:
-        raise ValueError("hand scoring needs at least one root")
-    return HandEncoding(torch.cat(contexts), definitions)
+        for j, i in enumerate(chunk):
+            root = roots[i]
+            inputs = HandInputs.batch([root.conditions])
+            seed = int(rng.integers(2**63))
+            actual = model.nll(
+                encoded, j, inputs, root.target, np.random.default_rng(seed)
+            )
+            scores.predictor.append(actual.nll)
+            scores.exact.append(actual.exact)
+            if controls is not None:
+                control = model.nll(
+                    encoded,
+                    len(chunk) + j,
+                    inputs,
+                    root.target,
+                    np.random.default_rng(seed),
+                )
+                scores.shuffled.append(control.nll)
+            if draw:
+                hand = model.draw(encoded, np.array([j]), inputs, rng)[0]
+                scores.drawn.append(
+                    dict(root.conditions.hand_counts(hand + root.conditions.known_hand))
+                )
+    return scores
 
 
 def shuffled_indices(
@@ -155,52 +185,26 @@ def score_held_out(
     if len(trajectories) < 2:
         raise ValueError("hand scoring needs at least two held-out games with roots")
     roots = [(game.game_key, root) for game in trajectories for root in game.roots]
-    encoded = encode_roots(model, roots)
     shuffled = shuffled_indices(roots, rng)
+    chunks = score_chunks(model, [root for _, root in roots], shuffled, rng, draw=True)
     scores = []
     drawn: dict[tuple[str, int], dict[str, int]] = {}
     for index, (key, root) in enumerate(roots):
-        conditions = root.conditions
-        available = conditions.available
-        inputs = HandInputs.batch([conditions])
-
-        def log_probabilities(row: int, partial: np.ndarray) -> np.ndarray:
-            return model.next_card(
-                encoded, np.full(len(partial), row, dtype=np.int64), inputs, partial
-            )
-
-        seed = int(rng.integers(2**63))
-
-        def likelihood(row: int) -> HandLikelihood:
-            return hand_likelihood(
-                available,
-                root.target,
-                lambda partial: log_probabilities(row, partial),
-                rng=np.random.default_rng(seed),
-            )
-
-        actual = likelihood(index)
-        control = likelihood(int(shuffled[index]))
-        size = conditions.hidden_size
+        available = root.conditions.available
         scores.append(
             ScoredRoot(
                 key,
                 turn_bucket(root.turn),
-                size,
-                (physical_hand_nll(available, root.target), actual.nll, control.nll),
-                actual.exact,
+                root.conditions.hidden_size,
+                (
+                    physical_hand_nll(available, root.target),
+                    chunks.predictor[index],
+                    chunks.shuffled[index],
+                ),
+                chunks.exact[index],
             )
         )
-        sampled = (
-            draw_hidden_hands(
-                available[None],
-                np.array([size]),
-                lambda _, partial: log_probabilities(index, partial),
-                rng,
-            )[0]
-            + conditions.known_hand
-        )
-        drawn[key, root.decision_index] = dict(conditions.hand_counts(sampled))
+        drawn[key, root.decision_index] = chunks.drawn[index]
     opened = materialized_count(games, drawn, rng)
     return scores, opened, len(drawn)
 

@@ -148,6 +148,7 @@ class HandInputs:
 
     definition_ids: np.ndarray  # [rows, cards]
     features: np.ndarray  # [rows, cards, 4]: deck, pool, known hand, available
+    hidden_sizes: np.ndarray  # [rows] unknown hand slots at the root
 
     @classmethod
     def batch(cls, rows: Sequence[HandConditions]) -> "HandInputs":
@@ -160,10 +161,57 @@ class HandInputs:
             ids[i, :width] = [catalog[key].definition_id for key in row.keys]
             features[i, :width, :3] = row.counts[:, :3]
             features[i, :width, 3] = row.available
-        return cls(ids, features)
+        sizes = np.array([row.hidden_size for row in rows], dtype=np.int64)
+        return cls(ids, features, sizes)
 
     def select(self, indices: np.ndarray) -> "HandInputs":
-        return HandInputs(self.definition_ids[indices], self.features[indices])
+        return HandInputs(
+            self.definition_ids[indices],
+            self.features[indices],
+            self.hidden_sizes[indices],
+        )
+
+    @property
+    def available(self) -> np.ndarray:
+        return self.features[..., 3]
+
+
+def candidate_queries(definition_ids: np.ndarray, roots: int) -> np.ndarray:
+    """Return `[roots, Q]` sorted distinct candidate ids, zero-padded at the end.
+
+    `definition_ids` holds one deck row per root (training), or any number of
+    proposed decks for a single root (search), which share one query row.
+    """
+    if len(definition_ids) == roots:
+        groups = list(definition_ids)
+    elif roots == 1:
+        groups = [definition_ids.reshape(-1)]
+    else:
+        raise ValueError("candidate ids need one row per root or a single root")
+    uniques = [np.unique(group[group > 0]) for group in groups]
+    queries = np.zeros((roots, max(1, *map(len, uniques))), dtype=np.int64)
+    for row, ids in zip(queries, uniques, strict=True):
+        row[: len(ids)] = ids
+    return queries
+
+
+def candidate_slots(
+    queries: np.ndarray, row_roots: np.ndarray, definition_ids: np.ndarray
+) -> np.ndarray:
+    """Return each deck card's slot in its root's query row, `[rows, cards]`.
+
+    Padding ids map to slot 0; their zero counts keep them out of every head.
+    """
+    slots = np.zeros(definition_ids.shape, dtype=np.int64)
+    for row, (root, ids) in enumerate(zip(row_roots, definition_ids, strict=True)):
+        query = queries[root]
+        width = int(np.count_nonzero(query))
+        found = np.searchsorted(query[:width], ids)
+        live = ids > 0
+        if np.any(found[live] >= width) or np.any(query[found[live]] != ids[live]):
+            raise ValueError("deck card is not among its root's encoded candidates")
+        slots[row] = np.where(live, found, 0)
+    return slots
 
 
 def hand_conditions(
@@ -233,7 +281,11 @@ class HandBelief(Protocol):
 
 
 class HandPredictionModel[Encoding](Protocol):
-    """Encode policy rows and score each prefix with log probabilities over cards."""
+    """Encode one or more roots, then draw or score whole hidden hands.
+
+    How a head factorizes a hand (card by card, or exactly over multisets) is
+    its own property; callers see only `draw` and `nll`.
+    """
 
     @property
     def identity(self) -> str | None: ...
@@ -245,13 +297,28 @@ class HandPredictionModel[Encoding](Protocol):
         self, observation: PolicyObservation, definition_ids: np.ndarray
     ) -> Encoding: ...
 
-    def next_card(
+    def draw(
         self,
         encoded: Encoding,
         row_indices: np.ndarray,
         inputs: HandInputs,
-        partial: np.ndarray,
-    ) -> np.ndarray: ...
+        rng: np.random.Generator,
+        *,
+        check: Callable[[], None] | None = None,
+    ) -> np.ndarray:
+        """Draw unknown copies `[rows, cards]` filling `inputs.hidden_sizes`."""
+        ...
+
+    def nll(
+        self,
+        encoded: Encoding,
+        row: int,
+        inputs: HandInputs,
+        target: np.ndarray,
+        rng: np.random.Generator,
+    ) -> "HandLikelihood":
+        """Score one deck row's hidden `target` against encoded root `row`."""
+        ...
 
 
 class LearnedHandBelief[Encoding]:
@@ -284,25 +351,41 @@ class LearnedHandBelief[Encoding]:
         rows = encode_policy_batch(self.model.observation_space, [observation])
         inputs = HandInputs.batch(conditions)
         encoded = self.model.encode_for_sampling(rows, inputs.definition_ids)
-
-        def next_card(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
-            if check is not None:
-                check()
-            return self.model.next_card(
-                encoded, np.zeros_like(indices), inputs.select(indices), partial
-            )
-
-        available = inputs.features[..., 3]
-        sizes = np.array([row.hidden_size for row in conditions])
-        full = inputs.features[..., 2] + draw_hidden_hands(
-            available, sizes, next_card, np.random.default_rng(seed)
+        hidden = self.model.draw(
+            encoded,
+            np.zeros(len(conditions), dtype=np.int64),
+            inputs,
+            np.random.default_rng(seed),
+            check=check,
         )
         if check is not None:
             check()
+        full = inputs.features[..., 2] + hidden
         return tuple(
             HandDraw(row.hand_counts(counts[: len(row.keys)]))
             for row, counts in zip(conditions, full, strict=True)
         )
+
+
+NextCard = Callable[[np.ndarray, np.ndarray], np.ndarray]
+"""`(row_indices, partial) -> log probabilities [rows, cards]` of the next card."""
+
+
+def sequential_draw(
+    next_card: NextCard,
+    inputs: HandInputs,
+    rng: np.random.Generator,
+    *,
+    check: Callable[[], None] | None = None,
+) -> np.ndarray:
+    """Draw card by card from a next-card head, checking before every pass."""
+
+    def checked(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
+        if check is not None:
+            check()
+        return next_card(indices, partial)
+
+    return draw_hidden_hands(inputs.available, inputs.hidden_sizes, checked, rng)
 
 
 def physical_hand_nll(available: np.ndarray, target: np.ndarray) -> float:

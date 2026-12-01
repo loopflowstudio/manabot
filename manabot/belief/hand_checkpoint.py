@@ -30,6 +30,8 @@ FORMAT = "opponent-hand-predictor/v1"
 class HandPredictorMetadata:
     model: ModelConfig
     observation: ObservationConfig
+    head: str  # hand head kind; files without the field hold the additive head
+    deck_attention: bool
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,8 @@ class HandCheckpoint:
     identity: str
     encoder: PolicyCheckpoint
     head: dict[str, np.ndarray]
+    head_kind: str
+    deck_attention: bool
 
 
 def parse_hand_predictor_metadata(metadata: Mapping[str, str]) -> HandPredictorMetadata:
@@ -46,6 +50,8 @@ def parse_hand_predictor_metadata(metadata: Mapping[str, str]) -> HandPredictorM
     return HandPredictorMetadata(
         ModelConfig.from_checkpoint(hypers["agent_hypers"]),
         ObservationConfig.from_checkpoint(hypers["observation_hypers"]),
+        metadata.get("hand_head", "additive"),
+        json.loads(metadata.get("deck_attention", "false")),
     )
 
 
@@ -61,6 +67,9 @@ def write_hand_checkpoint(
     parameters: Mapping[str, np.ndarray],
     buffers: Mapping[str, np.ndarray],
     head: Mapping[str, np.ndarray],
+    *,
+    head_kind: str,
+    deck_attention: bool,
 ) -> None:
     header = checkpoint_metadata(
         {
@@ -73,6 +82,8 @@ def write_hand_checkpoint(
         }
     )
     header["format"] = FORMAT
+    header["hand_head"] = head_kind
+    header["deck_attention"] = json.dumps(deck_attention)
     tensors = {
         **parameters,
         **{f"buffer/{name}": value for name, value in buffers.items()},
@@ -126,4 +137,10 @@ def read_hand_checkpoint(path: Path) -> HandCheckpoint:
             readings=saved_readings(record, space),
         )
     )
-    return HandCheckpoint(sha256(raw).hexdigest(), encoder, head)
+    return HandCheckpoint(
+        sha256(raw).hexdigest(),
+        encoder,
+        head,
+        metadata.head,
+        metadata.deck_attention,
+    )

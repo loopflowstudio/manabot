@@ -38,11 +38,14 @@ from experiments.deck_belief import play_and_record_closed_games, training_pools
 from experiments.hand_belief import (
     TURNS,
     materializes,
+    score_chunks,
     shuffled_indices,
     turn_bucket,
 )
 from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_path
+from manabot.backends.torch.arrays import device_of
+from manabot.backends.torch.hand_heads import FilmHead, HeadKind
 from manabot.backends.torch.hand_prediction import (
     OpponentHandPredictor,
     load_hand_predictor,
@@ -57,10 +60,7 @@ from manabot.belief.hand_prediction import (
     HandConditions,
     HandInputs,
     LearnedHandBelief,
-    draw_hidden_hands,
-    hand_catalog,
     hand_conditions,
-    hand_likelihood,
     physical_hand_nll,
 )
 from manabot.belief.hand_training import (
@@ -76,7 +76,7 @@ from manabot.belief.hand_trajectories import (
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.files import atomic_json
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.prepare import Prepared
 from manabot.pools import Pool, PoolCorpus
 from manabot.sim.search.deck_worlds import hypothesized_worlds
 import managym
@@ -85,8 +85,18 @@ from managym.recording import GameInputs
 
 OUT = ROOT / "experiments/data/hand_heads"
 SURFACES: tuple[Literal["heuristic", "w64"], ...] = ("heuristic", "w64")
-ARMS = ("additive",)
+# Arm name -> (head, deck attention). `no_obs` is FiLM with a zeroed board.
+ARMS: dict[str, tuple[HeadKind, bool]] = {
+    "additive": ("additive", False),
+    "no_obs": ("film", False),
+    "film": ("film", False),
+    "cross_attention": ("cross_attention", False),
+    "fisher": ("fisher", False),
+    "fisher_deck": ("fisher", True),
+}
+MLX_HEADS: frozenset[str] = frozenset({"additive"})
 CHECKPOINT = "opponent-hand-predictor.safetensors"
+REJECTED = "rejected_games.json"  # game key -> engine error, written at extraction
 ROOTS_PER_SEAT = 16
 CHUNK = 16
 LR_EVERY = 250
@@ -264,17 +274,26 @@ def cached_roots(
     started = perf_counter()
     rng = np.random.default_rng(seed)
     trajectories = []
+    rejected: dict[str, str] = {}
     for key, game, skip_trivial in games:
-        trajectory = extract_hand_trajectory(
-            game,
-            space,
-            game_key=key,
-            rng=rng,
-            roots_per_seat=ROOTS_PER_SEAT,
-            skip_trivial=skip_trivial,
-        )
+        try:
+            trajectory = extract_hand_trajectory(
+                game,
+                space,
+                game_key=key,
+                rng=rng,
+                roots_per_seat=ROOTS_PER_SEAT,
+                skip_trivial=skip_trivial,
+            )
+        except managym.AgentError as error:
+            # MTG-563: the engine can prove more copies than the true deck
+            # holds, rejecting the true hypothesis. Drop the game, keep a record.
+            rejected[key] = str(error)
+            print(f"Skipping {key}: {error}", flush=True)
+            continue
         if trajectory is not None and trajectory.roots:
             trajectories.append(trajectory)
+    atomic_json(games_dir / REJECTED, rejected)
     save_hand_buffer(deque(trajectories), path)
     roots = sum(len(t.roots) for t in trajectories)
     print(
@@ -467,14 +486,52 @@ def cosine_rate(step: int, total: int, peak: float) -> float:
     )
 
 
+class BlindFilmHead(FilmHead):
+    """The no-obs control: FiLM with the board context replaced by zeros.
+
+    Encoding still runs the semantic cards and the definition stream norm, so
+    the control keeps card semantics, counts and hand-size scalars.
+    """
+
+    def root(
+        self,
+        prepared: Prepared[torch.Tensor],
+        objects: torch.Tensor,
+        valid: torch.Tensor,
+        queries: torch.Tensor,
+        query_valid: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        board, cards = super().root(prepared, objects, valid, queries, query_valid)
+        return torch.zeros_like(board), cards
+
+
+def blind(model: OpponentHandPredictor) -> OpponentHandPredictor:
+    """Swap in the no-obs head, keeping its learned weights."""
+    config = model.encoder.config
+    head = BlindFilmHead(config.hidden_dim, config.num_attention_heads, attend=False)
+    head.load_state_dict(model.hand.state_dict())
+    model.hand = head.to(device_of(model))
+    return model
+
+
 def build_predictor(
     arm: str, space: ObservationSpace, settings: HandBeliefTraining
 ) -> OpponentHandPredictor:
-    if arm != "additive":
+    if arm not in ARMS:
         raise ValueError(f"unknown hand head arm {arm!r}")
-    return OpponentHandPredictor(
-        ObjectEncoder(space, settings.encoder_config(frontier_model(SMALL)))
+    head, deck_attention = ARMS[arm]
+    model = OpponentHandPredictor(
+        ObjectEncoder(space, settings.encoder_config(frontier_model(SMALL))),
+        head=head,
+        deck_attention=deck_attention,
     )
+    return blind(model) if arm == "no_obs" else model
+
+
+def load_arm(arm: str, path: Path) -> OpponentHandPredictor:
+    """Open a fitted arm; plain loading would give `no_obs` its board back."""
+    model = load_hand_predictor(path)
+    return blind(model) if arm == "no_obs" else model
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,84 +609,6 @@ def has_converged(curve: Sequence[DevPoint]) -> bool:
 
 # ---------------------------------------------------------------------------
 # Scoring
-
-
-@dataclass(frozen=True, slots=True)
-class ChunkScores:
-    predictor: list[float]  # nats per root hand
-    shuffled: list[float]
-    exact: list[bool]
-    drawn: list[dict[str, int]]
-
-
-@torch.no_grad()
-def score_chunks(
-    model: OpponentHandPredictor,
-    roots: Sequence[HandTrajectoryRoot],
-    controls: np.ndarray | None,
-    rng: np.random.Generator,
-    *,
-    draw: bool = False,
-) -> ChunkScores:
-    """Score roots 16 at a time; each chunk encodes its own and its control boards.
-
-    A root and its shuffled control share one likelihood seed, so the
-    multi-order fallback compares the same orderings.
-    """
-    catalog = hand_catalog().by_key
-    scores = ChunkScores([], [], [], [])
-    for start in range(0, len(roots), CHUNK):
-        chunk = list(range(start, min(start + CHUNK, len(roots))))
-        boards = [roots[i].observation for i in chunk]
-        if controls is not None:
-            boards += [roots[int(controls[i])].observation for i in chunk]
-        ids = np.asarray(
-            sorted(
-                {
-                    catalog[key].definition_id
-                    for i in chunk
-                    for key in roots[i].conditions.keys
-                }
-            )
-        )
-        encoded = model.encode_for_sampling(
-            ObservationSelection.concatenate(boards), ids
-        )
-        for j, i in enumerate(chunk):
-            root = roots[i]
-            inputs = HandInputs.batch([root.conditions])
-            available = root.conditions.available
-
-            def next_card(row: int) -> Callable[[np.ndarray], np.ndarray]:
-                return lambda partial: model.next_card(
-                    encoded, np.full(len(partial), row), inputs, partial
-                )
-
-            seed = int(rng.integers(2**63))
-            actual = hand_likelihood(
-                available, root.target, next_card(j), rng=np.random.default_rng(seed)
-            )
-            scores.predictor.append(actual.nll)
-            scores.exact.append(actual.exact)
-            if controls is not None:
-                control = hand_likelihood(
-                    available,
-                    root.target,
-                    next_card(len(chunk) + j),
-                    rng=np.random.default_rng(seed),
-                )
-                scores.shuffled.append(control.nll)
-            if draw:
-                hand = draw_hidden_hands(
-                    available[None],
-                    np.array([root.conditions.hidden_size]),
-                    lambda _, partial, row=j: next_card(row)(partial),
-                    rng,
-                )[0]
-                scores.drawn.append(
-                    dict(root.conditions.hand_counts(hand + root.conditions.known_hand))
-                )
-    return scores
 
 
 def dev_nll(
@@ -735,16 +714,17 @@ def mlx_parity(path: Path, roots: Sequence[HeldOutRoot]) -> dict[str, object]:
         for model in models:
             encoded = model.encode_for_sampling(root.observation, inputs.definition_ids)
             logp = model.next_card(
-                encoded, np.zeros(2, dtype=np.int64), inputs, partial
+                encoded,
+                np.zeros(2, dtype=np.int64),
+                inputs.select(np.zeros(2, dtype=np.int64)),
+                partial,
             )
             outputs.append(np.where(np.isfinite(logp), logp, 0.0))
             hands.append(
-                draw_hidden_hands(
-                    root.conditions.available[None],
-                    np.array([root.conditions.hidden_size]),
-                    lambda _, p, m=model, e=encoded: m.next_card(
-                        e, np.zeros(len(p), dtype=np.int64), inputs, p
-                    ),
+                model.draw(
+                    encoded,
+                    np.zeros(1, dtype=np.int64),
+                    inputs,
                     np.random.default_rng(held.root.decision_index),
                 )
             )
@@ -756,13 +736,14 @@ def mlx_parity(path: Path, roots: Sequence[HeldOutRoot]) -> dict[str, object]:
 
 def score_fit(
     out: Path,
+    arm: str,
     path: Path,
     roots: Sequence[HeldOutRoot],
     controls: np.ndarray,
     fixtures: Sequence[LatencyFixture],
     seed: int,
 ) -> dict[str, object]:
-    model = load_hand_predictor(path)
+    model = load_arm(arm, path)
     rng = np.random.default_rng(seed)
     started = perf_counter()
     scores = score_chunks(model, [r.root for r in roots], controls, rng, draw=True)
@@ -783,7 +764,8 @@ def score_fit(
             }
             for decks, times in seconds.items()
         },
-        "parity": mlx_parity(path, roots),
+        # MLX forwards of the challenger heads arrive in a later pass.
+        "parity": mlx_parity(path, roots) if ARMS[arm][0] in MLX_HEADS else None,
         "score_seconds": scored,
     }
 
@@ -923,10 +905,15 @@ def print_summary(payload: dict[str, object]) -> None:
             if stats["p50"] is not None
         )
         parity = scores["parity"]
+        mlx = (
+            "no MLX head"
+            if parity is None
+            else f"MLX max |Δlog p| {parity['max_abs_logp']:.2e}, identical hands "
+            f"{parity['identical_hands']}/{parity['roots']}"
+        )
         print(
             f"{name}: steps {fit['steps']} converged {fit['converged']} · latency p50/p95 {latency} · "
-            f"materialized {scores['materialized']}/{scores['sampled']} · MLX max |Δlog p| "
-            f"{parity['max_abs_logp']:.2e}, identical hands {parity['identical_hands']}/{parity['roots']}"
+            f"materialized {scores['materialized']}/{scores['sampled']} · {mlx}"
         )
 
 
@@ -1004,7 +991,7 @@ def run(
             )
             fit_seconds = perf_counter() - started
             scores = score_fit(
-                out, folder / CHECKPOINT, roots, controls, fixtures, seed
+                out, arm, folder / CHECKPOINT, roots, controls, fixtures, seed
             )
             fits[name] = {
                 "arm": arm,
@@ -1020,6 +1007,15 @@ def run(
         "games": {"train": games, "dev": dev_games, "held_out": held_out_games},
         "training_roots": len(training.roots),
         "dev_roots": len(dev),
+        "rejected_games": {
+            surface: {
+                split: json.loads(
+                    (out / "data" / surface / split / REJECTED).read_text()
+                )
+                for split in SPLIT_SEEDS
+            }
+            for surface in SURFACES
+        },
         "capacity_overflows": {
             surface.surface: sum(
                 game.capacity_overflows

@@ -22,8 +22,10 @@ from manabot.belief.hand_prediction import (
     HandConditions,
     HandDraw,
     HandInputs,
+    HandLikelihood,
     LearnedHandBelief,
     hand_catalog,
+    sequential_draw,
 )
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
@@ -374,17 +376,33 @@ class RecordingHandModel:
         self.observations.append(observation.to_bytes())
         self.definitions.append(definition_ids)
 
-    def next_card(
+    def draw(
         self,
         encoded: None,
         row_indices: np.ndarray,
         inputs: HandInputs,
-        partial: np.ndarray,
+        rng: np.random.Generator,
+        *,
+        check: Callable[[], None] | None = None,
     ) -> np.ndarray:
         assert not row_indices.any()
-        self.head_batches.append(len(partial))
-        with np.errstate(divide="ignore"):
-            return np.log(inputs.features[..., 3] - partial)
+
+        def physical(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
+            self.head_batches.append(len(partial))
+            with np.errstate(divide="ignore"):
+                return np.log(inputs.available[indices] - partial)
+
+        return sequential_draw(physical, inputs, rng, check=check)
+
+    def nll(
+        self,
+        encoded: None,
+        row: int,
+        inputs: HandInputs,
+        target: np.ndarray,
+        rng: np.random.Generator,
+    ) -> HandLikelihood:
+        raise AssertionError("search never scores hands")
 
 
 def test_sampled_hands_use_one_viewer_row_and_reach_fixed_world_scoring(
