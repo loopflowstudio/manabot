@@ -110,3 +110,10 @@ Assumptions taken with nobody present; each is reversible.
   payment before combat damage. Starting at priority let random solve 14 of
   32 because it could fire the Scroll early or pass repeatedly. The payment
   root tests which resources to spend and brought that result to three.
+
+## Concept review at bcb50f598 (2026-11-30, headless)
+
+- Took 1a, 2a, 3a, 4a. `win_by: PositiveInt` and `--subset tla` meaning are
+  schema/CLI boundaries; both change before merge, so still reversible.
+- The frozen calibration report gets a dated line (subset rename, index-0
+  villain) rather than a rerun; rerun is a deferred experiment.

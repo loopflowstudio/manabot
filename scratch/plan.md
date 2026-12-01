@@ -45,22 +45,12 @@ competency diagnosis, not a substitute for paired tournaments.
 6. Up to ~100 new card definitions, each in its first printing's set file with a
    directed test, only where the catalog needs them.
 
-## What exists (HEAD `60ea709ef`, branch passes 1–4)
+## What exists (HEAD `bcb50f598`)
 
-`manabot/tactics/` works: typed `Position`/`Choice`, build by `scenario_*` +
-`edit_game_state`, hero-only exhaustive adversary (`proof.py`, 200k nodes)
-against a **fixed** villain (script, then native heuristic), cook check over a
-`tactic_steps` window, random/heuristic/flat-MC ladder, pure `review`,
-`admitted.json`, `ChildProcess` scoring, calibration CLI. 36 positions in 6
-families (26 `win_by(1)`, 10 board-predicate). S1–S5 deleted. Calibration
-refuted: ρ 0.233 `w64`, 0.731 `w160l8`; every checkpoint 0/6 on
-`holding_instants` (`experiments/reports/tactics_calibration.md`).
-
-What the work taught: a fixed heuristic villain makes "the trap loses" a fact
-about the heuristic, not the game, and board predicates (`absent`,
-`life_at_least`) encode author opinion — `hold_quench_for_the_creature` marks
-the normal play (develop the two-drop) wrong. Both are what the direction
-rejects.
+105 admitted positions, 10 categories ≥10 each, two-sided proof, 10 new
+cards, frozen 40-row TLA calibration (refuted: `w64` ρ 0.295, `w160l8`
+0.667). Concept review found the scoring villain unsound (R1 below), so
+Done-when 1, 3 and 4 hold only after pass 8.
 
 ## Design changes
 
@@ -108,8 +98,8 @@ here first.
 ### Scoring against the refuting villain
 
 A checkpoint plays hero greedily; the villain plays the proof's adversary
-(search-backed: picks a refutation when the hero's state is lost, else any
-fixed-order move). Solved = hero wins by the horizon. So a checkpoint is
+(search-backed: picks a refutation when the hero's state is lost; while hero
+still wins it poses the real threat, never a fixed-order move — R1). Solved = hero wins by the horizon. So a checkpoint is
 credited only for lines that actually force the win, including conversion
 after the key move. Score-time search reuses the admission node budget; over
 budget is `failed`, not a miss.
@@ -143,7 +133,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 4. **Cards.** Added ten first-printing definitions, renewed 40 launch admissions, and admitted the first broader-catalog position in `da2f3ecac`.
 5. **Blocking and holding up mana.** Froze the calibration roster in `24882d5ee` and admitted 19 positions in `0c30dfa94`, bringing blocking to 11 and holding up to 10.
 6. **Race and alpha strike.** Admitted eight race and six alpha strike positions in `a05b7e211`, bringing both categories to ten.
-7. **Complete the remaining categories.** Admitted 31 positions (eight combat tricks, eight stack, seven threat assessment, six mana, two sequencing) with the `target_ability` choice; 105 positions, every category ≥10.
+7. **Complete the remaining categories.** 31 more positions with the `target_ability` choice; 105 positions, every category ≥10 (`bcb50f598`).
 
 ## Choices made for review
 
@@ -162,152 +152,98 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - **Calibration thresholds kept** (ρ ≥ 0.8 predicted, < 0.6 refutes, update 0
   last), new report file because the suite is a new question.
 
-## Pass 1 findings and open checks
+## Evidence kept from passes 1–7
 
-- All 25 convertible one-turn positions passed on the synced card catalog.
-  One of the ten board-predicate positions became the three-turn
-  `blocking/dont_block_inspector`. Its two traps end in villain wins on turn
-  two. The other nine board-predicate positions and one with an initially
-  hidden villain spell were removed. The current corpus has 13 lethal, seven
-  sequencing, four mana, one combat tricks and one blocking position.
-- The one-turn admissions visited 16–8,254 nodes. Extending
-  `burn_the_blocker` and `hold_pump_until_blocks` to turn two took 120 and 42
-  nodes. At turn three they took 147 and 752 nodes and exposed winning traps
-  and alternate openings. The admitted turn-three blocking puzzle took 263
-  nodes. Wide two- and three-turn trees remain unmeasured.
-- The heuristic misassigned a reach blocker in a regression fixture and let
-  lethal through. The two-sided proof found the legal split block and rejected
-  the reference win. The proof uses mixed-seat variations and tests cooks at
-  hero choices on the authored prefixes.
-- Four-worker scoring of retained w160l8 update 2000 took 17.24 s and 13.43 s
-  on the synced engine. Both runs solved 15 of 26 with zero technical failures
-  and wrote byte-identical JSON and Markdown under
-  `.runs/tactics-win-or-lose/score-1` and `score-2`. This was a scoring smoke.
-- Pass 2 should check each candidate against the eligible world pool and TLA
-  Limited membership. Favor tactical depth through narrow reply trees and
-  timely crackbacks. The decision proof assumes deterministic effects through
-  the deadline, so leave chance-dependent designs outside the initial corpus.
+- Proofs visited 12–27,541 nodes per position; random solved at most 6 of 32.
+- The heuristic misassigned a reach blocker and let lethal through in a
+  regression fixture; the two-sided proof found the split block.
+- Pass 4 flat MC flipped `counter_grants_trample` and `seven_point_haste`
+  between bands after an unrelated card addition (1-trial coin flip).
+- Pass 7: two four-worker scores of all 105 positions with retained `w160l8`
+  update 2000 took 41.70 s and 31.70 s, solved 41, zero failures,
+  byte-identical (`.runs/tactics-complete/score-a`, `score-b`). Launch subset
+  11.58 s, identity `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
+  These solve counts used the index-0 villain below and are not comparable to
+  scores after pass 8.
 
-## Pass 2 findings and authoring handoff
+## Concept review at `bcb50f598` (`scratch/concept-review.html`)
 
-- All ten categories have 14 concepts. The engine's suite deck checks give
-  102 TLA-only, two with existing non-TLA cards, and 36 needing at least one
-  new definition. All 118 definition keys used by TLA-only rows appear in
-  each of the 16 retained checkpoint writer catalogs. No new position was
-  admitted or scored in this pass.
-- Start pass 3 in `manabot/tactics/CATALOG.md#launch-targets`. The current
-  corpus needs at least 14 additions and three more categories. Race, alpha
-  strike, holding up, and threat assessment each have ten TLA concepts.
-  The catalog gives a starting candidate for each. Keep boards narrow and
-  prefer terminal villain refutations on turn two.
-- Keep mana traps within native manual payment offers. A particular stack
-  ability can be targeted by the engine, but `choices.subjects` names spells
-  on the stack. Prefer other candidates when an authored line cannot rely
-  on a skipped singleton target. Split second and Master Warcraft also
-  entail rules work. Start the later card pass with the highest-coverage
-  definitions for rows actually selected.
-- Rosewater's *Magic: The Puzzling* is verified in *The Duelist* #2. Its
-  published solution uses life gain to fund a self-damaging ability and two
-  damage sources to clear a blocker. Both patterns informed TLA candidates.
+Recommended options taken (headless; each reversible until merge):
 
-## Pass 3 findings and card handoff
+- **R1 (Q1a) Scoring villain throws games.** `refuting_action`
+  (`proof.py:113-116`) returns action index 0 whenever hero still has a forced
+  win. At priority that is often an activation: villain animates Treetop
+  Village / pays waterbend with Flexible Waterbender at turn-2 upkeep, tapping
+  its own attacker. A hero that never casts anything scores solved on
+  `holding_up/keep_rings_for_the_manland` and
+  `make_the_bolt_wait_for_the_pump` (11/105 overall per the review). Index 0
+  disagrees with the authored villain move on 135 decisions in 56 positions.
+  Fix: on the `win` prefix play `win`'s villain move; off it, play and cache
+  the proved refutation when hero is lost; when hero still wins, prefer a
+  reply that beats a passive no-spell hero, else `managym.Heuristic()`.
+  Heuristic-only fallback was measured worse (passive hero solves 18/105).
+  Regression test: a pass-and-attack hero loses both named positions on turn 2.
+- **R2 (Q2a) Proof rule gaps.** `prove()` does not check
+  `adversary(allowed).won` for `allow_prefixes`;
+  `race/clear_the_reach_before_lifelink` `allow_prefixes[0]` loses on turn 2
+  (240 nodes) — remove it and reject losing prefixes. CI
+  (`test_checked_in_admissions_bind_current_positions_and_replay_wins`) only
+  replays `win`; add a transposition cache to `adversary()` (sequential full
+  proof is 76.8 s / 224,010 nodes) so CI re-proves wins, traps and prefixes.
+  Collapse `Goal` + dead `horizon_turns` into `win_by: PositiveInt` (rewrites
+  105 JSON files; schema boundary).
+- **R3 (Q3a) Subset names.** 81 of 105 positions are TLA-Limited-legal, but
+  `--subset tla` selects only the frozen 40-row `tla_launch` roster. Make
+  `tla` derive from `deck_issues(position, tla=True)`; name the frozen roster
+  `--subset tla-launch` with a writer, and add a dated line to
+  `tactics_win_or_lose_calibration.md` mapping its command to `tla-launch`.
+- **R4 (Q4a) Ladder.** Admission gates on `prove()` + 32-trial random; record
+  heuristic and proof nodes (`band: heuristic_solvable | beyond_heuristic`).
+  Drop the 1-trial flat MC from `validate` (80–100× the proof's cost); keep
+  `score --solver flat_mc` on demand. `score --solver random` runs
+  `RANDOM_TRIALS`.
+- **R5 Evidence wire.** `target_ability` actions record `subjects=()` and
+  `description=None` (`stack/pick_the_lethal_trigger`); `PlayedAction` emits
+  raw integer `step`/`action_type`. Unify ability-target subjects into
+  `action_evidence`, emit enum names; fold `AbilityTarget` into `Target` if it
+  stays simple.
+- **R6 Workers.** `run.py` launches `manabot.tactics.__main__:score_worker`
+  (library → CLI); Torch hardcoded (`__main__.py:41`); `calibrate()` spawns
+  64 cold workers sequentially (475 s). Move the worker into a library module,
+  add `--backend {torch,mlx}` like `manabot.eval.local`, reuse one pool across
+  checkpoints.
 
-- The 14 new positions reached all 10 categories, and the 26 original
-  admissions compare equal to their pass-1 records. The new proofs used
-  24–8,104 nodes. Six traps prove villain wins on turn two. The other
-  eight miss the one-turn deadline. The highest random solve count was
-  6 of 32.
-- The 16 retained checkpoints completed all 640 position scores. Update 0
-  placed strictly last in both groups. The `w64` correlation of 0.295
-  refutes the prediction. `w160l8` reached 0.667. The two four-worker score
-  runs took 64.03 and 14.56 seconds and wrote byte-identical reports.
-- Use the missing-definition table in `manabot/tactics/CATALOG.md` to pick
-  the card batch. A catalog change invalidates every existing admission
-  digest. Rebuild once with the selected cards, reprove the launch
-  positions on the changed catalog, and preserve the calibration's
-  original commit and suite identity.
+The frozen calibration reports stay unchanged except the dated R3 line; their
+scores used the index-0 villain, which the dated line also records.
 
-## Pass 4 findings and full-suite handoff
+## Next passes
 
-- The ten first printings clear every card dependency for eight more catalog
-  candidates. The 347-card TLA Limited pool retained its format identity.
-  Seething Song and Swords to Plowshares also supply the existing prepared
-  copies, whose learning tokens matched before and after the change.
-- All 40 launch positions passed on the rebuilt catalog. The seed, proof
-  node count, random result, and heuristic result matched on every position.
-  Flat Monte Carlo moved `counter_grants_trample` into `search_solvable` and
-  `seven_point_haste` into `beyond_flat_mc`. An independent CLI validation
-  reproduced both changes. The refreshed launch suite identity is
-  `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
-- `threat_assessment/the_blocker_should_become_small` is outside TLA. The
-  proved Diminish line wins and both traps end in villain wins on turn two.
-  Admission visited 3,143 nodes and random solved zero of 32.
-- Two four-worker scores on all 41 positions with the retained `w160l8`
-  update-2000 checkpoint took 7.91 s and 5.19 s. The reports matched byte for
-  byte. Both solved 20 with zero failures. All 40 launch action lines and
-  solve results matched the earlier run. This timing uses 41 positions.
-- The ten directed card tests, native observability and printing checks,
-  refreshed Academy fixture tests, the pinned pilot replay, and the tactics
-  admission checks passed. The full card-shell conformance check goes to CI.
+8. **Sound scoring and proof contract** (R1, R2, R4, R5, R3): one schema
+   change and one re-admission of all 105 positions. Delivers: villain that
+   never throws, proved prefixes, CI re-proof, `win_by`, new ladder band,
+   readable evidence, `tla`/`tla-launch`. Docs (`docs/evaluation.md`
+   `#tactics-suite` lines ~934–1160, `manabot/README.md`) updated in the same
+   pass. Re-score 105 twice with `w160l8` update 2000 for byte identity and
+   the ≤300 s / launch ≤120 s budget. Teaches: how many prior solves were
+   villain gifts.
+9. **Worker layering** (R6) if pass 8 leaves time; otherwise it is the pass.
+   Re-time `calibrate` on the 40-row roster without re-reporting.
 
-## Pass 5 findings and authoring handoff
-
-- The prior card-batch validation files and both 41-position scores were
-  present. Both prior reports compared byte for byte, and their recorded wall
-  times were 7.91 s and 5.19 s. All 41 prior position results, including the
-  action lines, matched the expanded score.
-- All 19 additions win on turn three in their reference lines. Of 30 traps,
-  27 have a turn-two villain win and three miss the deadline. Proofs visited
-  12–27,541 nodes. Random solved at most six of 32. Flat Monte Carlo solved
-  seven positions. The pass needed no new cards.
-- The 60-position suite scored twice with `w160l8` update 2000 on four CPU
-  workers in 22.34 s and 32.02 s. Both runs solved 31 with zero failures and
-  emitted byte-identical reports and action lines. The 40-position launch
-  roster kept identity `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
-- Next use `manabot/tactics/CATALOG.md#race` and `#alpha_strike`. A few legal
-  replies can stretch the proof when a creature becomes an attacker at any
-  priority stop. The Treetop Village position uses a starting tapped Forest
-  and a turn-two land drop so the relevant activation opens on turn two.
-
-## Pass 6 findings and authoring handoff
-
-- Both 60-position reports from pass 5 were present and matched byte for byte.
-  All 41 earlier card-batch rows matched the pass-5 report. The 60 prior
-  admissions and the frozen 40-position launch roster stayed identical.
-- The 14 additions used existing cards. The reference lines win on turns one
-  (three), two (one), and three (ten). Of 17 traps, 16 end in a turn-two
-  villain win and one in a turn-one villain win after Azula's life loss.
-  Proofs visited 56–11,232 nodes. Random solved at most four of 32, and flat
-  Monte Carlo solved 12 of 14.
-- Authored `trigger` choices bind the visible source and an optional
-  zero-based match index. Azula and Appa exercise choosing between
-  simultaneous triggers. This selector places a pending trigger in order.
-  Ability targets on the stack still need a separate selector.
-- Four-worker scores on all 74 positions with the retained `w160l8`
-  update-2000 checkpoint took 63.12 s and 79.40 s. Both solved 36 with zero
-  failures and wrote byte-identical results and reports. All 60 prior rows
-  matched, including their action lines. Focused replay, trap and trigger
-  checks passed. The full card-shell conformance check stays with CI.
-- Start pass 7 in `manabot/tactics/CATALOG.md` at `#combat_tricks`, `#stack`,
-  `#threat_assessment`, `#mana`, and `#sequencing`. Use the existing
-  card definitions first. Keep proof trees small enough to score after a
-  policy departs from the reference line.
-
-## Pass 7 findings
-
-- `target_ability` names a stack ability by controller and visible source;
-  `stack/pick_the_lethal_trigger` tests it against two simultaneous triggers.
-- Four-worker scores of all 105 positions with retained `w160l8` update 2000
-  took 41.70 s and 31.70 s, solved 41 with zero failures, and wrote
-  byte-identical JSON and Markdown (`.runs/tactics-complete/score-a`, `score-b`).
-  The TLA launch subset scored in 11.58 s and kept identity
-  `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
-- Every Done-when item is built. Delete `scratch/` in the pre-land commit.
+Then delete `scratch/` in the pre-land commit.
 
 ## Deferred findings
 
 - **Hand moves in `GameStateEdit`.** Journaled `ClearHand`/`MoveToHand` so
   positions keep replay provenance and open in Academy. Separate engine Task.
+- **Journaled setup for Academy replay** (review f6). `scenario_*` makes
+  `to_replay_json()` fail on every position; 50/105 need a prelude (up to 23
+  choices). Needs journaled hand/graveyard/exile edits in
+  `managym/src/flow/state_edit.rs`, exposing `CreateToken`, `ready`,
+  `attached_to`, `controller` on `Position.setup`. Merges with the hand-moves
+  item above as one engine Task.
+- **Recalibration on 81 TLA positions** (review f7). New report with a
+  committed paragraph, scored against the pass-8 villain; ask whether
+  38-basic shells explain the flat `w64` curve (ρ 0.295). Separate experiment.
 - **Known villain hand.** Puzzles about playing around a specific card need a
   reveal surface (hero observation of a revealed hand card). Engine + policy
   input change; separate Task.
