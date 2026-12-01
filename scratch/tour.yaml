@@ -1,9 +1,9 @@
-at: 7b093555d345165659747f443221808bcf55fab3
+at: 1b3c151c5f672a4a399f1305a79b742cc7ccb940
 first:
   - path: scratch/plan.md
     why: Profile, payment threshold, timing and witness comparisons
   - path: managym/README.md
-    why: What paying Waterbend with Ozai in play means
+    why: How Kuruk pays with Gran-Gran and Ozai present
   - path: managym/src/flow/mana/coupled.rs
     why: Which boards certify a shortfall before branching
   - path: managym/src/flow/mana.rs
@@ -11,4 +11,4 @@ first:
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
     why: Dual-use sources and newly enabled mana grants
   - path: managym/examples/bench_states.rs
-    why: Matched Kuruk fixtures straddling the payment threshold
+    why: Gran-Gran boards straddling the twenty-source threshold

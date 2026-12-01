@@ -91,3 +91,25 @@ At 32, 48 and 64 sources on the payable Ozai board, land steps rebuilt 38, 54 an
 The 10-source Ozai run retired 1,976,223,353 instructions across both layers. At 11 sources the land step rebuilt 12,297 boards. A one-second CPU sample captured 701 main-thread stacks, including 430 on one recursive `CoupledSearch::visit` branch. Both recipes still offered four actions at 20 and 25. For the two recipes together, the actions and land-step digest was `2abde873c2c5d56973906193249d40b75a98939d64d9a3f6ffa9aa196e96b7b5` at sizes 8,9,10 and `0012e0e2c4a3d940d25df291beed5ee554b4c7c359506d91f3e86015139fca48` at 20,25. The missing update-309 action array still prevents direct verification of the original stall.
 
 `gran_gran` in `managym/cards/src/tla.rs` gives the card `StaticAbility::SpellsCostLess`. This changes the price of noncreature spells and cannot supply mana for Kuruk's already priced activation. The wildcard arm in `fixed_waterbend_sources` rejects that rule even with an empty graveyard. On the next pass, cover this rule in `managym/src/flow/mana/coupled.rs` while preserving the exact fallback for rules that can change supply. Retain a representative Gran-Gran board in `managym/examples/bench_states.rs` and a zero-search shortfall assertion in `managym/src/flow/mana/tests/manual_payment/coupled_boards.rs`. Match the digests, then verify sub-millisecond release land steps at 18→19 and 19→20 with the debug payment checks intact.
+
+## Gran-Gran implementation
+
+`1b3c151c5` admits `SpellsCostLess` in the fixed-source check. The spell cost is settled before payment, so the discount cannot increase supply. Both Kuruk recipes now use one creature slot for Gran-Gran when a slot is available beside Kuruk. The payment regression counts Gran-Gran alongside a dual-use source and checks both the shortfall and the first payable pool.
+
+On the same M4 Max, `3637b506f` with the retained Gran-Gran recipe reproduced the 10-source Ozai land step at 129.584 ms and 6,153 board rebuilds. With the fix it took 0.090 ms and nine rebuilds. The complete 10-source actions and land run retired 74,076,895 instructions, down 96.3% from 1,981,484,357.
+
+| Sources before land | Plain land, ms | Ozai land, ms | Ozai board rebuilds, actions / land |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.030 | 0.081 | 5 / 8 |
+| 9 | 0.025 | 0.076 | 5 / 8 |
+| 10 | 0.024 | 0.090 | 6 / 9 |
+| 18 | 0.052 | 0.151 | 10 / 13 |
+| 19 | 0.032 | 0.187 | 10 / 24 |
+| 20 | 0.070 | 0.493 | 22 / 26 |
+| 25 | 0.040 | 0.560 | 26 / 30 |
+
+Both recipes, using `--layers actions,step:land`, matched the synced baseline on the combined digest of offers, payment witnesses and state. Sizes 8,9,10 produced `7403b5b0e8614e8d54948bd8aa368f9a6ccc864d4390dacf7015aba2416456c7` and sizes 20,25 produced `479bfbdef2c149136a38143e05430906899175633c6fa66021c61e076b168f88`. The two pre-sync digests recorded in Decision pass 1 already differed on the synced engine before the fix. The sync added card definitions, and the state digest includes the full catalog digest. At 18,19 the candidate digest was `860bf2e1546c3f4ed97fd6c55994d8c5495adbd94bcc7aeb63c84737f5fabae7`. The original training replay remains unavailable.
+
+All 82 debug payment tests passed, including the zero-state shortfall and the tap-dependent mana cases. The layer payment oracle and all three benchmark fixture tests passed on the synced branch. The Kuruk fixture checked the legal exhaust offer before and after the land drop.
+
+The uninstrumented release controls on the synced base and candidate matched the step digest, all three search behavior and full-score digests, action counts, simulations and zero caps recorded above. Under varying host load, 512 games took 13.85 / 20.46 wall seconds and retired 37,038,677,475 / 37,035,881,861 instructions (base / candidate, −0.008%). Search took 398.23 / 386.89 wall seconds and retired 633,812,598,920 / 634,210,860,098 instructions (+0.063%).
