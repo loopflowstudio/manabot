@@ -107,17 +107,20 @@ impl Game {
                                 format!("{}{}", "{X}".repeat(cost.x as usize), cost_label(&cost))
                             }
                         });
-                        let using = if grant.foretold {
-                            "foretell".to_string()
+                        let route = if grant.foretold {
+                            "using foretell".to_string()
+                        } else if grant.on_adventure {
+                            "from exile on an adventure".to_string()
                         } else {
-                            grant
+                            let using = grant
                                 .origin
                                 .and_then(|id| default_content_pack().definition(id))
                                 .map(|def| def.name.clone())
-                                .unwrap_or_else(|| format!("permission {}", key + 1))
+                                .unwrap_or_else(|| format!("permission {}", key + 1));
+                            format!("using {using}")
                         };
                         format!(
-                            "using {using}{}",
+                            "{route}{}",
                             price.map(|cost| format!(" for {cost}")).unwrap_or_default()
                         )
                     }

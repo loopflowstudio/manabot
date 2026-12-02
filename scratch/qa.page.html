@@ -1,42 +1,51 @@
-<h1>MTG-588 QA: Comprehensive Rules ledger and 27 new cards</h1>
-<p>Debug wheel of this branch (<code data-no-check>bbf0d6740</code> plus the fix below), unzipped to <code>.runs/qa/site</code>; scripts in <code>.runs/qa/</code>.</p>
+<h1>MTG-588 QA: Comprehensive Rules ledger and 27 new cards (second pass)</h1>
+<p>The first pass ran at <code data-no-check>9b92aadc4</code>. 38 commits followed, reworking library reveals, mana announcements and loyalty costs, so this pass re-ran everything on a fresh debug wheel of <code data-no-check>5cbf69c3c</code>, played a game in Academy in a headless browser, and looked into the PR's three red CI jobs.</p>
 
-<h2>1. Engine developer: the ledger guard</h2>
-<p>Ran <code>cargo nextest … --test rules_tests -E 'test(cr_examples)'</code>: passes on 278 rows (43 tested, 3 bug, 32 needs, 56 out-of-scope, 144 unreviewed; 83 in scope resolved). Then made four mistakes a developer would make, one at a time:</p>
-<table>
-<tr><th>Mistake</th><th>Guard message</th></tr>
-<tr><td>Typo in a <code>test</code> path</td><td><code>120.5 #1: missing test cards::lea::cr_120_5_lightning_bolt_typo</code></td></tr>
-<tr><td><code>unreviewed</code> in reviewed section 120</td><td><code>120.5 #1: example in a reviewed section is unreviewed</code></td></tr>
-<tr><td>Bug row relabelled <code>tested</code></td><td><code>704.4 #1: tested row refers to ignored test rules::cr_704_sba::cr_704_4_maro_…</code></td></tr>
-<tr><td>Bug fixed: <code>#[ignore = "MTG-611…"]</code> deleted</td><td><code>704.4 #1: … is no longer ignored; change this row to `tested`</code></td></tr>
-</table>
-<p>The two rules-crate <code>bug</code> tests still fail under <code>--run-ignored only</code> (603.8 #1, 704.4 #1), so their rows are honest.</p>
-
-<h2>2. Player / trainer: the new cards in real games</h2>
-<p><code>unsupported_cards</code> of all 27 names: <code>[]</code>. Biased random play (85 % land/cast/activate) through <code>managym.Env</code> with <code>WORLD_SETUP</code> decks built from the new cards:</p>
+<h2>1. New cards in real games (debug wheel of HEAD)</h2>
+<p>I re-ran the scripts from the first pass, which pick land/cast/activate 85% of the time, through <code>managym.Env</code> with <code>WORLD_SETUP</code> decks made of the new cards:</p>
 <pre>
-sweep  20+60+20 games   errors={}   every new card reached the battlefield or stack
-                        tokens seen: Saproling, Dwarf Berserker, Boo; Chop Down cast
-checks 30 games         violations 0
-  Void Winnower: 296 opponent decisions, 18 cast offers, none even mana value
-  Garruk's Horde / Melek: 644 / 1149 opposing views, each saw exactly one card
-                          of the controller's library; none saw it without a revealer
-frames 24 games         semantic frame errors 0; every new card named in some label
+unsupported_cards(27 new names) = []
+sweep   60 games   errors={}   every new card reached the battlefield or stack (Dwarven Reinforcements,
+                               Altar's Reap, Sorin's Thirst, Arc Trail, Redirect, Rolling Thunder: stack)
+                               tokens: Saproling, Dwarf Berserker, Boo; Chop Down cast
+checks  30 games   violations 0
+  Void Winnower: 296 opponent decisions, 18 cast offers, none of even mana value
+  Garruk's Horde / Melek: 644 / 1149 opposing views, each saw exactly one card of the library
+frames  24 games   semantic frame errors 0; every new card appears in some label
 </pre>
+<p>The counts match the first pass exactly. The seeded games are deterministic, so the library-reveal rework left these observations unchanged.</p>
 
-<h2>3. Fixed: doubled type word in trigger text</h2>
-<p>Walking the semantic decision frames showed Disa the Restless's trigger as Academy and LLM text show it:</p>
+<h2>2. Fixed: "Cast Giant Killer using permission 1"</h2>
+<p>The decision-frame labels included <code>Cast Giant Killer using permission 1 for {W}</code>, which is the offer to cast the creature from exile after Chop Down resolved. A grant with no origin card fell back to a numbered internal key. Every Adventure card had this problem, not just Giant Killer. The grant already records <code>on_adventure</code>, so the label now reads:</p>
 <lf-component name="before-after">
-<div slot="before"><code>Whenever one or more creature creatures you control deal combat damage to a player</code></div>
-<div slot="after"><code>Whenever one or more creatures you control deal combat damage to a player</code></div>
+<div slot="before"><code>Cast Giant Killer using permission 1 for {W}</code></div>
+<div slot="after"><code>Cast Giant Killer from exile on an adventure for {W}</code></div>
 </lf-component>
-<p><code>predicate_description</code> wrote the predicate's card type and then the caller's noun even when the noun is that type. It now omits the type word when the noun names it. <code>catalog_tokens()</code> and <code>runtime_tokens()</code> are identical before and after; no fixture contained the doubled text; the same seeded games replay with the same decision counts.</p>
-<lf-diff path="managym/src/agent/ability_description.rs"></lf-diff>
+<lf-diff path="managym/src/flow/action.rs"></lf-diff>
+<p>The Adventure casting test now checks that the recast label contains this text. It fails against the old extension (<code>…Smaug, the Great Calamity using permission 1 for {5}{R}{R}</code>).</p>
+<lf-diff path="tests/semantic/test_casting_profiles.py"></lf-diff>
+
+<h2>3. Academy in a browser</h2>
+<p><code>managym academy play --deck deckA.txt --opponent-deck deckB.txt --opponent heuristic</code> used Giant Killer, Garruk's Horde, Tarmogoyf, Viridian Joiner, Jade Mage, Dryad Arbor and Search Party Captain against Void Winnower, Melek, Arc Trail, Rolling Thunder, Wall of Tears and Thunderscape Familiar. A Playwright script played 38 turns through the real page and never attacked. There were no page errors and no server exceptions.</p>
+<img src="qa-horde-reveal.png" alt="Garruk's Horde revealing Giant Killer; Cast Giant Killer from library offered with its tray">
+<p>Garruk's Horde shows the top card in History ("You revealed Giant Killer") and offers "Cast Giant Killer from library" with a tray preview. Tarmogoyf is 0/1 with empty graveyards and grows to 2/3 later. Jade Mage's Saprolings stack into a group of 34. Opening <code>/?game=&lt;id&gt;</code> in a fresh browser resumed the game at a decision that offered "Play Dryad Arbor".</p>
+<img src="qa-board-turn38.png" alt="Turn 38 board with 34 Saprolings, Garruk's Horde, Giant Killer, and the opponent's Void Winnower">
+
+<h2>4. The PR's red CI, at <code data-no-check>5cbf69c3c</code></h2>
+<table>
+<tr><th>Job</th><th>Cause</th><th>Fix</th></tr>
+<tr><td>Integration (sim)</td><td><code>test_accumulate_wisdom_ordering…</code> still expected the old bottom-order prompt. Commit <code data-no-check>af919fd7c</code> changed it to "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."</td><td>Updated the test to the new text.</td></tr>
+<tr><td>Rust Tests</td><td><code>hidden_knowledge_public_prefix_survives_a_pending_inspection</code>: the viewer could not determinize after the opponent surveilled three publicly known top cards (<code>no sampled deal satisfies retained selection commitments</code>). <code>inspection_slots</code> now keys by the current library top, but <code>rebind_commitments</code> recomputed it in the dealt world. There, other objects sit on top, the keys no longer matched the retained slots, the inspection filter dropped out, and library knowledge failed every retry.</td><td><code>HiddenCommitments</code> now reads the inspection slots once at the root, beside the other commitments. All three samplers use that copy.</td></tr>
+<tr><td>Rust Tests (hidden by fail-fast)</td><td><code>snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends</code>: the fixture injects Hakoda and republishes priority. Publishing no longer reconciles top access (it happens at instruction boundaries now), so the top was never pinned.</td><td>The fixture calls <code>refresh_visible_library_tops</code> after injection, as <code>scenario_refresh_priority</code> does.</td></tr>
+<tr><td>Academy UI</td><td><code>game-history.spec.ts</code> "an unfinished game stays in History…" failed at line 98 (<code>/</code> showed no game) on two of the last four CI runs.</td><td>Passed both times with <code>--repeat-each 2</code> on the release config locally. This branch does not touch the UI. Not fixed: it looks like a CI timing flake.</td></tr>
+</table>
+<lf-diff path="managym/src/flow/selection_sampling.rs"></lf-diff>
+<lf-diff path="managym/src/flow/resolution_tests.rs"></lf-diff>
+<p>After the fixes, the full Rust workspace passes in debug nextest with no fail-fast (2701 tests).</p>
 
 <h2>What works, what wasn't reached, what's still wrong</h2>
 <ul>
-<li><b>Works:</b> ledger guard catches each mistake with the row and remedy; new cards and tokens play in 130+ games without errors; Void Winnower and library-top reveal hold their invariants from both viewers.</li>
-<li><b>Not reached:</b> Academy in a browser (checked the semantic frames it renders instead); Rolling Thunder cast under an opposing Void Winnower and Felidar Sovereign's win did not occur in random play (both have directed Rust tests); the full Rust suites, Engine Budget and Python consumer tests are left to CI.</li>
-<li><b>Still wrong (tracked):</b> MTG-611 (state triggers during resolution, 603.8 #1 and 704.4 #1) and MTG-612 (CR 111.4 token names).</li>
-<li><b>Note:</b> local rustfmt 1.9.0 reformats 11 files this branch never touched; only the edited file was kept.</li>
+<li><b>Works:</b> all 27 new cards and their tokens play through Env and Academy without errors. Library-top reveal and Void Winnower behave correctly from both viewers. Adventure recasts are now labelled. The engine suite is green in debug.</li>
+<li><b>Not reached:</b> combat in Academy (the script declined every attack). Felidar Sovereign's win and Rolling Thunder under an opposing Winnower never came up in random play; both have directed Rust tests. The Engine Budget is left to CI.</li>
+<li><b>Still wrong:</b> the Academy game-history flake above. MTG-611 (state triggers during resolution, 603.8 #1 and 704.4 #1) and MTG-612 (CR 111.4 token names) are still open.</li>
 </ul>
