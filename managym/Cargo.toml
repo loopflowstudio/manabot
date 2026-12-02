@@ -1,6 +1,6 @@
 # Keep the target inline. Maturin prunes [lib] when the staged Python package
-# and Rust crate share a directory, even though it archives extension.rs.
-lib = { name = "managym", path = "extension.rs", crate-type = ["cdylib", "rlib"] }
+# and Rust crate share a directory, even though it archives src/extension.rs.
+lib = { name = "managym", path = "src/extension.rs", crate-type = ["cdylib", "rlib"] }
 
 [package]
 name = "managym"

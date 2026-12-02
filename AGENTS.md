@@ -501,7 +501,7 @@ change already touches it; do not rewrite a module only for style. Rust in
 - Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
   Maturin prunes a `[lib]` table during source distribution assembly when the
   staged Python package and Rust crate share a directory. Check that Cargo
-  still selects `extension.rs` from the unpacked archive.
+  still selects `managym/src/extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -680,7 +680,7 @@ types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 files in place. `managym-cards` collects their definitions and exports
 `managym_card_sets() -> CardSets`. The engine's `ContentPack` uses this
 provider for cards, tokens, emblems, meld results and printing lookups. The thin top crate (`managym`,
-`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+`managym/src/extension.rs`) links `managym-engine` and `managym-cards`.
 Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,

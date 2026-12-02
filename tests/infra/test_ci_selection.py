@@ -88,7 +88,7 @@ def selected(
         ("scripts/play.py", {"python_unit", "protocol_v1", "clean_machine_play"}),
         ("managym/src/flow/decision.rs", JOBS),
         ("managym/src/Cargo.toml", JOBS),
-        ("managym/extension.rs", JOBS),
+        ("managym/src/extension.rs", JOBS),
         ("managym/state/Cargo.toml", JOBS),
         ("managym/cards/Cargo.toml", JOBS),
         ("managym/cards/sets/h_l/Cargo.toml", JOBS),

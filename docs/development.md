@@ -70,9 +70,20 @@ launcher to reproduce a historical experiment; use its isolated frozen source.
 ### Rust worktrees and build cache
 
 When working across multiple Git worktrees on one machine, manabot uses
-Loopflow's shared build cache (`scripts/build_cache.py` in `loopflow`) so a
-fresh worktree reuses compiled dependencies instead of building cold. Create a
-worktree and check its cache status from inside the new checkout:
+Loopflow's shared build cache. Install or refresh the hook from any manabot
+checkout using a Loopflow revision that includes nested Cargo target discovery.
+Older revisions look for `target/` at the repository root. Manabot's Cargo
+workspace and target are under `managym/`.
+[LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
+
+```bash
+uv run --no-project --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
+```
+
+`install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
+records this repository's worktrees in `~/.cache/loopflow/sccache.json`, and
+installs the shared Git `post-checkout` hook. Create a worktree and check its
+cache status from inside the new checkout:
 
 ```bash
 git worktree add --detach ../manabot.try-seed HEAD
@@ -89,42 +100,27 @@ Rust     55 hits, 107 misses
 cache    10.0 GiB of 10.0 GiB
 ```
 
-A directed test in `managym/` then compiles only the units Cargo marks stale.
-If registration stopped the shared daemon, this build starts its successor
-with the new root loaded.
+The hook registers the checkout root for `sccache`. If registration stopped
+the shared daemon, the next build starts its successor with the root loaded.
+Separately, the hook finds `managym/Cargo.lock` and attempts to copy-on-write
+clone an idle sibling's `managym/target/debug/{.fingerprint,build,deps}`.
+Each checkout builds its own executables and owns its incremental state.
+
+The `seed` line reports the clone receipt in `managym/target/.loopflow-seed`.
+Cargo decides which units it can reuse. Run a directed test with verbose
+output and look for `Fresh` units:
 
 ```bash
 cd managym
-CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+CARGO_BUILD_JOBS=2 cargo test --locked -v -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-Manabot does not ship a separate cache script. Install or refresh the machine
-cache once from any manabot checkout using a local `loopflow` checkout:
-
-```bash
-uv run --no-project --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
-```
-
-`install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
-records this repository's worktrees in `~/.cache/loopflow/sccache.json`, and
-installs `loopflow-build-cache.py` into the shared `.git/hooks/post-checkout`
-hook. On each new worktree checkout, the hook:
-
-- discovers every tracked `Cargo.lock` (`managym/Cargo.lock` here) and
-  copy-on-write clones an idle built sibling's
-  `managym/target/debug/{.fingerprint,build,deps}` into `managym/target`,
-  omitting `incremental/` and uplifted binaries so each checkout builds its own
-  executables and owns its incremental state;
-- writes `managym/target/.loopflow-seed` beside the cloned artifacts so `status`
-  only reports a seed that Cargo actually reads;
-- registers the checkout root in `~/.cache/loopflow/sccache.json` and stops a
-  serving `sccache` daemon that lacks the new root so the next build loads it.
-
-Seeding requires APFS (macOS) or a reflink-capable Linux filesystem and an idle
-sibling whose Cargo fingerprints predate the new checkout's files. When none is
-available, the checkout falls back to a cold `managym/target` backed by the
-shared `sccache`. For an existing worktree created before the hook was
-installed (or after clearing `managym/target`), run the hook directly:
+On a fresh checkout, an absent seed receipt or a seed reported for root
+`target/` means Cargo starts with a cold `managym/target`. A registered
+checkout can still get `sccache` hits on that build. Cloning requires APFS
+(macOS) or a reflink-capable Linux filesystem and an idle, built sibling.
+For an existing worktree created before the hook was installed, or after
+clearing `managym/target`, run the hook directly from the checkout root:
 
 ```bash
 HOOK="$(git rev-parse --git-path hooks/loopflow-build-cache.py)"
@@ -141,7 +137,7 @@ Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
-**Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
+**Rust managym workspace** (`managym/Cargo.toml`,
 `managym/src/**`, `managym/state/**`, `managym/cards/**`, `managym/tests/**`):
 
 ```bash
