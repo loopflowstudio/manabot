@@ -389,8 +389,11 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
-Private moves discard uncertain locations; both world samplers preserve the
-remaining facts. Search forks by full clone: clone the
+Private moves discard uncertain locations and both world samplers preserve the
+remaining facts. Under CR 401.5, a top card that changes during a cast,
+activation or special action stays concealed through costs and nested mana
+abilities. The engine reveals it when the enclosing operation commits if a
+rule grants that access. Search forks by full clone: clone the
 `Game` before a normal Command `apply` and compare `search_state::witness` to
 check that the source is unchanged. Exercise nested choices through Commands,
 not by direct calls to resolution helpers.

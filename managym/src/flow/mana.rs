@@ -31,6 +31,7 @@ use crate::{
             TappedForMana,
         },
         game::{ActivationSource, Game, PendingChoice},
+        knowledge::Announcement,
         payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::{Asker, Characteristics},
@@ -4645,6 +4646,7 @@ impl Game {
 
     /// Produce mana and retain any triggered choice before advancing its caller.
     fn produce_fixed_tap(&mut self, player: PlayerId, permanent: PermanentId) -> Option<usize> {
+        self.begin_announcement(Announcement::Mana);
         let before = (self.pending_choice.is_none()
             && self.state.suspended_decision.is_none()
             && self.mana_capture(player).is_some())
@@ -4669,6 +4671,7 @@ impl Game {
             });
             return None;
         }
+        self.complete_announcement(Announcement::Mana);
         Some(start)
     }
 
@@ -5190,7 +5193,11 @@ impl Game {
             return Err(AgentError("illegal mana activation".into()));
         }
         self.begin_mana_activation(player, permanent, ability_index);
-        self.advance_mana_upfront()
+        self.advance_mana_upfront().inspect_err(|_| {
+            self.abort_announcement(Announcement::Mana);
+        })?;
+        self.state.priority_mut().clear_loop_watch();
+        Ok(())
     }
 
     fn begin_mana_activation(
@@ -5199,6 +5206,7 @@ impl Game {
         permanent: PermanentId,
         ability_index: usize,
     ) {
+        self.begin_announcement(Announcement::Mana);
         let characteristics = self.characteristics(permanent);
         let ability = &characteristics.activated_abilities[ability_index];
         let raw = self.layer_view(permanent);
@@ -5511,7 +5519,7 @@ impl Game {
             .add(&produced, Some(origin));
         let tapped = self.tapped_for_mana(permanent);
         let bonuses = self.production_bonuses(player, &tapped);
-        self.resolve_mana_bonuses(player, source, &produced, bonuses, None, commit_start)
+        self.resolve_mana_bonuses(player, source, &produced, bonuses, commit_start)
     }
 
     /// A tap's deterministic output or, if a bonus opens a choice, the
@@ -5652,14 +5660,13 @@ impl Game {
     /// `player`'s pool (CR 605.4a): a fixed or single-type bonus adds at
     /// once; a choice among several produced types suspends as a
     /// `ManaChoice` naming its source and holding the rest. Returns that
-    /// choice, or the caller's `resume` when every bonus resolved.
+    /// choice if one is needed.
     pub(crate) fn resolve_mana_bonuses(
         &mut self,
         player: PlayerId,
         tapped: ObjectId,
         produced: &Mana,
         bonuses: Vec<PendingManaBonus>,
-        resume: Option<Box<Decision>>,
         commit_start: Option<usize>,
     ) -> Option<Box<Decision>> {
         let mut pending = bonuses.into_iter();
@@ -5676,7 +5683,7 @@ impl Game {
                         pending: pending.collect(),
                         commit_start,
                     },
-                    resume,
+                    resume: None,
                 }));
             }
             if let Some(mana) = choices.pop() {
@@ -5684,7 +5691,7 @@ impl Game {
                 self.state.mana_pool_mut(player).add(&mana, Some(origin));
             }
         }
-        resume
+        None
     }
 
     /// The same witness used by automatic production determines PayCost offers.

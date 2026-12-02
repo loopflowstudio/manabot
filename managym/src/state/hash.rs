@@ -235,11 +235,10 @@ struct CanonicalMatchState<'a> {
     zones: &'a crate::state::zone::ZoneManager,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
-    #[serde(
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "crate::state::game_object::exact"
-    )]
-    library_top_announcement: Option<&'a [Option<ObjectId>]>,
+    // The pending operation and current tops already encode the unchanged
+    // case. Only the seats whose new top must stay hidden add state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_announcement: Option<u8>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -353,8 +352,8 @@ impl<'a> CanonicalMatchState<'a> {
             zones,
             library_top_exposure: library_top_exposure.as_deref(),
             library_top_announcement: library_top_announcement
-                .as_deref()
-                .map(|tops| tops.as_slice()),
+                .as_ref()
+                .and_then(|announcement| announcement.changed()),
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,

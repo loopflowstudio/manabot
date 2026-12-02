@@ -68,3 +68,88 @@ fn cr_606_5_carth_changes_positive_and_negative_loyalty_costs() {
     );
     settle(&mut s);
 }
+
+#[test]
+fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, move_to_hand, set_counters},
+        inspect::{card_of, top_activation},
+        play::{activate, pay_rest},
+    };
+    use managym::{
+        flow::{event::GameEvent, game::PendingChoice, payment::CostComponent},
+        state::{
+            card::{ActivatedAbilityDefinition, LoyaltyCost},
+            effect::{Affected, EffectDuration, Modification},
+            game_object::PlayerId,
+            mana::ManaCost,
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    for printed in [-1, -3] {
+        let mut s = five_color_unfunded_setup(&["Carth the Lion", "Chandra, Flameshaper"]);
+        let carth = s.force_permanent_on_battlefield(0, "Carth the Lion");
+        let walker = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+        let walker_object = card_of(&s, walker);
+        s.force_permanent_on_battlefield(0, "Mountain");
+        move_to_hand(&mut s, "Forest");
+        move_to_hand(&mut s, "Swamp");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+        s.game_mut().state[walker_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            loyalty: Some(LoyaltyCost::Fixed(printed)),
+            mana_cost: ManaCost::parse("{R}"),
+            discard_card: true,
+            add_counters: Some((CounterKind::Loyalty, 2)),
+            remove_counters: Some((CounterKind::Loyalty, 1)),
+            ..Default::default()
+        }];
+        activate(&mut s, walker, 0);
+        let delta = i32::from(printed) + 1;
+        let Some(PendingChoice::Pay { payment, .. }) = &s.game().pending_choice else {
+            panic!("expected locked mana payment");
+        };
+        let value = serde_json::to_value(payment).unwrap();
+        assert!(payment.owed.contains(&CostComponent::Loyalty(delta)));
+        assert!(value["owed"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!({"Loyalty": delta})));
+
+        let mut fork = s.clone();
+        fork.restore(&s.snapshot());
+        let carth_object = card_of(&s, carth);
+        move_card(&mut s, carth_object, ZoneType::Graveyard);
+        fork.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Object(carth_object)],
+            Modification::Control,
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(
+            fork.game().state.permanents[carth]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(1),
+        );
+        for s in [&mut s, &mut fork] {
+            pay_rest(s);
+            assert_eq!(top_activation(s).loyalty_change, Some(delta));
+            assert_eq!(
+                s.game().state.permanents[walker]
+                    .as_ref()
+                    .unwrap()
+                    .counter_count(CounterKind::Loyalty),
+                5 + delta - 1 + 2
+            );
+            assert!(s.game_mut().drain_events().iter().any(|event| matches!(
+                event,
+                GameEvent::LoyaltyAbilityActivated { counters_removed, .. }
+                    if *counters_removed == (-delta) as u32
+            )));
+        }
+    }
+}

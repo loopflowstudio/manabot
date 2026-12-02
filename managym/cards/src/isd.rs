@@ -5,7 +5,8 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     AdditionalCost, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
+    StaticRestriction, StaticScope,
 };
 use managym_state::mana::ManaCost;
 use managym_state::permanent::CounterKind;
@@ -171,10 +172,11 @@ fn vampire_interloper() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            // Migrate with the other empty predicates to Restriction::CantBlock with scope This.
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantBlock,
+                scope: StaticScope::This,
+                unless: None,
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -14,7 +14,6 @@ use crate::{
     state::{
         card::{BlockRestriction, Restriction, StaticAbility},
         game_object::{PermanentId, PlayerId},
-        predicate::CardPredicate,
     },
 };
 
@@ -50,13 +49,22 @@ impl Game {
             StaticAbility::AttacksDespiteDefender(condition) if self.check_static_condition(condition, controller)))
     }
 
-    pub(crate) fn cant_block_unconditionally(
-        &self,
+    /// Prohibitions that apply regardless of the attacker, with their
+    /// imposing permanent. The target itself represents an own restriction
+    /// or a resolved effect ("can't block this turn").
+    fn block_prohibition_sources<'a>(
+        &'a self,
+        board: &'a LayerBoard,
         id: PermanentId,
-        view: &Characteristics,
-    ) -> bool {
-        self.cant_block(id) || view.static_abilities.iter().any(|ability| matches!(ability,
-            StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate)) if *predicate == CardPredicate::default()))
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.cant_block(id)
+            .then_some(id)
+            .into_iter()
+            .chain(self.restriction_sources(board, id, Restriction::CantBlock))
+    }
+
+    pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
+        self.with_layer_board(|board| self.block_prohibition_sources(board, id).collect())
     }
 
     pub(crate) fn cant_be_blocked_unconditionally(
@@ -483,11 +491,7 @@ impl Game {
         !permanent.tapped
             && view.is_creature()
             && !self.cant_attack_or_block(id, view, permanent.controller)
-            && !self.cant_block_unconditionally(id, view)
-            && self
-                .restriction_sources(board, id, Restriction::CantBlock)
-                .next()
-                .is_none()
+            && self.block_prohibition_sources(board, id).next().is_none()
     }
 
     pub(super) fn blocker_can_block_attacker(

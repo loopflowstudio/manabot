@@ -328,6 +328,7 @@ impl Game {
                     | CostComponent::Life(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
                     | CostComponent::TapGrantor(_) => None,
@@ -1343,6 +1344,7 @@ impl Game {
             CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
             | CostComponent::TapGrantor(_) => {
@@ -1374,36 +1376,9 @@ impl Game {
             self.presentation_cut();
             return Ok(());
         }
-        let starts_announcement = matches!(
-            action,
-            Action::PlayLand { .. }
-                | Action::CastSpell { .. }
-                | Action::ActivateAbility { .. }
-                | Action::ActivateCardAbility { .. }
-                | Action::Foretell { .. }
-                | Action::TurnFaceUp { .. }
-                | Action::TapForMana { .. }
-        );
-        let opened = starts_announcement && self.begin_library_top_announcement();
-        if let Err(error) = self.dispatch_action(action) {
-            if opened {
-                self.end_library_top_announcement();
-            }
-            return Err(error);
-        }
-        self.finish_library_top_announcement();
+        self.dispatch_action(action)?;
         self.refresh_visible_library_tops();
         self.presentation_cut();
-        if starts_announcement
-            && !matches!(
-                action,
-                Action::TurnFaceUp { .. } | Action::TapForMana { .. }
-            )
-        {
-            // CR 104.4b: a player who acts at priority has broken any loop.
-            // A rejected action changed nothing, so it leaves the watch.
-            self.state.priority_mut().clear_loop_watch();
-        }
         Ok(())
     }
 
@@ -1468,17 +1443,23 @@ impl Game {
                     .manifest_cost(*object)
                     .ok_or_else(|| AgentError("no manifest turn-up cost".into()))?
                     .clone();
-                let mut frame = EffectFrame::new(*player, Vec::new());
-                frame.bind_source(Some(*object), Some(*object));
-                frame.completion = FrameCompletion::TurnFaceUp(*object);
-                let mut payment =
-                    PaymentProgress::new(*player, vec![CostComponent::mana(cost)], vec![], vec![]);
-                payment.committed = true;
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    frame,
-                    decision: Decision::Payment(payment),
-                });
-                Ok(())
+                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                    let mut frame = EffectFrame::new(*player, Vec::new());
+                    frame.bind_source(Some(*object), Some(*object));
+                    frame.completion = FrameCompletion::TurnFaceUp(*object);
+                    let mut payment = PaymentProgress::new(
+                        *player,
+                        vec![CostComponent::mana(cost)],
+                        vec![],
+                        vec![],
+                    );
+                    payment.committed = true;
+                    *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+                        frame,
+                        decision: Decision::Payment(payment),
+                    });
+                    Ok(())
+                })
             }
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {

@@ -26,6 +26,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
             SpellTargeting,
         },
+        knowledge::Announcement,
         payment::{bargain_cost, AnnouncedSpell, Help, Operation, Payment},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
@@ -757,30 +758,32 @@ impl Game {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
-        // CR 305.2 — Track one normal land play per turn.
-        let controller = (self.state[object].owner != player).then_some(player);
-        self.spend_play_route(player, cast.route);
-        self.state.turn.lands_played += 1;
-        if let Some(sink) = self.presentation.as_deref_mut() {
-            sink.land_play = Some(object);
-        }
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.batch = Some(self.event_batch(
-            EventBinding::None,
-            [self.zone_move_proposal(
-                object,
-                ZoneType::Battlefield,
-                ZoneEntry {
-                    controller,
-                    face: EntryFace::played_as(profile),
-                    library_top_departure: self.is_library_top(object),
-                    ..Default::default()
-                },
-            )],
-        ));
-        frame.completion = FrameCompletion::PlayLand;
-        self.run_frame(frame);
-        Ok(())
+        self.announce(Announcement::Land, |game| {
+            // CR 305.2 — Track one normal land play per turn.
+            let controller = (game.state[object].owner != player).then_some(player);
+            game.spend_play_route(player, cast.route);
+            game.state.turn.lands_played += 1;
+            if let Some(sink) = game.presentation.as_deref_mut() {
+                sink.land_play = Some(object);
+            }
+            let mut frame = EffectFrame::new(player, Vec::new());
+            frame.batch = Some(game.event_batch(
+                EventBinding::None,
+                [game.zone_move_proposal(
+                    object,
+                    ZoneType::Battlefield,
+                    ZoneEntry {
+                        controller,
+                        face: EntryFace::played_as(profile),
+                        library_top_departure: game.is_library_top(object),
+                        ..Default::default()
+                    },
+                )],
+            ));
+            frame.completion = FrameCompletion::PlayLand;
+            game.run_frame(frame);
+            Ok(())
+        })
     }
 
     pub(crate) fn cast_spell_action(
@@ -825,15 +828,17 @@ impl Game {
                 &board.play_rules[player.0].cast_prohibitions,
             )?;
         }
-        if self.cast_needs_x_announcement(object, cast) {
-            self.pending_choice = Some(PendingChoice::AnnounceX {
-                player,
-                object,
-                cast,
-            });
-            return Ok(());
-        }
-        self.begin_kicker_choice(player, object, cast)
+        self.announce(Announcement::Spell, |game| {
+            if game.cast_needs_x_announcement(object, cast) {
+                game.pending_choice = Some(PendingChoice::AnnounceX {
+                    player,
+                    object,
+                    cast,
+                });
+                return Ok(());
+            }
+            game.begin_kicker_choice(player, object, cast)
+        })
     }
 
     /// Announcement and read-only explanation use the selected casting cost,
@@ -1785,7 +1790,7 @@ impl Game {
             targets: targets.clone(),
         });
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
-        self.end_library_top_announcement();
+        self.complete_announcement(Announcement::Spell);
     }
 
     /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or
@@ -1867,31 +1872,33 @@ impl Game {
         if !self.can_tap_grantor(ability) {
             return Err(AgentError("grantor cannot tap".into()));
         }
-        if ability.announces_x() {
-            if !self.has_legal_activation_x(player, permanent_id, ability_index, ability) {
-                return Err(AgentError("no payable value of X".into()));
+        self.announce(Announcement::Ability, |game| {
+            if ability.announces_x() {
+                if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {
+                    return Err(AgentError("no payable value of X".into()));
+                }
+                game.pending_choice = Some(PendingChoice::ActivationX {
+                    player,
+                    permanent: permanent_id,
+                    ability_index,
+                    ability: Box::new(ability.clone()),
+                });
+                return Ok(());
             }
-            self.pending_choice = Some(PendingChoice::ActivationX {
+            if ability
+                .tap_power()
+                .is_some_and(|(power, _)| game.crew_power_available(player, permanent_id) < power)
+            {
+                return Err(AgentError("not enough power to crew or saddle".into()));
+            }
+            game.begin_activation_targets(
                 player,
-                permanent: permanent_id,
+                ActivationSource::Permanent(permanent_id),
                 ability_index,
-                ability: Box::new(ability.clone()),
-            });
-            return Ok(());
-        }
-        if ability
-            .tap_power()
-            .is_some_and(|(power, _)| self.crew_power_available(player, permanent_id) < power)
-        {
-            return Err(AgentError("not enough power to crew or saddle".into()));
-        }
-        self.begin_activation_targets(
-            player,
-            ActivationSource::Permanent(permanent_id),
-            ability_index,
-            Box::new(ability.clone()),
-            0,
-        )
+                Box::new(ability.clone()),
+                0,
+            )
+        })
     }
 
     pub(super) fn loyalty_cost_adjustment(&self, player: PlayerId, source: PermanentId) -> i32 {
@@ -2066,13 +2073,15 @@ impl Game {
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
-        self.begin_activation_targets(
-            player,
-            ActivationSource::Card(card),
-            ability_index,
-            ability,
-            0,
-        )
+        self.announce(Announcement::Ability, |game| {
+            game.begin_activation_targets(
+                player,
+                ActivationSource::Card(card),
+                ability_index,
+                ability,
+                0,
+            )
+        })
     }
 
     pub(crate) fn check_permanent_activation_terms(

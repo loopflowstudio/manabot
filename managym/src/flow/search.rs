@@ -187,6 +187,7 @@ impl Game {
                 mix_seed(seed, attempt)
             };
             self.determinize_zones(perspective, commitments, sample_seed);
+            self.rebind_announced_library_tops();
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);

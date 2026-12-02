@@ -478,6 +478,7 @@ impl ReadSet {
                 }
                 self.selector(of);
             }
+            EffectValue::CardsInHand => self.read_hand_size(),
             EffectValue::DistinctManaValues { of } => self.selector(of),
             EffectValue::LifeTotal(_)
             | EffectValue::LifeAboveStarting(_)
@@ -487,10 +488,14 @@ impl ReadSet {
         }
     }
 
+    fn read_hand_size(&mut self) {
+        self.state.hand = true;
+    }
+
     fn layer_value(&mut self, value: &LayerValue) {
         if let LayerValue::Count(count) = value {
             match count.as_ref() {
-                LayerCount::CardsInHand => self.state.hand = true,
+                LayerCount::CardsInHand => self.read_hand_size(),
                 LayerCount::CreatureTypes { .. } => self.fields |= SUBTYPES,
                 LayerCount::ColorsAmong(p) => {
                     self.fields |= COLORS;
@@ -2079,9 +2084,7 @@ impl Eval<'_, '_, '_> {
                 .filter(move |&id| self.matches(id, p, source))
         };
         match count {
-            LayerCount::CardsInHand => {
-                self.game.state.zones.size(ZoneType::Hand, controller) as i32
-            }
+            LayerCount::CardsInHand => self.game.hand_size(controller),
             LayerCount::CreatureTypes { max } => {
                 let Some(id) = affected else {
                     return 0;

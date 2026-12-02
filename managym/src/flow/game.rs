@@ -21,6 +21,7 @@ use crate::{
         combat::CombatState,
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
+        knowledge::LibraryTopAnnouncement,
         payment::Payment,
         priority::PriorityState,
         statics::DerivedCache,
@@ -120,7 +121,7 @@ pub struct GameState {
     pub(crate) library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>,
     /// Tops still unchanged since casting, activation, or a special action
     /// began. A new top stays hidden until the action finishes (CR 401.5).
-    pub(crate) library_top_announcement: Option<Box<[Option<ObjectId>; 2]>>,
+    pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
     pub turn: TurnState,
     pub priority: PriorityState,
     pub stack_objects: Vec<StackObject>,
@@ -758,14 +759,15 @@ impl TrackedState {
         }
     }
 
-    pub(super) fn library_top_announcement_mut(
-        &mut self,
-    ) -> &mut Option<Box<[Option<ObjectId>; 2]>> {
+    pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
         &mut self.state.library_top_announcement
     }
 
     pub(super) fn renew_library_top(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
         let renewed = self.state.zones.renew_library_top(owner, object);
+        if let Some(announcement) = &mut self.state.library_top_announcement {
+            announcement.renew_top(owner, object, renewed);
+        }
         self.state.library_order_pins[owner.0].remove(&object);
         self.state.objects[object.slot()].id = self.state.id_gen.next_id();
         renewed

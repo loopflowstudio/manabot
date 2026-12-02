@@ -19,6 +19,7 @@ use crate::{
     flow::{
         event::GameEvent,
         game::Game,
+        knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
         play::CastAuthority,
         proposed_event::{
@@ -1672,17 +1673,19 @@ impl Game {
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
+                        self.complete_announcement(Announcement::Ability);
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
                             self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
                         }
+                        self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().start_round(frame.controller);
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
                     FrameCompletion::PlayLand => {
-                        self.end_library_top_announcement();
+                        self.complete_announcement(Announcement::Land);
                         return Ok(());
                     }
                     FrameCompletion::Spell { object, attach_to } => {
@@ -2577,33 +2580,38 @@ impl Game {
         self.state.mana_pool_mut(player).add(mana, origin);
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
-        let next = match production {
+        let bonus = match production {
             ManaProduction::Output {
                 source: Some(source),
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, start)
             }
-            ManaProduction::Output { .. } => resume.take(),
+            ManaProduction::Output { .. } => None,
             ManaProduction::Bonus {
                 tapped,
                 produced,
                 pending,
                 ..
-            } => self.resolve_mana_bonuses(
-                player,
-                *tapped,
-                produced,
-                std::mem::take(pending),
-                resume.take(),
-                start,
-            ),
+            } => {
+                self.resolve_mana_bonuses(player, *tapped, produced, std::mem::take(pending), start)
+            }
         };
         if let Some(before) = before {
             let produced = self.state.players[player.0].mana_pool.total() - before;
             self.mana_capture(player).unwrap().float(produced);
         }
+        let next = if let Some(mut bonus) = bonus {
+            let Decision::ManaChoice { resume: caller, .. } = bonus.as_mut() else {
+                unreachable!("only a choice of bonus mana can suspend production");
+            };
+            *caller = resume.take();
+            Some(bonus)
+        } else {
+            self.complete_announcement(Announcement::Mana);
+            resume.take()
+        };
         if let Some(next) = next {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);

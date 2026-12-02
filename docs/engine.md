@@ -1926,8 +1926,10 @@ A continuous library-top reveal keeps one appearance while the same card stays
 public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
 printing they learned while it was public. A controller-only look provides
-private knowledge. If the top changes during casting, activation, or a special
-action, top access resumes when that action finishes (CR 401.5).
+private knowledge. A cast, activation or special action holds a changed top
+out of view until that operation commits (CR 401.5). Mana abilities paid within
+the operation preserve its boundary. An unknown replacement top stays eligible
+for sampling until a viewer learns it.
 
 ```rust
 for card in game.state.zone_cards(ZoneType::Hand, player) {
