@@ -3,3 +3,5 @@ MTG-572 uses u100 as its first read and seed 40902 to pair the screen. The adapt
 The refreshed two-arm quote required a new rental. Start the control in the named L4’s available slot and keep the second arm pending while both slots are occupied.
 
 The first pair on the second L4 tests longer per-decision credit (decision-085) alongside the same policy lambda as the control applied per own turn (policy-050). Both use the PR #700 source. Keep the pre-optimization control as launched and disclose the throughput difference when matching training time.
+
+The four G4 jobs were submitted together to retry the refused four-slot acquisition. The no-individual-cap instruction arrived after their submission. Keep their existing Etude addresses and apply the new admission rule to future submissions.

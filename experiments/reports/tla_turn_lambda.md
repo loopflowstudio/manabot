@@ -1,6 +1,6 @@
 # Own-turn trace decay on TLA trophies
 
-**Exploratory, December 2 at 23:05 UTC.** Three of the twelve Stage 1 runs have placements. The control reached update 55 on the original L4. Etude placed the higher per-decision policy λ (0.85) and the own-turn policy λ (0.50) on the second L4. The control’s latest delivered raw checkpoint is update 50, at 15,185 active training seconds. Held-out strength, cast timing and critic calibration await update 100.
+**Exploratory, December 2 at 23:13 UTC.** Etude admitted seven of twelve Stage 1 arms. The control reached update 56 on the original L4. The higher per-decision policy λ (0.85) and the own-turn policy λ (0.50) each reached update 1 on the second L4. Four candidates await a G4 assignment after provider refusals. Etude rejected a quote without a per-job dollar cap for the next candidate. The control’s latest delivered raw checkpoint is update 50, at 15,185 active training seconds. Held-out strength, cast timing and critic calibration await update 100.
 
 The candidates use the teacher-forward optimization in PR #700. The control began before that change. The matched-update comparison keeps the same training objective, while a matched-time comparison also reflects the difference in teacher computation. The first seven control updates below supply an early numerical-health and retention baseline.
 
@@ -50,7 +50,7 @@ Every stage is a prefix of the same planned 400-update schedule. Policy-only kic
 
 ### 1. Held-out playing strength (vs incumbent control and `native-v4`)
 
-Etude recorded zero update-100 checkpoints and zero evaluation runs at 23:05 UTC. The control’s update-50 policy is available for bracketing training time once a candidate reaches the screen.
+Etude recorded zero update-100 checkpoints and zero evaluation runs at the latest inventory. The control’s update-50 policy is available for bracketing training time once a candidate reaches the screen.
 
 ### 2. Cast timing patience, actor pass retention, and critic calibration
 
@@ -76,10 +76,10 @@ Training remained numerically healthy through update 7: `0` nonfinite values, `0
 | Stage / activity | Runs finished | Held-out games | Measured pace | Cost / commitment (USD) | Status |
 | --- | ---: | ---: | --- | ---: | --- |
 | Local CPU execution check (u1 + clock-switch u2) | 1 check | `0` | Unscored CPU check | `$0.00` | Passed offline |
-| Stage 1 — 12-arm u100 screen (seed `40902`, Colab) | `0 / 12` | `0` | `325.5` s/update avg (`2,872` games/hr, `6.18` ms/dec); `267.4` s/update at u6–7 (`3,514` games/hr) | `$5.40` committed | Control at u55, two candidates setting up on the second L4, nine awaiting capacity |
+| Stage 1 — 12-arm u100 screen (seed `40902`, Colab) | `0 / 12` | `0` | `325.5` s/update avg (`2,872` games/hr, `6.18` ms/dec); `267.4` s/update at u6–7 (`3,514` games/hr) | `$12.60` committed | Three training, four awaiting G4 assignment, five awaiting admission |
 | Stage 2 — 4-path u300 extend and branch | `0 / 4` | `0` | Not yet measured | `$0.00` | Not started |
 | Stage 3 — 2-seed u400 confirmation (`57201`, `57202`) | `0 / 4` | `0` | Not yet measured | `$0.00` | Not started |
-| **Total vs experiment cap** | **3 placed** | **`0`** | — | **`$5.40` of `$25.00`** | **23:05 UTC, December 2** |
+| **Total vs experiment cap** | **7 admitted** | **`0`** | — | **`$12.60` of `$25.00`** | **23:13 UTC, December 2** |
 
 ## What they support
 
@@ -90,7 +90,7 @@ Training remained numerically healthy through update 7: `0` nonfinite values, `0
 ## Recommendation
 
 1. **Keep the incumbent default unchanged.** Per-decision λ (`0.50` policy, `0.80` critic) and global top-quartile actor filtering remain the default until Stage 1–3 held-out evidence is collected and reviewed.
-2. **Finish control to u100 and use existing L4 capacity as slots open.** Check delivered state near or after the `2026-12-03 02:07 UTC` worker deadline and resume `tla_turn_lambda/control@40902` under the same run ID if it ends short of update 100. Pair the remaining candidates on available Colab slots using candidate revision `1a3eb1b1ffa6`.
+2. **Finish control to u100 and use existing L4 capacity as slots open.** Check delivered state near or after the `2026-12-03 02:07 UTC` worker deadline and resume `tla_turn_lambda/control@40902` under the same run ID if it ends short of update 100. Refill freed Colab slots through the end of their rentals, using the experiment-wide budget. The five outstanding candidates require Etude to admit a Colab job with its per-job dollar cap omitted.
 3. **Score update 100 on owned `mini-r2` before promoting.** After each eligible checkpoint is delivered, run policy-only 32-deal evaluation on `mini-r2`, verify complete 32-deal coverage (`128` games per matchup, keeping any missing games in the denominator), and rank arms by the Stage 1 criteria.
 4. **Enforce the `$25.00` cap at every promotion.** Check live quotes and remaining headroom before Stage 2 and Stage 3; if fresh-seed confirmation cannot fit within the remaining budget, close the sweep as exploratory and keep the incumbent.
 5. **What would change this recommendation:** Only replicated fresh-seed Stage 3 evidence (seeds `57201` and `57202` at update 400, paired across the 32 crossed deals) showing a clear playing-strength gain—or matched strength with substantially better cast patience and unharmed critic calibration at acceptable compute cost—would justify changing the default trace clock or actor filter.
@@ -117,6 +117,8 @@ Training remained numerically healthy through update 7: `0` nonfinite values, `0
 
 - **2026-12-02 23:05 UTC.** The named G4 acquisition (`colab-g4-s4-e08c7e5055ab`) ended without a rental after Colab returned HTTP 503. The two candidate runs below share the new L4 through Etude. The immediate paired launch encountered a scheduler lock, then queueing the same pair succeeded. Candidate source includes PR #700 (`037af29bc`), which skips teacher forwards on rows excluded from the actor loss. The change preserves the update objective. Its realized timing in this sweep will come from each run’s active seconds.
 
+- **2026-12-02 23:13 UTC.** Etude admitted the three value-only arms and the central combined arm together on the G4 supply. Its acquisition log records repeated HTTP 503 responses. Before the four workers start, neither the machine timer nor a transient `renting` status establishes an allocation. The two L4s have four occupied slots, including one from the FDN experiment. Keep Colab rentals through their windows. Future Colab jobs omit individual dollar limits, with the USD 25 aggregate limit still in force. The live scheduler rejected an uncapped quote for `policy-070` on `colab-l4-4x-s2` before placement. [Etude admission task](loopflow://etude/task/9865bd) · [Etude immediate-launch lock task](loopflow://etude/task/93ff2a)
+
 ### Run ledger and identities
 
 | Item | Identifier / commit | Cost (USD) | Notes |
@@ -124,6 +126,10 @@ Training remained numerically healthy through update 7: `0` nonfinite values, `0
 | Stage 1 control | `tla_turn_lambda/control@40902` (attempt `55dc128b4ac1`) at `f4986ef3964f23a749e6fb0ece2282eb3ada4ed3` | `$1.80` committed (`~$0.09` accrued at u8; final pending) | Running on `colab-l4-4x-s2-6cbfb10af1ab`; target u100, raw checkpoints every 50 updates; `save-00000005` stored in R2 |
 | Stage 1 higher per-decision policy λ | `tla_turn_lambda/decision-085@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Paired on `colab-l4-4x-s2-4ba83352fc2f`, rental through 2026-12-03 11:55 UTC |
 | Stage 1 own-turn policy λ | `tla_turn_lambda/policy-050@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Same L4 and seed, target u100 |
+| Stage 1 value-050 | `tla_turn_lambda/value-050@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Queued on `colab-g4-s4`, awaiting provider capacity |
+| Stage 1 value-070 | `tla_turn_lambda/value-070@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Queued on `colab-g4-s4`, awaiting provider capacity |
+| Stage 1 value-085 | `tla_turn_lambda/value-085@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Queued on `colab-g4-s4`, awaiting provider capacity |
+| Stage 1 both-050-080 | `tla_turn_lambda/both-050-080@40902` at `1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec` | Final pending | Queued on `colab-g4-s4`, awaiting provider capacity |
 | Control u0 raw policy | `r2://manabot/jobs/tla_turn_lambda/control@40902/out/policies/00000000-raw.safetensors` | — | SHA-256 `c6c258ce9ca6b6deeb8483be7952ddcfcb1080af4937bd03d13bd77e13cc16cf` (`106,746,722` bytes) |
 | Software PR branch (`jack/mtg-572-own-turn-clock`) | `11f1354b75d38993c83144eb4a6397ab4cc0bca7` | `$0.00` | [PR #706](https://github.com/loopflowstudio/manabot/pull/706), [CI `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081) |
 | Experiment design commit | `80c0c4f032b8785752351925f9fa6dce07eb4fa3` | `$0.00` | Added `experiments/tla_turn_lambda.py` and initial report |
@@ -135,13 +141,13 @@ Training remained numerically healthy through update 7: `0` nonfinite values, `0
 
 ### Launch and continuation commands
 
-Per-job admission bounds are 12 hours (`$1.80` cap) for screen jobs and 22 hours (`$4.00` cap) for confirmation jobs, with `max_attempts=1`.
+The original declarations specified 12 hours and USD 1.80 per screen job, and 22 hours and USD 4.00 per confirmation job. The seven admitted screen runs used the original caps. Subsequent declarations keep the time bounds and one attempt, omit individual dollar caps and use the stored USD 25 experiment limit.
 
 Stage 1 screen quote and evaluation from the launch revision. A single-job quote can request a fresh rental even when two jobs quoted together fit the existing L4. The training launch uses the Etude experiment limit set with `--max-usd`. Submit the evaluation command when a promotion checkpoint is available.
 
 ```sh
 uv run etude limit set tla_turn_lambda --max-usd 25
-doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --revision 1a3eb1b1ffa6738ef6938245a7f2f28fa347b3ec --stage screen --job policy-070 --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
+doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --revision "$(git rev-parse HEAD)" --stage screen --job policy-070 --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
 doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage evaluate --pool mini-r2 --source r2://manabot/jobs
 ```
 

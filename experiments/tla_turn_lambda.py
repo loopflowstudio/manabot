@@ -5,7 +5,6 @@ extends or forks a screen run with its optimizer, collector and absolute clocks.
 """
 
 from dataclasses import replace
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -163,7 +162,7 @@ def training_jobs(
         checkpoint_every=checkpoint_every,
         seeds=seeds,
         max_hours=12 if stage == "screen" else 22,
-        max_usd=Decimal("1.80") if stage == "screen" else Decimal("4.00"),
+        max_usd=None,
         max_attempts=1,
     )
     jobs = []
