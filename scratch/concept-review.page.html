@@ -1,342 +1,97 @@
-<h1>MTG-589 concept review: the plan, before it is built</h1>
+<h1>MTG-589 rules concept review</h1>
 
-<p><strong>Area taken:</strong> the Comprehensive Rules example ledger
-(<code>cr_examples.jsonl</code> and its guard) and the rules-type vocabulary that
-Pass 3 of <code>scratch/plan.md</code> would add to <code>managym-state</code>.
-Nothing is built yet (the branch holds only the plan on top of the unlanded
-MTG-588 parent), so this reviews the whole thing the plan builds and whether
-Pass 1 is the right first slice.</p>
+<p>I reviewed the path from a Comprehensive Rules example to its card definition, native choices, replay, and observation. A passing card example is useful evidence only for the paths it exercises. The review compares <code>2de80de58</code> with the incorporated MTG-588 base at <code>7cb033f69</code>. The latest MTG-588 branch has additional changes to library-top identity and its own review, which should come in through the existing stacked sync.</p>
 
-<p><strong>Short answer:</strong> the ledger concept is right and Pass 1 is
-nearly the right first slice. Three things should change before building:
-Pass 3 names several new variants for things the engine's grammar already
-says; the ledger keeps two facts in two places; and the zero-unreviewed
-invariant can land in Pass 1 instead of Pass 3.</p>
-
-<h2>One interaction, walked</h2>
-
-<p>A rules author takes row <code>701.27c #1</code> (Village Ironsmith
-transforms when no spells were cast last turn).</p>
-<ul>
-  <li><strong>Normal:</strong> define the card, write the test, change the row
-  to <code>tested</code> with the test path.</li>
-  <li><strong>Failure:</strong> the example fails and the fix is not small. The
-  author adds <code>#[ignore = "MTG-n: …"]</code> <em>and</em> must change the
-  row's status to <code>bug</code>. MTG-588's report records exactly this
-  drift: "The guard rejected a <code>tested</code> reference after its source
-  acquired the <code>#[ignore]</code> marker."</li>
-  <li><strong>Recovery:</strong> the bug Task lands; someone removes the
-  <code>#[ignore]</code> and must again remember the ledger row, in a file the
-  fix never otherwise touches.</li>
-</ul>
-<p>The engine side of the same row: the plan answers "no spells were cast last
-turn" with two new <code>Condition</code> variants and two new
-<code>TurnState</code> counters. The engine already keeps each turn's casts as
-a record and already compares values. That is the biggest mismatch below.</p>
+<p>The three-status ledger and the shared rules vocabulary hold up. Three mismatches remain in the built change. Paying enough power closes crew before the player can finish choosing contributors. Copying a spell for each legal target skips the controller's choice of stack order. The observation archive reader accepts an intermediate schema and rejects the v11 schema from before this Task.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead>
-    <tr><th>What a person knows</th><th>What the code has (or the plan adds)</th><th>Match</th><th>What is wrong</th></tr>
-  </thead>
+  <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr>
-      <td>A Wizards example, by rule number and ordinal</td>
-      <td><code>Example { rule, n, summary }</code>, ordered and counted against the 2026-11-06 edition</td>
-      <td>yes</td><td></td>
-    </tr>
-    <tr>
-      <td>"Does the engine pass it, and if not, what is missing?"</td>
-      <td><code>Status::{Tested, Bug, Needs, OutOfScope, Unreviewed}</code></td>
-      <td>no</td>
-      <td><code>Bug</code> repeats what the test's <code>#[ignore = "MTG-n"]</code> already says: one idea, two places, kept equal by a guard. <code>Unreviewed</code> plus the <code>REVIEWED</code> allowlist is a transition state the plan keeps as a forbidden variant instead of deleting.</td>
-    </tr>
-    <tr>
-      <td>A missing mechanic, and the rows it would unlock</td>
-      <td><code>needs: Vec&lt;String&gt;</code> slugs in the ledger; the grouped table in <code>scratch/report.md</code></td>
-      <td>no</td>
-      <td>The brief wants the ledger to "double as a list of missing rules", but the list itself is hand-written in a scratch file that is deleted before landing. The table is a query over the ledger with no owner in the repository.</td>
-    </tr>
-    <tr>
-      <td>"No spells were cast last turn" / "a player cast two or more spells last turn"</td>
-      <td>Plan: <code>Condition::NoSpellsCastLastTurn</code>, <code>Condition::PlayerCastSpellsLastTurnAtLeast(u32)</code>, <code>TurnState.spells_cast_last_turn</code>, <code>max_player_spells_last_turn</code></td>
-      <td>no</td>
-      <td>Four names for one fact. The engine has <code>TurnState.spells_cast</code>, <code>EffectValue::SpellsCastThisTurn</code> and <code>Condition::Compare</code>. The plan also names no observation column, though the current turn's count is one.</td>
-    </tr>
-    <tr>
-      <td>"Copy that spell" (optionally with new targets or an exception)</td>
-      <td>Existing <code>Effect::CopyTriggeringObject</code>, <code>CopyTriggeringSpellForEach</code>; plan adds <code>CopyTargetSpell { exceptions }</code>, <code>CopyTriggeringSpellOnto</code></td>
-      <td>no</td>
-      <td>One verb under four names. The project rule is a verb over a selector, never <code>&lt;Verb&gt;&lt;Object&gt;</code>.</td>
-    </tr>
-    <tr>
-      <td>"Becomes a copy of" / "enters as a copy of", with exceptions</td>
-      <td><code>Effect::BecomeCopy { of, exceptions }</code> beside <code>EntersAsCopy { scope, predicate, exceptions }</code>, sharing <code>CopyException</code> and <code>Object::become_copy_of</code></td>
-      <td>yes</td>
-      <td>Two events, one exception vocabulary, one implementation.</td>
-    </tr>
-    <tr>
-      <td>"If {G} was spent to cast this spell"</td>
-      <td>Plan: <code>Condition::ManaColorSpent(Color)</code>; existing <code>EffectValue::ManaSpentToCast</code>, <code>ColorsSpentToCast</code></td>
-      <td>no</td>
-      <td>A third reading of the same receipt as a flag. It is a value (mana of a color spent) compared with zero.</td>
-    </tr>
-    <tr>
-      <td>A spell copy was not paid for</td>
-      <td>Plan: <code>PaymentReceipt::without_mana</code>, which also clears <code>life</code></td>
-      <td>no</td>
-      <td>The name hides half of what it does. See question 3.</td>
-    </tr>
-    <tr>
-      <td>"Whenever this creature crews a Vehicle", "transforms", "becomes blocked"</td>
-      <td>Plan: <code>TriggerCondition::Crews</code>, <code>Transforms</code>, <code>BecomesBlocked</code> per event or per blocker</td>
-      <td>yes, if written as events over a <code>TriggerSubject</code> with a <code>per</code> field, as <code>Attacks { subject, per }</code> is</td>
-      <td>The plan gives bare names; the shape should be stated before Pass 3.</td>
-    </tr>
-    <tr>
-      <td>"Enchanted permanent is a creature"</td>
-      <td><code>Condition::AttachedMatches(CardPredicate)</code> beside <code>SourceMatches</code>, <code>TargetMatches</code>, <code>TriggeringMatches</code></td>
-      <td>yes</td><td></td>
-    </tr>
-    <tr>
-      <td>"Put it on top of its owner's library instead"</td>
-      <td><code>Redirect::OwnerLibraryTop</code> beside <code>OwnerLibraryShuffled { reveal }</code></td>
-      <td>mostly</td>
-      <td>Two variants for one destination. <code>Effect::Move</code> already says this with <code>library_end</code>.</td>
-    </tr>
-    <tr>
-      <td>"Reveal a Merfolk card or pay {3}"</td>
-      <td><code>AdditionalCost::RevealFromHandOrMana</code> beside <code>PayLifeOrMana</code>, <code>ForageOr(ManaCost)</code></td>
-      <td>mostly</td>
-      <td>Third "this or mana" cost. Follow <code>ForageOr</code>'s shape; a general alternative is a separate outcome.</td>
-    </tr>
+    <tr><td>A published example and the evidence for it</td><td><code>Example { rule, n, summary }</code>, <code>Status</code>, and a registered Rust test</td><td>Yes</td><td>The ledger owns the citation and witness. The witness owns its linked ignore reason. Removing that attribute recovers coverage without updating a second status.</td></tr>
+    <tr><td>A mechanic the engine still needs</td><td><code>Status::Needs</code> slugs and the ledger query in the report</td><td>Yes</td><td>Each mechanic can be traced back to all its examples. The proposals group that evidence and can be revised independently.</td></tr>
+    <tr><td>What each player cast in the last turn taken</td><td><code>TurnCasts</code>, <code>EffectValue::SpellsCastLastTurn</code>, and seat-relative counts</td><td>Yes</td><td>The turn boundary moves the record. Both Werewolf conditions compare readings from it. The game, packed rows, Academy projection, and text all use the same counts. Search clones share the record until a cast or turn transition writes it.</td></tr>
+    <tr><td>A copy that changes the visible face, and the physical card underneath</td><td><code>CopyEffect</code>, <code>CopyException</code>, physical faces, and the pending entry event</td><td>Yes</td><td>Entry rechecks applicable replacements after a copy, and the final entry owns its counters and choices. A permanent that becomes a copy in place keeps its battlefield identity. Its physical orientation can still change and is an observation field.</td></tr>
+    <tr><td>Copy a spell with its original choices and any stated exceptions</td><td><code>CopySpell</code> and <code>copy_stack_object_with_exceptions</code></td><td>Yes</td><td>Fork keeps the selected mode with a red exception. Fling retains the sacrificed object and Dawnglow Infusion reads no spent mana from the copy.</td></tr>
+    <tr><td>Put one copy per legal target on the stack in the chosen order</td><td><code>CopyTargets::Each</code> and the loop in <code>Effect::CopySpell</code></td><td>No</td><td>The candidate iterator owns the order the copy controller should choose.</td></tr>
+    <tr><td>Reveal, search, or split a specific set of cards</td><td>Native reveal and knowledge records, named-search stop rules, scoped <code>NameScope</code>, and <code>PartitionPiles</code></td><td>Yes</td><td>Splinter and Dispossess have different permission to stop. Dispossess groups printed artifact names and the policy reads that same subset. Fact or Fiction makes the library prefix public before the split. Academy compiles the split to the same actions as replay and native play.</td></tr>
+    <tr><td>Which creatures pay a crew or saddle cost</td><td><code>CostComponent::TapPower</code>, native payment offers, and <code>PaymentReceipt</code></td><td>No</td><td>Reaching the minimum ends payment immediately. The receipt can record every chosen contributor, but the native offers prevent some legal sets from being chosen.</td></tr>
+    <tr><td>Whether an exhaust activation is available now</td><td>Historical uses, layered <code>ReuseExhaustOnceEachTurn</code>, and the current turn's activation count</td><td>Yes</td><td>Uses remain visible after permission changes. The current turn's announced activation counts during payment, including when the payer looks for mana.</td></tr>
+    <tr><td>Open previously saved v11 observation rows</td><td><code>ObservationBatch::from_bytes</code>, the format-one schema digest, and v11 packed layout</td><td>No</td><td>The fallback knows one historical name-row width. It has no rule for reading the rest of the pre-Task layout.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: last turn's casts</h2>
+<h2>Biggest mismatch: paying for crew</h2>
 
-<p>The Comprehensive Rules fact is "the spells each player cast during the
-previous turn". The engine models the current turn's version of that fact
-directly, as a record:</p>
-
-<lf-file path="managym/src/flow/turn.rs" lines="335-336"></lf-file>
-<lf-file path="managym/src/flow/turn.rs" lines="610-611"></lf-file>
-
-<p>It reads a count from that record as a value, and compares values with one
-condition:</p>
-
-<lf-file path="managym/state/src/ability.rs" lines="1095-1098"></lf-file>
-<lf-file path="managym/state/src/ability.rs" lines="399-404"></lf-file>
+<p>The player should be able to tap the creatures they want to contribute, then finish once their total power covers the cost. The Vehicle's controller can gain a second Veteran Motorist bonus by choosing both Motorists for one crew-3 payment. A single Motorist meets the minimum. Wizards explicitly permits extra contributors and explains that the Motorist bonus resolves before the crew ability. <a href="https://magic.wizards.com/en/news/feature/kaladesh-release-notes-2016-09-16">Kaladesh release notes</a></p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Plan (proposed, not built)</strong></p>
-<pre>// TurnState
-spells_cast_last_turn: u32,
-max_player_spells_last_turn: u32,
-
-// Condition
-NoSpellsCastLastTurn,
-PlayerCastSpellsLastTurnAtLeast(u32),</pre>
-    <p>Two counters computed for two cards' wording. The next card that asks
-    about last turn ("if you cast a creature spell last turn") needs a third
-    counter and a third condition.</p>
+    <h3>At the reviewed commit</h3>
+    <p>The first Motorist brings the amount owed to zero and removes the component. In the live text decision, a Caravan with a Motorist, Gray Ogre, and Llanowar Elves offered all three before payment. Selecting the Motorist immediately returned priority.</p>
+    <lf-file path="managym/src/flow/payment.rs" lines="1163-1182"></lf-file>
+    <lf-file path="managym/src/flow/action.rs" lines="1279-1292"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Recommended (proposed)</strong></p>
-<pre>// TurnState: the turn boundary moves the record instead of dropping it
-previous_spells_cast: [Vec&lt;RecordedCast&gt;; 2],
-
-// EffectValue: one reading, parameterised like the event grammar
-SpellsCastLastTurn { by: CastBy }   // CastBy::{AllPlayers, MostByOnePlayer}
-
-// cards
-Condition::Compare { SpellsCastLastTurn{AllPlayers},      Eq, Fixed(0) }
-Condition::Compare { SpellsCastLastTurn{MostByOnePlayer}, Ge, Fixed(2) }</pre>
-    <p>No new <code>Condition</code>. One record, one reading. Observation
-    appends a <code>spells_cast_last_turn</code> column to
-    <code>player_turn_state</code> next to the existing one.</p>
+    <h3>Proposed shared payment</h3>
+    <p>Keep the current <code>Payment</code> and receipt through the choice. Meeting the threshold adds a native finish offer. Remaining taps stay available when they still admit a complete payment. Use the same authority to validate a tap and to list it. If finishing is the only legal continuation, the existing forced-action path can advance.</p>
+    <p>The existing activation completion already has the right unit for the rule. It emits a crew occurrence for each tap in the receipt, addressed to the exact Vehicle.</p>
+    <lf-diff path="managym/src/flow/decision.rs" lines="1727-1734"></lf-diff>
   </slot>
 </lf-component>
 
-<p><strong>Observation is part of this, not a follow-up.</strong> The policy
-sees this turn's count already:</p>
+<p><strong>Normal path.</strong> Extend the CR 208.3a witness to branch after the first Motorist. Finish with one or tap a second, then finish. After the Motorist triggers resolve, verify that the Caravan is a noncreature with one or two recorded bonuses. Resolve crew and verify 6/6 or 7/7 respectively. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 208.3a and 702.122a</a></p>
 
-<lf-file path="managym/src/agent/observation.rs" lines="119-121"></lf-file>
+<p><strong>Failure and recovery.</strong> A finish submitted below the threshold or a repeated tap must leave the pending payment as it was. Reopening the same position must show the committed taps, remaining candidates, and whether finish is legal. Submitting the finish from a restored fork should match replaying the same Commands. A Command bound before the last tap must be stale. Training, text, and Academy should all get the new offer from the native decision.</p>
 
-<p>A Werewolf's transformation at upkeep depends on a number that is gone from
-the observation by the time the trigger resolves. Without the column a person
-sees why the creature flipped and the policy cannot. Project rule: new state
-reaches policy input, LLM text and learning tokens together.</p>
-
-<p><strong>Tested on three paths.</strong> Normal: both Werewolf wordings and a
-later "cast a creature spell last turn" card read the record. Failure: a search
-clone or rollback snapshot carries the vector with <code>TurnState</code> as it
-does <code>spells_cast</code>. Counterexample: an extra turn or a skipped turn;
-"last turn" is the previous turn taken, which is what moving the record at the
-turn boundary gives. The record costs one extra pair of small vectors on
-<code>TurnState</code>; check the inline <code>size_of</code> ceiling when
-adding it.</p>
+<p><strong>Counterexample.</strong> Zero-power creatures may contribute when the cost is still payable. Negative power counts in the sum. A tap that takes the payment below its threshold is legal only if the remaining contributors can bring it back to the minimum or higher. The current candidate query drops all nonpositive power before asking that question. Saddle uses the same payment component and needs the same choice. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 107.1b, 702.122a, and 702.171a</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Model last turn's casts as a record read by a value, with its observation column" recommendation="Fix here">
-  <p>This work (Pass 3, group 2). Replaces two planned conditions and two
-  planned counters with one record, one <code>EffectValue</code> and the
-  existing <code>Condition::Compare</code>, and adds the appended
-  <code>player_turn_state</code> column the plan omits. Passed over: the plan's
-  counters, which answer two cards and no third.</p>
+<lf-component name="decision" id="crew" title="1. Let the player finish paying for crew or saddle" recommendation="Fix here">
+  <p>This work. The CR 208.3a witness currently proceeds straight from one sufficient tap to two stack objects. That proves the bonus timing while the second legal contribution remains unreachable. Keep the option in native payment and extend the witness through both outcomes. A browser-only crew selector would preserve the restricted policy and command surface. A separate payment pipeline would duplicate the receipt and activation boundary.</p>
+  <lf-file path="managym/cards/tests/cards/kld.rs" lines="410-432"></lf-file>
+  <lf-file path="managym/src/flow/payment.rs" lines="1629-1656"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. One copy-a-spell verb instead of four" recommendation="Fix here">
-  <p>This work (Pass 3, group 1). The engine has these today:</p>
-  <lf-file path="managym/state/src/ability.rs" lines="2117-2127"></lf-file>
-  <p>The plan adds <code>CopyTargetSpell { exceptions }</code> and
-  <code>CopyTriggeringSpellOnto</code>. Recommended shape (proposed):</p>
-<pre>Effect::CopySpell {
-    what: ObjectSelector,            // Triggering | Target(spec)
-    exceptions: Vec&lt;CopyException&gt;,  // Fork: "except the copy is red"
-    targets: CopyTargets,            // MayChooseNew | Each(selector) | Set(selector)
-}</pre>
-  <p>Fork is <code>Target</code> + <code>MayChooseNew</code>; Frontline Heroism
-  is <code>Triggering</code> + <code>Set(CreatedThisWay)</code>; Mirrorwing
-  Dragon is <code>Triggering</code> + <code>Each</code>.</p>
-  <p><strong>Choice that is hard to undo:</strong> effect variant names are
-  hashed into learning tokens. Adding two more names now means stored
-  checkpoints learn four; folding later costs four rename entries in
-  <code>token_renames.rs</code> instead of two. Recommended: add the unified
-  verb for the new cards and fold <code>CopyTriggeringSpellForEach</code> into
-  it with a rename entry. <code>CopyTriggeringObject</code> also copies
-  abilities and is used by seven card lines; folding it is a separate outcome
-  (one rename, no behavior change) if it does not fall out cleanly. Passed
-  over: the plan's two new variants, because they repeat the pattern the Effect
-  grammar exists to prevent.</p>
+<lf-component name="decision" id="archives" title="2. Read the whole previous v11 observation layout" recommendation="Fix here">
+  <p>This work. The previous layout lacks the artifact flag, both new turn-state counts, both permanent orientation columns, and the chosen-opponent fact kind. The digest includes column descriptors and row-kind names. The reader retries with only the name field removed, and the test builds that same intermediate format. A sealed batch shaped from the full stacked-base schema fails with <code>incompatible packed observation layout</code>. A current batch and the test's name-only layout both load.</p>
+  <lf-diff path="managym/src/agent/observation_layout.rs" lines="281-286"></lf-diff>
+  <lf-file path="managym/src/python/observation_batch/archive.rs" lines="278-319"></lf-file>
+  <lf-file path="tests/env/test_observation_batch_archive.py" lines="88-103"></lf-file>
+  <p>Recognize the full historical schema and use one packed-row expansion based on its verified field widths. Preserve archived values, joins, and kind codes. Document defaults for fields absent from old bytes. A replay with its Commands can recover previous-turn facts when exact historical values are required. An archive by itself cannot supply those facts. Describing every archive as the current schema or accepting arbitrary digests would discard validation.</p>
+  <p>Use a batch actually written by the stacked base, or reconstruct its complete schema in a fixture that exercises all shortened rows. Verify that it can be gathered with live rows, that saved readers still see their original columns, and that unexpected schemas and truncated data still fail. The archive reader is a separate boundary from checkpoint admission. A pinned-pilot replay can pass while this load fails.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Delete Unreviewed and REVIEWED; derive bug from the test" recommendation="Fix here">
-  <p>This work. The guard today:</p>
-  <lf-file path="managym/tests/rules/cr_examples_ledger.rs" lines="10-14"></lf-file>
-  <lf-file path="managym/tests/rules/cr_examples_ledger.rs" lines="26-33"></lf-file>
-  <ul>
-    <li>The plan "locks the guard to forbid <code>Status::Unreviewed</code>
-    everywhere". Delete the variant and the <code>REVIEWED</code> constant
-    instead; <code>deny_unknown_fields</code> on a tagged enum then rejects the
-    word by type. A new rules edition changes <code>EXAMPLE_COUNT</code> and
-    its new rows are classified in that same change.</li>
-    <li><code>Bug { test }</code> carries nothing <code>Tested { test }</code>
-    does not: the Task id lives only in the <code>#[ignore]</code> reason.
-    Recommended: one <code>Tested { test }</code>; the guard reads the ignore
-    attribute, requires the <code>MTG-n:</code> form when present, and counts
-    bugs from source. Fixing a bug is then one edit, in the test.</li>
-  </ul>
-  <p>Passed over: keeping <code>bug</code> so the ledger can be grepped for
-  open bugs. The ignore reasons are greppable and name the Task; the ledger
-  word does not.</p>
+<lf-component name="decision" id="copy-order" title="3. Give the copy controller the stack order" recommendation="Fix here">
+  <p>This work. The unified <code>Each</code> branch reuses legality checks, then pushes every copy in iteration order. A live Mirrorwing Dragon run with Gray Ogre and Llanowar Elves as legal recipients returned to priority with both Bolt copies already stacked. The existing card witness has one eligible recipient, so it cannot expose the missing choice. CR 707.10d gives the order to the copy controller, who can be different from the Dragon's controller. <a href="https://magic.wizards.com/en/news/feature/eldritch-moon-release-notes-2016-07-08">Eldritch Moon release notes</a></p>
+  <lf-diff path="managym/src/flow/resolution.rs" lines="1825-1857"></lf-diff>
+  <lf-file path="managym/cards/src/emn.rs" lines="73-87"></lf-file>
+  <p>Suspend the existing copy instruction with its validated target set when there is an order to choose. Bind the exact targets and copiable spell data to the resolution, accept the controller's native ordering actions, and publish copies and targeting events in the committed order. The empty and one-target cases can finish without this decision. Retargeting would change membership, which the rule already fixed.</p>
+  <p>Verify both orders with a two-target witness, including which copy resolves first. Reject duplicate or stale selections and resume the partial order on a fork. Preserve the original spell, copy controller, modes, and cost receipt semantics. The behavior gap predates the fold. This work now owns the branch where its choice belongs.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Land the zero-unreviewed invariant in Pass 1" recommendation="Fix here">
-  <p>This work; it reorders the plan without adding to it. Pass 1 already
-  classifies the 51 genuine <code>needs</code> rows and tests 39. Classify the
-  other 54 (Pass 2 and 3 rows) as <code>needs</code> there too, each naming the
-  card or primitive it waits on. Then finding 3's deletion lands in the first
-  slice, and Passes 2 and 3 only move rows from <code>needs</code> to
-  <code>tested</code>.</p>
-  <p>The plan's "risk-held fallback" (a Pass 3 primitive that grows moves its
-  row to <code>needs</code>) stops being a retreat: it is the state the row
-  was already in. It also makes every pass landable alone, which matters for a
-  change of about 60 cards and 25 rules-type variants stacked on an unlanded
-  5,300-line parent.</p>
-</lf-component>
+<h2>Separate outcomes</h2>
 
-<lf-component name="decision" id="f5" title="5. The missing-mechanics table is a query over the ledger" recommendation="Fix here">
-  <p>This work. The brief's fourth deliverable is written by hand in
-  <code>scratch/report.md</code>, and <code>scratch/</code> is removed before
-  landing. The rows-per-slug table is derivable from
-  <code>cr_examples.jsonl</code>; print it from the ledger (the guard under
-  <code>--nocapture</code>, or one short script) and paste that output into the
-  report and PR body. Only the grouping into follow-on Tasks is authored. See
-  question 2 for where that grouping should survive.</p>
-  <p>Not recommended: a slug registry. It adds a precondition for a typo risk
-  the derived table already exposes, since a misspelled slug shows up as its
-  own one-row line.</p>
-</lf-component>
+<p>The ledger's remaining mechanic proposals stay separate from this review. General alternative-cost composition and folding the ability-copy verb still need their own design. The current payment and copy rules can be finished without either change.</p>
 
-<lf-component name="decision" id="f6" title="6. Smaller names to settle before Pass 3" recommendation="Fix here">
-  <ul>
-    <li><code>Condition::ManaColorSpent(Color)</code>: make it a value,
-    <code>EffectValue::ManaSpentToCast</code> narrowed by color, compared with
-    <code>Condition::Compare</code>.</li>
-    <li><code>TriggerCondition::Crews</code>, <code>Transforms</code>,
-    <code>BecomesBlocked</code>: write them as
-    <code>{ subject: TriggerSubject, .. }</code> with <code>per</code> for
-    once-per-event versus once-per-blocker, so descriptions and tokens come
-    from the one event template.</li>
-    <li><code>Redirect::OwnerLibraryTop</code>: prefer one
-    <code>OwnerLibrary</code> destination with an end or shuffle field. The
-    existing variant is a hashed name, so this needs a rename entry; if that
-    is not wanted here, add the plan's variant and leave the fold as a
-    separate outcome.</li>
-    <li><code>StaticAbility::UseToughnessIfGreater</code> and
-    <code>ReuseExhaustOnceEachTurn</code> name one card's sentence. Each is a
-    single real rule, so they pass; give the first an affected-creature
-    predicate rather than baking "toughness greater than power" into the
-    name.</li>
-  </ul>
-</lf-component>
+<h2>Questions for ship review</h2>
 
-<lf-component name="decision" id="f7" title="7. Existing AtLeast conditions are the same pattern (separate outcome)" recommendation="File Task">
-  <p>Not this work. <code>SacrificedThisTurnAtLeast</code>,
-  <code>OpponentLostLifeThisTurnAtLeast</code>, <code>CardsDrawnAtLeast</code>
-  and their siblings predate <code>Condition::Compare</code> and say what it
-  says. Folding them is a pure rename with <code>token_renames.rs</code>
-  entries and a pinned-pilot check, and has no bearing on any ledger row.
-  Finding 1 only stops this Task from adding two more.</p>
-</lf-component>
-
-<h2>What holds up</h2>
-<ul>
-  <li>The full-card fidelity gate: a card with one inexpressible ability stays
-  a <code>needs</code> row. No partial cards, no proxies.</li>
-  <li>Leaving <code>701.12a #1</code> as <code>needs</code> rather than
-  inventing a card to satisfy observability.</li>
-  <li>Pass 1 before any card authoring, so existing-engine bugs surface
-  first. The two bugs found by inspection (spell copies inheriting spent mana;
-  <code>SetBasePt</code> keeping a P/T-defining ability) are small and
-  general.</li>
-  <li>Telepathy's knowledge going through the viewer ledger, so cards seen
-  stay known after Telepathy leaves.</li>
-</ul>
-
-<h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Fold existing copy-spell verbs">
-  <p>1. Finding 2: how far should the copy-spell fold go in this Task?</p>
-  <button data-value="a">a. New verb for new cards, fold CopyTriggeringSpellForEach (recommended)</button>
-  <button data-value="b">b. Fold CopyTriggeringObject too</button>
-  <button data-value="c">c. Add the plan's two variants, fold later</button>
+<div data-choice="q1" data-label="1. Crew and saddle payment">
+  <p>1. Should finish be an explicit native payment action whenever another contribution is legal?</p>
+  <button data-value="a">a. Offer finish and further taps (recommended)</button>
+  <button data-value="b">b. Choose the full set before tapping</button>
 </div>
 
-<div data-choice="q2" data-label="2. Where follow-on groupings live">
-  <p>2. Finding 5: the proposed follow-on Tasks (about three mechanics each)
-  are not filed and <code>scratch/</code> is deleted on landing. Where should
-  the grouping survive?</p>
-  <button data-value="a">a. PR body only</button>
-  <button data-value="b">b. Coverage Wave memory (recommended)</button>
-  <button data-value="c">c. A committed doc under docs/</button>
+<div data-choice="q2" data-label="2. Archive restoration">
+  <p>2. Use one verified archive upcast for the full stacked-base layout, with documented defaults for data the older writer did not capture?</p>
+  <button data-value="a">a. Read and expand the known schema (recommended)</button>
+  <button data-value="b">b. Require a replay for historical archives</button>
 </div>
 
-<div data-question="q3" data-label="3. Life on a spell copy's receipt">
-  <p>3. The planned fix for CR 707.10 #3 clears both mana and life from a
-  copy's receipt while keeping sacrifices. No ledger example covers life paid
-  as a cost. Should the fix clear mana only (what the example shows) until a
-  rule or example settles life?</p>
-  <textarea></textarea>
-</div>
-
-<div data-choice="q4" data-label="4. Derive bug status">
-  <p>4. Finding 3: drop the <code>bug</code> status and read it from
-  <code>#[ignore = "MTG-n: …"]</code>?</p>
-  <button data-value="a">a. Yes, derive it (recommended)</button>
-  <button data-value="b">b. Keep bug as a ledger status</button>
+<div data-choice="q3" data-label="3. Stack copy order">
+  <p>3. Capture the copy controller's order in the resolving frame and publish the copies once that order is complete?</p>
+  <button data-value="a">a. Collect the order, then publish (recommended)</button>
+  <button data-value="b">b. Publish a copy on each ordered selection</button>
 </div>
