@@ -350,3 +350,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `python -I`. An all-Island/Ancestral Recall deck with a policy that casts
   only onto an empty stack and passes otherwise shows the draw count as the
   drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per resolution.
+- Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,
+  `state_edit.rs`): read `content_pool(WORLD_SETUP)["definitions"]` `kind` /
+  `fixture` / `reason`, admit one-name decklists with `admit_decklists` (Ragnarok
+  and fixtures reject as `unsupported`), and build `GameStateEdit.move_to_battlefield`
+  for meld results and back faces (rejected at construction as "not a front-face
+  card"). To reach a real meld, give the hero Fang, Vanille, Swamps and Forests,
+  step `env.step(0)` until a `PRIORITY` space (edits refuse opening and
+  suspended choices), then edit Fang, Vanille, three Swamps and three Forests
+  from the library onto the battlefield. A hero policy taking the first
+  non-pass, non-decline action puts Ragnarok on the battlefield within about 15
+  steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
+  scripts contact Scryfall; compare pool names against
+  `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
