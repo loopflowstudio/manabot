@@ -172,6 +172,14 @@ hand. The report's job is to make that easy:
   change it. Adopt, keep as a switch, drop and measure more are all
   legitimate outcomes, and inconclusive is a result.
 
+- **Adopt wins at the deepest default.** When a technique clears the bar, turn
+  it on by default in the core config types (`ModelConfig`,
+  `DampedPolicyLearning`, `ObservationConfig`, `SelfPlay`) so every recipe
+  inherits it—for example, `ModelConfig.attention_qk_norm=True` and
+  `DampedPolicyLearning.logit_z_loss=1e-4` following `l4_depth_stabilizers`.
+  To reproduce an exact historical training recipe with older defaults, check
+  out the commit that ran it rather than keeping stale defaults on `main`.
+
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
 and refutations stay on the record, dated.
@@ -238,6 +246,15 @@ then calls `evaluate(config, directory)` on that run's `out`. Evaluation compare
 checkpoints on the same four deck/seat legs per deal, runs the existing native
 choice inspection, and writes `learning.json` for aggregation across training
 seeds. Training time and evaluation time remain separate.
+
+Each self-play run records its resolved model, observation and learning settings,
+including defaults. Fetch its initial config using the stored Etude address.
+Each attempt also records its settings, target and input references. See the
+[run record](training.md#run-record) for how to fetch and verify those inputs.
+
+```sh
+uv run etude fetch EXPERIMENT/JOB@SEED runs/EXPERIMENT/JOB@SEED/_training/config.json .
+```
 
 ### Retained comparisons
 
