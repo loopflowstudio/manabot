@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-542 concept review after Slice 9: one discard trigger, one discard cost</title>
+<title>MTG-542 concept review after Slice 11: one turn-history value, half applied</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,156 +848,166 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-542 concept review after Slice 9: one discard trigger, one discard cost</h1>
+<h1>MTG-542 concept review after Slice 11: one turn-history value, half applied</h1>
 
-<p><strong>Area taken.</strong> Slice 9 (<code>726a80e06</code>) changed rules types. It folded
-<code>ThisDiscarded</code> and the trigger-only <code>CardDiscarded</code> event into
-<code>TriggerCondition::Discards { who, per, card: TriggerSubject }</code>. It added
-<code>CardMoved.visible</code> and the hand-only gate on a discarded source. It made
-<code>CardsDiscarded</code> carry its cards, and it replaced <code>discard_card: bool</code> plus
-<code>discard_filter</code> with one <code>discard_card: Option&lt;Box&lt;CardPredicate&gt;&gt;</code>. This page
-reviews the whole discard area at <code>HEAD</code> (<code>967a86e3b</code>): the trigger, the
-event, the source, the cost and the payment vocabulary. The turn-history vocabulary is unchanged
-since the previous review and stays deferred as F3. Card-by-card text fidelity is out of scope.</p>
+<p><strong>Area taken.</strong> Slice 11b (<code>dff6e1f25</code>) changed a rules type:
+<code>EffectValue::TurnHistory { who, count: TurnCount }</code> replaced six per-field values, every
+<code>PlayerTurnHistory</code> write now goes through <code>TrackedState::turn_history_mut</code>, and every
+history reader declares the <code>history</code> revision. Slice 11a (<code>d77fd33f3</code>,
+<code>7f37d6f3b</code>) boxed the extra-combat attacker restriction and listed each blocker once. This page
+reviews the whole <em>player turn history</em> area at <code>HEAD</code> (<code>ce7cfd1c1</code>): the record,
+its one writer, the values and conditions that read it, and what the policy sees of it. The discard
+concepts settled in the previous review (F1, F2, F6) are unchanged and not repeated.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
 <thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>"Whenever [player] discards a card" (Tinybones)</td><td><code>Discards { who, per: Object, card }</code> over <code>CardMoved { discarded: true }</code></td><td>yes</td><td>An event over its actor, with the card as a <code>TriggerSubject</code>, matching the house rule.</td></tr>
-<tr><td>"When you discard this card" (Titanbones)</td><td><code>Discards { card: This }</code>; the discarded card becomes its own trigger source in <code>trigger_ability_sources</code></td><td>yes</td><td>F1 is fixed. The second event and the printed-face scan in the zone mover are gone, so a granted or copied self-discard ability would also work.</td></tr>
-<tr><td>"Discarded, but nobody saw which card" (CR 603.2f)</td><td><code>CardMoved.visible</code>, <code>#[serde(skip)]</code></td><td>yes</td><td>The fact has one owner, computed where the move happens. It keeps the shuffled-into-library case.</td></tr>
-<tr><td>"Abilities of a card in hand work only from the hand" (CR 113.6)</td><td><code>TriggerSourceSnapshot.discarded</code> + <code>trigger_functions_in_hand</code></td><td>yes</td><td>It reuses the existing exhaustive zone-of-function table, so no second list was added.</td></tr>
-<tr><td>"Whenever you discard one or more <em>X</em> cards, … that many"</td><td><code>Discards { per: Batch, card: Matching }</code> over <code>CardsDiscarded { cards }</code>, bound as <code>TriggerMember::Event</code></td><td><strong>no</strong></td><td>The subject decides <em>whether</em> the batch fires, but not <em>which cards</em> it fired for. <code>TriggeringAmount</code> counts every discarded card, and <code>Triggering</code> binds none. <strong>Biggest mismatch</strong> (F6).</td></tr>
-<tr><td>"Discard a [legendary] card" as a cost (Solitary Cell)</td><td><code>discard_card: Option&lt;Box&lt;CardPredicate&gt;&gt;</code></td><td>yes</td><td>F2 is fixed. One field holds the cost, and its default predicate means any card.</td></tr>
-<tr><td>The discard a player owes while paying</td><td><code>CostComponent::Discard</code> and <code>CostComponent::DiscardMatching(pred)</code>, chosen by <code>filter == CardPredicate::default()</code></td><td>kept</td><td>This is one idea under two names, but <code>CostComponent::Discard</code> is a learning token on <code>main</code>, also used by resolution payments, and is listed in <code>token_renames.rs</code>. Keeping both spares a token rename. The equality test is the only bridge (F8).</td></tr>
-<tr><td>"When <em>an opponent</em> discards this card"</td><td><code>Discards { who, card: This }</code></td><td>nit</td><td>Only the owner can discard a card from their own hand, so <code>who</code> is always <code>You</code> for <code>This</code>. <code>per: Batch</code> with <code>This</code> can be written but never fires (F7).</td></tr>
+<tr><td>"What happened this turn" for each player</td><td><code>PlayerTurnHistory</code>, written only through <code>turn_history_mut</code></td><td>yes</td><td>One record, one writer, one revision (<code>history</code>). Life gain/loss and noncombat damage moved off <code>life</code>, so a <code>LifeAtLeast</code> static no longer rebuilds on history writes and a history reader no longer misses one.</td></tr>
+<tr><td>"Life you gained / cards you discarded / creatures that died this turn" as a number</td><td><code>EffectValue::TurnHistory { who, count }</code></td><td>yes</td><td>One verb over a player selector and a count kind, as the house rule asks.</td></tr>
+<tr><td>"If <em>N or more</em> creatures died / cards were drawn / permanents were sacrificed this turn"</td><td><code>Condition::compare(TurnHistory, Ge, N)</code> <em>and</em> <code>CreatureDiedThisTurn</code>, <code>CardsDrawnAtLeast</code>, <code>SacrificedThisTurnAtLeast</code>, <code>OpponentLostLifeThisTurnAtLeast</code></td><td><strong>no</strong></td><td>One idea under two names. Darklight Phoenix spells "creatures died" as a comparison; the five FDN morbid cards spell it <code>CreatureDiedThisTurn</code>. Lyra (added in this branch) uses <code>CardsDrawnAtLeast</code>. <strong>Biggest mismatch</strong> (F9).</td></tr>
+<tr><td>"The number of cards you've drawn / permanents you've sacrificed this turn"</td><td><code>EffectValue::CardsDrawnMinus</code>, <code>EffectValue::PermanentsSacrificedThisTurn</code></td><td><strong>no</strong></td><td>The per-field value form Slice 11b retired survives for the two counts <code>TurnCount</code> left out (F9).</td></tr>
+<tr><td>"Did X happen this turn" flags (raid, landfall-this-turn, bent all four, warped, searched/scried)</td><td><code>AttackedThisTurn</code>, <code>LandEnteredThisTurn</code>, <code>BentAllFourThisTurn</code>, <code>WarpedThisTurn</code>, <code>PerformedThisTurn</code></td><td>yes</td><td>Booleans, not counts; a comparison would not make them clearer.</td></tr>
+<tr><td>"Last turn" (Ingris Stingerquill reads noncombat damage last turn)</td><td><code>DealtNoncombatDamage { who, turn: HistoryTurn }</code> over <code>TurnState::histories(LastTurn)</code>; policy column <code>noncombat_damage_taken_last_turn</code></td><td>yes</td><td>The only last-turn reader, and the policy sees exactly the field it reads. A <code>turn</code> axis on <code>TurnHistory</code> waits for the second card (question 2).</td></tr>
+<tr><td>What the policy sees of this turn</td><td><code>player_turn_state</code> columns 8–21 and player columns 64/66</td><td>yes</td><td>Every <code>PlayerTurnHistory</code> count is a column, so folding readers changes no observation.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a filtered discard batch fires for the right cards but counts all of them</h2>
+<h2>Biggest mismatch: <code>TurnCount</code> covers six counts, and the rest keep per-field readers</h2>
 
-<p>Slice 9 gave the batch event its cards so that a subject could filter them. The matcher
-asks only whether <em>any</em> card matches:</p>
+<p>Slice 11b's rule is "one value reads every per-player turn count". <code>TurnCount</code> stops at six:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2769-2789</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2627,6 +2745,47 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2769"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2769</td><td class="lf-sign">+</td><td>            (</td></tr>
-<tr class="lf-add lf-code-row" data-line="2770"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2770</td><td class="lf-sign">+</td><td>                TriggerCondition::Discards {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2771"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2771</td><td class="lf-sign">+</td><td>                    who,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2772"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2772</td><td class="lf-sign">+</td><td>                    per: Per::Batch,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2773"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2773</td><td class="lf-sign">+</td><td>                    card,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2774"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2774</td><td class="lf-sign">+</td><td>                },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2775"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2775</td><td class="lf-sign">+</td><td>                GameEvent::CardsDiscarded { player, cards },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2776"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2776</td><td class="lf-sign">+</td><td>            ) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2777"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2777</td><td class="lf-sign">+</td><td>                who.includes(source_controller, *player)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The batch fires if any card matches. The matching cards are then thrown away.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2778"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2778</td><td class="lf-sign">+</td><td>                    &amp;&amp; cards.iter().any(|&amp;discarded| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2779"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2779</td><td class="lf-sign">+</td><td>                        self.subject_matches_moved(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2780"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2780</td><td class="lf-sign">+</td><td>                            card,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2781"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2781</td><td class="lf-sign">+</td><td>                            source_object,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2782"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2782</td><td class="lf-sign">+</td><td>                            source_controller,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2783"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2783</td><td class="lf-sign">+</td><td>                            source_was_on_battlefield,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2784"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2784</td><td class="lf-sign">+</td><td>                            (discarded, *player),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2785"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2785</td><td class="lf-sign">+</td><td>                            None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2786"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2786</td><td class="lf-sign">+</td><td>                        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="2787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2787</td><td class="lf-sign">+</td><td>                    })</td></tr>
-<tr class="lf-add lf-code-row" data-line="2788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2788</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2630" data-line="2789"><td class="lf-ln lf-ln-old">2630</td><td class="lf-ln lf-ln-new">2789</td><td class="lf-sign"> </td><td>            (</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:869-886</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="869"><td class="lf-ln lf-ln-single">869</td><td>/// A per-player count of this turn&#39;s committed events, as</td></tr>
+<tr class="lf-code-row" data-line="870"><td class="lf-ln lf-ln-single">870</td><td>/// `PlayerTurnHistory` records it.</td></tr>
+<tr class="lf-code-row" data-line="871"><td class="lf-ln lf-ln-single">871</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]</td></tr>
+<tr class="lf-code-row" data-line="872"><td class="lf-ln lf-ln-single">872</td><td>pub enum TurnCount {</td></tr>
+<tr class="lf-code-row" data-line="873"><td class="lf-ln lf-ln-single">873</td><td>    /// Total life gained (CR 119.3).</td></tr>
+<tr class="lf-code-row" data-line="874"><td class="lf-ln lf-ln-single">874</td><td>    LifeGained,</td></tr>
+<tr class="lf-code-row" data-line="875"><td class="lf-ln lf-ln-single">875</td><td>    /// Total life lost (CR 119.3), from damage, payment or a lower set total.</td></tr>
+<tr class="lf-code-row" data-line="876"><td class="lf-ln lf-ln-single">876</td><td>    LifeLost,</td></tr>
+<tr class="lf-code-row" data-line="877"><td class="lf-ln lf-ln-single">877</td><td>    /// Loyalty abilities activated (CR 606), wherever their sources are now.</td></tr>
+<tr class="lf-code-row" data-line="878"><td class="lf-ln lf-ln-single">878</td><td>    LoyaltyActivations,</td></tr>
+<tr class="lf-code-row" data-line="879"><td class="lf-ln lf-ln-single">879</td><td>    CardsDiscarded,</td></tr>
+<tr class="lf-code-row" data-line="880"><td class="lf-ln lf-ln-single">880</td><td>    /// Actual moves from the player&#39;s library to their graveyard.</td></tr>
+<tr class="lf-code-row" data-line="881"><td class="lf-ln lf-ln-single">881</td><td>    CardsFromLibraryToGraveyard,</td></tr>
+<tr class="lf-code-row" data-line="882"><td class="lf-ln lf-ln-single">882</td><td>    /// Creatures that died under the player&#39;s control (CR 700.4).</td></tr>
+<tr class="lf-code-row" data-line="883"><td class="lf-ln lf-ln-single">883</td><td>    CreaturesDied,</td></tr>
+<tr class="lf-code-row" data-line="884"><td class="lf-ln lf-ln-single">884</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="885"><td class="lf-ln lf-ln-single">885</td><td></td></tr>
+<tr class="lf-code-row" data-line="886"><td class="lf-ln lf-ln-single">886</td><td>/// The turn whose completed events a condition reads.</td></tr>
 </tbody></table></div></div>
 
-<p>The amount the ability binds is the length of the whole batch:</p>
+<p>The counts it omits are still read through one variant each, and the threshold conditions read the
+record's fields directly rather than through <code>PlayerTurnHistory::count</code>:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:217-230</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -207,10 +224,26 @@ fn event_amount(event: &amp;GameEvent, member: &amp;TriggerMember) -&gt; i32 {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="224"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>        (GameEvent::LifeChanged { old, new, .. }, _) if new &lt; old =&gt; old - new,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="225"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign"> </td><td>        (GameEvent::DamageDealt { amount, .. }, _) =&gt; *amount as i32,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="209" data-line="226"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td>        (GameEvent::SourceDealtDamage { amount, .. }, _) =&gt; *amount,</td></tr>
-<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td>        (GameEvent::CardsDiscarded { cards, .. }, _) =&gt; cards.len() as i32,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">This counts every discarded card, including cards that do not match the subject.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="228"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>        _ =&gt; 0,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="229"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="230"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign"> </td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1840-1850</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1840"><td class="lf-ln lf-ln-single">1840</td><td>                    })</td></tr>
+<tr class="lf-code-row" data-line="1841"><td class="lf-ln lf-ln-single">1841</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1842"><td class="lf-ln lf-ln-single">1842</td><td>            Condition::BentAllFourThisTurn =&gt; self.state.turn.history[controller.0].bent == 0b1111,</td></tr>
+<tr class="lf-code-row" data-line="1843"><td class="lf-ln lf-ln-single">1843</td><td>            Condition::SacrificedThisTurnAtLeast { count } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1844"><td class="lf-ln lf-ln-single">1844</td><td>                self.state.turn.history[controller.0].permanents_sacrificed &gt;= *count</td></tr>
+<tr class="lf-code-row" data-line="1845"><td class="lf-ln lf-ln-single">1845</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1846"><td class="lf-ln lf-ln-single">1846</td><td>            // Two players: the one opponent, as `PlayerSelector::EachOpponent`.</td></tr>
+<tr class="lf-code-row" data-line="1847"><td class="lf-ln lf-ln-single">1847</td><td>            Condition::OpponentLostLifeThisTurnAtLeast { amount } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1848"><td class="lf-ln lf-ln-single">1848</td><td>                self.state.turn.history[1 - controller.0].life_lost &gt;= *amount</td></tr>
+<tr class="lf-code-row" data-line="1849"><td class="lf-ln lf-ln-single">1849</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1850"><td class="lf-ln lf-ln-single">1850</td><td>            Condition::CreatureDiedThisTurn =&gt; self.state.turn.creature_died_this_turn(),</td></tr>
 </tbody></table></div></div>
 
-<p>The engine already has the right concept, for attacks. A batch attack trigger keeps the
-attackers that matched as its member. That is what makes <code>Triggering</code> and "that many" mean
-"the matching ones":</p>
+<p>So the same rules question is written two ways inside this branch. Darklight Phoenix (FRA):</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:1474-1483</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1410,11 +1478,28 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1410" data-line="1478"><td class="lf-ln lf-ln-old">1410</td><td class="lf-ln lf-ln-new">1478</td><td class="lf-sign"> </td><td>                            .filter(|&amp;id| matches(id))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1411" data-line="1479"><td class="lf-ln lf-ln-old">1411</td><td class="lf-ln lf-ln-new">1479</td><td class="lf-sign"> </td><td>                            .collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1412" data-line="1480"><td class="lf-ln lf-ln-old">1412</td><td class="lf-ln lf-ln-new">1480</td><td class="lf-sign"> </td><td>                        if !matching.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1481</td><td class="lf-sign">+</td><td>                            emit(condition, TriggerMember::AttackBatch(matching));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The matched members travel with the trigger.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1414" data-line="1482"><td class="lf-ln lf-ln-old">1414</td><td class="lf-ln lf-ln-new">1482</td><td class="lf-sign"> </td><td>                        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1415" data-line="1483"><td class="lf-ln lf-ln-old">1415</td><td class="lf-ln lf-ln-new">1483</td><td class="lf-sign"> </td><td>                    }</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/src/fra.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fra.rs:3664-3670</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3664"><td class="lf-ln lf-ln-single">3664</td><td>            abilities: vec![Ability::Triggered {</td></tr>
+<tr class="lf-code-row" data-line="3665"><td class="lf-ln lf-ln-single">3665</td><td>                condition: TriggerCondition::InGraveyard {</td></tr>
+<tr class="lf-code-row" data-line="3666"><td class="lf-ln lf-ln-single">3666</td><td>                    condition: Box::new(TriggerCondition::beginning_of(TurnStep::Combat, Actor::You)),</td></tr>
+<tr class="lf-code-row" data-line="3667"><td class="lf-ln lf-ln-single">3667</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="3668"><td class="lf-ln lf-ln-single">3668</td><td>                intervening_if: Some(Condition::compare(EffectValue::TurnHistory { who: PlayerSelector::EachPlayer, count: TurnCount::CreaturesDied }, CompareOp::Ge, 2)),</td></tr>
+<tr class="lf-code-row" data-line="3669"><td class="lf-ln lf-ln-single">3669</td><td>                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],</td></tr>
+<tr class="lf-code-row" data-line="3670"><td class="lf-ln lf-ln-single">3670</td><td>            }],</td></tr>
 </tbody></table></div></div>
 
-<p>No FRA card is wrong today. Tinybones, Pocket Nuisance uses <code>card: any</code> and a fixed
-amount. But the batch subject was added in this branch to compose the next discard cards, and the
-first card that reads "Whenever you discard one or more nonland cards, put that many +1/+1 counters"
-would count lands. A Rust test would pass as long as its hand held only matching cards.</p>
+<p>and an FDN morbid card (the end-step counter on line 1006; four more FDN cards use the same variant):</p>
+
+<div class="lf-codeblock" data-path="managym/cards/src/fdn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fdn.rs:1004-1008</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1004"><td class="lf-ln lf-ln-single">1004</td><td>            abilities: vec![Ability::Triggered {</td></tr>
+<tr class="lf-code-row" data-line="1005"><td class="lf-ln lf-ln-single">1005</td><td>                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),</td></tr>
+<tr class="lf-code-row" data-line="1006"><td class="lf-ln lf-ln-single">1006</td><td>                intervening_if: Some(Condition::CreatureDiedThisTurn),</td></tr>
+<tr class="lf-code-row" data-line="1007"><td class="lf-ln lf-ln-single">1007</td><td>                effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1)],</td></tr>
+<tr class="lf-code-row" data-line="1008"><td class="lf-ln lf-ln-single">1008</td><td>            }],</td></tr>
+</tbody></table></div></div>
+
+<p>The next "if three or more creatures died this turn" card has two shapes to choose from, the next
+"if you've drawn N cards" card has two, and only one of each is the comparison the slice introduced.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<pre><code>(Discards { who, per: Batch, card },
- CardsDiscarded { player, cards })
-    =&gt; who.includes(..) &amp;&amp; cards.iter().any(matches)
-member: TriggerMember::Event
-event_amount: cards.len()          // all discards
-Triggering:  unbound</code></pre>
+<pre><code>enum TurnCount { LifeGained, LifeLost, LoyaltyActivations,
+                 CardsDiscarded, CardsFromLibraryToGraveyard,
+                 CreaturesDied }
+Condition::CreatureDiedThisTurn
+Condition::CardsDrawnAtLeast { count }
+Condition::SacrificedThisTurnAtLeast { count }
+Condition::OpponentLostLifeThisTurnAtLeast { amount }
+EffectValue::PermanentsSacrificedThisTurn
+EffectValue::CardsDrawnMinus { subtract }</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<pre><code>// in the per-event emit, beside Attacks:
-let matching: Vec&lt;ObjectId&gt; = cards.iter()
-    .copied().filter(|&amp;c| matches(c)).collect();
-if !matching.is_empty() {
-    emit(condition, TriggerMember::Cards(matching));
-}
-event_amount: Cards(m) =&gt; m.len()  // matching discards
-Triggering:  the matching cards</code></pre>
+<pre><code>enum TurnCount { ..., CardsDrawn, PermanentsSacrificed }
+// "a creature died this turn"
+Condition::compare(TurnHistory { EachPlayer, CreaturesDied }, Ge, 1)
+// "you've drawn two or more cards this turn"
+Condition::compare(TurnHistory { You, CardsDrawn }, Ge, 2)
+// "you've sacrificed three or more permanents"
+Condition::compare(TurnHistory { You, PermanentsSacrificed }, Ge, 3)
+// "an opponent lost life this turn" (two players)
+Condition::compare(TurnHistory { EachOpponent, LifeLost }, Ge, 1)
+EffectValue::TurnHistory { You, PermanentsSacrificed }
+EffectValue::CardsDrawnMinus  // kept: question 1</code></pre>
 
   </div>
 </div>
 
 
-<p><strong>What must survive.</strong> Tinybones still fires once per batch. The per-card path
-(<code>Per::Object</code>) is unchanged, and so are <code>turn_history.cards_discarded</code> and
-<code>player_turn_state</code> column 16, which count every discard. A generic
-<code>TriggerMember::Cards(Vec&lt;ObjectId&gt;)</code> is named for what it holds rather than for discards,
-so a later batch of moved cards ("one or more cards leave your graveyard") can reuse it.</p>
-<p><strong>Counterexample to test.</strong> Discard a land and a creature together with a watcher
-"whenever you discard one or more creature cards, gain that much life". The watcher should gain 1,
-not 2. A batch made only of lands must not fire. The test should fail with today's matcher.</p>
-<p><strong>Cost.</strong> One member variant, the emit arm and one directed test. The test can be
-written with a scratch definition, the way the Slice 9 watcher test is. No serialized shape,
-token or observation changes.</p>
+<p><strong>What must survive.</strong> Every card's behaviour and description text. The policy columns
+are untouched (each count is already a column). <code>TurnState::creature_died_this_turn</code> also feeds the <code>creature_died_this_turn</code> observation flag, so it stays. The retired names need <code>token_renames.rs</code> entries, as the
+three <code>EffectValue</code> retirements in <code>dff6e1f25</code> had; that slice's pinned pilot passed
+unchanged, and this fold should be checked the same way.</p>
+<p><strong>Counterexample.</strong> <code>OpponentLostLifeThisTurnAtLeast</code> means "any <em>one</em>
+opponent lost N"; <code>TurnHistory { EachOpponent, .. }</code> sums opponents. They agree only with two
+players, which is what the engine plays (the condition already reads <code>1 - controller</code>). Fold it with
+the two-player note, or keep it if multiplayer is on the horizon (question 3).</p>
+<p><strong>Cost.</strong> Two <code>TurnCount</code> variants, four <code>Condition</code> and one
+<code>EffectValue</code> variant deleted with their description, layer read-set and evaluation arms, about
+fifteen card call sites (fdn ×5, tla ×5, mkm, zen, mid, fra), token renames and a pinned-pilot check. No
+serialized game state or observation changes.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f6">
+<div class="lf-decision" data-decision-id="f9">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F6. A Discards batch binds and counts only its matching cards</span>
+    <span class="lf-decision-title">F9. Finish TurnCount: every turn-history count and threshold reads through TurnHistory</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>This work: the batch subject is this branch's own rule, left half-applied. Targets: the
-<code>(Discards { per: Batch }, CardsDiscarded)</code> arm of <code>trigger_condition_fires</code>
-(<code>managym/src/flow/triggers.rs:2769</code>); move the match into the per-event emit next to
-<code>Attacks</code> (<code>triggers.rs:1474</code>) with a <code>TriggerMember::Cards</code> member;
-<code>event_amount</code> (<code>triggers.rs:227</code>); the <code>Triggering</code> resolution of that
-member. Narrowest reproduction: the counterexample above, in
-<code>managym/cards/tests/cards/fra.rs</code> beside the existing per-card and per-batch watcher test.</p>
+<p>This work: it is Slice 11b's own rule, left unapplied on surfaces cards still reach, and Lyra
+(<code>fra.rs:4520</code>) was written in this branch on the old form. Targets:
+<code>TurnCount</code> and <code>PlayerTurnHistory::count</code> (<code>managym/state/src/ability.rs:872</code>,
+<code>managym/src/flow/turn.rs:197</code>); delete <code>Condition::{CreatureDiedThisTurn, CardsDrawnAtLeast,
+SacrificedThisTurnAtLeast, OpponentLostLifeThisTurnAtLeast}</code> and
+<code>EffectValue::PermanentsSacrificedThisTurn</code> from <code>ability.rs</code>,
+<code>flow/statics.rs:1758-1850</code>, <code>flow/resolution.rs:528</code>, <code>flow/layers.rs:484-549</code>
+and <code>agent/ability_description.rs</code>; add token renames. Narrowest reproduction: the existing
+directed tests for Lyra, Darklight Phoenix, an FDN morbid card, Bloodchief Ascension (zen) and the TLA
+sacrifice cards must pass unchanged, with descriptions identical.</p>
 </div>
-  <div data-choice="f6" data-label="F6. A Discards batch binds and counts only its matching cards">
+  <div data-choice="f9" data-label="F9. Finish TurnCount: every turn-history count and threshold reads through TurnHistory">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1005,19 +1015,37 @@ member. Narrowest reproduction: the counterexample above, in
 </div>
 
 
-<div class="lf-decision" data-decision-id="f7">
+<div class="lf-decision" data-decision-id="f10">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F7. Discards { card: This } has two free fields with one meaning</span>
+    <span class="lf-decision-title">F10. is_resolution_only treats EachPlayer differently for TurnHistory and LifeTotal</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Nit, same slice. <code>TurnHistory</code> counts <code>EachPlayer</code> as readable outside a resolution;
+<code>LifeTotal</code> and <code>LifeAboveStarting</code> still do not, though neither needs a frame for it
+(<code>managym/state/src/ability.rs</code>, <code>EffectValue::is_resolution_only</code>). Give the three one
+arm.</p>
+</div>
+  <div data-choice="f10" data-label="F10. is_resolution_only treats EachPlayer differently for TurnHistory and LifeTotal">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f11">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">F11. A discard shuffled into a library is marked visible</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>Nit. <code>who</code> can only be <code>You</code> for a card discarding itself, and
-<code>per: Batch</code> with <code>This</code> never fires, because the discarded card becomes a source
-only for its own <code>CardMoved</code>. The description template already ignores <code>per</code> for
-<code>This</code>. A definition-time check would make the bad combinations fail loudly, but no card
-writes them, and a separate <code>ThisDiscarded</code> variant would bring back F1. Leave it.</p>
+<p>Carried open check: <code>CardMoved.visible</code> is set for a discard replaced into a library
+(<code>flow/zones.rs</code> near 1106); CR 701.9c leaves such a card's characteristics undefined unless
+revealed. No card in the engine both discards into a library and triggers on the discarded card's
+characteristics. Revisit when one does.</p>
 </div>
-  <div data-choice="f7" data-label="F7. Discards { card: This } has two free fields with one meaning">
+  <div data-choice="f11" data-label="F11. A discard shuffled into a library is marked visible">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1025,81 +1053,34 @@ writes them, and a separate <code>ThisDiscarded</code> variant would bring back 
 </div>
 
 
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F8. The payment keeps Discard and DiscardMatching, bridged by equality to the default predicate</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Nit. <code>flow/payment.rs</code> owes <code>CostComponent::Discard</code> when the predicate equals
-<code>CardPredicate::default()</code> and <code>DiscardMatching</code> otherwise.
-<code>CostComponent::Discard</code> is a learning token on <code>main</code>
-(<code>record_vocabulary.rs:228</code>, <code>token_renames.rs:563</code>), and resolution payments
-("discard a card, or decline") use it too. Merging the two would mean a token rename and a
-pinned-pilot record, and would gain nothing for the player. The equality test is exact because
-<code>CardPredicate</code> derives <code>PartialEq</code>. A predicate that also matches any card but is
-not the default (for example <code>card_types: []</code> spelled out) would still be a
-<code>DiscardMatching</code>. The result is the same; only the token differs.</p>
-</div>
-  <div data-choice="f8" data-label="F8. The payment keeps Discard and DiscardMatching, bridged by equality to the default predicate">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F3. Read player turn history through one value, not one variant per field</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Carried from the previous review, unchanged by Slice 9 and still deferred in <code>scratch/plan.md</code>.
-<code>EffectValue::{LifeGained,LifeLost,LoyaltyActivations,CardsDiscarded,CardsFromLibraryToGraveyard}ThisTurn</code>,
-<code>CreaturesDiedThisTurn</code> and the <code>Condition::*ThisTurn</code>/<code>*AtLeast</code> family each
-reach one <code>PlayerTurnHistory</code> field. Only <code>DealtNoncombatDamage</code> takes
-<code>turn: HistoryTurn</code>. Proposed: <code>EffectValue::TurnHistory { who, count: TurnCount, turn }</code>
-plus a comparison condition. Every <code>LastTurn</code> reader must be visible to the policy. Cost: token renames for each
-replaced variant, a pinned-pilot record and description templates.</p>
-<button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-542-close-fra-part","request_id":"__LF_REQUEST_ID__","title":"Read player turn history through one EffectValue and a comparison Condition","request":null,"wave":null,"parent":null,"graph":null,"session":null,"run":false}'>File Task</button>
-</div>
-  <div data-choice="f3" data-label="F3. Read player turn history through one value, not one variant per field">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Composability: the next discard cards</h2>
+<h2>Composability: the next turn-history cards</h2>
 <ul>
-<li>"Whenever you discard a creature card" is <code>Discards { per: Object, card: you_control(creature) }</code>, a card-file edit.</li>
-<li>"When you discard this card, return it to the battlefield" (Titanbones-style) is <code>card: This</code>, a card-file edit, and a granted copy now works too.</li>
-<li>"Whenever an opponent discards one or more cards" is Tinybones, a card-file edit.</li>
-<li>"Whenever you discard one or more nonland cards, … that many" is a card-file edit <em>after F6</em>, and silently wrong before it.</li>
-<li>"Discard an artifact card:" is <code>discard_card: Some(artifact)</code>, a card-file edit.</li>
-<li>"When an opponent <em>causes</em> you to discard this card" (cause rather than discarder) is not modeled before or after Slice 9. It would be a <code>cause: Actor</code> field on <code>Discards</code> when a card needs it. That is a separate outcome; no FRA card needs it.</li>
+<li>"Life you gained / lost this turn", "cards you discarded this turn", "creatures that died": card-file edits today.</li>
+<li>"If three or more creatures died this turn", "if you've drawn your third card this turn", "if you've sacrificed two or more permanents": card-file edits today, but each has two spellings until F9.</li>
+<li>"Spells you've cast this turn" and "mana spent to cast spells": not on <code>PlayerTurnHistory</code>'s count path (<code>SpellsCastThisTurn</code> reads recorded casts; <code>mana_spent_casting</code> has no rules reader). Outside F9.</li>
+<li>"If an opponent was dealt damage last turn" or "if you gained life last turn": needs <code>turn</code> on <code>TurnHistory</code> and the previous turn's counts in the observation (question 2).</li>
 </ul>
 
 <h2>Prior art</h2>
-<p>Forge's <code>Discarded</code> trigger mode takes a <code>ValidCard</code> filter (<code>Card.Self</code> for
-"this card") and a <code>ValidCause</code>. Its batch mode, <code>DiscardedAll</code>, records the
-<em>valid</em> cards as the remembered objects that "that many" counts. That is the F6 shape.</p>
+<p>phase-rs applies every ledger write through one typed edit, which Slice 11b adopted as
+<code>turn_history_mut</code>. Forge reads these thresholds through one generic count property compared to
+a number (an SVar such as <code>Count$YouDrewThisTurn</code> checked against a number), the
+shape F9 finishes. Nothing further to adopt.</p>
 
 <h2>Workspace checks</h2>
-<p>At <code>HEAD</code>, the debug <code>managym-cards</code> run of every discard, Titanbones, Tinybones,
-Solitary Cell and Jiang Yanggu test passed (49 passed, <code>cargo nextest</code>). Slice 9 recorded the
-full engine debug suite, the pinned pilot (unchanged), <code>public_api.py check</code>, the record
-vocabulary checks and the Academy fixture refresh at <code>7ff07093d</code>; this review did not repeat them.</p>
+<p>Not rerun here: host load was ~115 on 16 cores. Slice 11b recorded the debug <code>fra::</code>,
+<code>observability::</code>, <code>tla::</code>, <code>fdn::</code> and engine history/hash runs, the pinned
+pilot (unchanged), <code>public_api.py check</code>, record and effect vocabulary and the Academy fixture
+refresh at <code>dff6e1f25</code>/<code>65519e365</code>.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>F6: Should the batch member be the generic <code>TriggerMember::Cards(Vec&lt;ObjectId&gt;)</code> (recommended: the next card-batch event reuses it) or a discard-specific variant?</li>
-<li>F3: For previous-turn history, should the policy see (a) the full previous <code>PlayerTurnHistory</code> as a second column block, or (b) only the fields a card reads?</li>
+<li><code>CardsDrawnMinus { subtract }</code> ("cards drawn this turn minus one"): keep it as the one arithmetic special (recommended), or add a generic offset value (<code>Sum</code>/<code>Offset</code>) and fold it too?</li>
+<li>When a second card reads last turn: put <code>turn: HistoryTurn</code> on <code>TurnHistory</code> and expose (a) the whole previous <code>PlayerTurnHistory</code> to the policy, or (b) only the fields a card reads?</li>
+<li>F9: fold <code>OpponentLostLifeThisTurnAtLeast</code> into the summed comparison under the two-player engine (recommended), or keep "any one opponent" as its own variant?</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-542"},"directory":"/Users/jack/src/manabot.mtg-542-close-fra-part","base":"b68b2d886c68c5ff8344c041f5be404b963a32d3","head":"967a86e3b","path":"scratch/concept-review.html","build_id":"4f60754674722e9d","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-542"},"directory":"/Users/jack/src/manabot.mtg-542-close-fra-part","base":"63944183496c684a359ab3a616d1c4b2d8e8cc9b","head":"ce7cfd1c1","path":"scratch/concept-review.html","build_id":"bce13b98d52fe80c","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
