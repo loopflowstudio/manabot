@@ -436,3 +436,22 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     counted: `ManaActivation` has no such cost. (f) The Greatwurm route at
     priority asks the same witness question (`can_pay_mana_and_life_keeping`);
     its helped (convoke/delve) path keeps the plain count check.
+
+34. **Pass 27b T2 shape (2026-12-02).** Taken headless, reversible:
+    (a) Mana made in the window is never committed early; it stays in the
+    pool until the spend after the window (`commit_produced_mana`,
+    `cost_after_produced_unit` and `ManaProduction::Bonus.commit_start`
+    deleted; mana-choice collapsing compares `(next_pool, cost)` for both
+    announced and resolution payments). (b) After a production the window
+    closes on its own only when spending the whole pool, plain mana only,
+    pays exactly what is owed (`Game::advance_after_production`); with
+    surplus, a rider or a waterbend cost the existing offers decide
+    (`[PayCost]` alone still closes). This keeps every option the early
+    commit offered (Carnelian Orb's kept unit). (c) Not done: moving
+    convoke/improvise/delve/waterbend contributions after the window
+    (601.2h). Help taps still pay a pip in the window, so
+    `coupled_help_tap_enables_the_mana_for_a_colored_pip` is unchanged;
+    reordering help is a separate decision with its own UX cost.
+    (d) The payment instruction text now says mana waits in the pool;
+    Academy choice-navigation fixtures need the refresh with pass 27's
+    rerecord.

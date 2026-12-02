@@ -25,7 +25,7 @@ use crate::{
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, Mana, ManaCost},
+        mana::{Color, ManaCost},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -414,9 +414,11 @@ impl TapPayment {
 ///
 /// 1. The components `before_window`: tap costs and "or pay" choices.
 /// 2. The mana-ability window (CR 601.2g), with `Mana` in front: mana
-///    abilities, convoke, improvise, delve and waterbend taps. It closes
-///    when the payer pays the cost: what mana abilities still must make is
-///    made, and the payment is `locked`.
+///    abilities, convoke, improvise, delve and waterbend taps. Mana made
+///    here stays in the pool until it is spent (CR 601.2h). The window
+///    closes when the payer pays the cost, or on its own once paying is
+///    the only choice left (`Game::advance_after_production`): what mana
+///    abilities still must make is made, and the payment is `locked`.
 /// 3. Locked (CR 601.2h): the components `chosen_after_window` come first,
 ///    then `Mana`, then life and the source's own costs. The mana is spent
 ///    as its own step, which the payer may take before any component not
@@ -1220,6 +1222,26 @@ impl Game {
         Ok(())
     }
 
+    /// `player` made mana in the window. It stays in the pool (CR 601.2g-h).
+    /// Once spending the whole pool, plain mana only, pays exactly the mana
+    /// owed (outside a waterbend cost), nothing is left to choose and the
+    /// window closes. With surplus or a rider the offers decide, so the payer
+    /// may still make more mana and choose what floats.
+    pub(crate) fn advance_after_production(&mut self, player: PlayerId) -> Result<(), AgentError> {
+        let payment = self.pending_payment(player)?;
+        let (cost, _) = payment.mana();
+        let pool = self.pooled_mana(player);
+        if !payment.waterbends()
+            && pool.classes().is_empty()
+            && pool.total() == u16::from(cost.mana_value)
+            && pool.can_pay(cost)
+        {
+            return self.close_mana_window(player);
+        }
+        let payment = payment.clone();
+        self.advance_payment(player, payment)
+    }
+
     /// Whether the front component's "or pay" choice can sacrifice or forage
     /// (`keep`) and whether it can pay the extra mana instead (`pay`), each
     /// with the rest of the cost still payable.
@@ -1627,80 +1649,6 @@ impl Game {
             completion: FrameCompletion::SacrificePayment(Box::new(payment)),
             ..EffectFrame::new(player, Vec::new())
         })
-    }
-
-    /// Mana `player` just produced while paying an announced cost's mana
-    /// pays toward it at once (CR 601.2g-h): the pool's units from `start`
-    /// on, in the order produced. Each unit is committed to the cost, not to
-    /// a chosen pip: it takes the most flexible pip it can pay whose rest
-    /// stays payable (`ManaCost::paid_with`), joins the receipt with its
-    /// origin and shrinks what is owed, as a convoke tap does. A unit stays
-    /// in the pool when its restriction forbids this cost, when no pip it
-    /// pays leaves the rest payable, so the surplus of a source that makes
-    /// more than is owed floats, or when pooled mana of another class or
-    /// color could pay that pip instead. Mana floating before the
-    /// production is untouched: the spend choice at "Pay the cost" decides
-    /// it.
-    pub(crate) fn commit_produced_mana(&mut self, player: PlayerId, start: usize) {
-        let mut index = start;
-        loop {
-            let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.paying() else {
-                return;
-            };
-            let pool = &self.state.players[player.0].mana_pool;
-            if payer != player || index >= pool.unit_count() || cost.mana_value == 0 {
-                return;
-            }
-            let unit = pool.unit(index);
-            let mut left = self.pooled_mana(player);
-            left.spend(&unit);
-            let rest = self.cost_after_produced_unit(
-                player,
-                cost,
-                payment,
-                &left,
-                &unit,
-                pool.unit_color(index),
-            );
-            let Some(rest) = rest else {
-                index += 1;
-                continue;
-            };
-            let purpose = cost.purpose.clone();
-            let spent = self.state.mana_pool_mut(player).spend_at(index, &purpose);
-            let pooled = self.state.players[player.0].mana_pool.total();
-            if let Some(exposure) = self.card_capture.as_mut().and_then(|c| c.exposure.as_mut()) {
-                exposure.mana[player.0].remove(1, pooled, false);
-                exposure.paid(player, 1);
-            }
-            let Some(PendingChoice::Pay { payment, .. }) = &mut self.pending_choice else {
-                unreachable!("an announced payment is being paid")
-            };
-            let (cost, _, receipt) = payment.mana_step();
-            *cost = rest;
-            receipt.record_mana([spent]);
-        }
-    }
-
-    /// Which pip a newly produced unit commits to. An alternative pooled
-    /// unit that could pay that pip leaves the decision with the payer.
-    pub(super) fn cost_after_produced_unit(
-        &self,
-        player: PlayerId,
-        cost: &ManaCost,
-        payment: &Payment,
-        left: &Mana,
-        unit: &Mana,
-        color: u8,
-    ) -> Option<ManaCost> {
-        if unit.spendable_units(cost) == 0 {
-            return None;
-        }
-        let permissions = payment.mana_permissions();
-        cost.paid_with(color)
-            .into_iter()
-            .find(|rest| self.payable_with_help(player, left, rest, permissions))
-            .filter(|rest| left.other_than(unit).spendable_units(&cost.less(rest)) == 0)
     }
 
     /// Whether `PayCost` spends the locked mana before the component in

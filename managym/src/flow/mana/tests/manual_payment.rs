@@ -640,10 +640,14 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
     assert!(!actions.contains(&remove_counter));
 
     step_action(&mut game, tap).unwrap();
-    assert_eq!(
-        game.pending_payment(player).unwrap().receipt.mana().len(),
-        2
-    );
+    // The produced mana stays in the pool until the cost is paid (CR 601.2g-h).
+    assert!(game
+        .pending_payment(player)
+        .unwrap()
+        .receipt
+        .mana()
+        .is_empty());
+    assert_eq!(game.pooled_mana(player).total(), 2);
     step_action(&mut game, remove_counter).unwrap();
     step_action(&mut game, Action::ChooseMode { player, mode: 0 }).unwrap();
     assert!(game.pending_choice.is_none());

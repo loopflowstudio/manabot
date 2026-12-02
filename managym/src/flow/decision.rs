@@ -561,9 +561,6 @@ pub enum ManaProduction {
         tapped: ObjectId,
         produced: crate::state::mana::Mana,
         pending: Vec<PendingManaBonus>,
-        /// First unit of this production in the pool when paying an announced cost.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        commit_start: Option<usize>,
     },
 }
 
@@ -2570,12 +2567,13 @@ impl Game {
         Some(space)
     }
 
-    /// Apply a mana mode and retain its next decision, before advancing the caller.
+    /// Apply a mana mode and retain its next decision, before advancing the
+    /// caller. Whether the production finished with no decision left in it.
     pub(super) fn apply_mana_choice(
         &mut self,
         mut suspended: SuspendedResolution,
         mode: usize,
-    ) -> Option<usize> {
+    ) -> bool {
         let Decision::ManaChoice {
             player,
             choices,
@@ -2593,14 +2591,6 @@ impl Game {
             && self.pending_choice.is_none()
             && self.mana_capture(player).is_some())
         .then(|| self.state.players[player.0].mana_pool.total());
-        // Bonus choices only append mana. Keep the boundary from
-        // before the original output until the whole production ends.
-        let start = match production {
-            ManaProduction::Output { .. } => resume
-                .is_none()
-                .then(|| self.state.players[player.0].mana_pool.unit_count()),
-            ManaProduction::Bonus { commit_start, .. } => *commit_start,
-        };
         let origin = match production {
             ManaProduction::Output { source, .. } => *source,
             ManaProduction::Bonus { source, .. } => Some(*source),
@@ -2615,7 +2605,7 @@ impl Game {
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
             }
             ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {
@@ -2629,7 +2619,6 @@ impl Game {
                 produced,
                 std::mem::take(pending),
                 resume.take(),
-                start,
             ),
         };
         if let Some(before) = before {
@@ -2639,9 +2628,9 @@ impl Game {
         if let Some(next) = next {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);
-            return None;
+            return false;
         }
-        start
+        true
     }
 
     pub(super) fn apply_replacement_order(
@@ -3031,17 +3020,15 @@ impl Game {
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                let start = self.apply_mana_choice(suspended, *mode);
+                let finished = self.apply_mana_choice(suspended, *mode);
                 if self.state.suspended_decision.is_some() {
                     return self.advance_mana_upfront();
                 }
                 self.state.priority_mut().on_non_pass_action(player);
-                if let Some(start) = start {
-                    self.commit_produced_mana(player, start);
+                if finished {
                     if matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
                     {
-                        let payment = self.pending_payment(player)?.clone();
-                        return self.advance_payment(player, payment);
+                        return self.advance_after_production(player);
                     }
                 }
                 Ok(())

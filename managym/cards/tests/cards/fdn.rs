@@ -406,9 +406,9 @@ fn hungry_ghoul_receipt_names_the_sacrificed_creature_after_it_has_left() {
                 object: ogre_object,
                 how: How::Sacrificed,
                 toward: Toward::Printed,
-                // A tap in the window pays as it is made; automatic
-                // payment spends the pool after the sacrifice.
-                after_mana: u16::from(!auto),
+                // Mana made in the window waits in the pool, so either
+                // way it is spent after the sacrifice (CR 601.2g-h).
+                after_mana: 0,
             }],
             "auto={auto}"
         );

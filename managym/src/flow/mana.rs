@@ -4705,24 +4705,22 @@ impl Game {
         PaymentTaps::Choose(abilities)
     }
 
-    /// Tap an offered fixed source. Finish its mana production before
-    /// committing any of the new units to the enclosing payment.
+    /// Tap an offered fixed source. Its mana stays in the pool until the
+    /// enclosing payment spends it (CR 601.2g-h).
     pub(crate) fn tap_for_mana_action(
         &mut self,
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
-        let Some(start) = self.produce_fixed_tap(player, permanent) else {
+        if !self.produce_fixed_tap(player, permanent) {
             return Ok(());
-        };
+        }
         if self.state.suspended_decision.is_some() {
             return self.advance_mana_upfront();
         }
-        self.commit_produced_mana(player, start);
         match self.paying() {
             Some((_, _, CostComponent::Mana { .. })) => {
-                let payment = self.pending_payment(player)?.clone();
-                return self.advance_payment(player, payment);
+                return self.advance_after_production(player);
             }
             None => self.state.priority_mut().on_non_pass_action(player),
             _ => {}
@@ -4730,17 +4728,17 @@ impl Game {
         Ok(())
     }
 
-    /// Produce mana and retain any triggered choice before advancing its caller.
-    fn produce_fixed_tap(&mut self, player: PlayerId, permanent: PermanentId) -> Option<usize> {
+    /// Produce mana and retain any triggered choice before advancing its
+    /// caller. Whether the production finished with no choice left in it.
+    fn produce_fixed_tap(&mut self, player: PlayerId, permanent: PermanentId) -> bool {
         self.begin_announcement(Announcement::Mana);
         let before = (self.pending_choice.is_none()
             && self.state.suspended_decision.is_none()
             && self.mana_capture(player).is_some())
         .then(|| self.state.players[player.0].mana_pool.total());
-        let start = self.state.players[player.0].mana_pool.unit_count();
         // The caller's decision is still active for an exact tap. Move it into
         // the bonus only when the payer must make a choice.
-        let choice = self.produce_tap(player, AutomaticTap::fixed(permanent), Some(start));
+        let choice = self.produce_tap(player, AutomaticTap::fixed(permanent));
         self.complete_announcement(Announcement::Mana);
         if let Some(before) = before {
             let produced = self.state.players[player.0].mana_pool.total() - before;
@@ -4756,9 +4754,9 @@ impl Game {
                 frame,
                 decision: *choice,
             });
-            return None;
+            return false;
         }
-        Some(start)
+        true
     }
 
     pub(crate) fn can_pay_with_mana_abilities(
@@ -5046,19 +5044,22 @@ impl Game {
         {
             return false;
         }
-        enum Enclosing<'a> {
-            Announced(&'a Payment, &'a ManaCost),
-            Resolution(&'a ManaCost),
-        }
-        let enclosing = match resume.as_deref() {
+        // Produced mana stays in the pool until the payment spends it
+        // (CR 601.2g-h), so every mode is compared as `(next_pool, cost)`
+        // against the unchanged cost owed.
+        let cost = match resume.as_deref() {
             None => {
                 let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.paying() else {
                     return false;
                 };
-                if payer != player || self.payment_reads_spent_colors(payment) {
+                if payer != player
+                    || self.payment_reads_spent_colors(payment)
+                    || payment.help() != Help::default()
+                    || self.offers_extra_payment_taps(player)
+                {
                     return false;
                 }
-                Enclosing::Announced(payment, cost)
+                cost
             }
             Some(Decision::Payment(progress)) => {
                 let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() else {
@@ -5070,7 +5071,7 @@ impl Game {
                 {
                     return false;
                 }
-                Enclosing::Resolution(cost)
+                cost
             }
             _ => return false,
         };
@@ -5095,92 +5096,44 @@ impl Game {
             return false;
         }
         let pool = self.pooled_mana(player);
-        match enclosing {
-            Enclosing::Announced(payment, cost) => {
-                let mut remainders = Vec::new();
-                for &mode in modes {
-                    let output = &choices[mode];
-                    let units = ManaPool::from(output.clone());
-                    let mut left = pool.clone();
-                    left.add(output);
-                    let mut rest = cost.clone();
-                    for i in 0..units.unit_count() {
-                        let unit = units.unit(i);
-                        let color = units.unit_color(i);
-                        left.spend(&unit);
-                        let Some(next) = self
-                            .cost_after_produced_unit(player, &rest, payment, &left, &unit, color)
-                        else {
-                            return false;
-                        };
-                        rest = next;
-                    }
-                    if !remainders.contains(&rest) {
-                        remainders.push(rest);
-                    }
-                }
-                if remainders.len() == 1 {
-                    return true;
-                }
-                if payment.help() != Help::default()
-                    || self.offers_extra_payment_taps(player)
-                    || !remainders
-                        .iter()
-                        .all(|rest| pool.spendable_units(rest) == 0)
-                {
-                    return false;
-                }
-                self.same_determined_taps(
-                    model,
-                    player,
-                    remainders.iter().map(|rest| (&pool, rest)),
-                    false,
-                )
+        let mut next_pools = Vec::with_capacity(modes.len());
+        for &mode in modes {
+            let mut next_pool = pool.clone();
+            next_pool.add(&choices[mode]);
+            let spendable = next_pool.spendable_units(cost);
+            if spendable != next_pool.total() || next_pool.usable_total(cost) != spendable {
+                return false;
             }
-            Enclosing::Resolution(cost) => {
-                // Resolution payments never run `commit_produced_mana`: every
-                // previously tapped unit stays in `pool` against the unchanged
-                // `cost`. Compare each mode's `(next_pool, cost)` directly.
-                let mut next_pools = Vec::with_capacity(modes.len());
-                for &mode in modes {
-                    let mut next_pool = pool.clone();
-                    next_pool.add(&choices[mode]);
-                    let spendable = next_pool.spendable_units(cost);
-                    if spendable != next_pool.total() || next_pool.usable_total(cost) != spendable {
-                        return false;
-                    }
-                    next_pools.push(next_pool);
-                }
-                // 1. Exact completion: every mode pays `cost` with zero surplus.
-                if next_pools.iter().all(|next_pool| next_pool.can_pay(cost)) {
-                    return true;
-                }
-                // 2. Identical unambiguous remaining cost when no remaining
-                //    source can overshoot into floating mana.
-                let single_unit_remaining = model.sources.iter().all(|s| {
-                    (!s.untapped || s.fixed.as_ref().is_none_or(|m| m.total() <= 1))
-                        && s.abilities.iter().all(|a| {
-                            a.cost.mana_value == 0 && a.outputs.iter().all(|m| m.total() <= 1)
-                        })
-                });
-                if single_unit_remaining
-                    && resolution_remaining_pips(&next_pools[0], cost).is_some_and(|first| {
-                        next_pools[1..].iter().all(|next_pool| {
-                            resolution_remaining_pips(next_pool, cost) == Some(first)
-                        })
-                    })
-                {
-                    return true;
-                }
-                // 3. Every mode leads to the exact same determined completion.
-                self.same_determined_taps(
-                    model,
-                    player,
-                    next_pools.iter().map(|next_pool| (next_pool, cost)),
-                    true,
-                )
-            }
+            next_pools.push(next_pool);
         }
+        // 1. Exact completion: every mode pays `cost` with zero surplus.
+        if next_pools.iter().all(|next_pool| next_pool.can_pay(cost)) {
+            return true;
+        }
+        // 2. Identical unambiguous remaining cost when no remaining
+        //    source can overshoot into floating mana.
+        let single_unit_remaining = model.sources.iter().all(|s| {
+            (!s.untapped || s.fixed.as_ref().is_none_or(|m| m.total() <= 1))
+                && s.abilities
+                    .iter()
+                    .all(|a| a.cost.mana_value == 0 && a.outputs.iter().all(|m| m.total() <= 1))
+        });
+        if single_unit_remaining
+            && remaining_pips(&next_pools[0], cost).is_some_and(|first| {
+                next_pools[1..]
+                    .iter()
+                    .all(|next_pool| remaining_pips(next_pool, cost) == Some(first))
+            })
+        {
+            return true;
+        }
+        // 3. Every mode leads to the exact same determined completion.
+        self.same_determined_taps(
+            model,
+            player,
+            next_pools.iter().map(|next_pool| (next_pool, cost)),
+            true,
+        )
     }
 
     fn same_determined_taps<'a>(
@@ -5599,20 +5552,14 @@ impl Game {
         player: PlayerId,
         tap: AutomaticTap,
     ) -> Result<(), AgentError> {
-        if self.produce_tap(player, tap, None).is_some() {
+        if self.produce_tap(player, tap).is_some() {
             return Err(automatic_bonus_choice());
         }
         Ok(())
     }
 
     /// Produce the source's own mana, then resolve its bonuses on the tapped board.
-    /// A deliberate tap retains the first new unit for its caller's payment.
-    fn produce_tap(
-        &mut self,
-        player: PlayerId,
-        tap: AutomaticTap,
-        commit_start: Option<usize>,
-    ) -> Option<Box<Decision>> {
+    fn produce_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> Option<Box<Decision>> {
         let permanent = tap.permanent;
         let produced = tap
             .output
@@ -5628,7 +5575,7 @@ impl Game {
         self.add_produced_mana(player, &produced, Some(origin));
         let tapped = self.tapped_for_mana(permanent);
         let bonuses = self.production_bonuses(player, &tapped);
-        self.resolve_mana_bonuses(player, source, &produced, bonuses, None, commit_start)
+        self.resolve_mana_bonuses(player, source, &produced, bonuses, None)
     }
 
     /// A tap's deterministic output or, if a bonus opens a choice, the
@@ -5777,7 +5724,6 @@ impl Game {
         produced: &Mana,
         bonuses: Vec<PendingManaBonus>,
         resume: Option<Box<Decision>>,
-        commit_start: Option<usize>,
     ) -> Option<Box<Decision>> {
         let mut pending = bonuses.into_iter();
         while let Some(bonus) = pending.next() {
@@ -5791,7 +5737,6 @@ impl Game {
                         tapped,
                         produced: produced.clone(),
                         pending: pending.collect(),
-                        commit_start,
                     },
                     resume,
                 }));
@@ -6562,7 +6507,7 @@ fn automatic_units_within(sources: &[ManaSource], limit: u16) -> bool {
 
 /// Remaining `[W, U, B, R, G, C, generic]` pips after spending every unit of
 /// `pool` against a non-hybrid `cost` (`pool.spendable_units(cost) == pool.total()`).
-fn resolution_remaining_pips(pool: &Mana, cost: &ManaCost) -> Option<[u8; 7]> {
+fn remaining_pips(pool: &Mana, cost: &ManaCost) -> Option<[u8; 7]> {
     if !cost.hybrid.is_empty() {
         return None;
     }

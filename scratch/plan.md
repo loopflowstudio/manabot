@@ -159,6 +159,13 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (6 refused, 11 casts), `blb::feed_the_cycle_previews_paying_black_instead_of_foraging`
   (questions.md #33). T2, T3 not started.
 
+- Pass 27b (in progress, T2): window mana waits in the pool until spent;
+  `commit_produced_mana` retired; `advance_after_production` closes only
+  when the whole plain pool pays exactly (questions.md #34). Debug: engine
+  lib, cards and rules pass; 9 `managym/tests/source_taps.rs` tests still
+  assert the early commit (owed ticking down, `committed` lists, surplus
+  Sol Ring closing) and need rewriting to pool semantics. T3 not started.
+
 ## Concept review 12 (`scratch/concept-review.html`, reviewed `c982a806c`)
 
 Keeps: 603.8 detection/rearm, `as_one_action`, waiting identity,

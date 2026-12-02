@@ -351,11 +351,10 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
 }
 
 #[test]
-fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
+fn heartbeat_bonuses_wait_in_the_pool_with_the_original_output() {
     let (mut s, citadel) = heartbeat_modal_land();
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     s.set_player_mana_pool(0, "U");
-    let source = card_of(&s, citadel);
     let spell = move_to_hand(&mut s, "Sokka, Bold Boomeranger");
 
     cast_card(&mut s, spell);
@@ -367,6 +366,7 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 
+    // Every unit waited in the pool until the cost was paid (CR 601.2g-h).
     let cast = top_spell(&s);
     assert_eq!(cast.object, now(&s, spell));
     let spent = cast.spent.mana();
@@ -374,9 +374,6 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
         spent.iter().map(|unit| unit.color).collect::<Vec<_>>(),
         [Color::Blue as u8, Color::Red as u8]
     );
-    assert!(spent
-        .iter()
-        .all(|unit| unit.source.is_some_and(|origin| origin.object == source)));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUR"));
 }
 

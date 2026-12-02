@@ -806,6 +806,54 @@ fn cr_603_8_mana_produced_for_a_payment_is_seen_before_it_is_spent() {
     s.assert_life(0, 21);
 }
 
+/// Gray Ogre ({2}{R}) paid from three of four basic lands of different types, with a watcher that
+/// gains 1 life when `watched` mana is unspent. Tapping the lands one at a
+/// time (`by_hand`) or paying the cost at once both leave every unit in the
+/// pool until the cost is paid (CR 601.2g-h). Returns seat 0's life.
+fn life_after_paying_ogre(watched: u32, by_hand: bool) -> i32 {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::state::ability::Condition;
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let others = [
+        s.force_permanent_on_battlefield(0, "Forest"),
+        s.force_permanent_on_battlefield(0, "Swamp"),
+        s.force_permanent_on_battlefield(0, "Island"),
+    ];
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::State(Condition::UnspentManaAtLeast { count: watched }),
+    );
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    if by_hand {
+        for land in [mountain, others[0], others[1]] {
+            tap_for_mana(&mut s, land);
+        }
+    } else {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    s.life(0)
+}
+
+/// CR 601.2g-h, 603.8: mana made one land at a time waits in the pool until
+/// the cost is paid, so a watcher of three unspent mana sees all three
+/// whether the lands are tapped by hand or by paying the cost.
+#[test]
+fn cr_601_2g_mana_tapped_by_hand_waits_in_the_pool_until_spent() {
+    for by_hand in [true, false] {
+        assert_eq!(life_after_paying_ogre(3, by_hand), 21, "by hand: {by_hand}");
+        // Control: the pool never holds a fourth unit.
+        assert_eq!(life_after_paying_ogre(4, by_hand), 20, "by hand: {by_hand}");
+    }
+}
+
 /// Mana made while paying for Llanowar Elves, with a watcher that also asks
 /// for `cards` in hand. Returns seat 0's life once the payment settles.
 fn mana_for_elves_with_hand_of(cards: i32) -> i32 {
