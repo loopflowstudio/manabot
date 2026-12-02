@@ -196,10 +196,7 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
         predicate: CardPredicate::default(),
     };
     let reanimate = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate {
-            none_of: vec![CardPredicate::supertype("legendary")],
-            ..CardPredicate::permanent()
-        },
+        predicate: CardPredicate::permanent().and_not(CardPredicate::supertype("legendary")),
     };
     let face = PrintedCharacteristics {
         name: RAGNAROK.into(),

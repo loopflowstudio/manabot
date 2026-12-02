@@ -157,11 +157,7 @@ fn fabled_passage() -> CardDefinition {
 
 fn return_of_the_wildspeaker() -> CardDefinition {
     let text_box = "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn.";
-    let non_human = || CardPredicate {
-        card_type: Some(CardType::Creature),
-        none_of: vec![CardPredicate::subtype("Human")],
-        ..Default::default()
-    };
+    let non_human = || CardPredicate::creature().and_not(CardPredicate::subtype("Human"));
     CardDefinition {
         key: "eld.return_of_the_wildspeaker",
         scryfall_id: "b88a4943-bd1b-4d10-9cd3-b2ab91b25c10",
@@ -212,10 +208,9 @@ fn the_great_henge() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        none_of: vec![CardPredicate::token()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 effects: vec![
                     Effect::put_counters(
@@ -251,10 +246,9 @@ fn wildborn_preserver() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        none_of: vec![CardPredicate::subtype("Human")],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                    ),
                 },
                 effects: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
@@ -414,10 +408,9 @@ fn heraldic_banner() -> CardDefinition {
                 ..Default::default()
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate {
-                    source_relation: Some(SourceRelation::ChosenColor),
-                    ..CardPredicate::creature()
-                }),
+                scope: StaticScope::YouControl(
+                    CardPredicate::creature().with_source(SourceRelation::ChosenColor),
+                ),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {

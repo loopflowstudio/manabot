@@ -1330,18 +1330,13 @@ graveyard restores Monica Rambeau.
 
 ### Predicates
 
-`CardPredicate` ([`managym/state/src/predicate.rs`](../managym/state/src/predicate.rs))
-filters objects across triggers, targets, static scopes, conditions, and zone
-queries. Every populated positive field must match, `any_of` requires at least
-one entry to match, and `none_of` requires every entry to fail — the exact dual
-of `any_of`.
-
-Exclusions compose through `none_of` rather than mirrored `not_*` fields, and
-`token: bool` matches tokens positively (`CardPredicate::token()`):
+A card predicate filters candidates for triggers, targets, static effects and
+zone queries. All populated fields must match. A nonempty `any_of` requires at
+least one matching child. Each child of `none_of` must fail.
+[CardPredicate](../managym/state/src/predicate.rs)
 
 ```rust
 // Valkyrie's Call: "nontoken, non-Angel creature"
-// none_of: [token, subtype("Angel")] -> !token && !Angel
 let predicate = CardPredicate::creature()
     .and_not(CardPredicate::token())
     .and_not(CardPredicate::subtype("Angel"));
@@ -1353,17 +1348,12 @@ let not_flying_creature = CardPredicate::not(CardPredicate {
 });
 ```
 
-Common exclusions have direct helpers: `noncreature()`, `nonland()`,
-`nontoken()`, `nonbasic()`, `nonlegendary()`, `not(...)`, and `.and_not(...)`.
-Struct update syntax composes with them (`CardPredicate { card_type:
-Some(CardType::Land), ..CardPredicate::nonbasic() }`). Ability descriptions and
-Academy labels still render idiomatic Magic wording (`nontoken, non-Angel
-creature`, `nonbasic land`, `creature without flying`), falling back to
-`not (...)` for compound exclusions.
+Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
+`nonbasic()` and `nonlegendary()`. Use `nonbasic_land()` to require a land
+as well. Academy describes simple exclusions using phrases such as
+“nontoken” and “without flying” and renders compound exclusions as “not (…)”.
 
-Checks relative to the asking ability's source object use
-`source_relation: Option<SourceRelation>` (`Namesake`, `ChosenColor`,
-`ChosenSubtype`, `ChosenName`):
+Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```rust
 // Banner of Kinship: "creatures you control of the chosen type"
@@ -1373,8 +1363,7 @@ let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype
 let same_name = CardPredicate::namesake();
 ```
 
-Every engine matching verb takes an `Asker`. Choose the variant that
-describes where the predicate gets its source.
+Every engine matching verb takes an `Asker` that identifies the source context.
 
 ```rust
 game.object_matches_predicate(candidate, predicate, Asker::Source(source));
@@ -1394,7 +1383,7 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   Use `Asker::if_present` when the source may be unavailable during play.
   The catalog audit rejects source relations in slots that can run without it.
   [Catalog audit](../managym/cards/tests/cards/definitions.rs)
-- `CardPredicate::source_available` checks the whole predicate, including
+- `CardPredicate::matches` checks the whole predicate, including
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
 

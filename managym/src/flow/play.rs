@@ -71,16 +71,9 @@ impl CastChoices {
         }
         let card = &game.state[object];
         let spell = self.spell(card);
-        let view = game.predicate_source_view(asker, predicate);
-        let source = game.object_predicate_source(asker, predicate, |_| view.as_deref());
-        predicate.matches_printing_with_source(
-            spell,
-            card.kind(),
-            spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            spell.power.unwrap_or(0),
-            Default::default(),
-            source,
-        )
+        game.with_predicate_source(asker, predicate, |source| {
+            predicate.matches_printed_spell(spell, card.kind(), source)
+        })
     }
 
     pub(super) fn grant(

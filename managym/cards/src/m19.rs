@@ -140,10 +140,9 @@ fn lathliss_dragon_queen() -> CardDefinition {
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
-                TriggerSubject::another_you_control(CardPredicate {
-                    none_of: vec![CardPredicate::token()],
-                    ..CardPredicate::subtype("Dragon")
-                }),
+                TriggerSubject::another_you_control(
+                    CardPredicate::subtype("Dragon").and_not(CardPredicate::token()),
+                ),
                 vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {

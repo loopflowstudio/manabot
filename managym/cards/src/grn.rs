@@ -36,10 +36,9 @@ fn midnight_reaper() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 // Includes its own death (CR 603.10a).
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        none_of: vec![CardPredicate::token()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![

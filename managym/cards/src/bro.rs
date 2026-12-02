@@ -57,11 +57,7 @@ fn demolition_field() -> CardDefinition {
                 effects: vec![
                     Effect::destroy(ObjectSelector::Target(
                         TargetSpec::PermanentOpponentControls {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Land),
-                                none_of: vec![CardPredicate::supertype("basic")],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonbasic_land(),
                         },
                     )),
                     Effect::ForPlayer {

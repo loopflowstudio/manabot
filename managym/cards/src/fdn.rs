@@ -931,10 +931,7 @@ fn cat_collector() -> CardDefinition {
 fn fiendish_panda() -> CardDefinition {
     let text_box = "Whenever you gain life, put a +1/+1 counter on this creature.\nWhen this creature dies, return another target non-Bear creature card with mana value less than or equal to this creature's power from your graveyard to the battlefield.";
     let spec = TargetSpec::GraveyardCardYouOwnWithinSourcePower {
-        predicate: CardPredicate {
-            none_of: vec![CardPredicate::subtype("Bear")],
-            ..CardPredicate::creature()
-        },
+        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Bear")),
     };
     CardDefinition {
         key: "fdn.fiendish_panda",
@@ -1033,10 +1030,9 @@ fn high_society_hunter() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(CardPredicate {
-                            none_of: vec![CardPredicate::token()],
-                            ..CardPredicate::creature()
-                        }),
+                        subject: TriggerSubject::another(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     intervening_if: None,
                     effects: vec![Effect::DrawCards {
@@ -3382,10 +3378,9 @@ fn spinner_of_souls() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        none_of: vec![CardPredicate::token()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 effects: vec![Effect::Modal {
                     modes: vec![
@@ -3891,10 +3886,11 @@ fn valkyrie_s_call() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        none_of: vec![CardPredicate::token(), CardPredicate::subtype("Angel")],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature()
+                            .and_not(CardPredicate::token())
+                            .and_not(CardPredicate::subtype("Angel")),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![
@@ -3994,10 +3990,9 @@ fn infernal_vessel() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::SourceMatches(CardPredicate {
-                    none_of: vec![CardPredicate::subtype("Demon")],
-                    ..Default::default()
-                })),
+                intervening_if: Some(Condition::SourceMatches(CardPredicate::not(
+                    CardPredicate::subtype("Demon"),
+                ))),
                 effects: vec![
                     Effect::return_to_owner(
                         ObjectSelector::This,
@@ -5027,10 +5022,7 @@ fn abyssal_harvester() -> CardDefinition {
 
 fn banner_of_kinship() -> CardDefinition {
     let text_box = "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.";
-    let chosen = CardPredicate {
-        source_relation: Some(SourceRelation::ChosenSubtype),
-        ..CardPredicate::creature()
-    };
+    let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
     let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Fellowship));
     CardDefinition {
         key: "fdn.banner_of_kinship",

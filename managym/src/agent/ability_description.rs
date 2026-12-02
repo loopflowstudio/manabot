@@ -15,7 +15,7 @@ use crate::state::{
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, SpendEffect},
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -831,7 +831,6 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if !noun.is_empty() && (kind.is_none() || noun != "permanent") {
         terms.push(noun.into());
     }
-    use crate::state::predicate::SourceRelation;
     if let Some(relation) = source_relation {
         terms.push(
             match relation {
@@ -2104,10 +2103,7 @@ mod tests {
             predicate_description(&valkyries_call, "permanent"),
             "nontoken non-Angel creature"
         );
-        let nonbasic_land = CardPredicate {
-            card_type: Some(CardType::Land),
-            ..CardPredicate::nonbasic()
-        };
+        let nonbasic_land = CardPredicate::nonbasic_land();
         assert_eq!(
             predicate_description(&nonbasic_land, "permanent"),
             "nonbasic land"

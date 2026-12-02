@@ -389,10 +389,7 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
                 .scenario_force_battlefield(controller, "Mountain", true)
                 .unwrap();
             let spec = TargetSpec::PermanentYouControl {
-                predicate: CardPredicate {
-                    none_of: vec![CardPredicate::card_type(CardType::Creature)],
-                    ..Default::default()
-                },
+                predicate: CardPredicate::noncreature(),
             };
             stack(
                 &mut game,

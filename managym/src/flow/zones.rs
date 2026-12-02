@@ -570,9 +570,11 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> usize {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
-            .count()
+        self.with_layer_board(|board| {
+            board
+                .matching_permanents(self, player, predicate, asker)
+                .count()
+        })
     }
 
     /// Count cards in a player's graveyard matching a predicate (e.g.

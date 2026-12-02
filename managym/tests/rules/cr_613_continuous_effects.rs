@@ -445,7 +445,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             CardType, CardTypes, LayerValue, PrintedCharacteristics, StaticAbility, StaticLandType,
             StaticScope,
         },
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     for moon_first in [false, true] {
         let (mut s, _) = ogre_scenario();
@@ -453,11 +453,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Moon witness".into(),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::SetsLandType(StaticLandType {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    none_of: vec![CardPredicate::supertype("basic")],
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
                 subtype: "Mountain".into(),
                 condition: Condition::Always,
             })],
@@ -511,11 +507,9 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             types: CardTypes::new([CardType::Enchantment]),
             mana_cost: Some(managym::state::mana::ManaCost::parse("{3}{U}")),
             statics: vec![continuous(
-                StaticScope::All(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    none_of: vec![CardPredicate::card_type(CardType::Creature)],
-                    ..Default::default()
-                }),
+                StaticScope::All(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+                ),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -564,7 +558,7 @@ fn witness(
 #[test]
 fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
     use managym::state::card::{CardType, LayerValue, StaticScope};
-    use managym::state::predicate::{CardPredicate, SourceRelation};
+    use managym::state::predicate::CardPredicate;
     for humility_first in [false, true] {
         let (mut s, _) = ogre_scenario();
         let humility = witness(
@@ -661,7 +655,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         mana::{Color, ManaCost},
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     for aura_first in [false, true] {
         let (mut s, ogre) = ogre_scenario();
@@ -775,7 +769,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         ability::{Ability, Condition, Effect, TriggerCondition},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType, StaticScope},
         mana::Mana,
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     for sun_first in [false, true] {
         let (mut s, _) = ogre_scenario();
@@ -820,11 +814,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &[CardType::Creature],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                none_of: vec![CardPredicate::supertype("basic")],
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -890,7 +880,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
             Ability, Actor, Effect, EffectValue, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{CardType, LayerValue, StaticScope},
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     let (mut s, _) = ogre_scenario();
     layer_fixture(
@@ -967,7 +957,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             StaticScope,
         },
         mana::Mana,
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
     s.allow_priority_floats();
@@ -1046,7 +1036,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
     use managym::state::{
         ability::Effect,
         card::{ActivatedAbilityDefinition, CardType, StaticScope},
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     for reverse in [false, true] {
         let (mut s, _) = ogre_scenario();
@@ -1109,7 +1099,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticLandType},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     let (mut s, _) = ogre_scenario();
     let grants = [
@@ -1181,11 +1171,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
         &[CardType::Enchantment],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                none_of: vec![CardPredicate::supertype("basic")],
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -1271,14 +1257,11 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
 fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
     use managym::state::{
         card::{CardType, LayerValue, Restriction, StaticAbility, StaticRestriction, StaticScope},
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     let (mut s, ogre) = ogre_scenario();
     let scope = StaticScope::All(CardPredicate {
-        any_of: vec![CardPredicate {
-            source_relation: Some(SourceRelation::Namesake),
-            ..Default::default()
-        }],
+        any_of: vec![CardPredicate::namesake()],
         ..Default::default()
     });
     layer_fixture(
@@ -1320,7 +1303,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
 fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
     use managym::state::{
         card::{CardType, StaticScope},
-        predicate::{CardPredicate, SourceRelation},
+        predicate::CardPredicate,
     };
     for flying_first in [true, false] {
         let (mut s, ogre) = ogre_scenario();

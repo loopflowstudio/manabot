@@ -225,10 +225,7 @@ fn seismic_rupture() -> CardDefinition {
                 2,
                 ObjectSelector::each(
                     Scope::Battlefield,
-                    CardPredicate {
-                        none_of: vec![CardPredicate::keyword(Keyword::Flying)],
-                        ..CardPredicate::creature()
-                    },
+                    CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
                 ),
             )],
             text_box: text_box.into(),

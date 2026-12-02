@@ -4,7 +4,7 @@
 
 Card and engine authors get a smaller, bug-proof `CardPredicate`:
 
-- **Every evaluation names who asks.** Source-relative checks (`Namesake`, `ChosenColor`, `ChosenSubtype`, `ChosenName`, and later MTG-578's `ExiledWithSourceName`) are one `SourceRelation` enum held as `source_relation: Option<SourceRelation>` on `CardPredicate`. Each engine verb (one per candidate kind) takes an `Asker` (`Source`, `Entering`, `Frame`, `SourceNotKept`, `Rules`), so no call site can omit the question of where its source is. `SourceNotKept` sites are exactly the slots `managym/cards/tests/cards/definitions.rs` denies. `CardPredicate::source_available` makes a missing source safe on every path: debug panic, release fails the whole predicate.
+- **Every evaluation names who asks.** Source-relative checks (`Namesake`, `ChosenColor`, `ChosenSubtype`, `ChosenName`, and later MTG-578's `ExiledWithSourceName`) are one `SourceRelation` enum held as `source_relation: Option<SourceRelation>` on `CardPredicate`. Each engine verb (one per candidate kind) takes an `Asker` (`Source`, `Entering`, `Frame`, `SourceNotKept`, `Rules`), so no call site can omit the question of where its source is. `SourceNotKept` sites are exactly the slots `managym/cards/tests/cards/definitions.rs` denies. `CardPredicate::matches` checks for a missing source on every path: debug panic, release fails the whole predicate.
 - **One composable negation.** The six mirrored negation fields (`not_flying`, `not_subtypes`, `not_card_types`, `nonbasic`, `nonlegendary`, and `token: Option<bool>`) are replaced by positive `token: bool` plus `none_of: Vec<CardPredicate>` (the exact dual of `any_of: Vec<CardPredicate>`). Any predicate atom or compound conjunction can now be negated and composed without adding new per-field mirrors.
 - **Behavior is unchanged for every authored card.** Four latent bugs that no current card reaches are fixed on purpose, each with a directed test that fails on `main` (see Pass 1). Every authored card plays identically, Academy/text descriptions keep their idiomatic Magic wording (`nontoken`, `nonbasic`, `nonlegendary`, `nonland`, `noncreature`, `non-Angel`, `without flying`), released v11 checkpoints load via `managym/src/cards/token_renames.rs` and compute identical probabilities on the pinned pilot game, and Engine Budget stays within 10% with identical benchmark digests.
 
@@ -102,7 +102,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 ## Absent and error states
 
 - **No source context (`source: None`) with a source-relative predicate (`predicate.reads_source()`):**
-  - `source_available` asserts in debug builds before matching, including before boolean short-circuiting.
+  - `CardPredicate::matches` asserts in debug builds before matching, including before boolean short-circuiting.
   - Release builds: the top-level predicate fails as a whole (checked once at entry, before `any_of`/`none_of` recursion), so `none_of: [chosen_subtype]` cannot turn a missing source into a match. Pinned by a test. *For review:* panicking in release instead (stop a training run rather than misplay) was passed over because a release panic aborts Academy games and rollouts for a fault debug CI already catches.
   - Catalog definition time: `managym/cards/tests/cards/definitions.rs` fails with the exact card name and JSON pointer.
 - **Source present (`Some(PredicateSource { name, chosen })`) with no entry choice (`chosen: None`):**
@@ -181,7 +181,6 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 ## Next
 
 Decision pass 3 (after Pass 5): no implementation work remains; the post-Pass-4 review's label fixes landed in `ed4ab54f3`, and a grep finds no `_in_context`, `_rules_predicate`, `strip_graveyard_arrival`, bare `matches_view(…, None)` or mirrored negation fields. Review using `scratch/tour.yaml`. Strict Clippy reported five existing
-diagnostics in `managym-state` and 12 in the engine with `--no-deps`. The
-directed rules target also reported nine existing unused import warnings.
+diagnostics in `managym-state` and 12 in the engine with `--no-deps`. The compression pass removed nine unused imports in the directed rules target.
 The full debug suite, all-target Clippy and paired Engine Budget timing
 remain for CI.

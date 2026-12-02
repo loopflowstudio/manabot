@@ -225,42 +225,39 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
 
 /// Authored slots evaluated without the ability's source. Keep these aligned
 /// with the pending choices, derived effects and sampling constraints.
-fn sourceless_predicate_slot(path: &[String]) -> bool {
-    match path {
-        [.., field]
-            if matches!(
-                field.as_str(),
-                "triggered_mana_abilities" | "LoyaltyAtInstantSpeed" | "tap_cost" | "sacrifice"
-            ) =>
-        {
-            // mana::tapped_for_mana, play::check_permanent_activation_terms, and
-            // the pending activation costs read by payment.rs and mana.rs.
+fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bool) -> bool {
+    let kind = path.last().map_or("", String::as_str);
+    match (kind, key) {
+        // Stored permissions and mana or activation costs can outlive the source.
+        (_, "triggered_mana_abilities" | "LoyaltyAtInstantSpeed" | "tap_cost" | "sacrifice") => {
             true
         }
-        [.., kind, field] => match (kind.as_str(), field.as_str()) {
-            // decision::exile_choice_candidates and SacrificeRequirement::matches.
-            ("EachPlayerChoosesToExile" | "EachPlayerSacrifices", "predicate") => true,
-            // decision::resolution_cast_candidates.
-            ("CastFromHandFree" | "CastFromGraveyard" | "CastExiledWithSource", "predicate") => {
-                true
-            }
-            // decision::revealed_hand_objects, submission and distinct_name_search_objects.
-            ("RevealHandDiscardChosen" | "SearchDistinctNames", "predicate") => true,
-            // combat_actions applies the stored restriction to additional combat.
-            ("AdditionalCombatPhase", "attackers") => true,
-            // play::effective_spell_cost checks this condition without a frame or source.
-            ("CostsLess", "condition") => true,
-            // ManaRider::applies has a spell snapshot and no mana source.
-            ("SpellGainsKeyword" | "CopySpell", "spell") => true,
-            // complete_mana_output can resume after the source is lost during payment.
-            ("AddManaPerColor", "predicate") => path.iter().any(|part| {
-                matches!(
-                    part.as_str(),
-                    "activated_abilities" | "AttachedHas" | "GrantActivated"
-                )
-            }),
-            _ => false,
-        },
+        // Pending choices read their own predicate when listing or submitting offers.
+        (
+            "EachPlayerChoosesToExile"
+            | "EachPlayerSacrifices"
+            | "CastFromHandFree"
+            | "CastFromGraveyard"
+            | "CastExiledWithSource"
+            | "RevealHandDiscardChosen"
+            | "SearchDistinctNames",
+            "predicate",
+        ) => true,
+        ("AdditionalCombatPhase", "attackers") | ("CostsLess", "condition") => true,
+        ("SpellGainsKeyword" | "CopySpell", "spell") => true,
+        // Only zone selectors store their predicate for selection sampling.
+        ("SelectCards", "predicate") => parent.get("from").is_some_and(|from| {
+            from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
+        }),
+        // Retained printings evaluate characteristic-defining power without an appearance.
+        (_, "SetBasePt") => cda,
+        // Payment can resume a mana activation after the source has left.
+        ("AddManaPerColor", "predicate") => path.iter().any(|part| {
+            matches!(
+                part.as_str(),
+                "activated_abilities" | "AttachedHas" | "GrantActivated"
+            )
+        }),
         _ => false,
     }
 }
@@ -273,7 +270,6 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
         cda: bool,
         found: &mut Vec<String>,
     ) {
-        let sourceless = sourceless || sourceless_predicate_slot(path);
         match value {
             Value::Array(items) => {
                 for (index, child) in items.iter().enumerate() {
@@ -283,12 +279,8 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                 }
             }
             Value::Object(fields) => {
-                // Only zone selectors leave a ZoneSelection for selection_sampling.
-                let stores_selection = path.last().is_some_and(|kind| kind == "SelectCards")
-                    && fields.get("from").is_some_and(|from| {
-                        from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
-                    });
                 for (key, child) in fields {
+                    let sourceless = sourceless || sourceless_predicate_slot(path, key, value, cda);
                     path.push(key.clone());
                     let cda = if key == "Continuous" {
                         child
@@ -298,10 +290,6 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                     } else {
                         cda
                     };
-                    // off_battlefield_layer_value evaluates a CDA from a printing.
-                    let sourceless = sourceless
-                        || (cda && key == "SetBasePt")
-                        || (stores_selection && key == "predicate");
                     if sourceless && key == "source_relation" {
                         found.push(format!("/{}", path.join("/")));
                     } else {

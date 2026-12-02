@@ -3214,52 +3214,48 @@ impl CharacteristicView<'_> {
     }
 
     fn matches(&self, p: &CardPredicate, source: Option<PredicateSource<'_>>) -> bool {
-        p.source_available(source) && self.matches_node(p, source)
-    }
-
-    fn matches_node(&self, p: &CardPredicate, source: Option<PredicateSource<'_>>) -> bool {
-        // A permanent is on the battlefield, never a graveyard card.
-        !p.from_battlefield_this_turn
-            && !p.put_into_graveyard_this_turn
-            && p.accepts_name(self.name)
-            && p.keyword.is_none_or(|k| self.keywords.has(k))
-            && (!p.no_counters || self.counters.is_empty())
-            && (!p.in_combat || self.derived.in_combat())
-            && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
-            && (!p.attacking || self.attacking)
-            && (!p.tapped || self.tapped)
-            && (!p.token || self.token)
-            && p.supertype.as_ref().is_none_or(|s| {
-                if s.eq_ignore_ascii_case("legendary") {
-                    self.is_legendary
-                } else {
-                    self.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s))
-                }
-            })
-            && p.card_type.is_none_or(|t| self.types.types.contains(&t))
-            && (p.card_types_any.is_empty()
-                || p.card_types_any
-                    .iter()
-                    .any(|t| self.types.types.contains(t)))
-            && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
-            && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
-            && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
-            && p.min_power.is_none_or(|min| self.power >= min)
-            && p.min_toughness
-                .is_none_or(|min| self.toughness >= i32::from(min))
-            && p.max_power.is_none_or(|max| self.power <= max)
-            && (p.min_mana_value.is_none() && p.max_mana_value.is_none() || {
-                let mana_value = self.derived.mana_value();
-                p.min_mana_value.is_none_or(|min| mana_value >= min)
-                    && p.max_mana_value.is_none_or(|max| mana_value <= max)
-            })
-            && p.matches_source_relation(
-                source,
-                self.name,
-                |c| self.colors.contains(&c),
-                |s| self.has_subtype(s),
-            )
-            && (p.any_of.is_empty() || p.any_of.iter().any(|p| self.matches_node(p, source)))
-            && !p.none_of.iter().any(|p| self.matches_node(p, source))
+        p.matches(source, |p| {
+            // A permanent is on the battlefield, never a graveyard card.
+            !p.from_battlefield_this_turn
+                && !p.put_into_graveyard_this_turn
+                && p.accepts_name(self.name)
+                && p.keyword.is_none_or(|k| self.keywords.has(k))
+                && (!p.no_counters || self.counters.is_empty())
+                && (!p.in_combat || self.derived.in_combat())
+                && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
+                && (!p.attacking || self.attacking)
+                && (!p.tapped || self.tapped)
+                && (!p.token || self.token)
+                && p.supertype.as_ref().is_none_or(|s| {
+                    if s.eq_ignore_ascii_case("legendary") {
+                        self.is_legendary
+                    } else {
+                        self.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s))
+                    }
+                })
+                && p.card_type.is_none_or(|t| self.types.types.contains(&t))
+                && (p.card_types_any.is_empty()
+                    || p.card_types_any
+                        .iter()
+                        .any(|t| self.types.types.contains(t)))
+                && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
+                && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
+                && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
+                && p.min_power.is_none_or(|min| self.power >= min)
+                && p.min_toughness
+                    .is_none_or(|min| self.toughness >= i32::from(min))
+                && p.max_power.is_none_or(|max| self.power <= max)
+                && (p.min_mana_value.is_none() && p.max_mana_value.is_none() || {
+                    let mana_value = self.derived.mana_value();
+                    p.min_mana_value.is_none_or(|min| mana_value >= min)
+                        && p.max_mana_value.is_none_or(|max| mana_value <= max)
+                })
+                && p.matches_source_relation(
+                    source,
+                    self.name,
+                    |c| self.colors.contains(&c),
+                    |s| self.has_subtype(s),
+                )
+        })
     }
 }

@@ -56,7 +56,7 @@ impl Game {
     }
 
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
-        self.has_functioning_static(Some(player), |ability| {
+        self.has_functioning_static(Some(player), |_, ability| {
             matches!(ability, StaticAbility::CantLoseAndOpponentsCantWin)
         })
     }

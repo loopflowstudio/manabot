@@ -466,11 +466,7 @@ fn rocket_volley() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
             TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    none_of: vec![CardPredicate::supertype("basic")],
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
             },
         ))],
         ..Default::default()
@@ -507,10 +503,7 @@ fn all_aboard() -> PrintedCharacteristics {
         spell_effects: vec![
             Effect::move_to(
                 ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate {
-                        none_of: vec![CardPredicate::subtype("Pilot")],
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Pilot")),
                 }),
                 ZoneType::Exile,
             ),

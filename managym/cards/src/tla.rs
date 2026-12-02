@@ -20,7 +20,7 @@ use managym_state::{
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     permanent::CounterKind,
-    predicate::{CardPredicate, SourceRelation},
+    predicate::CardPredicate,
     zone::ZoneType,
 };
 
@@ -1682,11 +1682,9 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        none_of: vec![CardPredicate::card_type(CardType::Land)],
-                        ..Default::default()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![Effect::Earthbend {
@@ -2830,11 +2828,9 @@ fn diligent_zookeeper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
-                    none_of: vec![CardPredicate::subtype("Human")],
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                }),
+                StaticScope::YouControl(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                ),
                 None,
                 vec![Modification::ModifyPt {
                     power: bonus.clone(),
@@ -5865,11 +5861,9 @@ fn koh_the_face_stealer() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            none_of: vec![CardPredicate::token()],
-                            ..Default::default()
-                        }),
+                        subject: TriggerSubject::another(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     effects: vec![Effect::MayExileTriggeringWithSource],
                 },
@@ -7172,10 +7166,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 condition: Some(Condition::ControlsAtLeast {
                     distinct_names: false,
                     count: 8,
-                    predicate: CardPredicate {
-                        source_relation: Some(SourceRelation::Namesake),
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::namesake(),
                 }),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -10053,11 +10044,9 @@ fn toph_the_first_metalbender() -> CardDefinition {
                 }],
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
-                scope: StaticScope::YouControl(CardPredicate {
-                    none_of: vec![CardPredicate::token()],
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                scope: StaticScope::YouControl(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token()),
+                ),
                 types: vec![CardType::Land],
                 subtypes: Vec::new(),
                 condition: None,
@@ -11290,11 +11279,7 @@ fn zhao_ruthless_admiral() -> CardDefinition {
 
 fn zhao_the_moon_slayer() -> CardDefinition {
     let text_box = "Menace\nNonbasic lands enter tapped.\n{7}: Put a conqueror counter on Zhao.\nAs long as Zhao has a conqueror counter on him, nonbasic lands are Mountains. (They lose all other land types and abilities and have \"{T}: Add {R}.\")";
-    let nonbasic_land = || CardPredicate {
-        card_type: Some(CardType::Land),
-        none_of: vec![CardPredicate::supertype("basic")],
-        ..Default::default()
-    };
+    let nonbasic_land = || CardPredicate::nonbasic_land();
 
     CardDefinition {
         key: "tla.zhao_the_moon_slayer",

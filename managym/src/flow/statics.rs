@@ -415,6 +415,20 @@ impl LayerBoard {
             .filter_map(|(slot, view)| Some((PermanentId(slot), view.as_deref()?)))
     }
 
+    /// Resolve the asking source against this board once for the whole scan.
+    pub(super) fn matching_permanents<'a>(
+        &'a self,
+        game: &'a Game,
+        player: PlayerId,
+        predicate: &'a CardPredicate,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = (PermanentId, &'a Characteristics)> + 'a {
+        let source = game.object_predicate_source(asker, predicate, |id| Some(self.view(id)));
+        game.iter_battlefield_permanents(player)
+            .filter_map(|id| self.get(id).map(|view| (id, view)))
+            .filter(move |&(id, view)| matches_view(game, id, predicate, view, source))
+    }
+
     #[inline]
     pub(super) fn view(&self, id: PermanentId) -> &Characteristics {
         self.get(id)
@@ -862,11 +876,8 @@ impl Game {
     ) -> u8 {
         let scan = || {
             self.with_layer_board(|board| {
-                let source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-                self.iter_battlefield_permanents(player)
-                    .filter_map(|id| board.get(id).map(|view| (id, view)))
-                    .filter(|(id, view)| matches_view(self, *id, predicate, view, source))
+                board
+                    .matching_permanents(self, player, predicate, asker)
                     .fold(0, |colors, (_, view)| colors | Color::bits(&view.colors))
             })
         };
@@ -1088,38 +1099,27 @@ impl Game {
                 return 0;
             }
             let mut total = 0u8;
+            let mut apply = |object, ability: &StaticAbility| {
+                if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } = ability {
+                    let source =
+                        self.object_predicate_source(Asker::Source(object), predicate, |id| {
+                            Some(board.view(id))
+                        });
+                    if matches_view(self, id, predicate, view, source) {
+                        total = total.saturating_add(*generic);
+                    }
+                }
+            };
             for source_id in board.static_sources.battlefield_ids(Some(controller)) {
-                let Some(source_view) = board.get(source_id) else {
-                    continue;
-                };
-                for ability in &source_view.static_abilities {
-                    if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } =
-                        ability
-                    {
-                        let source = self.object_predicate_source(
-                            Asker::Source(self.live_permanent(source_id).object),
-                            predicate,
-                            |id| Some(board.view(id)),
-                        );
-                        if matches_view(self, id, predicate, view, source) {
-                            total = total.saturating_add(*generic);
-                        }
+                if let Some(source_view) = board.get(source_id) {
+                    for ability in &source_view.static_abilities {
+                        apply(self.live_permanent(source_id).object, ability);
                     }
                 }
             }
             for (_, object) in board.static_sources.command_objects(Some(controller)) {
                 for ability in self.functioning_object_statics(object) {
-                    if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } =
-                        ability
-                    {
-                        let source =
-                            self.object_predicate_source(Asker::Source(object), predicate, |id| {
-                                board.get(id)
-                            });
-                        if matches_view(self, id, predicate, view, source) {
-                            total = total.saturating_add(*generic);
-                        }
-                    }
+                    apply(object, ability);
                 }
             }
             total
@@ -1189,9 +1189,9 @@ impl Game {
         if let Some(id) = self.state.permanent_of(object) {
             return self.permanent_matches_predicate(id, predicate, asker);
         }
-        let view = self.predicate_source_view(asker, predicate);
-        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
-        self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
+        self.with_predicate_source(asker, predicate, |source| {
+            self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
+        })
     }
 
     /// Supply the source's effective name and entry choice for this appearance.
@@ -1222,18 +1222,19 @@ impl Game {
         Some(PredicateSource { name, chosen })
     }
 
-    /// Off-board candidates only need to load the layer board for a live asker
-    /// whose characteristics the predicate reads.
-    pub(super) fn predicate_source_view(
+    /// Keep the live source's layer view borrowed for this match. The lookup
+    /// runs only when the predicate needs it, outside partial layer evaluation.
+    pub(super) fn with_predicate_source(
         &self,
         asker: Asker<'_>,
         predicate: &CardPredicate,
-    ) -> Option<Arc<Characteristics>> {
-        asker
-            .object()
-            .filter(|_| predicate.reads_source())
-            .and_then(|object| self.state.permanent_of(object))
-            .map(|id| self.layer_view(id))
+        matches: impl FnOnce(Option<PredicateSource<'_>>) -> bool,
+    ) -> bool {
+        let mut view = None;
+        let source = self.object_predicate_source(asker, predicate, |id| {
+            Some(view.insert(self.layer_view(id)))
+        });
+        matches(source)
     }
 
     fn graveyard_arrival(&self, object: ObjectId, predicate: &CardPredicate) -> GraveyardArrival {
@@ -1274,9 +1275,9 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
-        let view = self.predicate_source_view(asker, predicate);
-        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
-        super::layers::matches_departure(lki, predicate, source)
+        self.with_predicate_source(asker, predicate, |source| {
+            super::layers::matches_departure(lki, predicate, source)
+        })
     }
 
     /// A recorded event can still ask what its departed card was. Read the
@@ -1302,8 +1303,6 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
-        let view = self.predicate_source_view(asker, predicate);
-        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
         let (_, printing) = self
             .state
             .objects
@@ -1319,17 +1318,19 @@ impl Game {
         } else {
             0
         };
-        predicate.matches_printing_with_source(
-            printing,
-            kind,
-            printing
-                .mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value),
-            power,
-            GraveyardArrival::default(),
-            source,
-        )
+        self.with_predicate_source(asker, predicate, |source| {
+            predicate.matches_printing_with_source(
+                printing,
+                kind,
+                printing
+                    .mana_cost
+                    .as_ref()
+                    .map_or(0, |cost| cost.mana_value),
+                power,
+                GraveyardArrival::default(),
+                source,
+            )
+        })
     }
 
     /// A cast this turn asks what was cast. A departed Adventure still
@@ -1386,16 +1387,9 @@ impl Game {
             .provenance(object)
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
-        let view = self.predicate_source_view(asker, predicate);
-        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
-        predicate.matches_printing_with_source(
-            spell,
-            kind,
-            spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-            spell.power.unwrap_or(0),
-            GraveyardArrival::default(),
-            source,
-        )
+        self.with_predicate_source(asker, predicate, |source| {
+            predicate.matches_printed_spell(spell, kind, source)
+        })
     }
 
     /// Match the face entering under its prospective controller (CR 614.12).
@@ -1439,16 +1433,16 @@ impl Game {
         } else {
             row.kind()
         };
-        let view = self.predicate_source_view(asker, predicate);
-        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
-        predicate.matches_printing_with_source(
-            face,
-            kind,
-            mana_value,
-            power,
-            self.graveyard_arrival(object, predicate),
-            source,
-        )
+        self.with_predicate_source(asker, predicate, |source| {
+            predicate.matches_printing_with_source(
+                face,
+                kind,
+                mana_value,
+                power,
+                self.graveyard_arrival(object, predicate),
+                source,
+            )
+        })
     }
 
     fn creature_count(&self, controller: PlayerId) -> usize {
@@ -1484,14 +1478,7 @@ impl Game {
         controller: PlayerId,
     ) -> i32 {
         // A retained printing has no bound asking appearance.
-        let controlled = |predicate| {
-            self.layer_views(self.iter_battlefield_permanents(controller))
-                .filter({
-                    let source =
-                        self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
-                    move |(id, view)| matches_view(self, *id, predicate, view, source)
-                })
-        };
+        let asker = Asker::SourceNotKept;
         match value {
             LayerValue::Fixed(n) => *n,
             LayerValue::ManaValue => i32::from(
@@ -1502,25 +1489,23 @@ impl Game {
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
-                LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
+                LayerCount::YouControl(predicate) => {
+                    self.count_battlefield_matching(controller, predicate, asker) as i32
+                }
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
                     .filter(|player| who.includes(controller, *player))
-                    .map(|player| {
-                        self.count_graveyard_matching(player, predicate, Asker::SourceNotKept)
-                            as i32
-                    })
+                    .map(|player| self.count_graveyard_matching(player, predicate, asker) as i32)
                     .sum(),
-                LayerCount::ColorsAmong(predicate) => controlled(predicate)
-                    .fold(BTreeSet::new(), |mut colors, (_, view)| {
-                        colors.extend(view.colors.iter().copied());
-                        colors
-                    })
-                    .len() as i32,
-                LayerCount::CountersOn { kind, predicate } => controlled(predicate)
-                    .filter_map(|(id, _)| self.state.permanents[id].as_ref())
-                    .map(|p| p.counter_count(*kind))
-                    .sum(),
+                LayerCount::ColorsAmong(predicate) => self
+                    .colors_among_permanents(controller, predicate, asker)
+                    .count_ones() as i32,
+                LayerCount::CountersOn { kind, predicate } => self.with_layer_board(|board| {
+                    board
+                        .matching_permanents(self, controller, predicate, asker)
+                        .map(|(id, _)| self.live_permanent(id).counter_count(*kind))
+                        .sum()
+                }),
                 LayerCount::CreatureTypes { .. } | LayerCount::SourceCounters(_) => 0,
             },
         }
@@ -1866,27 +1851,18 @@ impl Game {
                 predicate,
                 distinct_names,
             } => self.with_layer_board(|board| {
-                let predicate_source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-                let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
-                    matches_view(self, id, predicate, board.view(id), predicate_source)
-                });
-                controlled_threshold(matching, *count, *distinct_names, |id| {
-                    board.view(id).name.as_str()
+                let matching = board.matching_permanents(self, controller, predicate, asker);
+                controlled_threshold(matching, *count, *distinct_names, |(_, view)| {
+                    view.name.as_str()
                 })
             }),
             Condition::OpponentControlsMoreCreatures => {
                 self.creature_count(PlayerId(1 - controller.0)) > self.creature_count(controller)
             }
             Condition::BattlefieldAtLeast { count, predicate } => self.with_layer_board(|board| {
-                let predicate_source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
                 [PlayerId(0), PlayerId(1)]
                     .into_iter()
-                    .flat_map(|player| self.iter_battlefield_permanents(player))
-                    .filter(|&id| {
-                        matches_view(self, id, predicate, board.view(id), predicate_source)
-                    })
+                    .flat_map(|player| board.matching_permanents(self, player, predicate, asker))
                     .take(*count)
                     .count()
                     == *count

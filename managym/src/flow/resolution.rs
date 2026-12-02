@@ -491,16 +491,9 @@ impl Game {
                 .source_permanent_id(frame)
                 .map_or(0, |source| self.attached_creature_power(source)),
             EffectValue::AttackingMatching { predicate } => self.with_layer_board(|board| {
-                let source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-                self.iter_battlefield_permanents(controller)
-                    .filter_map(|id| board.get(id).map(|view| (id, view)))
-                    .filter(|(id, view)| {
-                        self.state.permanents[*id]
-                            .as_ref()
-                            .is_some_and(|permanent| permanent.attacking)
-                            && super::layers::matches_view(self, *id, predicate, view, source)
-                    })
+                board
+                    .matching_permanents(self, controller, predicate, asker)
+                    .filter(|(id, _)| self.live_permanent(*id).attacking)
                     .count() as i32
             }),
             EffectValue::Half(inner) => self
@@ -519,16 +512,9 @@ impl Game {
                             .is_some_and(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
                 })
                 .count() as i32,
-            EffectValue::BattlefieldMatching { predicate } => self.with_layer_board(|board| {
-                let source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-                self.iter_battlefield_permanents(controller)
-                    .filter_map(|id| board.get(id).map(|view| (id, view)))
-                    .filter(|(id, view)| {
-                        super::layers::matches_view(self, *id, predicate, view, source)
-                    })
-                    .count() as i32
-            }),
+            EffectValue::BattlefieldMatching { predicate } => {
+                self.count_battlefield_matching(controller, predicate, asker) as i32
+            }
             EffectValue::GraveyardMatching { base, predicate } => base
                 .saturating_add(self.count_graveyard_matching(controller, predicate, asker) as i32),
             EffectValue::CardsDrawnMinus { subtract } => self.state.turn.history[controller.0]
@@ -539,14 +525,9 @@ impl Game {
                 self.greatest_shared_creature_type(controller) as i32
             }
             EffectValue::GreatestPowerYouControl { predicate } => self.with_layer_board(|board| {
-                let source =
-                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
-                self.iter_battlefield_permanents(controller)
-                    .filter_map(|id| board.get(id).map(|view| (id, view)))
-                    .filter(|(id, view)| {
-                        view.is_creature()
-                            && super::layers::matches_view(self, *id, predicate, view, source)
-                    })
+                board
+                    .matching_permanents(self, controller, predicate, asker)
+                    .filter(|(_, view)| view.is_creature())
                     .map(|(_, view)| view.power)
                     .max()
                     .unwrap_or(0)
@@ -728,17 +709,10 @@ impl Game {
         {
             return false;
         }
-        !self
-            .try_for_each_functioning_static(Some(spell.controller), |source, ability| {
-                if matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
+        !self.has_functioning_static(Some(spell.controller), |source, ability| {
+            matches!(ability, StaticAbility::SpellsCantBeCountered(predicate)
                 if self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
-                {
-                    std::ops::ControlFlow::Break(())
-                } else {
-                    std::ops::ControlFlow::Continue(())
-                }
-            })
-            .is_break()
+        })
     }
 
     /// CR 607.1a, 607.5: exact creating object and ability set for a linked

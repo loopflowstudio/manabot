@@ -1057,8 +1057,7 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
             .is_some_and(|mv| mv >= *min_mana_value),
         Some(TargetSpec::SpellMatching { predicate }) => stack.spell.as_ref().is_some_and(|card| {
             predicate_truth(predicate, &|rule| {
-                let types = types_match(&card.characteristics, rule, card.card_types.is_creature);
-                conjunction([types, stack_predicate_atoms(rule)])
+                observed_predicate_atoms(rule, &card.characteristics, None)
             })
             .unwrap_or(true)
         }),
@@ -1069,13 +1068,20 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
-    predicate_truth(rule, &|rule| permanent_predicate_atoms(p, rule)).unwrap_or(true)
+    predicate_truth(rule, &|rule| {
+        observed_predicate_atoms(rule, &p.characteristics, Some(p))
+    })
+    .unwrap_or(true)
 }
 
-fn permanent_predicate_atoms(p: &PermanentData, rule: &CardPredicate) -> Option<bool> {
+fn observed_predicate_atoms(
+    rule: &CardPredicate,
+    c: &CharacteristicsData,
+    permanent: Option<&PermanentData>,
+) -> Option<bool> {
     let CardPredicate {
         source_relation,
-        named: _,
+        named,
         keyword,
         no_counters,
         in_combat,
@@ -1099,23 +1105,46 @@ fn permanent_predicate_atoms(p: &PermanentData, rule: &CardPredicate) -> Option<
         min_mana_value,
         max_mana_value,
     } = rule;
-    let basic = || {
-        profile(p.registry_key, 0).map(|p| {
-            p.printed
-                .supertypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("basic"))
-        })
+    let unknown = source_relation.is_some()
+        || subtype.is_some()
+        || !subtypes_any.is_empty()
+        || !colors_any.is_empty()
+        || *no_counters
+        || *with_counter
+        || keyword.is_some_and(|k| k != Keyword::Flying);
+    let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
+    let types = types_match(c, rule, creature);
+    let known = (!unknown).then_some(true);
+    let Some(p) = permanent else {
+        // Stack targeting reads only the spell's type flags.
+        let type_only = named.is_none()
+            && keyword.is_none()
+            && !in_combat
+            && !token
+            && !attacking
+            && !tapped
+            && !from_battlefield_this_turn
+            && !put_into_graveyard_this_turn
+            && supertype.is_none()
+            && min_power.is_none()
+            && max_power.is_none()
+            && min_toughness.is_none()
+            && min_mana_value.is_none()
+            && max_mana_value.is_none();
+        return conjunction([types, known, type_only.then_some(true)]);
     };
     let supertype_matches = match supertype.as_deref() {
         None => Some(true),
         Some("legendary") => Some(p.is_legendary),
-        Some("basic") => basic(),
+        Some("basic") => profile(p.registry_key, 0).map(|p| {
+            p.printed
+                .supertypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("basic"))
+        }),
         _ => None,
     };
-    let types = types_match(&p.characteristics, rule, value::is_creature(p));
-    if types == Some(false)
-        || !min_mana_value.is_none_or(|n| p.mana_value() >= n)
+    if !min_mana_value.is_none_or(|n| p.mana_value() >= n)
         || !max_mana_value.is_none_or(|n| p.mana_value() <= n)
         || !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
@@ -1128,22 +1157,10 @@ fn permanent_predicate_atoms(p: &PermanentData, rule: &CardPredicate) -> Option<
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
         || !rule.accepts_name(&p.characteristics.name)
-        || supertype_matches == Some(false)
     {
         return Some(false);
     }
-    let unknown = source_relation.is_some()
-        || subtype.is_some()
-        || !subtypes_any.is_empty()
-        || !colors_any.is_empty()
-        || *no_counters
-        || *with_counter
-        || keyword.is_some_and(|k| k != Keyword::Flying);
-    if unknown {
-        None
-    } else {
-        conjunction([types, supertype_matches])
-    }
+    conjunction([types, known, supertype_matches])
 }
 
 /// A missing fact stays unknown when a branch negates it.
@@ -1192,56 +1209,6 @@ fn disjunction(terms: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
         }
     }
     result
-}
-
-fn stack_predicate_atoms(rule: &CardPredicate) -> Option<bool> {
-    let CardPredicate {
-        source_relation,
-        named,
-        keyword,
-        no_counters,
-        in_combat,
-        token,
-        with_counter,
-        attacking,
-        tapped,
-        from_battlefield_this_turn,
-        put_into_graveyard_this_turn,
-        subtypes_any,
-        colors_any,
-        supertype,
-        any_of: _,
-        none_of: _,
-        min_power,
-        min_toughness,
-        card_type: _,
-        card_types_any: _,
-        subtype,
-        max_power,
-        min_mana_value,
-        max_mana_value,
-    } = rule;
-    (source_relation.is_none()
-        && named.is_none()
-        && keyword.is_none()
-        && !no_counters
-        && !in_combat
-        && !token
-        && !with_counter
-        && !attacking
-        && !tapped
-        && !from_battlefield_this_turn
-        && !put_into_graveyard_this_turn
-        && subtypes_any.is_empty()
-        && colors_any.is_empty()
-        && supertype.is_none()
-        && min_power.is_none()
-        && min_toughness.is_none()
-        && subtype.is_none()
-        && max_power.is_none()
-        && min_mana_value.is_none()
-        && max_mana_value.is_none())
-    .then_some(true)
 }
 
 fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) -> Option<bool> {

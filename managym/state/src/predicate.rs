@@ -3,7 +3,6 @@
 // blocking restrictions, and zone counting (no scattered string compares).
 
 use super::card::{CardType, Keyword, PrintedCharacteristics};
-
 use super::game_object::ObjectKind;
 use super::mana::Color;
 use super::permanent::EntryChoice;
@@ -159,10 +158,7 @@ impl CardPredicate {
     }
 
     pub fn creature() -> Self {
-        Self {
-            card_type: Some(CardType::Creature),
-            ..Self::default()
-        }
+        Self::card_type(CardType::Creature)
     }
 
     pub fn permanent() -> Self {
@@ -194,7 +190,7 @@ impl CardPredicate {
     }
 
     pub fn noncreature() -> Self {
-        Self::not(Self::card_type(CardType::Creature))
+        Self::not(Self::creature())
     }
 
     pub fn basic_land() -> Self {
@@ -202,6 +198,13 @@ impl CardPredicate {
             card_type: Some(CardType::Land),
             supertype: Some("basic".into()),
             ..Self::default()
+        }
+    }
+
+    pub fn nonbasic_land() -> Self {
+        Self {
+            card_type: Some(CardType::Land),
+            ..Self::nonbasic()
         }
     }
 
@@ -285,19 +288,30 @@ impl CardPredicate {
             || self.children().any(Self::reads_graveyard_arrival)
     }
 
-    fn needs_missing_source(&self, source: Option<PredicateSource<'_>>) -> bool {
-        source.is_none() && self.reads_source()
+    fn source_available(&self, source: Option<PredicateSource<'_>>) -> bool {
+        source.is_some() || !self.reads_source()
     }
 
-    /// Check once before branching, so a missing source never becomes a match
-    /// under a negation or a disjunction.
-    pub fn source_available(&self, source: Option<PredicateSource<'_>>) -> bool {
-        let available = !self.needs_missing_source(source);
+    /// Check the source before short-circuiting. An unavailable source must
+    /// fail the whole expression, even when only an excluded child needs it.
+    pub fn matches(
+        &self,
+        source: Option<PredicateSource<'_>>,
+        matches_fields: impl Fn(&Self) -> bool,
+    ) -> bool {
+        let available = self.source_available(source);
         debug_assert!(
             available,
             "source-relative predicate needs a source: {self:?}"
         );
-        available
+        available && self.matches_node(&matches_fields)
+    }
+
+    fn matches_node(&self, matches_fields: &impl Fn(&Self) -> bool) -> bool {
+        let matches = |child: &Self| child.matches_node(matches_fields);
+        matches_fields(self)
+            && (self.any_of.is_empty() || self.any_of.iter().any(matches))
+            && !self.none_of.iter().any(matches)
     }
 
     pub fn matches_source_relation(
@@ -319,15 +333,20 @@ impl CardPredicate {
             .is_none_or(|named| !named.is_empty() && named == name)
     }
 
-    /// Match the selected spell for a mana rider whose source was not retained.
-    pub fn matches_printed_spell(&self, spell: &PrintedCharacteristics, kind: ObjectKind) -> bool {
+    /// Match the selected spell face using its printed power and mana value.
+    pub fn matches_printed_spell(
+        &self,
+        spell: &PrintedCharacteristics,
+        kind: ObjectKind,
+        source: Option<PredicateSource<'_>>,
+    ) -> bool {
         self.matches_printing_with_source(
             spell,
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
             spell.power.unwrap_or(0),
             GraveyardArrival::default(),
-            None,
+            source,
         )
     }
 
@@ -342,59 +361,43 @@ impl CardPredicate {
         arrival: GraveyardArrival,
         source: Option<PredicateSource<'_>>,
     ) -> bool {
-        self.source_available(source)
-            && self.matches_printing_node(object, kind, mana_value, power, arrival, source)
-    }
-
-    fn matches_printing_node(
-        &self,
-        object: &PrintedCharacteristics,
-        kind: ObjectKind,
-        mana_value: u8,
-        power: i32,
-        arrival: GraveyardArrival,
-        source: Option<PredicateSource<'_>>,
-    ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
         let has_color = |color: Color| object.color_bits() & color.bit() != 0;
-        let matches =
-            |p: &Self| p.matches_printing_node(object, kind, mana_value, power, arrival, source);
-        !self.with_counter
-            && !self.attacking
-            && !self.tapped
-            && (!self.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
-            && (!self.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
-            && self.keyword.is_none_or(|k| object.keywords.has(k))
-            && self
-                .min_toughness
-                .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
-            && self.accepts_name(&object.name)
-            && (!self.token || kind == ObjectKind::Token)
-            && (self.subtypes_any.is_empty()
-                || self.subtypes_any.iter().any(|s| object.has_subtype(s)))
-            && (self.colors_any.is_empty() || self.colors_any.iter().copied().any(has_color))
-            && self
-                .supertype
-                .as_ref()
-                .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
-            && self.card_type.is_none_or(has_type)
-            && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
-            && self.subtype.as_ref().is_none_or(|s| object.has_subtype(s))
-            && self.min_power.is_none_or(|min| power >= min)
-            && self.max_power.is_none_or(|max| power <= max)
-            && self.min_mana_value.is_none_or(|min| mana_value >= min)
-            && self.max_mana_value.is_none_or(|max| mana_value <= max)
-            && self
-                .matches_source_relation(source, &object.name, has_color, |s| object.has_subtype(s))
-            && (self.any_of.is_empty() || self.any_of.iter().any(matches))
-            && !self.none_of.iter().any(matches)
+        self.matches(source, |p| {
+            !p.with_counter
+                && !p.attacking
+                && !p.tapped
+                && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
+                && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
+                && p.keyword.is_none_or(|k| object.keywords.has(k))
+                && p.min_toughness
+                    .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
+                && p.accepts_name(&object.name)
+                && (!p.token || kind == ObjectKind::Token)
+                && (p.subtypes_any.is_empty()
+                    || p.subtypes_any.iter().any(|s| object.has_subtype(s)))
+                && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
+                && p.supertype
+                    .as_ref()
+                    .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
+                && p.card_type.is_none_or(has_type)
+                && (p.card_types_any.is_empty() || p.card_types_any.iter().copied().any(has_type))
+                && p.subtype.as_ref().is_none_or(|s| object.has_subtype(s))
+                && p.min_power.is_none_or(|min| power >= min)
+                && p.max_power.is_none_or(|max| power <= max)
+                && p.min_mana_value.is_none_or(|min| mana_value >= min)
+                && p.max_mana_value.is_none_or(|max| mana_value <= max)
+                && p.matches_source_relation(source, &object.name, has_color, |s| {
+                    object.has_subtype(s)
+                })
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::card::CardTypes;
+    use crate::card::{CardTypes, Keywords};
 
     fn matches(predicate: &CardPredicate, kind: ObjectKind, flying: bool) -> bool {
         let creature = PrintedCharacteristics {
@@ -402,13 +405,13 @@ mod tests {
             types: CardTypes::new([CardType::Creature]),
             subtypes: vec!["Angel".into()],
             keywords: if flying {
-                super::super::card::Keywords::of(&[Keyword::Flying])
+                Keywords::of(&[Keyword::Flying])
             } else {
                 Default::default()
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(&creature, kind)
+        predicate.matches_printed_spell(&creature, kind, None)
     }
 
     #[test]
@@ -440,31 +443,12 @@ mod tests {
             chosen: None,
         });
         let printing = PrintedCharacteristics::default();
-        assert!(!CardPredicate::namesake().matches_printing_with_source(
-            &printing,
-            ObjectKind::Card,
-            0,
-            0,
-            GraveyardArrival::default(),
-            source,
-        ));
+        let matches =
+            |p: CardPredicate| p.matches_printed_spell(&printing, ObjectKind::Card, source);
+        assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
-        assert!(!chosen.matches_printing_with_source(
-            &printing,
-            ObjectKind::Card,
-            0,
-            0,
-            GraveyardArrival::default(),
-            source,
-        ));
-        assert!(CardPredicate::not(chosen).matches_printing_with_source(
-            &printing,
-            ObjectKind::Card,
-            0,
-            0,
-            GraveyardArrival::default(),
-            source,
-        ));
+        assert!(!matches(chosen.clone()));
+        assert!(matches(CardPredicate::not(chosen)));
     }
 
     #[test]
@@ -540,8 +524,8 @@ mod tests {
     fn predicate_rejects_missing_source_under_negation() {
         let excluded = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
         let predicate = CardPredicate::not(excluded);
-        assert!(predicate.needs_missing_source(None));
-        assert!(!predicate.needs_missing_source(Some(PredicateSource {
+        assert!(!predicate.source_available(None));
+        assert!(predicate.source_available(Some(PredicateSource {
             name: "",
             chosen: None,
         })));

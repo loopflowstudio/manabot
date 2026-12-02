@@ -6655,10 +6655,9 @@ fn drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake() {
 
 #[test]
 fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
-    let another = TriggerSubject::another_you_control(CardPredicate {
-        none_of: vec![CardPredicate::token()],
-        ..CardPredicate::subtype("Cat")
-    });
+    let another = TriggerSubject::another_you_control(
+        CardPredicate::subtype("Cat").and_not(CardPredicate::token()),
+    );
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
