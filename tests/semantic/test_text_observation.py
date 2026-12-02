@@ -33,7 +33,11 @@ from manabot.semantic.text_observation import (
     resolve_action,
     submit_response,
 )
-from manabot.sim.frames import VIEWER_FRAME_VERSION, recorded_viewer_frame
+from manabot.sim.frames import (
+    VIEWER_FRAME_VERSION,
+    command_for_offer,
+    recorded_viewer_frame,
+)
 from manabot.verify.text_observation import (
     collision_branches,
     keep_opening_hands,
@@ -42,7 +46,10 @@ from manabot.verify.text_observation import (
     run_demo,
 )
 import managym
+from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
+from managym.academy.trace import GameConfig
+from managym.bots import passive_policy
 from managym.decision import SemanticContractError
 from managym.decision_capture import DecisionInput
 from managym.decision_memory import DecisionRecord, read_records
@@ -3266,10 +3273,21 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")
-        copy, original = branch.observation_for_player(0).stack_objects
+        published = branch.observation_for_player(0)
+        copy, original = published.stack_objects
         assert copy.is_copy
         assert [target.permanent_id for target in copy.targets] == [*order, 372]
         assert [target.permanent_id for target in original.targets] == [370, 371, 372]
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        resolved = branch.observation_for_player(0)
+        [remaining] = resolved.stack_objects
+        assert remaining.stack_object_id == original.stack_object_id
+        assert {
+            target.id: target.plus1_counters
+            for target in resolved.agent_permanents + resolved.opponent_permanents
+            if target.plus1_counters
+        } == {target_id: 2 for target_id in [*order, 372]}
     assert len(native_digests) == len(current_hashes) == 2
 
 
@@ -3280,6 +3298,199 @@ def _pass_until_retarget(env: managym.Env, viewer: int) -> None:
             return
         _choose(env, "Pass priority")
     raise AssertionError("Retarget decision was not offered")
+
+
+def _packed_retarget_reference(
+    space: ObservationSpace, observation: managym.Observation, object_id: int
+) -> int:
+    [(frame_index, references)] = [
+        (index, frame.effect_execution_references)
+        for index, frame in enumerate(observation.continuation, 1)
+        if frame.kind == 6 and frame.decision == 21
+    ]
+    [ordinal] = [
+        index
+        for index, reference in enumerate(references, 1)
+        if reference.object == object_id
+    ]
+    rows = observation_arrays(space, observation)["relations"]
+    [row] = rows[
+        (rows[:, column("relations", "kind")] == 10)
+        & (rows[:, column("relations", "frame")] == frame_index)
+        & (rows[:, column("relations", "ordinal")] == ordinal)
+    ]
+    return int(row[column("relations", "reference")])
+
+
+def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Bolt Bend",),
+        ("Weaponize the Monsters", "Gray Ogre", "Hill Giant") + ("Mountain",) * 8,
+    )
+    for sacrifice in ("Gray Ogre", "Hill Giant"):
+        _choose(root, "Activate ability of")
+        _choose(root, "Target Opponent")
+        _choose(root, f"Sacrifice {sacrifice}")
+    _choose(root, "(Bolt Bend)")
+
+    def session(env: managym.Env) -> GameSession:
+        academy = GameSession(trace_dir=tmp_path)
+        deck = dict.fromkeys(
+            (
+                "Bolt Bend",
+                "Weaponize the Monsters",
+                "Gray Ogre",
+                "Hill Giant",
+                "Mountain",
+            ),
+            20,
+        )
+        config = GameConfig(deck, deck, "passive", seed=23, auto_pass=False)
+        academy.record_players = AttemptStore.players_for_game(config.to_record())
+        academy._begin(
+            config,
+            env,
+            env.observation_for_player(0),
+            passive_policy,
+            match_id=academy.match_id,
+            timestamp="2026-12-02T00:00:00+00:00",
+            played_from=None,
+        )
+        return academy
+
+    initial = session(root)
+    choice = initial.current_recovery("reconnect")["frame"]
+    initial_observation = root.observation_for_player(0)
+    abilities = initial_observation.stack_objects
+    assert len(abilities) == 2
+    assert abilities[0].source_permanent_id == abilities[1].source_permanent_id
+    arena = recorded_viewer_frame(
+        {
+            "match_id": "same-source-abilities",
+            "viewer_frame_version": VIEWER_FRAME_VERSION,
+        },
+        initial_observation,
+        root,
+        revision=1,
+    )
+    for frame in (choice, arena):
+        assert {
+            (offer["subjects"][0]["object"]["subject"]["id"], offer["label"])
+            for offer in frame["offers"]
+        } == {
+            (
+                entry.stack_object_id,
+                f"Target Ability of Weaponize the Monsters · #{entry.stack_object_id}",
+            )
+            for entry in abilities
+        }
+
+    space = ObservationSpace()
+    stack_start = 2 + 2 * (
+        space.config.max_cards_per_player + space.config.max_permanents_per_player
+    )
+    for index, entry in enumerate(abilities):
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target S{index + 1}")
+        _pass_until_retarget(branch, 0)
+        restored = branch.snapshot().restore()
+        academy = session(restored)
+        academy.revision = 1
+        frame = academy.current_recovery("reconnect")["frame"]
+        exact = {"kind": "stack", "id": entry.stack_object_id}
+        context = frame["projection"]["decision_context"]
+        assert context["retarget"]["subject"] == exact | {
+            "label": "Ability of Weaponize the Monsters"
+        }
+        assert context["targets"][0]["object"]["subject"] == exact
+        assert "retarget" not in decision_surface_view(restored, 1)["decision_context"]
+        decision = capture_text_decision(restored)
+        assert f"Choose target 1 for S{index + 2}" in decision.text
+        assert render_decision(decision.capture_json).text == decision.text
+        obs = restored.observation_for_player(0)
+        assert obs.stack_objects[1 + index].stack_object_id == entry.stack_object_id
+        assert obs.continuation[1 + index].source.object == entry.source_permanent_id
+        assert _packed_retarget_reference(space, obs, entry.stack_object_id) == (
+            stack_start + index + 2
+        )
+
+        [offer] = frame["offers"]
+        command = command_for_offer(frame, offer)
+        before = restored.state_digest()
+        for invalid, rejection in (
+            ({"expected_revision": 0}, "stale_revision"),
+            ({"offer_id": offer["id"] + 1}, "unknown_offer"),
+        ):
+            refused = academy.hero_command(
+                command | invalid | {"command_id": rejection}
+            )
+            assert refused["rejection"]["code"] == rejection
+            assert restored.state_digest() == before
+        assert academy.hero_command(command)["status"] == "accepted"
+        targets = {
+            ability.stack_object_id: ability.targets[0].player_id
+            for ability in restored.observation_for_player(0).stack_objects
+        }
+        assert targets == {
+            entry.stack_object_id: obs.agent.id,
+            abilities[1 - index].stack_object_id: obs.opponent.id,
+        }
+
+
+def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Teach by Example", "Lightning Bolt"),
+        ("Island", "Mountain", "Mountain", "Wind Drake"),
+        opponent=("Wind Drake",),
+    )
+    _choose(root, "(Teach by Example)")
+    _choose(root, "Pay the offered cost")
+    for _ in range(2):
+        _choose(root, "Pass priority")
+    _choose(root, "(Lightning Bolt)")
+
+    space = ObservationSpace()
+    permanent_start = 2 + 2 * space.config.max_cards_per_player
+    packed_targets: set[int] = set()
+    for alias, display_id, seat in (("P4", 205, 0), ("P5", 206, 1)):
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target {alias} (Wind Drake)")
+        _pass_until_retarget(branch, 0)
+        branch = branch.snapshot().restore()
+        obs = branch.observation_for_player(0)
+        academy = GameSession(trace_dir=tmp_path)
+        academy.env = branch
+        academy.obs = obs
+        frame = academy.current_recovery("reconnect")["frame"]
+        [keep] = [
+            offer
+            for offer in frame["offers"]
+            if offer["action_type"] == "DECLINE_CHOICE"
+        ]
+        target = frame["projection"]["decision_context"]["retarget"]["keep"]["target"]
+        assert keep["label"] == f"Keep Wind Drake · #{display_id}"
+        assert keep["subjects"] == [{"role": "target", "object": target}]
+        assert target["subject"] == {
+            "kind": "object",
+            "id": {"entity": display_id, "incarnation": 0},
+        }
+        permanents = obs.agent_permanents if seat == 0 else obs.opponent_permanents
+        [index] = [
+            i for i, permanent in enumerate(permanents) if permanent.id == display_id
+        ]
+        packed = _packed_retarget_reference(space, obs, display_id)
+        assert (
+            packed
+            == permanent_start
+            + seat * space.config.max_permanents_per_player
+            + index
+            + 1
+        )
+        packed_targets.add(packed)
+        _choose(branch, f"Keep {alias} (Wind Drake)")
+        copy = branch.observation_for_player(0).stack_objects[0]
+        assert copy.is_copy and copy.targets[0].permanent_id == display_id
+    assert len(packed_targets) == 2
 
 
 def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
@@ -3354,9 +3565,14 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
             assert {bolt.stack_object_id, other.stack_object_id} <= {
                 entry["id"] for entry in projection["stack_objects"]
             }
-            assert f"Keep Lightning Bolt · #{bolt.stack_object_id}" in {
-                offer["label"] for offer in frame["offers"]
-            }
+            [keep] = [
+                offer
+                for offer in frame["offers"]
+                if offer["label"] == f"Keep Lightning Bolt · #{bolt.stack_object_id}"
+            ]
+            assert keep["subjects"] == [
+                {"role": "target", "object": retarget["keep"]["target"]}
+            ]
             [change] = [
                 offer
                 for offer in frame["offers"]

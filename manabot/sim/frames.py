@@ -25,7 +25,7 @@ from managym.experience import (
 from managym.experience_projection import (
     definition_names,
     describe_actions,
-    label_retarget_offers,
+    label_target_offers,
     offer_verb,
     redact_observation,
     serialize_observation,
@@ -75,6 +75,7 @@ def build_viewer_frame(
 
     projection = serialize_observation(raw)
     actor = int(raw.agent.player_index)
+    action_space = _action_space_name(raw)
     context = None
     subjects = []
     if engine is not None:
@@ -82,15 +83,30 @@ def build_viewer_frame(
         if context is not None:
             if viewer_frame_version == _VIEWER_FRAME_V1:
                 context.pop("retarget", None)
-            elif context.get("retarget") is not None:
-                projection["stack_objects"] = stack_entries(
-                    engine, raw, definition_names(engine)
-                )
-                subjects = json.loads(engine.decision_offer_subjects_json(actor))
+            else:
+                retarget = context.get("retarget") is not None
+                if retarget or (action_space == "CHOOSE_TARGET" and raw.stack_objects):
+                    candidates = json.loads(engine.decision_offer_subjects_json(actor))
+                    if retarget or any(
+                        subject["object"]["subject"]["kind"] == "stack"
+                        for offer in candidates
+                        for subject in offer
+                    ):
+                        subjects = candidates
+                if (
+                    retarget
+                    or subjects
+                    or any(
+                        target["object"]["subject"]["kind"] == "stack"
+                        for target in context["targets"]
+                    )
+                ):
+                    projection["stack_objects"] = stack_entries(
+                        engine, raw, definition_names(engine)
+                    )
             projection["decision_context"] = context
     redact_observation(projection)
     actions = describe_actions(raw)
-    action_space = _action_space_name(raw)
     offers = [
         {
             "id": int(action["index"]),
@@ -111,7 +127,7 @@ def build_viewer_frame(
         }
         for action in actions
     ]
-    label_retarget_offers(offers, context)
+    label_target_offers(offers, context)
     prompt = {
         "id": revision,
         "actor": actor,

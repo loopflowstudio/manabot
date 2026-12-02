@@ -622,35 +622,37 @@ def stack_entries(
     ]
 
 
-def label_retarget_offers(
+def label_target_offers(
     offers: list[dict[str, Any]], context: dict[str, Any] | None
 ) -> None:
-    """Name each stack choice and Keep offer in place, preserving its binding."""
-    if context is None or (assignment := context.get("retarget")) is None:
-        return
+    """Name exact stack choices and inherited targets from native offer subjects."""
+    assignment = context.get("retarget") if context is not None else None
     for offer in offers:
-        if offer["action_type"] == "DECLINE_CHOICE" and (
-            keep := assignment.get("keep")
-        ):
-            target = keep["target"]
+        keep = (
+            offer["action_type"] == "DECLINE_CHOICE"
+            and assignment is not None
+            and assignment.get("keep") is not None
+        )
+        if not keep and offer["action_type"] != "CHOOSE_TARGET":
+            continue
+        target = next(
+            (
+                subject["object"]
+                for subject in offer.get("subjects", ())
+                if subject["role"] == "target"
+            ),
+            None,
+        )
+        if keep:
+            offer["focus"] = [] if target is None else [target["display_id"]]
             verb = "Keep"
-        elif offer["action_type"] == "CHOOSE_TARGET":
-            target = next(
-                (
-                    subject["object"]
-                    for subject in offer.get("subjects", ())
-                    if subject["object"]["subject"]["kind"] == "stack"
-                ),
-                None,
-            )
-            if target is None:
-                continue
+        elif target is not None and target["subject"]["kind"] == "stack":
             verb = "Target"
         else:
             continue
         label = "unavailable target" if target is None else target["label"]
-        if target is not None and target["subject"]["kind"] == "stack":
-            label += f" · #{target['subject']['id']}"
+        if target is not None and target["subject"]["kind"] != "player":
+            label += f" · #{target['display_id']}"
         offer["label"] = offer["confirm_label"] = f"{verb} {label}"
 
 

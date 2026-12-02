@@ -704,6 +704,12 @@ payment, a spell's costs and modes, and history contexts reach the row that
 holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
+A continuation target on the stack joins that stack entry's row, including
+when several abilities came from the same permanent. Each ability's own
+continuation still links its source separately. A pending target change
+records the subject, selected targets in order, and the next inherited target
+in its execution references. A departed appearance has no live row join.
+
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
 mana spent casting, life-gain/creature-death/departure counts, Powerstone

@@ -103,6 +103,13 @@ impl VisibleReference {
     }
 }
 
+/// A target's exact viewer reference. A stack entry carries its own ID;
+/// its source remains available independently through the entry.
+pub(crate) struct VisibleTarget<'a> {
+    pub(crate) reference: VisibleReference,
+    pub(crate) stack: Option<&'a StackObject>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
 #[serde(deny_unknown_fields)]
@@ -453,7 +460,17 @@ impl Game {
     }
 
     pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
-        match target {
+        self.visible_target(target, viewer).reference
+    }
+
+    pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
+        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            self.stack_index_of(target)
+                .map(|index| &self.state.stack_objects[index])
+        } else {
+            None
+        };
+        let reference = match target {
             Target::Player(player) => VisibleReference::player(player.0),
             // A departed permanent keeps its public definition (CR 603.10a).
             Target::Permanent(id) => match self.permanent_object(id) {
@@ -463,25 +480,25 @@ impl Game {
                         .map(|lki| lki.definition_id.0),
                 ),
             },
-            // A departed spell keeps its public definition (CR 608.2h).
-            Target::StackSpell(object_id) => {
-                if self.state.zones.zone_of(object_id) == Some(ZoneType::Stack) {
-                    self.object_reference(object_id, viewer)
-                } else {
-                    VisibleReference::definition(
-                        self.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| spell.definition_id.0),
-                    )
-                }
-            }
-            Target::StackAbility(id) => self
-                .stack_ability_source(id)
-                .map(|object_id| self.object_reference(object_id, viewer))
-                .unwrap_or_default(),
+            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
+                Some(entry) => VisibleReference {
+                    object: Some(entry.id().0 as i32),
+                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    player: None,
+                },
+                // A departed spell keeps its public definition (CR 608.2h).
+                None => VisibleReference::definition(match target {
+                    Target::StackSpell(object) => self
+                        .state
+                        .spell_lki
+                        .get(&object)
+                        .map(|spell| spell.definition_id.0),
+                    _ => None,
+                }),
+            },
             Target::GraveyardCard(object) => self.visible_reference(object, viewer),
-        }
+        };
+        VisibleTarget { reference, stack }
     }
 
     fn clause_targets(

@@ -664,6 +664,9 @@ fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
             }
         );
         assert!(retarget.keep.unwrap().target.0.is_none());
+        assert!(
+            branch.game().decision_offer_subjects(PlayerId(0))[keep.offer_id as usize].is_empty()
+        );
         assert!(branch
             .game()
             .decision_context(PlayerId(1))

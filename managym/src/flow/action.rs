@@ -429,7 +429,20 @@ impl Game {
     /// " — event: Gray Ogre (object 7)": what a trigger's event is about,
     /// as `viewer` sees it, for its placement offer and its stack entry.
     pub(crate) fn trigger_event_label(&self, context: Target, viewer: PlayerId) -> Option<String> {
-        let reference = self.target_reference(context, viewer);
+        let visible = self.visible_target(context, viewer);
+        // Event descriptions use the recorded object appearance, including
+        // the card that produced an ability on the stack.
+        let source = match context {
+            Target::StackSpell(object)
+                if self.state.zones.zone_of(object) == Some(ZoneType::Stack) =>
+            {
+                Some(object)
+            }
+            _ => visible.stack.map(|entry| entry.source_object()),
+        };
+        let reference = source.map_or(visible.reference, |object| {
+            self.object_reference(object, viewer)
+        });
         if let Some(seat) = reference.player {
             return Some(format!(" — event: Seat {}", seat + 1));
         }

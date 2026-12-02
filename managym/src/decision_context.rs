@@ -61,23 +61,31 @@ impl Game {
         self.decision_object(now)
     }
 
-    pub(crate) fn decision_target(&self, target: &Target) -> Option<DecisionObjectView> {
+    fn decision_player(&self, player: PlayerId) -> DecisionObjectView {
+        let id = self.state.players[player.0].id.0;
+        DecisionObjectView {
+            entity_id: id,
+            subject: SubjectRef::Player {
+                id: crate::experience::PlayerId(player.0 as u8),
+            },
+            display_id: id,
+            label: format!("Seat {}", player.0 + 1),
+        }
+    }
+
+    fn decision_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
+        let visible = self.visible_target(target, viewer);
+        if let Some(entry) = visible.stack {
+            return Some(self.decision_stack_entry(entry));
+        }
+        if let Some(player) = visible.reference.player {
+            return Some(self.decision_player(PlayerId(player)));
+        }
+        visible.reference.object?;
         match target {
-            Target::Player(player) => Some(DecisionObjectView {
-                entity_id: self.state.players[player.0].id.0,
-                subject: SubjectRef::Player {
-                    id: crate::experience::PlayerId(player.0 as u8),
-                },
-                display_id: self.state.players[player.0].id.0,
-                label: format!("Seat {}", player.0 + 1),
-            }),
-            Target::Permanent(permanent) => {
-                self.decision_object(self.permanent_object(*permanent)?)
-            }
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
-                self.decision_object(*object)
-            }
-            Target::StackAbility(id) => self.decision_object(self.stack_ability_source(*id)?),
+            Target::Permanent(permanent) => self.decision_object(self.permanent_object(permanent)?),
+            Target::GraveyardCard(object) => self.decision_object(object),
+            _ => None,
         }
     }
 
@@ -91,25 +99,25 @@ impl Game {
         }
     }
 
-    fn decision_stack_entry(&self, target: Target) -> Option<DecisionObjectView> {
-        let stacked = &self.state.stack_objects[self.stack_index_of(target)?];
+    fn decision_stack_entry(&self, stacked: &StackObject) -> DecisionObjectView {
         let id = stacked.id().0;
-        Some(DecisionObjectView {
+        DecisionObjectView {
             entity_id: id,
             subject: SubjectRef::Stack {
                 id: StackRenderId(id.into()),
             },
             display_id: id,
             label: self.stack_decision_label(stacked),
-        })
+        }
     }
 
-    fn retarget_subject(&self, object: &Retargeted) -> RetargetSubjectView {
+    fn retarget_subject(&self, object: &Retargeted, viewer: PlayerId) -> RetargetSubjectView {
         match object {
             Retargeted::Stack(target) => {
-                let stacked = &self.state.stack_objects[self
-                    .stack_index_of(*target)
-                    .expect("a pending target change has a live stack entry")];
+                let stacked = self
+                    .visible_target(*target, viewer)
+                    .stack
+                    .expect("a pending target change has a live stack entry");
                 RetargetSubjectView::Stack {
                     id: StackRenderId(stacked.id().0.into()),
                     label: self.stack_decision_label(stacked),
@@ -121,21 +129,10 @@ impl Game {
                     |face| face.name.clone(),
                 ),
                 original: self
-                    .stack_index_of(copy.original())
-                    .map(|index| StackRenderId(self.state.stack_objects[index].id().0.into())),
+                    .visible_target(copy.original(), viewer)
+                    .stack
+                    .map(|entry| StackRenderId(entry.id().0.into())),
             },
-        }
-    }
-
-    fn retarget_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
-        if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
-            return self.decision_stack_entry(target);
-        }
-        let reference = self.target_reference(target, viewer);
-        if reference.object.is_some() || reference.player.is_some() {
-            self.decision_target(&target)
-        } else {
-            None
         }
     }
 
@@ -149,26 +146,22 @@ impl Game {
         if space.player != Some(viewer) {
             return Vec::new();
         }
-        let retargeting = self
-            .state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| matches!(suspended.decision, Decision::Retarget { .. }));
-        let observation = Observation::for_player(self, viewer);
+        let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
+        let observation = std::cell::OnceCell::new();
         space
             .actions
             .iter()
             .map(|action| {
-                if let (
-                    true,
-                    Action::ChooseTarget {
-                        target: target @ (Target::StackSpell(_) | Target::StackAbility(_)),
-                        ..
-                    },
-                ) = (retargeting, action)
-                {
-                    return self
-                        .decision_stack_entry(*target)
+                let target = match (action, pending) {
+                    (Action::ChooseTarget { target, .. }, _) => Some(Some(*target)),
+                    (Action::Decline { .. }, Some(Decision::Retarget { object, chosen, .. })) => {
+                        Some(self.inherited_target(object, chosen.len()))
+                    }
+                    _ => None,
+                };
+                if let Some(target) = target {
+                    return target
+                        .and_then(|target| self.decision_target(target, viewer))
                         .into_iter()
                         .map(|object| OfferSubjectView {
                             role: "target".into(),
@@ -186,7 +179,7 @@ impl Game {
                             .iter()
                             .position(|player| player.id == *id)
                         {
-                            self.decision_target(&Target::Player(PlayerId(player)))
+                            Some(self.decision_player(PlayerId(player)))
                         } else if let Some((permanent, _)) = self
                             .state
                             .permanents
@@ -198,11 +191,15 @@ impl Game {
                                     .is_some_and(|permanent| permanent.id == *id)
                             })
                         {
-                            self.decision_target(&Target::Permanent(
-                                crate::state::game_object::PermanentId(permanent),
-                            ))
+                            self.decision_target(
+                                Target::Permanent(crate::state::game_object::PermanentId(
+                                    permanent,
+                                )),
+                                viewer,
+                            )
                         } else {
                             observation
+                                .get_or_init(|| Observation::for_player(self, viewer))
                                 .object_records()
                                 .find(|card| card.id == id.0 as i32)
                                 .and_then(|_| {
@@ -226,7 +223,6 @@ impl Game {
                                 attack: Some(_), ..
                             } => "target",
                             Action::DeclareBlocker { .. } if index > 0 => "target",
-                            Action::ChooseTarget { .. } => "target",
                             _ => "choice",
                         };
                         Some(OfferSubjectView {
@@ -459,9 +455,15 @@ impl Game {
             };
             let object = |reference: crate::agent::continuation::VisibleReference| {
                 if let Some(player) = reference.player {
-                    return self.decision_target(&Target::Player(PlayerId(player)));
+                    return Some(self.decision_player(PlayerId(player)));
                 }
-                live(reference).map(|(_, view)| view)
+                let id = reference.object? as u32;
+                self.state
+                    .stack_objects
+                    .iter()
+                    .find(|entry| entry.id().0 == id)
+                    .map(|entry| self.decision_stack_entry(entry))
+                    .or_else(|| live(reference).map(|(_, view)| view))
             };
             view.source = RequiredNullable(
                 live(frame.source)
@@ -691,11 +693,11 @@ impl Game {
                         matches!(action, crate::agent::action::Action::Decline { .. })
                     });
                     view.retarget = Some(RetargetView {
-                        subject: self.retarget_subject(object),
-                        chosen: chosen.iter().map(|target| self.retarget_target(*target, viewer)).collect(),
+                        subject: self.retarget_subject(object, viewer),
+                        chosen: chosen.iter().map(|target| self.decision_target(*target, viewer)).collect(),
                         keep: keep.then(|| KeepTargetView {
                             target: RequiredNullable(self.inherited_target(object, chosen.len())
-                                .and_then(|target| self.retarget_target(target, viewer))),
+                                .and_then(|target| self.decision_target(target, viewer))),
                         }),
                     });
                     let instruction = match object {

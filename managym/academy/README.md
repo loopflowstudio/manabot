@@ -190,7 +190,12 @@ continuation; `decision_offer_subjects_json` binds the exact rule entity,
 incarnation and board display ID; `Env.decision` carries any viewer-visible
 folded copies on `Offer.aliases` (copied to `InteractionOffer.aliases` on the
 experience wire) so every copy on the board or in hand stays interactive and
-sends the canonical Command;
+sends the canonical Command. Stack-target offers name the exact spell or
+ability entry by its stack ID, including when one permanent has several
+abilities on the stack. Keep names
+the inherited target by its exact reference or marks it unavailable when
+that appearance has left.
+
 `permanent_details_json` attaches effective
 battlefield details (Layer 6 keyword abilities, overridden Defender and active
 combat/untap restrictions) by public permanent ID. Each keyword ability

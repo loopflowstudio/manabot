@@ -109,14 +109,20 @@
   const choosers = (placed: PlacedOffer): string => [isChosen(placed) ? 'you' : '', isFirst(placed) ? 'its choice' : ''].filter(Boolean).join(' · ');
 
   const context = $derived(frame.projection.decision_context);
-  const retargetStackIds = $derived.by(() => {
+  const targetStackIds = $derived.by(() => {
     const ids = new Set<number>();
     const assignment = context?.retarget;
-    if (!assignment) return ids;
-    const subject = assignment.subject.kind === 'stack' ? assignment.subject.id : assignment.subject.original;
-    if (subject != null) ids.add(subject);
-    for (const target of [...assignment.chosen, assignment.keep?.target, ...frame.offers.flatMap(offer => offer.subjects?.map(({ object }) => object) ?? [])]) {
-      if (target?.subject.kind === 'stack') ids.add(target.subject.id);
+    if (assignment) {
+      const subject = assignment.subject.kind === 'stack' ? assignment.subject.id : assignment.subject.original;
+      if (subject != null) ids.add(subject);
+      for (const target of [...assignment.chosen, assignment.keep?.target]) {
+        if (target?.subject.kind === 'stack') ids.add(target.subject.id);
+      }
+    }
+    for (const offer of frame.offers) {
+      for (const { object, role } of offer.subjects ?? []) {
+        if (role === 'target' && object.subject.kind === 'stack') ids.add(object.subject.id);
+      }
     }
     return ids;
   });
@@ -336,7 +342,7 @@
         <h3><span class="type-heading stack-heading">On the stack · {stack.length}</span></h3>
         <ol bind:this={stackList}>
           {#each stack as item, index (item.entry.id)}
-            {@const referenced = retargetStackIds.has(item.entry.id)}
+            {@const referenced = targetStackIds.has(item.entry.id)}
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
             {@const provenance = stackProvenance(item.entry)}

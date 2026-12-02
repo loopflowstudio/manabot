@@ -1032,7 +1032,9 @@ annotations without per-decision viewer frames). Scalar records with
 native decision context, including the exact references of ordered copy
 recipients, the spell, ability, or pending copy whose targets are changing,
 the targets already selected, and the current slot's inherited target when
-Keep is offered. Stack references use the IDs in that frame's stack entries.
+Keep is offered. Choosing a stack target binds the offer to that stack entry.
+Keep binds to the inherited target and identifies it as unavailable if its
+appearance has left. Stack references use the IDs in that frame's stack entries.
 Replay uses the recorded projection.
 Version `native-decision-context-v1` retains the earlier context, and an
 omitted version selects the original projection. Card eligibility and Etude

@@ -90,7 +90,12 @@ describe('promptLine', () => {
     const context = frame.projection.decision_context!;
     const line = (): string => promptLine(frame, boardView(frame, PLAYERS));
     context.retarget = { subject: { kind: 'stack', label: 'Arc Trail', id: 291 }, chosen: [null] };
-    expect(line()).toBe('Choose target 2 for Arc Trail');
+    expect(line()).toBe('Choose target 2 for Arc Trail · #291');
+    frame.projection.stack_objects = [213, 214].map(id => ({
+      id, kind: 'activated_ability', controller: 0, label: 'Deal 2 damage to target any target',
+    }));
+    context.retarget = { subject: { kind: 'stack', label: 'Ability of Weaponize the Monsters', id: 213 }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for Ability of Weaponize the Monsters · #213');
     context.retarget = { subject: { kind: 'copy', label: 'Lightning Bolt' }, chosen: [] };
     expect(line()).toBe('Choose target 1 for a copy of Lightning Bolt');
   });

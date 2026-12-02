@@ -222,6 +222,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "moved",
     "moving object",
     "named search",
+    "inherited target",
     "new target",
     "normal combat damage",
     "once each turn ability",
@@ -2006,6 +2007,9 @@ pub(crate) fn project_decision(
                         .collect();
                     format!("New targets chosen so far: {}.", labels.join(", "))
                 });
+            }
+            if let Some(target) = game.inherited_target(object, chosen.len()) {
+                out.target("inherited target", target);
             }
         }
         Decision::ExileLinked {
