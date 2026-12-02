@@ -254,9 +254,9 @@
       "digest": "f950b80986e1eed9de8dfe4412a86f610b573f8dc186bc6906a9876c15a5c6f5",
       "frame": {
         "protocol": 1,
-        "match_id": "fBzG7ACtg-FHzGSTiOnRqQ",
+        "match_id": "-nlDY7Bgx8MnXkCji-wI3g",
         "revision": 76,
-        "frame_hash": "6f28cd485a40471274c85be927d2bd310cbb271e74000e27217698cf4e72156a",
+        "frame_hash": "f14adc28cf22e18b0b08275de1d866d249cc2019a941d26e96ce68ade91c0bfc",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -2731,9 +2731,9 @@
       "digest": "54f8cfa2d21a0a12c1a4ea1575e974746815b5314a23f411662e1a5cf9963ea0",
       "frame": {
         "protocol": 1,
-        "match_id": "gKmwygKOtzPJMSG0bGma6Q",
+        "match_id": "KwTmd_m18jxpcxL0j8IexQ",
         "revision": 60,
-        "frame_hash": "c83763de22ba66fc6c3a934a2957529355077f1449a132bc0f1e00efa4b122ee",
+        "frame_hash": "dac9ffc7e289756973c294134aba5ccd3e0a55b1dc5794aac95e6dfbc9f69a34",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -2756,7 +2756,8 @@
               "id": 98,
               "kind": "spell",
               "controller": 0,
-              "label": "Divide by Zero"
+              "label": "Divide by Zero",
+              "object_id": 4
             }
           ],
           "decision_context": {
@@ -4807,9 +4808,9 @@
       "digest": "c7aab3bab83706c22224176f628149ee8dd6b5fbe136508fcd669167fdce03be",
       "frame": {
         "protocol": 1,
-        "match_id": "kv_16zjLaBppVPCR9Ogb0g",
+        "match_id": "eb9_Kxj1vGxFNEbQnZMqXQ",
         "revision": 9,
-        "frame_hash": "0127fe8a9ec14c6d1804582f1476c7827e0a54e8cb8071e7d4dac3a495108599",
+        "frame_hash": "12dab085b26dab0b273457a449ab750085f401a7493e72208eab5660a76300e4",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -6780,9 +6781,9 @@
       "digest": "65f8e13061b864b952bcb401ea576b555d55690587cc4d37ef5a833cd2dee71c",
       "frame": {
         "protocol": 1,
-        "match_id": "4zwhm22e_4tFLoGkqLRftA",
+        "match_id": "PiCfT_zeeDO4sBnZU957-w",
         "revision": 7,
-        "frame_hash": "1694beb876919bd89ffd30c398e2a70443629b72f6cea06318bf081ddd73594f",
+        "frame_hash": "068dec08066c972f635bb6bdd50bc8364ea0562d9dc3c31446d873d935ec7ea5",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8868,9 +8869,9 @@
       "digest": "117edc7833d8b46c78b80f88e20495c66987dd917d4d0c43e20f8d54aa3bfe87",
       "frame": {
         "protocol": 1,
-        "match_id": "K2nK9HcWE-4IWG2Zt01HFw",
+        "match_id": "anCTsp2flq5u4tiS0Bekpg",
         "revision": 96,
-        "frame_hash": "91e50c3fc4685e37c08fd3c492cbd92a92d12f59f1551812eaf0dec5c8382294",
+        "frame_hash": "5f43a3d796de422f32c5fba737dab5c48703f7ee02556fb3facf07ab454997ce",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8893,7 +8894,8 @@
               "id": 133,
               "kind": "spell",
               "controller": 0,
-              "label": "Savannah Lions"
+              "label": "Savannah Lions",
+              "object_id": 61
             }
           ],
           "decision_context": {
