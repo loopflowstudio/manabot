@@ -1,39 +1,39 @@
-at: ed4ab54f3a0879d70cbd83cb34045a5a92127376
+at: 03ad1efbe114ec79f901ffe0208aed49435582a0
 first:
   - path: docs/engine.md
-    why: Authoring syntax and source requirements
-  - path: conformance/README.md
-    why: Current replay and Academy evidence
+    why: How to author exclusions and choose a source
   - path: managym/state/src/predicate.rs
-    why: Predicate shape and shared source checks
-  - path: managym/src/flow/statics.rs
-    why: Asker contracts, matching verbs and frameless conditions
-  - path: managym/src/flow/layers.rs
-    why: Source answers from the current layer context
-  - path: managym/src/flow/resolution.rs
-    why: Exact and prospective sources in resolution
-  - path: managym/src/flow/mana.rs
-    why: Sources for mana colors and pending payment
-  - path: managym/src/flow/payment.rs
-    why: Optional source identity during pending payment
-  - path: managym/src/flow/triggers.rs
-    why: Source identity in live and recorded trigger checks
-  - path: managym/src/agent/ability_description.rs
-    why: Rules wording for simple and compound exclusions
-  - path: managym/src/agent/heuristic/impact.rs
-    why: Conservative matching with partial observations
-  - path: managym/src/cards/token_renames.rs
-    why: Retired field names retained for released policies
+    why: Shared boolean evaluation and required source checks
   - path: managym/cards/src/fdn.rs
-    why: Valkyrie's Call and Banner of Kinship migrations
+    why: Valkyrie's Call exclusions and Banner's chosen subtype
+  - path: managym/src/flow/statics.rs
+    why: Asker, source identity and matching battlefield permanents
+  - path: managym/src/flow/layers.rs
+    why: Effective characteristics, layer dependencies and departed sources
+  - path: managym/src/flow/resolution.rs
+    why: Resolution frames and prospective entry choices
+  - path: managym/src/flow/proposed_event.rs
+    why: Entry counters use the replacement source and prospective choice
+  - path: managym/src/flow/triggers.rs
+    why: Live triggers and historical spell casts
+  - path: managym/src/flow/mana.rs
+    why: Mana abilities and pending payments
+  - path: managym/src/agent/ability_description.rs
+    why: Magic wording for simple and compound exclusions
+  - path: managym/src/agent/heuristic/impact.rs
+    why: How unobserved facts behave under negation
+  - path: managym/src/cards/token_renames.rs
+    why: Retired field tokens for released policies
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog audit and frameless cost condition regression
+    why: Catalog audit for slots that discard their source
   - path: managym/src/flow/resolution_tests.rs
-    why: Source identity across zones, quantities and suspended choices
+    why: Source identity across zones and suspended choices
+  - path: conformance/README.md
+    why: Authored match and replay evidence
   - path: managym/tests/semantic_conformance_tests.rs
-    why: Current frozen replay assertions
+    why: Frozen replay and catalog digest assertions
   - path: conformance/semantic-kernel-w17-v6/evidence-card-predicate.json
-    why: All fourteen seeded games
+    why: Command counts and outcomes for fourteen games
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-card-predicate.json
     why: Generated receipt for the same 174 Commands
