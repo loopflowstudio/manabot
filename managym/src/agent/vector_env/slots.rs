@@ -163,6 +163,7 @@ impl VectorEnv {
 
     /// Prepare and admit every selected position before publishing the first row.
     /// The registered encoder validates against the same layout used for writing.
+    /// Install the replacements only after all writes succeed.
     pub fn load_slots_into(
         &mut self,
         requests: &[SlotLoad],
@@ -180,6 +181,7 @@ impl VectorEnv {
     }
 
     /// Admit an entire load before writing its rows in slot order.
+    /// Install the replacements only after all writes succeed.
     /// The returned results follow the callers' request order.
     #[cfg(any(feature = "python", test))]
     pub fn load_slots_checked_into(
@@ -205,10 +207,13 @@ impl VectorEnv {
         if write_order == SlotWriteOrder::Slot {
             replacements.sort_unstable_by_key(|(_, next)| next.result.slot);
         }
+        for (_, next) in &replacements {
+            write(next.result.slot, next.obs.as_ref(), next.result.terminal)
+                .map_err(SlotLoadError::Write)?;
+        }
         let mut loaded = Vec::with_capacity(replacements.len());
         for (index, next) in replacements {
             let slot = next.result.slot;
-            write(slot, next.obs.as_ref(), next.result.terminal).map_err(SlotLoadError::Write)?;
             self.envs[slot].replace_slot(next.env, next.recording);
             if let Some(setup) = next.setup {
                 self.player_configs[slot] = setup;

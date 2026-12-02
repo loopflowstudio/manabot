@@ -1265,6 +1265,7 @@ fn uniform_pair(seed: u64, size: usize) -> (usize, usize) {
 mod tests {
     use std::{collections::BTreeMap, sync::Mutex};
 
+    use super::{slots::SlotLoadError, ObservationWriteError, SlotState};
     use crate::{
         agent::{
             action::AgentError,
@@ -1333,6 +1334,72 @@ mod tests {
         assert_eq!(
             loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
             [1, 0]
+        );
+    }
+
+    #[test]
+    fn slot_load_writer_failure_keeps_every_slot_available_for_retry() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        let setup: GameSetup = sample_player_configs().into();
+        vector.reset_all(setup.clone()).unwrap();
+        vector.step(&[0, 0]).unwrap();
+        let games = vector.state_digests(None).unwrap();
+        let setups = vector.player_configs.clone();
+        let states = vector.slots.clone();
+        let seeds = vector.current_game_seeds();
+        let next_seeds = vector.next_fresh_seeds().to_vec();
+
+        let mut replacement = setup;
+        replacement.players.reverse();
+        let requests = [
+            SlotLoad::Fresh(1, Some(replacement.clone()), None, None),
+            SlotLoad::Fresh(0, Some(replacement.clone()), None, None),
+        ];
+        let mut admitted = Vec::new();
+        let mut written = Vec::new();
+        let rejected = vector.load_slots_checked_into(
+            &requests,
+            false,
+            |slot, _| {
+                admitted.push(slot);
+                Ok(())
+            },
+            |slot, _, _| {
+                written.push(slot);
+                if slot == 1 {
+                    return Err(AgentError("second slot write failed".into()).into());
+                }
+                Ok(())
+            },
+        );
+        assert!(matches!(
+            rejected,
+            Err(SlotLoadError::Write(ObservationWriteError::Buffer(AgentError(message))))
+                if message == "second slot write failed"
+        ));
+        assert_eq!(admitted, [1, 0]);
+        assert_eq!(written, [0, 1]);
+        assert_eq!(vector.state_digests(None).unwrap(), games);
+        assert_eq!(vector.player_configs, setups);
+        assert_eq!(vector.slots, states);
+        assert_eq!(vector.current_game_seeds(), seeds);
+        assert_eq!(vector.next_fresh_seeds(), next_seeds);
+
+        let loaded = vector
+            .load_slots_checked_into(&requests, false, |_, _| Ok(()), |_, _, _| Ok(()))
+            .unwrap();
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            [1, 0]
+        );
+        assert_eq!(vector.current_game_seeds(), next_seeds);
+        assert_eq!(vector.next_fresh_seeds(), [14, 15]);
+        assert_eq!(vector.player_configs, [replacement.clone(), replacement]);
+        assert_eq!(
+            vector.slots,
+            [SlotState::FreshOpening {
+                automatic_seed: true
+            }; 2]
         );
     }
 
