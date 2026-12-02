@@ -108,7 +108,7 @@ jobs:
           EOF
           cargo nextest run --profile github-actions --config-file "$config"
           uv run --no-project python ../scripts/verify_plan.py allocation-check
-          cargo test --locked --features benchmark --example bench_footprint
+          cargo test --locked -p managym --features benchmark --example bench_footprint
 
       - name: Check card test ownership
         env:
