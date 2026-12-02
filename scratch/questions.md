@@ -213,3 +213,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 allocation check after a feature-manifest edit: 1a, add the named check to the local plan and keep it in CI. Passed over 1b (CI only): manifest breaks then surface only after push.
 - Q2 card guide entry point: 2a, workspace-local commands throughout (applied at realign). Passed over 2b: root commands miss workspace-local Cargo config.
 - Q3 Rust budget evidence: 3a, a complete job at the reviewed head or the Pass 26 fix. Passed over 3b: 601 s predates the allocation step.
+
+## Twenty-third concept review (d441a6382), taken headless
+- Q1 verification profile → 1a: run `ci` directly, vary only the nextest store/JUnit path via `--tool-config-file`. Reversible.
+- Q2 shared Rust test-config edit → 2a: add the named allocation check for nextest config and `Cargo.lock` diffs.
+- Q3 Rust job budget → 3a: close with a complete job at the reviewed source or its Pass 27 fix.

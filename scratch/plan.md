@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–26 are built. Local acceptance and the PR #696
+Status 2026-12-02. Passes 1–26 are built; Pass 27 is next. Local acceptance and the PR #696
 results are recorded below.
 Choices are marked **[review]**.
 
@@ -212,6 +212,39 @@ Choices are marked **[review]**.
 - `c5b800819` runs the card guide's commands from `managym/` and records CI
   selection for `verify_plan.py`, `card_tests.py`, and `bench_card_rebuild.py`.
 
+### Pass 27 — Next (from the twenty-third concept review, `d441a6382`)
+
+Delivers one nextest policy for local verification and CI, and allocation
+coverage for shared test-configuration edits. Teaches whether the `ci`
+profile's timeouts and filters now gate receipts. Fix here, together:
+
+1. **Generated profiles bypass `ci` policy (1a, recommended).** `verify_plan.py`
+   writes a `verify-plan` profile and CI a `github-actions` profile only to pick
+   a JUnit path. With nextest 0.9.138 in a disposable workspace, a `ci` default
+   filter excluding the test exited 4 under `ci` and 0 under the generated
+   profile; a 20 ms per-test timeout on a 500 ms test exited 100 vs. 0. Run
+   `--profile ci` directly on both surfaces, give each invocation a fresh
+   absolute `[store] dir` through `--tool-config-file`, and derive its JUnit path
+   from that store. Require the expected fresh path before a receipt (a repo
+   setting outranks tool config). CI passes the same report path to the card
+   ownership check and the timing upload. Delete both generated-profile writers.
+   *Passed over (1b):* keep generated profiles and prove inheritance — keeps test
+   policy tied to report placement.
+2. **Shared test-config edits omit the allocation witness (2a, recommended).**
+   A `managym/.config/nextest.toml` or `Cargo.lock` diff selects the card batch
+   and broad checks but not `ALLOCATION`; a config-only edit excluding the
+   witness wrote a passing receipt in the fixture. Reuse the planner's existing
+   shared Cargo/nextest configuration classification (including `Cargo.lock`)
+   to add the named allocation check, keeping the six direct clone/allocator
+   routes. Ordinary state-and-card edits keep their selection. *Passed over:*
+   running allocation in every broad plan (charges each state edit a separate
+   feature build), and 2b (leave it to the merge gate).
+3. **Proof.** Through the real executor: a config-only timeout/filter failure
+   with ordinary checks green exits nonzero and leaves no receipt; restoring the
+   config writes a receipt containing the witness for the same base; a card-only
+   edit keeps its ordinary card tests. Planner tests cover the new routes.
+   Update `docs/development.md` where it names the generated profiles.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -253,9 +286,11 @@ At `07ddabf6b`, nextest passed in 282 s and the job was canceled at 326 s,
 [Run 46838424194](https://github.com/loopflowstudio/manabot/actions/runs/46838424194/job/143312778424)
 At `8c2f85efe`, the job was canceled after 355 s, 330 s into nextest.
 [Run 46839272105](https://github.com/loopflowstudio/manabot/actions/runs/46839272105/job/143315693547)
-At `c5b800819`, nextest was still running and the allocation step was pending
-at the Pass 26 check.
+At `c5b800819`, the job was canceled at 251 s before allocation started.
 [Run 46840366854](https://github.com/loopflowstudio/manabot/actions/runs/46840366854/job/143319432767)
+At `9893f2c00`, the nextest step took 363 s (08:25:49–08:31:52) and the
+allocation step was still running at the Pass 27 realign; job wall time pending.
+[Run 46841051468](https://github.com/loopflowstudio/manabot/actions/runs/46841051468/job/143321750536)
 
 ## Operational boundary
 No synthetic load; record 1-min load at command boundaries and report CPU-s
@@ -279,9 +314,9 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget**: 601 s at `27f7d276c` (before the
-  standalone allocation step). CI still owes a complete job at the reviewed
-  source or the Pass 26 fix. Record total job wall time beside the nextest
+- **Ubuntu `Rust Tests` 480 s budget** (review Q3 → 3a): 601 s at `27f7d276c` (before the
+  standalone allocation step). Close with a complete job at the reviewed
+  source or the Pass 27 fix, not the earlier over-budget job. Record total job wall time beside the nextest
   and allocation step times. If the job exceeds 480 s, attribute the costs
   before taking up runtime changes in a separate Task.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
