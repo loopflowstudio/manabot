@@ -1,9 +1,9 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–5 are built. The concept review at `514678b22`
-(`scratch/concept-review.page.html`) kept the Python split, retained Cargo profiles
-and machine decision. Pass 5 closes its four gaps. The concept review choices are
-marked **[review]**.
+Status 2026-12-01: Passes 1–5 are built. The second concept review at `be60551d2`
+(`scratch/concept-review.page.html`) confirms Pass 5's fixes, keeps the split,
+profiles and machine decision, and finds two code fixes plus the unbuilt MTG-264
+verification scope. Pass 6 delivers them. Concept review choices are marked **[review]**.
 
 ## Done when
 
@@ -28,6 +28,13 @@ marked **[review]**.
 6. Build-machine recommendation (laptop >2 Tasks vs. `mini` vs. hourly Modal vs.
    monthly dedicated server) in the PR description and one Infrastructure Wave
    memory entry, from measured CPU-s/RSS/disk and current prices. No rentals.
+7. (MTG-264, merged) One command turns a diff into a focused verification plan
+   (Rust test binaries/filters, Python test files; lockfile, shared-type or
+   unmapped paths widen it), runs it serially, and skips a rerun when a passing
+   receipt matches the same tree, plan and runtime inputs (native `.so`,
+   interpreter, toolchain, features, profile) in the same worktree. Full suites
+   stay at the gate. Docs say to rerun Engine Budget on the integrated head
+   before acting on a regression after a sibling sync.
 
 ## People's words
 
@@ -120,6 +127,35 @@ marked **[review]**.
 - `00e8ade0a`, `b6ce2316c`, `70e0d286d`, `7d7023665`: documented the hook prerequisite and cold fallback, moved the extension entry point into retained source, and consolidated slot loading and benchmark timing. The installed evaluation check exposed a stale read of the retired pilot fingerprint, which the last commit removes.
 - Cargo selected `managym/src/extension.rs` from the unpacked sdist. The macOS arm64 CPython 3.13 dev wheel and both sdists passed release validation with the manabot wheel, and the installed evaluation source hash included the extension entry point. Passed 35 vector Rust tests, the Python-feature and Engine Budget example checks, focused Python infra, conformance and evaluation tests, and the capacity and order regressions against the rebuilt extension. The LOO-1142 reinstall and Ubuntu CI budget remain deferred.
 
+### Pass 6 — Next (review `be60551d2` fixes + MTG-264 verification plan)
+- **Admission scratch lifetime** (review finding 1, choice 1a **[review]**; 1b single
+  staged batch passed over: it changes row ordering and offsets). In
+  `managym/src/python/vector_env_bindings.rs` (`load_slots_into_buffers`, ~line 535)
+  the outer `let mut admission = PackedRows::new(..)` lives to the end of the call,
+  so a large refill holds the admitted batch and the published output together;
+  base freed it before publication. Move the `PackedRows` into the admission
+  callback (borrow only the outcome descriptors it checks) so it drops at the
+  phase boundary, one engine load call kept. Check the out-of-order capacity
+  rejection and retry test with both worker configurations.
+- **`PyPlayerConfig` import** (finding 2): `vector_env_bindings.rs:41` imports it via
+  `bindings`; import from `deck_bindings` on both paths, drop the intermediary
+  re-export, keep the Python class registration and shared type identity.
+- **Diff-scoped verification** (findings 5–6, choice 4a **[review]**; 4b
+  measurement-only receipts passed over: the brief asks for reuse). One script
+  (e.g. `scripts/verify_plan.py`, `plan`/`run`) maps changed paths to Rust
+  `cargo nextest -E` filters and Python test files from the existing validation
+  guidance and test mounts, widens on `Cargo.lock`/`uv.lock`, shared types or
+  unmapped paths, runs Cargo commands serially with `CARGO_BUILD_JOBS=2`, and
+  writes a receipt (tree hash, plan, `.so` digest, interpreter, toolchain,
+  features, profile, elapsed, reused flag) under the worktree's ignored state.
+  An empty filter, failure or interruption leaves no reusable pass. Tests: plan
+  for a slot-admission edit names the Rust slot tests and Python vector snapshot
+  tests; a changed `.so` invalidates reuse. `docs/development.md`: the command,
+  and rerunning Engine Budget on the integrated head after a sibling sync.
+  `select-tests.sh` keeps choosing CI jobs.
+- Teaches: whether the receipt key is tight enough to reuse a pass without
+  hiding an extension rebuild.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -159,7 +195,13 @@ machines, or modify `mini-heart`.
 - **LOO-1142** owns nested target discovery, a multi-workspace `status` schema and
   target overrides. After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget**: CI result on PR #696.
+- **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
+  `be60551d2`, 2026-12-01).
+- **MTG-264 per-pass wait before/after**: needs Graph logs from Tasks run after
+  Pass 6 lands; measure then (own Task if wanted).
+- **Further PyO3 / agent extraction** (review finding 4, choice 3a): only after a
+  paired test-to-Maturin transition and a measured agent edit shape; keep wheel
+  source paths and frozen identity algorithms stable.
 - **sccache cap**: if Pass 1 hit rates show eviction, file the cap change against Loopflow.
 
 ## Open questions (headless; recommended answers taken)

@@ -42,3 +42,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 13. **Package verification**: use the macOS arm64 CPython 3.13 dev profile
     and a minimal Academy index fixture to exercise sdist-to-wheel packaging
     and installed provenance. Release CI owns the platform matrix.
+14. **Second concept review** (`be60551d2`): admission rows drop before
+    publication (1a); setup proven by reinstalling released Loopflow (2a, waits on
+    LOO-1142); PyO3 boundary revisited only after a test-to-Maturin timing (3a);
+    verification receipts reused for identical plan, source and runtime in one
+    worktree (4a).
