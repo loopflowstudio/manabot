@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: the public fact log after the read and storage pass</title>
+<title>Concept review: the MTG-659 plan, before anything is built</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,241 +848,237 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: the public fact log after the read and storage pass</h1>
+<h1>Concept review: the MTG-659 plan, before anything is built</h1>
 
-<p><strong>Area taken:</strong> the whole MTG-558 PR 1 branch at <code>8a9ebcd05</code> against
-<code>main</code>: the native log (<code>managym/src/agent/public_facts.rs</code>), the grouped
-read (<code>public_facts/groups.rs</code>), the public board
-(<code>Observation::public</code>), the rules hooks and the private Python reader
-<code>_public_groups</code>. I read it as the person who writes PR 2 against it, because the
-standing request is "the simplest, the most minimal model and then I'll take a look".</p>
+<p><strong>Area taken:</strong> the whole thing <code>scratch/plan.md</code> builds at
+<code>660786725</code>: a typed reader over PR 1's <code>_public_groups</code>, a history-aware
+hand predictor in five arms, and the experiment that scores them. I read it against what already
+exists for the same job (<code>manabot/belief/hand_trajectories.py</code>,
+<code>manabot/backends/torch/hand_prediction.py</code>, <code>experiments/hand_belief.py</code>)
+and against the use it serves: <em>one person reads one report and decides what PR 3 builds</em>,
+on one laptop plus one rented L4. The standing direction is "the simplest, the most minimal model
+and then I'll take a look". No code exists yet, so every finding is a change to the plan.</p>
 
-<p><strong>Answer:</strong> it is ready to look at. The three findings of the previous page
-(f1 read shape, f2 role cap, f3 storage) are in the code as described, and the model is three
-ideas with one owner each: a <em>fact</em> is one public commitment or pass with one board; a
-<em>group</em> is a fact plus the passes that followed on that board; a <em>read</em> is a suffix
-of groups, their boards, then the board now. The non-test code is 730 lines of Rust and a
-90-line binding. I found no concept that is wrong. What is left is one half-applied naming
-rule (small, this work), one already-deferred naming choice, and one fact that lives beside
-the board because the policy input has never carried it (a separate outcome).</p>
+<p><strong>Answer:</strong> the experiment is the right one, and the plan's probes are solid. The
+plan models it with about twice the concepts it needs. Three ideas are each stated twice or
+sideways, and fixing them makes the build smaller and the comparison fairer:</p>
+
+<ol>
+  <li>History is planned as an end-of-game artifact cut back to each root by a Python
+  re-implementation of the Rust grouping. The reader PR 1 built already gives the causally
+  correct view when it is called at each decision (f1).</li>
+  <li>An arm is planned as one of five module classes. The arms are nested subsets of one token
+  sequence, and <code>none</code> is planned on a different head from the others, which
+  confounds the gate (f2).</li>
+  <li>A second extractor, root type and scoring harness are planned beside the ones that exist
+  (f3).</li>
+</ol>
+
+<p>There are no <code>## Review targets</code> in the plan.</p>
 
 <h2>One interaction, walked</h2>
 
-<p>PR 2 replays a recorded self-play game and builds one hand-prediction example at each of the
-viewer's decisions.</p>
+<p><strong>First contact.</strong> A person opens <code>experiments/reports/offline_hand_belief.md</code>.
+They want two sentences: <em>does what happened between my decisions help me predict the hand,
+and how much of the stream does it take?</em> Then a decision: PR 3 keeps or drops the commit
+boards.</p>
 
 <ul>
-  <li><strong>Normal path.</strong> Reset, <code>_enable_public_facts(env)</code>, then at each
-  viewer decision call <code>_public_groups(env, layout, viewer, since=cursor)</code> and keep the
-  returned <code>cursor</code>. The reply is exactly what the example needs: the groups since the
-  last decision, their commit boards, and a last row that is the board the viewer is deciding
-  on. Header fields are read by name. A group's roles are
-  <code>group_roles[role_offsets[g]:role_offsets[g+1]]</code>.</li>
-  <li><strong>Failure.</strong> The opponent attacks with 17 creatures. The read returns all 34
-  roles (the previous page's failure is gone). The remaining real failure is a board that
-  exceeds the layout's row limits, which raises the same typed capacity error as any
-  observation; the reader's recovery is the one it already has, a wider layout.</li>
-  <li><strong>Recovery from a split group.</strong> A pass made after the reader's cursor can
-  belong with a commitment before it. The suffix reports that pass as its own pass run with the
-  same board, which is the causally correct view at that decision; a reader that wants the
-  whole group re-reads from its <code>first_fact</code>. One full read at the end of the game
-  gives the canonical grouping. Both are deterministic, and nothing stored changes.</li>
-  <li><strong>Rollback.</strong> A rolled-back payment restores the log with the game
-  (<code>rollback_snapshot</code> clones two <code>Vec</code>s; boards are shared). Search
-  clones carry no log.</li>
+  <li><strong>Normal path.</strong> Play closed games once with <code>w160l8</code>. Replay each
+  one; at every decision of a viewer read what became public since that viewer last acted. Train
+  the predictor with different amounts of that history. Score on held-out games in nats per
+  unknown card. The answers nest: nothing → my own earlier decisions → plus the log → plus the
+  boards at each commitment. Each step is only interesting if the one before it moved.</li>
+  <li><strong>The likely failure: history does not beat <code>none</code> on strong play.</strong>
+  The previous pilot's observation effect was 0.0138 nats per card
+  (<code>experiments/reports/hand_belief.md</code>). A null here is a live outcome and it is the
+  kill gate. Under the plan, a null arrives after both board writers, both pairwise-message
+  paths, two encoder hooks and four slice taggers were built. Under f2 the same null costs two
+  token writers.</li>
+  <li><strong>The second likely failure: a leak.</strong> A history arm that sees one fact after
+  the root wins by cheating. The plan defends with <code>truncate_public_groups</code> and a
+  bit-for-bit equivalence test. Under f1 there is nothing to truncate: the reader is called
+  before the action is taken, so a later fact does not exist yet.</li>
+  <li><strong>A capacity overflow</strong> on one commit board: skip the game's history-bearing
+  roots and count them, as the existing extractor counts <code>capacity_overflows</code>. No
+  change.</li>
 </ul>
 
-<h2>Domain concepts against code concepts</h2>
+<h2>Domain concepts against planned code concepts</h2>
 
 <table>
   <thead>
-    <tr><th>What the reader knows</th><th>Code concept</th><th>Line up?</th><th>What is off</th></tr>
+    <tr><th>What the person knows</th><th>Planned code concept</th><th>Line up?</th><th>What is off</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>The board both players can see</td>
-      <td><code>Observation::public(game)</code>, rebased by <code>public_for_viewer</code></td>
-      <td><strong>Yes</strong></td>
-      <td>Nothing.</td>
-    </tr>
-    <tr>
-      <td>Lands played this turn</td>
-      <td><code>PublicBoard.lands_played</code>, exported as a list parallel to <code>boards</code></td>
+      <td>What I saw since I last acted</td>
+      <td>One end-of-game <code>PublicGroupSlice</code> per seat, plus
+      <code>truncate_public_groups(slice, cursor)</code></td>
       <td><strong>No</strong></td>
-      <td>A public rules fact (CR 305.2) with no place on the board, because v11 policy input has never had it. It is the only reason <code>PublicBoard</code> is a type and the read has a side list. See f2.</td>
+      <td>The grouping rule gets a second owner in Python, proven equal to Rust by a test. The
+      reader's own <code>since=cursor</code> call is the concept. f1.</td>
     </tr>
     <tr>
-      <td>A public commitment or a pass</td>
-      <td><code>PublicFact { id, board, actor, step, kind, roles }</code></td>
-      <td><strong>Yes</strong></td>
-      <td>One board per fact; passes recorded at the one rules site, automatic ones included.</td>
+      <td>How much history the predictor is given</td>
+      <td>Five <code>nn.Module</code> classes behind a <code>HistoryArm</code> interface</td>
+      <td><strong>No</strong></td>
+      <td>One idea (which tokens precede the root) under five names. Each arm repeats
+      interleaving, capping and masking. f2.</td>
     </tr>
     <tr>
-      <td>What kind of commitment</td>
-      <td><code>PublicFactKind</code> (6), <code>PublicGroupKind</code> (the same 6 respelled), <code>PublicChoice</code> (7) with <code>amount</code>, <code>amount2</code></td>
+      <td>The baseline with no history</td>
+      <td><code>none</code> runs the old <code>HandHead</code>; every other arm runs a new
+      cross-attention <code>HistoryHandHead</code></td>
+      <td><strong>No</strong></td>
+      <td>One name, two things changed. <code>arm − none</code> measures history plus a readout
+      that <code>docs/belief-and-memory.md</code> already names as the top fix for the head. f2.</td>
+    </tr>
+    <tr>
+      <td>A decision where the hand is hidden, and the true hand</td>
+      <td>New <code>HandHistoryRoot</code>, <code>SeatHistoryTrajectory</code>,
+      <code>GameHistory</code>, <code>extract_game_history</code></td>
+      <td><strong>No</strong></td>
+      <td>Same replay walk, filter, hypothesis and target as <code>HandTrajectoryRoot</code> and
+      <code>extract_hand_trajectory</code>. f3.</td>
+    </tr>
+    <tr>
+      <td>The score: nats per unknown card, paired by game</td>
+      <td>New <code>evaluate_history_arms</code> and bootstrap in the new experiment</td>
+      <td><strong>No</strong></td>
+      <td><code>experiments/hand_belief.py</code> owns <code>score_held_out</code>,
+      <code>shuffled_indices</code>, <code>score_table</code> and the materialization check. f3.</td>
+    </tr>
+    <tr>
+      <td>The moments where a read of the hand changes a play</td>
+      <td><code>TacticalTags</code> in <code>manabot/belief/public_history.py</code>, filled by the
+      extractor</td>
       <td><strong>Partly</strong></td>
-      <td>Unchanged from the last page and deliberately deferred: one idea under two names, and <code>amount</code> meaning mana, cards looked at or mulligans by kind. See f3.</td>
+      <td>The slices are this experiment's analysis, placed in library code. At 29%, 34% and 53%
+      of roots three of them are broad subsets, not rare decisive moments. f4.</td>
     </tr>
     <tr>
-      <td>An action and who passed on it</td>
-      <td><code>PublicGroup</code>, derived by <code>group_facts</code></td>
+      <td>Kinds of public group, role and choice</td>
+      <td>Three Python <code>IntEnum</code>s mirroring Rust discriminants</td>
+      <td><strong>Partly</strong></td>
+      <td>A second owner of numbers the Rust enum already owns. The arms embed the integers; only
+      slice predicates need names. Note n1.</td>
+    </tr>
+    <tr>
+      <td>Strong play</td>
+      <td><code>LARGE_40902.player(2000)</code> journals</td>
       <td><strong>Yes</strong></td>
-      <td>Derived, never stored.</td>
+      <td>Nothing. The load probe and census settle it.</td>
     </tr>
     <tr>
-      <td>A group's fields</td>
-      <td>Named <code>group_header</code> columns</td>
+      <td>The exact likelihood and the physical deal</td>
+      <td>Existing <code>hand_likelihood</code>, <code>physical_hand_nll</code>,
+      <code>hand_conditions</code></td>
       <td><strong>Yes</strong></td>
-      <td>Fixed by the last pass.</td>
-    </tr>
-    <tr>
-      <td>The objects involved, and each pass</td>
-      <td><code>group_roles: [(coordinate, role, ordinal)]</code>, <code>passes: [(step, seat)]</code></td>
-      <td><strong>No</strong></td>
-      <td>The same rule the header just got, not applied to its two neighbours: positional tuples whose order only the Rust comment states. See f1.</td>
-    </tr>
-    <tr>
-      <td>"Where I got to"</td>
-      <td><code>since</code> in, <code>cursor</code> out, <code>tail_closed</code></td>
-      <td><strong>Yes</strong></td>
-      <td>Reader-owned. <code>tail_closed</code> is sound (a later pass can only reuse a board of the same turn) and kept by decision.</td>
-    </tr>
-    <tr>
-      <td>The boards of a read, then now</td>
-      <td><code>boards</code>: the slice's commit boards followed by the live board, always</td>
-      <td><strong>Yes</strong></td>
-      <td>Fixed by the last pass; no IDs, no case split.</td>
-    </tr>
-    <tr>
-      <td>The log survives a rollback</td>
-      <td><code>Vec&lt;PublicFact&gt;</code> + <code>Vec&lt;Arc&lt;PublicBoard&gt;&gt;</code>, cloned by <code>rollback_snapshot</code></td>
-      <td><strong>Yes</strong></td>
-      <td>Fixed by the last pass.</td>
+      <td>Reused unchanged.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch left: lands played is beside the board, not on it</h2>
+<h2>The biggest mismatch: history is read once at the end, then cut back</h2>
 
-<p>It is small, and it is not this PR's to fix, but it is the one place where the code has a
-concept the domain does not. The reader thinks "the public board". The code has the board plus
-one number:</p>
+<p>PR 1's review walked this exact consumer and described the call it should make: at each viewer
+decision, <code>_public_groups(env, layout, viewer, since=cursor)</code>. The reader's contract
+says the same.</p>
 
-<div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:26-42</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>/// One public board with only its live rows. Lands played is a turn total</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>/// outside the existing policy layout.</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>#[derive(Debug)]</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>#[cfg_attr(test, derive(PartialEq, Eq))]</td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>pub(crate) struct PublicBoard {</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    pub(crate) observation: Observation,</td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>    pub(crate) lands_played: u32,</td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td></td></tr>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>impl PublicBoard {</td></tr>
-<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    fn capture(game: &amp;Game) -&gt; Self {</td></tr>
-<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>        Self {</td></tr>
-<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>            observation: Observation::public(game),</td></tr>
-<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>            lands_played: game.state.turn.lands_played,</td></tr>
-<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td></td></tr>
+<div class="lf-codeblock" data-path="managym/src/agent/public_facts/groups.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts/groups.rs:109-116</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td></td></tr>
+<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>impl Game {</td></tr>
+<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>    /// Read a public fact suffix and the current board without recording a cut.</td></tr>
+<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>    /// Re-read from the first fact of an open group to include its earlier passes.</td></tr>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>    pub(crate) fn public_groups(</td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>        since: u32,</td></tr>
+<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>        viewer: PlayerId,</td></tr>
 </tbody></table></div></div>
 
-<p>That number is why the read returns <code>lands_played</code> as a list the reader must keep
-aligned with <code>boards</code> by row, and why the docs spend a sentence on it. The cause is
-upstream: <code>TurnData</code> has no land-play count, so the policy itself cannot see whether
-a land drop is still available this turn. The repository rule is that rules state reaches
-policy input, LLM text and learning tokens together.</p>
+<p>The plan instead takes one read at the end of the game and reconstructs each root's view in
+Python. That is where the boundary-group rule, the recomputed <code>passers</code> and
+<code>last_step</code>, the per-root fact-timestamp interleave and the equivalence test come
+from. None of it exists if the replay reads at each decision.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
+    
+<p><strong>Planned.</strong> History is a whole-game slice; a root is a cursor into it.</p>
+<pre><code># manabot/belief/public_history.py (planned)
+class PublicGroupSlice: ...          # end of game, per seat
+def truncate_public_groups(slice_, cursor): ...
+    # drop groups with first_fact &gt;= cursor
+    # cut the boundary group's passes at fact_id &lt; cursor
+    # recompute passers and last_step
 
-    <p><strong>As built</strong></p>
-    <pre><code>struct PublicBoard {
-    observation: Observation,
-    lands_played: u32,      // not in v11
-}
+class SeatHistoryTrajectory:
+    own_decisions: ObservationBatch   # [D]
+    cursors: np.ndarray               # [D]
+    groups: PublicGroupSlice          # whole game
+    roots: tuple[HandHistoryRoot, ...]
 
-_public_groups(...) -> {
-  "boards": ObservationBatch,
-  "lands_played": [...],    # row-aligned side list
-  ...
-}</code></pre>
+# every arm: interleave keyframes and groups by fact
+# id, mask by last_fact &lt; root.cursor</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
+    
+<p><strong>Proposed.</strong> History is one step per own decision; a root is an index.</p>
+<pre><code># one replay walk, at each decision of `viewer`
+delta = native._public_groups(env, layout, viewer,
+                              since=cursor[viewer])
+cursor[viewer] = delta["cursor"]
+steps[viewer].append(HistoryStep(observation, delta))
 
-    <p><strong>Proposed (separate outcome, not built)</strong></p>
-    <pre><code>// TurnData gains lands_played, appended as a
-// named v11 column; every observation carries it.
+class HandTrajectoryRoot:   # existing type
+    ...
+    step: int               # index into its seat's steps
 
-log.boards: Vec&lt;Arc&lt;Observation&gt;&gt;
-
-_public_groups(...) -> {
-  "boards": ObservationBatch,   # the count is a column
-  ...
-}</code></pre>
+# every arm: tokens of steps[: root.step + 1]
+# the mask is an index comparison</code></pre>
 
   </div>
 </div>
 
 
-<p><strong>What survives.</strong> Every fact, group, role and board; the missed-land-drop slice
-PR 2 wants. <strong>What changes on purpose.</strong> An appended policy input column, which
-needs the pinned-pilot path and saved-prefix projection; that is why it is its own change.
-<strong>Counterexample.</strong> A stored checkpoint without the column: the append-only column
-rule already covers it (stored models read their saved prefix). I found none that breaks
-it.</p>
+<p><strong>What survives.</strong> Zero leakage, by construction instead of by test. Every fact,
+role, pass and commit board reaches the model. The work per game is one read per own decision,
+about 69 per seat, and each commit board is packed once.</p>
+
+<p><strong>What changes on purpose.</strong> A commitment whose passes straddle the viewer's
+decision appears as the commitment group in one step and a pass run in the next. This is the view
+the viewer had at each decision. It is also the input shape of PR 3's recurrence,
+<code>Z_j = f(Z_{j-1}, O_j, Δ_j)</code>, so PR 2's numbers describe the stream PR 3 will consume.
+Each read also returns the public board now; the board arms can use it or ignore it.</p>
+
+<p><strong>Counterexample kept.</strong> A root that wants the canonical grouping of an open tail
+does not get it. A live reader re-reading from the tail's <code>first_fact</code> would. That is
+open question Q3 in <code>scratch/questions.md</code> (the delta is the open tail group, or
+everything since the viewer last acted). This proposal uses the second reading for the benchmark's
+storage. It does not settle Q3 for PR 3, but it does mean PR 2 will not measure the first reading.
+Question 1.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Name the role and pass columns like the header</span>
+    <span class="lf-decision-title">Read the log at each own decision; delete truncation</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The last pass exported the header as named columns so PR 2's wrapper would not restate a
-  column order. <code>group_roles</code> and <code>passes</code> sit beside it on the same
-  surface and are still positional tuples. Export them the same way
-  (<code>roles: {object, role, ordinal}</code>, <code>passes: {step, seat}</code>), about ten
-  lines in the binding and the two Python assertions that index them. Nothing native
-  changes.</p>
-  <p>Passed over: leaving them for PR 2's typed wrapper. That was the argument against naming
-  the header too, and it lost for the same reason.</p>
-  <div class="lf-codeblock" data-path="managym/src/python/observation_batch.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch.rs:505-531</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="505"><td class="lf-ln lf-ln-single">505</td><td>    let columns = PyDict::new_bound(py);</td></tr>
-<tr class="lf-code-row" data-line="506"><td class="lf-ln lf-ln-single">506</td><td>    macro_rules! export_columns {</td></tr>
-<tr class="lf-code-row" data-line="507"><td class="lf-ln lf-ln-single">507</td><td>        ($($field:ident),+ $(,)?) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="508"><td class="lf-ln lf-ln-single">508</td><td>            $(columns.set_item(</td></tr>
-<tr class="lf-code-row" data-line="509"><td class="lf-ln lf-ln-single">509</td><td>                stringify!($field),</td></tr>
-<tr class="lf-code-row" data-line="510"><td class="lf-ln lf-ln-single">510</td><td>                group_header.iter().map(|header| header.$field).collect::&lt;Vec&lt;_&gt;&gt;(),</td></tr>
-<tr class="lf-code-row" data-line="511"><td class="lf-ln lf-ln-single">511</td><td>            )?;)+</td></tr>
-<tr class="lf-code-row" data-line="512"><td class="lf-ln lf-ln-single">512</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="513"><td class="lf-ln lf-ln-single">513</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="514"><td class="lf-ln lf-ln-single">514</td><td>    export_columns!(</td></tr>
-<tr class="lf-code-row" data-line="515"><td class="lf-ln lf-ln-single">515</td><td>        kind, actor, passers, first_step, last_step, turn, choice, amount, amount2, definition,</td></tr>
-<tr class="lf-code-row" data-line="516"><td class="lf-ln lf-ln-single">516</td><td>        first_fact, last_fact, board,</td></tr>
-<tr class="lf-code-row" data-line="517"><td class="lf-ln lf-ln-single">517</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td></td></tr>
-<tr class="lf-code-row" data-line="519"><td class="lf-ln lf-ln-single">519</td><td>    let result = PyDict::new_bound(py);</td></tr>
-<tr class="lf-code-row" data-line="520"><td class="lf-ln lf-ln-single">520</td><td>    result.set_item(&quot;cursor&quot;, cursor)?;</td></tr>
-<tr class="lf-code-row" data-line="521"><td class="lf-ln lf-ln-single">521</td><td>    result.set_item(&quot;game_over&quot;, game_over)?;</td></tr>
-<tr class="lf-code-row" data-line="522"><td class="lf-ln lf-ln-single">522</td><td>    result.set_item(&quot;won&quot;, won)?;</td></tr>
-<tr class="lf-code-row" data-line="523"><td class="lf-ln lf-ln-single">523</td><td>    result.set_item(&quot;tail_closed&quot;, tail_closed)?;</td></tr>
-<tr class="lf-code-row" data-line="524"><td class="lf-ln lf-ln-single">524</td><td>    result.set_item(&quot;lands_played&quot;, lands_played)?;</td></tr>
-<tr class="lf-code-row" data-line="525"><td class="lf-ln lf-ln-single">525</td><td>    result.set_item(&quot;group_header&quot;, columns)?;</td></tr>
-<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>    result.set_item(&quot;role_offsets&quot;, role_offsets)?;</td></tr>
-<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>    result.set_item(&quot;group_roles&quot;, group_roles)?;</td></tr>
-<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>    result.set_item(&quot;pass_offsets&quot;, pass_offsets)?;</td></tr>
-<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>    result.set_item(&quot;passes&quot;, passes)?;</td></tr>
-<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td>    result.set_item(</td></tr>
-<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td>        &quot;boards&quot;,</td></tr>
-</tbody></table></div></div>
+<p>Replace the end-of-game <code>PublicGroupSlice</code> and <code>truncate_public_groups</code>
+with a per-decision delta read during the replay. Removes one function, the boundary-group rule,
+the equivalence test, <code>MAX_TOKENS</code> interleaving by fact id and the
+<code>first_fact</code>/<code>last_fact</code> masks. The leak test becomes: change the actions
+after a root and its tokens are byte-identical.</p>
+<p><strong>Passed over:</strong> a full <code>since=0</code> read at every root. It gives canonical
+groups and no truncation, and packs each board about 69 times.</p>
 </div>
-  <div data-choice="f1" data-label="Name the role and pass columns like the header">
+  <div data-choice="f1" data-label="Read the log at each own decision; delete truncation">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1092,17 +1088,40 @@ it.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Lands played this turn belongs in policy input</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">An arm is a set of token sources on one predictor</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Separate outcome: append <code>lands_played</code> to <code>TurnData</code> and the v11
-  turn columns (with LLM text and the observability guard), then store
-  <code>Observation</code> directly in the log and drop <code>PublicBoard</code> and the side
-  list. It would take one appended column through the stored-checkpoint path and a pinned-pilot
-  record. It does not block PR 1 or PR 2; the side list is correct as built.</p>
+<p>The five arms nest. Model that directly: one <code>HistoryHandPredictor</code> with one
+aggregator and one head, and a small <code>Protocol</code> for a token source that turns a seat's
+steps into <code>[T, 64]</code> tokens with a step index. Three sources: keyframes
+(<code>O_j</code>), log groups (<code>Δ_j</code> headers, roles, passes), commit boards. An arm is
+a tuple of sources. Deleting a loser in PR 3 is deleting one source, which keeps the plan's
+delete-whole goal with less code than five classes.</p>
+<p><strong><code>none</code> becomes the same model whose only token is the current keyframe.</strong>
+Then every arm has the same head and the same parameter path, and <code>arm − none</code> is the
+effect of history alone. As planned, <code>none</code> keeps the additive-<code>tanh</code>
+<code>HandHead</code> whose context nearly cancels in the softmax, while history arms get
+candidate-to-context cross-attention:</p>
+<div class="lf-codeblock" data-path="manabot/backends/torch/hand_prediction.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/hand_prediction.py:58-67</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>        per_card = self.card(definitions)</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>        features = self.counts(</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>            torch.cat((counts, partial.unsqueeze(-1)), dim=-1).log1p()</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>        score = self.score(torch.tanh(context[:, None] + per_card + features)).squeeze(</td></tr>
+<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>            -1</td></tr>
+<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>        # The available count is a base measure. Starting with zero learned</td></tr>
+<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>        # scores makes the whole distribution the physical, uniform-copy deal.</td></tr>
+<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>        logits = score + remaining.clamp_min(1).log()</td></tr>
+</tbody></table></div></div>
+<p>The matched-stratum shuffle guards <code>arm − shuffled</code>. It does not guard
+<code>arm − none</code>, which is the first number in the gate. Report the existing
+<code>OpponentHandPredictor</code> as a reference row so the readout change stays visible.</p>
+<p><strong>Passed over:</strong> the plan's five forked classes with zero shared branches. That
+rule fits variants that differ in their forward path; these differ in their inputs.</p>
 </div>
-  <div data-choice="f2" data-label="Lands played this turn belongs in policy input">
+  <div data-choice="f2" data-label="An arm is a set of token sources on one predictor">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1112,48 +1131,43 @@ it.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Kind vocabulary stays deferred to PR 2</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">One extractor, one root type, one scoring harness</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Two kind enums and the generic <code>amount</code>/<code>amount2</code> slots are as the
-  last page described, and the recorded choice was to skip them. I agree on a second read: the
-  exported columns would not change, PR 2's wrapper is where a person first meets these names,
-  and the change is line-neutral. Fold it into PR 2 if the wrapper wants per-choice field
-  names.</p>
-  <div class="lf-codeblock" data-path="managym/src/agent/public_facts.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/public_facts.rs:118-146</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>#[repr(u32)]</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>pub(crate) enum PublicChoice {</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>    Searched = 1,</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>    Scried,</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>    Surveilled,</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>    Kept,</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    Mulliganed,</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    Revealed,</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>    CostPaid,</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td></td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>pub(crate) enum PublicFactKind {</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    Passed,</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    LandPlayed,</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>    Stack {</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>        mana: u32,</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>        x: i32,</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    AttackersDeclared,</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>    BlockersDeclared,</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>    Choice {</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>        choice: PublicChoice,</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        amount: u32,</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        amount2: u32,</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>        definition: Option&lt;CardDefId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>}</td></tr>
+<p>The planned <code>extract_game_history</code> repeats this function's walk, filter, capacity
+handling, hypothesis and target, and the plan lists it as an unchanged consumer:</p>
+<div class="lf-codeblock" data-path="manabot/belief/hand_trajectories.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/hand_trajectories.py:41-60</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>def extract_hand_trajectory(</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>    game: GameInputs,</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>    space: ObservationSpace,</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>    *,</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    game_key: str,</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>    rng: np.random.Generator,</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    roots_per_seat: int = 8,</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>    skip_trivial: bool = True,</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>) -&gt; HandTrajectory | None:</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>    &quot;&quot;&quot;Sample roots across a complete game and retain viewer rows before labels.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    if roots_per_seat &lt; 1:</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>        raise ValueError(&quot;roots_per_seat must be positive&quot;)</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>    candidates: tuple[list[HandTrajectoryRoot], list[HandTrajectoryRoot]] = ([], [])</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    stride = max(1, len(game.actions) // (4 * roots_per_seat))</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    offsets = rng.integers(stride, size=2)</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>    seen = [0, 0]</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>    capacity_overflows = 0</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>    store = (</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>        MemoryStore(tuple(space.shapes[key][0] for key in MEMORY_FIELDS))</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>        if space.config.max_decision_records</td></tr>
 </tbody></table></div></div>
+<p>Extend it instead: an opt-in that enables public facts on the replay, records each seat's
+steps, and stamps <code>step</code> on <code>HandTrajectoryRoot</code>. Self-play co-training
+leaves the option off and its saved buffers keep their shape. In the experiment, import
+<code>score_table</code>, the shuffle and the materialization check from
+<code>experiments/hand_belief.py</code> (or move them to <code>manabot/belief</code> if importing
+across experiment files reads badly) and add the strata and contrasts there.</p>
+<p>The branch adds the second instance of each, so this is a slice of this Task.</p>
 </div>
-  <div data-choice="f3" data-label="Kind vocabulary stays deferred to PR 2">
+  <div data-choice="f3" data-label="One extractor, one root type, one scoring harness">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1161,40 +1175,119 @@ it.</p>
 </div>
 
 
-<h2>Looked at and left alone</h2>
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Slices are experiment predicates; build the gate before the board writers</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Two ordering changes, no change to what is finally measured.</p>
+<p><strong>Slices.</strong> Compute the four predicates in
+<code>experiments/offline_hand_belief.py</code> from the stored steps. The extractor stores
+history; it does not know this report's slice names. Keep the definitions the probe measured, and
+commit them in the report's opening paragraph.</p>
+<p><strong>Passes.</strong> Reorder so the first scored result is the gate: <code>none</code>,
+keyframes, keyframes plus log, on <code>w160l8</code>. Then add the commit-board source. The
+board source is where the two <code>ObjectEncoder</code> hooks, the role scatter-add, the
+MPS <code>object_map</code> remap and the pairwise messages live; it is most of Pass 2 and it
+answers the last question in the chain.</p>
+</div>
+  <div data-choice="f4" data-label="Slices are experiment predicates; build the gate before the board writers">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Two board writers and pairwise messages in the first version</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Recommendation for the first version: one board writer (factored, the ceiling) and role tokens
+that carry their ordinal embedding, with no pairwise
+<code>MLP([e_src, e_dst, e_dst − e_src])</code> path. The query-versus-factored comparison is a
+latency choice (0.83 ms against 1.58 ms) that only matters if boards beat the log. The pairwise
+messages are an untested refinement added to three arms at once; if the plain log arm misses
+combat, that is the finding that motivates them.</p>
+<p><strong>This revisits a recorded decision.</strong> <code>scratch/questions.md</code> records
+PR 2 as "comparing 4-query raw-object writer vs. Factored <code>w64l2</code>
+<code>ObjectEncoder</code>" (2026-12-01). The later direction is the minimal model first. I read
+the later one as governing and the writer comparison as moving behind the gate, not as cancelled.
+A person decides. Question 2.</p>
+</div>
+  <div data-choice="f5" data-label="Two board writers and pairwise messages in the first version">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Heuristic journals in the scored run</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Keep <code>--policy heuristic</code> as the smoke path. Drop it from the scored benchmark and
+the report tables. The PR 3 decision reads the <code>w160l8</code> result; the heuristic result
+doubles the tables (five arms × four slices × three turn buckets × six contrasts × two policies)
+to answer a question nobody has to decide yet. If the gate passes, a heuristic run is one more
+command against the same code.</p>
+</div>
+  <div data-choice="f6" data-label="Heuristic journals in the scored run">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Notes</h2>
 
 <ul>
-  <li><strong><code>same_pass_position</code> also de-duplicates boards for non-pass facts</strong>
-  (two keeps on an unchanged board share a row). The name is narrower than the use; the
-  behaviour is what the reader wants.</li>
-  <li><strong>Casts, activations and triggers are one <code>Stack</code> family.</strong> The
-  subject's stack row on the commit board says which it is.</li>
-  <li><strong>No cursor-only accessor.</strong> A per-decision read always captures and encodes
-  the current board. That row is the one the example needs, so nothing is wasted.</li>
-  <li><strong>Labels between decisions.</strong> The log is public by construction, so a
-  hidden-hand label exists only where the replay stops, at decisions. A label at every commit
-  board would need a hidden companion read; PR 2 decides whether it wants one.</li>
-  <li><strong>Capture cost</strong> (about 2× per step in the census), <strong>enabling per
-  game after reset</strong>, <strong><code>PublicBoard::contains</code></strong> and the
-  <strong><code>GameEnded</code> fact</strong>: all as already listed in the plan's deferred
-  section; nothing new.</li>
+  <li><strong>n1, kind names.</strong> PR 1's review deferred the kind vocabulary to this PR.
+  Three mirrored <code>IntEnum</code>s are the heavier answer. The arms embed raw integers. If
+  slice predicates need names, a handful of module constants in the experiment is enough; a
+  native export of the names is the one-owner answer if a second reader appears.</li>
+  <li><strong>n2, module name.</strong> <code>manabot/backends/torch/history.py</code> sits beside
+  <code>policy_history</code>, <code>ViewerHistory</code>, <code>recent_events</code> and
+  <code>decision_memory</code>. <code>hand_history.py</code> says whose history it is.</li>
+  <li><strong>n3, <code>board_scalars</code>.</strong> Sixteen hand-picked public summary floats
+  are a feature choice of the log source. Keep them inside that source, read by native column
+  name, not as a field of the reader's record.</li>
+  <li><strong>n4, one execution path.</strong> The scored run is an Etude L4 job; the CLI is the
+  smoke. A laptop fallback for the scored run is a second path with a different attention layout
+  (<code>bucketed_shapes</code> on MPS) and a 1.5 to 3 hour journal step. Speculative: only
+  matters if the L4 is unavailable.</li>
+  <li><strong>n5, table size.</strong> With f5 and f6 the report is four arms, one policy. The
+  report can then lead with one chart: nats per card by arm, overall and per slice.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Role and pass columns">
-  <p>1. Name the role and pass columns in this PR (f1)?</p>
-  <button data-value="a">1a. Yes, before merge (recommended: ten lines, finishes the rule the header already follows)</button>
-  <button data-value="b">1b. Leave the tuples; PR 2's wrapper names them</button>
+<div data-choice="q1" data-label="1. How a root's history is stored">
+  <p>1. Per-decision delta reads (f1) use "everything since the viewer last acted" as the unit,
+  which leans on open Q3 for PR 3.</p>
+  <button data-value="1a">1a. Per-decision delta reads (recommended)</button>
+  <button data-value="1b">1b. End-of-game slice plus Python truncation, as planned</button>
 </div>
 
-<div data-choice="q2" data-label="2. Lands played in policy input">
-  <p>2. File a Task to put lands played this turn into v11 policy input (f2)?</p>
-  <button data-value="a">2a. File it (recommended: the policy cannot currently see whether a land drop remains)</button>
-  <button data-value="b">2b. Not now; keep the side list</button>
+<div data-choice="q2" data-label="2. Board writers in the first version">
+  <p>2. The 2026-12-01 decision names both board writers for PR 2.</p>
+  <button data-value="2a">2a. Factored only, no pairwise messages; add the 4-query writer if boards beat the log (recommended)</button>
+  <button data-value="2b">2b. Both writers and pairwise messages now, as planned</button>
+</div>
+
+<div data-choice="q3" data-label="3. Heuristic control">
+  <button data-value="3a">3a. Smoke only (recommended)</button>
+  <button data-value="3b">3b. Scored alongside w160l8, as planned</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-558"},"directory":"/Users/jack/src/manabot.mtg-558-build-public-between","base":"08818c02310739797f3a7c0cc025ba8d8b30d34c","head":"8a9ebcd05","path":"scratch/concept-review.html","build_id":"2e0181cb878e7aac","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-659"},"directory":"/Users/jack/src/manabot.mtg-659-benchmark-offline-hand","base":"50fa9153103f3c5f2cff5d266539582c7a2f49b7","head":"660786725","path":"scratch/concept-review.html","build_id":"28d925322a98eb91","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
