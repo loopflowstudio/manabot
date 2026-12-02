@@ -87,3 +87,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     tracks the independent checkpoint-sensitive blocking spelling migration.
     No new answer from Jack Heart was recorded. The order of future coverage
     work remains open.
+20. **Local budget attribution.** Compare the release binaries on the same
+    Apple M4 Max, using CPU time to assess the PR-base pair because the shared
+    host heavily descheduled both runs. Stop the remaining samples of that
+    pair after collecting a full run from each revision. The published Linux
+    gate remains the timing authority.

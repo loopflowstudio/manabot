@@ -253,6 +253,46 @@ selected debug casting and semantic replay tests passed. Seventeen Python
 checks passed on the rebuilt wheel, including authored authority, parity,
 choice navigation and the pinned pilot. The public API matched its snapshot.
 
+## Search budget investigation
+
+GitHub's release run at `11335678a` matched all existing digests and missed
+only the worst-reply check, at 1.882 s against a 1.863 s limit. Total search
+was 69.345 s against 63.555 s for the recorded reference on this Intel Xeon
+6975P-C runner. [Engine Budget job](https://github.com/loopflowstudio/manabot/actions/runs/46811026854/job/143221087986)
+
+On the Apple M4 Max, a release run at `11335678a` used 95.70 s of process CPU
+against 95.95 s at the PR base `ea3c1fffa`. The same runs took 165.26 s and
+256.44 s of wall time, respectively, and reported 74,255 and 99,248
+involuntary context switches. Both matched the committed workload and
+digests. The CPU figures show similar search cost. The shared host's
+scheduling makes those wall times unsuitable for attributing the CI failure.
+
+In a release profile of the pre-fix head, cast offers built choices twice and
+computed the same effective cost twice. The profile showed smaller costs in
+library visibility and blocker checks. Commit `921686cfe` streams the admitted
+cast choices and reuses their cost when checking payment. It skips the library
+cast candidate without a source granting that route, reuses the layered board
+for block eligibility and restrictions, and saves each public top reveal
+without repeating the decklist scan. The 28 focused Rust tests passed,
+including the ledger guard, cast routes, Void Winnower, menace and grouped
+blocks, replay handoff, and the new Melek test for both draws and an ordinary
+hidden library.
+
+The post-fix release build passed the full local Engine Budget comparison
+against `b612847b7`, using the script's candidate/reference/reference/candidate
+order. All four runs had 20,608 search simulations across the three seeds,
+119,453 headless steps, and matching search and step digests.
+
+| Check | Reference | `921686cfe` |
+| --- | ---: | ---: |
+| Total Search-64 replies | 145.015 s | 96.593 s |
+| Worst reply | 4.300 s | 4.682 s |
+| Headless step throughput | 21,406.1/s | 24,143.7/s |
+
+The worst reply was within the 4.730 s limit. Shared-host scheduling still
+varied across these samples. The published Linux gate will confirm performance
+on the CI runner.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

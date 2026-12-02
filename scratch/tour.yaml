@@ -1,9 +1,9 @@
-at: 11bab0bfc17a6b7cbf82ead7be0676c2aca161e2
+at: 921686cfe2e7306d804e0b232bbe3fa978ef588b
 first:
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
   - path: scratch/report.md
-    why: Coverage, first failures and missing mechanics
+    why: Coverage, first failures, search budget and follow-ons
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: All 278 worked examples in rules order
   - path: managym/state/src/ability.rs
@@ -15,7 +15,7 @@ first:
   - path: managym/src/flow/statics.rs
     why: Evaluated static rules indexed by affected player
   - path: managym/src/flow/action.rs
-    why: One evaluated board for priority cast offers
+    why: Priority offers reuse admitted casts and their costs
   - path: managym/src/flow/play.rs
     why: Cast admission, distinct targets and permitted values of X
   - path: managym/src/flow/knowledge.rs
@@ -27,7 +27,9 @@ first:
   - path: managym/src/flow/payment.rs
     why: Loyalty costs and cycling activations
   - path: managym/src/flow/block_requirements.rs
-    why: Block choices satisfying the most combat requirements
+    why: Block solver shares one evaluated board
+  - path: managym/src/flow/combat_actions.rs
+    why: Block eligibility reads that board's characteristics and restrictions
   - path: managym/src/flow/triggers.rs
     why: Binding a combatant from a completed declaration
   - path: managym/src/flow/game.rs
@@ -40,6 +42,8 @@ first:
     why: Test registration, issue references and reviewed sections
   - path: managym/cards/tests/cards/bfz.rs
     why: Void Winnower casting from both seats
+  - path: managym/cards/tests/cards/dgm.rs
+    why: Melek reveals successive draws between decisions
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs

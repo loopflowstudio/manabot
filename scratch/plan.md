@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–7 are implemented; no implementation work remains (decision pass 4: advance). Full Rust suites and Engine Budget stay with CI. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–8 are implemented. The report records the focused checks, search measurements, and follow-on mechanics. The Linux Engine Budget gate runs on the published head. [Report](report.md)
 
 ## User-visible outcome
 
@@ -234,6 +234,8 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 ### Pass 6 — Counterpart predicates for block triggers, mirror binding regression, departed ability check, and cycling token cleanup in `28c903194`
 
 ### Pass 7 — Comprehensive Rules citations for nine rules entries and a corrected Vampire Interloper comment (`3e604c8b7`)
+
+### Pass 8 — Reuse cast choices, spell costs, the layered blocker board, and library reveal bookkeeping (`921686cfe`)
 
 ## Deferred findings
 
