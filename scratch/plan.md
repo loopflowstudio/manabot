@@ -107,27 +107,23 @@ effect), CR 603.4 (intervening if), CR 704.4.
 
 - Pass 23a (`1866b3e7c`): R5 (PayCost reorder; replaced by pass 24).
 - Pass 23b (`cdd9c7fc6`): R9, saved consumers rerecorded against `2214d91e6`.
-- Pass 24 (`11760108d`): S1, S2, S3, S5. `Payment` = before-window choices
-  (taps, PayCost/Decline "or pay"), one mana-ability window (closing
-  produces and sets `locked`), then components chosen after it with the
-  mana spent as its own step; `window_holds` keeps sacrifice/forage/counter
-  witnesses through the window and prices the Greatwurm cast; sacrifices
-  happen at selection (`FrameCompletion::SacrificePayment`); state triggers
-  checked at spend completion; spend-first `PayCost` only when
-  `has_state_triggers`; preview follows the order. Tests:
-  `fdn::quilled_greatwurm_pays_its_mana_or_its_counters_first` (21/20,
-  exact preview), `fdn::quilled_greatwurm_keeps_the_creature_whose_counters_it_needs`
-  (no Forest: not offered; Forest: Treasure filtered),
-  `blb::feed_the_cycle_sacrifices_its_food_when_chosen` (21/20); eight
-  card tests and one engine test moved to the window-first order. Card roots
-  1660/1660 debug; engine + rules 1110/1110 (frozen excluded). Release
-  `bench_steps` 4 interleaved pairs vs `6020296e2`: base 2.22–2.30 s,
-  branch 2.17–2.18 s (first 2.63 s cold), digest 573919418363629315 unchanged.
-  Choices in questions.md #28. Not written: Command-path, restore-at-source
-  and Forest replay checks for S1. Findings for pass 25: the continuation
-  `sacrifice` relation and decision-context "reserved sacrifice" are never
-  set now (policy input/Academy fixtures move); payment instruction texts
-  changed.
+- Pass 24 (`11760108d`): S1, S2, S3, S5 — one mana-ability window, "or pay"
+  before it, sacrifices when chosen, state check at spend, preview in order
+  (questions.md #28). Not written: S1 Command-path, restore-at-source and
+  Forest replay tests.
+- Pass 25 (`7d9031ab6`, `9cf24a703`): S4 — `announce_spell_targets`
+  publishes targets and emits targeting once all clauses are chosen, then
+  `divide_spell_clauses` divides (CR 601.2c–d);
+  `tmp::rolling_thunder_names_its_targets_before_dividing_its_damage`. S6 —
+  `target_branches` (public Deadly Precision targets, both viewers) and
+  `inspection_branches` (Accumulate Wisdom's kept card: opponent's view
+  equal, actor's relations differ); text tests follow pass 24's order.
+  #28f kept: frames deny unknown fields and old captures encode the
+  relation (questions.md #29). Rerecorded: kernel `evidence-payment-window.json`
+  (3 of 14 cases moved, first divergence each the pass-24 payment order),
+  choice-navigation fixture (payment instruction text). Pilot and
+  authored-match receipts unchanged. Card roots 1661/1661 debug; engine
+  1122/1125 before rerecord (only the 3 frozen), kernel 20/20 after.
 
 ## Concept review 11 (`scratch/concept-review.html`, reviewed `66a6b50f6`)
 
@@ -193,11 +189,9 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 25 (announcement + consumers):** S4, S6; retire or keep the
-  now-unset continuation `sacrifice` relation (questions.md #28); rerecord
-  any saved consumer moved by S1–S4 after a first-divergence check (as
-  pass 23b).
-- Then release check.
+- Planned passes built. Open for review: S1 Command-path, restore-at-source
+  and Forest replay tests; retiring `AnnouncedSpell.targets` duplicate
+  (questions.md #29a); release `bench_steps` after S4 left to Engine Budget.
 
 ## Deferred findings
 
