@@ -44,4 +44,4 @@ replay, Study forks, and fixture advice. Widen each toward the measures above be
 Academy is a local tool for inspecting bots, not a way to play Magic. It is not
 a general Magic client, deck builder or collection manager, and hosted play is
 not a goal. Historical charters and decisions remain in
-[memory](MEMORY.md) and the chapter archive.
+the Wave's memory (`lf memory list --wave academy`) and the chapter archive.
