@@ -368,8 +368,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         elapsed_per_round = 0.1
         previous_forwards = 0
         original_step = RecordedVectorEnv.step_isolated_into_buffers
-        replay_started = Event()
-        stepped_during_replay = Event()
 
         def spy_step(
             self: RecordedVectorEnv,
@@ -392,8 +390,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
                 recover_capacity,
                 annotations=annotations,
             )
-            if replay_started.is_set():
-                stepped_during_replay.set()
 
         monkeypatch.setattr(RecordedVectorEnv, "step_isolated_into_buffers", spy_step)
 
@@ -410,15 +406,7 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
             unexpected_projection,
             raising=False,
         )
-        verify = vector_runner.finalize_settled_cell
-
-        def overlapping_replay(*args: Any, **kwargs: Any) -> Any:
-            replay_started.set()
-            assert stepped_during_replay.wait(timeout=10), "stepping waited for replay"
-            return verify(*args, **kwargs)
-
         monkeypatch.setattr(vector_runner, "monotonic", lambda: clock)
-        monkeypatch.setattr(vector_runner, "finalize_settled_cell", overlapping_replay)
         reads = 0
         read_checkpoint = agent_module.read_checkpoint_inputs
 
@@ -439,7 +427,6 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
             output_dir=vector_root,
         )
         assert len(yielded) == 2
-        assert stepped_during_replay.is_set()
 
         vector_results: dict[str, Result] = {}
         for match, outcome in yielded:

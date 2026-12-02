@@ -37,13 +37,7 @@ fn ovika_enigma_goliath() -> CardDefinition {
             ]))],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 effects: vec![
                     Effect::create_tokens(
                         "token.phyrexian_goblin_1_1_r",

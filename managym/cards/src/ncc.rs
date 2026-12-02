@@ -15,10 +15,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn extravagant_replication() -> CardDefinition {
     let target = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     CardDefinition {
         key: "ncc.extravagant_replication",

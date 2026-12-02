@@ -19,6 +19,7 @@ use crate::{
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, ProposedEvent},
+        statics::Asker,
     },
     state::{
         ability::ObjectSelector,
@@ -237,7 +238,7 @@ fn matches_slot(
 ) -> bool {
     source.owner == owner
         && source.zone == zone
-        && game.printing_matches_predicate(object, &source.predicate)
+        && game.printing_matches_predicate(object, &source.predicate, Asker::SourceNotKept)
 }
 
 impl HiddenCommitments {
@@ -607,7 +608,11 @@ impl Game {
                             .filter(|source| {
                                 frame.selected.contains(&object)
                                     && source.zone == zone
-                                    && self.object_matches_predicate(object, &source.predicate)
+                                    && self.object_matches_predicate(
+                                        object,
+                                        &source.predicate,
+                                        Asker::SourceNotKept,
+                                    )
                             })
                             .map(|source| source.predicate.clone())
                             .unwrap_or_default(),
@@ -1123,7 +1128,11 @@ impl Game {
                     .iter()
                     .filter(|(zone, object, _)| {
                         source.zone == *zone
-                            && self.printing_matches_predicate(*object, &source.predicate)
+                            && self.printing_matches_predicate(
+                                *object,
+                                &source.predicate,
+                                Asker::SourceNotKept,
+                            )
                     })
                     .count();
                 let pinned_matching = commitments
@@ -1131,7 +1140,11 @@ impl Game {
                     .iter()
                     .filter(|object| {
                         self.state.zones.contains(**object, source.zone, owner)
-                            && self.printing_matches_predicate(**object, &source.predicate)
+                            && self.printing_matches_predicate(
+                                **object,
+                                &source.predicate,
+                                Asker::SourceNotKept,
+                            )
                     })
                     .count();
                 if matching + pinned_matching < minimum.min {
@@ -1322,7 +1335,13 @@ impl Game {
                 .zones
                 .zone_objects(source.zone, source.owner)
                 .iter()
-                .filter(|object_id| self.object_matches_predicate(**object_id, &source.predicate))
+                .filter(|object_id| {
+                    self.object_matches_predicate(
+                        **object_id,
+                        &source.predicate,
+                        Asker::SourceNotKept,
+                    )
+                })
                 .count()
                 < minimum.min
         }) {
@@ -1469,7 +1488,13 @@ impl Game {
                     *candidates = pool
                         .iter()
                         .copied()
-                        .filter(|&object| self.object_matches_predicate(object, &source.predicate))
+                        .filter(|&object| {
+                            self.object_matches_predicate(
+                                object,
+                                &source.predicate,
+                                Asker::SourceNotKept,
+                            )
+                        })
                         .collect();
                 } else {
                     rebind(pool.iter_mut(), &rebinding.objects);
@@ -1623,7 +1648,11 @@ fn match_deal_minimums(
             .iter()
             .filter(|(object, slot)| {
                 zones[**slot] == minimum.source.zone
-                    && game.printing_matches_predicate(**object, &minimum.source.predicate)
+                    && game.printing_matches_predicate(
+                        **object,
+                        &minimum.source.predicate,
+                        Asker::SourceNotKept,
+                    )
             })
             .count()
             < minimum.min
@@ -1636,7 +1665,11 @@ fn match_deal_minimums(
     let mut tried: Vec<usize> = Vec::new();
     for (object, index) in assignment {
         if zones[index] != minimum.source.zone
-            || game.printing_matches_predicate(object, &minimum.source.predicate)
+            || game.printing_matches_predicate(
+                object,
+                &minimum.source.predicate,
+                Asker::SourceNotKept,
+            )
             || tried
                 .iter()
                 .any(|&previous| choices[previous] == choices[index])
@@ -1647,7 +1680,11 @@ fn match_deal_minimums(
             .iter()
             .copied()
             .filter(|candidate| {
-                game.printing_matches_predicate(*candidate, &minimum.source.predicate)
+                game.printing_matches_predicate(
+                    *candidate,
+                    &minimum.source.predicate,
+                    Asker::SourceNotKept,
+                )
             })
             .collect();
         if eligible.is_empty() {
