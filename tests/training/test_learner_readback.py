@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 import warnings
 
 import numpy as np
@@ -18,15 +19,7 @@ from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.state.optimizer import AdamState
 from manabot.training.updates import damped_policy, health
-from manabot.training.updates.backend import (
-    AdmittedRollout,
-    Array,
-    Arrays,
-    Learner,
-    Observations,
-    Policy,
-    UpdateBackend,
-)
+from manabot.training.updates.backend import Array, Arrays, Observations, UpdateBackend
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.health import CheckSet, MinibatchReadback, NumericalHealth
 from manabot.training.updates.ppo import update_iteration
@@ -272,7 +265,8 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     targets = compute_batch_targets(backend, student, admitted, learning, None)
     # Exercise all-actor, mixed, and critic-only execution chunks.
     assert size >= 6
-    mask = np.arange(size).reshape(batch.actions.shape) < 3
+    mask = np.zeros(batch.actions.shape, dtype=bool)
+    mask.flat[[0, 1, 3]] = True
     targets = replace(targets, selected=backend.arrays.from_numpy(mask, student.device))
     actual = update_damped_iteration(
         backend, student, batch, learning, 1, teacher=teacher, targets=targets
@@ -283,42 +277,25 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     assert actual["actor_exposures"] == 3
     assert actual["critic_exposures"] == size
 
+    # The scalar fixture supplies an independent dense reference for each chunk.
+    assert teacher.config.value_kind == "scalar"
     dense = backend.rollout.AdmittedRollout(teacher, batch)
-    dense.admit_rows(np.arange(size), 2)
-    teacher_targets = damped_policy._teacher_targets
+    indexes = np.arange(size)
+    dense.admit_rows(indexes, 2)
+    dense_targets = []
+    with backend.learner.no_grad():
+        for start in range(0, size, 2):
+            obs, _ = dense.rows(indexes[start : start + 2], control.device)
+            logits, values = teacher.forward_distribution(obs)
+            logs = backend.rl.policy_logs(
+                logits, backend.rl.legal_mask(dense.legal(obs))
+            )
+            dense_targets.append((logs, values.squeeze(-1) if value_weight else None))
 
-    def dense_targets(
-        backend: UpdateBackend,
-        learner: Learner,
-        teacher: Policy,
-        teacher_admitted: AdmittedRollout,
-        rows_host: np.ndarray,
-        valid: Array,
-        checks: list[CheckSet],
-        *,
-        categorical: bool,
-        policy_weight: float,
-        value_weight: float,
-        actor_positions: np.ndarray | None = None,
-        behavior_logs: Array | None = None,
-    ) -> tuple[Array | None, Array | None]:
-        return teacher_targets(
-            backend,
-            learner,
-            teacher,
-            dense,
-            rows_host,
-            valid,
-            checks,
-            categorical=categorical,
-            policy_weight=policy_weight,
-            value_weight=value_weight,
+    with patch.object(damped_policy, "_teacher_targets", side_effect=dense_targets):
+        expected = update_damped_iteration(
+            backend, control, batch, learning, 1, teacher=teacher, targets=targets
         )
-
-    monkeypatch.setattr(damped_policy, "_teacher_targets", dense_targets)
-    expected = update_damped_iteration(
-        backend, control, batch, learning, 1, teacher=teacher, targets=targets
-    )
     for key in ("loss", "policy_loss", "value_loss", "teacher_policy_kl"):
         assert actual[key] == pytest.approx(expected[key], abs=1e-6)
     learned = student.parameters()

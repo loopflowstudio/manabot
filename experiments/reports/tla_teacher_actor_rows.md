@@ -99,27 +99,31 @@ both endpoints' checkpoint updates and wall times. Report incomplete deals
 and use the common set of complete four-leg deals in each paired reading.
 Review weighs the equal-update and equal-time readings after seeing the results.
 
-On the launch checkout, set `actor` to the frozen candidate experiment
-commit. Create the dense control from the same tree using a temporary Git
-index and the dense update module from `0602bc78d`. The command leaves the
-checkout and its index untouched.
+The training revisions were `3d54aac70` (actor) and `90e3e984f` (dense).
+If the locally created dense commit is missing, recreate its source tree
+from the frozen actor commit and the dense module in `0602bc78d`. Git can
+assign the reconstructed commit a new ID.
 
 ```sh
-actor=FROZEN_EXPERIMENT_COMMIT
-update=manabot/training/updates/damped_policy.py
-index_dir=$(mktemp -d)
-export GIT_INDEX_FILE="$index_dir/index"
-git read-tree "$actor"
-git update-index --cacheinfo "100644,$(git rev-parse "0602bc78d:$update"),$update"
-dense_tree=$(git write-tree)
-dense=$(git commit-tree "$dense_tree" -p "$actor" -m 'Freeze the dense teacher control')
-unset GIT_INDEX_FILE
-rm "$index_dir/index"
-rmdir "$index_dir"
+actor=3d54aac7001e3574d5898fb883d85ca564068daa
+dense=90e3e984f9733eb1fb5ef11971c7374ebea1b815
+
+if ! git cat-file -e "$dense^{commit}" 2>/dev/null; then
+  update=manabot/training/updates/damped_policy.py
+  index_dir=$(mktemp -d)
+  export GIT_INDEX_FILE="$index_dir/index"
+  git read-tree "$actor"
+  git update-index --cacheinfo "100644,$(git rev-parse "0602bc78d:$update"),$update"
+  dense_tree=$(git write-tree)
+  dense=$(git commit-tree "$dense_tree" -p "$actor" -m 'Freeze the dense teacher control')
+  unset GIT_INDEX_FILE
+  rm "$index_dir/index"
+  rmdir "$index_dir"
+fi
 git diff --name-only "$actor" "$dense"
 ```
 
-Stage both exact commits and the two pinned inputs on the same rented L4.
+Stage both source trees and the two pinned inputs on the same rented L4.
 Use a fresh shared `ETUDE_HOME` with `MTG575_INPUTS` pointing to the staged
 input files. Build the engine once from the common tree and keep the locked
 environment while switching revisions. The L4 window is up to 14 hours with
@@ -143,9 +147,7 @@ uv run --no-sync etude report "$file"
 ```
 
 Retain the sealed Etude runs and replay evidence from the rental's `track/`
-directory before terminating the machine. The experiment source is frozen at
-`3d54aac7001e3574d5898fb883d85ca564068daa`. Its paired dense tree is
-`90e3e984f9733eb1fb5ef11971c7374ebea1b815`.
+directory before terminating the machine.
 
 ## L4 preflight · December 1, 2026
 

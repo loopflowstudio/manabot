@@ -434,12 +434,12 @@ learning = DampedPolicyLearning(
 Set `teacher=Path(...)` on `SelfPlay` alongside `learning.kickstart`. The
 teacher is admitted against the run's observation space and deck setup,
 independently of the student's width, depth, heads or architecture, and remains
-frozen in eval mode. On each update before the fade horizon, the learner
-computes teacher forward passes under `no_grad` on the trained rows only and
-adds `teacher_policy_weight * KL(π_teacher ‖ π_student)` to the damped policy
-loss (and, when `value_weight > 0`, `teacher_value_weight` times the critic loss
-against teacher value predictions). With actor-only filtering and zero teacher
-value weight, the teacher forwards only rows selected for the actor loss.
+frozen in eval mode. While kickstarting is active, the teacher supplies
+`teacher_policy_weight * KL(π_teacher ‖ π_student)` on actor-selected rows.
+A positive teacher value weight also adds the critic loss against the teacher's
+value predictions, scaled by `teacher_value_weight`. The teacher runs under
+`no_grad` on the rows that need either target. With actor-only filtering and
+zero teacher value weight, the critic still trains on every positive-weight row.
 The schedule (`"linear"` or `"cosine"`)
 decays monotonically over `fade_updates` (1-based updates) or `fade_transitions`
 (completed learner decisions) to exact zero, after which teacher admission and

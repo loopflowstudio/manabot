@@ -20,3 +20,7 @@ for head-to-head and each arm against the pinned trophy heuristic.
 
 Use 2,000 deal bootstrap replicates with the arena pairing's seed (6510),
 sharing draw indices across the three matchups in each paired reading.
+
+For compression, preserve the measured learner and experiment source bytes.
+Etude selects the training arm by the learner digest and includes the experiment
+file in the held-out environment identity.

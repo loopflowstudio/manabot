@@ -1,29 +1,17 @@
 # MTG-575 · Kickstarting teacher forward
 
-## Current experiment
+## Strength trial complete · adoption awaits review
 
-Jack Heart reopened actor-only forwarding on 2026-12-01 with the direction
-“yeahbi think we need to judge it by player strength”. The candidate returns
-in `ebd2155cc` with separate teacher admission, the existing loss weights
-and denominators, and focused Torch and MLX functional coverage. It forwards
-only the selected rows when the teacher supplies policy targets and the critic
-still trains on every row. The full candidate diff is against the dense
-control `0602bc78d5c2d8c4449e337df2babd80e7bb61cd`. Five teacher fixtures
-passed and the public API snapshot matched. The experiment uses playing
-strength and time saved for review.
+Jack Heart reopened actor-only forwarding on 2026-12-01 with “yeahbi think
+we need to judge it by player strength”. The candidate in `ebd2155cc` uses
+separate teacher admission and the original loss weights and denominators.
+The dense control module is from `0602bc78d`.
 
-The L4 float32 probe passed tolerance and the BF16 mean KL was close to
-the dense re-chunking control. Four of 449 BF16 argmaxes changed. The
-[experiment report](../experiments/reports/tla_teacher_actor_rows.md)
-records the diagnostics and the pre-score prediction.
-
-Strength experiment and both endpoint schedules frozen in `3d54aac70`. The paired one-update L4 preflight published raw checkpoints and replayed all 12 training-deal games.
-
-The frozen L4 cohort reached u40 on both paired seeds. Etude scored all 320
-four-leg matches on the sealed checkpoint times after the metric reader fix
-in `8cf9a690a`. The [report](../experiments/reports/tla_teacher_actor_rows.md)
-gives both endpoint readings, residual time gaps and the excluded deal.
-Review weighs equal updates and equal time.
+The [experiment report](../experiments/reports/tla_teacher_actor_rows.md)
+holds the pre-score prediction, the fixed-rollout precision check, the
+frozen revisions and the held-out scores. Review weighs the u40 and
+matched-time results from the two paired seeds. The sections below retain
+performance evidence and reproduction details for the earlier trials.
 
 ### Performance review of the strength trial
 
@@ -60,28 +48,16 @@ for 163,887 decisions with zero missing decisions or mismatches. The 320
 finalization. The successful held-out scoring job took 635 s, about 3.0%
 of the four timed training runs plus that scoring job. It ran after training.
 
-At u40, both head-to-head deal intervals include 50%, and the heuristic
-comparison favors a different arm on each seed. At matched time, both
-head-to-head intervals exceed 50% and both heuristic comparisons favor
-actor rows. The dense checkpoints were 3.88 min later and 4.11 min earlier,
-respectively. The [report](../experiments/reports/tla_teacher_actor_rows.md)
-gives each score and interval. Adoption goes to human review on this
-single-epoch w384l8 workload. The two-epoch cache remains unqualified,
-and the pinned teacher and student require separate preparation. Other
-model sizes and full-size MLX performance remain unmeasured. The evaluation
-and learner fixtures passed (19 tests), with two CUDA-only checks deferred
-to CI. The public API snapshot matched.
+The evaluation and learner fixtures passed (19 tests), with two CUDA-only
+checks deferred to CI. The public API snapshot matched. Other model sizes
+and full-size MLX performance remain unmeasured.
 
 ## Frozen-target cache comparison
 
-The candidate uses the first row in each stable execution chunk to look up
-detached teacher log-policy and optional value targets on later epochs of the
-same update. The first epoch runs the dense, separately admitted frozen
-teacher and the existing legality and numerical checks. The cache stores no
-prepared rows or teacher activations. It holds one float32 row of masked
-action log-probabilities when policy distillation is active, plus a scalar
-or three-outcome target when value distillation is active. The
-one-epoch and inactive-teacher paths allocate no cache.
+The retired cache used each stable execution chunk's first row as its key.
+On epoch one it saved the dense teacher's detached float32 log-policy and
+optional scalar or three-outcome value targets with the usual checks. Later
+epochs reused those targets. Single-epoch updates allocated no cache.
 
 The two-epoch workload uses the retained adapter with the profiled e2 run's
 actor-and-critic filter, two Torch threads and six producers. Both arms use
@@ -213,16 +189,14 @@ games. The different decision counts and saved-state digests below prevent
 crediting the 248.24 / 151.96 s update times as an equivalent-work speedup.
 The fixed-rollout probe reproduces different targets before a student update.
 The adapter ran no evaluation and produced no `performance.json`.
-The current strength trial pairs training seeds and held-out deals to
-measure whether those target changes affect play at equal updates and
-equal time.
 
-**Frozen targets across epochs.** At u2–u6 the existing
-`w384l8-ks-e2@40902` rows show 65.72–89.49 s/update in teacher forward
-(median 75.45 s, within a median 151.47 s learner). The loop visits the
-same execution chunks in the same order each epoch. That profile motivated
-the cache above. Prepared sharing needs a separate pair with matching saved
-input contracts. The prior MLX candidate has only a warmup.
+The cache comparison followed two filtered-critic runs on separate rollouts
+on `colab-g4-s4-2f2d27bcc897` (`3e8074acbd2d`). The u2–u6 medians were
+39.92 s of teacher forward for 12,184 actor exposures at one epoch and
+75.45 s for 23,442 at two. At two epochs teacher forward ranged from
+65.72 to 89.49 s/update within a median 151.47 s learner. Both epochs
+visited chunks in the same order. The source rows are in
+`.runs/mtg-575/historical/w384l8-ks-e{1,2}@40902/epoch-rows.json`.
 
 On 2026-12-01, both listed Colab L4s were occupied by
 `l4_depth_stabilizers`. Etude rented a dedicated RunPod L4
@@ -349,95 +323,40 @@ of $0.44. RunPod confirmed deletion with HTTP 404.
 
 ## Matched comparison setup
 
-Use a dedicated L4 host for all four attempts. Record the host
-receipt for each attempt, including the Etude writer hostname, CPU model,
-affinity and quota (`TrainingRun.host` in the older receipt format). Match GPU
-UUID, driver, Torch/CUDA, CPython 3.13, locked dependencies and the SHA-256 of
-the same release native extension. The current Etude logger writes the
-hostname in its writer record. The retained adapter records the accompanying
-CPU and runtime details in `host.json`. Verify the L4 is dedicated to this
-test for its duration and keep the order base/candidate/candidate/base to
-expose drift.
+The actor-only comparison used base `9187912abdf70ab362b119a8ee2c5ef0067d0d84`
+and `.runs/mtg-575/candidate.patch` (SHA-256
+`f219b192f7935f213c6641ef03e7e47c9f96fc072f106c40c2f69ac9a89c4043`).
+The patch also contained Prepared sharing and epoch caching. The teacher and
+student differed in saved columns and readings across ten buffers, including
+`actions` and `player_turn_state`, and the benchmark used one epoch.
 
-Use base `9187912abdf70ab362b119a8ee2c5ef0067d0d84` and apply
-`.runs/mtg-575/candidate.patch` to that same revision for the candidate.
-Its SHA-256 is
-`f219b192f7935f213c6641ef03e7e47c9f96fc072f106c40c2f69ac9a89c4043`.
-Record the source and build hashes for every trial. The patch includes
-Prepared sharing and epoch caching. For this pinned checkpoint pair with
-differing preparation contracts and one epoch, both paths should be inactive.
-Confirm that in the candidate receipt before attributing its timing to row
-selection.
-
-Both arms use Torch/CUDA bf16 (same autocast for student and frozen teacher),
-seed 40902, the w384l8 student (6 × 64 attention heads, 8 layers, 1536-wide
-feedforward, focus FiLM, stream norm), catalog record vocabulary, bucketed
-shapes and live tokens. Keep the TLA trophy training pool and closed
-decklists, v11, 512 facts, 128 cards and 96 permanents per player, 64 actions
-with the existing first-legal policy, two focus objects and 32 events. Use
-256 streams, four producers, one learner thread, 64 transitions/stream,
-complete games, 512 bootstrap and learner execution rows, and one epoch.
-Use actor-only advantage filtering at quantile 0.75, value lambda 0.8 and
-tau scale 0.1. The teacher KL weight is 0.2 with a 200-update linear fade
-and teacher value weight zero. Use the pinned source's fused CUDA Adam
-default in both arms. The adapter validated the aligned student model and
-resolved 7,859 eligible decks locally without opening a training run.
-Record its resolved settings and deck identities on CUDA.
-
-Pin the corpus and the frozen w160l8 u2000 teacher by file content. Copy the
-bytes behind the local input symlinks when staging to the CUDA host.
+Both arms used seed 40902, Torch/CUDA bf16, fused Adam and the w384l8 student
+(6 × 64 attention heads, 8 layers, feedforward width 1536, focus FiLM and
+stream norm). The adapter resolved 7,859 training decks. The v11 input used
+closed decklists, catalog vocabulary, bucketed shapes and live tokens, 512
+facts, 128 cards and 96 permanents per player, 64 first-legal actions, two
+focus objects and 32 events. Collection used 256 streams, four producers,
+one learner thread, 64 transitions per stream, complete games and 512
+bootstrap and execution rows. Actor-only filtering used quantile 0.75,
+value lambda 0.8 and tau scale 0.1. Teacher KL weight was 0.2 with a
+200-update linear fade and zero teacher value weight.
 
 | Input | SHA-256 |
 | --- | --- |
 | `pools.json` | `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb` |
 | `teacher.safetensors` | `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37` |
 
-Warm up with u1 and read u2 from each fresh attempt. Compare paired u2 learner
-and whole-update time, the teacher subphase and its forwarded rows/call, all
-collection phases, RSS and peak VRAM. Require lower learner and update time
-in both pairs, with a reduction larger than baseline repeat drift and
-matched behavior evidence, before calling this a speedup. Compare forwarded
-row counts with each update's actor and critic exposures. Stop on capacity
-failure and keep the declared workload.
+The matched ABBA design compared u2 after warmup, with exact sampled choices
+and game outcomes required to interpret speedup at equivalent work. Only
+the first pair finished. The later strength trial measured time to train on
+each arm's own games.
 
-## Candidate and focused checks
-
-The original candidate forwarded selected actor rows with actor-only
-filtering and zero effective teacher value weight. It skipped chunks with no
-actor rows, kept the student work and loss denominators, and used independent
-teacher admission for the pinned checkpoint pair. The original fixed-rollout probe measured a BF16 difference. The
-characterization above compares it with ordinary re-chunking noise. The
-original version remains reproducible from the retained patch.
-
-- Prepared reuse stays outside the candidate slice. The retained student
-  and teacher differ in saved columns and readings across ten buffers
-  including `actions` and `player_turn_state`, despite matching v11
-  capacities. Shared preparation therefore cannot remove work for this pair.
-- The separate epoch profiles motivated the cache comparison above. Matched
-  post-warmup ordinals u2–u6 from
-  `.runs/mtg-575/historical/w384l8-ks-e{1,2}@40902/epoch-rows.json`
-  on `colab-g4-s4-2f2d27bcc897` (`3e8074acbd2d`) show 39.92 s for
-  12,184 actor exposures at one epoch and 75.45 s for 23,442 at two.
-  These filtered-critic arms trained on separate rollouts.
-
-The earlier focused float32 fixtures covered empty, mixed and all-actor
-chunks, positive teacher value weight, saved inputs, padding beyond legal
-support, and logical loss weighting. They used the dense teacher on the
-identical rollout as the reference, with `rtol=1e-5` and `atol=2e-6` for
-learned parameters and `1e-6` absolute for logged loss terms. The full
-CUDA attempts compare raw weights, EMA weights, and Adam tensors and step
-counters separately in key order. The behavior gate requires exact sampled
-choices and game outcomes. BF16 outcome and weight tolerances remain open.
-
-```sh
-uv run --no-sync pytest -q tests/training/test_learner_readback.py
-uv run --no-sync python scripts/public_api.py check
-```
-
-The existing working patch passed 21 small fixtures (2 skipped) and the
-public API check on this Mac. After the revert, 13 focused fixtures passed
-and the public API check matched the snapshot. The two CUDA-only fixture
-variants are deferred to CI. These are functional checks.
+The original small float32 fixtures compared learned parameters on the same
+rollout at `rtol=1e-5, atol=2e-6` and logged losses at `atol=1e-6`. They
+covered mixed, all-actor and empty chunks, value distillation, saved inputs,
+padding beyond legal support and logical loss weighting. The working patch
+passed 21 small fixtures (two skipped) and the public API check. After the
+revert, 13 fixtures passed and the API snapshot matched.
 
 ## Actor-only reproduction commands
 
