@@ -300,3 +300,54 @@ at these sizes. Engine Budget's paired CI run is the trustworthy number.
 
 Focused debug nextest (CR 603/704.4, state triggers, resolution tests):
 148/148. Dark Depths and Mazemind Tome card tests: 5/5.
+
+## MTG-611 pass 9 authored-match parity
+
+The parity check diverged at revision 138: South Pole Voyager's payment
+offered two Forest taps where the recording offered one. Forest 109 (the
+land Badgermole Cub earthbent, which died and returned) was named by a
+departed spell's last known information. Resolving triggered abilities now
+stay on the stack until their resolution ends, so a trigger that removed its
+context spell during its own resolution kept that spell's copiable values,
+and nothing ever cleared them. Their payment receipt and targets kept naming
+the tapped Forest and two creatures, so the interchangeable-object census
+stopped folding them for the rest of the game. The copiable values now last
+only while a waiting or stacked trigger names the spell (`bd8ea063e`;
+Cackling Prowler's ward test checks it and fails without the change).
+
+After the fix, all 174 recorded Commands replay with the same actors, offer
+counts and semantic events to the same winner and terminal state. Five
+digests differ, each the suspended state before a Look and Select or Scry
+decision (revisions 23, 52, 65, 70, 89); decisions 66 and 71 also encounter
+the resolving ability's program. The `cr-examples-announcement` authority and
+parity receipts stay as recorded; `state-triggers` receipts record the current
+engine (`2d2b05049`). Live, headless and replay parity matched all 1,050
+viewer projections, and the presentation hashes are unchanged. A rejected
+live Command now raises a divergence carrying the server's message instead
+of `KeyError: 'status'`.
+
+The semantic-kernel corpus also drifted: ten of 14 case traces differ, with
+the same 3,161 commands, outcomes and final state hashes.
+`evidence-state-triggers.json` records them; all 20 conformance tests pass in
+debug. Authored authority, parity (5) and Learn evidence (8) tests pass after
+one extension rebuild.
+
+## MTG-611 pass 9 state-check cost
+
+`bench_states tome-draws ogre-draws --sizes 1,4,8,16 --layers step:resolve`,
+release with `--features benchmark`, three runs of one binary on the shared
+laptop. Both states run in each invocation. Milliseconds per resolve, range
+over the three runs:
+
+| board | Tome | Ogre (control) | ratio |
+| --- | --- | --- | --- |
+| 1 | 0.0142–0.0154 | 0.0094 | 1.5–1.6× |
+| 4 | 0.0167–0.0171 | 0.0103–0.0105 | 1.6× |
+| 8 | 0.0181–0.0185 | 0.0111–0.0113 | 1.6× |
+| 16 | 0.0291–0.0299 | 0.0136–0.0137 | 2.1–2.2× |
+
+The runs agree to within a few percent. The 16-Tome overhead is unchanged
+from pass 6 (1.9–2.2×): both states report seven board evaluations per
+resolve, so deferring checks to the end of each draw did not reduce the
+trigger-index rebuilds that dominate. Trigger-index invalidation is left as
+it is; Engine Budget's CI run gates the general cost.

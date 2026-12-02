@@ -90,6 +90,15 @@ effect), CR 603.4 (intervening if), CR 704.4.
   the named Python checks plus effect-execution input and pinned pilot pass
   (137, zero drift). Academy vitest not run here (no node_modules).
 
+- Pass 9 (bd8ea063e, 2d2b05049): revision-138 divergence was a resolving
+  trigger leaving its departed spell's copiable LKI (payment receipt,
+  targets) forever, blocking land folding; copiable values now drop when
+  the last trigger naming the spell leaves. Same 174 Commands/offers/events
+  and terminal; new `state-triggers` authority, parity and semantic-kernel
+  receipts (old ones kept); verifier reports rejections instead of
+  `KeyError`. Release tome/ogre pair: 16 Tomes 2.1–2.2× Ogre, unchanged
+  ([report](report.md#mtg-611-pass-9-state-check-cost)).
+
 ## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
 
 Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
@@ -111,17 +120,7 @@ all three (questions.md MTG-611 #3):
 
 ## Remaining passes
 
-### Pass 9 — recorded Command parity and paired timing
-
-- `test_checked_authored_match_parity_receipt` (UR Lessons vs GW Allies)
-  diverges after revision 23 (Accumulate Wisdom): at 138 offer 2 now means a
-  Plains tap, at 140 the tape plays Forest where only trigger order is
-  offered; the verifier then raises `KeyError: 'status'`. Compare recorded
-  and current offers at the first divergence; keep the old recording on its
-  engine, produce a separately identified current receipt if rules demand it,
-  and fix the verifier's error read.
-- Paired release `tome-draws`/`ogre-draws` after pass 7 (half-draw check gone)
-  before changing trigger-index invalidation.
+None; all planned passes are built.
 
 ## Deferred findings
 
