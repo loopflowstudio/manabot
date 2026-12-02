@@ -97,7 +97,7 @@
   import Strip from './Strip.svelte';
   import type { DecisionMark } from '$lib/analysis';
   import { decidesBy, shortName } from '$lib/opponent-name';
-  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem } from './view';
+  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, openZoneCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
 
   interface Props {
     frame: ExperienceFrame;
@@ -1036,9 +1036,9 @@
   // ———————————————— Menus and preview
 
   type Menu = { title: string; offers: PlacedOffer[]; x: number; y: number };
-  type Zone = { title: string; cards: CardState[]; x: number; y: number };
+  // An open zone list keeps which zone it is, never its cards: each shown stop draws them again.
+  let zoneAt = $state<(ZoneSelection & { x: number; y: number }) | null>(null);
   let menuAt = $state<Menu | null>(null);
-  let zoneAt = $state<Zone | null>(null);
   let menuElement = $state<HTMLElement | null>(null);
 
   // Inspecting: a preview floats beside the card under the pointer or focus,
@@ -1060,7 +1060,7 @@
   // Within one line a pin follows its stops; entering, leaving or replacing a branch drops it, keeping the dock open.
   $effect(() => {
     void branch;
-    untrack(() => { docked = null; hovered = null; });
+    untrack(() => { docked = null; hovered = null; zoneAt = null; });
   });
 
   // A new revision replaces the cards a menu or preview was opened from. A
@@ -1221,10 +1221,24 @@
     activate(item.entry.label, item.offers, element);
   }
 
-  function openZone(title: string, cards: CardState[], element: HTMLElement): void {
+  function openZone(player: number, zone: ListedZone, element: HTMLElement): void {
     const rect = element.getBoundingClientRect();
-    zoneAt = zoneAt?.title === title ? null : { title, cards, x: rect.right + 8, y: Math.min(rect.top, window.innerHeight - 320) };
+    zoneAt = zoneAt?.player === player && zoneAt.zone === zone && zoneAt.scope === inspectScope
+      ? null
+      : { player, zone, scope: inspectScope, x: rect.right + 8, y: Math.min(rect.top, window.innerHeight - 320) };
   }
+  // Another game or drawn viewer closes the list; within them it follows the shown stop, empty included.
+  $effect(() => {
+    void inspectScope;
+    untrack(() => { if (zoneAt && zoneAt.scope !== inspectScope) zoneAt = null; });
+  });
+  const zoneShown = $derived.by(() => {
+    if (!zoneAt) return null;
+    const cards = openZoneCards(zoneAt, inspectScope, [boardProjection.agent, boardProjection.opponent]);
+    if (!cards) return null;
+    const title = zoneAt.player === boardProjection.agent.player_index ? `Your ${zoneAt.zone.toLowerCase()}` : `${said} · ${zoneAt.zone}`;
+    return { title, cards, x: zoneAt.x, y: zoneAt.y };
+  });
 
   // ———————————————— Hand
 
@@ -1772,7 +1786,7 @@
     <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
-        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, cards, element) => openZone(`${said} · ${zone}`, cards, element)}
+        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
         <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -1784,7 +1798,7 @@
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
         choosing={choosingSeat !== null && choosingSeat === boardProjection.agent.player_index} handToggle={handToggle('you', board.you)}
         pointed={pointedPlayerIndex === boardProjection.agent.player_index}
-        side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, cards, element) => openZone(`Your ${zone.toLowerCase()}`, cards, element)}
+        side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
         <div class="row creatures"><Field piles={board.you.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -2202,13 +2216,15 @@
   </div>
 {/if}
 
-{#if zoneAt}
-  <div class="menu zone" role="dialog" aria-label={zoneAt.title} style:left={`${zoneAt.x}px`} style:top={`${zoneAt.y}px`}>
-    <p class="type-heading text-ink-2">{zoneAt.title}</p>
+{#if zoneShown}
+  <div class="menu zone" role="dialog" aria-label={zoneShown.title} style:left={`${zoneShown.x}px`} style:top={`${zoneShown.y}px`}>
+    <p class="type-heading text-ink-2">{zoneShown.title}</p>
     <ol>
-      {#each zoneAt.cards as card (card.id)}
+      {#each zoneShown.cards as card (card.id)}
         <li><button type="button" onmouseenter={event => previewCard(card, event.currentTarget)} onmouseleave={() => previewCard(null, null)}
           onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>{card.name}</button></li>
+      {:else}
+        <li class="type-caption text-ink-3">No cards here at this stop</li>
       {/each}
     </ol>
     <button type="button" class="cancel" onclick={() => (zoneAt = null)}><kbd>Esc</kbd>Close</button>

@@ -235,15 +235,17 @@ export function historyLine(history: readonly HistoryTurn[], id: string): Histor
 }
 
 /**
- * A stack row's preview: its spell's card, or its ability's source while that
- * exact appearance is visible, else the ability's kind and recorded text.
+ * A stack row's preview: its spell's card (else the spell's recorded name
+ * alone), or its ability's source while that exact appearance is visible,
+ * else the ability's kind and recorded text.
  */
 export function stackInspection(item: StackItem): InspectSubject {
   const { card, source } = item;
   if (card) return { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id };
   if (source && 'tapped' in source) return { name: source.name ?? 'Permanent', text: source.text_box ?? null, permanent: source.id, card: null };
   if (source) return { name: source.name, text: source.text_box ?? null, permanent: null, card: source.id };
-  if (item.announcing) return { name: item.entry.label, text: null, permanent: null, card: null };
+  // A spell whose card an older recording cannot single out keeps its recorded name, never another object's text or ids.
+  if (item.announcing || item.entry.kind === 'spell') return { name: item.entry.label, text: null, permanent: null, card: null };
   return { name: stackKind(item), text: item.entry.label, permanent: null, card: null, ability: true };
 }
 

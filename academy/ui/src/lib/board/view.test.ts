@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
-import { counterTerms, inspected, offeredCards, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
+import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { historyScope } from './replay';
 import { targetNamer } from './recent';
 import type { HistoryLine, HistoryTurn } from './history';
@@ -549,11 +549,21 @@ describe('the spell being cast', () => {
   it('joins each spell to its card by object id', () => {
     const view = boardView(twoOpts(true), PLAYERS);
     expect(view.stack.map(item => [item.entry.id, item.card?.id])).toEqual([[85, 73], [84, 23]]);
+    const text = view.stack[0].card?.text_box ?? null;
+    expect(view.stack.map(stackInspection)).toEqual([
+      { name: 'Opt', text, permanent: null, card: 73 },
+      { name: 'Opt', text, permanent: null, card: 23 },
+    ]);
   });
 
   it('leaves two same-named spells of an older frame unjoined rather than guess, and lists each once', () => {
     const view = boardView(twoOpts(false), PLAYERS);
     expect(view.stack.map(item => [item.entry.id, item.card])).toEqual([[85, null], [84, null]]);
+    // Each still previews by its recorded name, with no card's text or ids.
+    expect(view.stack.map(stackInspection)).toEqual([
+      { name: 'Opt', text: null, permanent: null, card: null },
+      { name: 'Opt', text: null, permanent: null, card: null },
+    ]);
   });
 
   it('joins a lone spell of an older frame by its name', () => {
@@ -582,6 +592,8 @@ describe('the spell being cast', () => {
     expect(stackAccessibleName(departed)).toBe('Activated ability “You gain 3 life”');
     expect(departed.source).toBeNull();
     expect(stackSubjectName(departed)).toBeNull();
+    // Unlike an unjoined spell, a departed source's ability is titled by its kind and quotes its text.
+    expect(stackInspection(departed)).toEqual({ name: 'Activated ability', text: 'You gain 3 life', permanent: null, card: null, ability: true });
   });
 
   /** Cityscape Leveler (card 8, stack 94) under its cast trigger (stack 95). */
@@ -751,6 +763,40 @@ describe('the spell being cast', () => {
     expect(lessons.map(pin => inspected(pin, inspectBoard(before)))).toEqual([null, null]);
     // Forward again: the same decision offers them, text included.
     expect(inspected(lessons[0], inspectBoard(learn))).toMatchObject({ name: 'Accumulate Wisdom', text: expect.stringMatching(/^Look at the top three/) });
+  });
+
+  it('reads an open graveyard list from each shown stop: empty on stepping back, its card again on stepping forward', () => {
+    const learn = navigation.LEARN.frame;
+    const scope = `${learn.match_id}:0`;
+    const open: ZoneSelection = { player: 0, zone: 'Graveyard', scope };
+    const players = (frame: ExperienceFrame) => [frame.projection.agent, frame.projection.opponent];
+    // Learn after:60: Divide by Zero has resolved into its owner's graveyard; the stop before (same revision) has none.
+    const after = structuredClone(learn);
+    after.projection.agent.graveyard = [{ ...learn.projection.agent.graveyard[0], id: 60, name: 'Divide by Zero', zone: 'GRAVEYARD' }];
+    const before = structuredClone(learn);
+    before.projection.agent.graveyard = [];
+    expect(before.revision).toBe(after.revision);
+    const names = (frame: ExperienceFrame) => openZoneCards(open, `${frame.match_id}:${frame.projection.agent.player_index}`, players(frame))?.map(card => card.name);
+    expect(names(after)).toEqual(['Divide by Zero']);
+    expect(names(before)).toEqual([]);
+    expect(names(after)).toEqual(['Divide by Zero']);
+  });
+
+  it('drops an open exile list under another viewer, whose board lacks the cards only the owner saw', () => {
+    const learn = navigation.LEARN.frame;
+    const seatZero = structuredClone(learn);
+    // A face-down exiled card its owner may look at; the other seat's projection does not draw it.
+    seatZero.projection.agent.exile = [{ ...learn.projection.agent.graveyard[0], id: 70, name: 'Hidden Lesson', zone: 'EXILE' }];
+    const seatOne = structuredClone(learn);
+    [seatOne.projection.agent, seatOne.projection.opponent] = structuredClone([learn.projection.opponent, learn.projection.agent]);
+    seatOne.projection.opponent.exile = [];
+    const open: ZoneSelection = { player: 0, zone: 'Exile', scope: `${learn.match_id}:0` };
+    const shown = (frame: ExperienceFrame) =>
+      openZoneCards(open, `${frame.match_id}:${frame.projection.agent.player_index}`, [frame.projection.agent, frame.projection.opponent]);
+    expect(shown(seatZero)?.map(card => card.name)).toEqual(['Hidden Lesson']);
+    expect(shown(seatOne)).toBeNull();
+    // Another game is out of scope too.
+    expect(openZoneCards(open, 'other:0', [seatZero.projection.agent])).toBeNull();
   });
 
   it('shows an arranged card by its group label while its group is shown', () => {

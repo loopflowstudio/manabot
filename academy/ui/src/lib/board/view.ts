@@ -189,6 +189,39 @@ export function inspectableCards(players: PlayerState[]): CardState[] {
   ]);
 }
 
+/** A zone a plate opens as a list of the cards this viewer sees in it. */
+export type ListedZone = 'Graveyard' | 'Emblems' | 'Exile';
+
+/** The cards a player's listed zone shows this viewer. */
+export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {
+  switch (zone) {
+    case 'Graveyard': return player.graveyard;
+    case 'Emblems': return player.command ?? [];
+    case 'Exile': return player.exile;
+  }
+}
+
+/**
+ * An open zone list, kept as which zone it is rather than the cards it showed:
+ * `scope` is the game and drawn viewer it was opened under.
+ */
+export interface ZoneSelection {
+  player: number;
+  zone: ListedZone;
+  scope: string;
+}
+
+/**
+ * The open zone's cards on the shown board, read again at every stop: empty
+ * when the zone is empty there (the list stays open), null under another game
+ * or viewer, whose cards the list must not keep.
+ */
+export function openZoneCards(selection: ZoneSelection, scope: string, players: readonly PlayerState[]): CardState[] | null {
+  if (selection.scope !== scope) return null;
+  const player = players.find(item => item.player_index === selection.player);
+  return player ? zoneCards(player, selection.zone) : null;
+}
+
 function trayItem(frame: ExperienceFrame, placed: PlacedOffer): TrayItem {
   const id = placed.anchor.kind === 'tray' ? placed.anchor.id : null;
   if (id === null) return { placed, name: null, card: null, candidate: null };
