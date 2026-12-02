@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can you tell what will happen if you counter Cityscape Leveler?</title>
+<title>Which object are you inspecting, and at which stop?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,150 +848,126 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Can you tell what will happen if you counter Cityscape Leveler?</h1>
-<p>I reviewed a token’s name from creation through the stack, board inspection and replay. Cityscape Leveler exercises the whole path in one decision. Its cast trigger can destroy your Beast and give you a tapped Powerstone Token even if you counter the Leveler. The engine resolves that correctly. Academy’s stack row hides the effect and cannot point to the spell that triggered it.</p>
-<p>MTG-612 at <code>3de8a7498</code>, compared with <code>4433cd324</code>, the merge base and current origin/main.</p>
+<h1>Which object are you inspecting, and at which stop?</h1>
+<p>I reviewed token names from creation through Academy’s stack, inspector and replay. A player can counter Cityscape Leveler, still lose a Beast Token to its trigger, and go back to see why. That sequence tests whether the rules engine and the board mean the same thing by a name, a source and a target.</p>
+<p><strong>CR 111.4 holds across all 64 catalog tokens.</strong> The remaining mismatch is in Academy. A pinned inspector can carry a private card into another viewer’s board. A replay stop can also show the right stack entries with target names taken from a later position.</p>
+<p>MTG-612 at <code>5a18bc570</code>, reviewed against <code>4433cd324</code>, its merge base and the verified tip of origin/main.</p>
 
-<h2>One decision, before and after reconnect</h2>
-<p>At first-main priority, seed 23, cast Cityscape Leveler with eight Mountains and target the opponent’s Beast Token. The opponent has Counterspell and two Islands. Restore from replay JSON before responding. Both views give the opponent the same two entries in the same order.</p>
+<h2>Counter the spell, then revisit the choice</h2>
+<p>In a closed game at seed 23, seat 0 cast Cityscape Leveler with eight Mountains and chose seat 1’s Beast Token. Seat 1 had Counterspell and two Islands. I restored the journal, played the counter and both priority passes, then let the trigger resolve. I mounted the production Board in headless Chromium at 1280 × 800 with those native viewer projections. The frame envelope and navigation between stops came from the test harness.</p>
+<table><thead><tr><th>Stop</th><th>What the player can establish</th><th>What the board showed</th></tr></thead><tbody>
+<tr><td>Trigger on the stack</td><td>Entry 95 targets Beast Token 93. Its source is spell 94, drawn as card 8.</td><td>Focusing the trigger showed the Leveler and its printed 8/8. The row named the Beast and exposed the recorded effect.</td></tr>
+<tr><td>After Counterspell resolves</td><td>Only entry 95 remains. Its source link has expired. Card 8 is in the graveyard.</td><td>The pinned inspector still showed the Leveler’s 8/8. Moving focus away and back to the same row changed it to “Triggered ability” and its instructions.</td></tr>
+<tr><td>After the trigger resolves</td><td>The Beast is gone. Its controller has a tapped Powerstone Token.</td><td>A second cold restore reproduced the entire post-resolution viewer projection. Returning to the earlier three-entry stack showed Counterspell targeting “a spell” and the trigger targeting “a card no longer there”. Cityscape Leveler and Beast Token were both visible at that stop.</td></tr>
+</tbody></table>
+<p>Volcanic Torrent provided a second cast-source check. Its restored cascade entry 92 referenced card 18 on spell entry 91. Reassembling Skeleton exercises the same relationship with a source card in the graveyard. The ability’s existence and the lifetime of its source are independent. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4, 113.7a, 400.7 and 707.2</a>.</p>
+
+<h2>The inspector outlives its viewer</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What the stack says today</h3>
-<p><samp>Cityscape Leveler's trigger</samp> · targeting Beast Token<br><samp>Cityscape Leveler</samp></p>
-<p>The native description of entry 95 already says to destroy the target and create a tapped Powerstone. The row and its accessible name discard that text at the first em dash. The spell below, entry 94, draws card 8. The trigger has no source link even while that exact spell is visible.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts:383-390</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,11 +373,44 @@ export function stackProvenance(entry: StackEntryView): string[] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">383</td><td class="lf-sign">+</td><td>export function stackName(item: StackItem): string {</td></tr>
-<tr class="lf-add lf-code-row" data-line="384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign">+</td><td>  const { entry } = item;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="348" data-line="385"><td class="lf-ln lf-ln-old">348</td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign"> </td><td>  if (entry.kind === &#39;spell&#39;) return entry.label;</td></tr>
-<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>  const kind = entry.kind.includes(&#39;trigger&#39;) ? &#39;trigger&#39; : &#39;ability&#39;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>  if (item.announcing) return `${possessive(entry.label)} ${kind}`;</td></tr>
-<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>  const [source, text] = entry.label.split(&#39; — &#39;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>  return text === undefined ? `“${entry.label}”` : `${possessive(source)} ${kind}`;</td></tr>
-<tr class="lf-add lf-code-row" data-line="390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:249-261</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -241,6 +246,26 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>        for stacked in self.state.stack_objects.iter() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>            if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>                continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>            let source = stacked.source_object();</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>            let public = self.state.zones.zone_of(source).is_some_and(|zone| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>                zone.is_public() &amp;&amp; zone != crate::state::zone::ZoneType::Stack</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>            });</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>            let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>                continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>            if identity.visible_slot.is_some() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>                subjects.insert(</td></tr>
+    <h3>What is retained today</h3>
+<p>Focus Counterspell 67 in seat 1’s hand before casting it. Switch the mounted board to seat 0’s projection of that very position. Its opponent hand has zero visible cards and its definition names omit Counterspell. The dock still displays <samp>Counterspell</samp> and <samp>Counter target spell.</samp></p>
+<p><code>show</code> saves the resolved name, text and drawn card ID. On revision change the floating preview clears. The dock persists and looks the ID up in whichever zones the new board shows, with cached text as a fallback.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1140-1145</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>  const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent =&gt; [permanent.id, permanent])));</td></tr>
+<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>  const boardNames = $derived(new Map([...permanents].map(([id, permanent]) =&gt; [id, permanent.name ?? &#39;permanent&#39;])));</td></tr>
+<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>  const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item =&gt; item.card)].map(card =&gt; [card.id, card])));</td></tr>
+<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>  const shown = $derived(inspectMode === &#39;dock&#39; ? docked : hovered?.subject ?? null);</td></tr>
+<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>  const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);</td></tr>
+<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>  const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);</td></tr>
 </tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>What the player needs to decide</h3>
-<p><strong>Cityscape Leveler’s cast trigger</strong><br>Destroy the targeted Beast Token. Its controller creates a tapped Powerstone token.</p>
-<p>This is proposed wording for this position. The general implementation can display the recorded effect under its controller and use the visible source for inspection. Counterspell still targets the spell. Each entry keeps its own ID and offers.</p>
-<p>On the restored branch, Counterspell targeted card 8. After it resolved, only entry 95 remained. The Leveler was in the graveyard. Two passes then resolved the trigger and the opponent received a tapped <samp>Powerstone Token</samp>. At this stop the effect remains readable and the old spell has ceased to be an inspectable source.</p>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/bro.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/bro.rs:47-61</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>fn cityscape_leveler_cast_trigger_destroys_and_pays_the_controller_a_tapped_powerstone() {</td></tr>
-<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>    let mut s = five_color_setup(&amp;[&quot;Cityscape Leveler&quot;, &quot;Gray Ogre&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>    let ogre = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    cast(&amp;mut s, &quot;Cityscape Leveler&quot;);</td></tr>
-<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>    spend_colorless(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>    settle_targeting(&amp;mut s, Target::Permanent(ogre));</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    assert!(s.game().state.permanents[ogre].is_none());</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    assert_eq!(powerstones(&amp;s, 1), vec![true]);</td></tr>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>    assert!(powerstones(&amp;s, 0).is_empty());</td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>        s.battlefield_permanents_named(0, &quot;Cityscape Leveler&quot;).len(),</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>        1</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>}</td></tr>
+    <h3>What the selection should retain</h3>
+<p>Keep the dock preference. Scope its selection to the game, branch and viewer. For a stack row, keep the selected entry ID and derive its preview from the displayed board. Entry 95 can then show its visible source before the counter, its own instructions afterward, and clear when the entry leaves. A change of viewer clears private selections.</p>
+<p>The native projection already ends the source link at a zone change. Reuse that decision for a resting pointer, keyboard focus and pinned inspection. Copying private names into a persistent preview would extend their lifetime further.</p>
+<div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:249-269</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -241,6 +248,28 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="249"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="243" data-line="250"><td class="lf-ln lf-ln-old">243</td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>        for stacked in self.state.stack_objects.iter() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>            if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>                continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>            let source = stacked.source_object();</td></tr>
+<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>            let public = self</td></tr>
+<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>                .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>                .zones</td></tr>
+<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>                .zone_of(source)</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>                .is_some_and(|zone| zone.is_public());</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>            let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>                continue;</td></tr>
+<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>            };</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>            if identity.visible_slot.is_some() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>                subjects.insert(</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>                    format!(&quot;stack_source:{}&quot;, stacked.id().0),</td></tr>
+<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>                    SubjectRef::Object {</td></tr>
+<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>                        id: identity.reference.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>                    },</td></tr>
 </tbody></table></div></div>
 
   </div>
 </div>
 
 
-<h2>Do the concepts line up?</h2>
-<table><thead><tr><th>What the player knows or does</th><th>Where the code puts it</th><th>Match</th></tr></thead><tbody>
-<tr><td>Create a token, name it, or copy a creature</td><td><code>face</code>, <code>named_face</code>, <code>CopiableValues</code></td><td>Yes. Dwarven Reinforcements gives both tokens the name Dwarf Berserker Token. Minsc specifies Boo, which keeps its name when its subtypes change. Rite of Replication copies Cadet’s name. The default runs once per catalog definition.</td></tr>
-<tr><td>Choose the order of token replacements</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, <code>ZoneEntry</code></td><td>Yes. Suki’s pending Ally creation carries the attack instruction before the defender is chosen. A pending Cadet copy names the original and its copy exceptions.</td></tr>
-<tr><td>Inspect a Beast Token or a historical “Ally”</td><td><code>name_match</code>, <code>subjectInspection</code>, printing ID</td><td>Yes within the recorded evidence. A shared name yields shared face fields. A retired name can resolve to a current printing. An exact object can supply its own observed text.</td></tr>
-<tr><td>Pass priority or counter a particular spell</td><td><code>topOfStack</code>, <code>primaryLabel</code>, native offer, spell <code>object_id</code></td><td>Yes. The prompt attributes the ability to its controller. “Pass priority” commits a pass. The Leveler fork targeted the selected spell, and its ability survived.</td></tr>
-<tr><td>Read the instruction that is about to resolve</td><td><code>StackEntryView.label</code>, <code>stackName</code>, <code>stackAccessibleName</code></td><td>No. The formatter treats punctuation as a recording version and drops current instructions. The producer also calls ordinary cast triggers “delayed.”</td></tr>
-<tr><td>Inspect the source while it is visible</td><td>Exact native source, <code>presentation_subjects</code>, <code>source_object</code>, <code>StackItem.source</code></td><td>No for a source spell. A Reassembling Skeleton in the graveyard joins correctly until it moves. A Cityscape Leveler or Volcanic Torrent still on the stack cannot join. When the source is absent, hover sends an ability title to card inspection.</td></tr>
-<tr><td>Reopen a saved position</td><td>Native replay, optional Academy fields, recorded stack order</td><td>Yes for the live Leveler and Torrent witnesses. An older annotated spell can occupy one row without a card association. Two retained navigation fixtures disagree with the rebuilt live producer.</td></tr>
-<tr><td>Load a pilot trained on the previous names</td><td><code>record_renames</code>, <code>rebind_program_tokens</code></td><td>Yes. All 41 distinct derived names have a predecessor mapping. When a bare subtype remains live, its old learned text row can seed the new name. The pinned pilot replay passed.</td></tr>
+<h2>Do the player’s concepts and the code’s concepts line up?</h2>
+<table><thead><tr><th>Player’s concept</th><th>Code owner</th><th>Match</th></tr></thead><tbody>
+<tr><td>Create an unnamed, explicitly named or copied token</td><td><code>default_token_name</code>, <code>named_face</code>, copiable characteristics</td><td>Yes. Both Dwarven Reinforcements tokens are named Dwarf Berserker Token. Minsc creates Boo. Rite of Replication copies Cadet’s name. An independent catalog read matched all 55 derived names and nine exceptions in both the pool and the faces.</td></tr>
+<tr><td>Choose how a pending creation is replaced</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, copy exceptions</td><td>Yes. Suki’s Ally carries its attack instruction before the defender choice. Rite with two Doubling Seasons retains its copied name in either order.</td></tr>
+<tr><td>Look up rules, art or credits by a recorded name</td><td><code>name_match</code>, <code>NameRequest</code>, printing ID</td><td>Yes within the evidence. A historical “Ally” resolves to the renamed definition. Three Beast Token definitions share a label. Shared fields can be shown without guessing a printing or its artist.</td></tr>
+<tr><td>Load an older policy or viewer track</td><td><code>record_renames</code>, <code>rebind_program_tokens</code>, optional stack fields</td><td>Yes. Renamed rows bind by key. A learned bare subtype can seed the new name text. Old stack entries retain their order even when a card association is ambiguous.</td></tr>
+<tr><td>Choose a spell to counter</td><td>Native offer, spell <code>object_id</code>, ability <code>source_object</code></td><td>Yes. The legal target was card 8. The cast trigger survived. Offers stay attached to the object they act on.</td></tr>
+<tr><td>Keep inspecting the same stack row</td><td><code>StackItem</code>, <code>hoverStack</code>, <code>InspectSubject</code>, <code>docked</code></td><td>No. The row has a stable ID. The dock remembers the source card selected on its behalf and can follow that card into a new zone. It also retains text across viewers.</td></tr>
+<tr><td>Read a target at an earlier stop</td><td><code>boardView(drawn)</code>, <code>Rail</code>, <code>targetNames</code></td><td>No. The entry comes from the selected stop. Its target label comes from the live frame. The target line on the board already uses the selected stop.</td></tr>
 </tbody></table>
-<p>The 64 token definitions divide into 55 derived names and nine specified or copied names. Creation sets a name, copying preserves copiable characteristics, and a triggered ability survives the loss of its source. These are independent rules and the Leveler fork exercises all but copying. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4, 113.7a, 400.7 and 707.2</a>.</p>
-<p>Forge gives a spell ability a host and a stack description and records a token’s name and image key separately. Managym already has those distinctions. The presentation change can reuse the existing viewer projection and optional source reference. A frame-local index can serve every stack entry from the same visible objects, avoiding the repeated zone-array allocations in <code>abilitySource</code>. The lookup belongs in presentation and needs no policy columns or mutable cross-game cache. <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/spellability/SpellAbility.java">Forge SpellAbility</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge TokenInfo</a>.</p>
+
+<h2>Prior art and cost</h2>
+<p>XMage exercises the Dwarf Berserker, Boo and copy cases through actual spells. Its copy witness targets a nontoken creature, Doomed Dissenter. The corresponding managym assertion is that both permanents carry the original name and only the copy is a token. Phase’s Leveler test checks the destroyed creature’s controller and tapped Powerstone while the source spell is still on the stack. The countered-spell branch above checks the other lifetime. <a href="https://github.com/magefree/mage/blob/4ea706f1752c914a186ee0b54335c27a21c52822/Mage.Tests/src/test/java/org/mage/test/serverside/TokenNamesTest.java">XMage token-name regressions</a> · <a href="https://github.com/phase-rs/phase/blob/4103872ee4945a7143501aaefdf7ec4dc42b5978/crates/engine/tests/integration/cityscape_leveler_powerstone.rs">Phase Leveler regression</a>.</p>
+<p>Forge stores the rules name and image identity separately, and tests a printing whose edition is absent locally. Academy can use the same distinction with its existing catalog and printing cache. The native catalog derives a default name once per definition. The browser builds a source index per board projection, and the Python face index is process-local. The two fixes below need only the viewer data already delivered. No throughput estimate follows from these functional runs. The planned release measurements are <code>duplicate-tokens</code> and <code>collector-food</code>. <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge token identity</a> · <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-gui-desktop/src/test/java/forge/game/card/token/UnknownEditionTokenTest.java">Forge missing-edition test</a>.</p>
 
 <h2>Findings for this work</h2>
 <ol>
-<li><p><strong>Keep the resolving instruction on the stack row.</strong> In a closed game at seed 23, give seat 0 a ready <code>token.dragon</code> and <code>token.soldier</code> at first-main priority. Attack with both and put Dragon’s trigger on first. After a cold restore, native entries 87 and 86 say to add one and four red mana respectively. Calling the board’s title and accessibility functions gives <samp>Soldier Token's trigger</samp> and <samp>Dragon Token's trigger</samp> in both cases. The title loses the amount and its duration. Preserve the recorded description for committed entries. Use hover or focus to make the complete text available when a narrow row truncates it. Keep the distinct announcement wording while an activation is being paid. <code>view.test.ts</code> currently substitutes “You gain 3 life” for a triggered description, which bypasses the producer’s normal format.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:118-130</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>            let mut chosen = chosen_modes.to_vec();</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>            chosen.sort_unstable();</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>            let modes: Vec&lt;_&gt; = chosen.iter().map(|mode| (mode + 1).to_string()).collect();</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>            format!(</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>                &quot;chosen mode {}: {}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>                modes.join(&quot;, &quot;),</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>                effects_description_in(triggering, &amp;rule.effects_for_modes(Some(chosen_modes)))</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>        _ =&gt; effects_description_in(triggering, rule.effects),</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    format!(&quot;{name} — {event}{intervening}: {program}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>}</td></tr>
-</tbody></table></div></div></li>
-<li><p><strong>Join a cast trigger to its source spell for exactly that appearance.</strong> With 15 Levelers and 25 Mountains against 15 Counterspells and 25 Islands, the example above gives card 8, spell 94 and trigger 95. Substitute Volcanic Torrent, use five Mountains, and cascade entry 92 sits directly above spell 91, card 18. Both restored trigger rows have no picture or inspectable source. Extend the native exact-source check to visible spells, and include the projected stack cards in <code>view.ts::abilitySource</code>. Keep the source independent of <code>StackItem.card</code> and its target offers. After countering the spell, keyboard focus and hover should still expose the ability text. <code>Rail.svelte</code> currently falls back to sending the row title through <code>Inspect.svelte</code>, which asks the face and art services for a card named “Cityscape Leveler's trigger.” Request card details only for an actual card or object label.</p>
-<p>A name join would attach a later appearance or another copy. Use the viewer’s exact current object and omit the link when it leaves. A saved viewer track permanently discloses any identifier written into it, so a hidden physical-card ID is unsuitable for recovery.</p></li>
-<li><p><strong>Give an ordinary cast trigger an accurate description at the producer.</strong> Both real cast witnesses say <samp>delayed ability</samp> in the native label. <code>cast_triggers</code> enqueues the effects inline. <code>stacked_trigger_rule</code> then has no event, and <code>trigger_description</code> interprets absence as a delayed triggered ability. Prefer the actual event where retained, or use a neutral description of the effect when the record carries no event. A genuine delayed trigger and a selected modal trigger should both retain their instructions. This also fixes the text other consumers read directly. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 601.2i and 603.7</a>.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:1964-1974</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1964"><td class="lf-ln lf-ln-single">1964</td><td>            .filter(|ability| {</td></tr>
-<tr class="lf-code-row" data-line="1965"><td class="lf-ln lf-ln-single">1965</td><td>                let Ability::Triggered { condition, .. } = ability;</td></tr>
-<tr class="lf-code-row" data-line="1966"><td class="lf-ln lf-ln-single">1966</td><td>                *condition == TriggerCondition::YouCastThis</td></tr>
-<tr class="lf-code-row" data-line="1967"><td class="lf-ln lf-ln-single">1967</td><td>                    &amp;&amp; self.trigger_condition_functions(object, condition)</td></tr>
-<tr class="lf-code-row" data-line="1968"><td class="lf-ln lf-ln-single">1968</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="1969"><td class="lf-ln lf-ln-single">1969</td><td>            .map(|ability| ability.effects().to_vec())</td></tr>
-<tr class="lf-code-row" data-line="1970"><td class="lf-ln lf-ln-single">1970</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="1971"><td class="lf-ln lf-ln-single">1971</td><td>        let source = AbilitySource::new(object, self.state.live(object));</td></tr>
-<tr class="lf-code-row" data-line="1972"><td class="lf-ln lf-ln-single">1972</td><td>        for effects in fired {</td></tr>
-<tr class="lf-code-row" data-line="1973"><td class="lf-ln lf-ln-single">1973</td><td>            self.enqueue_inline_trigger(source, caster, effects, None);</td></tr>
-<tr class="lf-code-row" data-line="1974"><td class="lf-ln lf-ln-single">1974</td><td>        }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:137-145</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>pub(crate) fn stacked_trigger_rule(trigger: &amp;TriggeredAbilityOnStack) -&gt; TriggerRule&lt;&#39;_&gt; {</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    match &amp;trigger.inline_effects {</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        Some(effects) =&gt; TriggerRule {</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>            event: None,</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            effects,</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>            intervening_if: trigger.intervening_if.as_deref(),</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        },</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>        None =&gt; stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>    }</td></tr>
-</tbody></table></div></div></li>
-<li><p><strong>Refresh the two retained spell associations.</strong> With the rebuilt CPython 3.13 wheel, <code>tests/academy/test_choice_navigation.py::test_retained_choice_position</code> fails for LEARN and PAY_OR_NOT. Replaying each recorded Command preserved its label and state digest. The only changes inside their stack entries were <code>object_id = 4</code> for Divide by Zero, entry 98, and <code>object_id = 61</code> for Savannah Lions, entry 133. Update the derived frames in <code>choice-navigation-opening-v1.json</code> from that replay and keep the exact-projection assertion. These two witnesses are spells. A separate live ability witness should exercise <code>source_object</code> through capture, restore and display.</p></li>
+<li><strong>Scope pinned inspection to the viewer and the selected subject.</strong> The two focus sequences above reproduce a stale source and a private hand label crossing viewers. The dock predates this branch. The new stack preview feeds its resolved source into that same owner. In <code>Board.svelte::show</code>, <code>Rail.svelte::hoverStack</code> and <code>inspect.ts::InspectSubject</code>, preserve what was selected and derive the authorized display at the shown stop. Clear a selection when it falls outside its scope. A browser regression should change the frame beneath a focused row without firing a second focus event, then switch between closed viewer projections. The private name and text must disappear even when the next view lacks a replacement selection.</li>
+<li><strong>Resolve stack target labels on the board that owns the row.</strong> In the Leveler replay, select the three-entry stop after the Powerstone exists. The two target labels should read “Cityscape Leveler” and “Beast Token”. Use the same drawn projection for target labels and accessible names as for the source and the target line. The rail can still receive the current frame for its live decision. A test of <code>targetNames</code> with a single frame misses this failure. The browser regression should visit the stop, return to now and revisit it, asserting both names on each visit.</li>
 </ol>
-<p>Verification used affected debug Rust card, conformance, rules, scenario and schema tests, the pinned pilot, checkpoint binding, LLM text, authored-match parity, Academy protocol and face/art tests, UI unit tests and the public API snapshot. The interaction witnesses used journaled native edits, replay JSON and Academy’s TypeScript board functions. Browser layout and training throughput were outside these checks.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1930-1935</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1932,7 +1930,7 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1932" data-line="1930"><td class="lf-ln lf-ln-old">1932</td><td class="lf-ln lf-ln-new">1930</td><td class="lf-sign"> </td><td>  &lt;div class=&quot;rail-slot&quot; id=&quot;rail-choices&quot;&gt;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1933" data-line="1931"><td class="lf-ln lf-ln-old">1933</td><td class="lf-ln lf-ln-new">1931</td><td class="lf-sign"> </td><td>    &lt;Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1934" data-line="1932"><td class="lf-ln lf-ln-old">1934</td><td class="lf-ln lf-ln-new">1932</td><td class="lf-sign"> </td><td>      opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed =&gt; point(placed ? [placed] : null)}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1935"><td class="lf-ln lf-ln-old">1935</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      onstack={onStack} {stackSources} drop={snapped?.kind === &#39;entry&#39; ? snapped.id : undefined} onpreviewname={previewName} {notices} over={finished}</td></tr>
+<tr class="lf-add lf-code-row" data-line="1933"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1933</td><td class="lf-sign">+</td><td>      onstack={onStack} {stackSources} drop={snapped?.kind === &#39;entry&#39; ? snapped.id : undefined} onpreviewname={previewName} onpreviewability={previewAbility} {notices} over={finished}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1936" data-line="1934"><td class="lf-ln lf-ln-old">1936</td><td class="lf-ln lf-ln-new">1934</td><td class="lf-sign"> </td><td>      {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1937" data-line="1935"><td class="lf-ln lf-ln-old">1937</td><td class="lf-ln lf-ln-new">1935</td><td class="lf-sign"> </td><td>      onselectline={connection !== null ? selectHistoryLine : undefined}</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Rail.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Rail.svelte:340-346</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="340"><td class="lf-ln lf-ln-single">340</td><td>        &lt;ol&gt;</td></tr>
+<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>          {#each stack as item, index (item.entry.id)}</td></tr>
+<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td>            {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat =&gt; mine(seat) ? &#39;you&#39; : opponentName).join(&#39; and &#39;)}</td></tr>
+<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>            {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : &#39;&#39;}</td></tr>
+<tr class="lf-code-row" data-line="344"><td class="lf-ln lf-ln-single">344</td><td>            {@const provenance = stackProvenance(item.entry)}</td></tr>
+<tr class="lf-code-row" data-line="345"><td class="lf-ln lf-ln-single">345</td><td>            {@const targets = targetNames(item.entry, frame, { you: &#39;You&#39;, opponent: opponentName })}</td></tr>
+<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>            &lt;li&gt;</td></tr>
+</tbody></table></div></div>
+<p>While adjusting stack projection, <code>view.ts::stackItems</code> also builds both source maps on an empty stack. A board with a full graveyard and no announced or stacked ability incurs that scan for zero lookups. Construct the index on first ability lookup if this code is touched. Both maps should remain local to one projection.</p>
+<p>I ran the affected debug Rust card, rules, scenario, conformance, schema and state-edit checks, the pinned pilot and checkpoint binding, native LLM text, Academy fixtures, protocol parity, stale Command rejection and retry, board unit tests and the public API snapshot. The two UI reproductions above used the mounted component. Release throughput and a full game through the browser were outside this review.</p>
 
-<h2>Separate outcomes retained from earlier reviews</h2>
+<h2>Separate outcomes</h2>
 <ul>
-<li><strong>Count physical cards in the closed deck tracker.</strong> The earlier Clone witness copies a Beast token or the Ajani’s Pridemate token. <code>deck-tracker.ts::buildOpponentTracker</code> counts the copied name. Use the viewer’s native physical-card evidence at the selected stop and omit unknown backing.</li>
-<li><strong>Retry transient face lookup failures.</strong> Fail the first request for Ally Token, reconnect and inspect again. <code>card-faces.svelte.ts::load</code> retains the failure as a definitive miss. Distinguish the two outcomes and retry on later demand with a bounded delay.</li>
-<li><strong>Recover exact historical faces where the viewer knew them.</strong> Three definitions share Beast Token. Exact historical art would require a stable reference to the visible face in the recording’s catalog, accounting for copies and face-down objects. Keep the shared-field result for older name-only tracks.</li>
+<li><strong>Describe the actual trigger.</strong> Restoring Leveler and Volcanic Torrent still produces “delayed ability”. <code>cast_triggers</code> enqueues an inline effect and <code>trigger_description</code> treats an absent event as a timing classification. Use retained trigger provenance where available and neutral wording otherwise. Exercise a genuine delayed trigger and a modal one alongside the two cast triggers. This changes native text for Academy, LLMs and new recordings.</li>
+<li><strong>Count seen physical deck cards.</strong> With closed lists, a visible Clone copying a Beast Token or Ajani’s Pridemate contributes the copied name in <code>buildOpponentTracker</code>. Consume the viewer’s physical-card evidence at the selected stop and omit unknown backing identities.</li>
+<li><strong>Retry failed face requests.</strong> Fail the first request for Ally Token, restore the connection and inspect it again. <code>card-faces.svelte.ts::load</code> caches the transport failure as an absent face. Retain definitive misses and retry transient failures on demand after a bounded delay.</li>
+<li><strong>Identify an exact historical face when the viewer knew it.</strong> A name-only record of Beast Token cannot select one of three printings. Future records could retain an optional reference to the observed face in its catalog, with copy exceptions and face-down appearances accounted for. A hidden backing identity disclosed in a viewer export cannot be recalled. Keep older tracks on shared face fields.</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. Reading a stack row"><p>1. Should the row expose the complete recorded effect, including when its source has left? I recommend that behavior for both visible and accessible inspection. A short source-only title cannot tell a player what a pass allows to resolve.</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Source spell after a counter"><p>2. Should inspection follow the source spell only until it leaves the stack? I recommend ending the link there and retaining the ability text. Following the physical card to the graveyard would give the old ability a new object as its source.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Pinned stack inspection"><p>1. When a selected stack ability survives its source, should its pin follow the ability until it resolves? I recommend showing its recorded instructions, then clearing the pin when the entry leaves. A frozen source-card preview would need an explicit historical label and viewer scope.</p><textarea></textarea></div>
+<div data-question="q2" data-label="2. Historical target labels"><p>2. Should the visible and spoken target labels use exactly the projection that draws the stack row? I recommend that contract for Play, Replay and Study. Looking the target up at the live tip loses information the player had at the selected stop.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"3de8a7498","path":"scratch/concept-review.html","build_id":"9cd231f3aee5e5c3","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"5a18bc570","path":"scratch/concept-review.html","build_id":"5e7c49f13a9fb246","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
