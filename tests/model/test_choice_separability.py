@@ -388,6 +388,12 @@ def _remove_discriminant(
     else:
         erase(*range(ACTION_TYPE_DIM))
         focus_mask[:] = 0
+    if (
+        case.name in {"cast_pass", "trigger_order"}
+        and prepared.action_slices is not None
+    ):
+        # The printed slice still identifies the cast spell or ordered trigger.
+        changes["action_slices"] = np.zeros_like(prepared.action_slices)
     return replace(
         prepared,
         action_features=actions,
