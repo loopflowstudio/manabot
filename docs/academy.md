@@ -773,7 +773,9 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card and who controls it;
-  a stack entry an action applies to is outlined. A line joins every spell or
+  an ability reads as what it does ("You gain 3 life") and shows its source
+  while that is still on the battlefield. A stack entry an action applies to
+  is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
   ability you are activating, sits at the top with a dashed border (**casting**,
   **activating**) from the moment you choose it, through its targets and
