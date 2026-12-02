@@ -222,23 +222,22 @@ jq '{seed, backend, started_at_update,
 }
 ```
 
-Three files make up the record (all written atomically via dotfile temp files
-and `os.replace`, so a refused resume or root-replay failure leaves earlier
-records untouched):
+The loop writes the run record atomically after validating the game roots. A
+refused resume or root-replay failure leaves earlier files untouched.
 
-- **`out/config.json`** — written once by the first admitted attempt and never
-  replaced. Holds the full explicit `settings` (`SelfPlay` with `run_settings`
-  expanded), `backend`, `seed`, `kind`, `recipe`, `learner_digest`, `horizon`
-  (the schedule's configured horizon, independent of `--until`),
-  `started_at_update` (`0` for a fresh run; `N` if an existing run first writes
-  a config on resume at update `N`), and `inputs`.
+- **`out/config.json`** holds the initial admitted `settings` (`SelfPlay` with
+  `run_settings` expanded), `backend`, `seed`, `kind`, `recipe`, `etude_run`,
+  `learner_digest`, the configured update `horizon`, and `inputs`.
+  `started_at_update` is `0` for a fresh run and the restored update for a run
+  first writing its config after resume or continuation. A same-run resume
+  retains the initial file. A continued child writes its own file after
+  validating its restored roots. `fresh_iteration` records `etude_run: null`.
 - **`out/attempts/<start_update>.json`** — written on every admitted attempt,
-  recording the attempt's effective stop target (`run.until("updates",
-  default=updates)`), producer commit (`etude.eval.source.source_commit`),
-  `backend`, `device`, `workers`, `threads`, and execution row limits
-  (`collection_rows`, `bootstrap_rows`, `learner_rows`). Changes across attempts
-  (such as `--resume --until updates=N`, a new commit, or a different device)
-  are visible without mutating `config.json`.
+  recording `target_updates` after applying `--until`, the producer `commit`,
+  `backend`, `device`, `workers`, `threads`, `precision`, shape settings, and
+  execution row limits (`collection_rows`, `bootstrap_rows`, `learner_rows`).
+  Each entry carries its `etude_run`. A retry at the same starting update keeps
+  earlier entries in `prior_attempts`, oldest first.
 - **`out/inputs/`** — content-addressed companions for inputs too large or
   local to inline in `config.json`:
   - **Deck population:** a fixed `match` is inlined in full. A sampled
@@ -254,18 +253,20 @@ records untouched):
     from manabot.training.decks import UniformDecks
 
     out = Path("~/.etude/track/my-run/out").expanduser()
-    deck_ref = json.loads((out / "config.json").read_text())["inputs"]["decks"]
+    config = json.loads((out / "config.json").read_text())
+    deck_ref = config["inputs"]["decks"]
     decks = UniformDecks.model_validate(
         json.loads((out / deck_ref["path"]).read_text())
     )
     assert decks.digest == deck_ref["digest"]
+    settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies:** recorded by Etude run, update, and
-    byte SHA-256 (`parent_checkpoint`). When a policy is a local-only file with
-    no Etude run/update provenance, the loop copies it once to
-    `out/inputs/policy-<sha256>.safetensors` and references that relative path
-    (any worker staging path is diagnostic only).
+  - **Pretrained and teacher policies** record the Etude experiment, run,
+    update, and byte SHA-256. If the checkpoint lacks an Etude address or update,
+    the record names its copy at `out/inputs/policy-<sha256>.safetensors`.
+    Use the resolved policy file for `settings.pretrained` or `settings.teacher`
+    when recreating the setup.
 
 ### Saved regimes
 

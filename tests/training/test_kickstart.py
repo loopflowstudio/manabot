@@ -20,9 +20,9 @@ from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
     SelfPlay,
-    learner_digest,
     self_play,
 )
+from manabot.training.state.run_record import learner_digest
 from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from tests.fixtures.training_records import recording
 

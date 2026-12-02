@@ -255,9 +255,10 @@ sampled rosters (`out/inputs/decks-<digest>.json`) or local-only policies
 (`out/inputs/policy-<sha256>.safetensors`)
 ([run record](training.md#run-record)). Recipe declaration configs
 (`SelfPlayRecipe`, `RunSettings`) keep their Etude representation so existing
-runs continue to match Etude's resume checks, while `out/config.json` expands
-every field explicitly. Fetch any launched run's config directly from storage
-to inspect or replicate it:
+runs continue to match Etude's resume checks. The resolved settings expand
+defaults in `out/config.json`. A continued run gets its own config when it
+first admits the restored game roots. Fetch the config from storage to inspect
+or replicate a launched run.
 
 ```sh
 uv run etude fetch EXPERIMENT/JOB@SEED config.json .

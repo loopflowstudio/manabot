@@ -3,10 +3,12 @@
 import hashlib
 import json
 from pathlib import Path
+from shutil import copytree
 from typing import Literal
 from unittest.mock import Mock, call
 
 from etude.errors import EtudeError
+from etude.records import Continuation
 from etude.train.read import read
 from etude.train.tracking import Stopped
 import numpy as np
@@ -22,21 +24,31 @@ from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.identity import file_sha256
 from manabot.infra.run_settings import RunSettings
+from manabot.infra.source import source_commit
 from manabot.model.architecture import architecture_identity
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.protocol import BackendName
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
-from manabot.training.learning import DampedPolicyLearning, Learning
+from manabot.training.decks import UniformDecks
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    IterationSchedule,
+    Kickstart,
+    Learning,
+)
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.game_errors import GameErrorPolicy
+from manabot.training.state.run_record import learner_digest
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
+from managym import WORLD_SETUP, Deck
 from managym.recording import runtime_identities
 from tests.fixtures.training_records import recording
 from tests.training.game_error_fixtures import replay_receipt
@@ -249,6 +261,231 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
     assert reported.active_seconds is not None and reported.active_seconds > 0
 
 
+def test_run_record_preserves_settings_and_records_effective_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(
+        DampedPolicyLearning(
+            gradient="damped_policy", iteration_schedule=IterationSchedule(steps=800)
+        )
+    )
+    out = tmp_path / "out"
+    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    monkeypatch.setenv("ETUDE_UNTIL_CLOCK", "updates")
+    monkeypatch.setenv("ETUDE_UNTIL_VALUE", "1")
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track, seed=SEED
+    ) as run:
+        checkpoint = self_play(settings, run, updates=800, kind="smoke", recipe="test")
+        address = run.address
+    assert checkpoint.name == "00000001-ema.safetensors"
+    config_path = out / "config.json"
+    first = config_path.read_bytes()
+    config = json.loads(first)
+    assert config["etude_run"] == address
+    assert config["started_at_update"] == 0
+    assert config["backend"] == "torch" and config["seed"] == SEED
+    assert config["kind"] == "smoke" and config["recipe"] == "test"
+    assert config["learner_digest"] == learner_digest(settings)
+    assert config["horizon"] == 800
+    resolved = config["settings"]
+    assert resolved.keys() == SelfPlay.model_fields.keys() - {"world"}
+    assert resolved["run_settings"].keys() == RunSettings.model_fields.keys()
+    assert resolved["model"].keys() == ModelConfig.model_fields.keys()
+    assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()
+    assert resolved["learning"].keys() == DampedPolicyLearning.model_fields.keys()
+    assert resolved["match"]["decklists"] == "open"
+    assert resolved["model"]["attention_qk_norm"] is True
+    assert resolved["learning"]["logit_z_loss"] == 1e-4
+    assert resolved["observation"]["max_stack_objects"] == 32
+    assert SelfPlay.model_validate(resolved) == settings
+    attempt = json.loads((out / "attempts/0.json").read_bytes())
+    assert attempt["target_updates"] == 1
+    assert attempt["commit"] == source_commit()
+    assert attempt["etude_run"] == address
+
+    # An admitted attempt can stop at the restored update without advancing.
+    with recording(
+        experiment="test",
+        run="policy",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        resume=True,
+    ) as run:
+        self_play(settings, run, updates=800)
+    monkeypatch.setenv("ETUDE_UNTIL_VALUE", "2")
+    with recording(
+        experiment="test",
+        run="policy",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        resume=True,
+    ) as run:
+        checkpoint = self_play(
+            settings.model_copy(update={"threads": 2}), run, updates=800
+        )
+    assert checkpoint.name == "00000002-ema.safetensors"
+    assert config_path.read_bytes() == first
+    resumed = json.loads((out / "attempts/1.json").read_bytes())
+    assert resumed == attempt | {
+        "start_update": 1,
+        "target_updates": 2,
+        "threads": 2,
+        "prior_attempts": [attempt | {"start_update": 1}],
+    }
+
+
+@pytest.mark.parametrize("continued", [False, True])
+def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, continued: bool
+) -> None:
+    settings = gray_ogre_self_play(horizon=2)
+    out = tmp_path / "out"
+    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    with recording(
+        experiment="test", run="parent", clocks=CLOCKS, directory=track, seed=SEED
+    ) as run:
+        self_play(settings, run, updates=1)
+        parent = run.files.run_file()
+        assert parent is not None
+    initial = (out / "config.json").read_bytes()
+    continuation = None
+    name = "parent"
+    if continued:
+        # Etude's output handoff gives the child the parent's files, including saves.
+        out = copytree(out, tmp_path / "child")
+        monkeypatch.setenv("ETUDE_OUT", str(out))
+        continuation = Continuation(parent=parent.source_key, clock="updates", value=1)
+        name = "child"
+    else:
+        (out / "config.json").unlink()
+    changed = settings.model_copy(
+        update={"run_settings": RunSettings(combat_probe_every=0)}
+    )
+    with recording(
+        experiment="test",
+        run=name,
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        resume=not continued,
+        continues=continuation,
+    ) as run:
+        self_play(changed, run, updates=2)
+        address = run.address
+    config = json.loads((out / "config.json").read_bytes())
+    assert config["etude_run"] == address
+    assert config["started_at_update"] == 1
+    assert config["settings"]["run_settings"]["combat_probe_every"] == 0
+    if continued:
+        assert (tmp_path / "out/config.json").read_bytes() == initial
+
+
+def test_sampled_run_records_rehydrate_exact_populations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = gray_ogre_self_play(horizon=1)
+    decks = (
+        Deck({"Mountain": 8, "Gray Ogre": 8}, {"Mountain": 1}),
+        Deck({"Forest": 8, "Llanowar Elves": 8}),
+    )
+    paths = []
+    for mode in ("self_play", "fresh_iteration"):
+        source = UniformDecks(
+            decks=(*decks, decks[0]),
+            entry_ids=("first", "second", mode),
+            sampling="uniform-independent-v1",
+        )
+        settings = base.model_copy(
+            update={
+                "match": None,
+                "deck_source": source,
+                "model": base.model.model_copy(update={"world": WORLD_SETUP}),
+                "batch_closure": "exact-quota",
+                "transitions": 4,
+            }
+        )
+        out = tmp_path / mode
+        if mode == "self_play":
+            monkeypatch.setenv("ETUDE_OUT", str(out))
+            with recording(
+                experiment="test",
+                run="sampled",
+                clocks=CLOCKS,
+                directory=tmp_path / "track",
+                seed=SEED,
+            ) as run:
+                self_play(settings, run, updates=1)
+                address = run.address
+        else:
+            loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+            address = None
+        config = json.loads((out / "config.json").read_bytes())
+        ref = config["inputs"]["decks"]
+        assert config["etude_run"] == address
+        assert ref == {
+            "path": f"inputs/decks-{source.digest}.json",
+            "digest": source.digest,
+            "deck_count": 3,
+            "decklists": "open",
+            "sampling": "uniform-independent-v1",
+        }
+        restored = UniformDecks.model_validate_json((out / ref["path"]).read_bytes())
+        assert restored == source and restored.digest == ref["digest"]
+        assert (
+            SelfPlay.model_validate(config["settings"] | {"deck_source": restored})
+            == settings
+        )
+        assert json.loads((out / "attempts/0.json").read_bytes())["target_updates"] == 1
+        paths.append(ref["path"])
+    assert len(set(paths)) == 2
+
+
+def test_fresh_iteration_retains_local_policy_once_for_both_roles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ETUDE_EXPERIMENT", raising=False)
+    monkeypatch.delenv("ETUDE_RUN", raising=False)
+    settings = _settings(DampedPolicyLearning(gradient="damped_policy"))
+    learner, _ = loop.create(settings, seed=SEED)
+    policy = loop.write_policy(
+        learner.agent,
+        settings,
+        Counts(),
+        tmp_path / "policy.safetensors",
+        "raw",
+        seed=SEED,
+    )
+    settings = settings.model_copy(
+        update={
+            "pretrained": policy,
+            "teacher": policy,
+            "learning": settings.learning.model_copy(
+                update={"kickstart": Kickstart(policy_weight=0.1, fade_updates=1)}
+            ),
+        }
+    )
+    out = tmp_path / "warm"
+    loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+    config = json.loads((out / "config.json").read_bytes())
+    assert (
+        config["settings"]["learning"]["kickstart"].keys()
+        == Kickstart.model_fields.keys()
+    )
+    ref = config["inputs"]["pretrained"]
+    assert ref == config["inputs"]["teacher"]
+    digest = file_sha256(policy)
+    assert ref["sha256"] == digest and ref["run"] is None and ref["update"] == 0
+    (companion,) = (out / "inputs").iterdir()
+    assert companion == out / ref["path"]
+    assert companion.name == f"policy-{digest}.safetensors"
+    assert file_sha256(companion) == digest
+
+
 @pytest.mark.parametrize("field", ["focus_film", "stream_norm"])
 def test_resume_refuses_changed_model_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
@@ -291,6 +528,10 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
+    config_path = out / "config.json"
+    config = config_path.read_bytes()
+    attempt_path = out / "attempts/0.json"
+    attempt = attempt_path.read_bytes()
     (state,) = (out / "state").glob("save-*/state.json")
     saved = json.loads(state.read_text())
     assert saved["extra"]["learning"] == settings.learning.model_dump(mode="json")
@@ -315,6 +556,10 @@ def test_resume_requires_the_saved_learning_settings(
             match="predates recorded learning settings.*revision that started the run",
         ):
             self_play(settings, run, updates=2)
+    assert config_path.read_bytes() == config
+    assert attempt_path.read_bytes() == attempt
+    assert list((out / "attempts").iterdir()) == [attempt_path]
+    assert not list(out.glob(".*"))
 
 
 def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(

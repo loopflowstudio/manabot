@@ -48,7 +48,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.model.world import (
     input_columns,
@@ -59,7 +59,6 @@ from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import Readings, legacy_readings
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
-    ParentCheckpoint,
     log_corpus_outcomes,
     log_corpus_setup,
 )
@@ -117,6 +116,11 @@ from manabot.training.state.game_errors import (
     open_ledger,
 )
 from manabot.training.state.incidents import save_incident
+from manabot.training.state.run_record import (
+    learner_digest,
+    policy_reference,
+    write_run_record,
+)
 from manabot.training.update_metrics import (
     complete_game_rates,
     metric_row,
@@ -341,24 +345,6 @@ def root_match(settings: SelfPlay) -> MatchConfig:
     if settings.match is None:
         raise ValueError("self-play needs a match or a deck source")
     return settings.match
-
-
-def learner_digest(settings: SelfPlay) -> str:
-    """Identity of the learner `settings` train; machine fields excluded."""
-    return canonical_sha256(
-        settings.model_dump(
-            mode="json",
-            exclude={
-                "device",
-                "workers",
-                "threads",
-                "run_settings",
-                "collection_rows",
-                "bootstrap_rows",
-                "learner_rows",
-            },
-        )
-    )
 
 
 def is_checkpoint(settings: SelfPlay, update: int) -> bool:
@@ -596,16 +582,6 @@ def resume_teacher(
                 f"({saved[:12]} -> {current[:12]})"
             )
     return current
-
-
-def parent_checkpoint(path: Path, backend: SelfPlayBackend) -> ParentCheckpoint:
-    """Identify the published policy a run starts from by its writer and bytes."""
-    record = backend.metadata(path)
-    return ParentCheckpoint(
-        run=(record.get("source") or {}).get("etude_run"),
-        update=(record.get("bc") or {}).get("update"),
-        sha256=file_sha256(path),
-    )
 
 
 def create(
@@ -1278,6 +1254,9 @@ def self_play(
     backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
+    target = run.until("updates", default=updates)
+    if target < 0 or not float(target).is_integer():
+        raise ValueError("steps requires whole positions and a whole target")
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
         belief_trainer = (
@@ -1318,7 +1297,22 @@ def self_play(
             snapshot_scorer=snapshot_scorer,
             capture_predicate=capture_predicate,
         ) as collector:
-            # Validate every replayed root before repairing an unrecorded milestone.
+            if restored is not None:
+                restore_host_rng(restored.host, rng)
+                if restored.sampling is not None:
+                    state.restore_sampling(collector.numerics, restored.sampling)
+
+            inputs = write_run_record(
+                settings,
+                run,
+                backend,
+                start_update=counts.updates,
+                target_updates=int(target),
+                decks_digest=collector.decks_digest,
+                etude_run=run.address,
+                kind=kind,
+                recipe=recipe,
+            )
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(
                     settings,
@@ -1336,19 +1330,15 @@ def self_play(
                     collector,
                     behavior=settings.behavior,
                     curriculum=settings.matchup_curriculum,
-                    parent=parent_checkpoint(settings.pretrained, backend)
-                    if settings.pretrained is not None
-                    else None,
-                    teacher=parent_checkpoint(settings.teacher, backend)
-                    if settings.teacher is not None
-                    else None,
+                    parent=inputs["pretrained"]
+                    if inputs is not None
+                    else policy_reference(settings.pretrained, backend),
+                    teacher=inputs["teacher"]
+                    if inputs is not None
+                    else policy_reference(settings.teacher, backend),
                     updates=0,
                     **clocks(counts),
                 )
-            if restored is not None:
-                restore_host_rng(restored.host, rng)
-                if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
 
             def export(folder: Path) -> None:
                 if hands is not None:
@@ -1467,6 +1457,14 @@ def fresh_iteration(
             teacher = None
         rng = np.random.default_rng(seed + MINIBATCH_SEED)
         with self_play_games(settings, run, counts, backend=backend) as collector:
+            write_run_record(
+                settings,
+                run,
+                backend,
+                start_update=counts.updates,
+                target_updates=1,
+                decks_digest=collector.decks_digest,
+            )
             row = step(
                 settings,
                 learner,

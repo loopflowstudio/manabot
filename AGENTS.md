@@ -198,9 +198,10 @@ it.
   `manabot/model/architecture.py` through its historical-omission projection,
   and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
   `self_play` / `fresh_iteration` run writes `out/config.json` (once on first
-  admitted attempt, after root validation), `out/attempts/<start_update>.json`
-  (every admitted attempt), and content-addressed `out/inputs/` companions for
-  sampled rosters (`decks-<digest>.json`) or local-only policies
+  admitted attempt per run address, after root validation),
+  `out/attempts/<start_update>.json` (every admitted attempt, with earlier
+  attempts at that update in `prior_attempts`), and content-addressed
+  `out/inputs/` companions for sampled rosters (`decks-<digest>.json`) or local-only policies
   (`policy-<sha256>.safetensors`). Resume compares `Counts.learning` and
   refuses changed learning settings or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture
