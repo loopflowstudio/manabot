@@ -495,8 +495,8 @@ change already touches it; do not rewrite a module only for style. Rust in
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
-  formatting only the root package does not format the `src` (`managym-engine`),
-  `state` and `cards` crates.
+  formatting only the root package skips workspace members (`src`, `state`,
+  `cards`, `tests/support`).
 - Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
   Maturin prunes a `[lib]` table during source distribution assembly when the
   staged Python package and Rust crate share a directory. Check that Cargo
@@ -647,6 +647,10 @@ admission. Admission-rejection fixtures must mark the config as submitted
   `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
+  While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
+  managym-cards`. Run the affected card test roots together with
+  `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
+  changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
   `cargo test --release` alone is not enough: the engine guards its invariants
   with `debug_assert!`, which compiles out of release entirely, so a test can
   pass green in release and still fail CI. `create_token` is the live example —
@@ -671,11 +675,10 @@ Each card is one function in the set file of its first printing under
 are `lea.*`), returning the engine's own `CardDefinition` written in its rules
 types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
-(`managym/state/`) and are re-exported as `managym::state`. `managym-state`
-also defines `CardSets`, and `managym-cards` exports the single link-time
-provider `managym_card_sets() -> CardSets`. The engine's `ContentPack` reads
-that symbol, registers cards, tokens, emblems and meld results, and provides
-set and booster printing lookups. The thin top crate (`managym`,
+(`managym/state/`) and are re-exported as `managym::state`. Set crates compile the first-printing
+files in place. `managym-cards` collects their definitions and exports
+`managym_card_sets() -> CardSets`. The engine's `ContentPack` uses this
+provider for cards, tokens, emblems, meld results and printing lookups. The thin top crate (`managym`,
 `managym/extension.rs`) links `managym-engine` and `managym-cards`.
 Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
@@ -773,14 +776,12 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
-Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
-per set under the single `tests/cards.rs` target of the cards crate (the top
-`managym` crate is its dev-dependency, so editing a card rebuilds `managym-cards`,
-`managym` and `tests/cards.rs` without recompiling `managym-engine`).
-[Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
+for the set's crate. Card and rules tests share `managym-test-support`, which
+depends only on the engine. In `managym/tests/support/`, `game.rs` builds
+scenarios, `play.rs` drives them, `inspect.rs` reads them and `cards.rs`
+holds shared card assertions. [Card rebuild measurements](docs/benchmarks/card-rebuild.md)
 
-Both test targets mount the engine's `tests/support/` (`game.rs` builds,
-`play.rs` acts, `inspect.rs` reads), each primitive defined once.
 `five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads

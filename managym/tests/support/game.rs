@@ -23,8 +23,12 @@ use managym::{
     },
     Game,
 };
+use managym_engine as managym;
 
-use crate::support::inspect::{
+#[cfg(feature = "fixtures")]
+use managym::{agent::env::GameSnapshot, Env};
+
+use crate::inspect::{
     find_owned_card, find_owned_card_off_battlefield, library_card, now, owned_card,
     permanent_named,
 };
@@ -208,6 +212,28 @@ impl Scenario {
 
     pub fn set_player_mana_pool(&mut self, player: usize, mana: &str) {
         self.game.state.players[player].mana_pool = Mana::parse(mana).into();
+    }
+}
+
+#[cfg(feature = "fixtures")]
+impl Scenario {
+    /// Capture this constructed decision for exact native forks.
+    pub fn snapshot(&self) -> GameSnapshot {
+        let mut env = Env::new(1, false, false);
+        env.reset(
+            ["a", "b"]
+                .map(|name| PlayerConfig::new(name, deck(&[("Island", 40)])))
+                .to_vec(),
+        )
+        .unwrap();
+        *env.fixture_game_mut() = self.game().clone();
+        env.snapshot().unwrap()
+    }
+
+    /// Restore this scenario to a captured native decision.
+    pub fn restore(&mut self, snapshot: &GameSnapshot) {
+        let mut env = snapshot.restore(Default::default()).unwrap();
+        *self.game_mut() = env.fixture_game_mut().clone();
     }
 }
 

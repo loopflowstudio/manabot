@@ -32,8 +32,7 @@ with managym's Rust fixtures and assert the rules outcome that exposes the bug.
 **Update ledgers and defer branch-wide refreshes.** Update the set ledger
 (`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards
 waiting on another Task's authority pending rather than adding shortcuts. Run
-the slice's focused filter (`cargo test --manifest-path managym/Cargo.toml -p
-managym-cards --test cards <set>::`) and directed interaction tests. Defer
+the slice's directed interaction tests alongside the affected card roots. Defer
 `scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until
 the final build slice or review-fix pass.
 
