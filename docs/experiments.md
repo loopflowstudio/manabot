@@ -254,12 +254,26 @@ transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-TLA trophy trials test one change at a time against one versioned incumbent
-([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting
-at `tla-v1`) without re-training a baseline. Versions, presets, frozen control
-checkpoints and anchors live in
-[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
-with the version history in the [promotion ledger](../manabot/recipes/tla_trophy.md).
+The standing TLA trophy recipe
+([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), currently
+`tla-v3`: `w384l8` with 6×64 attention heads, FFN width 1,536, QK-RMSNorm,
+policy logit z-loss `1e-4`, 1 epoch, and `bf16` on Torch CUDA and MLX/MPS or
+`float32` on Torch CPU and MPS) is paired with versioned launch presets, frozen
+control checkpoints, and anchors in
+[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py).
+The version history, guard readings, and promotion notes live in the
+[promotion ledger](../manabot/recipes/tla_trophy.md).
+
+When a version has its own matched control cohort (`tla-v1` and `tla-v2` at
+`MEDIUM`), a candidate-only trial tests one change against that incumbent
+without re-training a baseline. When a promotion ships directly from
+exploratory evidence before fresh controls complete — as with `tla-v3`, which
+retains the `tla-v2` `MEDIUM` controls (`w160l8`, 2 epochs, no QK-RMSNorm or
+logit z-loss) and the `tla-v1` `LARGE` baseline (`w160l8`) — a candidate-only
+trial measures its full package against those retained historical controls, not
+against a matched `tla-v3` baseline. To isolate a single factor on `tla-v3`,
+include a matched `tla-v3` baseline job in the same experiment file.
+
 The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
 code and the shared pool and deck helpers in
 [`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).
@@ -269,9 +283,21 @@ Updating the recipe and cohort preserves this evaluation environment identity.
 
 Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
 to `experiments/<name>.py`. Set `NAME`, `PRESET`, and a literal `VERSION`
-(such as `"tla-v1"`) so the trial keeps its control cohort after a promotion.
-The template sets `epochs=2` in its config and applies that change in
-`settings`. Replace those two pieces with the factor you want to test.
+(such as `"tla-v3"`). The template derives from `tla_trophy.settings`
+(`tla-v3`, 1 epoch), overrides `epochs=2`, and evaluates against `VERSION`'s
+frozen controls. Replace those two pieces with the factor you want to test; if
+you need an isolated single-factor comparison while `tla-v3` retains `tla-v2`
+controls, declare a matched `tla-v3` baseline job alongside the candidate in
+`training_jobs()`.
+
+Setting `VERSION` to a literal freezes the **comparison cohort** (which frozen
+controls `eval_jobs` and `control_report` select), so the report reproduces the
+same opponent pairings after later promotions. It does **not** freeze the
+training settings: a copied trial imports `manabot.recipes.tla_trophy` from the
+current checkout, so launching fresh runs after a promotion trains the
+checkout's standing recipe. To rerun an earlier recipe, launch from its
+recorded git revision (or continue its recorded Etude run); use the literal
+`VERSION` to rebuild its report.
 
 Check the copied file offline. The template shows two candidate runs.
 
@@ -320,7 +346,7 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |
 | --- | ---: | ---: | --- | --- | ---: | --- |
 | `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
-| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Single-factor screens (exploratory) |
+| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |
 | `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (caveated at equal time while 1 solo seed meets a packed control) |
 
 All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
@@ -360,7 +386,7 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (deals 161–192). These deals keep the anchor tournament distinct when an
    anchor also serves as a control pin. Anchors are frozen checkpoints only.
-   For `tla-v1`, the one anchor is the champion
+   Through `tla-v3`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
 Each candidate seed plays every deal for its scheduled comparisons. Control and
@@ -401,12 +427,15 @@ the control runs' training panels (combat saturation, RSS, peak VRAM when
 logged, pace, loss) with `Report.include`. It overlays the controls' heuristic
 curves only when the cohort was scored against the current heuristic version:
 the `tla-v1` controls were scored against `native-v3`, so a `tla-v1` trial's
-heuristic panel shows the candidate alone.
+heuristic panel shows the candidate alone, whereas `tla-v2` and `tla-v3` (which
+retains the `tla-v2` `MEDIUM` controls) were scored against `native-v4` and
+overlay their `MEDIUM` heuristic curves.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment
-file (for example `experiments/<name>_large.py`) with `PRESET = LARGE` and
-leave the finished `MEDIUM` file untouched. Budget roughly USD 1 for
+file (for example `experiments/<name>_large.py`) with `PRESET = LARGE` at the
+same git revision (if the standing recipe has since moved) and leave the
+finished `MEDIUM` file untouched. Budget roughly USD 1 for
 retraining the first 400 updates. Evaluation starts at the first checkpoint on the
 `LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
 
@@ -420,7 +449,10 @@ from one Etude job and policy role.
 - **Objective.** Held-out head-to-head score against the frozen `tla-vN`
   controls at **equal active L4 hours**, read at each seed's overlap endpoint
   and pooled over seeds and deals. Include the equal-update score beside it in
-  the written report. Candidate and controls must train on
+  the written report. When a cohort retains an earlier version's controls (as
+  `tla-v3` does with `tla-v2` `MEDIUM` controls), state those opponents
+  explicitly in the report rather than describing the comparison as a
+  same-version single-factor delta. Candidate and controls must train on
   the same machine class (2-slot Colab L4). If the machine class differs,
   mark the equal-time result void in the experiment's written report. Etude
   still plots the scheduled comparisons.
@@ -431,14 +463,19 @@ from one Etude job and policy role.
   - Combat-probe saturation averaged over the final 50 updates no higher than
     the cohort's ceiling, read separately for `combat/attack/saturated` and
     `combat/block/saturated` (the worst control seed's mean of each over its
-    final 50 updates; `tla-v1`: attack 15.1%, block 11.1%).
+    final 50 updates; `tla-v1`: attack 15.1%, block 11.1%; `tla-v2` and
+    retained `tla-v3`: attack 9.3%, block 4.6%).
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
     (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
     at most 11 GiB. Use the maximum of each metric in the run's update rows.
+    Do not substitute peak CUDA allocated memory for allocator-reserved peak
+    VRAM across workloads.
     [Reading peak VRAM](training.md#peak-vram)
-  - `behavior_log_ratio_abs_max` within its declared tolerance once that metric
-    lands (listed as pending in the ledger until then).
+  - Pre-step `behavior_log_ratio_*` checked on update rows: keep
+    `behavior_log_ratio_selected_abs_max` below the `0.2` clip bound and report
+    all-action `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
+    beside the ledger's reference range.
 
 ### Promotion, top-up, and pruning
 
@@ -454,6 +491,22 @@ from one Etude job and policy role.
     clears the objective and every guard against `tla-vN`, those verification
     runs become the `tla-v(N+1)` control cohort so a bump trains no separate
     baseline; top up to 3–5 `MEDIUM` seeds in the same PR if fewer finished.
+- **Direct promotion with retained controls.** When exploratory studies already
+  establish a clear win and the team chooses to turn it on immediately without
+  waiting for fresh verification runs (as with `tla-v3`, promoted directly from
+  the exploratory `w384l8` scaling and stabilizer studies), a promotion PR may
+  bump `RECIPE_VERSION` and register a new `Cohort` reusing the retained
+  incumbent control pins. Leave the direct head-to-head delta and full-run
+  guard readings open in the ledger until dedicated runs finish, and cite each
+  supporting observation with its own metric and workload.
+- **Comparison versions are immutable.** Register each `Cohort` once in
+  `COHORTS` keyed by `Cohort.version`, and never replace a version's control
+  pins in place once any report uses that version. `control_report()` selects
+  equal-update and equal-time matches by per-deal seating names
+  (`{version}-{preset}-{name}-equal-update-deal-N`) across tournaments, so
+  swapping pins under an existing version mixes old and new opponents into the
+  same curve. When fresh controls complete for a directly promoted recipe, pin
+  them under a new comparison version.
 - **Reading control pins.** To transcribe a completed verification or top-up
   run's checkpoints (URIs, SHA-256 digests, byte sizes, and `training_seconds`)
   into `manabot/recipes/tla_trophy_cohort.py`, run:
@@ -467,13 +520,14 @@ from one Etude job and policy role.
   Record the heuristic tournaments that scored each run on its `ControlRun`.
 
 - **A promotion PR** is scoped to `manabot/recipes/tla_trophy.py` (new settings),
-  `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION`, new cohort,
-  superseded champion appended to `anchors` and set as `teacher`), and
-  [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
-  ledger row).
+  `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION`, new immutable
+  `Cohort` entry, and updated `anchors`/`teacher` when a new champion lands),
+  and [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
+  ledger row, guard status, and notes).
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
-  heads so its settings equal the pinned controls'. A trial or promotion that
-  chooses a new architecture passes its model through
+  heads so its settings equal the pinned controls'. Any trial or promotion that
+  chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`
+  (`6×64`) — passes its model through
   `validate_training_model` ([training](training.md)).
 - **Freeze the trial.** Fix the preset, guards, tolerance, deal set, and
   `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
