@@ -1961,6 +1961,139 @@ fn cr_603_3d_a_trigger_short_of_its_minimum_targets_offers_no_target() {
     );
 }
 
+/// Once-each-turn empty-hand abilities on one Sol Ring, one per program in
+/// `abilities`, with `creatures` on the opponent's battlefield; playing the
+/// last land in hand triggers them all.
+fn once_each_turn_empty_hand(creatures: &[&str], abilities: &[Vec<Effect>]) -> Scenario {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut names = vec!["Sol Ring"];
+    names.extend(creatures);
+    let mut s = five_color_setup(&names);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    for creature in creatures {
+        s.force_permanent_on_battlefield(1, creature);
+    }
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    for effects in abilities {
+        inject_ability(
+            &mut s,
+            source,
+            Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::State(Condition::compare(
+                        EffectValue::CardsInHand,
+                        CompareOp::Eq,
+                        0,
+                    ))),
+                },
+                effects: effects.clone(),
+            },
+        );
+    }
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    s
+}
+
+/// "Destroy up to `max` target creatures" (at least one), then
+/// "counter target ability" under `relation`.
+fn creatures_then_ability(
+    max: usize,
+    relation: Option<managym::state::ability::TargetRelation>,
+) -> Vec<Effect> {
+    vec![
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                max,
+                ..TargetRequirement::one(TargetSpec::Creature)
+            },
+            effects: vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::Creature,
+            ))],
+        },
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                relation,
+                ..TargetRequirement::one(TargetSpec::Ability)
+            },
+            effects: vec![Effect::CounterAbility {
+                what: ObjectSelector::Target(TargetSpec::Ability),
+            }],
+        },
+    ]
+}
+
+/// A later ability-target clause that must differ from the creature chosen
+/// first still counts the life-gain ability as a possible target when
+/// deciding whether the creature can be chosen (CR 603.3b): placing the
+/// life gain first gives the second ability both targets, so the order is
+/// a choice.
+#[test]
+fn cr_603_3b_a_distinct_ability_target_after_a_creature_keeps_the_order_choice() {
+    use managym::state::ability::TargetRelation;
+
+    let s = once_each_turn_empty_hand(
+        &["Gray Ogre"],
+        &[
+            vec![Effect::gain_life(1)],
+            creatures_then_ability(1, Some(TargetRelation::DistinctFromEarlier)),
+        ],
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+}
+
+/// Two distinct ability targets cannot come from one other placeable
+/// ability (CR 115.3, 603.3d), so that trigger is removed in every order and
+/// the life gain is placed without an order choice.
+#[test]
+fn cr_603_3d_two_ability_targets_with_one_possible_ability_are_removed() {
+    let s = once_each_turn_empty_hand(
+        &[],
+        &[
+            vec![Effect::gain_life(1)],
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 2,
+                    max: 2,
+                    ..TargetRequirement::one(TargetSpec::Ability)
+                },
+                effects: vec![Effect::CounterAbility {
+                    what: ObjectSelector::Target(TargetSpec::Ability),
+                }],
+            }],
+        ],
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// A trigger that can never find its required ability target is removed
+/// without trying every combination of its many creature targets first:
+/// the check is over sets of targets, and an impossible independent clause
+/// fails before any are chosen (CR 603.3d).
+#[test]
+fn cr_603_3d_an_impossible_clause_rejects_many_creature_targets_at_once() {
+    let started = std::time::Instant::now();
+    let s = once_each_turn_empty_hand(
+        &["Gray Ogre", "Hill Giant"],
+        &[creatures_then_ability(8, None)],
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 4);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
 #[test]
 fn cr_603_8_a_once_each_turn_state_trigger_without_a_target_ends_placement() {
     let s = empty_hand_targeting_a_creature(true, false);

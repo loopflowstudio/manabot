@@ -7018,7 +7018,13 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         &mut own,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
     );
-    assert!(counters(&own, ogre).is_empty());
+    // The chosen counter stays until all six are chosen (CR 601.2h), and
+    // the Ogre's only counter is no longer offered.
+    assert_eq!(counters(&own, ogre), vec![(CounterKind::PlusOnePlusOne, 1)]);
+    assert!(!has_action(
+        &own,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object)
+    ));
     owed(&own, "5 counters left to remove.");
     choose(
         &mut own,
@@ -7051,12 +7057,19 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         &mut own,
         |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == CounterKind::Stun as usize),
     );
-    for _ in 0..4 {
+    for _ in 0..3 {
         choose(
             &mut own,
             |a| matches!(a, Action::SelectCard { object, .. } if *object == muldrotha_object),
         );
     }
+    assert_eq!(counters(&own, muldrotha).len(), 2);
+    owed(&own, "1 counter left to remove.");
+    choose(
+        &mut own,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == muldrotha_object),
+    );
+    assert!(counters(&own, ogre).is_empty());
     settle(&mut own);
     assert!(counters(&own, muldrotha).is_empty());
     assert!(own.game().state.cast_permissions.spent_types.is_empty());
@@ -7097,6 +7110,71 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm)
     ));
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+}
+
+/// Quilled Greatwurm's six counters are removed together once all six are
+/// chosen (CR 601.2h), before its mana is spent: a state trigger watching
+/// for no +1/+1 counters while mana is unspent sees that state once
+/// (CR 603.8).
+#[test]
+fn quilled_greatwurm_removes_its_six_counters_at_once() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, inject_ability, move_from_library},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayRoute,
+        state::ability::{Ability, Condition, Effect, TriggerCondition},
+    };
+    let mut s = five_color_unfunded_setup(&["Quilled Greatwurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = move_from_library(&mut s, 0, "Quilled Greatwurm", ZoneType::Graveyard);
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .counters
+        .change(CounterKind::PlusOnePlusOne, 6);
+    let ogre_object = card_of(&s, ogre);
+    inject_ability(
+        &mut s,
+        ogre_object,
+        Ability::Triggered {
+            condition: TriggerCondition::State(Condition::AllOf(vec![
+                Condition::Not(Box::new(Condition::SourceCountersAtLeast {
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: 1,
+                })),
+                Condition::UnspentManaAtLeast { count: 1 },
+            ])),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.set_player_mana_pool(0, "4GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::PrintedGraveyard), .. } if *object == wurm),
+    );
+    let counters = |s: &Scenario| {
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::PlusOnePlusOne)
+    };
+    for picked in 0..6 {
+        assert_eq!(counters(&s), 6, "after {picked} picks");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+        );
+    }
+    assert_eq!(counters(&s), 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Quilled Greatwurm").len(), 1);
+    assert_eq!(s.life(0), 21);
 }
 
 /// "Whenever a creature you control deals combat damage during your turn,

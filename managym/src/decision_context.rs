@@ -525,9 +525,9 @@ impl Game {
                 CostComponent::Sacrifice(..) =>
                     ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
                 CostComponent::Forage { .. } =>
-                    ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
+                    ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or choose three cards in your graveyard one at a time; the first card chosen commits to foraging with cards, and all three are exiled together once the third is chosen."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
-                    ("additional_cost", "Choose a creature you control to remove a counter from. Each removal commits immediately; the cost completes once the stated number of counters, of any kinds, are removed from among your creatures."),
+                    ("additional_cost", "Choose a creature you control to remove a counter from. Chosen counters stay on their creatures until the stated number of counters, of any kinds, are chosen from among your creatures; then all are removed together."),
                 CostComponent::RemoveCounters { .. } =>
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>
@@ -535,9 +535,9 @@ impl Game {
                 CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
-                    ("additional_cost", "Choose a creature to tap to saddle. Each tap commits immediately; the cost completes once the tapped creatures' total power reaches the saddle number."),
+                    ("additional_cost", "Choose a creature to tap to saddle. Chosen creatures stay untapped until their total power reaches the saddle number; then all are tapped together."),
                 CostComponent::TapPower { .. } =>
-                    ("additional_cost", "Choose a creature to tap for crew. Each tap commits immediately; the cost completes once the tapped creatures' total power reaches the crew number."),
+                    ("additional_cost", "Choose a creature to tap for crew. Chosen creatures stay untapped until their total power reaches the crew number; then all are tapped together."),
             },
             Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
                 ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),

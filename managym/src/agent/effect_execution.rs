@@ -1368,9 +1368,10 @@ pub(crate) fn receipt_matters(
         .is_some()
 }
 
-/// Project the payment in progress onto its announcement frame: how many
-/// counters a removal cost still owes (Quilled Greatwurm), then what the
-/// payment has already committed. Writes nothing when neither applies.
+/// Project the payment in progress onto its announcement frame: the picks
+/// of the component being chosen, which wait to be paid together (forage
+/// cards, Quilled Greatwurm's counters and how many more it owes), then
+/// what the payment has already committed. Writes nothing when none apply.
 pub(crate) fn project_pending_payment(
     game: &Game,
     payment: &Payment,
@@ -1378,20 +1379,35 @@ pub(crate) fn project_pending_payment(
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    let remaining = match payment.owed.first() {
-        Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
-        _ => None,
-    };
-    if remaining.is_none() && payment.receipt.is_empty() {
+    let component = payment.owed.first();
+    let choosing = matches!(
+        component,
+        Some(CostComponent::RemoveCounters { .. } | CostComponent::Forage { .. })
+    );
+    if !choosing && payment.receipt.is_empty() {
         return;
     }
     let mut out = Projection::new(game, viewer, text);
-    if let Some(remaining) = remaining {
-        out.field("counters remaining", &remaining);
-        out.summary(|| match remaining {
-            1 => "1 counter left to remove.".into(),
-            n => format!("{n} counters left to remove."),
-        });
+    match component {
+        Some(CostComponent::Forage { exiling, .. }) => out.object_ids("selected", exiling),
+        Some(CostComponent::RemoveCounters {
+            remaining,
+            removing,
+            ..
+        }) => {
+            let (objects, kinds): (Vec<ObjectId>, Vec<crate::state::permanent::CounterKind>) =
+                removing.iter().copied().unzip();
+            out.object_ids("selected", &objects);
+            if !kinds.is_empty() {
+                out.field("counter placement", &kinds);
+            }
+            out.field("counters remaining", remaining);
+            out.summary(|| match remaining {
+                1 => "1 counter left to remove.".into(),
+                n => format!("{n} counters left to remove."),
+            });
+        }
+        _ => {}
     }
     out.receipt(&payment.receipt, None);
     out.finish(frame);

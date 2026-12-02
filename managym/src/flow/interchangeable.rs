@@ -1112,7 +1112,6 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Discard
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
-            | CostComponent::Forage { .. }
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
@@ -1128,10 +1127,20 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*delve);
             }
             CostComponent::TapPays { tapped, options: _ } => self.mark_object(*tapped),
+            CostComponent::Forage {
+                or_mana: _,
+                exiling,
+            } => exiling.iter().for_each(|object| self.mark_object(*object)),
             CostComponent::RemoveCounters {
                 remaining: _,
                 choosing_from,
-            } => self.mark_opt_object(*choosing_from),
+                removing,
+            } => {
+                self.mark_opt_object(*choosing_from);
+                removing
+                    .iter()
+                    .for_each(|(object, _)| self.mark_object(*object));
+            }
             CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
                 self.mark_object(*object);
             }

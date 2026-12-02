@@ -1118,7 +1118,7 @@ impl Game {
                 .into_iter()
                 .filter(|&target| {
                     requirement.relation.is_some()
-                        || self.relations_admit(&requirements, index, target, &[], candidates)
+                        || self.relations_admit(&requirements, index, target, &[], 0, candidates)
                 })
                 .nth(minimum - 1)
                 .is_none()
@@ -1546,7 +1546,7 @@ impl Game {
                     x,
                     targeting.clause_targets(clause),
                     *target,
-                ) && self.relations_admit(requirements, clause, *target, &pairs, |later| {
+                ) && self.relations_admit(requirements, clause, *target, &pairs, 0, |later| {
                     self.legal_spell_targets(targeting.player, targeting.object, spell, later)
                         .collect()
                 })
@@ -2337,7 +2337,7 @@ impl Game {
             .legal_clause_targets(clause, player, ability_source)
             .filter(|target| {
                 self.can_add_clause_target(clause, x, chosen.iter().copied(), *target)
-                    && self.relations_admit(&requirements, requirement, *target, &pairs, |later| {
+                    && self.relations_admit(&requirements, requirement, *target, &pairs, 0, |later| {
                         self.legal_clause_targets(later, player, ability_source)
                             .collect()
                     })

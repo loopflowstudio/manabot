@@ -637,11 +637,12 @@ impl Game {
                     _,
                     CostComponent::RemoveCounters {
                         choosing_from: Some(object),
+                        removing,
                         ..
                     },
                 )) = self.paying()
                 {
-                    let kind = self.removable_kind(*object, mode)?;
+                    let kind = self.removable_kind(*object, removing, mode)?;
                     return Some(format!(
                         "Remove a {} counter from {}",
                         counter_description(kind),
@@ -1296,9 +1297,9 @@ impl Game {
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::Forage { or_mana, exiled } => {
+            CostComponent::Forage { or_mana, exiling } => {
                 let mut actions = select(self.forage_objects(player, payment));
-                if *exiled == 0
+                if exiling.is_empty()
                     && self.can_pay_with_mana_abilities(
                         player,
                         &payment.mana().0.plus(or_mana),
@@ -1331,20 +1332,22 @@ impl Game {
             }
             CostComponent::RemoveCounters {
                 choosing_from: None,
+                removing,
                 ..
             } => (
                 ActionSpaceKind::LookAndSelect,
-                select(self.counter_removal_candidates(player)),
+                select(self.counter_removal_candidates(player, removing)),
                 Vec::new(),
             ),
             // Each mode is a kind of counter on the creature chosen
             // (its `CounterKind` index), so the creature is the focus.
             CostComponent::RemoveCounters {
                 choosing_from: Some(object),
+                removing,
                 ..
             } => (
                 ActionSpaceKind::Modal,
-                self.removable_kinds(*object)
+                self.removable_kinds(*object, removing)
                     .into_iter()
                     .map(|kind| Action::ChooseMode {
                         player,

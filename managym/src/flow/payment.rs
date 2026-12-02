@@ -16,6 +16,7 @@ use crate::{
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
+            ZoneEntry,
         },
         statics::Asker,
         turn::OnceEachTurnKey,
@@ -141,11 +142,13 @@ pub enum CostComponent {
     /// second value is the part of the cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// Forage (CR 701.61a) or pay `or_mana`: sacrifice a Food, or exile
-    /// three cards from the payer's graveyard, `exiled` of them so far. The
-    /// first card exiled commits to that branch.
+    /// three cards from the payer's graveyard. `exiling` holds the cards
+    /// chosen so far: the first commits to that branch, and all three move
+    /// to exile together once the third is chosen (CR 601.2h), so no state
+    /// trigger sees part of the cost (CR 603.8).
     Forage {
         or_mana: ManaCost,
-        exiled: u8,
+        exiling: Vec<ObjectId>,
     },
     /// The mana still owed, and how its payer may pay part of it without
     /// mana. Each such payment is a contribution and reduces `cost`.
@@ -161,12 +164,15 @@ pub enum CostComponent {
         options: Vec<TapPayment>,
     },
     /// Remove `remaining` more counters, of any kinds, from among creatures
-    /// the payer controls (Quilled Greatwurm), one at a time. Each removal
-    /// commits at once. `choosing_from` is the creature just chosen while
-    /// its payer names which of its several kinds to remove.
+    /// the payer controls (Quilled Greatwurm), chosen one at a time.
+    /// `removing` holds each counter chosen so far; they are all removed
+    /// together once the stated number is chosen (CR 601.2h, 603.8).
+    /// `choosing_from` is the creature just chosen while its payer names
+    /// which of its several kinds to remove.
     RemoveCounters {
         remaining: u8,
         choosing_from: Option<ObjectId>,
+        removing: Vec<(ObjectId, CounterKind)>,
     },
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
@@ -634,15 +640,15 @@ impl Game {
 
     /// What `player` may choose to forage with for `payment`: a Food to
     /// sacrifice, or a graveyard card to exile while three can be. Once a
-    /// card is exiled only cards are offered. A Food whose mana the rest of
-    /// the cost needs is left out.
+    /// card is chosen only the other cards are offered. A Food whose mana
+    /// the rest of the cost needs is left out.
     pub(crate) fn forage_objects(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
-        let CostComponent::Forage { exiled, .. } = payment.owed[0] else {
+        let CostComponent::Forage { exiling, .. } = &payment.owed[0] else {
             return Vec::new();
         };
         let mana = payment.mana().0;
         let mut objects = Vec::new();
-        if exiled == 0 {
+        if exiling.is_empty() {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
@@ -654,8 +660,9 @@ impl Game {
             unreachable!("forage pays for a spell")
         };
         let mut graveyard = self.graveyard_payers(player, spell);
+        graveyard.retain(|object| !exiling.contains(object));
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
+        if graveyard.len() >= FORAGE_CARDS - exiling.len()
             && self.can_pay_with_mana_abilities(player, mana, None)
         {
             objects.extend(graveyard);
@@ -699,7 +706,7 @@ impl Game {
         cost: &ManaCost,
         life: u32,
     ) -> bool {
-        self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
+        self.graveyard_payers(player, spell).len() >= FORAGE_CARDS
             && self.can_pay_mana_and_life(player, cost, None, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
@@ -707,24 +714,27 @@ impl Game {
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
-    /// The creatures `player` controls that hold a counter, in battlefield
-    /// order: what a counter-removal cost removes from.
-    pub(crate) fn counter_removal_candidates(&self, player: PlayerId) -> Vec<ObjectId> {
+    /// The creatures `player` controls that hold a counter not yet chosen
+    /// by `removing`, in battlefield order: what a counter-removal cost may
+    /// remove from next.
+    pub(crate) fn counter_removal_candidates(
+        &self,
+        player: PlayerId,
+        removing: &[(ObjectId, CounterKind)],
+    ) -> Vec<ObjectId> {
         self.battlefield_permanents(player)
             .into_iter()
             .filter(|id| {
                 self.permanent_matches_predicate(*id, &CardPredicate::creature(), Asker::Rules)
             })
-            .filter_map(|id| {
-                let permanent = self.state.permanents[id].as_ref()?;
-                (!permanent.counters.is_empty()).then_some(permanent.object)
-            })
+            .filter_map(|id| self.state.permanents[id].as_ref().map(|p| p.object))
+            .filter(|object| self.unchosen_counters(*object, removing).next().is_some())
             .collect()
     }
 
     /// The counters, of any kinds, on creatures `player` controls.
     pub(crate) fn removable_counters(&self, player: PlayerId) -> u32 {
-        self.counter_removal_candidates(player)
+        self.counter_removal_candidates(player, &[])
             .into_iter()
             .flat_map(|object| self.counters_on(object))
             .map(|(_, count)| count.max(0) as u32)
@@ -741,24 +751,53 @@ impl Game {
             .flat_map(|permanent| permanent.counters.iter())
     }
 
-    /// Remove one counter of `kind` from `object` as part of a cost, then
-    /// owe one fewer. Removing counters fires no trigger here.
-    fn remove_cost_counter(
+    /// The counters on `object` that `removing` has not already chosen, by
+    /// kind, in `CounterKind` order.
+    fn unchosen_counters<'a>(
+        &'a self,
+        object: ObjectId,
+        removing: &'a [(ObjectId, CounterKind)],
+    ) -> impl Iterator<Item = (CounterKind, i32)> + 'a {
+        self.counters_on(object).filter_map(move |(kind, count)| {
+            let chosen = removing.iter().filter(|pick| **pick == (object, kind)).count();
+            let left = count - chosen as i32;
+            (left > 0).then_some((kind, left))
+        })
+    }
+
+    /// Choose one counter of `kind` on `object` toward a counter-removal
+    /// cost. Once the stated number is chosen they are all removed together
+    /// and state triggers are checked once (CR 601.2h, 603.8).
+    fn choose_cost_counter(
         &mut self,
         payment: &mut Payment,
         object: ObjectId,
         kind: CounterKind,
-        remaining: u8,
     ) {
-        self.commit_counter_change(object, kind, -1, None);
-        if remaining > 1 {
-            payment.owed[0] = CostComponent::RemoveCounters {
-                remaining: remaining - 1,
-                choosing_from: None,
-            };
-        } else {
-            payment.owed.remove(0);
+        let CostComponent::RemoveCounters {
+            remaining,
+            removing,
+            ..
+        } = &mut payment.owed[0]
+        else {
+            unreachable!("a counter is chosen for a counter-removal cost")
+        };
+        removing.push((object, kind));
+        *remaining -= 1;
+        if *remaining > 0 {
+            if let CostComponent::RemoveCounters { choosing_from, .. } = &mut payment.owed[0] {
+                *choosing_from = None;
+            }
+            return;
         }
+        let CostComponent::RemoveCounters { removing, .. } = payment.owed.remove(0) else {
+            unreachable!()
+        };
+        self.as_one_action(|game| {
+            for (object, kind) in removing {
+                game.commit_counter_change(object, kind, -1, None);
+            }
+        });
     }
 
     /// Name the kind of counter to remove from the creature just chosen for
@@ -770,28 +809,43 @@ impl Game {
     ) -> Result<(), AgentError> {
         let mut payment = self.pending_payment(player)?.clone();
         let CostComponent::RemoveCounters {
-            remaining,
             choosing_from: Some(object),
-        } = payment.owed[0]
+            removing,
+            ..
+        } = &payment.owed[0]
         else {
             return Err(AgentError("no counter kind is being chosen".into()));
         };
+        let object = *object;
         let kind = self
-            .removable_kind(object, mode)
+            .removable_kind(object, removing, mode)
             .ok_or_else(|| AgentError("that creature has no counter of this kind".into()))?;
         self.pending_choice = None;
-        self.remove_cost_counter(&mut payment, object, kind, remaining);
+        self.choose_cost_counter(&mut payment, object, kind);
         self.advance_payment(player, payment)
     }
 
-    /// The kinds of counter on `object`, in `CounterKind` order.
-    pub(crate) fn removable_kinds(&self, object: ObjectId) -> Vec<CounterKind> {
-        self.counters_on(object).map(|(kind, _)| kind).collect()
+    /// The kinds of counter on `object` not already all chosen by
+    /// `removing`, in `CounterKind` order.
+    pub(crate) fn removable_kinds(
+        &self,
+        object: ObjectId,
+        removing: &[(ObjectId, CounterKind)],
+    ) -> Vec<CounterKind> {
+        self.unchosen_counters(object, removing)
+            .map(|(kind, _)| kind)
+            .collect()
     }
 
-    /// The kind of counter on `object` whose `CounterKind` index is `mode`.
-    pub(crate) fn removable_kind(&self, object: ObjectId, mode: usize) -> Option<CounterKind> {
-        self.counters_on(object)
+    /// The kind of counter `removable_kinds` offers whose `CounterKind`
+    /// index is `mode`.
+    pub(crate) fn removable_kind(
+        &self,
+        object: ObjectId,
+        removing: &[(ObjectId, CounterKind)],
+        mode: usize,
+    ) -> Option<CounterKind> {
+        self.unchosen_counters(object, removing)
             .map(|(kind, _)| kind)
             .find(|kind| *kind as usize == mode)
     }
@@ -825,7 +879,7 @@ impl Game {
                 if let Some(or_mana) = card.forage_or() {
                     owed.push(CostComponent::Forage {
                         or_mana: or_mana.clone(),
-                        exiled: 0,
+                        exiling: Vec::new(),
                     });
                 }
                 if card.discard_cost() {
@@ -836,6 +890,7 @@ impl Game {
                         owed.push(CostComponent::RemoveCounters {
                             remaining,
                             choosing_from: None,
+                            removing: Vec::new(),
                         });
                     }
                 }
@@ -1253,7 +1308,7 @@ impl Game {
                 payment.receipt.contribute(object, How::Sacrificed, toward);
                 payment.owed.remove(0);
             }
-            CostComponent::Forage { or_mana, exiled } => {
+            CostComponent::Forage { .. } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
@@ -1266,36 +1321,48 @@ impl Game {
                     payment.owed.remove(0);
                 } else {
                     self.pending_choice = None;
-                    let card = self.move_object(object, ZoneType::Exile);
-                    payment
-                        .receipt
-                        .contribute(card, How::Exiled, Toward::Forage);
-                    if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage {
-                            or_mana,
-                            exiled: exiled + 1,
+                    let CostComponent::Forage { exiling, .. } = &mut payment.owed[0] else {
+                        unreachable!()
+                    };
+                    exiling.push(object);
+                    if exiling.len() == FORAGE_CARDS {
+                        let CostComponent::Forage { exiling, .. } = payment.owed.remove(0) else {
+                            unreachable!()
                         };
-                    } else {
-                        payment.owed.remove(0);
+                        let exiled = self.move_objects_with_entry(
+                            &exiling,
+                            ZoneType::Exile,
+                            ZoneEntry::default(),
+                        );
+                        for card in exiled {
+                            payment
+                                .receipt
+                                .contribute(card, How::Exiled, Toward::Forage);
+                        }
                     }
                 }
             }
             CostComponent::RemoveCounters {
-                remaining,
                 choosing_from: None,
+                removing,
+                ..
             } => {
-                if !self.counter_removal_candidates(player).contains(&object) {
+                if !self
+                    .counter_removal_candidates(player, &removing)
+                    .contains(&object)
+                {
                     return Err(AgentError(
                         "not a creature you control with a counter".into(),
                     ));
                 }
                 self.pending_choice = None;
-                match self.removable_kinds(object)[..] {
-                    [kind] => self.remove_cost_counter(&mut payment, object, kind, remaining),
+                match self.removable_kinds(object, &removing)[..] {
+                    [kind] => self.choose_cost_counter(&mut payment, object, kind),
                     _ => {
-                        payment.owed[0] = CostComponent::RemoveCounters {
-                            remaining,
-                            choosing_from: Some(object),
+                        if let CostComponent::RemoveCounters { choosing_from, .. } =
+                            &mut payment.owed[0]
+                        {
+                            *choosing_from = Some(object);
                         }
                     }
                 }
@@ -1414,7 +1481,7 @@ impl Game {
                 .or_mana
                 .as_ref()
                 .ok_or_else(|| AgentError("sacrifice required".into()))?,
-            CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
+            CostComponent::Forage { or_mana, exiling } if exiling.is_empty() => or_mana,
             CostComponent::Mana { .. } => return self.finish_mana_payment(player),
             _ => return Err(AgentError("this cost is not paid with mana".into())),
         };
@@ -1843,7 +1910,7 @@ impl Game {
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).
-const FORAGE_CARDS: u8 = 3;
+const FORAGE_CARDS: usize = 3;
 
 fn food() -> CardPredicate {
     CardPredicate {

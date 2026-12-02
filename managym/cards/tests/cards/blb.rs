@@ -164,6 +164,9 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                     );
                     assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
                     select_card(&mut s, cards[1]);
+                    // Chosen cards stay until the third: the cost exiles
+                    // all three at once (CR 601.2h).
+                    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
                     select_card(&mut s, cards[2]);
                 }
                 _ => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
@@ -200,6 +203,71 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
         }
     }
+}
+
+/// Foraging with cards exiles all three together once the third is chosen
+/// (CR 601.2h, 701.61a): a state trigger watching for exactly two creature
+/// cards in the graveyard never sees a partly paid cost (CR 603.8).
+#[test]
+fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, inject_ability, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::{cast_card, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, CompareOp, Condition, Effect, EffectValue, TriggerCondition},
+            game_object::Target,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Feed the Cycle", "Gray Ogre", "Hill Giant", "Sol Ring"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+    let cards: Vec<_> = (0..3)
+        .map(|_| {
+            let card = plant_in_graveyard(&mut s, 0, "Hill Giant");
+            now(&s, card)
+        })
+        .collect();
+    let ring_object = card_of(&s, ring);
+    inject_ability(
+        &mut s,
+        ring_object,
+        Ability::Triggered {
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::GraveyardMatching {
+                    base: 0,
+                    predicate: CardPredicate::creature(),
+                },
+                CompareOp::Eq,
+                2,
+            )),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    cast_card(&mut s, feed);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    for (picked, card) in cards.iter().enumerate() {
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3, "after {picked} picks");
+        select_card(&mut s, *card);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.life(0), 20);
 }
 
 fn convocation_draw(s: &mut crate::support::game::Scenario) {
