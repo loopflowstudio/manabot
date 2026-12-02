@@ -574,6 +574,17 @@ impl<A> Payment<A> {
         self.owed.insert(mana + 1, component);
     }
 
+    /// The payer pays the front component's "or pay" mana rather than
+    /// sacrificing or foraging: it owes that mana instead.
+    pub(crate) fn pay_instead(&mut self) {
+        let extra = self
+            .or_mana()
+            .cloned()
+            .expect("the front component has an \"or pay\" branch");
+        self.owed.remove(0);
+        self.owe_mana(&extra);
+    }
+
     /// The "or pay" mana of the component in front, if it has that branch.
     pub fn or_mana(&self) -> Option<&ManaCost> {
         match &self.owed[0] {
@@ -1166,7 +1177,7 @@ impl Game {
             player,
             payment: Box::new(payment),
         });
-        if let Some(extra) = or_mana {
+        if or_mana.is_some() {
             let (keep, pay) = self.or_mana_branches(player, self.pending_payment(player)?);
             if keep == pay {
                 return Ok(());
@@ -1181,8 +1192,7 @@ impl Game {
             if keep {
                 payment.keep_without_mana();
             } else {
-                payment.owed.remove(0);
-                payment.owe_mana(&extra);
+                payment.pay_instead();
             }
             return self.advance_payment(player, payment);
         }
@@ -1708,13 +1718,12 @@ impl Game {
     /// locked mana before the component in front.
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
-        if let Some(extra) = payment.or_mana().cloned() {
+        if payment.or_mana().is_some() {
             if !self.or_mana_branches(player, payment).1 {
                 return Err(AgentError("the extra mana cannot be paid".into()));
             }
             let mut payment = payment.clone();
-            payment.owed.remove(0);
-            payment.owe_mana(&extra);
+            payment.pay_instead();
             return self.advance_payment(player, payment);
         }
         if payment.paying_mana() {

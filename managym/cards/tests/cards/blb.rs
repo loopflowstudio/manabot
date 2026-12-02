@@ -217,6 +217,65 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
     }
 }
 
+/// The preview of "Pay {B} instead of foraging" pays what that choice
+/// leaves: {1}{B}{B} from both Swamps and the Mountain, the Food kept.
+#[test]
+fn feed_the_cycle_previews_paying_black_instead_of_foraging() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&["Feed the Cycle", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for land in ["Swamp", "Swamp", "Mountain"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    s.game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, feed);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PayCost { .. }))
+        .unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let preview = s
+        .game()
+        .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    let preview = serde_json::to_value(&preview).unwrap();
+    assert_eq!(preview["state"], "exact", "{preview}");
+    assert_eq!(preview["cost"], "{1}{B}{B}", "{preview}");
+    assert_eq!(preview["sources"].as_array().unwrap().len(), 3, "{preview}");
+    assert_eq!(
+        preview["pool_after_spending"]["amounts"],
+        serde_json::json!([0, 0, 0, 0, 0, 0]),
+        "{preview}"
+    );
+
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    while s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+}
+
 /// Foraging with cards exiles all three together once the third is chosen
 /// (CR 601.2h, 701.61a): a state trigger watching for exactly two creature
 /// cards in the graveyard never sees a partly paid cost (CR 603.8).

@@ -286,15 +286,28 @@ impl Game {
                 }
             }
             Action::PayCost { .. } | Action::TapForMana { .. } => match &self.pending_choice {
-                Some(PendingChoice::Pay { payment, .. }) if owes_a_choice(&payment.owed) => {
-                    return Ok(PaymentPreview::needs_additional_cost());
-                }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = keyword_help(&payment.owed);
-                    if payment.waterbends() {
-                        position.to_mut().pending_choice = None;
+                    // "Pay {B} instead of foraging" owes that mana; the
+                    // preview pays the payment the choice leaves.
+                    let instead =
+                        matches!(action, Action::PayCost { .. }) && payment.or_mana().is_some();
+                    let mut payment = payment.as_ref().clone();
+                    if instead {
+                        payment.pay_instead();
                     }
-                    Some(payment.mana().0.clone())
+                    if owes_a_choice(&payment.owed) {
+                        return Ok(PaymentPreview::needs_additional_cost());
+                    }
+                    helped = keyword_help(&payment.owed);
+                    let cost = payment.mana().0.clone();
+                    if instead || payment.waterbends() {
+                        position.to_mut().pending_choice =
+                            (!payment.waterbends()).then(|| PendingChoice::Pay {
+                                player,
+                                payment: Box::new(payment),
+                            });
+                    }
+                    Some(cost)
                 }
                 Some(_) => {
                     return Ok(PaymentPreview::message(
