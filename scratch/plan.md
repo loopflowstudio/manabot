@@ -27,7 +27,7 @@ effect), CR 603.4 (intervening if), CR 704.4.
   nextest 26/26. These outcomes must survive: Dark Depths → Marit Lage, Tome's
   fourth counter stacks above Scry, countering Tome with four counters
   rearms it, Maro survives with the life gain waiting.
-- Pass 4: resolving activated and triggered abilities stay on the stack
+- Pass 4 (`c0e4621ae`): resolving activated and triggered abilities stay on the stack
   (`FrameCompletion::Ability(id)`, removed by `remove_stack_ability`, which
   also serves counter and fizzle and checks state triggers at departure);
   frame-chain helpers deleted. State triggers are checked after each completed
