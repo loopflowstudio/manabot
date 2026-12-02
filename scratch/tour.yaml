@@ -1,4 +1,4 @@
-at: 0aae68aac707f54da42f25a9e7233bb9356487c6
+at: 1bdee5612faf11f798b766f47064c2881e5defdd
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and workspace-local commands
@@ -13,7 +13,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Shared configuration routing and fresh Rust witness reports
+    why: One configured report path for both Rust runners
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
@@ -21,13 +21,13 @@ first:
   - path: managym/src/Cargo.toml
     why: Engine benchmark feature and fixture dependency
   - path: .github/workflows/ci.yml
-    why: Nextest report shared by ownership check and timings upload
+    why: Full suite shares its published report with both consumers
   - path: scripts/card_tests.py
     why: Shared Cargo metadata, nextest commands and card witnesses
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Filter, timeout and report freshness prevent false receipts
+    why: Filtered replay failure and fresh reports in both runners
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh
