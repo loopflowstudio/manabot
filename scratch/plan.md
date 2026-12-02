@@ -276,8 +276,8 @@ drops them) from exile, delve and mana-exile picks; whole-cost fallback in
 graveyard-exiling mana ability a mutator when its output or a stateful rule
 reads the board. Tests: `coupled_board_leaves_the_card_a_graveyard_mana_ability_needs`,
 `graveyard_exile_prices_the_output_after_the_exile` (both fail before the
-fix), discount test extended to completion. Full engine lib debug run was
-in flight at step end.
+fix), discount test extended to completion. Engine lib debug: 614 passed
+(possibly compiled before the `withhold` tidy; rerun the new tests).
 
 ### Slice 20c — release check: next
 Confirm engine lib + vow/blb/tdm roots in debug, rebuild the extension,
