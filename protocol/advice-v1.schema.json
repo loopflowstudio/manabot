@@ -4722,6 +4722,11 @@
           "title": "Id",
           "type": "integer"
         },
+        "is_copy": {
+          "default": false,
+          "title": "Is Copy",
+          "type": "boolean"
+        },
         "kind": {
           "title": "Kind",
           "type": "string"

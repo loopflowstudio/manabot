@@ -16,7 +16,7 @@ use managym::{
         },
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         effect::Modification,
-        game_object::{ObjectId, PermanentId, PublicId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -397,6 +397,66 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     resolve_top(&mut discard);
     discard.assert_zone_size(0, ZoneType::Hand, 2);
     assert!(discard.game().state.stack_objects.is_empty());
+}
+
+/// The controller deciding inside a resolution sees the state trigger that
+/// fired earlier in it (kind 7, waiting for priority) once, and the
+/// resolution's root frame is the child of the resolving spell's stack frame.
+#[test]
+fn cr_603_8_waiting_state_trigger_is_projected_during_a_later_choice() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, artifact);
+    move_to_hand(&mut s, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::DiscardHand {
+            who: PlayerSelector::You,
+        },
+        Effect::DrawCards { count: 1.into() },
+        Effect::Scry { count: 1 },
+    ];
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                0,
+            )),
+            effects: vec![Effect::DrawCards { count: 1.into() }],
+        },
+    );
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.suspended_decision.is_some(),
+        "Scry is pending"
+    );
+    assert_eq!(s.game().state.pending_triggers.len(), 1);
+
+    let sol_ring = s.game().state[source].definition_id.0;
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let waiting: Vec<_> = frames.iter().filter(|frame| frame.kind == 7).collect();
+    assert_eq!(waiting.len(), 1, "{frames:#?}");
+    assert_eq!(waiting[0].source.definition, Some(sol_ring));
+    assert_eq!(waiting[0].parent, None);
+    // Frame 0 is the resolving spell; the resolution hangs beneath it.
+    assert_eq!(frames[0].kind, 1);
+    assert_eq!(frames[1].kind, 5);
+    assert_eq!(frames[1].parent, Some(0));
+    // The opponent sees neither private frame.
+    assert!(s
+        .game()
+        .continuation_frames(PlayerId(1))
+        .iter()
+        .all(|frame| frame.kind != 7 && frame.kind != 5));
 }
 
 fn watch_hand_size(s: &mut Scenario, source: PermanentId, cards: i32, effects: Vec<Effect>) {

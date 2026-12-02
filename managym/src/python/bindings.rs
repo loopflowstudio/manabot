@@ -2724,6 +2724,11 @@ impl PyStackObject {
     fn flashback(&self) -> bool {
         self.data.flashback
     }
+    /// A copy of a spell or triggered ability (CR 707.10).
+    #[getter]
+    fn is_copy(&self) -> bool {
+        self.data.is_copy || self.data.spell.as_ref().is_some_and(|spell| spell.is_copy)
+    }
     #[getter]
     fn characteristics(&self) -> Option<PyObservationCharacteristics> {
         self.data

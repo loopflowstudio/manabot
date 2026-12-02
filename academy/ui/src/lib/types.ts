@@ -340,6 +340,8 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** A copy of a spell or triggered ability (CR 707.10). */
+  is_copy?: boolean;
 }
 
 export interface PlayerControlView {

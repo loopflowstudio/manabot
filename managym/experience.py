@@ -712,6 +712,8 @@ class StackEntryView(ProtocolModel):
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
+    # A copy of a spell or triggered ability (CR 707.10).
+    is_copy: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class PlayerControlView(ProtocolModel):

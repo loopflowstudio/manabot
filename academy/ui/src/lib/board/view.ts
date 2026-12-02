@@ -338,9 +338,11 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** How a spell was cast, when its exit differs: "prepared" (its copies are not), "flashback". */
+/** Where a stack entry came from, when it matters to how it leaves: "prepared" (its copies are not), "flashback", "copy". */
 export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.from_prepared && 'prepared', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+  return [entry.from_prepared && 'prepared', entry.flashback && 'flashback', entry.is_copy && 'copy'].filter(
+    (tag): tag is string => Boolean(tag)
+  );
 }
 
 /** A stack entry's short name: a spell's name, or "X's trigger" / "X's ability" for an ability of X. */

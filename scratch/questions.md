@@ -99,3 +99,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    Look and Select uses the resolving frame for source-relative predicates
    and commits all picks together. Visible library tops refresh after each
    completed draw.
+
+5. **Pass 8b copy column.** A copied triggered ability fills the existing
+   v11 stack `is_copy` column rather than an appended one: the column already
+   means "this stack object is a copy" and read zero for ability copies only
+   because the engine left them out. The field is `is_copy` everywhere
+   (`StackObjectData`, JSON, Python, experience, Academy); `copy` shadows
+   pydantic's `BaseModel.copy`. The resolving-stack link is the root
+   resolution frame's relation parent, not a new execution token, so no
+   vocabulary row is added. Reversible until release.

@@ -1319,7 +1319,11 @@ graveyard restores Monica Rambeau.
   intervening if, additional occurrences) and doesn't trigger again while
   its occurrence from that source waits or is on the stack, where a
   resolving ability stays until it finishes (CR 608.2n); a copy of the
-  occurrence doesn't count. The ability
+  occurrence doesn't count. The deciding controller sees an occurrence that
+  fired earlier in the resolution as a parentless waiting-trigger frame, the
+  resolution's root frame hangs beneath the stack frame of the spell or
+  ability resolving it, and every stack row shows whether it is a copy
+  (`is_copy` in observations, the v11 stack row, the text and Academy). The ability
   description ("Whenever an opponent draws their second card each turn, ...")
   and the learning tokens come from one template per event, so a card that
   needs a new actor or count needs no new variant.

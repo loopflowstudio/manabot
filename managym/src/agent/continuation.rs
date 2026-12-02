@@ -14,10 +14,13 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
     flow::{
-        decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
+        decision::{
+            Decision, EffectFrame, FrameCompletion, ManaProduction, ResolutionRef,
+            SuspendedResolution,
+        },
         game::{ActivationSource, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
-        trigger::{DelayedTrigger, DelayedTriggerEvent},
+        trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
         ability::{DelayedExpiry, DelayedFrequency},
@@ -170,8 +173,9 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// 1 spell, 2 activated stack ability, 3 triggered stack ability,
-    /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
-    /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
+    /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger (under
+    /// its placement frame, or parentless when it fired during a resolution
+    /// and waits for priority), 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
     /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
@@ -510,11 +514,12 @@ impl Game {
         if let Some(opening) = self.state.opening() {
             frames.extend(opening.frames());
         }
+        let stack_start = frames.len();
         for object in self.state.stack_objects.iter().rev() {
             frames.push(self.stack_frame(object, viewer));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames);
+            self.append_private_frames(viewer, &mut frames, stack_start);
         }
         frames.extend(
             self.state
@@ -658,10 +663,19 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
+    /// A resolution's root frame is the child of the stack frame of the spell
+    /// or ability resolving it, which stays on the stack (CR 608.2m, 608.2n);
+    /// stack frames start at `stack_start`, top first.
+    fn append_private_frames(
+        &self,
+        viewer: PlayerId,
+        frames: &mut Vec<ContinuationFrame>,
+        stack_start: usize,
+    ) {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
-            self.append_suspended_frames(caller, viewer, frames, None);
+            let root = self.resolving_stack_frame(caller, stack_start);
+            self.append_suspended_frames(caller, viewer, frames, root);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
@@ -671,6 +685,7 @@ impl Game {
             parent = frames.len().checked_sub(1);
         }
         if let Some(suspended) = &self.state.suspended_decision {
+            let parent = parent.or_else(|| self.resolving_stack_frame(suspended, stack_start));
             self.append_suspended_frames(suspended, viewer, frames, parent);
         }
         if let Some(placement) = &self.state.trigger_placement {
@@ -687,60 +702,114 @@ impl Game {
                 .chain(placement.placing.iter())
                 .filter(|t| self.decision_controller(t.controller) == viewer)
             {
-                let mut source = trigger
-                    .source_ref()
-                    .map(|r| self.visible_reference(r, viewer))
-                    .unwrap_or_default();
-                source.definition = self
-                    .pending_trigger_definition(trigger)
-                    .catalog_id()
-                    .map(|id| id.0);
-                let mut frame = ContinuationFrame {
-                    kind: if placement
-                        .placing
-                        .as_ref()
-                        .is_some_and(|t| t.id == trigger.id)
-                    {
-                        kind::PLACING_TRIGGER
-                    } else {
-                        kind::WAITING_TRIGGER
-                    },
-                    parent: Some(parent),
-                    controller: trigger.controller.0,
-                    source,
-                    decision: match trigger.ordering_class {
-                        crate::flow::trigger::TriggerOrderingClass::Ordinary => 1,
-                        crate::flow::trigger::TriggerOrderingClass::AbilityTriggered => 2,
-                    },
-                    ability: Some(trigger.ability_index),
-                    kicked: trigger.kicked,
-                    x: trigger.x,
-                    triggering_amount: trigger.triggering_amount,
-                    trigger_damage: trigger_damage(
-                        self.pending_trigger_face(trigger),
-                        trigger.ability_index,
-                        trigger.triggering_amount,
-                    ),
-                    source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
-                    active_clause: Some(trigger.requirement_index),
-                    targets: self.clause_targets(
-                        &trigger.targets,
-                        &trigger.target_req_indices,
-                        &[],
-                        viewer,
-                    ),
-                    remembered: self.remembered_references(&trigger.remembered, viewer),
-                    context: trigger.context.map(|t| self.target_reference(t, viewer)),
-                    ..ContinuationFrame::default()
+                let kind = if placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|t| t.id == trigger.id)
+                {
+                    kind::PLACING_TRIGGER
+                } else {
+                    kind::WAITING_TRIGGER
                 };
-                if let Some(effects) = self.pending_trigger_program(trigger) {
-                    frame.program(&effects);
-                }
-                frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
-                super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
-                frames.push(frame);
+                frames.push(self.pending_trigger_frame(trigger, kind, Some(parent), viewer));
             }
         }
+        // Triggers that fired during a resolution wait for the next time a
+        // player would receive priority (CR 603.3); their controller sees
+        // each one once, before it reaches placement.
+        for trigger in self
+            .state
+            .pending_triggers
+            .iter()
+            .filter(|t| self.decision_controller(t.controller) == viewer)
+        {
+            frames.push(self.pending_trigger_frame(trigger, kind::WAITING_TRIGGER, None, viewer));
+        }
+    }
+
+    /// The stack frame of the spell or ability whose resolution `suspended`
+    /// continues, found by its exact stack identity.
+    fn resolving_stack_frame(
+        &self,
+        suspended: &SuspendedResolution,
+        stack_start: usize,
+    ) -> Option<usize> {
+        let root = suspended
+            .continuation()
+            .into_iter()
+            .find_map(|part| match part {
+                ResolutionRef::Frame(frame) => Some(frame),
+                ResolutionRef::Decision(_) => None,
+            })?;
+        let mut completion = &root.completion;
+        while let FrameCompletion::StateBased { next } = completion {
+            completion = next;
+        }
+        let position = self.state.stack_objects.iter().rev().position(|object| {
+            match (completion, object) {
+                (FrameCompletion::Ability(id), _) => object.id() == *id,
+                (FrameCompletion::Spell { object: spell, .. }, StackObject::Spell(on_stack)) => {
+                    on_stack.object == *spell
+                }
+                _ => false,
+            }
+        })?;
+        Some(stack_start + position)
+    }
+
+    /// A triggered ability that has not been put on the stack, as its
+    /// controller sees it: placing it now, or waiting.
+    fn pending_trigger_frame(
+        &self,
+        trigger: &PendingTrigger,
+        kind: u8,
+        parent: Option<usize>,
+        viewer: PlayerId,
+    ) -> ContinuationFrame {
+        let mut source = trigger
+            .source_ref()
+            .map(|r| self.visible_reference(r, viewer))
+            .unwrap_or_default();
+        source.definition = self
+            .pending_trigger_definition(trigger)
+            .catalog_id()
+            .map(|id| id.0);
+        let mut frame = ContinuationFrame {
+            kind,
+            parent,
+            controller: trigger.controller.0,
+            source,
+            decision: match trigger.ordering_class {
+                crate::flow::trigger::TriggerOrderingClass::Ordinary => 1,
+                crate::flow::trigger::TriggerOrderingClass::AbilityTriggered => 2,
+            },
+            ability: Some(trigger.ability_index),
+            kicked: trigger.kicked,
+            x: trigger.x,
+            triggering_amount: trigger.triggering_amount,
+            trigger_damage: trigger_damage(
+                self.pending_trigger_face(trigger),
+                trigger.ability_index,
+                trigger.triggering_amount,
+            ),
+            source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
+            active_clause: Some(trigger.requirement_index),
+            targets: self.clause_targets(
+                &trigger.targets,
+                &trigger.target_req_indices,
+                &[],
+                viewer,
+            ),
+            remembered: self.remembered_references(&trigger.remembered, viewer),
+            context: trigger.context.map(|t| self.target_reference(t, viewer)),
+            ..ContinuationFrame::default()
+        };
+        if let Some(effects) = self.pending_trigger_program(trigger) {
+            frame.program(&effects);
+        }
+        frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
+        super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
+        frame
     }
 
     pub(crate) fn trigger_action_frame(

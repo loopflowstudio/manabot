@@ -3943,6 +3943,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         kicked => [column(Stack, stack::KICKED), column(Relation, relation::KICKED)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],
+        is_copy => [column(Stack, stack::IS_COPY)],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

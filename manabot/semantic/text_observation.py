@@ -1446,6 +1446,8 @@ class _Renderer:
                 details.append("cast from a prepared copy")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
+            if item.is_copy:
+                details.append("a copy")
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

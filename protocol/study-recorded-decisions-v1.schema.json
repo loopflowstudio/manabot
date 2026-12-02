@@ -3435,6 +3435,10 @@
           "format": "uint64",
           "minimum": 0
         },
+        "is_copy": {
+          "description": "A copy of a spell or triggered ability (CR 707.10).",
+          "type": "boolean"
+        },
         "kind": {
           "type": "string"
         },

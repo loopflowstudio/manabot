@@ -7887,6 +7887,20 @@ fn state_trigger_copy_does_not_hold_back_its_ability() {
         .unwrap();
     game.check_state_triggers();
     assert!(game.state.pending_triggers.is_empty(), "the original waits");
+    // Both stack rows show which one is the copy (CR 707.10).
+    let view = crate::agent::observation::Observation::for_player(&game, PlayerId(0));
+    let copies: Vec<_> = view
+        .stack_objects
+        .iter()
+        .map(|object| (object.stack_object_id, object.is_copy))
+        .collect();
+    let Target::StackAbility(copy_id) = copy else {
+        panic!("a copied ability");
+    };
+    assert_eq!(
+        copies,
+        [(copy_id.0 as i32, true), (original.0 as i32, false)]
+    );
 
     game.remove_stack_ability(original).unwrap();
     assert_eq!(game.state.stack_objects.len(), 1);

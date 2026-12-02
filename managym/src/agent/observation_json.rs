@@ -371,6 +371,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
         }
+        if value.is_copy {
+            map.serialize_entry("is_copy", &true)?;
+        }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
         }
@@ -1053,6 +1056,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub flashback: bool,
     #[serde(default)]
+    pub is_copy: bool,
+    #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
     /// abilities and in historical captures, whose card lists held spells.
@@ -1264,6 +1269,7 @@ impl From<WireStackObjectData> for StackObjectData {
             kicked: w.kicked,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
+            is_copy: w.is_copy,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 SpellData {

@@ -874,6 +874,7 @@ fn encode_stack_features(object: &StackObjectData, viewer_id: i32, out: &mut [Ce
     out[stack::KICKED] = flag(object.kicked);
     out[stack::FROM_PREPARED] = flag(object.from_prepared);
     out[stack::FLASHBACK] = flag(object.flashback);
+    out[stack::IS_COPY] = flag(object.is_copy);
     out[stack::MANA_SPENT] = Integer(i64::from(object.mana_spent));
     out[stack::SOURCE_POWER] = Scalar(object.source_power.unwrap_or_default() as f32 / 10.0);
     out[stack::PAID_AMOUNT] = Scalar(object.paid_amount.unwrap_or_default() as f32 / 10.0);
@@ -2114,6 +2115,7 @@ mod tests {
                 kicked: true,
                 from_prepared: true,
                 flashback: false,
+                is_copy: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell,
                 )),
@@ -2138,6 +2140,7 @@ mod tests {
                 kicked: false,
                 from_prepared: false,
                 flashback: false,
+                is_copy: false,
                 spell: None,
             },
         ];
