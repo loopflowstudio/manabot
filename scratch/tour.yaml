@@ -1,4 +1,4 @@
-at: 1c988ac79ee728498a86193533f9ce3b53a46a0a
+at: 0cd305f91739b3cecd9f9b6a5fd105bb53441cec
 first:
   - path: scratch/plan.md
     why: Card coverage, review findings and measured performance
@@ -8,7 +8,7 @@ first:
     why: Daybound/nightbound, DayNightChanges trigger, new conditions
   - path: managym/state/src/card.rs
   - path: managym/src/flow/day_night.rs
-    why: The one day/night writer and its CR 726 rules
+    why: Day/night changes and the prospective night-entry face
   - path: managym/src/flow/zones.rs
     why: TransformCause and can_transform (CR 702.145)
   - path: managym/src/flow/turn.rs
@@ -33,7 +33,7 @@ first:
     why: The VOW werewolf and wolf definitions
   - path: managym/cards/src/tokens.rs
   - path: managym/cards/tests/cards/vow.rs
-    why: Card interactions, transform order and renamed Howlers
+    why: Night-entry replacements, transform order and card interactions
   - path: managym/cards/tests/cards/observability.rs
   - path: managym/examples/bench_states/vow.rs
     why: Reproducible VOW payment and transformation positions

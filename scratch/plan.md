@@ -666,17 +666,6 @@ on the original pack. Blossom-Clad payment still took 1,806,024 →
 5,018,080 instructions at 16 → 32 producers. General layer evaluation and
 same-color payment search remain follow-ups for `engine-performance`.
 
-**Next slice.** In `managym/src/flow/day_night.rs`, avoid the prospective
-board build when the entry and active effects establish that the entrant's
-daybound status cannot change. Keep the exact probe for uncertain cases,
-including granted or removed abilities, copies and entry replacements.
-Measure the same Villager at 4/8/16/32 with
-`managym/examples/bench_states/vow.rs`. Target one board build on the
-original pack and fewer retired instructions at 16 and 32. Check the
-night-entry tests in `managym/cards/tests/cards/vow.rs`, the dusk/dawn
-trace and both curated digests. The entry measurement does not predict
-a gain on the curated decks.
-
 **Behavior checks.** All 246 rows of the eight-shape allocation run matched
 synced pre-optimization VOW on outputs, trigger counts and first payment
 witnesses. Both arms produced
@@ -685,6 +674,46 @@ The candidate reproduced the 45-row payment and 114-row dusk digests above.
 The retained before/after 147-decision traces were byte-identical. All
 62 VOW debug tests, four benchmark self-tests, two payment-cache witnesses
 and the stale-layer-board invariant passed.
+
+#### Night entry at `0cd305f91` · 2026-12-02
+
+Fearful Villager now needs one layer board to enter on the night-side pack.
+The front card, both battlefields, the command zones, the pending entry and
+the effect records determine whether the printed keyword suffices. Debug
+builds check each shortcut against the full prospective board. The new
+Concealing Curtains test exercises a daybound grant on the entrant itself.
+
+Median retired instructions for the final priority pass on the same
+`daybound-flip` recipe, three samples per size. The before column comes
+from the preceding review's Villager run on `bdd511350`.
+
+| Pack size | Before | After | Reduction |
+|---:|---:|---:|---:|
+| 4 | 189,108 | 136,389 | 27.9% |
+| 8 | 299,551 | 201,014 | 32.9% |
+| 16 | 553,503 | 351,354 | 36.5% |
+| 32 | 1,437,027 | 830,336 | 42.2% |
+
+Each entry built one board instead of two. Doubling the pack from 16 to
+32 still cost 2.36×. The preceding review measured 2.36× for Gray Ogre
+on that same pack. General layer scaling remains with engine-performance.
+At 16 permanents the entry used 210 allocations (52,528 bytes), down from
+327 (81,650 bytes).
+
+All 19 night-related VOW tests passed. The 147-decision replay was
+byte-identical (SHA-256 `4f03149b8f2a0d9cc540e9eadc812563de04dafe00ab28ee9a66720108cc92da`).
+The 114-row pack and Ogre run reproduced its digest, outputs, trigger
+counts and first payment witnesses. The pack run through 32 permanents
+also matched across all 28 rows.
+The stale-layer-board check, both payment-cache witnesses and all four
+debug `bench_states` self-tests passed.
+
+The default-feature release executables reproduced all 119,453 curated
+steps and all three Search-64 score digests, action counts, simulation
+counts and zero cap hits. Against the retained pre-edit release above,
+steps retired 37,333,780,341 → 37,475,205,509 instructions (+0.38%) and
+Search-64 retired 651,661,187,074 → 652,007,126,557 (+0.05%). The measured
+gain is specific to night entry.
 
 ---
 

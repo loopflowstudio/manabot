@@ -242,3 +242,11 @@ same-cost, single-faced entry control. The pack without board-wide
 grants kept Howlpack Piper and used Fearful Villager and Oakshade Stalker.
 An earlier variant with Weary Prisoner ended the game before reaching
 the larger checkpoints and contributed no measurements to the comparison.
+
+## Night-entry measurement
+
+Used the retained pre-edit Fearful Villager measurements from the preceding
+performance review. Only the review notes changed after that build. The
+shortcut recognizes P/T modifiers and grants or losses of unrelated keywords.
+Other statics, command-zone objects, effect records, nonempty entry counters
+and nonstandard card forms keep the prospective layer calculation.
