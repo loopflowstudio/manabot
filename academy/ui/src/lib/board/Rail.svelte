@@ -13,7 +13,7 @@
   import type { ExperienceFrame } from '$lib/types';
   import type { HistoryLine, HistoryTurn } from './history';
   import type { Segment } from './tell';
-  import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
+  import { offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
   import { targetNames } from './recent';
   import { formatProbability, type OfferEvidence } from './replay';
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
@@ -109,7 +109,8 @@
   const choosers = (placed: PlacedOffer): string => [isChosen(placed) ? 'you' : '', isFirst(placed) ? 'its choice' : ''].filter(Boolean).join(' · ');
 
   const context = $derived(frame.projection.decision_context);
-  const paid = $derived(committed(frame));
+  const paid = $derived(context?.paid ?? []);
+  const battlefield = $derived([...view.you.player.battlefield, ...view.opponent.player.battlefield]);
   const detail = $derived(context?.instruction ?? frame.prompt?.instruction ?? '');
   const secondary = $derived(view.buttons.filter(placed => placed !== view.primary));
   const mine = (controller: number): boolean => controller === frame.projection.agent.player_index;
@@ -399,10 +400,30 @@
           <p class="type-body text-ink-2" data-testid="decision-prompt">The live session is unavailable. These choices belong to the last recorded decision and cannot be submitted.</p>
         {:else if frame.prompt}
           <p class="type-prompt text-ink" data-testid="decision-prompt" data-kind={frame.action_space}><ManaText text={line} size={16} /></p>
+          {#snippet inspectPermanent(id: number, label: string)}
+            <button type="button" class="card-ref" data-object-id={id}
+              onclick={event => onpreviewpermanent(id, event.currentTarget)}
+              onmouseenter={event => onpreviewpermanent(id, event.currentTarget)}
+              onmouseleave={() => onpreviewpermanent(null, null)}
+              onfocus={event => onpreviewpermanent(id, event.currentTarget)}
+              onblur={() => onpreviewpermanent(null, null)}>
+              <ManaText text={label} size={13} />
+            </button>
+          {/snippet}
           {#if paid.length}
             <div class="committed" data-testid="decision-committed">
               <h3 class="type-caption text-ink-3">Committed to this cost</h3>
-              <ol>{#each paid as phrase, at (at)}<li class="type-body text-ink"><ManaText text={phrase} size={13} /></li>{/each}</ol>
+              <ol>
+                {#each paid as { phrase, object }, at (at)}
+                  <li class="type-body text-ink">
+                    {#if object && battlefield.some(permanent => permanent.id === object.display_id)}
+                      {@render inspectPermanent(object.display_id, phrase)}
+                    {:else}
+                      <ManaText text={phrase} size={13} />
+                    {/if}
+                  </li>
+                {/each}
+              </ol>
             </div>
           {/if}
           {#if context?.copy_order?.length}
@@ -410,17 +431,9 @@
               <h3 class="type-caption text-ink-3">Copies to resolve in this order</h3>
               <ol>
                 {#each context.copy_order as recipient (recipient.display_id)}
-                  {@const sameName = [...view.you.player.battlefield, ...view.opponent.player.battlefield]
-                    .some(permanent => permanent.name === recipient.label && permanent.id !== recipient.display_id)}
+                  {@const sameName = battlefield.some(permanent => permanent.name === recipient.label && permanent.id !== recipient.display_id)}
                   <li class="type-body text-ink">
-                    <button type="button" class="card-ref" data-object-id={recipient.display_id}
-                      onclick={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
-                      onmouseenter={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
-                      onmouseleave={() => onpreviewpermanent(null, null)}
-                      onfocus={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
-                      onblur={() => onpreviewpermanent(null, null)}>
-                      {recipient.label}{sameName ? ` · #${recipient.display_id}` : ''}
-                    </button>
+                    {@render inspectPermanent(recipient.display_id, sameName ? `${recipient.label} · #${recipient.display_id}` : recipient.label)}
                   </li>
                 {/each}
               </ol>

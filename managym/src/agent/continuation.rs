@@ -1816,7 +1816,7 @@ mod tests {
             },
             Decision::Retarget {
                 player,
-                object: Target::Player(player),
+                object: crate::flow::retarget::Retargeted::Stack(Target::Player(player)),
                 chosen: Vec::new(),
                 may_keep: false,
             },

@@ -965,7 +965,11 @@ impl Game {
             .filter(move |target| self.target_fits_clause(*target, requirement, &targeting, source))
     }
 
-    fn target_candidates(&self, target_spec: &TargetSpec, controller: PlayerId) -> Vec<Target> {
+    pub(super) fn target_candidates(
+        &self,
+        target_spec: &TargetSpec,
+        controller: PlayerId,
+    ) -> Vec<Target> {
         let graveyard = |owner| {
             self.state
                 .zones

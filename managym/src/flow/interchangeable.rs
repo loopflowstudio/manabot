@@ -1804,7 +1804,12 @@ impl<'a> ReferenceCensus<'a> {
                 chosen,
                 may_keep: _,
             } => {
-                self.mark_target(*object);
+                match object {
+                    super::retarget::Retargeted::Stack(target) => self.mark_target(*target),
+                    super::retarget::Retargeted::Copy(copy) => {
+                        self.walk_stack_object(&copy.stacked);
+                    }
+                }
                 for &target in chosen {
                     self.mark_target(target);
                 }

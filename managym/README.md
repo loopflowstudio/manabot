@@ -1483,7 +1483,8 @@ is `needs_choice`; once those are paid and only mana is owed, the plan is
 exact. The preview is a forecast only: what is committed to the cost is a fact
 of the pending decision, `decision_context.paid`, one phrase per object in the
 order committed ("Gray Ogre will tap when you finish") with the current
-object. It is there at every payment step, including one with no Pay offer. A
+object. Same-name reserved creatures include the board number from that object
+reference. It is there at every payment step, including one with no Pay offer. A
 chosen sacrifice leaves as the payment completes, so until then its phrase is
 "Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
 effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its

@@ -26,6 +26,7 @@ use crate::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ReplacementCandidate, ZoneEntry,
         },
+        retarget::Retargeted,
         sba::SbaProgress,
         statics::Asker,
         turn::OnceEachTurnKey,
@@ -949,14 +950,11 @@ pub enum Decision {
         limit: KeepLimit,
         kept: Vec<PermanentId>,
     },
-    /// `player` chooses a new target for the next slot of the stack object
-    /// (CR 115.7), after the targets `chosen` for the earlier slots, or
-    /// keeps the current one when `may_keep` ("you may choose new targets
-    /// for the copy"); later slots follow. The object's targets change only
-    /// once every slot is decided.
+    /// Choose the next target of a live stack object (CR 115.7) or a pending
+    /// copy (CR 707.10c). The full assignment commits after the last slot.
     Retarget {
         player: PlayerId,
-        object: Target,
+        object: Retargeted,
         chosen: Vec<Target>,
         may_keep: bool,
     },
@@ -2235,7 +2233,7 @@ impl Game {
                 chosen,
                 may_keep,
             } => {
-                let (changes, keep) = self.retarget_offer(*object, chosen, *may_keep);
+                let (changes, keep) = self.retarget_offer(object, chosen, *may_keep);
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::ChooseTarget,
@@ -3193,43 +3191,37 @@ impl Game {
             }
             (
                 Decision::Retarget {
-                    player,
                     object,
                     chosen,
                     may_keep,
+                    ..
                 },
-                Action::ChooseTarget { target, .. },
+                Action::ChooseTarget { .. } | Action::Decline { .. },
             ) => {
-                let (player, object, may_keep) = (*player, *object, *may_keep);
-                if !self.retarget_accepts(object, chosen, *target, may_keep) {
+                let target = match action {
+                    Action::ChooseTarget { target, .. }
+                        if self.retarget_accepts(object, chosen, *target, *may_keep) =>
+                    {
+                        Some(*target)
+                    }
+                    Action::Decline { .. } if *may_keep => self.retarget_keep(object, chosen),
+                    _ => None,
+                };
+                let Some(target) = target else {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("illegal new target".into()));
-                }
-                let mut chosen = std::mem::take(chosen);
-                chosen.push(*target);
-                let next = self.retarget_after(player, object, chosen, may_keep);
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
-                Decision::Retarget {
+                    return Err(AgentError("illegal target choice".into()));
+                };
+                let Decision::Retarget {
                     player,
                     object,
-                    chosen,
-                    may_keep: true,
-                },
-                Action::Decline { .. },
-            ) => {
-                let (player, object) = (*player, *object);
-                if !self.retarget_may_keep(object, chosen) {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("this target cannot stay".into()));
-                }
-                let mut chosen = std::mem::take(chosen);
-                let kept = self.state.stack_objects[self.stack_index_of(object).expect("retarget")]
-                    .targets()[chosen.len()];
-                chosen.push(kept);
-                let next = self.retarget_after(player, object, chosen, true);
+                    mut chosen,
+                    may_keep,
+                } = suspended.decision
+                else {
+                    unreachable!()
+                };
+                chosen.push(target);
+                let next = self.next_retarget(player, object, chosen, may_keep);
                 self.continue_resolution(suspended.frame, next);
                 Ok(())
             }

@@ -90,14 +90,6 @@ export function promptHint(frame: ExperienceFrame, view: BoardView): string | nu
   return 'Space pays automatically, or click lands to tap them yourself';
 }
 
-/**
- * What is committed to the cost being paid, in the engine's words and order:
- * a chosen sacrifice has not left yet.
- */
-export function committed(frame: ExperienceFrame): string[] {
-  return (frame.projection.decision_context?.paid ?? []).map(entry => entry.phrase);
-}
-
 /** Where passing priority on an empty stack leads: the next step, in words. */
 const NEXT_STEP: Record<string, string> = {
   BEGINNING_UNTAP: 'To draw', BEGINNING_UPKEEP: 'To draw', BEGINNING_DRAW: 'To main',

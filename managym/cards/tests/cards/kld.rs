@@ -652,3 +652,55 @@ fn crew_uses_one_board_before_any_selected_creature_taps() {
         );
     }
 }
+
+#[test]
+fn crew_reserves_each_same_named_contributor_by_exact_object() {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, select_card},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Cultivator's Caravan", "Hill Giant", "Gray Ogre"]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let giants = [
+        s.force_permanent_on_battlefield(0, "Hill Giant"),
+        s.force_permanent_on_battlefield(0, "Hill Giant"),
+    ];
+    // A counter makes both same-name creatures distinct legal offers.
+    s.game_mut().state.permanents[giants[1]]
+        .as_mut()
+        .unwrap()
+        .change_counters(managym::state::permanent::CounterKind::PlusOnePlusOne, 1);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, caravan, 1);
+    let mut phrases = Vec::new();
+    for giant in giants {
+        let mut branch = s.clone();
+        let object = card_of(&branch, giant);
+        select_card(&mut branch, object);
+        let snapshot = branch.snapshot();
+        branch.restore(&snapshot);
+        let context = branch.game().decision_context(PlayerId(0)).unwrap();
+        let [entry] = context.paid.as_slice() else {
+            panic!("expected one reserved creature");
+        };
+        let paid = entry.object.as_ref().unwrap();
+        assert_eq!(
+            paid.display_id,
+            branch.game().state.permanents[giant].as_ref().unwrap().id.0
+        );
+        assert_eq!(
+            entry.phrase,
+            format!("Hill Giant · #{} will tap when you finish", paid.display_id)
+        );
+        assert!(
+            !branch.game().state.permanents[giant]
+                .as_ref()
+                .unwrap()
+                .tapped
+        );
+        phrases.push(entry.phrase.clone());
+    }
+    assert_ne!(phrases[0], phrases[1]);
+}

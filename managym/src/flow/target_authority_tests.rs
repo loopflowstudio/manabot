@@ -1309,22 +1309,34 @@ fn copy_targets_change_as_one_assignment() {
     assert!(game.flush_triggers().is_none());
     let original = game.state.stack_objects.last().unwrap().as_target();
 
-    // "Change the target" of one slot: the other slot's object is taken.
-    assert_eq!(game.retarget_offer(original, &[], false), (vec![], false));
+    use crate::flow::{decision::Decision, retarget::Retargeted};
 
-    let copy = game.copy_stack_object(original, PlayerId(0)).unwrap();
-    assert_eq!(game.retarget_offer(copy, &[], true), (vec![b], true));
-    assert_eq!(game.retarget_offer(copy, &[b], true), (vec![a], false));
-    assert_eq!(game.retarget_offer(copy, &[a], true), (vec![], true));
+    // "Change the target" of one slot: the other slot's object is taken.
+    assert_eq!(
+        game.retarget_offer(&Retargeted::Stack(original), &[], false),
+        (vec![], false)
+    );
+
+    let Some(Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(original, PlayerId(0), &[])
+    else {
+        panic!("expected pending copy");
+    };
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![b], true));
+    assert_eq!(game.retarget_offer(&object, &[b], true), (vec![a], false));
+    assert_eq!(game.retarget_offer(&object, &[a], true), (vec![], true));
+    let Some(Decision::Retarget { object, .. }) =
+        game.next_retarget(PlayerId(0), object, vec![b], true)
+    else {
+        panic!("expected second target");
+    };
+    assert_eq!(game.state.stack_objects.len(), 1);
     assert!(game
-        .next_retarget(PlayerId(0), copy, vec![b], true)
-        .is_some());
-    // Publishing writes both targets at once.
-    assert!(game
-        .next_retarget(PlayerId(0), copy, vec![b, a], true)
+        .next_retarget(PlayerId(0), object, vec![b, a], true)
         .is_none());
-    let copied = &game.state.stack_objects[game.stack_index_of(copy).unwrap()];
-    assert_eq!(copied.targets(), [b, a]);
+    assert_eq!(game.state.stack_objects.len(), 2);
+    assert_eq!(game.state.stack_objects[1].targets(), [b, a]);
 }
 
 #[test]
@@ -1366,7 +1378,12 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();
     assert!(game
-        .next_retarget(player, stack, Vec::new(), true)
+        .next_retarget(
+            player,
+            crate::flow::retarget::Retargeted::Stack(stack),
+            Vec::new(),
+            true
+        )
         .is_some());
     assert_eq!(
         game.retarget_candidates(stack, 0),

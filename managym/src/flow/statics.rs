@@ -40,6 +40,8 @@ pub(crate) enum Asker<'a> {
     Source(ObjectId),
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a EntryChoice),
+    /// A spell copy choosing targets before it has an appearance.
+    PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a EffectFrame),
     /// An ability predicate evaluated without a retained source.
@@ -60,7 +62,7 @@ impl Asker<'_> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
             Self::Frame(frame) => frame.source(),
-            Self::SourceNotKept | Self::Rules => None,
+            Self::PendingSpell(_) | Self::SourceNotKept | Self::Rules => None,
         }
     }
 }
@@ -1358,10 +1360,16 @@ impl Game {
         predicate: &CardPredicate,
         view: impl FnOnce(PermanentId) -> Option<&'a Characteristics>,
     ) -> Option<PredicateSource<'a>> {
-        let object = asker.object()?;
         if !predicate.reads_source() {
             return None;
         }
+        if let Asker::PendingSpell(face) = asker {
+            return Some(PredicateSource {
+                name: &face.name,
+                chosen: None,
+            });
+        }
+        let object = asker.object()?;
         let permanent = self.state.permanent_of(object);
         let name = permanent
             .and_then(view)
@@ -1689,7 +1697,7 @@ impl Game {
 
     /// Power as printed, with a characteristic-defining ability evaluated
     /// for `you` (CR 604.3) instead of the printed star's placeholder.
-    fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
+    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
         printing.pt_cda().and_then(|(power, _)| power).map_or_else(
             || printing.power.unwrap_or(0),
             |value| self.off_battlefield_layer_value(value, printing, you),

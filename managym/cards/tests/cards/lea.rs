@@ -541,7 +541,9 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     s.set_player_mana_pool(0, "RR");
     cast(&mut s, "Fork");
     assert!(s.choose_target(original));
+    let announced = s.game().state.stack_objects.clone();
     resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects, announced);
     assert!(s.choose_target(Target::Permanent(dragon)));
     let [StackObject::Spell(charm), StackObject::Spell(copy)] =
         s.game().state.stack_objects.as_slice()
@@ -557,6 +559,120 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
     settle(&mut s);
     assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+#[test]
+fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
+    use managym::{
+        decision::{Command, SemanticError},
+        search_state::witness,
+    };
+
+    let mut s = five_color_setup(&[
+        "Arc Trail",
+        "Fork",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Shivan Dragon",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let departed = Target::Permanent(ogre);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(departed));
+    spend_colorless(&mut s);
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let exposed_targets = s
+        .game()
+        .semantic_decision_frame()
+        .unwrap()
+        .object_candidates;
+    assert!(!exposed_targets.is_empty());
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(departed));
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    let announced = s.game().state.stack_objects.clone();
+    resolve_top(&mut s);
+
+    let command = |branch: &Scenario, matches: fn(&Action) -> bool| {
+        let frame = branch.game().semantic_decision_frame().unwrap();
+        let offer_id = branch
+            .action_space()
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap() as u32;
+        Command {
+            command_id: format!("fork-{}-{offer_id}", frame.revision),
+            expected_revision: frame.revision,
+            offer_id,
+            answers: vec![],
+            object_preconditions: frame
+                .object_candidates
+                .into_iter()
+                .filter(|address| address.offer_id == offer_id)
+                .collect(),
+        }
+    };
+    let first = command(&s, |action| {
+        matches!(
+            action,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(0)),
+                ..
+            }
+        )
+    });
+    s.assert_zone_size(0, ZoneType::Stack, 2);
+    assert_eq!(s.game().state.stack_objects, announced);
+    s.game_mut().execute_semantic_command(&first).unwrap();
+    s.assert_zone_size(0, ZoneType::Stack, 2);
+    assert_eq!(s.game().state.stack_objects, announced);
+
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let keep = command(&s, |action| matches!(action, Action::Decline { .. }));
+    let stale_object = Command {
+        object_preconditions: exposed_targets,
+        ..keep.clone()
+    };
+    let snapshot = s.snapshot();
+    let mut restored = s.clone();
+    restored.restore(&snapshot);
+    assert_eq!(
+        serde_json::to_value(restored.game().semantic_decision_frame().unwrap()).unwrap(),
+        serde_json::to_value(frame).unwrap()
+    );
+    for branch in [&mut s, &mut restored] {
+        let before = witness(branch.game());
+        assert!(matches!(
+            branch.game_mut().execute_semantic_command(&first),
+            Err(SemanticError::StaleRevision { .. })
+        ));
+        assert_eq!(witness(branch.game()), before);
+        assert!(matches!(
+            branch.game_mut().execute_semantic_command(&stale_object),
+            Err(SemanticError::StaleObject)
+        ));
+        assert_eq!(witness(branch.game()), before);
+        branch.game_mut().execute_semantic_command(&keep).unwrap();
+        branch.assert_zone_size(0, ZoneType::Stack, 2);
+        let stack = &branch.game().state.stack_objects;
+        assert_eq!(stack.len(), 2);
+        assert_eq!(stack[0].as_target(), original);
+        assert_eq!(stack[1].targets(), [Target::Player(PlayerId(0)), departed]);
+    }
+    assert_eq!(witness(s.game()), witness(restored.game()));
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(dragon).is_some());
 }
 
 #[test]

@@ -112,6 +112,12 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
         );
         s.set_player_mana_pool(0, "BB11");
         cast(&mut s, "Black Sun's Zenith");
+        let snapshot = s.snapshot();
+        s.restore(&snapshot);
+        assert_eq!(
+            s.game().state.zones.top(ZoneType::Library, owner),
+            Some(revealed)
+        );
         choose_mode(&mut s, 11);
         settle(&mut s);
 

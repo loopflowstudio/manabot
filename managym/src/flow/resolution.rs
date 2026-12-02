@@ -1775,12 +1775,16 @@ impl Game {
                     })
             }
             Effect::CopyTriggeringObject => {
-                let copy = self.copy_stack_object(frame.context?, frame.controller)?;
-                self.next_retarget(frame.controller, copy, Vec::new(), true)
+                self.choose_copy_targets(frame.context?, frame.controller, &[])
             }
             Effect::ChangeTarget { may_keep, .. } => {
                 let object = self.present_primary_target(frame)?;
-                self.next_retarget(frame.controller, object, Vec::new(), *may_keep)
+                self.next_retarget(
+                    frame.controller,
+                    super::retarget::Retargeted::Stack(object),
+                    Vec::new(),
+                    *may_keep,
+                )
             }
             Effect::AdditionalCombatPhase { attackers } => {
                 self.state
@@ -1813,12 +1817,7 @@ impl Game {
                     .collect();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
-                        let copy = self.copy_stack_object_with_exceptions(
-                            spell,
-                            frame.controller,
-                            &resolved,
-                        )?;
-                        return self.next_retarget(frame.controller, copy, Vec::new(), true);
+                        return self.choose_copy_targets(spell, frame.controller, &resolved);
                     }
                     CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
                 };
@@ -3859,12 +3858,42 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
     ) -> bool {
-        if !self.target_is_legal(
+        self.target_fits_clause_from(
             target,
-            &requirement.spec,
+            requirement,
             targeting,
             Asker::Source(source.object()),
-        ) || (requirement.another && self.target_is_source(target, source))
+            Some(source),
+        )
+    }
+
+    pub(super) fn target_fits_pending_spell_clause(
+        &self,
+        target: Target,
+        requirement: &TargetRequirement,
+        targeting: &TargetingSource,
+        face: &PrintedCharacteristics,
+    ) -> bool {
+        self.target_fits_clause_from(
+            target,
+            requirement,
+            targeting,
+            Asker::PendingSpell(face),
+            None,
+        )
+    }
+
+    fn target_fits_clause_from(
+        &self,
+        target: Target,
+        requirement: &TargetRequirement,
+        targeting: &TargetingSource,
+        asker: Asker<'_>,
+        source: Option<AbilitySource>,
+    ) -> bool {
+        if !self.target_is_legal(target, &requirement.spec, targeting, asker)
+            || (requirement.another
+                && source.is_some_and(|source| self.target_is_source(target, source)))
         {
             return false;
         }
@@ -3872,10 +3901,16 @@ impl Game {
             let Target::GraveyardCard(card) = target else {
                 return false;
             };
-            let power = source
-                .reference()
-                .and_then(|object| self.permanent_power_or_lki(object))
-                .unwrap_or_else(|| self.object_pt(source.object()).0);
+            let power = match asker {
+                Asker::PendingSpell(face) => self.printed_power(face, targeting.controller),
+                _ => {
+                    let source = source.expect("live targeting source");
+                    source
+                        .reference()
+                        .and_then(|object| self.permanent_power_or_lki(object))
+                        .unwrap_or_else(|| self.object_pt(source.object()).0)
+                }
+            };
             return i32::from(self.object_mana_value(card)) <= power;
         }
         true

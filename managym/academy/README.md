@@ -166,8 +166,11 @@ details were not recorded.
 
 When a rule lets you see cards in the opponent's hand, their faces appear in
 the opponent's hand ribbon. While crewing or saddling, the decision rail shows
-the creatures you have selected to tap at finish. While ordering spell copies,
-it lists the recipients you have committed in resolution order.
+the creatures you have selected to tap at finish. If two creatures share
+a name, their board numbers distinguish them. Select a creature on the rail
+to inspect that exact permanent. While ordering spell copies, the rail lists
+the committed recipients in resolution order. A copy that lets you change its
+targets appears on the stack after you finish choosing.
 
 Academy uses native trivial-decision skipping, like every game runner: the
 engine resolves sole legal actions for either seat, so no forced prompt reaches

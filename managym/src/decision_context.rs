@@ -469,8 +469,20 @@ impl Game {
         if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {
             view.paid.extend(selected.iter().filter_map(|&selected| {
                 let object = self.paid_object(selected, viewer)?;
+                let duplicate = [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .flat_map(|player| self.iter_battlefield_permanents(player))
+                    .filter_map(|permanent| self.permanent_object(permanent))
+                    .any(|other| {
+                        other != selected && self.observed_object_name(other) == object.label
+                    });
+                let label = if duplicate {
+                    format!("{} · #{}", object.label, object.display_id)
+                } else {
+                    object.label.clone()
+                };
                 Some(PaidView {
-                    phrase: format!("{} will tap when you finish", object.label),
+                    phrase: format!("{label} will tap when you finish"),
                     object: Some(object),
                 })
             }));
@@ -590,6 +602,7 @@ impl Game {
                 Decision::CastDuringResolution { paid: false, .. } => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
                 Decision::CastDuringResolution { paid: true, .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),
                 Decision::DistributeCounters { .. } => ("distribute_counters", "Place the next counter on a tapped creature an opponent controls; each placement is one choice."),
+                Decision::Retarget { object: crate::flow::retarget::Retargeted::Copy(_), .. } => ("retarget", "Choose new targets for the copy, or keep its targets when offered. The copy goes on the stack after you finish."),
                 Decision::Retarget { .. } => ("retarget", "Choose a new target for the spell or ability on the stack, or keep its target when offered."),
                 Decision::ChooseToExile { .. } => ("choose_to_exile", "Choose up to one permanent from among those the resolving ability's controller's opponents control; every chosen permanent is then exiled."),
                 Decision::KeepPermanents { limit: crate::flow::decision::KeepLimit::AllBut { .. }, .. } => ("keep_permanents", "Choose a permanent to keep. Each player sacrifices the required number of eligible permanents they did not keep."),

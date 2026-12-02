@@ -124,6 +124,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "copy overrides faces",
     "copy exceptions",
     "spell being copied",
+    "stack object being copied",
     "ordered copy recipients",
     "remaining copy recipients",
     "copy front face",
@@ -1985,7 +1986,14 @@ pub(crate) fn project_decision(
             may_keep,
             ..
         } => {
-            out.target("retargeted stack object", *object);
+            match object {
+                crate::flow::retarget::Retargeted::Stack(target) => {
+                    out.target("retargeted stack object", *target)
+                }
+                crate::flow::retarget::Retargeted::Copy(copy) => {
+                    out.target("stack object being copied", copy.original())
+                }
+            }
             out.field("retarget", &(chosen.len(), may_keep));
             for target in chosen {
                 out.target("new target", *target);

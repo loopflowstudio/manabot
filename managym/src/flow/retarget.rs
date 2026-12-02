@@ -12,18 +12,54 @@
 //! still legal. A slot offers a change, or keeping its target, only when
 //! some choice for the later slots completes a legal assignment, so swaps
 //! and coupled changes are reachable. The stack object keeps its original
-//! targets until the last slot is decided; the final assignment and its
-//! targeting events are then published together.
+//! targets until the last slot is decided; a pending copy joins the stack only then.
+//! The final assignment and its targeting events are published together.
 
 use crate::{
+    cards::content_pack::default_content_pack,
     flow::{decision::Decision, game::Game, resolution::TargetingSource},
     state::{
         ability::TargetRequirement,
         effect::CopyException,
-        game_object::{AbilitySource, Object, PlayerId, Target},
+        game_object::{Object, PlayerId, Target},
         stack_object::StackObject,
     },
 };
+
+/// A live stack object or a copy whose final targets have yet to be chosen.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum Retargeted {
+    Stack(Target),
+    Copy(Box<PendingCopy>),
+}
+
+/// The original stack choices and the copy's face with exceptions applied.
+/// The copy receives its identity when its final targets go on the stack.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PendingCopy {
+    pub(super) stacked: StackObject,
+    #[serde(serialize_with = "serialize_copy_face")]
+    face: Option<Object>,
+}
+
+impl PendingCopy {
+    pub(crate) fn original(&self) -> Target {
+        self.stacked.as_target()
+    }
+}
+
+fn serialize_copy_face<S: serde::Serializer>(
+    face: &Option<Object>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(
+        &face
+            .as_ref()
+            .map(|object| default_content_pack().copiable_values(object)),
+        serializer,
+    )
+}
 
 /// A stack object's targets as a change of targets sees them.
 struct TargetChange {
@@ -40,17 +76,39 @@ struct TargetChange {
 }
 
 impl Game {
-    fn target_change(&self, object: Target) -> Option<TargetChange> {
-        let stacked = &self.state.stack_objects[self.stack_index_of(object)?];
+    fn target_change(&self, object: &Retargeted) -> Option<TargetChange> {
+        let (stacked, face, live) = match object {
+            Retargeted::Stack(target) => (
+                &self.state.stack_objects[self.stack_index_of(*target)?],
+                None,
+                Some(*target),
+            ),
+            Retargeted::Copy(copy) => (&copy.stacked, copy.face.as_ref(), None),
+        };
         let original = stacked.targets().to_vec();
         let indices = stacked.target_req_indices();
         // Single-clause activations store no indices.
         let clauses: Vec<usize> = (0..original.len())
             .map(|slot| indices.get(slot).copied().unwrap_or(0))
             .collect();
-        let requirements = self.stack_target_requirements(stacked);
+        let requirements = match (face, stacked) {
+            (Some(face), StackObject::Spell(spell)) => {
+                face.target_requirements_for_mode(spell.mode)
+            }
+            _ => self.stack_target_requirements(stacked),
+        };
         let controller = stacked.controller();
-        let source: AbilitySource = stacked.effect_source();
+        let source = stacked.effect_source();
+        let targeting = face.map_or_else(
+            || self.targeting_source(controller, source.object()),
+            |face| TargetingSource::printed(controller, face),
+        );
+        let fits = |target, requirement: &TargetRequirement| match face {
+            Some(face) => {
+                self.target_fits_pending_spell_clause(target, requirement, &targeting, face)
+            }
+            None => self.target_fits_clause(target, requirement, &targeting, source),
+        };
         let candidates = original
             .iter()
             .zip(&clauses)
@@ -58,8 +116,13 @@ impl Game {
                 requirements
                     .get(*clause)
                     .map_or_else(Vec::new, |requirement| {
-                        self.legal_clause_targets(requirement, controller, source)
-                            .filter(|target| target != current && *target != object)
+                        self.target_candidates(&requirement.spec, controller)
+                            .into_iter()
+                            .filter(|&target| {
+                                target != *current
+                                    && Some(target) != live
+                                    && fits(target, requirement)
+                            })
                             .collect()
                     })
             })
@@ -72,20 +135,12 @@ impl Game {
             candidates,
             originally_legal: Vec::new(),
         };
-        let targeting = self.targeting_source(controller, source.object());
         change.originally_legal = (0..change.original.len())
             .map(|slot| {
                 change
                     .requirements
                     .get(change.clauses[slot])
-                    .is_some_and(|requirement| {
-                        self.target_fits_clause(
-                            change.original[slot],
-                            requirement,
-                            &targeting,
-                            source,
-                        )
-                    })
+                    .is_some_and(|requirement| fits(change.original[slot], requirement))
                     && self.slot_rules_hold(&change, &change.original, slot)
             })
             .collect();
@@ -196,7 +251,7 @@ impl Game {
     /// the earlier slots keep theirs and the later ones may change.
     #[cfg(test)]
     pub(crate) fn retarget_candidates(&self, object: Target, slot: usize) -> Vec<Target> {
-        let Some(change) = self.target_change(object) else {
+        let Some(change) = self.target_change(&Retargeted::Stack(object)) else {
             return Vec::new();
         };
         if slot >= change.original.len() {
@@ -209,7 +264,7 @@ impl Game {
     /// next slot admits, and whether it may keep its target.
     pub(crate) fn retarget_offer(
         &self,
-        object: Target,
+        object: &Retargeted,
         chosen: &[Target],
         may_keep: bool,
     ) -> (Vec<Target>, bool) {
@@ -226,7 +281,7 @@ impl Game {
     /// Whether `target` is a legal change for slot `chosen.len()`.
     pub(crate) fn retarget_accepts(
         &self,
-        object: Target,
+        object: &Retargeted,
         chosen: &[Target],
         target: Target,
         may_keep: bool,
@@ -241,30 +296,30 @@ impl Game {
             && self.candidate_admits_completion(&change, chosen, target, may_keep)
     }
 
-    /// Whether keeping slot `chosen.len()`'s current target admits a legal
-    /// completion for the remaining slots.
-    pub(crate) fn retarget_may_keep(&self, object: Target, chosen: &[Target]) -> bool {
-        let Some(change) = self.target_change(object) else {
-            return false;
-        };
-        chosen.len() < change.original.len() && self.keep_admits_completion(&change, chosen)
+    /// The inherited target at the next slot, if keeping it admits a legal completion.
+    pub(super) fn retarget_keep(&self, object: &Retargeted, chosen: &[Target]) -> Option<Target> {
+        let change = self.target_change(object)?;
+        let &target = change.original.get(chosen.len())?;
+        self.keep_admits_completion(&change, chosen)
+            .then_some(target)
     }
 
-    /// The next `Decision::Retarget` after `chosen`, keeping each slot that
-    /// offers no change. Once every slot of a copy (`may_keep`) is decided,
-    /// publishes them and emits targeting events (CR 707.10c) for every target,
-    /// including kept ones. "Change the target" (`may_keep` false) changes
-    /// only the first slot that can change and leaves the rest untouched.
-    pub(crate) fn next_retarget(
+    /// Skip forced slots and publish only when the entire assignment is ready.
+    pub(super) fn next_retarget(
         &mut self,
         player: PlayerId,
-        object: Target,
+        object: Retargeted,
         mut chosen: Vec<Target>,
         may_keep: bool,
     ) -> Option<Decision> {
-        let change = self.target_change(object)?;
+        let change = self.target_change(&object)?;
+        // "Change the target" ends after the first change. Every other
+        // slot keeps its target, which was checked when this change was offered.
+        let finishing_single_change = !may_keep && !chosen.is_empty();
         while chosen.len() < change.original.len() {
-            if !self.retarget_changes(&change, &chosen, may_keep).is_empty() {
+            if !finishing_single_change
+                && !self.retarget_changes(&change, &chosen, may_keep).is_empty()
+            {
                 return Some(Decision::Retarget {
                     player,
                     object,
@@ -274,35 +329,35 @@ impl Game {
             }
             chosen.push(change.original[chosen.len()]);
         }
-        if may_keep {
-            self.publish_targets(object, chosen, true);
+        match object {
+            Retargeted::Copy(copy) => {
+                self.publish_copy(*copy, chosen);
+            }
+            Retargeted::Stack(target) if may_keep || finishing_single_change => {
+                self.publish_targets(target, chosen);
+            }
+            Retargeted::Stack(_) => {}
         }
         None
     }
 
-    /// Continue after a slot is decided: "choose new targets" moves to the
-    /// next slot; "change the target" keeps every later target.
-    pub(crate) fn retarget_after(
+    pub(super) fn choose_copy_targets(
         &mut self,
-        player: PlayerId,
         object: Target,
-        mut chosen: Vec<Target>,
-        may_keep: bool,
+        controller: PlayerId,
+        exceptions: &[CopyException],
     ) -> Option<Decision> {
-        if may_keep {
-            return self.next_retarget(player, object, chosen, true);
-        }
-        let index = self
-            .stack_index_of(object)
-            .expect("retargeted stack object");
-        chosen.extend_from_slice(&self.state.stack_objects[index].targets()[chosen.len()..]);
-        self.publish_targets(object, chosen, false);
-        None
+        let copy = self.prepare_copy(object, controller, exceptions)?;
+        self.next_retarget(
+            controller,
+            Retargeted::Copy(Box::new(copy)),
+            Vec::new(),
+            true,
+        )
     }
 
-    /// Write the final targets of `object` and emit targeting events: for
-    /// every target of a new copy, or for each changed target.
-    pub(crate) fn publish_targets(&mut self, object: Target, targets: Vec<Target>, copy: bool) {
+    /// Write the final targets of a live object and emit events for its changes.
+    fn publish_targets(&mut self, object: Target, targets: Vec<Target>) {
         let index = self
             .stack_index_of(object)
             .expect("retargeted stack object");
@@ -311,21 +366,22 @@ impl Game {
         let targeted: Vec<Target> = targets
             .iter()
             .zip(slots.iter())
-            .filter(|(new, old)| copy || new != old)
+            .filter(|(new, old)| new != old)
             .map(|(new, _)| *new)
             .collect();
         slots.copy_from_slice(&targets);
         self.emit_permanents_targeted(&targeted, object, controller);
     }
 
-    /// Copy a spell or ability on the stack under `controller` (CR 707.10);
-    /// returns the copy as a target.
+    #[cfg(test)]
     pub(crate) fn copy_stack_object(
         &mut self,
         object: Target,
         controller: PlayerId,
     ) -> Option<Target> {
-        self.copy_stack_object_with_exceptions(object, controller, &[])
+        let copy = self.prepare_copy(object, controller, &[])?;
+        let targets = copy.stacked.targets().to_vec();
+        Some(self.publish_copy(copy, targets))
     }
 
     fn copiable_stack_object(&self, object: Target) -> Option<(StackObject, Option<Object>)> {
@@ -354,44 +410,54 @@ impl Game {
         })
     }
 
-    pub(super) fn copy_stack_object_with_exceptions(
-        &mut self,
-        object: Target,
+    fn prepare_copy(
+        &self,
+        original: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
-    ) -> Option<Target> {
-        let (original, source) = self.copiable_stack_object(object)?;
-        let id = self.state.id_gen_mut().next_id();
-        let copy = match original {
-            StackObject::Spell(mut spell) => {
-                let mut source = source.expect("copiable spell has characteristics");
+    ) -> Option<PendingCopy> {
+        let (mut stacked, mut face) = self.copiable_stack_object(original)?;
+        match &mut stacked {
+            StackObject::Spell(spell) => {
                 if !exceptions.is_empty() {
-                    source.apply_copy_exceptions(exceptions);
+                    face.as_mut()
+                        .expect("copiable spell has a face")
+                        .apply_copy_exceptions(exceptions);
                 }
-                spell.object = self.create_spell_copy(source, id, controller);
                 spell.spent = spell.spent.without_mana();
-                // A stack copy was never cast using the original’s permission.
+                // A stack copy was never cast using the original's permission.
                 spell.flashback = false;
                 spell.from_prepared = false;
                 spell.exile_instead_of_graveyard = false;
-                spell.id = id;
                 spell.controller = controller;
-                StackObject::Spell(spell)
             }
-            StackObject::ActivatedAbility(mut ability) => {
-                ability.id = id;
-                ability.controller = controller;
-                StackObject::ActivatedAbility(ability)
+            StackObject::ActivatedAbility(ability) => ability.controller = controller,
+            StackObject::TriggeredAbility(triggered) => triggered.controller = controller,
+        }
+        Some(PendingCopy { stacked, face })
+    }
+
+    fn publish_copy(&mut self, copy: PendingCopy, targets: Vec<Target>) -> Target {
+        let PendingCopy { mut stacked, face } = copy;
+        let controller = stacked.controller();
+        let id = self.state.id_gen_mut().next_id();
+        match &mut stacked {
+            StackObject::Spell(spell) => {
+                spell.object = self.create_spell_copy(
+                    face.expect("copiable spell has a face"),
+                    id,
+                    controller,
+                );
+                spell.id = id;
             }
-            StackObject::TriggeredAbility(mut triggered) => {
-                triggered.id = id;
-                triggered.controller = controller;
-                StackObject::TriggeredAbility(triggered)
-            }
-        };
-        let target = copy.as_target();
-        self.push_to_stack(copy);
-        Some(target)
+            StackObject::ActivatedAbility(ability) => ability.id = id,
+            StackObject::TriggeredAbility(triggered) => triggered.id = id,
+        }
+        stacked.targets_mut().copy_from_slice(&targets);
+        let target = stacked.as_target();
+        self.push_to_stack(stacked);
+        self.emit_permanents_targeted(&targets, target, controller);
+        target
     }
 
     /// Put each prescribed-target copy on the stack, bottom first.
@@ -403,18 +469,11 @@ impl Game {
         targets: impl IntoIterator<Item = Target>,
     ) {
         for target in targets {
-            let Some(copy) = self.copy_stack_object_with_exceptions(spell, controller, exceptions)
-            else {
+            let Some(copy) = self.prepare_copy(spell, controller, exceptions) else {
                 break;
             };
-            let count = self
-                .state
-                .stack_objects
-                .last()
-                .expect("new stack copy")
-                .targets()
-                .len();
-            self.publish_targets(copy, vec![target; count], true);
+            let count = copy.stacked.targets().len();
+            self.publish_copy(copy, vec![target; count]);
         }
     }
 
@@ -453,7 +512,6 @@ impl Game {
             originally_legal: Vec::new(),
         };
         let targeting = TargetingSource::printed(controller, &face);
-        let source = stacked.effect_source();
         candidates
             .into_iter()
             .filter(|target| {
@@ -463,8 +521,12 @@ impl Game {
                         .requirements
                         .get(change.clauses[slot])
                         .is_some_and(|requirement| {
-                            self.target_fits_clause(*target, requirement, &targeting, source)
-                                && self.slot_rules_hold(&change, &assignment, slot)
+                            self.target_fits_pending_spell_clause(
+                                *target,
+                                requirement,
+                                &targeting,
+                                &face,
+                            ) && self.slot_rules_hold(&change, &assignment, slot)
                         })
                 })
             })
