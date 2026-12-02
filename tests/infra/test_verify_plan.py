@@ -272,6 +272,17 @@ def require_nextest() -> None:
         pytest.skip("cargo-nextest is unavailable")
 
 
+def published_junit(output: Path, runner_temp: Path, report_name: str) -> Path:
+    (entry,) = output.read_text().splitlines()
+    key, path = entry.split("=", 1)
+    assert key == "junit"
+    report = Path(path)
+    assert report.is_relative_to(runner_temp)
+    assert report.is_file()
+    assert report.as_posix().endswith(f"/ci/{report_name}")
+    return report
+
+
 @pytest.mark.usefixtures("require_nextest")
 def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
     card_checkout: Path, monkeypatch: pytest.MonkeyPatch
@@ -323,14 +334,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
             ("bash", "-eo", "pipefail", "-c", shell), cwd=root, check=False
         )
         assert result.returncode == expected
-        (entry,) = output.read_text().splitlines()
-        key, path = entry.split("=", 1)
-        assert key == "junit"
-        report = Path(path)
-        assert report.is_relative_to(runner_temp)
-        assert report.is_file()
-        assert report.as_posix().endswith(f"/ci/{report_name}")
-        reports.append(report)
+        reports.append(published_junit(output, runner_temp, report_name))
 
     failure, repaired = reports
     assert failure != repaired
@@ -355,6 +359,15 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
 ) -> None:
     checkout = card_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
+    report_name = "reports/rust-checks.xml"
+    write_source(
+        checkout, NEXTEST_CONFIG, f'[profile.ci.junit]\npath = "{report_name}"\n'
+    )
+    output = checkout / ".cache/github-output"
+    runner_temp = checkout / ".cache/runner-temp"
+    runner_temp.mkdir(parents=True)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
     manifest = checkout / "managym/Cargo.toml"
     manifest.write_text(
         manifest.read_text()
@@ -382,8 +395,8 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     receipt = checkout / ".cache/verify-plan.json"
     repo = Path(verify_plan.__file__).resolve().parents[1]
     workflow = (repo / ".github/workflows/ci.yml").read_text()
-    step = workflow.split("      - name: Check content-pack clone allocations\n")[1]
-    gate = shlex.split(step.splitlines()[0].removeprefix("        run: "))
+    step = workflow.split("      - name: Check content-pack clone allocations\n", 1)[1]
+    gate = shlex.split(step.split("        run: ", 1)[1].splitlines()[0])
     for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
         write_source(checkout, script, (repo / script).read_text())
     verify_plan.git(checkout, "add", ".")
@@ -413,17 +426,27 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     assert command[command.index("-E") + 1] == f"test(={witness})"
 
     for candidate, status in (
-        (test.replace("1, 1", "1, 2"), 100),
         ("// regression removed\n", 4),
         ("#[ignore]\n" + test, 4),
         (test.replace(witness, "another_test"), 4),
+        (test.replace("1, 1", "1, 2"), 100),
     ):
         source.write_text(candidate)
         with pytest.raises(subprocess.CalledProcessError) as failure:
             verify_plan.run(checkout, base)
         assert failure.value.returncode == status
         assert not receipt.exists()
+        output.unlink(missing_ok=True)
         assert subprocess.run(gate, cwd=checkout, check=False).returncode == status
+
+    failed_report = published_junit(output, runner_temp, report_name)
+    binary = "managym::content_pack_clone_allocations"
+    assert (
+        ElementTree.parse(failed_report).find(
+            f".//testsuite[@name='{binary}']/testcase[@name='{witness}']/failure"
+        )
+        is not None
+    )
 
     target.unlink()
     with pytest.raises(subprocess.CalledProcessError):
@@ -434,7 +457,11 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     target.write_text(harness)
     source.write_text(test + "// repaired clone implementation\n")
     verify_plan.run(checkout, base)
+    output.unlink()
     ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
+    repaired_report = published_junit(output, runner_temp, report_name)
+    assert failed_report != repaired_report
+    assert card_tests.junit_passes(repaired_report)[binary] == {witness}
     passed = json.loads(receipt.read_text())
     assert passed["base"] == base
     assert passed["result"] == "passed"
@@ -635,6 +662,7 @@ def test_allocation_check_rejects_a_passing_report_without_its_witness(
     monkeypatch.setattr(
         verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
     )
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     monkeypatch.setattr(sys, "argv", ["verify_plan.py", "allocation-check"])
     assert verify_plan.main() == 1
 

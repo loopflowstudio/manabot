@@ -94,6 +94,7 @@ jobs:
           uv run --no-project python scripts/verify_plan.py rust-suite
 
       - name: Check content-pack clone allocations
+        id: rust-allocation
         run: uv run --no-project python scripts/verify_plan.py allocation-check
 
       - name: Check snapshot footprint example
@@ -111,6 +112,14 @@ jobs:
         with:
           name: rust-test-junit
           path: ${{ steps.rust-tests.outputs.junit }}
+          if-no-files-found: ignore
+
+      - name: Upload content-pack clone allocation results
+        if: ${{ always() && steps.rust-allocation.outputs.junit != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-allocation-junit
+          path: ${{ steps.rust-allocation.outputs.junit }}
           if-no-files-found: ignore
 
       - name: Preserve regenerated conformance cases

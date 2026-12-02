@@ -497,7 +497,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite bypasses the `ci` profile's default filter and keeps its timeouts. The verifier publishes the configured fresh JUnit path for the card test ownership check and artifact upload, including upload on test failure. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite bypasses the `ci` profile's default filter and keeps its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
@@ -506,6 +506,11 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release` |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
+
+The card test ownership check reads the full suite's JUnit report. Rust Tests
+uploads that report as `rust-test-junit` and the content-pack clone allocation
+report as `rust-allocation-junit`. Each report is uploaded when nextest writes
+it, including when a test fails.
 
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A

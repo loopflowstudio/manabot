@@ -294,17 +294,33 @@ def workflow_job_blocks(workflow_text: str) -> dict[str, str]:
     return {job: "\n".join(lines) for job, lines in blocks.items()}
 
 
-def test_rust_job_checks_and_uploads_the_published_junit_report() -> None:
+def test_rust_job_checks_suite_junit_and_uploads_both_reports() -> None:
     rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
     producer, consumers = rust.split("      - name: Check card test ownership\n")
     guard, upload = consumers.split("      - name: Upload Rust test timings\n")
-    report = "${{ steps.rust-tests.outputs.junit }}"
+    suite_upload, allocation_upload = upload.split(
+        "      - name: Upload content-pack clone allocation results\n"
+    )
+    allocation_upload = allocation_upload.split("\n      - name:", 1)[0]
+    allocation = producer.split(
+        "      - name: Check content-pack clone allocations\n", 1
+    )[1]
+    allocation = allocation.split("\n      - name:", 1)[0]
 
     assert "id: rust-tests" in producer
-    assert f"JUNIT: {report}" in guard
+    assert "id: rust-allocation" in allocation
+    assert "JUNIT: ${{ steps.rust-tests.outputs.junit }}" in guard
     assert 'scripts/card_tests.py --junit "$JUNIT"' in guard
-    assert "if: ${{ always() &&" in upload
-    assert f"path: {report}" in upload
+    for step, artifact, block in (
+        ("rust-tests", "rust-test-junit", suite_upload),
+        ("rust-allocation", "rust-allocation-junit", allocation_upload),
+    ):
+        report = f"steps.{step}.outputs.junit"
+        assert f"if: ${{{{ always() && {report} != '' }}}}" in block
+        assert "uses: actions/upload-artifact@v4" in block
+        assert f"name: {artifact}" in block
+        assert f"path: ${{{{ {report} }}}}" in block
+        assert "if-no-files-found: ignore" in block
 
 
 def test_python_unit_provisions_nextest_for_the_verifier_fixture() -> None:

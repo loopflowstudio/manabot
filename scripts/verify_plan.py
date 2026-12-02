@@ -685,15 +685,15 @@ def main() -> int:
             )
         elif args.action == "run":
             run(root, args.base)
-        elif args.action == "allocation-check":
-            execute_rust_check(
-                root, ALLOCATION, {**os.environ, "CARGO_BUILD_JOBS": "2"}
-            )
         else:
             output = os.environ.get("GITHUB_OUTPUT")
-            execute_rust_check(
-                root,
-                Command(
+            env = dict(os.environ)
+            check: RustCheck | Command
+            if args.action == "allocation-check":
+                check = ALLOCATION
+                env["CARGO_BUILD_JOBS"] = "2"
+            else:
+                check = Command(
                     CARGO_CWD,
                     (
                         "cargo",
@@ -703,8 +703,11 @@ def main() -> int:
                         "ci",
                         "--ignore-default-filter",
                     ),
-                ),
-                dict(os.environ),
+                )
+            execute_rust_check(
+                root,
+                check,
+                env,
                 github_output=Path(output) if output else None,
             )
     except subprocess.CalledProcessError as error:
