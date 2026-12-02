@@ -258,10 +258,24 @@ clone, not through a cold native restore. R1's bargain branch of
 `can_pay_cast_with_targets` still builds its model without the casting
 reservation (Slice 20 may fold it into the R3 obligation rework).
 
-### Slice 20 — payer allocation (R3–R5) and release check: next
-Then refresh Academy fixtures and rerun the Slice 17 release-check suites
-(full suites to CI). This is the last planned pass; anything a fifth
-review finds in the fixture-only graveyard-mana payer goes to Deferred.
+### Slice 20a — R3 payer allocation: built (`4747d6a83`)
+`Obligation::Delve` (search chooses how many cards delve takes, competing
+with graveyard-mana exiles; lowered to the old discount when nothing
+competes), forage as an `Exile` obligation via `Forage`, per-class delve
+and forage picks, one `activation_exile_obligation`. Engine lib 612,
+blb/tdm 30, vow 61 (debug). Not done in 20a: `ManaActivation` still stores
+an empty candidate list for ordinary sources; coupled boards still discount
+delve natively (graveyard less later `Exile` counts) and do not withhold a
+chosen forage card from the native delve — both are R4 work.
+
+### Slice 20b — R4, R5 and release check: next
+R4 (coupled `CoupledPayment::plan` carries the chosen card; drop the
+whole-cost fallback in `graveyard_exile_choice_payable`; also the two
+coupled gaps above), R5 (graveyard exile as an `ActivationFacts`
+mutation for sources whose output reads the graveyard). Then refresh
+Academy fixtures and rerun the Slice 17 release-check suites (full suites
+to CI). Anything a further review finds in the fixture-only
+graveyard-mana payer goes to Deferred.
 
 ## Deferred findings
 - **Cast sequence ownership (R2).** New Task: the announcing operation owns
