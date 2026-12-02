@@ -1,13 +1,9 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–6 built native metadata, archive compatibility, frame-owned
-programs, parents, additive asking context, program roles, native join misses
-and targeted inline clauses. Printed slices stopped at the prepared spell
-collision. The concept review at `fb4df61dd` (`scratch/concept-review.html`)
-found the hold-or-miss rule covers abilities only: stacked spell frames never
-state a miss, inline frames mark a miss without always carrying their text,
-and activations compare effects found anywhere. Its recommendations were taken
-headlessly (marked **[review]**) and make up pass 7 before slices.
+Status: Passes 1–7 built native join metadata, archive compatibility, retained
+programs and reference joins, parent and asking-frame context, and printed
+ability, mode and targeting-clause slices. Pass 8 verifies the combined path
+and measures its cost.
 
 ## Docs
 
@@ -16,9 +12,8 @@ headlessly (marked **[review]**) and make up pass 7 before slices.
 - `manabot/backends/mlx.md` (`explicit_joins` backend coverage)
 - `managym/README.md` (packed archive widths and native continuation metadata)
 
-Realign (pass 4) removed present-tense slice claims from all three manabot
-docs, because slices are unbuilt. Restore them in the slices pass using
-Decision 9's hold-or-miss rule.
+The docs describe printed slices and retained programs under the hold-or-miss
+rule.
 
 ## Outcome
 
@@ -277,29 +272,11 @@ to flipping the fresh default in this PR at ship-review.
 5. **Additive asking context, program roles and native join misses**: `f431efaf7`.
 6. **Targeted inline trigger clauses**: `e64287179`. Printed slices stopped on
    the prepared spell collision (resolved by Decision 10).
-7. **One hold-or-miss rule, then printed slices** (next). Native: Decision 10's
-   stacked spell miss, always-carried inline effects and full-ability
-   activation comparison with `actions.reads_own_program`; update
-   `observability.rs`, `__init__.pyi`, `protocol/*.schema.json` if touched,
-   `tests/public_api.json`. Regressions: the Heartwood/Codie position below
-   (two misses with equal programs, the hand-cast Crafter holds), a stacked
-   Adventure or Omen misses, a reflexive untargeted inline trigger carries its
-   effects, a granted activation offer misses. Then build slices on that one
-   gate: catalog keys ability `(def, ability)`, spell `(def, profile)`, mode
-   and clause under each, binding, preparation, Torch/MLX encoders and
-   inference cache; misses read slice 0 and join clauses to own-program
-   positions (older captures: a source program without the marker counts as a
-   miss; clause joins need a real clause-start marker). Restore the docs'
-   slice bullet. Owed from pass 6, run first: `cargo test --manifest-path
-   managym/Cargo.toml -p managym-cards --test cards
-   earth_rumble_earthbends_then_your_creature_fights_theirs`, rebuild the dev
-   extension, `tests/model/test_explicit_joins.py::test_saved_policy_reads_archived_inline_trigger`
-   and `tests/model/test_pinned_pilot.py::test_recorded_game`. If the recorded
-   game contains an inline trigger, the inline change needs
-   `scripts/pinned_pilot.py record --reason`.
-8. **Combined parity, public API and overhead measurement.** Measure context
-   norms for long programs and the appended physical bytes, including a
-   stacked Omen and a prepared spell.
+7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
+8. **Combined parity, public API and overhead measurement** (next). Run the
+   Done when matrix and measure host preparation, forward, long-program
+   context norms and appended physical bytes on real observations. Include
+   a stacked Omen and a prepared spell.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -329,17 +306,24 @@ ordinals changed. Torch and MLX agreed in float32 after a safetensors load,
 the format-1 archive and v8 captures still loaded, and the pinned pilot
 reproduced its recorded game.
 
-Pass 6's Earth Rumble regression failed at the missing clause positions on
-the previous extension. Supplying the reflexive effect-list tokens directly
-from the native card catalog made the archive and saved-policy round-trip
-pass on that extension. The live position reaches clauses 0 and 1 in turn,
-then keeps both targets on the stacked trigger.
-Ruff and the public API snapshot check passed. The focused debug build was
-still compiling after 15 minutes on the shared host and was stopped. Run
-`cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards earth_rumble_earthbends_then_your_creature_fights_theirs`,
-then rebuild the dev extension for
-`tests/model/test_explicit_joins.py::test_saved_policy_reads_archived_inline_trigger`
-and `tests/model/test_pinned_pilot.py::test_recorded_game`.
+Pass 6's owed Earth Rumble debug check passed. Both the archived inline
+trigger round-trip and pinned pilot passed against the pass 6 extension.
+
+Pass 7's seven focused Rust checks covered Earth Rumble, the untargeted
+reflexive trigger, Heartwood Crafter and Codie's copy, the Omen, a granted
+activation offer and the complete observation field audit. The first wheel
+exposed two failures. Fabled Passage's layer-supplied spending purpose made
+equality miss an unchanged printed ability. A misplaced reading made archive
+preparation read the appended action flag past the 0.3.1 row. Comparing in
+the same spending context and using a host-only reading address those cases.
+
+The rebuilt CPython 3.13 dev wheel passed six focused Python checks,
+including Abrade's cast, modes, clause, stack and prepared batching, Momo's
+printed mode offers after its source left, Earth Rumble's packed capture and
+saved policy, the pinned pilot, Torch–MLX frame parity and the original
+format-1 archive. Torch and cached MLX also agreed on Abrade's mode logits and
+value in float32. The public API snapshot and Ruff passed. Pass 8 retains the
+broader precision and layout matrix and overhead measurement.
 
 ## Pass 4 counterexample (keep as regression)
 
@@ -397,7 +381,7 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 - **Program weight in frame context.** A frame's context is the mean of its
   relation rows plus the sum of its program token outputs, so a 40-token
   program weighs forty rows. The output layer starts at zero and no harm has
-  been observed. Pass 7 checks the norms.
+  been observed. Pass 8 checks the norms.
 
 ## Exclusions
 

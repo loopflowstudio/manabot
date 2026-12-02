@@ -64,3 +64,14 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     program with `reads_own_program` always means "does nothing".
 17. Q4: spell and inline programs add fact rows for every model now; pass 8
     measures the cost rather than gating the change on it.
+18. Activation equality supplies the printed ability with the offer's
+    spending context before comparing. Fabled Passage exposed that layers
+    attach this payment metadata even to an unchanged, cost-free ability.
+    The priced cost, effects and granted or inherited origin still
+    participate in equality.
+19. Cast offers use the same miss column when their effective spell rules
+    differ from the announced printed profile. A standalone viewer JSON
+    restore has no offer witness and uses slice zero for cast and activation
+    offers. Packed captures retain the witness.
+20. Catalog keys with identical expanded token sequences share a slice
+    row. This keeps the cached table bounded by distinct programs.
