@@ -169,41 +169,29 @@ Deferred to Slice 9: the LLM decision-history transition (needs a day/night fiel
 decision-memory record context; test two successive night positions and a
 replay fork).
 
-### Slice 9 — one damage batch, batched exile cost, linked sets, damaged binding, prompt
-- **F2 Arsonist.** Lifelink Arsonist hitting Hill Giant + player gains 1 twice
-  (should be 2 once; Exemplar of Light sees two triggers). Keep three
-  independent up-to-one clauses; resolve one damage batch over surviving
-  bindings (same permanent in two roles allowed). `lifelink_gains` already
-  groups per source per batch.
-- **F3 Wolfrider.** Three Gray Ogres + a `CardsLeaveYourGraveyard` gain-1
-  listener → 3 life (should be one occurrence; receipt still lists three).
-  Reserve exact objects in the pending payment, commit one `EventBatch`;
-  expose remaining count in `project_pending_payment`/Academy prompt/v11
-  continuation; draft survives reconnect; stale Command moves nothing. Move
-  eligibility into shared payment admission: `priority_card_ability_actions`
-  offers the cost from hand with an empty graveyard → empty non-terminal
-  `LookAndSelect`. Don't exclude the source unconditionally; count without
-  sorting the graveyard each priority scan, fold only when emitting offers.
-  Same batch semantics for forage's three-card branch (keep Food option, delve
-  per-mana). Preserve the review's mana checks (restricted red floats on
-  manual, used on auto; three units + three exact exiles in receipts).
-- **F4 Visionary/Koh.** Koh acquiring Visionary's pair: play the exiled
-  Mountain → zero triggers (should trigger). Pass the firing ability's
-  `LinkedAbilitySource { creator, set }` into the link comparison; carry the
-  activation-time face from `ActivatedAbilityOnStack` into
-  `resolve_activated_ability`. Re-grant control: an exile from an old grant
-  stays unlinked (Boiling Rock Rioter/Koh test).
-- **F7 DamagedThisWay.** Ping own Gray Ogre, then 1 to a player, then "can't
-  block" DamagedThisWay → Ogre can't block (stale binding). Each damage
-  instruction starts empty (`DealDamageToPlayer` uses `EventBinding::None`;
-  Fight's early return). Test player-only, prevented and skipped instructions
-  after a permanent hit.
-- **F6 Revealing Eye prompt.** `decision_context.rs::DiscardFromRevealedHand`
-  reads `optional` (Duress stays mandatory); `agent/effect_execution.rs` keeps
-  `optional` in the obligation projection.
+### Slice 9 — F2–F7 fixes: built (`59ca0e4e6`)
+Arsonist clauses → one `Simultaneously` damage batch; graveyard-exile cost and
+forage reserve cards on the receipt (`How::Exiled`, `Printed`/`Forage`) and
+exile them in `announced_cost_batch`; `activation_cards_available` admits
+discard/exile costs for every activation zone; projection field `cards to
+exile remaining`; `PlaysExiledWithThis` matches the firing trigger's set
+(`TriggerOwner`), activated frames keep `ability_face`; damage instructions
+clear `frame.damaged`; Revealing Eye prompt/projection read `optional`.
+Checked: vow (44), blb forage, observability forage, tla koh/jailer/exile,
+fdn departure/linked. New execution tokens `optional`, `cards to exile
+remaining` need the freeze checks below.
 
-After Slice 9: rerun the catalog freeze checks (pinned pilot, record
-vocabulary, public API, Academy fixtures) and the two failing debug suites.
+### Slice 10 — decision-history day/night, rebuild, catalog freeze
+- `DecisionContext` (`agent/decision_memory.rs`, `deny_unknown_fields`) gains
+  `day_night: Option<DayNight>` (`serde(default, skip_serializing_if)` so old
+  records read and records at neither keep their bytes); mirror in
+  `managym/decision_memory.py`; `_memory_lines` prints it as a context field.
+  Decide whether decision-memory rows encode it (policy input shows
+  everything) or say why not; check `tests/model/test_pinned_pilot.py`.
+  Test two successive night positions and a replay fork.
+- Rebuild the extension once; rerun pinned pilot, record vocabulary,
+  public API, `scripts/refresh_academy_fixtures.py`,
+  `tests/semantic/test_text_observation.py` (Slice 8 setter assertion).
 
 ---
 

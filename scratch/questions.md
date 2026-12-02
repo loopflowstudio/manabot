@@ -25,8 +25,8 @@
 - `DayNight` stays `Day`/`Night` in serde (learning tokens, rules JSON); the
   experience wire uses a lowercase schema-only `DayNightWire` and a serde
   `with` module in `experience.rs` rather than renaming the native enum.
-- Volatile Arsonist deals its damage as three sequential target clauses (Way
-  of the Warlord precedent), not one simultaneous damage event.
+- Volatile Arsonist: three empty clauses, then one `Simultaneously` over
+  `ClauseTarget(0..3)` (Drakuseth precedent) (Slice 9).
 - `DayNight` serializes as `Day`/`Night` (learning tokens, rules JSON); the
   observation/Python wire name is lowercase via `DayNight::name`.
 - VOW has no set ledger under `.lf/wave/coverage/research/standard-2026-11/sets/`
@@ -44,3 +44,10 @@
 - Arsonist sequential damage clauses → one damage batch.
 - Graveyard-exile cost moving each card at once → reserve, then one batch.
 - `PlaysExiledWithThis` on the current printed set → the firing ability's linked set.
+- Slice 9: reserved graveyard exiles stay on the receipt under their
+  graveyard ids (like reserved sacrifices); the receipt projection labels
+  them "exiled" before they move, with `cards to exile remaining` beside it.
+  Delve candidates do not exclude forage-reserved cards (no installed card
+  has both).
+- Slice 9: the graveyard-exile cost no longer excludes its own source; a
+  predicate says "other" when a card needs it.
