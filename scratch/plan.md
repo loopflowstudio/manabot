@@ -67,11 +67,11 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 12 — Built in `8e83472eb` (F9, F10). `TurnCount::{CardsDrawn, PermanentsSacrificed}` and `Condition::this_turn_at_least(who, count, n)` replace `CardsDrawnAtLeast`, `SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast`, `CreatureDiedThisTurn` and `EffectValue::PermanentsSacrificedThisTurn` (ten tokens retired in `token_renames.rs`); the printed wording survives through `this_turn_at_least_text` (directed test `this_turn_thresholds_keep_their_printed_wording`). `LifeTotal`/`LifeAboveStarting`/`TurnHistory` share one resolution-only arm accepting `EachPlayer`. Debug checks passed: full `fra` (164), `fdn` (202), `tla` (493), `observability` (97) roots, `mkm::`/`mid::`/`zen::`, engine lib `coupled`/`statics::`/`ability_description` filters. Deferred (no venv in this checkout; host load ~27): extension rebuild, pinned pilot (token-only change on Lyra/morbid/sacrifice cards; record a break if it drifts), record/effect vocabulary, `public_api.py check`, Academy fixture refresh if digests move.
 
-Slice 13 — built (`b88b57e8c`, fixtures refreshed after it): four thresholds use `this_turn_at_least`; threshold text is one clause per `TurnCount`. Python checks pass (pinned pilot, vocabularies, public API); Academy refresh moved digests only, no labels.
+### Slice 13 — Built in `b88b57e8c` (fixtures `ae00570ce`, F12, F13): four thresholds use `this_turn_at_least`; threshold text is one clause per `TurnCount`. Python checks pass (pinned pilot, vocabularies, public API); Academy refresh moved digests only, no labels.
 
 ## Status
 
-All 103 cards are built (existing composition 93/93, event history 40/40); Slices 1–13 are built. Remaining: `compress`, `pr-publish`, `ship-review`. Engine Budget digests moved (card-perf above): adopt with `scripts/engine_budget.py record --reason` when CI runs.
+All 103 cards are built (existing composition 93/93, event history 40/40); Slices 1–13 are built and the implementation loop is closed (decision pass 2: no concept review after Slice 13 named new work; its 145-line text change in `managym/src/agent/ability_description.rs` needs no further pass). Remaining: `compress`, `pr-publish`, `ship-review`. Engine Budget digests moved (card-perf above): adopt with `scripts/engine_budget.py record --reason` when CI runs.
 
 ## Review findings settled
 
