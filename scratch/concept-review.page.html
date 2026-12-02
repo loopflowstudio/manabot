@@ -1,40 +1,45 @@
-<h1>Concept review: the minimal public fact log, read as its first user</h1>
+<h1>Concept review: the public fact log after the read and storage pass</h1>
 
-<p><strong>Area taken:</strong> the whole MTG-558 PR 1 branch as it stands after the
-minimalism pass, against its base on <code>main</code>: the native log
-(<code>managym/src/agent/public_facts.rs</code>), the grouped read
-(<code>public_facts/groups.rs</code>), the public board
-(<code>Observation::public</code>), the rules hooks, and the private Python reader
+<p><strong>Area taken:</strong> the whole MTG-558 PR 1 branch at <code>8a9ebcd05</code> against
+<code>main</code>: the native log (<code>managym/src/agent/public_facts.rs</code>), the grouped
+read (<code>public_facts/groups.rs</code>), the public board
+(<code>Observation::public</code>), the rules hooks and the private Python reader
 <code>_public_groups</code>. I read it as the person who writes PR 2 against it, because the
-request was to confirm this is the simplest first version before building on it.</p>
+standing request is "the simplest, the most minimal model and then I'll take a look".</p>
 
-<p><strong>Answer:</strong> yes, the model is now the right one. A fact is one public
-commitment or pass with one board; a group is a fact plus the passes that followed on that
-board; a read is a suffix of groups ending on the current board. The previous page's findings
-f1–f5, 2a and 3b are all in the code. What is left is five leftovers, none of them a concept
-error: four rules the reader must learn that buy PR 1 and PR 2 nothing, and one storage
-structure built for a caller that does not exist. Together they are roughly 110 lines and four
-sentences of the contract. None blocks merging; all are cheaper to remove before PR 2 codes
-against them.</p>
+<p><strong>Answer:</strong> it is ready to look at. The three findings of the previous page
+(f1 read shape, f2 role cap, f3 storage) are in the code as described, and the model is three
+ideas with one owner each: a <em>fact</em> is one public commitment or pass with one board; a
+<em>group</em> is a fact plus the passes that followed on that board; a <em>read</em> is a suffix
+of groups, their boards, then the board now. The non-test code is 730 lines of Rust and a
+90-line binding. I found no concept that is wrong. What is left is one half-applied naming
+rule (small, this work), one already-deferred naming choice, and one fact that lives beside
+the board because the policy input has never carried it (a separate outcome).</p>
 
 <h2>One interaction, walked</h2>
 
-<p>PR 2 replays a recorded self-play game and builds a hand-prediction example at each of the
+<p>PR 2 replays a recorded self-play game and builds one hand-prediction example at each of the
 viewer's decisions.</p>
 
 <ul>
-  <li><strong>Normal path.</strong> Reset the scalar env, call
-  <code>_enable_public_facts(env)</code>, replay the actions, read
-  <code>_public_groups(env, layout, viewer)</code> once at the end. Each group names its kind,
-  actor, passers, roles and a row in <code>boards</code>. This works and reads cleanly in
-  Rust. In Python the group is a 10-tuple and the reader indexes it by position.</li>
-  <li><strong>Failure.</strong> A player attacks with 17 creatures. The fact carries 34 roles
-  (attacker and defender each). Every read whose suffix includes that fact now raises a
-  capacity error for <code>group_roles</code>, although the export is a ragged list with
-  offsets and has no fixed width to overflow.</li>
-  <li><strong>Recovery.</strong> There is none short of reading from a cursor past that fact,
-  which loses the declaration, or dropping the game from the dataset. The native log still
-  holds all 34 roles; only the read refuses.</li>
+  <li><strong>Normal path.</strong> Reset, <code>_enable_public_facts(env)</code>, then at each
+  viewer decision call <code>_public_groups(env, layout, viewer, since=cursor)</code> and keep the
+  returned <code>cursor</code>. The reply is exactly what the example needs: the groups since the
+  last decision, their commit boards, and a last row that is the board the viewer is deciding
+  on. Header fields are read by name. A group's roles are
+  <code>group_roles[role_offsets[g]:role_offsets[g+1]]</code>.</li>
+  <li><strong>Failure.</strong> The opponent attacks with 17 creatures. The read returns all 34
+  roles (the previous page's failure is gone). The remaining real failure is a board that
+  exceeds the layout's row limits, which raises the same typed capacity error as any
+  observation; the reader's recovery is the one it already has, a wider layout.</li>
+  <li><strong>Recovery from a split group.</strong> A pass made after the reader's cursor can
+  belong with a commitment before it. The suffix reports that pass as its own pass run with the
+  same board, which is the causally correct view at that decision; a reader that wants the
+  whole group re-reads from its <code>first_fact</code>. One full read at the end of the game
+  gives the canonical grouping. Both are deterministic, and nothing stored changes.</li>
+  <li><strong>Rollback.</strong> A rolled-back payment restores the log with the game
+  (<code>rollback_snapshot</code> clones two <code>Vec</code>s; boards are shared). Search
+  clones carry no log.</li>
 </ul>
 
 <h2>Domain concepts against code concepts</h2>
@@ -48,226 +53,174 @@ viewer's decisions.</p>
       <td>The board both players can see</td>
       <td><code>Observation::public(game)</code>, rebased by <code>public_for_viewer</code></td>
       <td><strong>Yes</strong></td>
-      <td>"No viewer" is one <code>Option&lt;PlayerId&gt;</code> through the existing projection. Nothing to change.</td>
+      <td>Nothing.</td>
+    </tr>
+    <tr>
+      <td>Lands played this turn</td>
+      <td><code>PublicBoard.lands_played</code>, exported as a list parallel to <code>boards</code></td>
+      <td><strong>No</strong></td>
+      <td>A public rules fact (CR 305.2) with no place on the board, because v11 policy input has never had it. It is the only reason <code>PublicBoard</code> is a type and the read has a side list. See f2.</td>
     </tr>
     <tr>
       <td>A public commitment or a pass</td>
       <td><code>PublicFact { id, board, actor, step, kind, roles }</code></td>
       <td><strong>Yes</strong></td>
-      <td>One board per fact, passes recorded at the single rules site.</td>
+      <td>One board per fact; passes recorded at the one rules site, automatic ones included.</td>
     </tr>
     <tr>
       <td>What kind of commitment</td>
-      <td><code>PublicFactKind</code> (6) + <code>PublicGroupKind</code> (the same 6, renamed) + <code>PublicChoice</code> (7) with <code>amount</code>, <code>amount2</code>, <code>definition</code></td>
+      <td><code>PublicFactKind</code> (6), <code>PublicGroupKind</code> (the same 6 respelled), <code>PublicChoice</code> (7) with <code>amount</code>, <code>amount2</code></td>
       <td><strong>Partly</strong></td>
-      <td>One idea under two names (<code>Passed</code>/<code>PassRun</code>, <code>LandPlayed</code>/<code>PlayLand</code>), and one name, <code>amount</code>, for mana paid, cards looked at and mulligans taken. See f4.</td>
+      <td>Unchanged from the last page and deliberately deferred: one idea under two names, and <code>amount</code> meaning mana, cards looked at or mulligans by kind. See f3.</td>
     </tr>
     <tr>
       <td>An action and who passed on it</td>
-      <td><code>PublicGroup</code>, derived by <code>group_facts</code> from a suffix</td>
+      <td><code>PublicGroup</code>, derived by <code>group_facts</code></td>
       <td><strong>Yes</strong></td>
-      <td>Derived, never stored. A pass joins the previous group exactly when it shares its board.</td>
-    </tr>
-    <tr>
-      <td>The objects involved</td>
-      <td>Six <code>PublicRole</code>s joined to commit-board coordinates; <code>Paid</code> read from the <code>PaymentReceipt</code></td>
-      <td><strong>Yes</strong></td>
-      <td>The 32-role read limit is the exception: a cap on a list that has no width. See f2.</td>
-    </tr>
-    <tr>
-      <td>"Where I got to"</td>
-      <td>Fact cursor: <code>since</code> in, <code>cursor</code> out, <code>tail_closed</code></td>
-      <td><strong>Yes</strong></td>
-      <td>Explicit and reader-owned. <code>tail_closed</code> stays; see the counterexample below.</td>
-    </tr>
-    <tr>
-      <td>The boards of a read, then now</td>
-      <td><code>boards</code> + <code>board_ids</code> + <code>current_checkpoint</code>: the last row has a journal ID only when it exactly equals the last checkpoint</td>
-      <td><strong>No</strong></td>
-      <td>A concept the code has and the reader never uses. Nothing through PR 2 consumes a board ID; the rule exists to save one row per read. See f1.</td>
+      <td>Derived, never stored.</td>
     </tr>
     <tr>
       <td>A group's fields</td>
-      <td>Named <code>PublicGroupHeader</code> in Rust, flattened to a 10-tuple at the Python boundary</td>
+      <td>Named <code>group_header</code> columns</td>
+      <td><strong>Yes</strong></td>
+      <td>Fixed by the last pass.</td>
+    </tr>
+    <tr>
+      <td>The objects involved, and each pass</td>
+      <td><code>group_roles: [(coordinate, role, ordinal)]</code>, <code>passes: [(step, seat)]</code></td>
       <td><strong>No</strong></td>
-      <td>The names stop one line before the only consumer. Column order becomes a second owner the moment PR 2 writes its wrapper. See f1.</td>
+      <td>The same rule the header just got, not applied to its two neighbours: positional tuples whose order only the Rust comment states. See f1.</td>
+    </tr>
+    <tr>
+      <td>"Where I got to"</td>
+      <td><code>since</code> in, <code>cursor</code> out, <code>tail_closed</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Reader-owned. <code>tail_closed</code> is sound (a later pass can only reuse a board of the same turn) and kept by decision.</td>
+    </tr>
+    <tr>
+      <td>The boards of a read, then now</td>
+      <td><code>boards</code>: the slice's commit boards followed by the live board, always</td>
+      <td><strong>Yes</strong></td>
+      <td>Fixed by the last pass; no IDs, no case split.</td>
     </tr>
     <tr>
       <td>The log survives a rollback</td>
-      <td><code>Journal&lt;T&gt;</code>, a chunked persistent list, plus <code>fork_with_public_facts</code></td>
-      <td><strong>No</strong></td>
-      <td>A structure for cheap forks with no fork caller. Its only user is <code>rollback_snapshot</code>, which already clones the whole game. See f3.</td>
+      <td><code>Vec&lt;PublicFact&gt;</code> + <code>Vec&lt;Arc&lt;PublicBoard&gt;&gt;</code>, cloned by <code>rollback_snapshot</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Fixed by the last pass.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: what a reader must learn to use one read</h2>
+<h2>The biggest mismatch left: lands played is beside the board, not on it</h2>
 
-<p>The contract in <code>docs/belief-and-memory.md</code> takes nine sentences. Four of them
-describe things PR 2 has no use for:</p>
+<p>It is small, and it is not this PR's to fix, but it is the one place where the code has a
+concept the domain does not. The reader thinks "the public board". The code has the board plus
+one number:</p>
 
-<lf-file path="docs/belief-and-memory.md" lines="135-143"></lf-file>
+<lf-file path="managym/src/agent/public_facts.rs" lines="26-42"></lf-file>
 
-<p>The board-ID rule is this code. It exists so that a read made when nothing has changed
-since the last fact exports one row fewer:</p>
-
-<lf-file path="managym/src/agent/public_facts/groups.rs" lines="165-198"></lf-file>
-
-<p>And this is the only reader that exists today, the census. It checks the ID rule rather
-than using it, and it reads group fields by position:</p>
-
-<lf-file path="scratch/public_fact_census.py" lines="113-120"></lf-file>
+<p>That number is why the read returns <code>lands_played</code> as a list the reader must keep
+aligned with <code>boards</code> by row, and why the docs spend a sentence on it. The cause is
+upstream: <code>TurnData</code> has no land-play count, so the policy itself cannot see whether
+a land drop is still available this turn. The repository rule is that rules state reaches
+policy input, LLM text and learning tokens together.</p>
 
 <lf-component name="before-after">
   <slot name="before">
     <p><strong>As built</strong></p>
-    <pre><code>_public_groups(env, layout, viewer, since=0) -> {
-  "since": since,                # echo of the argument
-  "cursor": ...,
-  "game_over", "won", "tail_closed",
-  "board_ids": [...],            # len == rows, or rows - 1
-  "boards": ObservationBatch,    # last row is now; it has
-                                 # an ID iff it equals the
-                                 # last checkpoint exactly
-  "lands_played": [...],
-  "group_header": [(k, a, p, s0, s1, t, c, n, n2, d), ...],
-  "group_positions": [(first, last, row), ...],
-  "role_offsets", "group_roles",  # read fails past 32 roles
-  "pass_offsets", "passes",
+    <pre><code>struct PublicBoard {
+    observation: Observation,
+    lands_played: u32,      // not in v11
+}
+
+_public_groups(...) -> {
+  "boards": ObservationBatch,
+  "lands_played": [...],    # row-aligned side list
+  ...
 }</code></pre>
   </slot>
   <slot name="after">
-    <p><strong>Proposed (not built)</strong></p>
-    <pre><code>_public_groups(env, layout, viewer, since=0) -> {
-  "cursor": ...,
-  "game_over", "won", "tail_closed",
-  "boards": ObservationBatch,    # the slice's commit boards,
-                                 # then now. Always.
-  "lands_played": [...],
-  "groups": {                    # one list per named column
-    "kind", "actor", "passers", "first_step", "last_step",
-    "turn", "choice", "amount", "amount2", "definition",
-    "first_fact", "last_fact", "board",
-  },
-  "role_offsets", "group_roles",  # ragged, no limit
-  "pass_offsets", "passes",
+    <p><strong>Proposed (separate outcome, not built)</strong></p>
+    <pre><code>// TurnData gains lands_played, appended as a
+// named v11 column; every observation carries it.
+
+log.boards: Vec&lt;Arc&lt;Observation&gt;&gt;
+
+_public_groups(...) -> {
+  "boards": ObservationBatch,   # the count is a column
+  ...
 }</code></pre>
   </slot>
 </lf-component>
 
-<p><strong>What survives.</strong> Every fact, group, role, pass and board; the cursor; viewer
-rebasing; <code>now</code> as the last row; the outcome flags; all hidden-information tests.</p>
-
-<p><strong>What changes on purpose.</strong> A read made right after a fact exports that board
-twice (once as the commit board, once as now): one extra row per read, 1 in about 190 for a
-full-game read. A wide declaration reads instead of failing.</p>
-
-<p><strong>Counterexamples checked.</strong></p>
-<ul>
-  <li><em>Empty suffix.</em> <code>since == cursor</code> returns no groups and one board row,
-  now. Same as today without the ID case split.</li>
-  <li><em>PR 3 wants to cache encoded boards across incremental reads.</em> Then it needs
-  board IDs, and it can add them with the cache that uses them. Re-adding is additive; nothing
-  in the stored log changes.</li>
-  <li><em>A truer <code>tail_closed</code>.</em> I tried replacing the turn rule with "the
-  current board is no longer at the tail's pass position", which would also close the tail
-  after a resolution. That is a guarantee only if public state can never return to an earlier
-  pass position without a fact in between, and I could not prove it (an untap or a pool change
-  inside a mana ability records no fact). If it ever did return, a later pass would join a
-  group already reported closed. The turn number only grows, so the built rule is the one that
-  is certainly sound. It stays as it is.</li>
-</ul>
+<p><strong>What survives.</strong> Every fact, group, role and board; the missed-land-drop slice
+PR 2 wants. <strong>What changes on purpose.</strong> An appended policy input column, which
+needs the pinned-pilot path and saved-prefix projection; that is why it is its own change.
+<strong>Counterexample.</strong> A stored checkpoint without the column: the append-only column
+rule already covers it (stored models read their saved prefix). I found none that breaks
+it.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Shrink the read contract: no board IDs, no since echo, named group columns" recommendation="Fix here">
-  <p>Drop <code>board_ids</code>, <code>current_checkpoint</code> and the <code>since</code>
-  echo; always export the slice's journal boards followed by the live board. Export the header
-  as named columns (folding <code>group_positions</code> in) instead of a positional tuple.
-  About 15 lines lighter in <code>groups.rs</code>, the same size in
-  <code>observation_batch.rs</code>, and the doc paragraph loses two sentences. The census's
-  "stored boards" figure reads <code>max(board) + 1</code> from a full read instead.</p>
-  <p>Passed over: leaving the tuple for PR 2's typed wrapper, as the plan defers. The wrapper is
-  still PR 2's; the point is that it should not have to restate the column order.</p>
-  <lf-file path="managym/src/python/observation_batch.rs" lines="516-535"></lf-file>
+<lf-component name="decision" id="f1" title="Name the role and pass columns like the header" recommendation="Fix here">
+  <p>The last pass exported the header as named columns so PR 2's wrapper would not restate a
+  column order. <code>group_roles</code> and <code>passes</code> sit beside it on the same
+  surface and are still positional tuples. Export them the same way
+  (<code>roles: {object, role, ordinal}</code>, <code>passes: {step, seat}</code>), about ten
+  lines in the binding and the two Python assertions that index them. Nothing native
+  changes.</p>
+  <p>Passed over: leaving them for PR 2's typed wrapper. That was the argument against naming
+  the header too, and it lost for the same reason.</p>
+  <lf-file path="managym/src/python/observation_batch.rs" lines="505-531"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Remove the 32-role read limit" recommendation="Fix here">
-  <p><code>group_roles</code> is ragged, indexed by <code>role_offsets</code>. The limit pads
-  nothing; it only turns a wide attack into a read that fails for the whole suffix. A model
-  that pads roles owns its own bound. Delete the check and the test that pins it (two lines
-  and one test). The board rows keep their real capacity errors.</p>
-  <lf-file path="managym/src/agent/public_facts/groups.rs" lines="227-230"></lf-file>
+<lf-component name="decision" id="f2" title="Lands played this turn belongs in policy input" recommendation="File Task">
+  <p>Separate outcome: append <code>lands_played</code> to <code>TurnData</code> and the v11
+  turn columns (with LLM text and the observability guard), then store
+  <code>Observation</code> directly in the log and drop <code>PublicBoard</code> and the side
+  list. It would take one appended column through the stored-checkpoint path and a pinned-pilot
+  record. It does not block PR 1 or PR 2; the side list is correct as built.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Store the log in two Vecs; delete Journal and fork_with_public_facts" recommendation="Fix here">
-  <p><code>Journal&lt;T&gt;</code> is 60 lines of chunked, reference-counted list so that
-  cloning the log is O(1). The only clone is <code>rollback_snapshot</code>, whose three
-  production callers (a legacy command checkpoint, constrained determinization, a state edit)
-  each clone the entire <code>Game</code> first. Search clones drop the log by design, so no
-  per-node fork exists or is planned. <code>Vec&lt;PublicFact&gt;</code> and
-  <code>Vec&lt;Arc&lt;PublicBoard&gt;&gt;</code> with a derived <code>Clone</code> do the same
-  job; <code>since</code> becomes a slice; the snapshot line joins its neighbours as
-  <code>snapshot.public_facts = self.public_facts.clone()</code>. The name also collides with
-  the replay journal (<code>managym.journal</code>), which the naming rules ask us not to
-  reuse.</p>
-  <p>Passed over: keeping it for PR 3's search roots. If a root ever forks with its history, an
-  <code>Arc</code> around the Vec at that point costs less than this does now. The previous
-  page called this structure good as-is; I disagree on the evidence of its callers.</p>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="26-85"></lf-file>
-  <lf-file path="managym/src/flow/card_capture.rs" lines="285-290"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="One kind enum, with each choice naming its own numbers" recommendation="Fix here">
-  <p><code>PublicGroupKind</code> restates <code>PublicFactKind</code> with different
-  spellings; a group's kind is its first fact's kind. And the choice payload is three generic
-  slots filled by position, so the rules sites read as
-  <code>record_public_choice(player, choice, mulligans, 0)</code> and
-  <code>(…, Scried, looked, bottomed)</code>, with <code>amount2</code> widened to
-  <code>i64</code> only because it also carries a signed <code>X</code>. Give each choice its
-  fields (<code>Scried { looked, bottomed }</code>, <code>Kept { mulligans }</code>,
-  <code>Revealed { definition }</code>, <code>CostPaid { mana }</code>) and number the families
-  on <code>PublicFactKind</code> itself. The exported columns can stay as they are; the
-  flattening happens once, in <code>header</code>. Line count is neutral. This is the smallest
-  of the four and the first to skip if the pass should stay tiny.</p>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="178-206"></lf-file>
-  <lf-diff path="managym/src/flow/opening.rs"></lf-diff>
+<lf-component name="decision" id="f3" title="Kind vocabulary stays deferred to PR 2" recommendation="Drop">
+  <p>Two kind enums and the generic <code>amount</code>/<code>amount2</code> slots are as the
+  last page described, and the recorded choice was to skip them. I agree on a second read: the
+  exported columns would not change, PR 2's wrapper is where a person first meets these names,
+  and the change is line-neutral. Fold it into PR 2 if the wrapper wants per-choice field
+  names.</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="118-146"></lf-file>
 </lf-component>
 
 <h2>Looked at and left alone</h2>
 
 <ul>
-  <li><strong><code>land_play</code> and <code>surveil</code> staging on the log.</strong> Both
-  hold a fact until the board shows its result (the land has entered; the milled cards are in
-  the graveyard). Removing them means putting counts on rules events, which is a worse
-  trade.</li>
-  <li><strong>Two ways to record</strong> (direct calls and the <code>emit</code> match). Each
-  fact has exactly one site; the split follows where the rules already raise an event.</li>
-  <li><strong><code>PublicBoard::contains</code></strong> checks "is on the public board" by
-  scanning rows, beside <code>public_card_zone</code> (by rule) and the coordinate join (at
-  read). It may reduce to the rule check for payment roles, but I have not proved the two
-  equal for every cost, so it is a compress-pass item, not a finding.</li>
-  <li><strong>Derived header columns</strong> (<code>passers</code>, <code>last_step</code>,
-  <code>turn</code>). Cheap, and the passer mask was asked for.</li>
-  <li><strong>Enabling capture per game after reset.</strong> Enabling mid-game silently
-  starts the stream at that point, so a late call loses the keep and mulligan facts. A setup
-  flag would fix that but adds published surface; it belongs with PR 3's
-  <code>VectorEnv</code> batching, as planned.</li>
+  <li><strong><code>same_pass_position</code> also de-duplicates boards for non-pass facts</strong>
+  (two keeps on an unchanged board share a row). The name is narrower than the use; the
+  behaviour is what the reader wants.</li>
+  <li><strong>Casts, activations and triggers are one <code>Stack</code> family.</strong> The
+  subject's stack row on the commit board says which it is.</li>
+  <li><strong>No cursor-only accessor.</strong> A per-decision read always captures and encodes
+  the current board. That row is the one the example needs, so nothing is wasted.</li>
+  <li><strong>Labels between decisions.</strong> The log is public by construction, so a
+  hidden-hand label exists only where the replay stops, at decisions. A label at every commit
+  board would need a hidden companion read; PR 2 decides whether it wants one.</li>
+  <li><strong>Capture cost</strong> (about 2× per step in the census), <strong>enabling per
+  game after reset</strong>, <strong><code>PublicBoard::contains</code></strong> and the
+  <strong><code>GameEnded</code> fact</strong>: all as already listed in the plan's deferred
+  section; nothing new.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Leftovers before merge">
-  <p>1. Take f1–f3 (and optionally f4) as one more small pass before PR #686 merges?</p>
-  <button data-value="a">1a. f1, f2 and f3 now; skip f4 (recommended: removes what PR 2 would otherwise code against, about 110 lines lighter)</button>
-  <button data-value="b">1b. All four</button>
-  <button data-value="c">1c. Only f2 (the one that can lose a game from a dataset); merge and fold the rest into PR 2</button>
-  <button data-value="d">1d. Merge as it stands</button>
+<div data-choice="q1" data-label="1. Role and pass columns">
+  <p>1. Name the role and pass columns in this PR (f1)?</p>
+  <button data-value="a">1a. Yes, before merge (recommended: ten lines, finishes the rule the header already follows)</button>
+  <button data-value="b">1b. Leave the tuples; PR 2's wrapper names them</button>
 </div>
 
-<div data-choice="q2" data-label="2. tail_closed in PR 1">
-  <p>2. <code>tail_closed</code> serves the assumed PR 3 reading (the latent consumes closed
-  groups, the open tail is the delta). Nothing in PR 2 reads it. Keep it?</p>
-  <button data-value="a">2a. Keep (recommended: five lines, sound, and it documents why a turn boundary matters)</button>
-  <button data-value="b">2b. Cut until PR 3 confirms that reading</button>
+<div data-choice="q2" data-label="2. Lands played in policy input">
+  <p>2. File a Task to put lands played this turn into v11 policy input (f2)?</p>
+  <button data-value="a">2a. File it (recommended: the policy cannot currently see whether a land drop remains)</button>
+  <button data-value="b">2b. Not now; keep the side list</button>
 </div>
