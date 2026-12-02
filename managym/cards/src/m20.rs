@@ -210,8 +210,10 @@ fn cryptic_caves() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 restrictions: ActivationRestrictions {
                     condition: Some(Condition::at_least(
                         ObjectSelector::each_you_control(CardPredicate {
@@ -330,7 +332,7 @@ fn goblin_smuggler() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::another_target(target, |target| {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),

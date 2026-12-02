@@ -70,7 +70,7 @@ fn lumen_class_frigate() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                station: true,
+                costs: vec![PaymentCost::station()],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -103,7 +103,7 @@ fn virulent_silencer() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
+                        none_of: vec![CardPredicate::token()],
                         card_types_any: vec![CardType::Artifact],
                         ..CardPredicate::creature()
                     }),

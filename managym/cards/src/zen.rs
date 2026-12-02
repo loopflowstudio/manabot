@@ -34,6 +34,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         valakut_the_molten_pinnacle(),
         rite_of_replication(),
         goblin_bushwhacker(),
+        felidar_sovereign(),
     ]
 }
 
@@ -182,6 +183,7 @@ fn bloodchief_ascension() -> CardDefinition {
                     condition: TriggerCondition::PutIntoGraveyard {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
+                        except_from: None,
                     },
                     effects: vec![may(vec![
                         Effect::LoseLife {
@@ -280,8 +282,10 @@ fn expedition_map() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate {
                         card_type: Some(CardType::Land),
@@ -311,10 +315,7 @@ fn into_the_roil() -> CardDefinition {
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{U}"))],
             spell_effects: vec![
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 })),
                 Effect::If {
                     condition: Condition::Kicked,
@@ -470,4 +471,29 @@ text_box: "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nW
 },
 ..Default::default()
 }
+}
+
+fn felidar_sovereign() -> CardDefinition {
+    CardDefinition {
+        key: "zen.felidar_sovereign",
+        scryfall_id: "cc3c93e6-af75-4d7e-86b0-8a38425f51a1",
+        printed: PrintedCharacteristics {
+            name: "Felidar Sovereign".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Beast".into()],
+            power: Some(4),
+            toughness: Some(6),
+
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: Some(Condition::at_least(EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal), 40)),
+                effects: vec![Effect::WinGame],
+            }],
+            text_box: "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

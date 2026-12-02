@@ -18,6 +18,7 @@ use crate::{
         ability::{EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         mana::ManaCost,
+        payment::Toward,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -519,7 +520,7 @@ impl EffectContext<'_, '_> {
                 .and_then(|id| board.permanent(id));
             impact -= current.map_or(0.0, |p| self.benefit(attach, p) + 1.0);
         }
-        if let Some(crew) = a.crew {
+        if let Some((crew, Toward::Crew)) = a.tap_power() {
             let Some(vehicle) = self.source.filter(|p| !value::is_creature(p) && !p.tapped) else {
                 return 0.0;
             };
@@ -546,7 +547,7 @@ impl EffectContext<'_, '_> {
                 0.0
             };
         }
-        if a.saddle.is_some() || a.station {
+        if a.tap_power().is_some() || a.stations() {
             return 0.0;
         }
         let draw_sink = self.source.is_some_and(|p| {
@@ -574,7 +575,7 @@ impl EffectContext<'_, '_> {
                     0.55
                 };
             }
-            if a.tap_source
+            if a.taps_source()
                 && value::is_creature(p)
                 && (board.precombat_main() || board.in_combat())
                 && !p.is_summoning_sick
@@ -582,14 +583,14 @@ impl EffectContext<'_, '_> {
                 impact -= 0.5 * p.power as f32;
             }
         }
-        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
+        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty_cost() {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discards_source() || a.discards_card() || a.sacrifice.is_some() {
+        if a.discards_source() || a.discards_card() || a.sacrifice().is_some() {
             impact -= 1.25;
         }
-        if a.life_cost > 0 {
-            impact -= value::life_loss(board.raw.agent.life, a.life_cost as i32);
+        if a.life_cost() > 0 {
+            impact -= value::life_loss(board.raw.agent.life, a.life_cost() as i32);
         }
         if !self.playable_now(effects) {
             return 0.0;
@@ -600,7 +601,7 @@ impl EffectContext<'_, '_> {
                     .actions
                     .iter()
                     .any(|a| a.action_type == Action::PriorityCastSpell))
-            && a.loyalty.is_none()
+            && a.loyalty_cost().is_none()
             && !effects
                 .parts()
                 .any(|e| e.attach || e.lasting || e.fight || e.bite)
@@ -1056,11 +1057,10 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
             .effective_mana_value()
             .is_some_and(|mv| mv >= *min_mana_value),
         Some(TargetSpec::SpellMatching { predicate }) => stack.spell.as_ref().is_some_and(|card| {
-            types_match(
-                &card.characteristics,
-                predicate,
-                card.card_types.is_creature,
-            )
+            predicate_truth(predicate, &|rule| {
+                observed_predicate_atoms(rule, &card.characteristics, None)
+            })
+            .unwrap_or(true)
         }),
         _ => false,
     }
@@ -1069,42 +1069,201 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
-    types_match(&p.characteristics, rule, value::is_creature(p))
-        && rule.min_mana_value.is_none_or(|n| p.mana_value() >= n)
-        && rule.max_mana_value.is_none_or(|n| p.mana_value() <= n)
-        && rule.min_power.is_none_or(|n| p.power >= n)
-        && rule.max_power.is_none_or(|n| p.power <= n)
-        && rule
-            .min_toughness
-            .is_none_or(|n| p.toughness >= i32::from(n))
-        && (!rule.tapped || p.tapped)
-        && (!rule.attacking || p.attacking)
-        && (!rule.in_combat || p.attacking || p.blocking.is_some())
-        && (!rule.not_flying || !p.keywords.flying)
-        && (rule.keyword != Some(Keyword::Flying) || p.keywords.flying)
-        && (!rule.nonbasic
-            || !profile(p.registry_key, 0).is_some_and(|p| {
-                p.printed
-                    .supertypes
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case("basic"))
-            }))
-        && rule.token.is_none_or(|is_token| p.is_token == is_token)
-        && (rule.any_of.is_empty() || rule.any_of.iter().any(|rule| predicate(p, rule)))
+    predicate_truth(rule, &|rule| {
+        observed_predicate_atoms(rule, &p.characteristics, Some(p))
+    })
+    .unwrap_or(true)
 }
 
-fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) -> bool {
-    let has = |kind| match kind {
-        CardType::Creature => creature,
-        CardType::Artifact => c.card_types.is_artifact,
-        CardType::Enchantment => c.card_types.is_enchantment,
-        CardType::Land => c.card_types.is_land,
-        CardType::Planeswalker => c.card_types.is_planeswalker,
-        CardType::Battle => c.card_types.is_battle,
-        CardType::Kindred => c.card_types.is_kindred,
-        CardType::Instant | CardType::Sorcery => c.card_types.is_spell,
+fn observed_predicate_atoms(
+    rule: &CardPredicate,
+    c: &CharacteristicsData,
+    permanent: Option<&PermanentData>,
+) -> Option<bool> {
+    let CardPredicate {
+        source_relation,
+        named,
+        keyword,
+        no_counters,
+        in_combat,
+        token,
+        with_counter,
+        attacking,
+        tapped,
+        from_battlefield_this_turn,
+        put_into_graveyard_this_turn,
+        subtypes_any,
+        colors_any,
+        no_abilities,
+        even_mana_value,
+        supertype,
+        any_of: _,
+        none_of: _,
+        min_power,
+        min_toughness,
+        max_toughness,
+        attacked_this_turn,
+        card_type: _,
+        card_types_any: _,
+        subtype,
+        max_power,
+        min_mana_value,
+        max_mana_value,
+    } = rule;
+    let unknown = source_relation.is_some()
+        || subtype.is_some()
+        || !subtypes_any.is_empty()
+        || !colors_any.is_empty()
+        || *no_abilities
+        || *no_counters
+        || *with_counter
+        || keyword.is_some_and(|k| k != Keyword::Flying);
+    let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
+    let types = types_match(c, rule, creature);
+    let known = (!unknown).then_some(true);
+    let Some(p) = permanent else {
+        // Stack targeting reads only the spell's type flags.
+        let type_only = named.is_none()
+            && keyword.is_none()
+            && !in_combat
+            && !token
+            && !attacking
+            && !attacked_this_turn
+            && !tapped
+            && !from_battlefield_this_turn
+            && !put_into_graveyard_this_turn
+            && supertype.is_none()
+            && min_power.is_none()
+            && max_power.is_none()
+            && min_toughness.is_none()
+            && max_toughness.is_none()
+            && min_mana_value.is_none()
+            && max_mana_value.is_none()
+            && !even_mana_value;
+        return conjunction([types, known, type_only.then_some(true)]);
     };
-    rule.card_type.is_none_or(has)
-        && (rule.card_types_any.is_empty() || rule.card_types_any.iter().copied().any(has))
-        && !rule.not_card_types.iter().copied().any(has)
+    let supertype_matches = match supertype.as_deref() {
+        None => Some(true),
+        Some("legendary") => Some(p.is_legendary),
+        Some("basic") => profile(p.registry_key, 0).map(|p| {
+            p.printed
+                .supertypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("basic"))
+        }),
+        _ => None,
+    };
+    if !min_mana_value.is_none_or(|n| p.mana_value() >= n)
+        || !max_mana_value.is_none_or(|n| p.mana_value() <= n)
+        || (*even_mana_value && !p.mana_value().is_multiple_of(2))
+        || !min_power.is_none_or(|n| p.power >= n)
+        || !max_power.is_none_or(|n| p.power <= n)
+        || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
+        || !max_toughness.is_none_or(|n| p.toughness <= n)
+        || (*tapped && !p.tapped)
+        || (*attacking && !p.attacking)
+        || (*attacked_this_turn && !p.attacked_this_turn)
+        || (*in_combat && !p.attacking && p.blocking.is_none())
+        || (*keyword == Some(Keyword::Flying) && !p.keywords.flying)
+        || (*token && !p.is_token)
+        || *from_battlefield_this_turn
+        || *put_into_graveyard_this_turn
+        || !rule.accepts_name(&p.characteristics.name)
+    {
+        return Some(false);
+    }
+    conjunction([types, known, supertype_matches])
+}
+
+/// A missing fact stays unknown when a branch negates it.
+fn predicate_truth(
+    rule: &CardPredicate,
+    atoms: &impl Fn(&CardPredicate) -> Option<bool>,
+) -> Option<bool> {
+    let positive = atoms(rule);
+    if positive == Some(false) {
+        return positive;
+    }
+    let alternative = if rule.any_of.is_empty() {
+        Some(true)
+    } else {
+        disjunction(
+            rule.any_of
+                .iter()
+                .map(|child| predicate_truth(child, atoms)),
+        )
+    };
+    let excluded = disjunction(
+        rule.none_of
+            .iter()
+            .map(|child| predicate_truth(child, atoms)),
+    );
+    conjunction([positive, alternative, excluded.map(std::ops::Not::not)])
+}
+
+fn conjunction<const N: usize>(terms: [Option<bool>; N]) -> Option<bool> {
+    if terms.contains(&Some(false)) {
+        Some(false)
+    } else if terms.contains(&None) {
+        None
+    } else {
+        Some(true)
+    }
+}
+
+fn disjunction(terms: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut result = Some(false);
+    for term in terms {
+        match term {
+            Some(true) => return Some(true),
+            None => result = None,
+            Some(false) => {}
+        }
+    }
+    result
+}
+
+fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) -> Option<bool> {
+    let has = |kind| {
+        Some(match kind {
+            CardType::Creature => creature,
+            CardType::Artifact => c.card_types.is_artifact,
+            CardType::Enchantment => c.card_types.is_enchantment,
+            CardType::Land => c.card_types.is_land,
+            CardType::Planeswalker => c.card_types.is_planeswalker,
+            CardType::Battle => c.card_types.is_battle,
+            CardType::Kindred => c.card_types.is_kindred,
+            // The public type flags combine these two types.
+            CardType::Instant | CardType::Sorcery if c.card_types.is_spell => return None,
+            CardType::Instant | CardType::Sorcery => false,
+        })
+    };
+    let required = rule.card_type.map_or(Some(true), has);
+    let either_spell_type = c.card_types.is_spell
+        && rule.card_types_any.contains(&CardType::Instant)
+        && rule.card_types_any.contains(&CardType::Sorcery);
+    let alternative = if rule.card_types_any.is_empty() || either_spell_type {
+        Some(true)
+    } else {
+        disjunction(rule.card_types_any.iter().copied().map(has))
+    };
+    conjunction([required, alternative])
+}
+
+#[cfg(test)]
+mod predicate_tests {
+    use super::*;
+
+    #[test]
+    fn heuristic_predicate_keeps_an_exclusion_with_unknown_facts_possible() {
+        let p = PermanentData::default();
+        assert!(predicate(
+            &p,
+            &CardPredicate::excluding(CardPredicate::subtype("Angel"))
+        ));
+        assert!(!predicate(
+            &p,
+            &CardPredicate::excluding(CardPredicate::default())
+        ));
+    }
 }

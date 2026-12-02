@@ -1246,8 +1246,7 @@ impl Game {
                 end: LibraryEnd::Top,
                 ..
             } => {
-                // The visible library segment is top-first. Its first
-                // `next` cards have already been ordered by the player.
+                // The order's first `next` choices have been committed.
                 frame.mode = Some(*next);
             }
             Decision::SelectCards {
@@ -1613,9 +1612,7 @@ mod tests {
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 2,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(2)),
                 vec![],
                 vec![],
             )))),
@@ -1633,7 +1630,10 @@ mod tests {
     #[test]
     fn every_decision_code_is_within_the_validated_bound() {
         use crate::{
-            flow::{decision::ResolutionCastOffer, payment::PaymentProgress},
+            flow::{
+                decision::{CastOffer, OfferedCards},
+                payment::PaymentProgress,
+            },
             state::{
                 ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
                 predicate::CardPredicate,
@@ -1717,9 +1717,7 @@ mod tests {
             },
             Decision::Payment(PaymentProgress::new(
                 player,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 1,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(1)),
                 vec![],
                 vec![],
             )),
@@ -1730,7 +1728,7 @@ mod tests {
                 activation: Box::new(crate::flow::decision::ManaUpfrontActivation::new(
                     ManaCost::default(),
                     &crate::state::card::ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![crate::state::ability::PaymentCost::source(How::Tapped)],
                         effects: vec![crate::state::ability::Effect::add_mana(
                             crate::state::mana::Mana::parse("G"),
                         )],
@@ -1850,10 +1848,11 @@ mod tests {
             },
             Decision::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::Hand {
+                offer: CastOffer {
                     predicate: predicate.clone(),
+                    free: true,
+                    ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
-                paid: false,
                 spends: None,
             },
             Decision::ExileLinked {

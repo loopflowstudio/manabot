@@ -144,6 +144,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::CantCast { .. }
+        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::CastFromLibraryTop(_)
         | StaticAbility::SpendAnyManaToCast(_)
@@ -175,6 +178,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
@@ -190,6 +194,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Blocks { .. }
+        | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
         | TriggerCondition::TappedForMana { .. }
@@ -430,10 +436,10 @@ impl Game {
     pub(crate) fn has_functioning_static(
         &self,
         controller: Option<PlayerId>,
-        predicate: impl Fn(&StaticAbility) -> bool,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |_, ability| {
-            if predicate(ability) {
+        self.try_for_each_functioning_static(controller, |source, ability| {
+            if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -500,8 +506,8 @@ mod tests {
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, Effect, EffectValue, GrantKey, LinkedExile, ObjectSelector,
-                TriggerSubject,
+                Ability, AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
+                LinkedExile, ObjectSelector, TriggerSubject,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
@@ -594,7 +600,7 @@ mod tests {
 
         // Baseline: while phased in, every ability functions.
         assert_eq!(game.characteristics(peer).pt(), (3, 3));
-        assert!(game.has_functioning_static(None, |a| {
+        assert!(game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(!game.change_life(PlayerId(0), 2));
@@ -617,7 +623,7 @@ mod tests {
         phase_out(&mut game, source);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
-        assert!(!game.has_functioning_static(None, |a| {
+        assert!(!game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(game.change_life(PlayerId(0), 2));
@@ -908,9 +914,10 @@ mod tests {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::CastExiledWithSource {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                }],
+                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                })],
             })),
             EffectDuration::Indefinite,
         );

@@ -8,13 +8,16 @@ value comes from the engine's own card definitions
 (`managym.card_definitions_json`); nothing here is game state. A permanent's
 current power, toughness and continuous effects stay in the frame's projection,
 and the browser asks only for names a viewer already sees, as with card art.
+
+`name_match(name, request)` is the one decision of which definition a name
+means, shared by faces, art images and art credits (`card_art`).
 """
 
 from __future__ import annotations
 
 from functools import cache
 import json
-from typing import Any, TypedDict
+from typing import Any, Literal, NamedTuple, TypedDict
 
 import managym
 
@@ -26,15 +29,19 @@ HYBRID_SYMBOLS = dict(zip((*COLOR_NAMES, "Colorless"), COLOR_SYMBOLS, strict=Tru
 
 
 class CardFace(TypedDict):
-    """What a printed face shows besides its name, art and rules text."""
+    """What a printed face shows besides its name, art and rules text.
 
-    cost: str
+    A label several token definitions share ("Beast Token") answers only what
+    they all print; a field they disagree on is `None`, never one of them.
+    """
+
+    cost: str | None
     # Its colours as letters in printed order (`["G", "W"]`): a colour
     # indicator or token colour when the definition sets one, else the cost's.
     # Empty for colourless cards and lands.
-    colors: list[str]
-    type_line: str
-    keywords: list[str]
+    colors: list[str] | None
+    type_line: str | None
+    keywords: list[str] | None
     power: int | None
     toughness: int | None
 
@@ -101,28 +108,106 @@ def type_line(definition: dict[str, Any]) -> str:
     return f"{front} — {subtypes}" if subtypes else front
 
 
-@cache
-def faces() -> dict[str, CardFace]:
-    """Every defined face by printed name; a card wins over a token of its name."""
-    out: dict[str, CardFace] = {}
-    definitions = sorted(
-        json.loads(managym.card_definitions_json()), key=lambda d: d["is_token"]
+def face(definition: dict[str, Any]) -> CardFace:
+    return CardFace(
+        cost=cost_symbols(definition.get("mana_cost")),
+        colors=colors(definition),
+        type_line=type_line(definition),
+        keywords=list(definition["keywords"]),
+        power=definition.get("power"),
+        toughness=definition.get("toughness"),
     )
-    for definition in definitions:
-        out.setdefault(
-            definition["name"],
-            CardFace(
-                cost=cost_symbols(definition.get("mana_cost")),
-                colors=colors(definition),
-                type_line=type_line(definition),
-                keywords=list(definition["keywords"]),
-                power=definition.get("power"),
-                toughness=definition.get("toughness"),
-            ),
+
+
+def agreed[T](values: list[T]) -> T | None:
+    return values[0] if all(value == values[0] for value in values) else None
+
+
+def shared_face(matches: list[CardFace]) -> CardFace:
+    """The fields every match prints alike; the rest are `None`."""
+    return CardFace(
+        cost=agreed([match["cost"] for match in matches]),
+        colors=agreed([match["colors"] for match in matches]),
+        type_line=agreed([match["type_line"] for match in matches]),
+        keywords=agreed([match["keywords"] for match in matches]),
+        power=agreed([match["power"] for match in matches]),
+        toughness=agreed([match["toughness"] for match in matches]),
+    )
+
+
+# What a name is asked for. A deck entry (`card`) names the one card of that
+# name (deck entries are never tokens). Anything else (`object`) names
+# whatever a viewer sees by that label: a card, a token, or a copy of either,
+# which takes the copied name (CR 707.2), so neither a name nor a token flag
+# picks one definition when several share the name.
+type NameRequest = Literal["card", "object"]
+
+
+class NameMatch(NamedTuple):
+    """The printed face and Scryfall printing a request resolves to. An
+    unresolved label answers only what its definitions share and no printing:
+    showing one of them would claim a cost, art and credit it may not have."""
+
+    face: CardFace
+    printing: str | None
+
+
+class CatalogDefinition(NamedTuple):
+    """One definition: its pool row's kind and deck eligibility joined to its face."""
+
+    deck_entry: bool
+    match: NameMatch
+
+
+@cache
+def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
+    """Every definition by the label a viewer sees it under.
+
+    The pool (`content_pool`) and the face table (`card_definitions_json`)
+    join on `card_def_id`, the face table's index. Labels are pool registry
+    names, so an emblem keeps "Emblem — Vivien Reid" though its rules name is
+    empty. A deck entry is a non-fixture card (back faces, tokens, emblems and
+    meld results never are).
+    """
+    faces = json.loads(managym.card_definitions_json())
+    out: dict[str, list[CatalogDefinition]] = {}
+    for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
+        definition = CatalogDefinition(
+            deck_entry=row["kind"] == "card" and not row["fixture"],
+            match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
         )
+        out.setdefault(row["registry_name"], []).append(definition)
+    # Older recordings use the bare subtype. A current catalog label takes precedence.
+    _, renames = managym.catalog_token_renames()
+    for space, old, new in renames:
+        if space == "name" and new is not None and new in out:
+            out.setdefault(old, out[new])
     return out
 
 
-def card_faces(names: list[str]) -> dict[str, CardFace]:
-    known = faces()
-    return {name: known[name] for name in names if name in known}
+def name_match(name: str, request: NameRequest) -> NameMatch | None:
+    """The one match decision behind faces, art and credits.
+
+    A `card` request gets the deck entry of that name, never a back face or
+    token. An `object` request gets the definition when only one carries the
+    label, and otherwise (Ajani's Pridemate the card and the token, three
+    Beast Tokens) only the fields they all print, with no printing. A retired
+    token name ("Ally") resolves as the name its definitions carry now; the
+    label itself is unchanged.
+    """
+    matches = [
+        item.match
+        for item in definitions_by_label().get(name, ())
+        if request == "object" or item.deck_entry
+    ]
+    if not matches:
+        return None
+    if len(matches) == 1:
+        return matches[0]
+    return NameMatch(shared_face([match.face for match in matches]), None)
+
+
+def card_faces(
+    names: list[str], request: NameRequest = "object"
+) -> dict[str, CardFace]:
+    return {name: match.face for name in names if (match := name_match(name, request))}

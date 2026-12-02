@@ -1,4 +1,6 @@
 //! Eldritch Moon.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
@@ -116,7 +118,7 @@ fn imprisoned_in_the_moon() -> CardDefinition {
                     Modification::SetColors(Colors::new()),
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::add_mana(Mana::parse("C"))],
                         ..Default::default()
                     })),

@@ -538,6 +538,18 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Altar's Reap": {
+    "name": "Altar's Reap",
+    "mana_cost": "{1}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
+    "colors": [
+      "B"
+    ]
+  },
   "Ambush Wolf": {
     "colors": [
       "G"
@@ -755,6 +767,18 @@
     "power": "5",
     "toughness": "4",
     "type_line": "Creature — Demon"
+  },
+  "Arc Trail": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Arc Trail",
+    "oracle_text": "Arc Trail deals 2 damage to any target and 1 damage to any other target.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
   },
   "Arcane Amphisbaena": {
     "colors": [
@@ -2221,6 +2245,19 @@
     "toughness": "3",
     "type_line": "Creature — Elf Warlock"
   },
+  "Carth the Lion": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{G}",
+    "name": "Carth the Lion",
+    "oracle_text": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
   "Cat Collector": {
     "colors": [
       "W"
@@ -2350,6 +2387,21 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Creature — Octopus Wizard"
+  },
+  "Chameleon Colossus": {
+    "name": "Chameleon Colossus",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Creature — Shapeshifter",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Protection",
+      "Changeling"
+    ],
+    "oracle_text": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power.",
+    "colors": [
+      "G"
+    ]
   },
   "Chandra, Flameshaper": {
     "colors": [
@@ -3338,6 +3390,20 @@
     "toughness": "4",
     "type_line": "Creature — Dragon"
   },
+  "Disa the Restless": {
+    "name": "Disa the Restless",
+    "mana_cost": "{2}{B}{R}{G}",
+    "type_line": "Legendary Creature — Human Scout",
+    "power": "5",
+    "toughness": "6",
+    "keywords": [],
+    "oracle_text": "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+    "colors": [
+      "B",
+      "G",
+      "R"
+    ]
+  },
   "Disenchant": {
     "colors": [
       "W"
@@ -3683,6 +3749,18 @@
     "toughness": "3",
     "type_line": "Creature — Elf Druid"
   },
+  "Dryad Arbor": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Dryad Arbor",
+    "oracle_text": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Land Creature — Forest Dryad"
+  },
   "Dryad Militant": {
     "colors": [
       "G",
@@ -3707,6 +3785,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Dwarven Reinforcements": {
+    "name": "Dwarven Reinforcements",
+    "mana_cost": "{3}{R}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Foretell"
+    ],
+    "oracle_text": "Create two 2/1 red Dwarf Berserker creature tokens.\nForetell {1}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+    "colors": [
+      "R"
+    ]
   },
   "Dwynen's Elite": {
     "colors": [
@@ -4742,6 +4834,21 @@
     "toughness": "3",
     "type_line": "Creature — Cat Beast"
   },
+  "Felidar Sovereign": {
+    "name": "Felidar Sovereign",
+    "mana_cost": "{4}{W}{W}",
+    "type_line": "Creature — Cat Beast",
+    "power": "4",
+    "toughness": "6",
+    "keywords": [
+      "Lifelink",
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.",
+    "colors": [
+      "W"
+    ]
+  },
   "Felling Blow": {
     "colors": [
       "G"
@@ -5509,6 +5616,20 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Human Berserker"
   },
+  "Garruk's Horde": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Garruk's Horde",
+    "oracle_text": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Beast"
+  },
   "Garruk's Uprising": {
     "colors": [
       "G"
@@ -5704,6 +5825,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Giant Killer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Giant Killer",
+    "oracle_text": "{1}{W}, {T}: Tap target creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Peasant"
   },
   "Giant Koi": {
     "colors": [
@@ -7288,6 +7421,18 @@
     "toughness": null,
     "type_line": "Legendary Planeswalker — Jace"
   },
+  "Jade Mage": {
+    "name": "Jade Mage",
+    "mana_cost": "{1}{G}",
+    "type_line": "Creature — Human Shaman",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [],
+    "oracle_text": "{2}{G}: Create a 1/1 green Saproling creature token.",
+    "colors": [
+      "G"
+    ]
+  },
   "Jadzi, Steward of Fate": {
     "colors": [
       "U"
@@ -8497,6 +8642,18 @@
     "toughness": "2",
     "type_line": "Creature — Vampire Cleric"
   },
+  "Maro": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Maro",
+    "oracle_text": "Maro's power and toughness are each equal to the number of cards in your hand.",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Elemental"
+  },
   "Massacre Girl, Most Wanted": {
     "colors": [
       "B"
@@ -8594,6 +8751,19 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Melek, Izzet Paragon": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{R}",
+    "name": "Melek, Izzet Paragon",
+    "oracle_text": "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Weird Wizard"
   },
   "Mentor of the Meek": {
     "colors": [
@@ -8741,6 +8911,18 @@
     "toughness": "1",
     "type_line": "Creature — Human"
   },
+  "Mimic Vat": {
+    "colors": [],
+    "keywords": [
+      "Imprint"
+    ],
+    "mana_cost": "{3}",
+    "name": "Mimic Vat",
+    "oracle_text": "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
   "Mind Meanderer": {
     "colors": [
       "G",
@@ -8785,6 +8967,20 @@
     "power": "3",
     "toughness": "2",
     "type_line": "Creature — Elemental"
+  },
+  "Minsc, Beloved Ranger": {
+    "name": "Minsc, Beloved Ranger",
+    "mana_cost": "{R}{G}{W}",
+    "type_line": "Legendary Creature — Human Ranger",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.",
+    "colors": [
+      "G",
+      "R",
+      "W"
+    ]
   },
   "Mirrorwing Dragon": {
     "colors": [
@@ -9035,6 +9231,18 @@
     "power": "6",
     "toughness": "6",
     "type_line": "Legendary Creature — Elemental Avatar"
+  },
+  "Muraganda Petroglyphs": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Muraganda Petroglyphs",
+    "oracle_text": "Creatures with no abilities get +2/+2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
   },
   "My Precious": {
     "colors": [],
@@ -9540,6 +9748,16 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Elf Druid"
+  },
+  "Paradise Plume": {
+    "name": "Paradise Plume",
+    "mana_cost": "{4}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color.",
+    "colors": []
   },
   "Paradox Shaper": {
     "colors": [
@@ -10482,6 +10700,18 @@
     "toughness": "3",
     "type_line": "Creature — Goblin Warrior"
   },
+  "Redirect": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}{U}",
+    "name": "Redirect",
+    "oracle_text": "You may choose new targets for target spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Redirect Lightning": {
     "colors": [
       "R"
@@ -10777,6 +11007,18 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Rolling Thunder": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}{R}",
+    "name": "Rolling Thunder",
+    "oracle_text": "Rolling Thunder deals X damage divided as you choose among any number of targets.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "Rough Rhino Cavalry": {
     "colors": [
       "R"
@@ -10908,6 +11150,18 @@
     "power": "0",
     "toughness": "6",
     "type_line": "Artifact Creature — Wall"
+  },
+  "Runeclaw Bear": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Runeclaw Bear",
+    "oracle_text": "",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Bear"
   },
   "Runescale Stormbrood": {
     "colors": [
@@ -11213,6 +11467,18 @@
     "power": "3",
     "toughness": "2",
     "type_line": "Artifact Creature — Phyrexian Construct"
+  },
+  "Search Party Captain": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Search Party Captain",
+    "oracle_text": "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Soldier"
   },
   "Searing Blood": {
     "colors": [
@@ -11795,6 +12061,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Sorin's Thirst": {
+    "name": "Sorin's Thirst",
+    "mana_cost": "{B}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Sorin's Thirst deals 2 damage to target creature and you gain 2 life.",
+    "colors": [
+      "B"
+    ]
   },
   "Soul-Guide Lantern": {
     "colors": [],
@@ -12537,6 +12815,18 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Legendary Creature — Gorgon Wizard"
+  },
+  "Tarmogoyf": {
+    "name": "Tarmogoyf",
+    "mana_cost": "{1}{G}",
+    "type_line": "Creature — Lhurgoyf",
+    "power": "*",
+    "toughness": "1+*",
+    "keywords": [],
+    "oracle_text": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+    "colors": [
+      "G"
+    ]
   },
   "Tarnished Citadel": {
     "colors": [],
@@ -13306,6 +13596,20 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Thunderscape Familiar": {
+    "name": "Thunderscape Familiar",
+    "mana_cost": "{1}{R}",
+    "type_line": "Creature — Kavu",
+    "power": "1",
+    "toughness": "1",
+    "keywords": [
+      "First strike"
+    ],
+    "oracle_text": "First strike\nBlack spells and green spells you cast cost {1} less to cast.",
+    "colors": [
+      "R"
+    ]
   },
   "Tiger-Dillo": {
     "colors": [
@@ -14286,6 +14590,18 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Viridian Joiner": {
+    "name": "Viridian Joiner",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Elf Druid",
+    "power": "1",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "{T}: Add an amount of {G} equal to this creature's power.",
+    "colors": [
+      "G"
+    ]
+  },
   "Virulent Silencer": {
     "colors": [],
     "keywords": [],
@@ -14348,6 +14664,16 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Creature — Aetherborn Warlock"
+  },
+  "Void Winnower": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{9}",
+    "name": "Void Winnower",
+    "oracle_text": "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values.",
+    "power": "11",
+    "toughness": "9",
+    "type_line": "Creature — Eldrazi"
   },
   "Volcanic Torrent": {
     "colors": [
@@ -14416,6 +14742,20 @@
     "oracle_text": "Defender (This creature can't attack.)",
     "power": "0",
     "toughness": "8",
+    "type_line": "Creature — Wall"
+  },
+  "Wall of Tears": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Defender"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Wall of Tears",
+    "oracle_text": "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.",
+    "power": "0",
+    "toughness": "4",
     "type_line": "Creature — Wall"
   },
   "Walltop Sentries": {
@@ -15734,18 +16074,6 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact — Equipment"
-  },
-  "Tarmogoyf": {
-    "colors": [
-      "G"
-    ],
-    "keywords": [],
-    "mana_cost": "{1}{G}",
-    "name": "Tarmogoyf",
-    "oracle_text": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
-    "power": "*",
-    "toughness": "1+*",
-    "type_line": "Creature — Lhurgoyf"
   },
   "Fblthp, Impossibly Lost": {
     "colors": [

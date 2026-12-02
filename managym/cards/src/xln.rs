@@ -1,4 +1,5 @@
 //! Ixalan.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Condition, Effect, ObjectSelector, Scope, TargetRequirement, TargetSpec,
     TriggerCondition, TriggerSubject,
@@ -10,8 +11,9 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
-use managym_state::predicate::CardPredicate;
+use managym_state::predicate::{CardPredicate, SourceRelation};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -82,10 +84,7 @@ fn rivers_rebuke() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
                 Scope::TargetPlayerControls,
-                CardPredicate {
-                    not_card_types: vec![CardType::Land],
-                    ..Default::default()
-                },
+                CardPredicate::nonland(),
             ))],
             text_box: "Return all nonland permanents target player controls to their owner's hand."
                 .into(),
@@ -166,7 +165,7 @@ fn sorcerous_spyglass() -> CardDefinition {
             }],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::All(CardPredicate {
-                    chosen_name: true,
+                    source_relation: Some(SourceRelation::ChosenName),
                     ..Default::default()
                 }),
                 kind: Restriction::CantActivateNonmanaAbilities,
@@ -206,7 +205,7 @@ fn new_horizons() -> CardDefinition {
                 )],
             )],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,

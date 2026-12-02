@@ -130,8 +130,8 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         }
         assert permanents["Callous Inspector"].types.is_creature
         assert permanents["Swamp"].types.is_land
-        assert permanents["Treasure"].types.is_artifact
-        assert permanents["Treasure"].is_token
+        assert permanents["Treasure Token"].types.is_artifact
+        assert permanents["Treasure Token"].is_token
         assert (
             session.attempt_store.metadata(session.trace_id)["origin"]
             == "automated_validation"
@@ -172,7 +172,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         context = frame.projection.decision_context
         assert context.stage not in {"payment", "mana_color"}
         assert not any(
-            card.name == "Treasure" for card in frame.projection.agent.battlefield
+            card.name == "Treasure Token" for card in frame.projection.agent.battlefield
         )
         facts = context.recent_facts
         treasure = next(

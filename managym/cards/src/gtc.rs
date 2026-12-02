@@ -1,5 +1,5 @@
 //! Gatecrash.
-use super::rtr::guildgate;
+use managym_cards_shared::guildgate;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, Effect, ObjectProperty, ObjectSelector, Per,
     PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
@@ -12,7 +12,6 @@ use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
-use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -115,12 +114,7 @@ fn aurelia_the_warleader() -> CardDefinition {
 
 fn consuming_aberration() -> CardDefinition {
     let text_box = "Consuming Aberration's power and toughness are each equal to the number of cards in your opponents' graveyards.\nWhenever you cast a spell, each opponent reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard.";
-    let count = ObjectSelector::zone_matching(
-        ZoneType::Graveyard,
-        Actor::Opponent,
-        CardPredicate::default(),
-    )
-    .count();
+    let count = ObjectSelector::graveyard(Actor::Opponent, CardPredicate::default()).count();
     CardDefinition {
         key: "gtc.consuming_aberration",
         scryfall_id: "6354de66-f7f8-4e33-98d0-52624d3d7828",

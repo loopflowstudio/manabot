@@ -121,6 +121,12 @@
     return line && step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;
   });
   const frame = $derived(studyFrame ?? lineFrame ?? recorded);
+  // Which line the board draws: each Study attempt, plan preview and policy line is its own.
+  let linesRead = $state(0);
+  const branch = $derived(
+    lineFrame !== null ? `line:${linesRead}`
+      : studyFrame !== null ? `study:${studyStore.restored?.address ?? ''}:${studyStore.attemptId ?? ''}:${studyStore.preview?.plan ?? ''}`
+        : 'recorded');
   const studying = $derived(studyFrame !== null);
   const branched = $derived(studying || lineFrame !== null);
   const viewerSeat = $derived<0 | 1>(branched ? (frame!.projection.agent.player_index === 1 ? 1 : 0) : bottom);
@@ -180,14 +186,16 @@
     ),
   );
   const entries = $derived(useTrack ? [] : replayLog(positions, startingHeroSeat, saidAt, seatSwaps));
-  const history = $derived.by<HistoryTurn[]>(() => {
+  const history = $derived.by((): { turns: HistoryTurn[]; scope: string } => {
+    const recording = `replay:${index?.id ?? ''}`;
     const players = { youSeat: heroSeat, you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) };
     if (studying) {
-      return buildHistory(presentation.events, i => presentation.labelsAt(i), {
+      const turns = buildHistory(presentation.events, i => presentation.labelsAt(i), {
         youSeat: viewerSeat,
         you: saidAt(viewerSeat),
         opponent: saidAt(otherSeat(viewerSeat)),
       });
+      return { turns, scope: presentation.scope };
     }
     if (useTrack) {
       const trackEvents = index?.watch ? presentation.events : (index?.history ?? []);
@@ -227,17 +235,19 @@
             };
           })()
         : {};
-      return buildHistory(trackEvents, labelsFor, players, {
+      const turns = buildHistory(trackEvents, labelsFor, players, {
         jumpKeyFor: (event, isMove) => positionKeyForEvent(positions, event, isMove),
         ...swapOptions,
       });
+      return { turns, scope: index?.watch ? presentation.scope : `${recording}:history` };
     }
-    return legacyMoveHistory(entries, { you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) }, new Map(), []);
+    const turns = legacyMoveHistory(entries, { you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) }, new Map(), []);
+    return { turns, scope: `${recording}:moves` };
   });
   const currentMove = $derived.by<string | null>(() => {
     if (!useTrack) return moveAt(entries, positions, replayStore.selected);
     const keys = new Set<string>();
-    for (const turn of history) {
+    for (const turn of history.turns) {
       for (const item of turn.lines) {
         if (item.jumpKey) keys.add(item.jumpKey);
         for (const child of item.children) if (child.jumpKey) keys.add(child.jumpKey);
@@ -247,8 +257,8 @@
   });
   const baseMarks = $derived(stripMarks(positions, startingHeroSeat, seatSwaps));
   const marks = $derived(analysis ? analysedMarks(baseMarks, positions, analysed) : baseMarks);
-  const marksByMove = $derived(useTrack ? historyMoveMarks(history, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
-  const shownMoves = $derived(useTrack ? historyAnalysisShown(history, positions, startingHeroSeat, seatSwaps) : analysisShownMoves(entries, positions));
+  const marksByMove = $derived(useTrack ? historyMoveMarks(history.turns, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
+  const shownMoves = $derived(useTrack ? historyAnalysisShown(history.turns, positions, startingHeroSeat, seatSwaps) : analysisShownMoves(entries, positions));
   const since = $derived(studying ? studyStore.restored?.revision ?? null : line ? null : sinceRevision(positions, replayStore.selected));
 
   // ———————————————— Key moments and its line
@@ -282,7 +292,7 @@
     try {
       const read = await replayStore.api<AgentLine>(`/api/traces/${encodeURIComponent(id)}/analyses/${encodeURIComponent(analysis.id)}/line`, { event: analysedHere.event });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0;
+      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
     } catch (reason) { analysisError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
@@ -802,6 +812,7 @@
 {#if index && frame}
   <Board
     {frame}
+    {branch}
     interaction={studying && canRetry ? 'study' : 'read-only'}
     yourHand={studying ? 'out' : 'tucked'}
     status={replayStore.busy || atLiveEdge || studying ? status : ''}

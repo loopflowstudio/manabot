@@ -1,4 +1,6 @@
 //! Lorwyn.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::Effect,
     card::{
@@ -32,7 +34,7 @@ fn imperious_perfect() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens("token.elf_warrior_1_1_g", 1)],
                 ..Default::default()
             }],

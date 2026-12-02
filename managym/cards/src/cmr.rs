@@ -1,4 +1,5 @@
 //! Commander Legends.
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
         Ability, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, Scope,
@@ -60,7 +61,7 @@ fn volcanic_torrent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::YouCastThis,
-                effects: vec![Effect::Cascade],
+                effects: vec![Effect::MayCast(CastWindow::new(CastFrom::Cascade).free())],
             }],
             spell_effects: vec![Effect::deal_damage(
                 EffectValue::player(PlayerSelector::You, PlayerQuantity::SpellsCastThisTurn),

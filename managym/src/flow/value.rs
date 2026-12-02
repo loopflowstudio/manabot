@@ -97,7 +97,14 @@ impl Game {
             PlayerQuantity::SpellsCastThisTurn => {
                 self.state.turn.spells_cast[player.0].len() as i32
             }
-            PlayerQuantity::CardsInHand => self.state.zones.size(ZoneType::Hand, player) as i32,
+            PlayerQuantity::CardsInHand => self.hand_size(player),
+            PlayerQuantity::CreaturesAttackedThisTurn => {
+                if self.active_player() == player {
+                    self.state.turn.attacks_this_turn.len() as i32
+                } else {
+                    0
+                }
+            }
         }
     }
 

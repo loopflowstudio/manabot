@@ -7,7 +7,6 @@ use managym_state::card::{
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
-use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![enigma_drake(), regal_caracal(), vizier_of_the_menagerie()]
@@ -27,8 +26,7 @@ fn enigma_drake() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
                 power: Some(
-                    ObjectSelector::zone_matching(
-                        ZoneType::Graveyard,
+                    ObjectSelector::graveyard(
                         Actor::You,
                         CardPredicate {
                             card_types_any: vec![CardType::Instant, CardType::Sorcery],

@@ -13,7 +13,9 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description},
+        ability_description::{
+            counter_description, effects_description, mana_description, token_copies_description,
+        },
         continuation::{ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -113,7 +115,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "caller frame",
     "captured activation",
     "cascade exiled",
-    "cascade mana value limit",
     "spell mana value limit",
     "cast choices",
     "quota type",
@@ -561,7 +562,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue => self.field("return", &"turn action"),
+            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+                self.field("return", &"turn action")
+            }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
@@ -639,9 +642,13 @@ impl<'a> Projection<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                cycling,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
+                if *cycling {
+                    self.field("cycling", cycling);
+                }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
                 self.field("ability", &ability.ability_index);
@@ -1116,6 +1123,12 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
+                    // CR 508.4: the defender is chosen as each token enters, so
+                    // before then only the creation binding says it will attack.
+                    let attacking = entry.attack_target.is_some()
+                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
+                            && self.game.state.combat.is_some()
+                            && *controller == self.game.active_player());
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();
@@ -1126,8 +1139,17 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let name = content.token_name(key);
-                            self.summary(|| format!("Pending: create {count} {name} tokens."));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    pending_tokens_description(
+                                        *count,
+                                        &content.token_noun(key),
+                                        entry,
+                                        attacking,
+                                    )
+                                )
+                            });
                         }
                         TokenSource::Copy { values, exceptions } => {
                             let CopiableValues {
@@ -1160,6 +1182,12 @@ impl<'a> Projection<'a> {
                                 );
                             }
                             self.field("copy exceptions", &(copy, exceptions));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    token_copies_description(*count, &definition.name, exceptions)
+                                )
+                            });
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",
@@ -2021,64 +2049,42 @@ pub(crate) fn project_decision(
                 out.object("linked source", *source);
             }
         }
-        Decision::CastDuringResolution {
-            offer,
-            paid,
-            spends,
-            ..
-        } => {
-            use crate::flow::decision::ResolutionCastOffer;
-            out.field("pay casting costs", paid);
-            match offer {
-                ResolutionCastOffer::Graveyard {
-                    predicate,
-                    exile_instants_and_sorceries,
-                } => {
-                    out.field("cast from graveyard", predicate);
-                    out.field("exile instants and sorceries", exile_instants_and_sorceries);
+        Decision::CastDuringResolution { offer, spends, .. } => {
+            use crate::{
+                flow::decision::{Leftover, OfferedCards},
+                state::zone::ZoneType,
+            };
+            out.field("pay casting costs", &!offer.free);
+            match &offer.cards {
+                OfferedCards::Zone(ZoneType::Graveyard) => {
+                    out.field("cast from graveyard", &offer.predicate)
                 }
-                ResolutionCastOffer::Hand { predicate } => out.field("cast from hand", predicate),
-                ResolutionCastOffer::Exiled {
-                    object: object_id,
-                    below,
-                } => {
-                    out.field("spell mana value limit", below);
-                    out.object_id("cast from exile", *object_id)
-                }
-                ResolutionCastOffer::ChooseExiled {
-                    objects,
-                    if_declined,
-                } => {
-                    for object in objects {
-                        out.object_id("cast from exile", *object);
-                    }
-                    out.effects("if declined", if_declined);
-                }
-                ResolutionCastOffer::AmongExiled { objects, budget } => {
-                    if let Some(remaining) = budget {
-                        out.field("spell mana value limit", remaining);
-                    }
+                OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
+                OfferedCards::Exiled(objects) => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }
                 }
-                ResolutionCastOffer::Cascade {
-                    object: object_id,
-                    exiled,
-                    below,
-                } => {
-                    out.field("cascade mana value limit", below);
-                    out.object_id("cast from exile", *object_id);
-                    for exiled in exiled {
-                        out.object_id("cascade exiled", *exiled);
-                    }
-                }
-                ResolutionCastOffer::LibraryTop { object: object_id } => {
+                OfferedCards::LibraryTop(object_id) => {
                     out.object_id("cast from library", *object_id)
                 }
-                ResolutionCastOffer::ExiledWith { source, predicate } => {
+                OfferedCards::ExiledWith(source) => {
                     out.object("exiled with", source.creator);
-                    out.field("cast predicate", predicate);
+                    out.field("cast predicate", &offer.predicate);
+                }
+            }
+            if offer.exile_instead_of_graveyard {
+                out.field("exile instants and sorceries", &true);
+            }
+            for limit in [offer.below, offer.budget].into_iter().flatten() {
+                out.field("spell mana value limit", &limit);
+            }
+            if !offer.if_none_cast.is_empty() {
+                out.effects("if declined", &offer.if_none_cast);
+            }
+            if let Leftover::Bottom(exiled) = &offer.leftover {
+                for exiled in exiled {
+                    out.object_id("cascade exiled", *exiled);
                 }
             }
             if let Some(key) = spends {
@@ -2094,6 +2100,48 @@ pub(crate) fn project_decision(
         | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
+}
+
+/// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
+/// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
+/// 614.1c), so the sentence matches what will enter.
+fn pending_tokens_description(
+    count: i32,
+    noun: &str,
+    entry: &ZoneEntry,
+    attacking: bool,
+) -> String {
+    let plural = count != 1;
+    let mut text = format!(
+        "create {count} {}{noun}{}",
+        if entry.tapped { "tapped " } else { "" },
+        if plural { "s" } else { "" },
+    );
+    if attacking {
+        text.push_str(" attacking");
+    }
+    let counters: Vec<String> = entry
+        .counters
+        .iter()
+        .map(|(kind, amount)| {
+            let name = counter_description(kind);
+            if amount == 1 {
+                let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                format!("{article} {name} counter")
+            } else {
+                format!("{amount} {name} counters")
+            }
+        })
+        .collect();
+    if !counters.is_empty() {
+        let each = if plural { "each" } else { "it" };
+        text.push_str(&format!(" with {} on {each}", counters.join(" and ")));
+    }
+    text
 }
 
 #[cfg(test)]

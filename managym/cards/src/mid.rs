@@ -54,6 +54,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
             "Shipwreck Marsh",
             ["U", "B"],
         ),
+        search_party_captain(),
     ]
 }
 
@@ -216,12 +217,14 @@ fn eaten_alive() -> CardDefinition {
             name: "Eaten Alive".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature(),
-                another: false,
-                or_mana: Some(ManaCost::parse("{3}{B}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{3}{B}")),
+            ]))],
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
@@ -261,11 +264,38 @@ fn slow_land(
                 )),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
             text_box,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn search_party_captain() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.";
+    CardDefinition {
+        key: "mid.search_party_captain",
+        scryfall_id: "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964",
+        printed: PrintedCharacteristics {
+            name: "Search Party Captain".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![StaticAbility::CostsLess {
+                amount: EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CreaturesAttackedThisTurn,
+                ),
+                condition: None,
+            }],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

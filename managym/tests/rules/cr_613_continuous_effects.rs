@@ -3,6 +3,7 @@
 //! (CR 613.7), each duration ends at its boundary (CR 514.2, CR 400.7), and
 //! the records are hashed and forked like the rest of the match state.
 
+use managym::state::{ability::PaymentCost, payment::How};
 use std::sync::Arc;
 
 use managym::{
@@ -501,11 +502,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Moon witness".into(),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::SetsLandType(StaticLandType {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    nonbasic: true,
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
                 subtype: "Mountain".into(),
                 condition: Condition::Always,
             })],
@@ -559,11 +556,9 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             types: CardTypes::new([CardType::Enchantment]),
             mana_cost: Some(managym::state::mana::ManaCost::parse("{3}{U}")),
             statics: vec![continuous(
-                StaticScope::All(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    not_card_types: vec![CardType::Creature],
-                    ..Default::default()
-                }),
+                StaticScope::All(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+                ),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -743,8 +738,10 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         let (mut s, ogre) = ogre_scenario();
         let food = ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{2}"),
-            tap_source: true,
-            costs: vec![PaymentCost::source(How::Sacrificed)],
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
             effects: vec![Effect::gain_life(3)],
             ..Default::default()
         };
@@ -777,7 +774,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
                     },
                     Modification::LoseAllAbilities,
                     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![PaymentCost::source(How::Tapped)],
                         effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("C"))],
                         ..Default::default()
                     })),
@@ -896,11 +893,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &[CardType::Creature],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                nonbasic: true,
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -930,7 +923,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &mut s,
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         })),
@@ -940,7 +933,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         u,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             mana_cost: managym::state::mana::ManaCost::parse("{2}"),
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
             effects: vec![Effect::create_tokens("token.ballistic_boulder", 1)],
@@ -1065,7 +1058,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
         })],
     );
     definition.activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("C"))],
         ..Default::default()
     }];
@@ -1193,12 +1186,12 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
     let (mut s, _) = ogre_scenario();
     let grants = [
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("C"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             mana_cost: ManaCost::parse("{2}"),
             // Existing Construct token witnesses the retained creation program;
             // Saga-specific token sizing is independent of this layer interaction.
@@ -1260,11 +1253,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
         &[CardType::Enchantment],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                nonbasic: true,
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -1358,10 +1347,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
     };
     let (mut s, ogre) = ogre_scenario();
     let scope = StaticScope::All(CardPredicate {
-        any_of: vec![CardPredicate {
-            namesake: true,
-            ..Default::default()
-        }],
+        any_of: vec![CardPredicate::namesake()],
         ..Default::default()
     });
     layer_fixture(

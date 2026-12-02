@@ -3,6 +3,7 @@
 use super::*;
 use crate::flow::payment::TapPayment;
 use crate::state::card::{Keyword, Keywords, StaticAbility};
+use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
 
@@ -217,6 +218,67 @@ impl<'a> CoupledPayment<'a> {
             ordered_taps,
             reservations: Vec::new(),
             help,
+        })
+    }
+
+    /// A fixed mana tap and a waterbend tap spend the same permanent. Their
+    /// maximum bounds its contribution only if payment cannot open new supply.
+    pub(super) fn waterbend_shortfall(
+        &self,
+        sources: &[ManaSource],
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let [Obligation::Helped(helped)] = obligations else {
+            return false;
+        };
+        let cost = &helped.cost;
+        if helped.permissions.waterbend == 0
+            || helped.permissions.help.keyworded()
+            || cost.generic() != cost.mana_value
+            || self.game.state.suspended_decision.is_some()
+        {
+            return false;
+        }
+        let supply = u64::from(pool.usable_total(cost))
+            + sources
+                .iter()
+                .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
+                .sum::<u64>();
+        supply < u64::from(cost.generic()) && self.fixed_waterbend_sources()
+    }
+
+    /// Inspect the underlying rules on both seats, including grants and mana
+    /// abilities that are inactive now. Each permitted static leaves mana
+    /// production, control and the set of eligible taps unchanged during payment.
+    fn fixed_waterbend_sources(&self) -> bool {
+        let game = self.game;
+        // Payment never reaches the untap step.
+        if game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.modification != Modification::DoesntUntap)
+            || game.functioning_command_objects(None).next().is_some()
+        {
+            return false;
+        }
+        let allowed_keywords = Keywords::of(&[Keyword::Flying, Keyword::Indestructible]);
+        game.state.permanents.iter().flatten().all(|permanent| {
+            let object = &game.state[permanent.object];
+            object.triggered_mana_abilities.is_empty()
+                && !object
+                    .activated_abilities
+                    .iter()
+                    .any(ActivatedAbilityDefinition::is_mana_ability)
+                && object.statics.iter().all(|ability| match ability {
+                    // The cost is already priced and no blockers are declared during payment.
+                    StaticAbility::BlockRestriction(_) | StaticAbility::SpellsCostLess(_) => true,
+                    StaticAbility::KeywordGrant(grant) => {
+                        grant.keywords.without(allowed_keywords) == Keywords::default()
+                    }
+                    _ => false,
+                })
         })
     }
 
@@ -605,14 +667,16 @@ impl CoupledSearch<'_, '_> {
                     };
                 }
                 Decision::ManaUpfront {
+                    permanent,
                     activation,
                     tap_remaining,
                     ..
                 } => {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
+                        let asker = Asker::if_present(game.permanent_object(*permanent));
                         return game
-                            .tap_candidates(player, &tap.predicate)
+                            .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()
                             .find_map(|candidate| {
                                 let source = model.sources.iter().find(|source| {

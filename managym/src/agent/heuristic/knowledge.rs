@@ -6,7 +6,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, ArithmeticOp, Condition, Effect,
+            effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
             EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
             TargetSpec, TriggerCondition, TriggerSubject,
         },
@@ -501,8 +501,11 @@ impl Effects {
                     }
                 }
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
-                Effect::ExileUntilNonlandCastFree { .. } => self.cards += 1.35 * weight,
-                Effect::CastLibraryTopFree => self.casts_top_free = true,
+                Effect::MayCast(window) => match window.from {
+                    CastFrom::UntilNonland => self.cards += 1.35 * weight,
+                    CastFrom::LibraryTop if window.free => self.casts_top_free = true,
+                    _ => {}
+                },
                 Effect::LookAndSelect {
                     max_select,
                     to_battlefield,
@@ -649,7 +652,7 @@ impl Profile {
                 if !effects.parts().any(|e| e.fetch || e.mana != 0) {
                     profile.board_bonus += 0.25;
                 }
-                if ability.tap_source && ability.mana_cost.mana_value == 0 {
+                if ability.taps_source() && ability.mana_cost.mana_value == 0 {
                     for part in effects.parts() {
                         profile.mana_colors |= part.mana;
                     }

@@ -1,4 +1,6 @@
 //! War of the Spark.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
@@ -41,7 +43,7 @@ fn paradise_druid() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Hexproof]),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -207,7 +209,7 @@ fn bolt_bend() -> CardDefinition {
                     1,
                 )),
             }],
-            spell_effects: vec![Effect::ChangeTarget { target: TargetSpec::SpellOrAbilityWithSingleTarget }],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::SpellOrAbilityWithSingleTarget }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()
         },

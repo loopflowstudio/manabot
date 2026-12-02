@@ -1,4 +1,6 @@
 //! Shadowmoor.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Actor, Effect, ObjectSelector},
     card::{
@@ -18,7 +20,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn rhys_the_redeemed() -> CardDefinition {
     let text_box = "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.";
     let creature_token = CardPredicate {
-        token: Some(true),
+        token: true,
         ..CardPredicate::creature()
     };
     CardDefinition {
@@ -35,13 +37,13 @@ fn rhys_the_redeemed() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}{G/W}"),
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::create_tokens("token.elf_warrior", 1)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}{G/W}{G/W}"),
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::create_token_copies(
                         ObjectSelector::each_you_control(creature_token),
                         1,

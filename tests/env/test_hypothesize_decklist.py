@@ -170,7 +170,7 @@ def test_known_decklist_round_trip_and_viewer_scoped_search(
     ("main", "sideboard", "detail"),
     [
         ({"Invented Card": 40}, {"Plains": 2}, "not defined"),
-        ({"Goblin": 40}, {"Plains": 2}, "token"),
+        ({"Goblin Token": 40}, {"Plains": 2}, "token"),
         ({"Mountain": 39}, {"Plains": 2}, "main must have 40 cards"),
         ({"Mountain": 40}, {}, "sideboard must have 2 cards"),
     ],

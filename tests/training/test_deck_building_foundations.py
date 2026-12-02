@@ -42,7 +42,7 @@ def test_limited_builds_select_from_a_pool_and_reject_bad_input() -> None:
     assert set(limited.basic_cards()) >= {"Forest", "Island"}
     with pytest.raises(ValueError):
         limited.build(pool, max_cards=39)
-    for cards in ({"Ally": 1}, {"Not a Card": 1}, {"Forest": 0}):
+    for cards in ({"Ally Token": 1}, {"Not a Card": 1}, {"Forest": 0}):
         with pytest.raises(ValueError):
             managym.CardPool(cards)
     for count in (True, 1.5, -1, 0, "2"):
@@ -101,8 +101,8 @@ def test_array_rules_reject_unreachable_rows_and_report_illegal_decks() -> None:
     with pytest.raises(ValueError, match="rows"):
         limited.legal(decks[:1], pools=pools)
     token = np.zeros(len(names), dtype=np.int32)
-    token[names.index("Ally")] = 1
-    with pytest.raises(ValueError, match="Ally: not supported"):
+    token[names.index("Ally Token")] = 1
+    with pytest.raises(ValueError, match="Ally Token: not supported"):
         managym.CardPool.from_counts(token)
     assert not limited.legal(token[None], pools=pools[:1])[0]
 

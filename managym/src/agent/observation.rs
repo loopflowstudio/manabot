@@ -11,7 +11,7 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         play::CastAuthority,
-        statics::Characteristics,
+        statics::{Asker, Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -1539,6 +1539,7 @@ impl Observation {
             graveyard_lessons: game.count_graveyard_matching(
                 player,
                 &crate::state::predicate::CardPredicate::subtype("Lesson"),
+                Asker::Rules,
             ) as i32,
             combat_mana: pool.expiry_total(crate::state::mana::ManaExpiry::EndOfCombat) as i32,
             mana,
@@ -1667,10 +1668,10 @@ impl Observation {
         }
 
         let other = PlayerId(1 - agent_player.0);
-        let needs_dedup = !game.pending_public_entries().is_empty()
-            || game.state.suspended_decision.is_some()
-            || game.looks_at_library_top(agent_player)
-            || (game.shares_information(agent_player, other) && game.looks_at_library_top(other));
+        let perspectives = [agent_player, other];
+        let top_access = game.library_top_access();
+        let public_entries = game.pending_public_entries();
+        let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
@@ -1684,9 +1685,7 @@ impl Observation {
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
-        // Inspection paths can overlap (hand, library top and a pending
-        // search). When none are active, Hand/Command/Graveyard/Exile are
-        // mutually disjoint, so skip HashSet deduplication.
+        // Only pending entries and decisions can repeat an object from a visible zone.
         let mut seen = needs_dedup.then(HashSet::new);
         let mut add_object = |object_id: ObjectId, zone: ZoneType| {
             if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
@@ -1699,15 +1698,21 @@ impl Observation {
 
         // A replacement question identifies prospective battlefield entrants
         // publicly before their retained zone moves commit.
-        if needs_dedup {
-            for object in game.pending_public_entries() {
-                if let Some(zone) = game.state.zones.zone_of(object) {
-                    add_object(object, zone);
-                }
+        for object in public_entries {
+            if let Some(zone) = game.state.zones.zone_of(object) {
+                add_object(object, zone);
             }
         }
 
-        for perspective in [agent_player, other] {
+        for perspective in perspectives {
+            let access = top_access[perspective.0];
+            let top = || game.state.zones.top(ZoneType::Library, perspective);
+            // Public reveals precede hand cards. Private looks follow them.
+            if access == LibraryTopAccess::Public {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
+            }
             if !game.shares_information(agent_player, perspective) {
                 continue;
             }
@@ -1719,19 +1724,10 @@ impl Observation {
             {
                 add_object(*object_id, ZoneType::Hand);
             }
-
-            if !needs_dedup {
-                continue;
-            }
-
-            // A library top the viewer or controlled player may inspect (CR 401.2).
-            if let Some(object_id) = game
-                .state
-                .zones
-                .top(ZoneType::Library, perspective)
-                .filter(|_| game.looks_at_library_top(perspective))
-            {
-                add_object(object_id, ZoneType::Library);
+            if access == LibraryTopAccess::Controller {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
             }
 
             // Library objects revealed to the agent by a pending mid-resolution
@@ -1796,7 +1792,7 @@ impl Observation {
             add_object(object, ZoneType::Command);
         }
 
-        for player in [agent_player, PlayerId((agent_player.0 + 1) % 2)] {
+        for player in perspectives {
             for object_id in game
                 .state
                 .zones
@@ -2601,6 +2597,8 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
+            | GameEvent::BlocksAssigned { .. }
+            | GameEvent::CardCycled { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }

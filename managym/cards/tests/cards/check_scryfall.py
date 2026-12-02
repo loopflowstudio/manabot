@@ -1,11 +1,12 @@
-"""Check every card and token Scryfall id against Scryfall (network).
+"""Check card and token first printings against Scryfall (network).
 
-Maintenance only: never run in CI or at game time. For each world pool row,
-fetch `https://api.scryfall.com/cards/<scryfall_id>` and confirm the printed
-name and that the printing's set is the one the definition's key names
-(`<set>.<card>`; tokens, keyed `token.*`, must be token printings). A token
-with no printing has no id and is skipped. Rebuild the extension after card
-changes so the pool is current.
+Maintenance only: never run in CI or at game time. For each keyed card or token
+with a printing,
+fetch `https://api.scryfall.com/cards/<scryfall_id>` and confirm the name
+(adding "Token" for unnamed tokens under CR 111.4) and the printing.
+Cards must match the set in the definition key (`<set>.<card>`). Tokens
+must have token printings. Rebuild the extension after card changes so the
+pool is current.
 
 Usage: uv run python managym/cards/tests/cards/check_scryfall.py
 """
@@ -13,6 +14,7 @@ Usage: uv run python managym/cards/tests/cards/check_scryfall.py
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import sys
 import time
 import urllib.request
@@ -21,6 +23,14 @@ import managym
 
 USER_AGENT = "manabot-research/0.1"
 WORLD_POOL = "world"
+
+# Tokens whose creating text specifies a name, shared with the cards crate's
+# `unnamed_tokens_are_named_for_their_subtypes`.
+NAMED_TOKENS: dict[str, str] = json.loads(
+    (
+        Path(__file__).parent.parent / "fixtures" / "explicit_token_names.json"
+    ).read_text()
+)
 
 
 def fetch(scryfall_id: str) -> dict:
@@ -32,12 +42,16 @@ def fetch(scryfall_id: str) -> dict:
         return json.load(response)
 
 
-def problems(row: dict, card: dict) -> list[str]:
+def problems(row: managym.PoolDefinition, card: dict[str, str]) -> list[str]:
     out = []
-    if card["name"] != row["registry_name"]:
+    is_token = row["kind"] == "token"
+    title = card["name"]
+    if is_token and row["key"] not in NAMED_TOKENS:
+        title = f"{title} Token"
+    if title != row["registry_name"]:
         out.append(f"name is {card['name']!r}")
-    key_set = row["key"].split(".", 1)[0]
-    if key_set == "token":
+    key_set = (row["key"] or "").partition(".")[0]
+    if is_token:
         if card.get("layout") not in ("token", "double_faced_token"):
             out.append(f"printing {card['set']} is not a token")
     elif card["set"] != key_set:
@@ -47,11 +61,16 @@ def problems(row: dict, card: dict) -> list[str]:
 
 def main() -> int:
     failures = 0
-    # Rules fixtures have no key and no printing; an unprinted token has no id.
+    # This checks first-printing identities for keyed cards and tokens.
     rows = [
         row
         for row in managym.content_pool(WORLD_POOL)["definitions"]
-        if row["key"] and row["scryfall_id"]
+        if (
+            row["kind"] in ("card", "token")
+            and not row["fixture"]
+            and row["key"]
+            and row["scryfall_id"]
+        )
     ]
     for row in sorted(rows, key=lambda row: row["key"]):
         card = fetch(row["scryfall_id"])

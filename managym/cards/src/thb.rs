@@ -77,8 +77,10 @@ fn soul_guide_lantern() -> CardDefinition {
             )],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::exile(ObjectSelector::Zone(ZoneType::Graveyard))],
@@ -86,8 +88,10 @@ fn soul_guide_lantern() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![Effect::draw_cards(1.into())],
                     ..Default::default()

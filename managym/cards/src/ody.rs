@@ -1,4 +1,6 @@
 //! Odyssey.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
@@ -82,7 +84,7 @@ fn tarnished_citadel() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::any_color_mana(),
                     Effect::DealDamageToPlayer {

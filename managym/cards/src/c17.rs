@@ -2,7 +2,7 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        TriggerCondition,
+        PaymentCost, TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -80,7 +80,7 @@ fn ramos_dragon_engine() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                remove_counters: Some((CounterKind::PlusOnePlusOne, 5)),
+                costs: vec![PaymentCost::remove_counters(CounterKind::PlusOnePlusOne, 5)],
                 restrictions: ActivationRestrictions::once_each_turn(),
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("WWUUBBRRGG"),

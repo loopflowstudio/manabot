@@ -1,4 +1,6 @@
 //! Jumpstart 2022.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TurnStep,
@@ -48,7 +50,7 @@ fn lita_mechanical_engineer() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{W}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens("token.zeppelin", 1)],
                 ..Default::default()
             }],

@@ -43,7 +43,7 @@ fn prophetic_prism() -> CardDefinition {
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
@@ -89,8 +89,10 @@ fn evolving_wilds() -> CardDefinition {
             name: "Evolving Wilds".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),

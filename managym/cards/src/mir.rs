@@ -1,5 +1,6 @@
 //! Mirage.
 
+use managym_state::ability::{EffectValue, PlayerQuantity, PlayerSelector};
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -10,7 +11,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![pacifism()]
+    vec![pacifism(), maro()]
 }
 
 fn pacifism() -> CardDefinition {
@@ -30,6 +31,38 @@ fn pacifism() -> CardDefinition {
                 unless: None,
             })],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn maro() -> CardDefinition {
+    use managym_state::effect::Modification;
+
+    CardDefinition {
+        key: "mir.maro",
+        scryfall_id: "bcfec2de-cff3-4015-9a43-a58be525a2da",
+        printed: PrintedCharacteristics {
+            name: "Maro".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elemental".into()],
+            power: Some(0),
+            toughness: Some(0),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
+                toughness: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
+            }])],
+            text_box:
+                "Maro's power and toughness are each equal to the number of cards in your hand."
+                    .into(),
             ..Default::default()
         },
         ..Default::default()

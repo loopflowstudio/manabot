@@ -33,3 +33,15 @@
 - **Affected printing.** Off-battlefield CDA queries use the same evaluator
   with the affected printing bound. In a layer pass the evaluator reads the
   actual affected object from the intermediate board.
+
+## Sync onto MTG-543 at `4a40b83a8`
+
+- Kept MTG-622's shared value evaluator and the parent's set-crate layout,
+  source-relative predicates, `PaymentCost` activations and `MayCast` windows.
+  Solstice Revelations uses a composed Mountain count for its cast bound.
+  Search Party Captain reads declared attackers through `PlayerQuantity`.
+- Kept the parent's retirement of historical layer tokens, including
+  `LayerValue::Fixed`. Both the old layer spellings and the superseded
+  intermediate `EffectValue` spellings have dispositions in the same table.
+- The parent's current plan and fixture-refresh decisions are recorded at
+  `4a40b83a8:scratch/plan.md` and `4a40b83a8:scratch/questions.md`.

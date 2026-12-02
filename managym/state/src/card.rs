@@ -373,6 +373,8 @@ pub enum StaticScope {
     /// "creatures you control with flying", Badgermole's "with +1/+1
     /// counters on them").
     YouControl(CardPredicate),
+    /// Matching permanents controlled by an opponent of the source's controller (CR 109.5).
+    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -484,6 +486,10 @@ pub enum Restriction {
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
     /// attack declaration, obeyed whenever the creature can attack.
     AttacksEachCombat,
+    /// Use for "[scope] can't block" without an attacker predicate (CR 509.1b).
+    CantBlock,
+    /// "Blocks each combat if able" (CR 509.1c).
+    BlocksEachCombat,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -825,21 +831,21 @@ fn is_mana_output(effect: &Effect) -> bool {
 impl ActivatedAbilityDefinition {
     pub fn loyalty(cost: i16, effects: Vec<Effect>) -> Self {
         Self {
-            loyalty: Some(LoyaltyCost::Fixed(cost)),
+            costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(cost))],
             effects,
             ..Default::default()
         }
     }
 
     pub fn announces_x(&self) -> bool {
-        self.mana_cost.x > 0 || self.loyalty == Some(LoyaltyCost::MinusX)
+        self.mana_cost.x > 0 || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
     }
 
     /// Whether activating the ability spends one of its uses on the object.
     pub fn is_use_limited(&self) -> bool {
         self.restrictions.once_per_object()
             || self.restrictions.once_each_turn
-            || self.loyalty.is_some()
+            || self.loyalty_cost().is_some()
     }
 
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
@@ -859,8 +865,8 @@ impl ActivatedAbilityDefinition {
     /// no usable mana. A counter-only activation cannot replenish counters.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         if self.zone != ActivationZone::Battlefield
-            || self.loyalty.is_some()
-            || self.sacrifice.is_some()
+            || self.loyalty_cost().is_some()
+            || self.sacrifice().is_some()
             || self.waterbend
             || self.pays_with(ObjectSelector::This, How::Exiled)
             || self.pays_with(ObjectSelector::This, How::Returned)
@@ -868,16 +874,16 @@ impl ActivatedAbilityDefinition {
             || self.discards_card()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
-            || self.station
+            || self.stations()
         {
             return None;
         }
         let finite = self.sacrifices_source()
-            || self.tap_source
+            || self.taps_source()
             || self.is_use_limited()
-            || self.tap_cost.as_ref().is_some_and(|cost| cost.count > 0)
-            || self.remove_counters.is_some_and(|(_, count)| count > 0)
-                && self.add_counters.is_none();
+            || self.tap_cost().is_some_and(|cost| cost.count > 0)
+            || self.remove_counters().is_some_and(|(_, count)| count > 0)
+                && self.add_counters().is_none();
         let (output, suffix) = self.effects.split_first()?;
         (finite && is_mana_output(output) && suffix.iter().all(is_mana_suffix_effect))
             .then_some((output, suffix))
@@ -926,7 +932,7 @@ impl ActivatedAbilityDefinition {
 
     /// Tapping this permanent is the entire cost and producing mana its only effect.
     pub fn is_simple_mana_tap(&self) -> bool {
-        self.tap_source
+        self.taps_source()
             && self.mana_cost.mana_value == 0
             && self.mana_cost.x == 0
             && !self.is_use_limited()
@@ -937,10 +943,79 @@ impl ActivatedAbilityDefinition {
     /// The total power of other creatures this ability taps as a cost, and
     /// the keyword that asks for it.
     pub fn tap_power(&self) -> Option<(i32, crate::payment::Toward)> {
-        use crate::payment::Toward;
-        self.crew
-            .map(|power| (power, Toward::Crew))
-            .or(self.saddle.map(|power| (power, Toward::Saddle)))
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::TapPower { power, toward } => Some((*power, *toward)),
+            _ => None,
+        })
+    }
+
+    /// "Station" (CR 702.184a): the effects read the tapped creature's power
+    /// from the activation's receipt (`ObjectSelector::Paid(How::Tapped)`).
+    pub fn stations(&self) -> bool {
+        self.chosen_tap()
+            .is_some_and(|(_, toward)| toward == crate::payment::Toward::Station)
+    }
+
+    /// "Tap N untapped [predicate] you control", the printed chosen tap cost.
+    pub fn tap_cost(&self) -> Option<&TapCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Tap(tap, crate::payment::Toward::Printed) => Some(tap),
+            _ => None,
+        })
+    }
+
+    /// Counters removed from the source as a cost ("Remove a +1/+1 counter
+    /// from this"), paid without a choice.
+    pub fn remove_counters(&self) -> Option<(CounterKind, u16)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind,
+                count,
+            } => Some((*kind, *count)),
+            _ => None,
+        })
+    }
+
+    /// Counters put on the source as a cost.
+    pub fn add_counters(&self) -> Option<(CounterKind, u16)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::AddCounters { kind, count } => Some((*kind, *count)),
+            _ => None,
+        })
+    }
+
+    /// "Sacrifice a [predicate]": chosen permanents.
+    pub fn sacrifice(&self) -> Option<&SacrificeCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Sacrifice(sacrifice) => Some(sacrifice),
+            _ => None,
+        })
+    }
+
+    /// "Pay N life" (CR 119.4); 0 without a life cost.
+    pub fn life_cost(&self) -> u32 {
+        self.costs.iter().map(PaymentCost::life).sum()
+    }
+
+    /// Whether `cost` is paid at its fixed place by `Game::cost_components`
+    /// rather than in printed order with the other `costs`.
+    pub fn pays_at_named_step(cost: &PaymentCost) -> bool {
+        matches!(
+            cost,
+            PaymentCost::Discard
+                | PaymentCost::Object { .. }
+                | PaymentCost::Tap(..)
+                | PaymentCost::TapPower { .. }
+                | PaymentCost::AddCounters { .. }
+                | PaymentCost::Sacrifice(_)
+                | PaymentCost::Life(_)
+                | PaymentCost::Loyalty(_)
+                | PaymentCost::RemoveCounters {
+                    from: ObjectSelector::This,
+                    ..
+                }
+        )
     }
 
     /// The permanents this ability taps as a chosen cost and the part of the
@@ -948,17 +1023,10 @@ impl ActivatedAbilityDefinition {
     /// station creature is another than the source, which the predicate
     /// cannot say; the payment's candidates exclude it.
     pub fn chosen_tap(&self) -> Option<(TapCost, crate::payment::Toward)> {
-        use crate::payment::Toward;
-        if self.station {
-            return Some((
-                TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 1,
-                },
-                Toward::Station,
-            ));
-        }
-        self.tap_cost.clone().map(|cost| (cost, Toward::Printed))
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Tap(tap, toward) => Some((tap.clone(), *toward)),
+            _ => None,
+        })
     }
 
     /// Whether part of the cost is paid by the permanent that granted this
@@ -980,6 +1048,21 @@ impl ActivatedAbilityDefinition {
         self.costs.iter().any(|cost| {
             matches!(cost, PaymentCost::Object { what: paid, how: done }
                 if *paid == what && *done == how)
+        })
+    }
+
+    /// The {T} symbol (CR 107.5): tap this permanent, which must have been
+    /// under its controller's control since their most recent turn began
+    /// if it is a creature (CR 302.6).
+    pub fn taps_source(&self) -> bool {
+        self.pays_with(ObjectSelector::This, How::Tapped)
+    }
+
+    /// A loyalty symbol in the activation cost (CR 606.2).
+    pub fn loyalty_cost(&self) -> Option<LoyaltyCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Loyalty(loyalty) => Some(*loyalty),
+            _ => None,
         })
     }
 
@@ -1026,16 +1109,15 @@ impl ActivatedAbilityDefinition {
     /// For a known mana ability, does activation change anything besides
     /// paying mana, tapping its own source and producing its output?
     pub fn mana_activation_has_side_effects(&self) -> bool {
-        self.life_cost > 0
-            || self.remove_counters.is_some()
-            || self.add_counters.is_some()
+        self.life_cost() > 0
+            || self.remove_counters().is_some()
+            || self.add_counters().is_some()
             || self.source_leaves()
-            || self.sacrifice.is_some()
+            || self.sacrifice().is_some()
             || self.discards_source()
             || self.discards_card()
-            || self.tap_cost.is_some()
+            || self.chosen_tap().is_some()
             || self.tap_power().is_some()
-            || self.station
             || self.has_grantor_cost()
             || self.effects.len() > 1
     }
@@ -1084,7 +1166,6 @@ pub struct SacrificeCost {
     pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
-    pub or_mana: Option<ManaCost>,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -1149,59 +1230,33 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
-    /// Activation costs paid together with the mana, tap and counter
-    /// costs below (CR 602.2b). `PaymentCost::Object` names the source or
-    /// grantor; read those through [`Self::pays_with`] and its named forms.
+    /// Activation costs paid together with the mana cost below (CR 602.2b),
+    /// {T} and loyalty symbols included. Each kind appears at most once;
+    /// read them through the named accessors ([`Self::taps_source`],
+    /// [`Self::loyalty_cost`], [`Self::pays_with`], [`Self::life_cost`],
+    /// [`Self::sacrifice`], [`Self::chosen_tap`], ...), which also fix the
+    /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_cost_reduction: Option<TargetCostReduction>,
-    /// A loyalty symbol in the activation cost (CR 606.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub loyalty: Option<LoyaltyCost>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
-    /// "Tap an untapped [predicate] you control" as an activation cost; the
-    /// source itself qualifies, and summoning sickness doesn't matter (not a
-    /// {T} cost, CR 302.6).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tap_cost: Option<TapCost>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub remove_counters: Option<(CounterKind, u16)>,
-    /// "Put N [kind] counters on this" as an activation cost (CR 118.3,
-    /// 602.2b): paid with the other costs, before the ability is on the stack.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub add_counters: Option<(CounterKind, u16)>,
+    /// This activation is cycling or a typecycling variant (CR 702.29).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cycling: bool,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reduce_by_source_power: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sacrifice: Option<SacrificeCost>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub life_cost: u32,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub tap_source: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
     /// activating player controls, {1} per permanent tapped. Taps count as
     /// cost payment rather than a mana ability (CR 701.67).
     pub waterbend: bool,
-    /// "Crew N": tap any number of other untapped creatures you control
-    /// with total power N or greater (CR 702.122a).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub crew: Option<i32>,
-    /// "Saddle N": the same cost as crew (CR 702.171a), toward saddling.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub saddle: Option<i32>,
-    /// "Station": tap another untapped creature you control (CR 702.184a).
-    /// The effects read that creature's power from the activation's receipt
-    /// (read through `ObjectSelector::Paid`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub station: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
@@ -1513,6 +1568,15 @@ pub enum StaticAbility {
     Ward(PaymentCost),
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// Both players see the top card of this permanent's controller's library.
+    RevealLibraryTop,
+    /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
+    CantCast {
+        who: crate::ability::Actor,
+        spells: CardPredicate,
+    },
+    /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
+    LoyaltyAbilitiesCostAdditional(i32),
     /// "You may cast [predicate] spells from the top of your library."
     CastFromLibraryTop(CardPredicate),
     SpendAnyManaToCast(CardPredicate),
@@ -1660,7 +1724,7 @@ impl StaticAbility {
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum BlockRestriction {
-    /// "This creature can't block [predicate] creatures."
+    /// "This creature can't block [predicate] creatures" with a nonempty attacker predicate (CR 509.1b).
     CantBlock(CardPredicate),
     /// "This creature can't be blocked by [predicate] creatures."
     CantBeBlockedBy(CardPredicate),
@@ -1672,10 +1736,11 @@ pub enum BlockRestriction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalCost {
+    /// A mandatory additional cost ("As an additional cost to cast this
+    /// spell, sacrifice a creature", "pay 5 life or pay {2}", "forage or
+    /// pay {B}", "waterbend {X}"). An `AnyOf` is one alternative per way
+    /// to pay, announced with the spell (CR 601.2b).
     Pay(PaymentCost),
-    /// "As an additional cost, sacrifice [predicate]", or pay `or_mana`
-    /// (boxed: clippy's enum-size bound).
-    Sacrifice(Box<SacrificeCost>),
     /// Kicker (CR 702.33): an optional cost chosen while casting.
     Kicker(ManaCost),
     /// Optional additional cost to cast as though the spell had flash.
@@ -1684,14 +1749,6 @@ pub enum AdditionalCost {
     /// chosen like kicker whose generic mana may be paid by tapping artifacts
     /// and creatures.
     Waterbend(ManaCost),
-    /// "As an additional cost to cast this spell, pay [life] life or pay
-    /// [mana]": chosen like kicker, the mana marks the spell kicked;
-    /// otherwise the life is paid as it is cast (CR 119.4: only from a life
-    /// total of at least that much).
-    PayLifeOrMana {
-        life: u32,
-        mana: ManaCost,
-    },
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -1700,10 +1757,6 @@ pub enum AdditionalCost {
         predicate: crate::predicate::CardPredicate,
         not_your_turn: bool,
     },
-    /// "As an additional cost to cast this spell, waterbend [cost]": required,
-    /// and its {X} is announced with the spell's. It adds to the total cost,
-    /// not the mana value (CR 202.3).
-    RequiredWaterbend(ManaCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
     /// announced like X (the spell's announced X holds the count). When the
     /// spell is cast, a trigger copies it once per payment; each copy may
@@ -1722,10 +1775,6 @@ pub enum AdditionalCost {
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
-    /// "As an additional cost to cast this spell, forage or pay [mana]." To
-    /// forage (CR 701.61) is to exile three cards from your graveyard or
-    /// sacrifice a Food; the caster chooses as the cost is paid.
-    ForageOr(ManaCost),
     /// "You may pay [cost] rather than pay this spell's mana cost if
     /// [condition]" (CR 118.9): chosen like kicker, which marks the spell
     /// kicked. Its mana value is unchanged (CR 118.9c).
@@ -1733,9 +1782,6 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
-    /// "As an additional cost to cast this spell, discard a card": another
-    /// card from its caster's hand, chosen as the cost is paid.
-    Discard,
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
@@ -1862,6 +1908,18 @@ pub struct TokenDefinition {
     pub printed: PrintedCharacteristics,
 }
 
+/// The name of a token whose creating effect gives it none: its subtypes
+/// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
+/// "Token" when it has no subtypes. A token the effect names, or one copying
+/// an object (CR 707.2), keeps that name instead.
+pub fn default_token_name(subtypes: &[String]) -> String {
+    if subtypes.is_empty() {
+        "Token".into()
+    } else {
+        format!("{} Token", subtypes.join(" "))
+    }
+}
+
 /// An emblem's catalog identity and its abilities (CR 114).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmblemDefinition {
@@ -1871,14 +1929,34 @@ pub struct EmblemDefinition {
     pub printed: PrintedCharacteristics,
 }
 
-/// A registered row of the engine's catalog, the definition a [`CardDefId`]
-/// names: a card face, token, emblem or rules fixture. The kind of object the
-/// row creates is separate from its copiable characteristics.
+/// The combined back face of a meld pair (CR 713.5c), as its set file writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeldResultDefinition {
+    /// A set-file key when assigned, otherwise empty.
+    pub key: &'static str,
+    pub scryfall_id: &'static str,
+    pub printed: PrintedCharacteristics,
+}
+
+/// Catalogs and printing indexes supplied by the linked card sets.
+#[derive(Clone, Copy)]
+pub struct CardSets {
+    pub cards: fn() -> &'static [CardDefinition],
+    pub tokens: fn() -> &'static [TokenDefinition],
+    pub emblems: fn() -> &'static [EmblemDefinition],
+    /// The combined back-face definitions of meld pairs (CR 713.5c).
+    pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+}
+
+/// The definition a catalog row or snapshot holds. Its object kind is
+/// separate from its copiable characteristics.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectDefinition {
     /// Display label for an unnamed catalog object.
     pub label: Option<&'static str>,
-    /// The definition key, empty for a back face, meld result or rules fixture.
+    /// The definition key, empty when unassigned.
     pub key: &'static str,
     pub scryfall_id: Option<&'static str>,
     /// Shared with every object instantiated from this row.
@@ -1893,13 +1971,6 @@ pub struct ObjectDefinition {
 impl ObjectDefinition {
     pub fn registry_name(&self) -> &str {
         self.label.unwrap_or(&self.printed.name)
-    }
-
-    /// A meld result has a Scryfall printing but no key of its own in the set.
-    pub fn is_meld_result(&self) -> bool {
-        self.kind == crate::game_object::ObjectKind::Card
-            && self.key.is_empty()
-            && self.scryfall_id.is_some()
     }
 
     /// The front face of `card` as a row; its back face is registered apart.
@@ -2196,20 +2267,14 @@ impl PrintedCharacteristics {
     /// optional waterbend, which both mark the spell kicked.
     pub fn optional_cost(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(kicker)
-            | AdditionalCost::Waterbend(kicker)
-            | AdditionalCost::PayLifeOrMana { mana: kicker, .. } => Some(kicker),
-            AdditionalCost::Sacrifice(_)
-            | AdditionalCost::FlashSurcharge(_)
-            | AdditionalCost::RequiredWaterbend(_)
+            AdditionalCost::Kicker(kicker) | AdditionalCost::Waterbend(kicker) => Some(kicker),
+            AdditionalCost::FlashSurcharge(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
-            | AdditionalCost::ForageOr(_)
             | AdditionalCost::AlternativeMana { .. }
-            | AdditionalCost::Discard
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
         })
@@ -2239,22 +2304,9 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// Whether casting this spell discards a card as an additional cost.
-    pub fn discard_cost(&self) -> bool {
-        self.additional_costs.contains(&AdditionalCost::Discard)
-    }
-
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
-    }
-
-    /// The mana that may be paid rather than foraging.
-    pub fn forage_or(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::ForageOr(mana) => Some(mana),
-            _ => None,
-        })
     }
 
     /// The mana that may be paid rather than the mana cost, and when.
@@ -2277,27 +2329,12 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The life an unkicked cast pays ("pay 5 life or pay {2}").
-    pub fn life_alternative(&self) -> Option<u32> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::PayLifeOrMana { life, .. } => Some(*life),
-            _ => None,
-        })
-    }
-
-    pub fn sacrifice_cost(&self) -> Option<&SacrificeCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Sacrifice(sacrifice) => Some(sacrifice.as_ref()),
-            _ => None,
-        })
-    }
-
-    /// The required "waterbend [cost]" additional cost, if printed.
-    pub fn required_waterbend(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::RequiredWaterbend(cost) => Some(cost),
-            _ => None,
-        })
+    /// The required "waterbend [cost]" additional cost, if printed, with
+    /// its {X} symbols.
+    pub fn required_waterbend(&self) -> Option<ManaCost> {
+        self.payment_costs()
+            .find(|cost| matches!(cost, PaymentCost::Waterbend { .. }))
+            .and_then(PaymentCost::mana)
     }
 
     /// The replicate cost, paid once per announced copy.
@@ -2401,6 +2438,42 @@ impl PrintedCharacteristics {
             .as_ref()
             .map(|m| m.colors())
             .unwrap_or_default()
+    }
+
+    pub fn has_abilities(&self) -> bool {
+        let Self {
+            loyalty: _,
+            modal_back: _,
+            inset: _,
+            name: _,
+            mana_cost: _,
+            types: _,
+            supertypes: _,
+            subtypes: _,
+            abilities,
+            statics,
+            mana_abilities,
+            triggered_mana_abilities,
+            activated_abilities,
+            spell_effects,
+            division: _,
+            targeting: _,
+            additional_costs: _,
+            keywords,
+            color_override: _,
+            replacement_effects,
+            text_box: _,
+            power: _,
+            toughness: _,
+        } = self;
+        *keywords != Keywords::default()
+            || !abilities.is_empty()
+            || !statics.is_empty()
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || !spell_effects.is_empty()
+            || !replacement_effects.is_empty()
     }
 }
 

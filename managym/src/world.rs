@@ -2,12 +2,10 @@
 //!
 //! The world carries no version label: its cards are identified by their
 //! digest ([`world_identity`]), and `WORLDS.md` keeps the history of the
-//! numbered worlds earlier revisions recorded. The world's cards are
-//! every definition in `managym-cards`, whatever its set; a card is *supported*
-//! when its set file defines it as a non-token card. Tokens and rules fixtures
-//! are not deck entries. Known rules bugs do not revoke playability.
-//! [`set_cards`] narrows the pool to chosen
-//! sets for deck generation or validation.
+//! numbered worlds earlier revisions recorded. The world pool includes every
+//! registered definition. Printed front-face cards are eligible for decks
+//! regardless of set or known rules bugs. [`set_cards`] narrows the pool to
+//! chosen sets for deck generation or validation.
 //!
 //! This is an eligibility check only. Deck construction policy (counts,
 //! formats, sideboards) belongs to the deck-admission caller.
@@ -16,8 +14,6 @@
 //! carries no rules compatibility shims for earlier worlds.
 
 use std::collections::{BTreeSet, HashSet};
-
-use managym_cards::cards_printed_in;
 
 #[cfg(feature = "python")]
 use crate::cards::ContentError;
@@ -70,7 +66,8 @@ pub fn unsupported_cards<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<St
 /// This world's descriptor rows for cards printed in `sets`, including
 /// reprints, sorted by name. Unknown set codes contribute no cards.
 pub fn set_cards(sets: &[&str]) -> Vec<PoolDefinition> {
-    definitions_in_sets(sets.iter().filter_map(|set| cards_printed_in(set)))
+    let pack = default_content_pack();
+    definitions_in_sets(sets.iter().filter_map(|set| pack.cards_printed_in(set)))
         .cloned()
         .collect()
 }

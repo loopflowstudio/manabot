@@ -1,6 +1,8 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
+use managym_cards_shared::lightning_bolt_printed;
 use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
@@ -10,7 +12,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, TapCost,
+        StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -66,7 +68,7 @@ fn skycoach_waypoint() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::Target(TargetSpec::Creature),
@@ -468,11 +470,7 @@ fn rocket_volley() -> PrintedCharacteristics {
         text_box: text.into(),
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
             TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    nonbasic: true,
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
             },
         ))],
         ..Default::default()
@@ -509,10 +507,7 @@ fn all_aboard() -> PrintedCharacteristics {
         spell_effects: vec![
             Effect::move_to(
                 ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate {
-                        not_subtypes: vec!["Pilot".into()],
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Pilot")),
                 }),
                 ZoneType::Exile,
             ),
@@ -871,9 +866,7 @@ fn emeritus_of_conflict() -> CardDefinition {
                     what: ObjectSelector::This,
                 }],
             }],
-            inset: Some(InsetSpell::Prepared(
-                (super::lea::lightning_bolt().printed).into(),
-            )),
+            inset: Some(InsetSpell::Prepared(lightning_bolt_printed().into())),
             ..Default::default()
         },
         ..Default::default()
@@ -1134,7 +1127,7 @@ fn sanar_unfinished_genius() -> CardDefinition {
             toughness: Some(4),
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions {
                     condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
                     ..Default::default()
@@ -1231,11 +1224,10 @@ fn harmonized_trio() -> CardDefinition {
             toughness: Some(1),
             text_box: text.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 2,
-                }),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::tap(CardPredicate::creature(), 2),
+                ],
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],

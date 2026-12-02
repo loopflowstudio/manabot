@@ -60,7 +60,10 @@ fn primal_might() -> CardDefinition {
 
 fn mazemind_tome() -> CardDefinition {
     let text_box = "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.";
-    let page = Some((CounterKind::Page, 1));
+    let page = || PaymentCost::AddCounters {
+        kind: CounterKind::Page,
+        count: 1,
+    };
     CardDefinition {
         key: "m21.mazemind_tome",
         scryfall_id: "9fd761f3-6b43-4150-8595-dc3abd85b06c",
@@ -71,15 +74,13 @@ fn mazemind_tome() -> CardDefinition {
             subtypes: vec!["Book".into()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    add_counters: page,
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
                     effects: vec![Effect::Scry { count: 1 }],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
-                    tap_source: true,
-                    add_counters: page,
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -178,13 +179,7 @@ fn heartfire_immolator() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
@@ -274,10 +269,9 @@ fn wildwood_scourge() -> CardDefinition {
                 condition: TriggerCondition::PutsCountersOn {
                     who: Actor::AnyPlayer,
                     kind: CounterKind::PlusOnePlusOne,
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        not_subtypes: vec!["Hydra".into()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![Effect::put_counters(

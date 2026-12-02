@@ -14,7 +14,7 @@ use managym_state::{
     mana::{Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -35,6 +35,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wildborn_preserver(),
         scorching_dragonfire(),
         embercleave(),
+        giant_killer(),
     ]
 }
 
@@ -123,8 +124,10 @@ fn fabled_passage() -> CardDefinition {
             name: "Fabled Passage".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
@@ -164,11 +167,7 @@ fn fabled_passage() -> CardDefinition {
 
 fn return_of_the_wildspeaker() -> CardDefinition {
     let text_box = "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn.";
-    let non_human = || CardPredicate {
-        card_type: Some(CardType::Creature),
-        not_subtypes: vec!["Human".into()],
-        ..Default::default()
-    };
+    let non_human = || CardPredicate::creature().and_not(CardPredicate::subtype("Human"));
     CardDefinition {
         key: "eld.return_of_the_wildspeaker",
         scryfall_id: "b88a4943-bd1b-4d10-9cd3-b2ab91b25c10",
@@ -216,17 +215,16 @@ fn the_great_henge() -> CardDefinition {
                     .non_negative(),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
                 ..Default::default()
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 effects: vec![
                     Effect::put_counters(
@@ -260,10 +258,9 @@ fn wildborn_preserver() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        not_subtypes: vec!["Human".into()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                    ),
                 },
                 effects: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
@@ -292,7 +289,7 @@ fn thrill_of_possibility() -> CardDefinition {
             name: "Thrill of Possibility".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Discard],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             text_box: text_box.into(),
             ..Default::default()
@@ -413,7 +410,7 @@ fn heraldic_banner() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
@@ -422,10 +419,9 @@ fn heraldic_banner() -> CardDefinition {
                 ..Default::default()
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate {
-                    chosen_color: true,
-                    ..CardPredicate::creature()
-                }),
+                scope: StaticScope::YouControl(
+                    CardPredicate::creature().with_source(SourceRelation::ChosenColor),
+                ),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -531,7 +527,8 @@ mana_cost: Some(ManaCost::parse("{1}{B}")),
 types: CardTypes::new([CardType::Artifact]),
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::Wish, count: 3.into(), condition: None }],
 activated_abilities: vec![ActivatedAbilityDefinition {
- restrictions: ActivationRestrictions { own_turn_only: true, ..Default::default() }, mana_cost: ManaCost::parse("{1}"), tap_source: true, remove_counters: Some((CounterKind::Wish, 1)),
+ costs: vec![PaymentCost::source(How::Tapped), PaymentCost::remove_counters(CounterKind::Wish, 1)],
+ restrictions: ActivationRestrictions { own_turn_only: true, ..Default::default() }, mana_cost: ManaCost::parse("{1}"),
 effects: vec![Effect::search_for_card(ZoneType::Hand), Effect::GainControl {what: ObjectSelector::This, player: PlayerSelector::EachOpponent, duration: EffectDuration::Indefinite}], ..Default::default()
 }],
 text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.".into(),
@@ -539,4 +536,50 @@ text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remov
 },
 ..Default::default()
 }
+}
+
+fn giant_killer() -> CardDefinition {
+    use managym_state::card::InsetSpell;
+
+    let adventure_text = "Destroy target creature with power 4 or greater. (Then exile this card. You may cast the creature later from exile.)";
+    CardDefinition {
+        key: "eld.giant_killer",
+        scryfall_id: "75754468-2850-42e6-ab22-61ff7b9d1214",
+        printed: PrintedCharacteristics {
+            name: "Giant Killer".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Peasant".into()],
+            power: Some(1),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}{W}"),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                ..Default::default()
+            }],
+            inset: Some(InsetSpell::Adventure(
+                PrintedCharacteristics {
+                    name: "Chop Down".into(),
+                    mana_cost: Some(ManaCost::parse("{2}{W}")),
+                    types: CardTypes::new([CardType::Instant]),
+                    subtypes: vec!["Adventure".into()],
+                    spell_effects: vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                min_power: Some(4),
+                                ..CardPredicate::creature()
+                            },
+                        },
+                    ))],
+                    text_box: adventure_text.into(),
+                    ..Default::default()
+                }
+                .into(),
+            )),
+            text_box: "{1}{W}, {T}: Tap target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

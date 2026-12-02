@@ -1,11 +1,23 @@
 //! Time Spiral.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
+    ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition},
+    card::{
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind,
+        PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    },
     mana::ManaCost,
+    predicate::{CardPredicate, SourceRelation},
 };
+
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![mystical_teachings(), cancel(), think_twice()]
+    vec![
+        mystical_teachings(),
+        cancel(),
+        think_twice(),
+        paradise_plume(),
+    ]
 }
 
 fn cancel() -> CardDefinition {
@@ -49,7 +61,7 @@ fn think_twice() -> CardDefinition {
 }
 
 fn mystical_teachings() -> CardDefinition {
-    use managym_state::{card::Keyword, predicate::CardPredicate};
+    use managym_state::card::Keyword;
     CardDefinition {
 key: "tsp.mystical_teachings",
 scryfall_id: "a057e5f3-b6bd-4995-b990-714201f36989",
@@ -67,4 +79,43 @@ text_box: "Search your library for an instant card or a card with flash, reveal 
 },
 ..Default::default()
 }
+}
+
+fn paradise_plume() -> CardDefinition {
+    CardDefinition {
+        key: "tsp.paradise_plume",
+        scryfall_id: "1205ac7e-4d4e-4849-b3ae-1e4e0558fd96",
+        printed: PrintedCharacteristics {
+            name: "Paradise Plume".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact]),
+
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Color,
+                look_at_opponent_hand: false,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::AnyPlayer,
+                    CardPredicate::default().with_source(SourceRelation::ChosenColor),
+                ),
+                intervening_if: None,
+                effects: vec![Effect::Modal {
+                    modes: vec![vec![Effect::gain_life(1)], vec![]],
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: 1.into(),
+                    chosen_color: true,
+                    creature_purposes: vec![],
+                }],
+                ..Default::default()
+            }],
+            text_box: "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

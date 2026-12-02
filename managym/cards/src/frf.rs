@@ -1,4 +1,5 @@
 //! Fate Reforged.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
@@ -77,7 +78,7 @@ fn humble_defector() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
                     ..Default::default()

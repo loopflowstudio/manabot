@@ -1,7 +1,7 @@
 //! Kaldheim.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -22,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         goldvein_pick(),
         youthful_valkyrie(),
         snakeskin_veil(),
+        dwarven_reinforcements(),
     ]
 }
 
@@ -33,12 +35,11 @@ fn koma_cosmos_serpent() -> CardDefinition {
     // "Choose one" of an activated ability is chosen as it is activated
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
-        sacrifice: Some(SacrificeCost {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
-            or_mana: None,
-        }),
+        })],
         effects,
         ..Default::default()
     };
@@ -115,12 +116,11 @@ fn immersturm_predator() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
-                    or_mana: None,
-                }),
+                })],
                 effects: vec![
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::This,
@@ -151,7 +151,7 @@ fn seize_the_spoils() -> CardDefinition {
             name: "Seize the Spoils".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Discard],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
@@ -297,7 +297,7 @@ fn axgard_cavalry() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -305,6 +305,24 @@ fn axgard_cavalry() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dwarven_reinforcements() -> CardDefinition {
+    CardDefinition {
+        key: "khm.dwarven_reinforcements",
+        scryfall_id: "40bcc7cb-65dd-4bc6-8606-a162fa6c65f7",
+        printed: PrintedCharacteristics {
+            name: "Dwarven Reinforcements".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+
+            statics: vec![StaticAbility::Foretell(ManaCost::parse("{1}{R}"))],
+            spell_effects: vec![Effect::create_tokens("token.dwarf_berserker", 2)],
+            text_box: "Create two 2/1 red Dwarf Berserker creature tokens.\nForetell {1}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)".into(),
             ..Default::default()
         },
         ..Default::default()

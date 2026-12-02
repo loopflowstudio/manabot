@@ -22,8 +22,10 @@ fn feldons_cane() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Exiled)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
                 effects: vec![Effect::ShuffleGraveyardIntoLibrary],
                 ..Default::default()
             }],

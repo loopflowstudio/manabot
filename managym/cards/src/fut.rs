@@ -1,17 +1,16 @@
 //! Future Sight.
-use managym_state::ability::{Aggregate, ObjectProperty};
-use managym_state::zone::ZoneType;
+use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TriggerCondition,
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-        SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
-    mana::{Color, ManaCost},
+    mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
 };
 
@@ -20,8 +19,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thornweald_archer(),
         rites_of_flourishing(),
         scout_s_warning(),
-        tarmogoyf(),
         akroma_s_memorial(),
+        tarmogoyf(),
+        muraganda_petroglyphs(),
+        dryad_arbor(),
     ]
 }
 
@@ -135,26 +136,50 @@ fn thornweald_archer() -> CardDefinition {
 }
 
 fn tarmogoyf() -> CardDefinition {
-    let text_box = "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.";
-    let types = ObjectSelector::zone_matching(
-        ZoneType::Graveyard,
-        Actor::AnyPlayer,
-        CardPredicate::default(),
-    )
-    .property(ObjectProperty::CardTypes, Aggregate::Distinct);
     CardDefinition {
         key: "fut.tarmogoyf",
         scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+        printed: tarmogoyf_printed(),
+        ..Default::default()
+    }
+}
+
+fn muraganda_petroglyphs() -> CardDefinition {
+    CardDefinition {
+        key: "fut.muraganda_petroglyphs",
+        scryfall_id: "4091524c-569c-4668-b18a-7f869b1169f3",
         printed: PrintedCharacteristics {
-            name: "Tarmogoyf".into(),
-            mana_cost: Some(ManaCost::parse("{1}{G}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Lhurgoyf".into()],
-            text_box: text_box.into(),
-            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(types.clone()),
-                toughness: Some(types.plus(1)),
-            }])],
+            name: "Muraganda Petroglyphs".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::All(CardPredicate {
+                    no_abilities: true,
+                    ..CardPredicate::creature()
+                }),
+                None,
+                vec![Modification::pump(2, 2)],
+            )],
+            text_box: "Creatures with no abilities get +2/+2.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dryad_arbor() -> CardDefinition {
+    CardDefinition {
+        key: "fut.dryad_arbor",
+        scryfall_id: "8cee476d-42e1-4997-87af-73e18f542167",
+        printed: PrintedCharacteristics {
+            name: "Dryad Arbor".into(),
+            types: CardTypes::new([CardType::Land, CardType::Creature]),
+            subtypes: vec!["Forest".into(), "Dryad".into()],
+            color_override: Some([Color::Green].into()),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("G") }],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")".into(),
             ..Default::default()
         },
         ..Default::default()

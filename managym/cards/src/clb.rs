@@ -1,4 +1,6 @@
 //! Commander Legends: Battle for Baldur's Gate.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use std::sync::Arc;
 
 use managym_state::{
@@ -33,7 +35,7 @@ fn carnelian_orb_of_dragonkind() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::of_class(
                     effect.into(),
                     [0, 0, 0, 1, 0, 0],

@@ -469,7 +469,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             if ability.zone != ActivationZone::Battlefield || ability.mana_cost.mana_value == 0 {
                 continue;
             }
-            if ability.tap_source
+            if ability.taps_source()
                 && value::is_creature(p)
                 && p.is_summoning_sick
                 && !p.keywords.haste
@@ -481,7 +481,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             if !ability.restrictions.sorcery_timing {
                 probe.instant |= 1u64 << idx;
             }
-            probe.tapping.push(ability.tap_source.then_some(src_idx));
+            probe.tapping.push(ability.taps_source().then_some(src_idx));
         }
     }
     probe

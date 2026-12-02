@@ -80,7 +80,7 @@ impl GameSnapshot {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn check_replay(raw: &str) -> Result<(), AgentError> {
+    pub fn check_replay(raw: &str) -> Result<(), AgentError> {
         SnapshotReplay::from_json(raw).map(|_| ())
     }
 }

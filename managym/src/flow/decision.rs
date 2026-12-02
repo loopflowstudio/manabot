@@ -19,6 +19,7 @@ use crate::{
     flow::{
         event::GameEvent,
         game::Game,
+        knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
         play::CastAuthority,
         proposed_event::{
@@ -26,6 +27,7 @@ use crate::{
             ReplacementCandidate, ZoneEntry,
         },
         sba::SbaProgress,
+        statics::Asker,
         turn::OnceEachTurnKey,
     },
     state::{
@@ -61,11 +63,11 @@ impl ManaUpfrontActivation {
         let (output, suffix) = raw.mana_parts().expect("announced mana ability");
         Self {
             mana_cost,
-            tap_cost: raw.tap_cost.clone(),
-            tap_source: raw.tap_source,
-            remove_counters: raw.remove_counters,
-            add_counters: raw.add_counters,
-            life_cost: raw.life_cost,
+            tap_cost: raw.tap_cost().cloned(),
+            tap_source: raw.taps_source(),
+            remove_counters: raw.remove_counters(),
+            add_counters: raw.add_counters(),
+            life_cost: raw.life_cost(),
             sacrifice_source: raw.sacrifices_source(),
             output: output.clone(),
             suffix: suffix.to_vec(),
@@ -99,6 +101,8 @@ pub enum FrameCompletion {
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
+    /// A land play finishes after its entry choices and move commit (CR 116.2a).
+    PlayLand,
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -117,6 +121,8 @@ pub enum FrameCompletion {
     Activated {
         ability: crate::state::stack_object::ActivatedAbilityOnStack,
         source_after_cost: Option<ObjectId>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cycling: bool,
     },
     /// Read the mana output after all counter and sacrifice costs commit.
     ManaOutput(Box<PendingManaOutput>),
@@ -508,54 +514,86 @@ impl EffectFrame {
     }
 }
 
-/// Where a `CastDuringResolution` decision's candidates come from.
+/// A `CastDuringResolution` window, frozen when its instruction begins (CR
+/// 608.2h): the offer and every continuation after a cast read this record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum ResolutionCastOffer {
-    Graveyard {
-        predicate: CardPredicate,
-        exile_instants_and_sorceries: bool,
-    },
-    /// Spells in the deciding player's hand matching `predicate`, read when
-    /// offered (Yue, the Moon Spirit).
-    Hand { predicate: CardPredicate },
-    /// One exiled card, put into its owner's hand if not cast (Solstice
-    /// Revelations).
-    Exiled {
-        #[serde(rename = "card")]
-        object: ObjectId,
-        below: i32,
-    },
-    ChooseExiled {
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        objects: Vec<ObjectId>,
-        if_declined: Vec<Effect>,
-    },
+pub struct CastOffer {
+    pub cards: OfferedCards,
+    /// Which spells qualify, read as each is offered.
+    pub predicate: CardPredicate,
+    /// Each spell's mana value is less than this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub below: Option<i32>,
+    /// The total mana value still available to spells cast this way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<i32>,
+    /// Spells still castable this way; absent for any number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<u8>,
+    /// Cast without paying their mana costs (CR 118.9).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
+    /// An instant or sorcery cast this way is exiled instead of going to
+    /// its owner's graveyard.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile_instead_of_graveyard: bool,
+    /// Instructions that run if the window closes with nothing cast. A
+    /// cast clears them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub if_none_cast: Vec<Effect>,
+    /// Where offered exiled cards not cast go when the window closes.
+    #[serde(skip_serializing_if = "Leftover::is_stay")]
+    pub leftover: Leftover,
+}
+
+/// Where a [`CastOffer`]'s candidates come from.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum OfferedCards {
+    /// The deciding player's hand or graveyard.
+    Zone(ZoneType),
+    /// Exact appearances in exile.
+    Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// The top card of the deciding player's library, which they have looked
-    /// at and which stays there if not cast (Planetarium of Wan Shi Tong).
-    LibraryTop {
-        #[serde(rename = "card")]
-        object: ObjectId,
-    },
-    /// Cards matching `predicate` the deciding player owns that are exiled
-    /// with the exact linked `source` (Boiling Rock Rioter, CR 607).
-    ExiledWith {
-        source: crate::state::ability::LinkedAbilitySource,
-        predicate: CardPredicate,
-    },
-    /// Exact appearances exiled together, cast in the chooser's order.
-    AmongExiled {
-        objects: Vec<ObjectId>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        budget: Option<u8>,
-    },
-    /// Cascade's hit `card`, among every card the cascade `exiled`; those not
-    /// cast go on the bottom of the library in a random order.
-    Cascade {
-        #[serde(rename = "card")]
-        object: ObjectId,
-        exiled: Vec<ObjectId>,
-        below: u8,
-    },
+    /// at and which stays there if not cast.
+    LibraryTop(ObjectId),
+    /// Cards the deciding player owns exiled with the exact linked `source`
+    /// (CR 607).
+    ExiledWith(crate::state::ability::LinkedAbilitySource),
+}
+
+/// What happens to offered exiled cards that were not cast.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum Leftover {
+    #[default]
+    Stay,
+    /// Each offered card still in exile goes to its owner's hand.
+    Hand,
+    /// These cards, those still in exile, go on the bottom of their owner's
+    /// library in a random order (cascade, CR 702.85a).
+    Bottom(Vec<ObjectId>),
+}
+
+impl CastOffer {
+    /// One spell from `cards`, paying its costs, with no further bound.
+    pub fn new(cards: OfferedCards) -> Self {
+        Self {
+            cards,
+            predicate: CardPredicate::default(),
+            below: None,
+            budget: None,
+            remaining: Some(1),
+            free: false,
+            exile_instead_of_graveyard: false,
+            if_none_cast: Vec::new(),
+            leftover: Leftover::Stay,
+        }
+    }
+}
+
+impl Leftover {
+    pub fn is_stay(&self) -> bool {
+        *self == Self::Stay
+    }
 }
 
 /// The operation completed by a mana payment. It owns its saved caller;
@@ -659,7 +697,9 @@ impl KeepLimit {
     fn includes(&self, game: &Game, id: PermanentId) -> bool {
         match self {
             Self::TotalCreaturePower(_) => game.characteristics(id).is_creature(),
-            Self::AllBut { predicate, .. } => game.permanent_matches_predicate(id, predicate),
+            Self::AllBut { predicate, .. } => {
+                game.permanent_matches_predicate(id, predicate, Asker::SourceNotKept)
+            }
         }
     }
 }
@@ -924,11 +964,7 @@ pub enum Decision {
     /// decline. Timing and zone permissions don't apply.
     CastDuringResolution {
         player: PlayerId,
-        offer: ResolutionCastOffer,
-        /// The caster pays the spell's costs ("you may cast"); otherwise it
-        /// is cast without paying its mana cost.
-        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
-        paid: bool,
+        offer: CastOffer,
         /// The once-each-turn option `(exact source, printed face, ability index)` casting
         /// spends ("Do this only once each turn"); declining keeps it.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1043,17 +1079,6 @@ impl Decision {
         }
     }
 
-    /// Every library card this decision's chooser has looked at, including
-    /// cards an `OrderLibrary` has already placed on the bottom.
-    pub(crate) fn inspected_library_objects(&self) -> Option<(PlayerId, &[ObjectId])> {
-        match self {
-            Self::OrderLibrary {
-                player, object_ids, ..
-            } => Some((*player, object_ids)),
-            _ => self.library_inspection(),
-        }
-    }
-
     /// Private inspection domains that survive library resampling. Search
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
@@ -1075,88 +1100,69 @@ impl Decision {
                 ..
             } => Some((*player, pool)),
             Self::OrderLibrary {
-                player,
-                object_ids: objects,
-                next,
-                end,
-            } => Some((
-                *player,
-                match end {
-                    LibraryEnd::Top => objects,
-                    LibraryEnd::Bottom => &objects[*next..],
-                },
-            )),
+                player, object_ids, ..
+            } => Some((*player, object_ids)),
             Self::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::LibraryTop { object },
+                offer:
+                    CastOffer {
+                        cards: OfferedCards::LibraryTop(object),
+                        ..
+                    },
                 ..
             } => Some((*player, std::slice::from_ref(object))),
-            _ => None,
+            Self::ChoosePaymentX { .. }
+            | Self::NameCard { .. }
+            | Self::SearchNamed { .. }
+            | Self::ManaUpfront { .. }
+            | Self::Payment(_)
+            | Self::Behold(_)
+            | Self::Proliferate { .. }
+            | Self::EachPlayerMay { .. }
+            | Self::AttachOnEntry { .. }
+            | Self::ManaChoice { .. }
+            | Self::ManaSpend { .. }
+            | Self::ChooseObject { .. }
+            | Self::KeepPermanents { .. }
+            | Self::ChooseToExile { .. }
+            | Self::Retarget { .. }
+            | Self::DistributeCounters { .. }
+            | Self::SearchDistinctNames { .. }
+            | Self::OpponentSplitsRevealed { .. }
+            | Self::OrderMeldedCards { .. }
+            | Self::AssignCombatDamage { .. }
+            | Self::OrderReplacement { .. }
+            | Self::EnterAttacking { .. }
+            | Self::OrderEntryChoices { .. }
+            | Self::ChooseEntryValue { .. }
+            | Self::EnterAsCopy { .. }
+            | Self::SelectCards { .. }
+            | Self::DiscardFromRevealedHand { .. }
+            | Self::CastDuringResolution { .. }
+            | Self::ExileLinked { .. }
+            | Self::Modal { .. }
+            | Self::Learn { .. }
+            | Self::Discard { .. }
+            | Self::LegendRule { .. } => None,
         }
     }
 
-    /// Exact top-of-library cards inspected by scry/look decisions, top first.
-    /// These enter the deciding player's observation and stay pinned during
-    /// `Game::determinize`. Search candidates are derived separately.
+    /// Cards shown to the chooser. A pile's owner inspected both piles,
+    /// but the opponent choosing between them sees only the face-up cards.
     pub fn revealed_objects(&self) -> &[ObjectId] {
         match self {
-            Decision::ChoosePaymentX { .. }
-            | Decision::NameCard { .. }
-            | Decision::SearchNamed { .. }
-            | Decision::ManaUpfront { .. }
-            | Decision::Payment(_)
-            | Decision::Behold(_)
-            | Decision::ManaChoice { .. }
-            | Decision::ManaSpend { .. }
-            | Decision::ChooseObject { .. }
-            | Decision::KeepPermanents { .. }
-            | Decision::ChooseToExile { .. }
-            | Decision::Retarget { .. }
-            | Decision::DistributeCounters { .. } => &[],
-            Decision::PartitionPiles { looked, .. } => looked,
-            Decision::ChoosePile { face_up, .. } => face_up,
-            Decision::Scry { looked, .. } => looked,
-            Decision::OrderLibrary {
-                object_ids: objects,
+            Self::ChoosePile { face_up, .. } => face_up,
+            Self::OrderLibrary {
+                object_ids,
                 next,
-                end,
+                end: LibraryEnd::Bottom,
                 ..
-            } => match end {
-                LibraryEnd::Top => objects,
-                LibraryEnd::Bottom => &objects[*next..],
-            },
-            Decision::LookAndSelect { looked, .. }
-            | Decision::ManifestDread { looked, .. }
-            | Decision::Surveil { looked, .. } => looked,
-            Decision::SelectCards {
-                pool,
-                inspected: true,
-                ..
-            } => pool,
-            Decision::SearchDistinctNames { selected, .. } => selected,
-            Decision::OpponentSplitsRevealed { revealed, .. } => revealed,
-            Decision::CastDuringResolution {
-                offer: ResolutionCastOffer::LibraryTop { object },
-                ..
-            } => std::slice::from_ref(object),
-            Decision::OrderMeldedCards { .. }
-            | Decision::AssignCombatDamage { .. }
-            | Decision::Proliferate { .. }
-            | Decision::EachPlayerMay { .. }
-            | Decision::AttachOnEntry { .. }
-            | Decision::OrderReplacement { .. }
-            | Decision::EnterAttacking { .. }
-            | Decision::OrderEntryChoices { .. }
-            | Decision::ChooseEntryValue { .. }
-            | Decision::EnterAsCopy { .. }
-            | Decision::SelectCards { .. }
-            | Decision::DiscardFromRevealedHand { .. }
-            | Decision::CastDuringResolution { .. }
-            | Decision::ExileLinked { .. }
-            | Decision::Modal { .. }
-            | Decision::Learn { .. }
-            | Decision::Discard { .. }
-            | Decision::LegendRule { .. } => &[],
+            } => &object_ids[*next..],
+            Self::SearchDistinctNames { selected, .. } => selected,
+            Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            _ => self
+                .library_inspection()
+                .map_or(&[], |(_, objects)| objects),
         }
     }
 }
@@ -1214,6 +1220,7 @@ impl SuspendedResolution {
                 | FrameCompletion::EndTurn
                 | FrameCompletion::Priority
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::PlayLand
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
             }
@@ -1326,7 +1333,10 @@ impl Game {
     ) -> Vec<PermanentId> {
         self.battlefield_permanents(PlayerId(1 - controller.0))
             .into_iter()
-            .filter(|id| !chosen.contains(id) && self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| {
+                !chosen.contains(id)
+                    && self.permanent_matches_predicate(*id, predicate, Asker::SourceNotKept)
+            })
             .collect()
     }
 
@@ -1411,7 +1421,11 @@ impl Game {
 
     /// The permanents a pending `Decision::ChooseObject` may select: those
     /// `player` controls matching the predicate, less the excluded one.
-    pub(crate) fn choice_candidates(&self, decision: &Decision) -> Vec<PermanentId> {
+    pub(crate) fn choice_candidates(
+        &self,
+        decision: &Decision,
+        asker: Asker<'_>,
+    ) -> Vec<PermanentId> {
         let Decision::ChooseObject {
             player,
             predicate,
@@ -1434,7 +1448,7 @@ impl Game {
         }
         self.battlefield_permanents(*player)
             .into_iter()
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .filter(|id| !excluded.contains(id))
             .collect()
     }
@@ -1558,6 +1572,7 @@ impl Game {
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
+            self.refresh_visible_library_tops();
             if let Some(mut batch) = frame.batch.take() {
                 let actor = batch.binding.actor().unwrap_or(frame.controller);
                 match self.advance_event_batch(&mut batch, Some(actor)) {
@@ -1571,6 +1586,7 @@ impl Game {
                     }
                     BatchProgress::Complete { results, followups } => {
                         self.bind_event_results(&mut frame, &batch, &results);
+                        self.refresh_visible_library_tops();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
@@ -1665,25 +1681,15 @@ impl Game {
                     FrameCompletion::Paid { player, payment } => {
                         self.commit_spell_payment(player, payment);
                         if let Some(caller) = self.state.cast_caller_mut().take() {
-                            let caller = *caller;
-                            match &caller.decision {
-                                Decision::CastDuringResolution {
-                                    offer: ResolutionCastOffer::AmongExiled { .. },
-                                    ..
-                                } if !self
-                                    .resolution_cast_candidates(&caller.decision)
-                                    .is_empty() =>
-                                {
-                                    *self.state.suspended_decision_mut() = Some(caller);
-                                    return Ok(());
-                                }
-                                Decision::CastDuringResolution {
-                                    offer: ResolutionCastOffer::Cascade { exiled, .. },
-                                    ..
-                                } => {
-                                    self.put_exiled_on_bottom_in_random_order(exiled.clone());
-                                }
-                                _ => {}
+                            let mut caller = *caller;
+                            // The window stays open while it allows another
+                            // cast and offers a candidate.
+                            if !self.resolution_cast_candidates(&caller.decision).is_empty() {
+                                *self.state.suspended_decision_mut() = Some(caller);
+                                return Ok(());
+                            }
+                            if let Decision::CastDuringResolution { offer, .. } = caller.decision {
+                                self.close_cast_window(offer, &mut caller.frame);
                             }
                             frame = caller.frame;
                             continue;
@@ -1692,6 +1698,7 @@ impl Game {
                     FrameCompletion::Activated {
                         mut ability,
                         source_after_cost,
+                        cycling,
                     } => {
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
@@ -1712,6 +1719,10 @@ impl Game {
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
+                        let cycled = cycling.then_some(GameEvent::CardCycled {
+                            object: ability.source_object,
+                            player: ability.controller,
+                        });
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
                         self.presentation_activated(&ability);
@@ -1720,15 +1731,24 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
+                        if let Some(event) = cycled {
+                            self.emit_trigger_event(event);
+                        }
+                        self.complete_announcement(Announcement::Ability);
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
                             self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
                         }
+                        self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().start_round(frame.controller);
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
+                    FrameCompletion::PlayLand => {
+                        self.complete_announcement(Announcement::Land);
+                        return Ok(());
+                    }
                     FrameCompletion::Spell { object, attach_to } => {
                         // A spell that exiled itself ("Exile Avatar's Wrath")
                         // has already left the stack (CR 608.2n); the entry
@@ -2263,7 +2283,7 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
-                    self.choice_candidates(&suspended.decision)
+                    self.choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                         .into_iter()
                         .map(|id| self.state.permanents[id].as_ref().unwrap().object),
                     *optional,
@@ -2358,7 +2378,11 @@ impl Game {
                 focus: source_focus,
             },
             Decision::ExileLinked { player, up_to, .. } => {
-                let cards = self.card_objects(self.linked_exile_candidates(&suspended.decision));
+                let cards =
+                    self.card_objects(self.linked_exile_candidates(
+                        &suspended.decision,
+                        Asker::Frame(&suspended.frame),
+                    ));
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -2539,7 +2563,13 @@ impl Game {
             } => {
                 let mut actions: Vec<Action> = looked
                     .iter()
-                    .filter(|object_id| self.object_matches_predicate(**object_id, predicate))
+                    .filter(|object_id| {
+                        self.object_matches_predicate(
+                            **object_id,
+                            predicate,
+                            Asker::Frame(&suspended.frame),
+                        )
+                    })
                     .map(|object_id| Action::SelectCard {
                         player: *player,
                         object: *object_id,
@@ -2637,12 +2667,16 @@ impl Game {
                     })
                     .collect();
                 actions.extend(
-                    self.outside_game_candidates(*player, &CardPredicate::subtype("Lesson"))
-                        .into_iter()
-                        .map(|object| Action::LearnTakeLesson {
-                            player: *player,
-                            object,
-                        }),
+                    self.outside_game_candidates(
+                        *player,
+                        &CardPredicate::subtype("Lesson"),
+                        Asker::Rules,
+                    )
+                    .into_iter()
+                    .map(|object| Action::LearnTakeLesson {
+                        player: *player,
+                        object,
+                    }),
                 );
                 actions.push(Action::Decline { player: *player });
                 ActionSpace {
@@ -3205,7 +3239,7 @@ impl Game {
                 },
             ) => {
                 let selected = self
-                    .choice_candidates(&suspended.decision)
+                    .choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                     .into_iter()
                     .find(|id| {
                         self.state.permanents[*id]
@@ -3446,8 +3480,8 @@ impl Game {
                     top.push(*object_id);
                 }
                 if remaining.is_empty() {
-                    for object in bottom.iter().rev() {
-                        self.reposition_library_object(*player, *object, 0);
+                    for object in bottom.iter_mut().rev() {
+                        *object = self.reposition_library_object(*player, *object, 0);
                     }
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
@@ -3552,7 +3586,11 @@ impl Game {
                 },
             ) => {
                 let selectable = looked.contains(object_id)
-                    && self.object_matches_predicate(*object_id, predicate);
+                    && self.object_matches_predicate(
+                        *object_id,
+                        predicate,
+                        Asker::Frame(&suspended.frame),
+                    );
                 if !selectable {
                     let err = AgentError("card is not selectable".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3579,9 +3617,9 @@ impl Game {
                     None
                 };
 
-                let more_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
+                let more_selectable = looked.iter().any(|c| {
+                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
+                });
                 let next = if *selected >= *max_select || !more_selectable {
                     self.library_order_decision(
                         player,
@@ -3607,9 +3645,9 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) => {
-                let any_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
+                let any_selectable = looked.iter().any(|c| {
+                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
+                });
                 if *selected < *min_select && any_selectable {
                     let err = AgentError("selection is not optional yet".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3645,12 +3683,10 @@ impl Game {
                 // relative order of the remaining offers.
                 object_ids[*next..=*next + offset].rotate_right(1);
                 *next += 1;
-                match end {
-                    LibraryEnd::Bottom => self.put_on_bottom_of_library(*object_id),
-                    LibraryEnd::Top => self.put_on_top_of_library(*player, object_ids),
-                }
-                self.remember_library_objects(*player, &object_ids[..*next]);
                 if *next == object_ids.len() {
+                    // The order is chosen one card at a time. Only the whole
+                    // placement can expose a new top or retire an appearance.
+                    self.place_library_order(*player, object_ids, *end, false);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3701,7 +3737,7 @@ impl Game {
                     .zones
                     .contains(*object_id, ZoneType::Hand, *owner)
                     || self.state.card_of(*object_id).is_none()
-                    || !self.object_matches_predicate(*object_id, predicate)
+                    || !self.object_matches_predicate(*object_id, predicate, Asker::SourceNotKept)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError(
@@ -3749,19 +3785,22 @@ impl Game {
                     .cast_authority()
                     .and_then(|authority| self.cast_choices(player, object_id, profile, authority))
                     .expect("cast decision");
-                if let Decision::CastDuringResolution {
-                    offer: ResolutionCastOffer::AmongExiled { objects, budget },
-                    ..
-                } = &mut suspended.decision
-                {
-                    objects.retain(|object| *object != object_id);
-                    if let Some(remaining) = budget {
-                        *remaining -= cast
-                            .spell(&self.state[object_id])
-                            .mana_cost
-                            .as_ref()
-                            .map_or(0, |mana| mana.mana_value);
+                if let Decision::CastDuringResolution { offer, .. } = &mut suspended.decision {
+                    if let OfferedCards::Exiled(objects) = &mut offer.cards {
+                        objects.retain(|object| *object != object_id);
                     }
+                    if let Some(budget) = &mut offer.budget {
+                        *budget -= i32::from(
+                            cast.spell(&self.state[object_id])
+                                .mana_cost
+                                .as_ref()
+                                .map_or(0, |mana| mana.mana_value),
+                        );
+                    }
+                    if let Some(remaining) = &mut offer.remaining {
+                        *remaining -= 1;
+                    }
+                    offer.if_none_cast.clear();
                 }
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
@@ -3785,7 +3824,7 @@ impl Game {
                     grant: grant.clone(),
                 };
                 if !self
-                    .linked_exile_candidates(&suspended.decision)
+                    .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                     .iter()
                     .any(|card| self.state.object_of(*card) == *object_id)
                 {
@@ -3804,22 +3843,16 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::CastDuringResolution { player, offer, .. }, Action::Decline { .. }) => {
-                match offer {
-                    ResolutionCastOffer::ChooseExiled { if_declined, .. } => {
-                        suspended.frame.prepend_effects(if_declined.iter().cloned())
-                    }
-                    ResolutionCastOffer::Exiled {
-                        object: object_id, ..
-                    } => {
-                        self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
-                    }
-                    ResolutionCastOffer::Cascade { exiled, .. } => {
-                        self.put_exiled_on_bottom_in_random_order(exiled.clone());
-                    }
-                    _ => {}
-                }
-                self.run_frame(suspended.frame);
+            (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
+                let SuspendedResolution {
+                    decision: Decision::CastDuringResolution { offer, .. },
+                    mut frame,
+                } = suspended
+                else {
+                    unreachable!()
+                };
+                self.close_cast_window(offer, &mut frame);
+                self.run_frame(frame);
                 Ok(())
             }
             (
@@ -4135,7 +4168,11 @@ impl Game {
                 },
             ) => {
                 if !self
-                    .outside_game_candidates(*player, &CardPredicate::subtype("Lesson"))
+                    .outside_game_candidates(
+                        *player,
+                        &CardPredicate::subtype("Lesson"),
+                        Asker::Rules,
+                    )
                     .contains(object_id)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4174,6 +4211,7 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> Vec<ObjectId> {
         if self.decision_controller(player) != player {
             return Vec::new();
@@ -4184,10 +4222,7 @@ impl Game {
             .map(|&card| self.state.object_of(card))
             .filter(|&object| {
                 self.state.zones.zone_of(object).is_none()
-                    && predicate.matches_printed_spell(
-                        self.state.entry_object(object),
-                        crate::state::game_object::ObjectKind::Card,
-                    )
+                    && self.printing_matches_predicate(object, predicate, asker)
             })
             .collect()
     }
@@ -4279,7 +4314,11 @@ impl Game {
 
     /// The cards an `ExileLinked` decision may exile: matching graveyard
     /// cards, or the cards of matching nontoken permanents `owner` controls.
-    pub(crate) fn linked_exile_candidates(&self, decision: &Decision) -> Vec<CardId> {
+    pub(crate) fn linked_exile_candidates(
+        &self,
+        decision: &Decision,
+        asker: Asker<'_>,
+    ) -> Vec<CardId> {
         let Decision::ExileLinked {
             owner,
             zone,
@@ -4293,7 +4332,7 @@ impl Game {
             ZoneType::Battlefield => self
                 .battlefield_permanents(*owner)
                 .into_iter()
-                .filter(|id| self.permanent_matches_predicate(*id, predicate))
+                .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
                 .filter_map(|id| self.state.permanents[id].as_ref().map(|p| p.object))
                 .filter_map(|object| self.state.card_of(object))
                 .collect(),
@@ -4301,7 +4340,7 @@ impl Game {
                 .state
                 .zone_cards(*zone, *owner)
                 .filter(|card| {
-                    self.object_matches_predicate(self.state.object_of(*card), predicate)
+                    self.object_matches_predicate(self.state.object_of(*card), predicate, asker)
                 })
                 .collect(),
         }
@@ -4313,54 +4352,35 @@ impl Game {
         &self,
         decision: &Decision,
     ) -> Vec<(ObjectId, SpellProfile)> {
-        let Decision::CastDuringResolution {
-            player,
-            offer,
-            paid,
-            ..
-        } = decision
-        else {
+        let Decision::CastDuringResolution { player, offer, .. } = decision else {
             return Vec::new();
         };
         // Casting from exile or a library is casting from outside the hand
         // (Drannith Magistrate).
-        if self.nonmana_priority_locked(*player)
-            || (!matches!(offer, ResolutionCastOffer::Hand { .. })
+        if offer.remaining == Some(0)
+            || self.nonmana_priority_locked(*player)
+            || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(*player))
         {
             return Vec::new();
         }
-        let mut objects: Vec<ObjectId> = match offer {
-            ResolutionCastOffer::Graveyard { .. } => self
+        let mut objects: Vec<ObjectId> = match &offer.cards {
+            OfferedCards::Zone(zone) => self
                 .state
-                .zone_cards(ZoneType::Graveyard, *player)
+                .zone_cards(*zone, *player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
-            ResolutionCastOffer::Hand { .. } => self
-                .state
-                .zone_cards(ZoneType::Hand, *player)
-                .map(|card| self.state.object_of(card))
-                .collect(),
-            ResolutionCastOffer::ChooseExiled { objects, .. }
-            | ResolutionCastOffer::AmongExiled { objects, .. } => objects
+            OfferedCards::Exiled(objects) => objects
                 .iter()
                 .copied()
                 .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
                 .collect(),
-            ResolutionCastOffer::Exiled { object, .. }
-            | ResolutionCastOffer::Cascade { object, .. } => self
-                .state
-                .zones
-                .contains(*object, ZoneType::Exile, *player)
-                .then_some(*object)
-                .into_iter()
-                .collect(),
-            ResolutionCastOffer::ExiledWith { source, .. } => self
+            OfferedCards::ExiledWith(source) => self
                 .state
                 .exiled_with(*source)
                 .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, *player))
                 .collect(),
-            ResolutionCastOffer::LibraryTop { object } => self
+            OfferedCards::LibraryTop(object) => self
                 .library_top_card(*player)
                 .map(|card| self.state.object_of(card))
                 .filter(|top| top == object)
@@ -4375,40 +4395,29 @@ impl Game {
                 *object,
             )
         });
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
         for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = self
-                    .cast_choices(
-                        *player,
-                        object,
-                        profile,
-                        CastAuthority::Resolution { offer, paid: *paid },
-                    )
+                    .cast_choices(*player, object, profile, CastAuthority::Resolution(offer))
                     .expect("an offered card's own profile");
                 let spell = cast.spell(definition);
                 if !spell.types.is_castable() {
                     continue;
                 }
-                let mana_value = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-                let eligible = match offer {
-                    ResolutionCastOffer::Graveyard { predicate, .. }
-                    | ResolutionCastOffer::Hand { predicate }
-                    | ResolutionCastOffer::ExiledWith { predicate, .. } => {
-                        cast.matches_spell(self, object, predicate)
-                    }
-                    ResolutionCastOffer::Exiled { below, .. } => i32::from(mana_value) < *below,
-                    ResolutionCastOffer::Cascade { below, .. } => mana_value < *below,
-                    ResolutionCastOffer::AmongExiled {
-                        budget: Some(remaining),
-                        ..
-                    } => mana_value <= *remaining,
-                    ResolutionCastOffer::AmongExiled { budget: None, .. }
-                    | ResolutionCastOffer::ChooseExiled { .. }
-                    | ResolutionCastOffer::LibraryTop { .. } => true,
-                };
-                if eligible && self.castable_mana_value(*player, object, cast).is_some() {
+                let mana_value =
+                    i32::from(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value));
+                let eligible = offer.below.is_none_or(|below| mana_value < below)
+                    && offer.budget.is_none_or(|budget| mana_value <= budget)
+                    && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
+                if eligible
+                    && self
+                        .castable_mana_value(*player, object, cast, prohibitions)
+                        .is_some()
+                {
                     candidates.push((object, profile));
                 }
             }
@@ -4432,7 +4441,9 @@ impl Game {
             .zone_objects(ZoneType::Hand, *owner)
             .iter()
             .copied()
-            .filter(|object| self.object_matches_predicate(*object, predicate))
+            .filter(|object| {
+                self.object_matches_predicate(*object, predicate, Asker::SourceNotKept)
+            })
             .collect();
         candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         candidates
@@ -4465,7 +4476,7 @@ impl Game {
             .copied()
             .filter(|object| {
                 let card_ref = &self.state[*object];
-                self.object_matches_predicate(*object, predicate)
+                self.object_matches_predicate(*object, predicate, Asker::SourceNotKept)
                     && !selected
                         .iter()
                         .any(|chosen| self.state[*chosen].name == card_ref.name)
@@ -4533,24 +4544,33 @@ impl Game {
                 end,
             });
         }
+        self.place_library_order(player, &mut objects, end, random_order);
+        None
+    }
+
+    fn place_library_order(
+        &mut self,
+        player: PlayerId,
+        objects: &mut [ObjectId],
+        end: LibraryEnd,
+        random_order: bool,
+    ) {
         if random_order {
             objects.shuffle(self.state.rng_mut());
         }
         match end {
             LibraryEnd::Bottom => {
-                for object in &objects {
-                    self.put_on_bottom_of_library(*object);
-                }
-                if !random_order {
-                    self.remember_library_objects(player, &objects);
+                for object in objects.iter_mut() {
+                    *object = self.put_on_bottom_of_library(*object);
                 }
             }
-            LibraryEnd::Top => self.put_on_top_of_library(player, &objects),
+            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
         }
         if random_order {
             self.forget_library_order(player);
+        } else if end == LibraryEnd::Bottom {
+            self.remember_library_objects(player, objects);
         }
-        None
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
@@ -4662,10 +4682,17 @@ impl Game {
         self.continue_resolution(suspended.frame, next);
     }
 
-    /// Reorder inspected library cards, first to draw first. Their exact
-    /// objects survive: placement within a zone emits no zone-change events.
-    fn put_on_top_of_library(&mut self, player: PlayerId, objects: &[ObjectId]) {
+    /// Reorder inspected cards, first to draw first. Compare their final
+    /// positions before any intermediate placements shift the other cards.
+    fn put_on_top_of_library(&mut self, player: PlayerId, objects: &mut [ObjectId]) {
         self.remember_library_decklist(player);
+        for (position, object) in objects.iter_mut().enumerate() {
+            if self.was_revealed_in_library(player, *object)
+                && self.library_from_top(player).nth(position) != Some(*object)
+            {
+                *object = self.state.renew_library_appearance(player, *object);
+            }
+        }
         let knowledge = self.state.known_library_mut(player);
         knowledge
             .public
@@ -4681,39 +4708,66 @@ impl Game {
 
     /// Put each of `cards` still in exile on the bottom of its owner's
     /// library, in a random order (cascade, CR 702.85a).
+    /// Close a resolution cast window: with nothing cast, its "if you don't"
+    /// instructions run next in `frame`; offered exiled cards not cast go
+    /// where the window says.
+    pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut EffectFrame) {
+        frame.prepend_effects(offer.if_none_cast.into_iter());
+        match offer.leftover {
+            Leftover::Stay => {}
+            Leftover::Hand => {
+                if let OfferedCards::Exiled(objects) = offer.cards {
+                    for object in objects {
+                        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                            let owner = self.state[object].owner;
+                            self.reveal_object_to_hand(object, owner, ZoneEntry::default());
+                        }
+                    }
+                }
+            }
+            Leftover::Bottom(objects) => self.put_exiled_on_bottom_in_random_order(objects),
+        }
+    }
+
     pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
         objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         objects.shuffle(self.state.rng_mut());
         for object in objects {
-            let object = self.move_object(object, ZoneType::Library);
+            // The top insertion is temporary, so expose only the final order.
+            let object =
+                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default());
             self.put_on_bottom_of_library(object);
         }
     }
 
-    /// Move a library card to the bottom of its owner's library. Not a zone
-    /// change (CR 701.26b-style reorder), so no events fire.
-    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) {
-        self.reorder_in_library(object, LibraryEnd::Bottom);
+    /// Move a library card to the bottom of its owner's library.
+    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
+        self.reorder_in_library(object, LibraryEnd::Bottom)
     }
 
     /// Put a card already in its owner's library at one end: a reorder
     /// within one zone, so no zone change (CR 400.7) and no zone-move
     /// inverse applies. Index 0 is the bottom; the last card is the top.
-    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) {
+    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
         let owner = self.state[object].owner;
         let index = match end {
             LibraryEnd::Bottom => 0,
             LibraryEnd::Top => usize::MAX,
         };
-        self.reposition_library_object(owner, object, index);
+        self.reposition_library_object(owner, object, index)
     }
 
     /// A card the resolution put on top of its owner's library: the
     /// resolving player saw it, and a revealed one (Campus Guide) is public.
-    pub(crate) fn remember_placed_top(&mut self, object: ObjectId, frame: &EffectFrame) {
+    pub(crate) fn remember_placed_top(
+        &mut self,
+        object: ObjectId,
+        previous: ObjectId,
+        frame: &EffectFrame,
+    ) {
         let owner = self.state[object].owner;
         let definition = self.state[object].definition_id;
-        let public = frame.selected_revealed && frame.selected.contains(&object);
+        let public = frame.selected_revealed && frame.selected.contains(&previous);
         let knowledge = self.state.known_library_mut(owner);
         if public {
             knowledge.public.insert(0, definition);
@@ -4737,11 +4791,12 @@ impl Game {
         player: PlayerId,
         predicate: &CardPredicate,
         to: ZoneType,
+        asker: Asker<'_>,
     ) -> Option<crate::flow::proposed_event::ProposedEvent> {
         let from_top: Vec<ObjectId> = self.library_from_top(player).collect();
         let hit = from_top
             .iter()
-            .position(|object| self.object_matches_predicate(*object, predicate));
+            .position(|object| self.object_matches_predicate(*object, predicate, asker));
         let passed_count = hit.unwrap_or(from_top.len());
         self.remember_decklist(
             player,
@@ -4810,9 +4865,7 @@ impl Game {
         let owner = self.state[object].owner;
         let bottom = self.state.zones.size(ZoneType::Library, owner) - 1;
         self.state.known_library_mut(owner).move_top_to(bottom);
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, 0);
+        self.place_in_library(owner, object, 0);
         self.assert_library_knowledge();
     }
 
@@ -4822,19 +4875,18 @@ impl Game {
         owner: PlayerId,
         object: ObjectId,
         index: usize,
-    ) {
+    ) -> ObjectId {
         self.forget_library_order(owner);
+        let object = self.place_in_library(owner, object, index);
         self.state.library_order_pins_mut(owner).insert(object);
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, index);
+        object
     }
 }
 
 #[cfg(test)]
 mod learn_tests {
     use super::*;
-    use crate::{decision::Command, search_state::witness, state::player::PlayerConfig};
+    use crate::{decision::Command, format, search_state::witness, state::player::PlayerConfig};
     use std::collections::BTreeMap;
 
     fn counts(entries: &[(&str, usize)]) -> BTreeMap<String, usize> {
@@ -4863,14 +4915,9 @@ mod learn_tests {
     }
 
     fn distinct_card_names(count: usize) -> Vec<String> {
-        let pack = crate::cards::content_pack::default_content_pack();
-        pack.definitions()
-            .filter(|def| {
-                def.kind == crate::state::game_object::ObjectKind::Card
-                    && pack.definition_id(&def.printed.name).is_some()
-            })
-            .map(|def| def.printed.name.clone())
+        format::eligible_cards()
             .take(count)
+            .map(|card| card.name.clone())
             .collect()
     }
 
@@ -5674,7 +5721,6 @@ mod payment_tests {
             count: 3,
             predicate: CardPredicate::default(),
             another: false,
-            or_mana: None,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -5749,7 +5795,7 @@ mod payment_tests {
     fn either_method_runs_exactly_one_selected_continuation_before_the_suffix() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{0}")),
-            PaymentCost::Waterbend { generic: 0 },
+            PaymentCost::waterbend(0),
         ] {
             for paid in [false, true] {
                 let mut game = payment_game(cost.clone());
@@ -5778,7 +5824,7 @@ mod payment_tests {
     fn failed_payment_keeps_the_pending_obligation_and_continuations() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{2}")),
-            PaymentCost::Waterbend { generic: 2 },
+            PaymentCost::waterbend(2),
         ] {
             let mut game = payment_game(cost);
             let before = witness(&game);
@@ -5802,7 +5848,7 @@ mod payment_tests {
     fn shared_payment_and_both_continuations_restore_across_nested_command_forks() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{0}")),
-            PaymentCost::Waterbend { generic: 0 },
+            PaymentCost::waterbend(0),
         ] {
             let game = payment_game(cost);
             let root = witness(&game);
@@ -5932,7 +5978,7 @@ mod payment_tests {
     fn partial_waterbend_and_paid_mana_choice_restore_across_nested_command_forks() {
         let player = PlayerId(0);
         let mut game = payment_game_with_deck(
-            PaymentCost::Waterbend { generic: 2 },
+            PaymentCost::waterbend(2),
             BTreeMap::from([
                 ("Island".into(), 40),
                 ("Hermitic Herbalist".into(), 1),

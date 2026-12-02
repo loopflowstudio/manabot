@@ -87,12 +87,42 @@ describe('promptLine', () => {
 });
 
 describe('stack names in the prompt', () => {
-  it('names an ability by its source, not by its rules text', () => {
+  /** Seat 0 sacrificed a Food Token; its ability waits, its rules text in seat 0's words. */
+  function food(viewer: 0 | 1): ExperienceFrame {
     const frame = structuredClone(frames[0]);
     frame.action_space = 'PRIORITY';
-    frame.projection.stack_objects = [{ id: 9, kind: 'triggered_ability', controller: 0,
+    frame.projection.decision_context = undefined;
+    frame.projection.agent.player_index = viewer;
+    frame.projection.opponent.player_index = 1 - viewer;
+    frame.projection.stack_objects = [{ id: 31, kind: 'activated_ability', controller: 0, label: 'You gain 3 life', source_permanent: 77 }];
+    return frame;
+  }
+
+  it('names an ability by its kind and controller, never in its controller\'s words', () => {
+    expect(promptLine(food(1), boardView(food(1), PLAYERS)))
+      .toBe("Your opponent's activated ability is on the stack. Respond, or Space to pass priority");
+    expect(promptLine(food(0), boardView(food(0), PLAYERS)))
+      .toBe('Your activated ability is on the stack. Respond, or Space to pass priority');
+  });
+
+  it('passes priority from either seat, with the top named in the accessible label', () => {
+    for (const viewer of [0, 1] as const) {
+      const frame = food(viewer);
+      frame.offers = [{ ...frame.offers[0], id: 1, verb: 'pass_priority', label: 'Pass priority', focus: [] }];
+      const label = primaryLabel(frame, boardView(frame, PLAYERS))!;
+      expect(label.text).toBe('Pass priority');
+      expect(label.description).toBe(`Pass priority with ${viewer === 0 ? 'your' : "your opponent's"} activated ability on the stack`);
+      expect(label.description).not.toContain('gain 3 life');
+    }
+  });
+
+  it('names a triggered ability of an older frame by its kind too', () => {
+    const frame = structuredClone(frames[0]);
+    frame.action_space = 'PRIORITY';
+    frame.projection.decision_context = undefined;
+    frame.projection.stack_objects = [{ id: 9, kind: 'triggered_ability', controller: frame.projection.agent.player_index,
       label: 'Fire Nation Cadets — Whenever this attacks (while your graveyard has at least 1 Lesson): Add {R}{R}.' }];
-    expect(promptLine(frame, boardView(frame, PLAYERS))).toBe("Fire Nation Cadets' trigger is on the stack. Respond, or Space to let it resolve");
+    expect(promptLine(frame, boardView(frame, PLAYERS), false)).toBe('Your triggered ability is on the stack. Respond, or pass priority');
   });
 });
 
@@ -107,7 +137,7 @@ describe('primaryLabel', () => {
   it.each(priority.map(frame => [frame.projection.turn.step, frame] as const))('%s: says what passing does next', (_, frame) => {
     const view = boardView(frame, PLAYERS);
     const label = primaryLabel(frame, view)!;
-    if (view.stack.length) expect(label.text).toMatch(/^Resolve\b/);
+    if (view.stack.length) expect(label.text).toBe('Pass priority');
     else expect(label.text).toMatch(/^To /);
     expect(label.description).toContain('Pass priority');
   });
@@ -128,20 +158,13 @@ describe('primaryLabel', () => {
     expect(primaryLabel(frame, boardView(frame, PLAYERS))?.text).toBe('To end of combat');
   });
 
-  it('names the stack top while something waits to resolve', () => {
+  it('passes priority while a spell waits, naming the spell', () => {
     const frame = emptyStack();
     frame.projection.stack_objects = [{ id: 9001, kind: 'spell', controller: 0, label: 'Lightning Bolt' }];
-    expect(primaryLabel(frame, boardView(frame, PLAYERS))?.text).toBe('Resolve Lightning Bolt');
-  });
-
-  it('never cuts a long name: the button says the verb and the prompt line names it', () => {
-    const frame = emptyStack();
-    frame.projection.stack_objects = [{ id: 9001, kind: 'triggered_ability', controller: 0, label: 'Invasion Reinforcements — create a token' }];
     const view = boardView(frame, PLAYERS);
-    const label = primaryLabel(frame, view)!;
-    expect(label.text).toBe('Resolve');
-    expect(label.description).toContain("Invasion Reinforcements' trigger");
-    expect(promptLine(frame, view)).toContain("Invasion Reinforcements' trigger is on the stack");
+    expect(primaryLabel(frame, view)?.text).toBe('Pass priority');
+    expect(primaryLabel(frame, view)?.description).toContain('with Lightning Bolt on the stack');
+    expect(promptLine(frame, view)).toContain('Lightning Bolt is on the stack');
   });
 
   it('skips blockers when nothing attacks', () => {

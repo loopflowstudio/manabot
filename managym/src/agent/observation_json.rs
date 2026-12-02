@@ -792,7 +792,7 @@ mod tests {
         }
         // These bytes were captured on the baseline writer. Never derive
         // the expectation by parsing/re-serializing it with the current writer.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/observation_json");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/observation_json");
         let provenance: Provenance =
             serde_json::from_str(&fs::read_to_string(root.join("provenance.json")).unwrap())
                 .unwrap();

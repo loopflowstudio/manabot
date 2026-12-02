@@ -295,24 +295,23 @@ impl Permanent {
         turn != 0 && self.entry_turn == turn
     }
 
-    /// Loyalty left for a loyalty symbol after other source-counter costs.
-    pub fn available_loyalty(&self, ability: &ActivatedAbilityDefinition) -> i32 {
-        let reserved = ability
-            .remove_counters
-            .filter(|(kind, _)| *kind == CounterKind::Loyalty)
-            .map_or(0, |(_, count)| i32::from(count));
-        self.counter_count(CounterKind::Loyalty) - reserved
-    }
-
-    pub fn can_pay_counters(&self, ability: &ActivatedAbilityDefinition) -> bool {
-        if let Some((kind, count)) = ability.remove_counters {
-            if self.counter_count(kind) < i32::from(count) {
+    /// `loyalty_adjustment` includes all additional loyalty costs and modifiers.
+    pub fn can_pay_counters(
+        &self,
+        ability: &ActivatedAbilityDefinition,
+        loyalty_adjustment: i32,
+    ) -> bool {
+        if let Some((kind, count)) = ability.remove_counters() {
+            if (kind != CounterKind::Loyalty || ability.loyalty_cost().is_none())
+                && self.counter_count(kind) < i32::from(count)
+            {
                 return false;
             }
         }
-        ability.loyalty.is_none_or(|loyalty| {
-            let removed = -loyalty.counter_change(i32::from(ability.x_min)).min(0);
-            self.available_loyalty(ability) >= removed
+        ability.loyalty_cost().is_none_or(|loyalty| {
+            let removed =
+                -(loyalty.counter_change(i32::from(ability.x_min)) + loyalty_adjustment).min(0);
+            self.counter_count(CounterKind::Loyalty) >= removed
         })
     }
 
@@ -320,14 +319,14 @@ impl Permanent {
     /// ability ever (CR 702.177a, 602.5b), "once each turn" already this
     /// turn (CR 602.5b).
     pub fn activation_used(&self, index: usize, ability: &ActivatedAbilityDefinition) -> bool {
-        (self.loyalty_activated_this_turn && ability.loyalty.is_some())
+        (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
             || (ability.restrictions.once_per_object() && self.spent_abilities.contains(&index))
             || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
-        self.loyalty_activated_this_turn |= ability.loyalty.is_some();
+        self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
         if ability.restrictions.once_per_object() {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);

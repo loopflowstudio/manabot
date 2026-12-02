@@ -1,4 +1,5 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
@@ -145,10 +146,11 @@ fn bilbo_thief_in_the_night() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::CastFromGraveyard {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {card_types_any: vec![CardType::Artifact, CardType::Instant, CardType::Sorcery], ..Default::default()},
-                    exile_instants_and_sorceries: true
-                }]
+                    exile_instead_of_graveyard: true,
+                    ..CastWindow::new(CastFrom::Graveyard)
+                })]
             }],
             text_box: "Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.".into(),
             ..Default::default()
@@ -709,14 +711,13 @@ fn my_precious() -> CardDefinition {
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![Effect::draw_cards(2.into())],
         text_box: adventure_text.into(),
-        additional_costs: vec![managym_state::card::AdditionalCost::Sacrifice(Box::new(
-            managym_state::card::SacrificeCost {
+        additional_costs: vec![managym_state::card::AdditionalCost::Pay(
+            managym_state::ability::PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
-            },
-        ))],
+            }),
+        )],
         ..Default::default()
     };
     CardDefinition {
@@ -742,9 +743,9 @@ fn my_precious() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                life_cost: 2,
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
                 }],
@@ -806,13 +807,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),

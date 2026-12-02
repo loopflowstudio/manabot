@@ -9,9 +9,14 @@ outward; earlier passes already simplified the rest. Read the whole branch
 only on its first compress. Start your own commit subjects with
 `lf compress:` so the next pass finds where you stopped.
 
-**Check with the slice's filter.** A cut to Rust runs the focused `cargo test`
-filter the plan names. Rebuild the Python extension for that cut only if its
-sole check uses Python.
+**Check with the slice's filter.** While editing cards, run `cargo check
+-p managym-cards` from `managym/`. Run the plan's
+focused tests in one `CARGO_BUILD_JOBS=2` build. Add directed engine or
+state tests when their code changes. CI runs the full suite.
+[Card test roots](../../managym/cards/tests/cards/README.md)
+
+Rebuild the Python extension only when a Python check covers the cut and
+the Rust tests cannot.
 
 In the `coverage` graph, even a pass without edits must run and record any
 missing or stale [handoff checks](../../docs/development.md#card-batch-handoff-checks).

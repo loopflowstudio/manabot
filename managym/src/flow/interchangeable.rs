@@ -21,9 +21,9 @@ use crate::{
         cast_permission::{CastPermissions, PlayGrant, PlayRoute},
         combat::{AttackTarget, CombatState},
         decision::{
-            AfterNaming, Decision, EffectFrame, FrameCompletion, ManaProduction, PendingManaBonus,
-            ResolutionCastOffer, ResolutionTarget, SpendCompletion, SuspendedResolution,
-            TargetIteration,
+            AfterNaming, CastOffer, Decision, EffectFrame, FrameCompletion, Leftover,
+            ManaProduction, OfferedCards, PendingManaBonus, ResolutionTarget, SpendCompletion,
+            SuspendedResolution, TargetIteration,
         },
         event::{CombatPlayerHit, DamageTarget, GameEvent},
         game::{
@@ -243,6 +243,8 @@ impl<'a> ReferenceCensus<'a> {
             players,
             zones: _,              // zone storage
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
+            library_top_exposure,
+            library_top_announcement: _, // pins timing, not targets or choices
             turn,
             priority,
             stack_objects,
@@ -263,6 +265,12 @@ impl<'a> ReferenceCensus<'a> {
             rng: _,
             id_gen: _,
         } = state;
+
+        if let Some(exposure) = library_top_exposure {
+            for top in exposure.iter() {
+                self.mark_opt_object(top.current);
+            }
+        }
 
         // Procedure holds no object ids (OpeningHands is counts/stage, Finished is outcome).
         match procedure {
@@ -833,6 +841,15 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
+            GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::BlocksAssigned { assignments } => {
+                for (attacker, blockers) in assignments {
+                    self.mark_permanent(*attacker);
+                    for &blocker in blockers {
+                        self.mark_permanent(blocker);
+                    }
+                }
+            }
             GameEvent::CardMoved {
                 object_id,
                 departed,
@@ -1112,6 +1129,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
             | CostComponent::Remove { .. } => {}
@@ -1282,7 +1300,10 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_frame_completion(&mut self, completion: &FrameCompletion) {
         match completion {
-            FrameCompletion::Priority | FrameCompletion::Continue | FrameCompletion::EndTurn => {}
+            FrameCompletion::Priority
+            | FrameCompletion::Continue
+            | FrameCompletion::PlayLand
+            | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),
@@ -1291,6 +1312,7 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                ..
             } => {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
@@ -1744,38 +1766,36 @@ impl<'a> ReferenceCensus<'a> {
             }
             Decision::CastDuringResolution {
                 player: _,
-                offer,
-                paid: _,
+                offer:
+                    CastOffer {
+                        cards,
+                        predicate: _,
+                        below: _,
+                        budget: _,
+                        remaining: _,
+                        free: _,
+                        exile_instead_of_graveyard: _,
+                        if_none_cast: _,
+                        leftover,
+                    },
                 spends,
             } => {
-                match offer {
-                    ResolutionCastOffer::Graveyard { .. } | ResolutionCastOffer::Hand { .. } => {}
-                    ResolutionCastOffer::Exiled { object, below: _ }
-                    | ResolutionCastOffer::LibraryTop { object } => self.mark_object(*object),
-                    ResolutionCastOffer::ExiledWith {
-                        source,
-                        predicate: _,
-                    } => self.mark_linked_ability_source(*source),
-                    ResolutionCastOffer::AmongExiled { objects, .. }
-                    | ResolutionCastOffer::ChooseExiled {
-                        objects,
-                        if_declined: _,
-                    } => {
-                        if !is_current {
-                            for &object in objects {
-                                self.mark_object(object);
-                            }
+                match cards {
+                    OfferedCards::Zone(_) => {}
+                    OfferedCards::LibraryTop(object) => self.mark_object(*object),
+                    OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
+                    // Cards with somewhere to go afterwards stay marked while
+                    // their decision is current; others fold alike copies.
+                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
+                        for &object in objects {
+                            self.mark_object(object);
                         }
                     }
-                    ResolutionCastOffer::Cascade {
-                        object,
-                        exiled,
-                        below: _,
-                    } => {
-                        self.mark_object(*object);
-                        for &item in exiled {
-                            self.mark_object(item);
-                        }
+                    OfferedCards::Exiled(_) => {}
+                }
+                if let Leftover::Bottom(exiled) = leftover {
+                    for &item in exiled {
+                        self.mark_object(item);
                     }
                 }
                 if let Some((object, _, _)) = spends {

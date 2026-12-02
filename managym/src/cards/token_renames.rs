@@ -8,6 +8,30 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Resolution casts are one `MayCast` window; a cascade's bound is an
+    // ordinary spell mana value limit.
+    (Variant, "Effect::CopyAndCast", None),
+    (Structure, "/Effect::CopyAndCast", None),
+    (Variant, "Effect::Cascade", None),
+    (Variant, "Effect::CastFromHandFree", None),
+    (Structure, "/Effect::CastFromHandFree", None),
+    (Variant, "Effect::ExileUntilNonlandCastFree", None),
+    (Structure, "/Effect::ExileUntilNonlandCastFree", None),
+    (Variant, "Effect::ExileEachLibraryTopCastFree", None),
+    (Variant, "Effect::CastLibraryTopFree", None),
+    (Variant, "Effect::MayCastExiled", None),
+    (Structure, "/Effect::MayCastExiled", None),
+    (Variant, "Effect::CastFromGraveyard", None),
+    (Structure, "/Effect::CastFromGraveyard", None),
+    (Variant, "Effect::CastExiledWithSource", None),
+    (Structure, "/Effect::CastExiledWithSource", None),
+    (Field, "max_total_mana_value", None),
+    (Field, "below", None),
+    (
+        Field,
+        "exile_instants_and_sorceries",
+        Some("exile_instead_of_graveyard"),
+    ),
     (Variant, "Condition::AttachedCountersAtLeast", None),
     (Structure, "/Condition::AttachedCountersAtLeast", None),
     (Variant, "Condition::AtMostHalfStartingLife", None),
@@ -37,6 +61,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
     (Variant, "Condition::SourceCountersAtLeast", None),
     (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "LayerCount::CardsInHand", None),
     (Variant, "LayerCount::ColorsAmong", None),
     (Structure, "/LayerCount::ColorsAmong", None),
     (Variant, "LayerCount::CountersOn", None),
@@ -53,8 +78,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/LayerCount::YouControl", None),
     (Variant, "LayerValue::Count", None),
     (Structure, "/LayerValue::Count", None),
-    (Variant, "LayerValue::Fixed", Some("EffectValue::Fixed")),
-    (Structure, "/LayerValue::Fixed", Some("/EffectValue::Fixed")),
+    (Variant, "LayerValue::Fixed", None),
+    (Structure, "/LayerValue::Fixed", None),
     (Variant, "LayerValue::GraveyardCardTypes", None),
     (Structure, "/LayerValue::GraveyardCardTypes", None),
     (Variant, "LayerValue::ManaValue", None),
@@ -70,6 +95,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         Variant,
         "StaticAbility::CostsLessPerPermanentOnBattlefield",
         None,
+    ),
+    (
+        Text,
+        "cascade mana value limit",
+        Some("spell mana value limit"),
     ),
     (
         Structure,
@@ -106,6 +136,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "EffectValue::CardsDrawnMinus", None),
     (Structure, "/EffectValue::CardsDrawnMinus", None),
     (Variant, "EffectValue::CardsInHand", None),
+    (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
+    (Variant, "EffectValue::Sum", None),
+    (Structure, "/EffectValue::Sum", None),
+    (Variant, "EffectValue::Min", None),
+    (Structure, "/EffectValue::Min", None),
     (Variant, "EffectValue::CreaturesWithCounters", None),
     (Variant, "EffectValue::DeathCountersMinus", None),
     (Structure, "/EffectValue::DeathCountersMinus", None),
@@ -365,10 +400,97 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "discard_card", None),
     (Field, "exile_grantor", None),
     (Field, "tap_grantor", None),
+    // Chosen tap, crew/saddle/station, counter, sacrifice and life
+    // activation costs became `PaymentCost` entries in `costs`.
+    (Field, "tap_cost", None),
+    (Field, "remove_counters", None),
+    (Field, "add_counters", None),
+    (Field, "life_cost", None),
+    (Field, "sacrifice", None),
+    (Field, "crew", None),
+    (Field, "saddle", None),
+    (Field, "station", None),
+    // {T} became `PaymentCost::Object { what: This, how: Tapped }`; the
+    // activation's loyalty symbol is `PaymentCost::Loyalty` (the printed
+    // `loyalty` field stays live).
+    (Field, "tap_source", None),
+    // Mandatory spell costs became `AdditionalCost::Pay` with a `PaymentCost`
+    // (an `AnyOf` for "or"); the mana alternative left `SacrificeCost`.
+    (Variant, "AdditionalCost::Sacrifice", None),
+    (Structure, "/AdditionalCost::Sacrifice", None),
+    (Variant, "AdditionalCost::PayLifeOrMana", None),
+    (Structure, "/AdditionalCost::PayLifeOrMana", None),
+    (Field, "life", None),
+    (Variant, "AdditionalCost::ForageOr", None),
+    (Structure, "/AdditionalCost::ForageOr", None),
+    (Variant, "AdditionalCost::RequiredWaterbend", None),
+    (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    (Variant, "AdditionalCost::Discard", None),
+    (Field, "or_mana", None),
+    // Source relations and composed exclusions replace these predicate fields.
+    (Field, "namesake", None),
+    (Field, "chosen_subtype", None),
+    (Field, "chosen_name", None),
+    (Field, "not_flying", None),
+    (Field, "not_subtypes", None),
+    (Field, "not_card_types", None),
+    (Field, "nonbasic", None),
+    (Field, "nonlegendary", None),
+    // MTG-612: unnamed tokens with several subtypes; one-subtype names stay
+    // live as subtype text.
+    (Text, "Cat Beast", Some("Cat Beast Token")),
+    (Text, "Dwarf Berserker", Some("Dwarf Berserker Token")),
+    (Text, "Elf Warrior", Some("Elf Warrior Token")),
+    (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
+    (Text, "Human Soldier", Some("Human Soldier Token")),
+    (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
 ];
 
-pub const RECORDS: &[(&str, &str, Option<&str>)] =
-    &[("token", "Modification::ControlChanged", None)];
+pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    ("token", "Modification::ControlChanged", None),
+    // MTG-612: an unnamed token is named for its subtypes plus "Token" (CR 111.4).
+    ("name", "Ally", Some("Ally Token")),
+    ("name", "Bat", Some("Bat Token")),
+    ("name", "Bear", Some("Bear Token")),
+    ("name", "Beast", Some("Beast Token")),
+    ("name", "Cat", Some("Cat Token")),
+    ("name", "Cat Beast", Some("Cat Beast Token")),
+    ("name", "Clue", Some("Clue Token")),
+    ("name", "Dog", Some("Dog Token")),
+    ("name", "Dragon", Some("Dragon Token")),
+    ("name", "Drake", Some("Drake Token")),
+    ("name", "Dwarf Berserker", Some("Dwarf Berserker Token")),
+    ("name", "Elemental", Some("Elemental Token")),
+    ("name", "Elf", Some("Elf Token")),
+    ("name", "Elf Warrior", Some("Elf Warrior Token")),
+    ("name", "Faerie", Some("Faerie Token")),
+    ("name", "Fish", Some("Fish Token")),
+    ("name", "Food", Some("Food Token")),
+    ("name", "Fractal", Some("Fractal Token")),
+    ("name", "Goblin", Some("Goblin Token")),
+    ("name", "Heartwood", Some("Heartwood Token")),
+    ("name", "Human", Some("Human Token")),
+    ("name", "Human Soldier", Some("Human Soldier Token")),
+    ("name", "Illusion", Some("Illusion Token")),
+    ("name", "Inkling", Some("Inkling Token")),
+    ("name", "Insect", Some("Insect Token")),
+    ("name", "Jace", Some("Jace Token")),
+    ("name", "Knight", Some("Knight Token")),
+    ("name", "Leviathan", Some("Leviathan Token")),
+    ("name", "Monk", Some("Monk Token")),
+    ("name", "Ninja", Some("Ninja Token")),
+    ("name", "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
+    ("name", "Powerstone", Some("Powerstone Token")),
+    ("name", "Rabbit", Some("Rabbit Token")),
+    ("name", "Raccoon", Some("Raccoon Token")),
+    ("name", "Rat", Some("Rat Token")),
+    ("name", "Saproling", Some("Saproling Token")),
+    ("name", "Soldier", Some("Soldier Token")),
+    ("name", "Spirit", Some("Spirit Token")),
+    ("name", "Treasure", Some("Treasure Token")),
+    ("name", "Villain", Some("Villain Token")),
+    ("name", "Zombie", Some("Zombie Token")),
+];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.
 // Keep this ledger independent of the live runtime projection's registrations.
@@ -846,6 +968,12 @@ pub fn record_renames() -> Vec<(&'static str, String, Option<&'static str>)> {
         .iter()
         .copied()
         .chain(content_names().iter().map(|name| (Text, name.as_str())))
+        .chain(
+            RECORDS
+                .iter()
+                .filter(|&&(namespace, ..)| namespace == "name")
+                .map(|&(_, old, _)| (Text, old)),
+        )
         .map(|(kind, name)| format!("execution/{}/{name}", kind as u16))
         .collect();
     RECORDS
@@ -928,5 +1056,33 @@ mod tests {
                     && name == synthetic
                     && successor.is_none()));
         }
+    }
+
+    #[test]
+    fn unnamed_token_names_carry_their_learned_vectors_to_the_token_name() {
+        let records = record_names();
+        let renames = record_renames();
+        for (old, new) in [("Ally", "Ally Token"), ("Elf Warrior", "Elf Warrior Token")] {
+            assert!(records
+                .iter()
+                .all(|r| !(r.namespace == RecordNamespace::Name && r.name == old)));
+            assert!(records
+                .iter()
+                .any(|r| r.namespace == RecordNamespace::Name && r.name == new));
+            assert!(renames
+                .iter()
+                .any(|(space, name, successor)| *space == "name"
+                    && name == old
+                    && *successor == Some(new)));
+            let synthetic = format!("execution/6/{old}");
+            assert!(renames
+                .iter()
+                .any(|(space, name, successor)| *space == "token"
+                    && *name == synthetic
+                    && successor.is_none()));
+        }
+        assert!(
+            token_renames().any(|entry| entry == (Text, "Elf Warrior", Some("Elf Warrior Token")))
+        );
     }
 }

@@ -25,14 +25,14 @@ fn join_the_dance_makes_two_humans_and_flashes_back_for_two_more() {
     let mut s = five_color_setup(&["Join the Dance"]);
     let dance = cast(&mut s, "Join the Dance");
     settle(&mut s);
-    let humans = s.battlefield_permanents_named(0, "Human");
+    let humans = s.battlefield_permanents_named(0, "Human Token");
     assert_eq!(humans.len(), 2);
     let view = s.game().characteristics(humans[0]);
     assert_eq!((view.power, view.toughness), (1, 1));
     assert_eq!(zone_of(&s, dance), Some(ZoneType::Graveyard));
     crate::support::play::cast_card(&mut s, dance);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 4);
     assert_eq!(zone_of(&s, dance), Some(ZoneType::Exile));
 }
 
@@ -51,13 +51,10 @@ fn cathar_commando_sacrifices_itself_to_destroy_an_artifact_and_has_flash() {
 fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_lands, force_new_card_in_hand},
-        inspect::{card_of, has_action, top_spell, zone_of},
-        play::{cast_card, choose, select_card, settle},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose_mode, select_card, settle},
     };
-    use managym::{
-        agent::action::Action,
-        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
-    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
     for sacrifice in [false, true] {
         let mut s = five_color_unfunded_setup(&["Eaten Alive", "Gray Ogre", "Hill Giant"]);
         force_lands(&mut s, 0, "Swamp", if sacrifice { 1 } else { 5 });
@@ -69,16 +66,14 @@ fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
         let eaten = force_new_card_in_hand(&mut s, 0, "Eaten Alive");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, eaten);
+        // One Swamp cannot pay {3}{B}{B}: the sacrifice is the only way
+        // announced, so targeting follows at once.
+        if !sacrifice {
+            choose_mode(&mut s, 1);
+        }
         assert!(s.choose_target(Target::Permanent(giant)));
-        // One Swamp cannot pay {3}{B}{B}: only the sacrifice is offered.
-        assert_eq!(
-            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
-            !sacrifice
-        );
         if sacrifice {
             select_card(&mut s, ogre_card);
-        } else {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         assert_eq!(top_spell(&s).spent.total(), if sacrifice { 1 } else { 5 });
         settle(&mut s);
@@ -203,4 +198,45 @@ fn slow_lands_do_not_count_their_simultaneous_entrants() {
             );
         }
     }
+}
+
+#[test]
+fn cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_to_hand, until_end_of_turn,
+        },
+        inspect::{can_cast, top_spell},
+        play::{cast_card, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::CardType, effect::Modification},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Search Party Captain", "Bear Cub"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let captain = move_to_hand(&mut s, "Search Party Captain");
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, captain));
+    clear_summoning_sickness(&mut s, cub);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    until_end_of_turn(
+        &mut s,
+        cub,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    s.advance_to_step(StepKind::PostcombatMain);
+    assert!(!s.game().characteristics(cub).is_creature());
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, captain));
+    cast_card(&mut s, captain);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
 }

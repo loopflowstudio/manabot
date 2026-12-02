@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
@@ -14,7 +15,7 @@ use managym_state::{
         DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction,
         StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TapCost, TargetCostReduction, TriggeredManaAbility,
+        StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
         TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
@@ -415,18 +416,12 @@ fn aang_s_iceberg() -> CardDefinition {
                         min: 0,
                         another: true,
                         ..TargetRequirement::one(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         })
                     },
                     effects: vec![Effect::exile_linked(
                         ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         }),
                         LinkedExile::UntilSourceLeaves,
                     )],
@@ -587,18 +582,12 @@ fn aang_the_last_airbender() -> CardDefinition {
                             min: 0,
                             another: true,
                             ..TargetRequirement::one(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    not_card_types: vec![CardType::Land],
-                                    ..Default::default()
-                                },
+                                predicate: CardPredicate::nonland(),
                             })
                         },
                         effects: vec![Effect::Airbend {
                             what: ObjectSelector::Target(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    not_card_types: vec![CardType::Land],
-                                    ..Default::default()
-                                },
+                                predicate: CardPredicate::nonland(),
                             }),
                         }],
                     }],
@@ -657,7 +646,7 @@ fn abandoned_air_temple() -> CardDefinition {
                 mana: Mana::parse("W"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}{W}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::each_you_control(CardPredicate {
@@ -743,7 +732,7 @@ fn agna_qel_a() -> CardDefinition {
                 mana: Mana::parse("U"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{2}{U}"),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()],
                 ..Default::default()
@@ -915,10 +904,7 @@ fn airbending_lesson() -> CardDefinition {
             spell_effects: vec![
                 Effect::Airbend {
                     what: ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     }),
                 },
                 Effect::draw_cards(EffectValue::Fixed(1)),
@@ -941,14 +927,16 @@ fn airship_engine_room() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["U", "R"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -1007,17 +995,11 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             )],
             vec![Effect::TargetClause {
                 requirement: TargetRequirement::another(TargetSpec::PermanentYouControl {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 }),
                 effects: vec![Effect::Airbend {
                     what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                     }),
                 }],
             }],
@@ -1060,10 +1042,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
 fn appa_steadfast_guardian() -> CardDefinition {
     let text_box = "Flash\nFlying\nWhen Appa enters, airbend any number of other target nonland permanents you control. (Exile them. While each one is exiled, its owner may cast it for {2} rather than its mana cost.)\nWhenever you cast a spell from exile, create a 1/1 white Ally creature token.";
     let nonland_you_control = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
 
     CardDefinition {
@@ -1204,9 +1183,7 @@ fn avatar_aang() -> CardDefinition {
 
 fn avatar_destiny() -> CardDefinition {
     let text_box = "Enchant creature you control\nEnchanted creature gets +1/+1 for each creature card in your graveyard and is an Avatar in addition to its other types.\nWhen enchanted creature dies, mill cards equal to its power. Return this card to its owner's hand and up to one creature card milled this way to the battlefield under your control.";
-    let bonus =
-        ObjectSelector::zone_matching(ZoneType::Graveyard, Actor::You, CardPredicate::creature())
-            .count();
+    let bonus = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
 
     CardDefinition {
         key: "tla.avatar_destiny",
@@ -1454,10 +1431,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                         Effect::ExileLinked {
                             chooser: LinkedChooser::TargetPlayer,
                             zone: ZoneType::Graveyard,
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                             up_to: false,
                             grant: LinkedGrant::FlashAnyMana,
                             target: TargetSpec::Opponent,
@@ -1529,7 +1503,7 @@ fn ba_sing_se() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{2}{G}"),
                 effects: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
@@ -1650,9 +1624,11 @@ fn barrels_of_blasting_jelly() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{5}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::deal_damage(
                         5,
                         ObjectSelector::Target(TargetSpec::Creature),
@@ -1719,11 +1695,9 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Creature),
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![Effect::Earthbend {
@@ -1751,7 +1725,7 @@ fn bender_s_waterskin() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             statics: vec![StaticAbility::UntapsDuringOtherUntapSteps],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![one_mana_of_any_color(None)],
                 ..Default::default()
             }],
@@ -1786,7 +1760,7 @@ fn benevolent_river_spirit() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
                 "{2}",
             )))],
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{5}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::waterbend(5))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1876,14 +1850,16 @@ fn boiling_rock_prison() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["B", "R"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -1922,16 +1898,14 @@ fn boiling_rock_rioter() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::CastExiledWithSource {
+                    effects: vec![Effect::MayCast(CastWindow {
                         predicate: CardPredicate::subtype("Ally"),
-                    }],
+                        ..CastWindow::new(CastFrom::ExiledWithSource)
+                    })],
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Ally"),
-                    count: 1,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Ally"), 1)],
                 effects: vec![Effect::exile_linked(
                     ObjectSelector::Target(TargetSpec::GraveyardCard {
                         predicate: CardPredicate::default(),
@@ -1960,10 +1934,7 @@ fn boomerang_basics() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 })),
                 Effect::if_you_do(vec![Effect::If {
                     condition: Condition::TargetControlledByYou,
@@ -2007,10 +1978,7 @@ fn bumi_bash() -> CardDefinition {
                                         card_type: Some(CardType::Creature),
                                         ..Default::default()
                                     },
-                                    CardPredicate {
-                                        nonbasic: true,
-                                        ..Default::default()
-                                    },
+                                    CardPredicate::nonbasic(),
                                 ],
                                 ..Default::default()
                             },
@@ -2247,6 +2215,7 @@ fn canyon_crawler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -2467,7 +2436,10 @@ fn crashing_wave() -> CardDefinition {
                 max_x: true,
                 ..TargetRequirement::one(TargetSpec::Creature)
             }],
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+                generic: 0,
+                x: 1,
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2727,10 +2699,10 @@ fn dai_li_indoctrination() -> CardDefinition {
                     vec![Effect::RevealHandDiscardChosen {
                         target: TargetSpec::Opponent,
                         predicate: CardPredicate {
-                            not_card_types: vec![
-                                CardType::Land,
-                                CardType::Instant,
-                                CardType::Sorcery,
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Land),
+                                CardPredicate::card_type(CardType::Instant),
+                                CardPredicate::card_type(CardType::Sorcery),
                             ],
                             ..Default::default()
                         },
@@ -2790,15 +2762,17 @@ fn deadly_precision() -> CardDefinition {
             name: "Deadly Precision".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate {
-                    card_types_any: vec![CardType::Artifact, CardType::Creature],
-                    ..Default::default()
-                },
-                another: false,
-                or_mana: Some(ManaCost::parse("{4}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{4}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Creature,
             ))],
@@ -2831,7 +2805,7 @@ fn deserter_s_disciple() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
@@ -2886,11 +2860,9 @@ fn diligent_zookeeper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
-                    not_subtypes: vec!["Human".into()],
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                }),
+                StaticScope::YouControl(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                ),
                 None,
                 vec![Modification::ModifyPt {
                     power: bonus.clone(),
@@ -2939,11 +2911,13 @@ fn dragonfly_swarm() -> CardDefinition {
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}"))),
                 StaticAbility::cda(vec![Modification::SetBasePt {
                     power: Some(
-                        ObjectSelector::zone_matching(
-                            ZoneType::Graveyard,
+                        ObjectSelector::graveyard(
                             Actor::You,
                             CardPredicate {
-                                not_card_types: vec![CardType::Creature, CardType::Land],
+                                none_of: vec![
+                                    CardPredicate::card_type(CardType::Creature),
+                                    CardPredicate::card_type(CardType::Land),
+                                ],
                                 ..Default::default()
                             },
                         )
@@ -3919,7 +3893,7 @@ fn fire_nation_palace() -> CardDefinition {
                 mana: Mana::parse("R"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}{R}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -3967,7 +3941,7 @@ fn fire_nation_warship() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.clue", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(2),
+                costs: vec![PaymentCost::crew(2)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -4303,14 +4277,16 @@ fn foggy_bottom_swamp() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["B", "G"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -4433,7 +4409,10 @@ fn foggy_swamp_visions() -> CardDefinition {
             name: "Foggy Swamp Visions".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+                generic: 0,
+                x: 1,
+            })],
             targeting: vec![TargetRequirement {
                 max_x: true,
                 ..TargetRequirement::one(creature_card())
@@ -4560,6 +4539,7 @@ fn giant_koi() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     zone: ActivationZone::Hand,
                     costs: vec![PaymentCost::source(How::Discarded)],
+                    cycling: true,
                     mana_cost: ManaCost::parse("{2}"),
                     effects: vec![Effect::search_library(
                         CardPredicate {
@@ -4870,7 +4850,10 @@ fn hama_the_bloodbender() -> CardDefinition {
                         chooser: LinkedChooser::Controller,
                         zone: ZoneType::Graveyard,
                         predicate: CardPredicate {
-                            not_card_types: vec![CardType::Creature, CardType::Land],
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Creature),
+                                CardPredicate::card_type(CardType::Land),
+                            ],
                             ..Default::default()
                         },
                         up_to: true,
@@ -5043,12 +5026,12 @@ fn hermitic_herbalist() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![one_mana_of_any_color(None)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![two_mana_in_any_combination(ManaRestriction::spell([
                         "Lesson",
                     ]))],
@@ -5128,7 +5111,7 @@ fn honest_work() -> CardDefinition {
                     toughness: 1,
                 }),
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::add_mana(Mana::parse("1"))],
                     ..Default::default()
                 }),
@@ -5264,18 +5247,12 @@ fn invasion_submersible() -> CardDefinition {
                         min: 0,
                         another: true,
                         ..TargetRequirement::one(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         })
                     },
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::nonland(),
                         },
                     ))],
                 }],
@@ -5511,7 +5488,7 @@ fn jasmine_dragon_tea_shop() -> CardDefinition {
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![one_mana_of_any_color(Some(ManaRestriction::only(
                         ["Ally"],
                         ["Ally"],
@@ -5519,7 +5496,7 @@ fn jasmine_dragon_tea_shop() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     mana_cost: ManaCost::parse("{5}"),
                     effects: vec![Effect::create_tokens("token.ally", 1)],
                     ..Default::default()
@@ -5718,7 +5695,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{B}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::Surveil { count: 1 },
@@ -5759,15 +5736,14 @@ fn june_bounty_hunter() -> CardDefinition {
                 2,
             ))],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     },
                     another: true,
-                    or_mana: None,
-                }),
+                })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
                     ..Default::default()
@@ -5969,17 +5945,15 @@ fn koh_the_face_stealer() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            token: Some(false),
-                            ..Default::default()
-                        }),
+                        subject: TriggerSubject::another(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     effects: vec![Effect::MayExileTriggeringWithSource],
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                life_cost: 1,
+                costs: vec![PaymentCost::Life(1)],
                 effects: vec![Effect::ChooseExiledWithSource {
                     predicate: CardPredicate::creature(),
                 }],
@@ -6099,14 +6073,16 @@ fn kyoshi_village() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["G", "W"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -6501,14 +6477,16 @@ fn meditation_pools() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["G", "U"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -6629,14 +6607,16 @@ fn misty_palms_oasis() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["W", "B"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -6668,7 +6648,7 @@ fn momo_friendly_flier() -> CardDefinition {
                 first_on_own_turn: true,
                 predicate: CardPredicate {
                     keyword: Some(Keyword::Flying),
-                    not_subtypes: vec!["Lemur".into()],
+                    none_of: vec![CardPredicate::subtype("Lemur")],
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 },
@@ -6765,6 +6745,7 @@ fn mongoose_lizard() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -6794,14 +6775,16 @@ fn north_pole_gates() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["W", "U"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -6832,7 +6815,7 @@ fn north_pole_patrol() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     mana_cost: ManaCost::parse("{3}"),
                     waterbend: true,
                     effects: vec![Effect::tap(ObjectSelector::Target(
@@ -6841,7 +6824,7 @@ fn north_pole_patrol() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::another(yours.clone()),
                         effects: vec![Effect::untap(ObjectSelector::Target(yours))],
@@ -7023,14 +7006,16 @@ fn omashu_city() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -7297,16 +7282,12 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 types: vec![CardType::Creature],
                 subtypes: Vec::new(),
                 condition: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        namesake: true,
-                        ..Default::default()
-                    })
-                    .count(),
+                    ObjectSelector::each_you_control(CardPredicate::namesake()).count(),
                     8,
                 )),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(1),
+                costs: vec![PaymentCost::crew(1)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -7394,7 +7375,7 @@ fn planetarium_of_wan_shi_tong() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Scry { count: 2 }],
                 ..Default::default()
             }],
@@ -7405,7 +7386,9 @@ fn planetarium_of_wan_shi_tong() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::MayOnceEachTurn {
-                    effects: vec![Effect::CastLibraryTopFree],
+                    effects: vec![Effect::MayCast(
+                        CastWindow::new(CastFrom::LibraryTop).free(),
+                    )],
                 }],
             }],
             text_box: text_box.into(),
@@ -7546,8 +7529,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::Discard],
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -7556,9 +7538,11 @@ fn professor_zei_anthropologist() -> CardDefinition {
                         own_turn_only: true,
                         ..Default::default()
                     },
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{1}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::GraveyardCardYouOwn {
                             predicate: CardPredicate::instant_or_sorcery(),
@@ -7606,6 +7590,7 @@ fn rabaroo_troop() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -7707,7 +7692,7 @@ fn raucous_audience() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
                     condition: Condition::at_least(
                         ObjectSelector::each_you_control(CardPredicate {
@@ -7843,7 +7828,7 @@ fn realm_of_koh() -> CardDefinition {
                 mana: Mana::parse("B"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}{B}"),
                 effects: vec![Effect::create_tokens("token.spirit", 1)],
                 ..Default::default()
@@ -7913,12 +7898,13 @@ fn redirect_lightning() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
+                may_keep: false,
                 target: TargetSpec::SpellOrAbilityWithSingleTarget,
             }],
-            additional_costs: vec![AdditionalCost::PayLifeOrMana {
-                life: 5,
-                mana: ManaCost::parse("{2}"),
-            }],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Life(5),
+                PaymentCost::Mana(ManaCost::parse("{2}")),
+            ]))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8113,7 +8099,7 @@ fn rumble_arena() -> CardDefinition {
                 mana: Mana::parse("1"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![one_mana_of_any_color(None)],
                 ..Default::default()
@@ -8142,6 +8128,7 @@ fn saber_tooth_moose_lion() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -8298,7 +8285,7 @@ fn secret_tunnel() -> CardDefinition {
                 mana: Mana::parse("1"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -8389,7 +8376,10 @@ fn serpent_of_the_pass() -> CardDefinition {
                         ZoneType::Graveyard,
                         Actor::You,
                         CardPredicate {
-                            not_card_types: vec![CardType::Creature, CardType::Land],
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Creature),
+                                CardPredicate::card_type(CardType::Land),
+                            ],
                             ..Default::default()
                         },
                     )
@@ -8414,14 +8404,16 @@ fn serpents_pass() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["U", "B"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -8672,13 +8664,12 @@ fn solstice_revelations() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::ExileUntilNonlandCastFree {
-                below: ObjectSelector::each_you_control(CardPredicate {
-                    subtype: Some("Mountain".into()),
-                    ..Default::default()
-                })
-                .count(),
-            }],
+            spell_effects: vec![Effect::MayCast(CastWindow {
+                mana_value: Some(CastManaValue::Below(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count(),
+                )),
+                ..CastWindow::new(CastFrom::UntilNonland).free()
+            })],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{6}{R}"),
                 extra: Vec::new(),
@@ -8813,7 +8804,7 @@ fn sparring_dummy() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::MillCards {
                         count: EffectValue::Fixed(1),
@@ -8962,14 +8953,16 @@ fn sun_blessed_peak() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(["R", "W"].map(Mana::parse))],
                     ..Default::default()
                 },
@@ -9141,10 +9134,7 @@ fn teo_spirited_glider() -> CardDefinition {
                     Effect::draw_cards(EffectValue::Fixed(1)),
                     Effect::discard(),
                     Effect::If {
-                        condition: Condition::CardsThisWayMatch(CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        }),
+                        condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
                         then: vec![Effect::WhenYouDo {
                             x: None,
                             effects: vec![Effect::put_counters(
@@ -9344,7 +9334,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    crew: Some(2),
+                    costs: vec![PaymentCost::crew(2)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,
@@ -9505,7 +9495,7 @@ fn the_legend_of_kyoshi() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Trample, Keyword::Hexproof]),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
                     creature_purposes: vec![],
@@ -9576,10 +9566,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
     let back_text = "Flying\nWhenever you cast your second spell each turn, airbend up to one other target nonland permanent. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)";
     let draw_three = || Effect::draw_cards(EffectValue::Fixed(3));
     let nonland_permanent = || TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
 
     CardDefinition {
@@ -9681,7 +9668,7 @@ fn the_lion_turtle() -> CardDefinition {
                 effects: vec![Effect::gain_life(3)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -9730,12 +9717,12 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.clue", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9745,7 +9732,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9758,7 +9745,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9768,7 +9755,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::PermanentYouControl {
                             predicate: CardPredicate {
-                                token: Some(true),
+                                token: true,
                                 card_type: Some(CardType::Artifact),
                                 ..Default::default()
                             },
@@ -9935,7 +9922,7 @@ fn the_unagi_of_kyoshi_island() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flash]),
-            statics: vec![StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 })],
+            statics: vec![StaticAbility::Ward(PaymentCost::waterbend(4))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Draws {
                     who: Actor::Opponent,
@@ -10208,11 +10195,9 @@ fn toph_the_first_metalbender() -> CardDefinition {
                 }],
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
-                scope: StaticScope::YouControl(CardPredicate {
-                    token: Some(false),
-                    card_type: Some(CardType::Artifact),
-                    ..Default::default()
-                }),
+                scope: StaticScope::YouControl(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token()),
+                ),
                 types: vec![CardType::Land],
                 subtypes: Vec::new(),
                 condition: None,
@@ -10318,7 +10303,7 @@ fn trusty_boomerang() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![
                     Effect::tap(ObjectSelector::Target(TargetSpec::Creature)),
@@ -10369,7 +10354,7 @@ fn tundra_tank() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(1),
+                costs: vec![PaymentCost::crew(1)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -10888,7 +10873,7 @@ fn war_balloon() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    crew: Some(3),
+                    costs: vec![PaymentCost::crew(3)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,
@@ -11095,7 +11080,7 @@ fn waterbending_lesson() -> CardDefinition {
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(3)),
                 Effect::OptionalPayment {
-                    cost: PaymentCost::Waterbend { generic: 2 },
+                    cost: PaymentCost::waterbend(2),
                     if_paid: vec![],
                     if_declined: vec![Effect::discard()],
                 },
@@ -11122,7 +11107,7 @@ fn waterbending_scroll() -> CardDefinition {
                     subtype: Some("Island".into()),
                     ..Default::default()
                 }),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
@@ -11179,14 +11164,14 @@ fn white_lotus_hideout() -> CardDefinition {
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![one_mana_of_any_color(Some(ManaRestriction::spell([
                         "Lesson", "Shrine",
                     ])))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![one_mana_of_any_color(None)],
                     ..Default::default()
@@ -11239,7 +11224,7 @@ fn white_lotus_tile() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
                     creature_purposes: vec![],
@@ -11356,15 +11341,19 @@ fn yue_the_moon_spirit() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{5}"),
                 waterbend: true,
-                effects: vec![Effect::CastFromHandFree {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {
-                        not_card_types: vec![CardType::Creature, CardType::Land],
+                        none_of: vec![
+                            CardPredicate::card_type(CardType::Creature),
+                            CardPredicate::card_type(CardType::Land),
+                        ],
                         ..Default::default()
                     },
-                }],
+                    ..CastWindow::new(CastFrom::Hand).free()
+                })],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -11447,11 +11436,7 @@ fn zhao_ruthless_admiral() -> CardDefinition {
 
 fn zhao_the_moon_slayer() -> CardDefinition {
     let text_box = "Menace\nNonbasic lands enter tapped.\n{7}: Put a conqueror counter on Zhao.\nAs long as Zhao has a conqueror counter on him, nonbasic lands are Mountains. (They lose all other land types and abilities and have \"{T}: Add {R}.\")";
-    let nonbasic_land = || CardPredicate {
-        card_type: Some(CardType::Land),
-        nonbasic: true,
-        ..Default::default()
-    };
+    let nonbasic_land = || CardPredicate::nonbasic_land();
 
     CardDefinition {
         key: "tla.zhao_the_moon_slayer",

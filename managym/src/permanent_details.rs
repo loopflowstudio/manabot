@@ -25,7 +25,10 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
         PaymentCost::Discard => "Discard a card".into(),
-        PaymentCost::Waterbend { generic } => format!("Waterbend {{{generic}}}"),
+        PaymentCost::Waterbend { .. } => {
+            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "Forage".into(),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)
@@ -50,6 +53,19 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             "Behold {}",
             crate::agent::ability_description::predicate_description(&cost.predicate, "a card")
         ),
+        PaymentCost::Tap(cost, _) => format!(
+            "Tap {} untapped {}",
+            cost.count,
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::TapPower { power, .. } => {
+            format!("Tap creatures with total power {power}")
+        }
+        PaymentCost::AddCounters { kind, count } => format!(
+            "Put {count} {} counters on this",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
+        PaymentCost::Loyalty(cost) => cost.to_string(),
     }
 }
 
@@ -166,47 +182,47 @@ impl Game {
                         })
                     })
                     .collect();
+                let mut block_prohibitions = self.unconditional_block_prohibitions(id);
                 let restrictions = [
                     (
                         PermanentRestriction::CantBeBlocked,
-                        Some(Restriction::CantBeBlocked),
+                        Restriction::CantBeBlocked,
                         self.cant_be_blocked_unconditionally(id, &view, controller),
                     ),
                     (
                         PermanentRestriction::CantBlock,
-                        None,
-                        self.cant_block_unconditionally(id, &view),
+                        Restriction::CantBlock,
+                        !block_prohibitions.is_empty(),
                     ),
                     (
                         PermanentRestriction::CantAttackOrBlock,
-                        Some(Restriction::CantAttackOrBlock),
+                        Restriction::CantAttackOrBlock,
                         self.cant_attack_or_block(id, &view, controller),
                     ),
                     (
                         PermanentRestriction::DoesntUntap,
-                        Some(Restriction::DoesntUntap),
+                        Restriction::DoesntUntap,
                         self.doesnt_untap(id),
                     ),
                     (
                         PermanentRestriction::MustAttack,
-                        Some(Restriction::AttacksEachCombat),
+                        Restriction::AttacksEachCombat,
                         self.must_attack(id),
                     ),
                 ]
                 .into_iter()
                 .filter(|(_, _, active)| *active)
                 .flat_map(|(kind, rule, _)| {
-                    let sources = rule
-                        .map(|rule| self.external_restriction_sources(id, rule))
-                        .unwrap_or_default();
-                    let own = sources
-                        .is_empty()
-                        .then_some(RestrictionView { kind, source: None });
-                    own.into_iter()
-                        .chain(sources.into_iter().map(move |source| RestrictionView {
-                            kind,
-                            source: Some(self.characteristics(source).name.clone()),
-                        }))
+                    let sources = if rule == Restriction::CantBlock {
+                        std::mem::take(&mut block_prohibitions)
+                    } else {
+                        self.external_restriction_sources(id, rule)
+                    };
+                    let own = sources.is_empty().then_some(id).into_iter();
+                    own.chain(sources).map(move |source| RestrictionView {
+                        kind,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                    })
                 })
                 .collect();
                 (

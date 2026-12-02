@@ -1,4 +1,6 @@
 //! Magic 2013.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, TargetRequirement,
@@ -109,7 +111,7 @@ fn krenko_mob_boss() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens(
                     "token.goblin_1_1_r",
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),

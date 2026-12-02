@@ -1,8 +1,8 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TriggerCondition,
-        TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -105,7 +105,7 @@ fn alacrian_jaguar() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                saddle: Some(1),
+                costs: vec![PaymentCost::saddle(1)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,

@@ -17,6 +17,7 @@ use crate::{
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
+        statics::Asker,
         turn::OnceEachTurnKey,
     },
     state::{
@@ -151,14 +152,13 @@ pub enum CostComponent {
     /// Exile a matching card from hand rather than pay the mana cost
     /// (`AdditionalCost::ExileFromHandAlternative`).
     ExileFromHand,
-    /// Sacrifice a matching permanent, or pay its `or_mana` instead; the
-    /// second value is the part of the cost the sacrifice pays.
+    /// Sacrifice matching permanents; the second value is the part of the
+    /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
-    /// Forage (CR 701.61a) or pay `or_mana`: sacrifice a Food, or exile
-    /// three cards from the payer's graveyard, `exiled` of them so far. The
-    /// first card exiled commits to that branch.
+    /// Forage (CR 701.61a): sacrifice a Food, or exile three cards from the
+    /// payer's graveyard, `exiled` of them so far. The first card exiled
+    /// commits to that branch.
     Forage {
-        or_mana: ManaCost,
         exiled: u8,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -190,6 +190,8 @@ pub enum CostComponent {
     /// "Put N [kind] counters on this" (CR 118.3): always payable while the
     /// source is on the battlefield.
     AddCounters(CounterKind, u16),
+    /// The signed loyalty-symbol cost fixed at CR 601.2f, including zero.
+    Loyalty(i32),
     /// What the source itself pays: its own {T} (`Tapped`), "sacrifice this"
     /// (`Sacrificed`), "exile this" (`Exiled`) or, for an ability that
     /// functions from hand, "discard this card" (`Discarded`).
@@ -220,7 +222,12 @@ impl CostComponent {
             ),
             Self::Discard => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::Sacrifice(cost, _) if cost.count == 1 => format!(
+                "Sacrifice {}",
+                predicate_description(&cost.predicate, "a permanent")
+            ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
+            Self::Forage { .. } => "Forage".into(),
             Self::Remove { .. } => "Remove counters".into(),
             Self::Exile { .. } => "Exile a card".into(),
             _ => "Pay cost".into(),
@@ -271,14 +278,20 @@ impl CostComponent {
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
-            PaymentCost::Waterbend { generic } => vec![Self::Mana {
-                cost: ManaCost::default().with_generic(*generic),
+            // A spell's {X} is fixed and its help computed with the cast
+            // (`Game::cast_waterbend_generic`).
+            PaymentCost::Waterbend { generic, x } => vec![Self::Mana {
+                cost: ManaCost {
+                    x: *x,
+                    ..ManaCost::default().with_generic(*generic)
+                },
                 help: Help {
                     waterbend: *generic,
                     ..Help::default()
                 },
             }],
             PaymentCost::Discard => vec![Self::Discard],
+            PaymentCost::Forage => vec![Self::Forage { exiled: 0 }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
@@ -294,6 +307,16 @@ impl CostComponent {
                 chosen: Vec::new(),
             }],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
+            PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
+            PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
+                power: *power,
+                toward: *toward,
+            }],
+            PaymentCost::TapPower { .. } => Vec::new(),
+            PaymentCost::AddCounters { kind, count } => vec![Self::AddCounters(*kind, *count)],
+            // Only an activation pays loyalty, adjusted for its source
+            // (`Game::cost_components`).
+            PaymentCost::Loyalty(_) => Vec::new(),
             PaymentCost::Object {
                 what: ObjectSelector::This,
                 how,
@@ -679,7 +702,11 @@ impl Game {
             .filter(|&object| {
                 (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
                     && !chosen.contains(&object)
-                    && self.object_matches_predicate(object, &cost.predicate)
+                    && self.object_matches_predicate(
+                        object,
+                        &cost.predicate,
+                        Asker::if_present(source),
+                    )
                     && (!cost.distinct
                         || chosen.iter().all(|&other| {
                             self.observed_object_name(other) != self.observed_object_name(object)
@@ -731,7 +758,7 @@ impl Game {
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, _) => self
-                .sacrifice_candidates(player, &cost.predicate)
+                .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
@@ -767,7 +794,29 @@ impl Game {
         self.nonmana_parts_payable(
             player,
             source,
-            ability.costs.iter().flat_map(CostComponent::resolving),
+            ability
+                .costs
+                .iter()
+                .filter(|cost| {
+                    // Loyalty costs are checked together with the printed
+                    // symbol, and {T} with the source's untapped state.
+                    !matches!(
+                        cost,
+                        PaymentCost::Object {
+                            what: ObjectSelector::This,
+                            how: How::Tapped,
+                        }
+                    ) && (ability.loyalty_cost().is_none()
+                        || !matches!(
+                            cost,
+                            PaymentCost::RemoveCounters {
+                                from: ObjectSelector::This,
+                                kind: CounterKind::Loyalty,
+                                ..
+                            }
+                        ))
+                })
+                .flat_map(CostComponent::resolving),
         )
     }
 
@@ -1004,7 +1053,8 @@ impl Game {
         operation: &Operation<A>,
         cost: &SacrificeCost,
     ) -> Vec<PermanentId> {
-        self.sacrifice_candidates(player, &cost.predicate)
+        let asker = Asker::if_present(self.payment_source_object(operation));
+        self.sacrifice_candidates(player, &cost.predicate, asker)
             .into_iter()
             .filter(|id| {
                 !cost.another
@@ -1036,7 +1086,7 @@ impl Game {
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
-                self.sacrifice_candidates(player, &food())
+                self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
                     .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
@@ -1094,7 +1144,7 @@ impl Game {
         self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
             && self.can_pay_mana_and_life(player, cost, None, life)
             || self
-                .sacrifice_candidates(player, &food())
+                .sacrifice_candidates(player, &food(), Asker::Rules)
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
@@ -1104,7 +1154,9 @@ impl Game {
     pub(crate) fn counter_removal_candidates(&self, player: PlayerId) -> Vec<ObjectId> {
         self.battlefield_permanents(player)
             .into_iter()
-            .filter(|id| self.permanent_matches_predicate(*id, &CardPredicate::creature()))
+            .filter(|id| {
+                self.permanent_matches_predicate(*id, &CardPredicate::creature(), Asker::Rules)
+            })
             .filter_map(|id| {
                 let permanent = self.state.permanents[id].as_ref()?;
                 (!permanent.counters.is_empty()).then_some(permanent.object)
@@ -1206,20 +1258,8 @@ impl Game {
                     owed.push(CostComponent::ExileFromHand);
                 }
                 let card = cast.spell(&self.state[*object]);
-                if let Some(cost) = card.sacrifice_cost() {
-                    owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
-                }
                 if cast.kicked && card.bargain() {
                     owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-                }
-                if let Some(or_mana) = card.forage_or() {
-                    owed.push(CostComponent::Forage {
-                        or_mana: or_mana.clone(),
-                        exiled: 0,
-                    });
-                }
-                if card.discard_cost() {
-                    owed.push(CostComponent::Discard);
                 }
                 if cast.route == Some(PlayRoute::PrintedGraveyard) {
                     if let Some(remaining) = card.graveyard_counter_cast() {
@@ -1229,21 +1269,23 @@ impl Game {
                         });
                     }
                 }
-                owed.extend(
-                    self.spell_extra_costs(*object, *cast)
-                        .into_iter()
-                        .filter(|component| !matches!(component, CostComponent::Mana { .. })),
-                );
+                // The selected branch's mana is priced with the spell's;
+                // its life is paid as the payment completes.
+                let (life, chosen): (Vec<_>, Vec<_>) = self
+                    .spell_extra_costs(*object, *cast)
+                    .into_iter()
+                    .filter(|component| !matches!(component, CostComponent::Mana { .. }))
+                    .partition(|component| matches!(component, CostComponent::Life(_)));
+                owed.extend(chosen);
                 let cost = self
                     .effective_spell_cost(player, *object, *cast, Some(targets))
                     .unwrap_or_default();
                 let help = self.spell_help(player, *object, *cast, &cost);
                 owed.push(CostComponent::Mana { cost, help });
-                if let (false, Some(life)) = (cast.kicked, card.life_alternative()) {
-                    owed.push(CostComponent::Life(life));
-                }
+                owed.extend(life);
             }
             Operation::Activation {
+                source,
                 ability,
                 x,
                 targets,
@@ -1259,7 +1301,7 @@ impl Game {
                 if ability.discards_card() {
                     owed.push(CostComponent::Discard);
                 }
-                if let Some(cost) = &ability.sacrifice {
+                if let Some(cost) = ability.sacrifice() {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
                 }
                 let mut cost = if ability.mana_cost.x == 0 {
@@ -1269,13 +1311,10 @@ impl Game {
                         .mana_cost
                         .with_x(u8::try_from(*x).expect("payable mana X"))
                 };
-                let paid_later = |cost: &&PaymentCost| {
-                    matches!(cost, PaymentCost::Discard | PaymentCost::Object { .. })
-                };
                 for component in ability
                     .costs
                     .iter()
-                    .filter(|cost| !paid_later(cost))
+                    .filter(|cost| !ActivatedAbilityDefinition::pays_at_named_step(cost))
                     .flat_map(CostComponent::resolving)
                 {
                     if let CostComponent::Mana { cost: extra, .. } = component {
@@ -1285,36 +1324,34 @@ impl Game {
                     }
                 }
                 if let Some(reduction) = &ability.target_cost_reduction {
-                    cost = cost
-                        .reduced_generic(self.target_reduction(reduction, targets.iter().copied()));
+                    cost = cost.reduced_generic(self.target_reduction(
+                        reduction,
+                        Asker::if_present(self.payment_source_object(operation)),
+                        targets.iter().copied(),
+                    ));
                 }
                 let help = Help {
                     waterbend: if ability.waterbend { cost.generic() } else { 0 },
                     ..Default::default()
                 };
                 owed.push(CostComponent::Mana { cost, help });
-                if let Some(loyalty) = ability.loyalty {
-                    let delta = loyalty.counter_change(*x);
-                    if delta < 0 {
-                        owed.push(CostComponent::RemoveSourceCounters(
-                            CounterKind::Loyalty,
-                            -delta,
-                        ));
-                    } else if delta > 0 {
-                        owed.push(CostComponent::AddCounters(
-                            CounterKind::Loyalty,
-                            delta as u16,
-                        ));
-                    }
+                if let Some(loyalty) = ability.loyalty_cost() {
+                    owed.push(CostComponent::Loyalty(
+                        loyalty.counter_change(*x)
+                            + self.loyalty_cost_adjustment(player, *source, ability),
+                    ));
                 }
-                if let Some((kind, count)) = ability.remove_counters {
+                let separate = |(kind, _): &(CounterKind, u16)| {
+                    *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
+                };
+                if let Some((kind, count)) = ability.remove_counters().filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
                 }
-                if let Some((kind, count)) = ability.add_counters {
+                if let Some((kind, count)) = ability.add_counters().filter(separate) {
                     owed.push(CostComponent::AddCounters(kind, count));
                 }
-                if ability.life_cost > 0 {
-                    owed.push(CostComponent::Life(ability.life_cost));
+                if ability.life_cost() > 0 {
+                    owed.push(CostComponent::Life(ability.life_cost()));
                 }
                 let grantor = || ability.granted_by.expect("attached ability grant").grantor;
                 if ability.exiles_grantor() {
@@ -1323,7 +1360,7 @@ impl Game {
                 if ability.taps_grantor() {
                     owed.push(CostComponent::TapGrantor(grantor()));
                 }
-                if ability.tap_source {
+                if ability.taps_source() {
                     owed.push(CostComponent::Source(How::Tapped));
                 }
                 // The source's own costs last, in one fixed order.
@@ -1463,6 +1500,7 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> Vec<PermanentId> {
         self.battlefield_permanents(player)
             .into_iter()
@@ -1470,7 +1508,7 @@ impl Game {
                 self.state.permanents[*id]
                     .as_ref()
                     .is_some_and(|permanent| !permanent.tapped)
-                    && self.permanent_matches_predicate(*id, predicate)
+                    && self.permanent_matches_predicate(*id, predicate, asker)
             })
             .collect()
     }
@@ -1485,7 +1523,8 @@ impl Game {
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
-        let mut candidates = self.tap_candidates(player, &cost.predicate);
+        let asker = Asker::if_present(self.payment_source_object(operation));
+        let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
         if let (
             Toward::Station,
             Operation::Activation {
@@ -1630,7 +1669,7 @@ impl Game {
                     .contribute(exiled, How::Exiled, Toward::Alternative);
                 payment.owed.remove(0);
             }
-            CostComponent::Forage { or_mana, exiled } => {
+            CostComponent::Forage { exiled } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
@@ -1648,10 +1687,7 @@ impl Game {
                         .receipt
                         .contribute(card, How::Exiled, Toward::Forage);
                     if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage {
-                            or_mana,
-                            exiled: exiled + 1,
-                        };
+                        payment.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
                     } else {
                         payment.owed.remove(0);
                     }
@@ -1701,6 +1737,7 @@ impl Game {
             CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
             | CostComponent::TapGrantor(_) => {
@@ -1815,23 +1852,12 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// `PayCost` while a cost is being paid: take a sacrifice cost's mana
-    /// branch, or pay the mana still owed.
+    /// `PayCost` while a cost is being paid: pay the mana still owed.
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
-        let payment = self.pending_payment(player)?;
-        let extra = match &payment.owed[0] {
-            CostComponent::Sacrifice(cost, _) => cost
-                .or_mana
-                .as_ref()
-                .ok_or_else(|| AgentError("sacrifice required".into()))?,
-            CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
-            CostComponent::Mana { .. } => return self.finish_mana_payment(player),
-            _ => return Err(AgentError("this cost is not paid with mana".into())),
-        };
-        let mut payment = payment.clone();
-        payment.owed.remove(0);
-        payment.owe_mana(extra);
-        self.advance_payment(player, payment)
+        match &self.pending_payment(player)?.owed[0] {
+            CostComponent::Mana { .. } => self.finish_mana_payment(player),
+            _ => Err(AgentError("this cost is not paid with mana".into())),
+        }
     }
 
     /// Pay the mana the pending payment still owes, then cast the spell or
@@ -1888,6 +1914,7 @@ impl Game {
                 target_divisions,
                 x,
             } => {
+                let cycling = ability.cycling;
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
                         player,
@@ -1905,30 +1932,27 @@ impl Game {
                 ability.target_req_indices = target_req_indices;
                 ability.target_divisions = target_divisions;
                 let source_object = ability.source_object;
-                let counter_cost = |kind, delta| ProposedEvent::CounterChange {
-                    provenance: CounterProvenance::new(EventCause::Cost),
-                    target: source_object,
-                    kind,
-                    delta,
-                    by: Some(player),
-                };
                 // The source's own sacrifice is on the receipt.
                 let mut source_costs = Vec::new();
                 for component in &payment.owed {
-                    match *component {
-                        CostComponent::RemoveSourceCounters(kind, count) => {
-                            let available = self
-                                .state
-                                .permanent_of(source_object)
-                                .and_then(|id| self.state.permanents[id].as_ref())
-                                .map_or(0, |permanent| permanent.counter_count(kind));
-                            if available < count {
-                                return Err(AgentError("cannot pay counter cost".into()));
+                    let event = match *component {
+                        CostComponent::Loyalty(delta) => {
+                            ability.loyalty_change = Some(delta);
+                            if delta == 0 {
+                                continue;
                             }
-                            source_costs.push(counter_cost(kind, -count));
+                            self.source_counter_cost(
+                                player,
+                                source_object,
+                                CounterKind::Loyalty,
+                                delta,
+                            )?
+                        }
+                        CostComponent::RemoveSourceCounters(kind, count) => {
+                            self.source_counter_cost(player, source_object, kind, -count)?
                         }
                         CostComponent::AddCounters(kind, count) => {
-                            source_costs.push(counter_cost(kind, i32::from(count)));
+                            self.source_counter_cost(player, source_object, kind, i32::from(count))?
                         }
                         CostComponent::TapGrantor(object) => {
                             let grantor = self
@@ -1938,12 +1962,13 @@ impl Game {
                             if !self.tap_permanent(grantor, false) {
                                 return Err(AgentError("cannot tap the grantor".into()));
                             }
+                            continue;
                         }
                         CostComponent::Source(how) => {
                             payment
                                 .receipt
                                 .contribute(source_object, how, Toward::Printed);
-                            let event = match how {
+                            match how {
                                 How::Tapped | How::Sacrificed => continue,
                                 How::Discarded => {
                                     self.discard_proposal(source_object, DiscardCause::Cost(player))
@@ -1959,26 +1984,23 @@ impl Game {
                                     ZoneType::Hand,
                                     Default::default(),
                                 ),
-                            };
-                            source_costs.push(event);
+                            }
                         }
                         CostComponent::ExileGrantor(object) => {
                             payment
                                 .receipt
                                 .contribute(object, How::Exiled, Toward::Printed);
-                            source_costs.push(self.zone_move_proposal(
-                                object,
-                                ZoneType::Exile,
-                                Default::default(),
-                            ));
+                            self.zone_move_proposal(object, ZoneType::Exile, Default::default())
                         }
-                        _ => {}
-                    }
+                        _ => continue,
+                    };
+                    source_costs.push(event);
                 }
                 frame.batch = Some(self.announced_cost_batch(&payment.receipt, source_costs));
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
                     ability,
+                    cycling,
                     source_after_cost: match source {
                         ActivationSource::Card(card) => Some(self.state.object_of(card)),
                         ActivationSource::Permanent(_) => None,
@@ -1988,6 +2010,32 @@ impl Game {
         };
         self.run_frame(frame);
         Ok(())
+    }
+
+    fn source_counter_cost(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> Result<ProposedEvent, AgentError> {
+        if delta < 0 {
+            let available = self
+                .state
+                .permanent_of(source)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or(0, |permanent| permanent.counter_count(kind));
+            if available < -delta {
+                return Err(AgentError("cannot pay counter cost".into()));
+            }
+        }
+        Ok(ProposedEvent::CounterChange {
+            provenance: CounterProvenance::new(EventCause::Cost),
+            target: source,
+            kind,
+            delta,
+            by: Some(player),
+        })
     }
 
     fn announced_cost_batch(
@@ -2270,13 +2318,12 @@ pub(super) fn bargain_cost() -> SacrificeCost {
                     ..Default::default()
                 },
                 CardPredicate {
-                    token: Some(true),
+                    token: true,
                     ..Default::default()
                 },
             ],
             ..Default::default()
         },
         another: false,
-        or_mana: None,
     }
 }

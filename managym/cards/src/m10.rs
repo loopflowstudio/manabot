@@ -8,11 +8,17 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![elvish_archdruid(), mold_adder(), essence_scatter()]
+    vec![
+        elvish_archdruid(),
+        mold_adder(),
+        essence_scatter(),
+        runeclaw_bear(),
+    ]
 }
 
 fn elvish_archdruid() -> CardDefinition {
@@ -43,7 +49,7 @@ fn elvish_archdruid() -> CardDefinition {
             // A mana ability whose amount is read as it is activated (CR
             // 605.1a, 605.3a): characteristics finalize it to concrete mana.
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
                     amount: ObjectSelector::each_you_control(elf).count(),
@@ -111,6 +117,24 @@ fn essence_scatter() -> CardDefinition {
                 exile: false,
             }],
             text_box: "Counter target creature spell.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn runeclaw_bear() -> CardDefinition {
+    CardDefinition {
+        key: "m10.runeclaw_bear",
+        scryfall_id: "268bd9d5-4da1-4cbf-83f9-47f7aac1cfc3",
+        printed: PrintedCharacteristics {
+            name: "Runeclaw Bear".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bear".into()],
+            power: Some(2),
+            toughness: Some(2),
+
             ..Default::default()
         },
         ..Default::default()

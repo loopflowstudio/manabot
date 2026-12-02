@@ -7,17 +7,16 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-    BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
-    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
-    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
-    TargetCostReduction,
+    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
-use managym_state::predicate::CardPredicate;
+use managym_state::predicate::{CardPredicate, SourceRelation};
 use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -428,16 +427,15 @@ fn hungry_ghoul() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     },
                     another: true,
-                    or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
@@ -546,13 +544,7 @@ fn drake_hatcher() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::casts(
-                        Actor::You,
-                        CardPredicate {
-                            not_card_types: vec![CardType::Creature],
-                            ..Default::default()
-                        },
-                    ),
+                    condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::pump(1, 1),
@@ -573,7 +565,7 @@ fn drake_hatcher() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                remove_counters: Some((CounterKind::Incubation, 3)),
+                costs: vec![PaymentCost::remove_counters(CounterKind::Incubation, 3)],
                 effects: vec![Effect::create_tokens("token.drake", 1)],
                 ..Default::default()
             }],
@@ -688,8 +680,10 @@ fn fishing_pole() -> CardDefinition {
             }],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                costs: vec![PaymentCost::grantor(How::Tapped)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::grantor(How::Tapped),
+                ],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Grantor,
                     CounterKind::Bait,
@@ -740,17 +734,18 @@ fn ravenous_amulet() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: CardPredicate {
+                                card_type: Some(CardType::Creature),
+                                ..Default::default()
+                            },
+                            another: false,
+                        }),
+                    ],
                     mana_cost: ManaCost::parse("{1}"),
-                    tap_source: true,
-                    sacrifice: Some(SacrificeCost {
-                        count: 1,
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                        another: false,
-                        or_mana: None,
-                    }),
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![
                         Effect::draw_cards(EffectValue::Fixed(1)),
@@ -760,8 +755,10 @@ fn ravenous_amulet() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}"),
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Property {
@@ -942,10 +939,7 @@ fn cat_collector() -> CardDefinition {
 fn fiendish_panda() -> CardDefinition {
     let text_box = "Whenever you gain life, put a +1/+1 counter on this creature.\nWhen this creature dies, return another target non-Bear creature card with mana value less than or equal to this creature's power from your graveyard to the battlefield.";
     let spec = TargetSpec::GraveyardCardYouOwnWithinSourcePower {
-        predicate: CardPredicate {
-            not_subtypes: vec!["Bear".into()],
-            ..CardPredicate::creature()
-        },
+        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Bear")),
     };
     CardDefinition {
         key: "fdn.fiendish_panda",
@@ -1044,10 +1038,9 @@ fn high_society_hunter() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(CardPredicate {
-                            token: Some(false),
-                            ..CardPredicate::creature()
-                        }),
+                        subject: TriggerSubject::another(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
@@ -1871,10 +1864,7 @@ fn firespitter_whelp() -> CardDefinition {
                     Actor::You,
                     CardPredicate {
                         any_of: vec![
-                            CardPredicate {
-                                not_card_types: vec![CardType::Creature],
-                                ..Default::default()
-                            },
+                            CardPredicate::noncreature(),
                             CardPredicate::subtype("Dragon"),
                         ],
                         ..Default::default()
@@ -2169,7 +2159,7 @@ fn lightshell_duo() -> CardDefinition {
 fn arahbo_the_first_fang() -> CardDefinition {
     let cat = CardPredicate::subtype("Cat");
     let other_nontoken_cat = TriggerSubject::another_you_control(CardPredicate {
-        token: Some(false),
+        none_of: vec![CardPredicate::token()],
         ..cat.clone()
     });
     let text_box = "Other Cats you control get +1/+1.\nWhenever Arahbo or another nontoken Cat you control enters, create a 1/1 white Cat creature token.";
@@ -2778,7 +2768,7 @@ fn rune_sealed_wall() -> CardDefinition {
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Surveil { count: 1 }],
                 ..Default::default()
             }],
@@ -2828,7 +2818,7 @@ fn strix_lookout() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{U}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 ..Default::default()
             }],
@@ -3399,10 +3389,9 @@ fn spinner_of_souls() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        token: Some(false),
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::another_you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ),
                 },
                 effects: vec![Effect::Modal {
                     modes: vec![
@@ -3436,7 +3425,7 @@ fn zul_ashur_lich_lord() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::Ward(PaymentCost::Life(2))],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::GrantPlay {
                     what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
@@ -3607,7 +3596,7 @@ fn loot_exuberant_explorer() -> CardDefinition {
             statics: vec![StaticAbility::AdditionalLandPlay],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::LookAndSelect {
                     random_order: true,
                     reveal: true,
@@ -3681,7 +3670,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
@@ -3911,11 +3900,11 @@ fn valkyrie_s_call() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
-                        not_subtypes: vec!["Angel".into()],
-                        ..CardPredicate::creature()
-                    }),
+                    subject: TriggerSubject::you_control(
+                        CardPredicate::creature()
+                            .and_not(CardPredicate::token())
+                            .and_not(CardPredicate::subtype("Angel")),
+                    ),
                 },
                 intervening_if: None,
                 effects: vec![
@@ -4021,10 +4010,9 @@ fn infernal_vessel() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::SourceMatches(CardPredicate {
-                    not_subtypes: vec!["Demon".into()],
-                    ..Default::default()
-                })),
+                intervening_if: Some(Condition::SourceMatches(CardPredicate::excluding(
+                    CardPredicate::subtype("Demon"),
+                ))),
                 effects: vec![
                     Effect::return_to_owner(
                         ObjectSelector::This,
@@ -4064,10 +4052,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
                     who: Actor::You,
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::noncreature(),
                     nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
                 },
@@ -4126,7 +4111,7 @@ fn sun_blessed_healer() -> CardDefinition {
                 effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
+                            none_of: vec![CardPredicate::card_type(CardType::Land)],
                             max_mana_value: Some(2),
                             ..CardPredicate::permanent()
                         },
@@ -4294,9 +4279,11 @@ fn vampire_soulcaller() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantBlock,
+                scope: StaticScope::This,
+                unless: None,
+            })],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(
@@ -4522,7 +4509,7 @@ fn zimone_paradox_sculptor() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}{U}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(2, creature_or_artifact.clone()),
                     effects: vec![Effect::ForEachTarget {
@@ -4743,11 +4730,10 @@ fn arbiter_of_woe() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
             }))],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
@@ -4881,10 +4867,7 @@ fn vampire_gourmand() -> CardDefinition {
 
 fn perforating_artist() -> CardDefinition {
     let text_box = "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nRaid — At the beginning of your end step, if you attacked this turn, each opponent loses 3 life unless that player sacrifices a nonland permanent of their choice or discards a card.";
-    let nonland = CardPredicate {
-        not_card_types: vec![CardType::Land],
-        ..Default::default()
-    };
+    let nonland = CardPredicate::nonland();
     CardDefinition {
         key: "fdn.perforating_artist",
         scryfall_id: "72980409-53f0-43c1-965e-06f22e7bb608",
@@ -5043,7 +5026,7 @@ fn abyssal_harvester() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::exile(ObjectSelector::Target(target.clone())),
                     Effect::CreateTokenCopy {
@@ -5054,7 +5037,7 @@ fn abyssal_harvester() -> CardDefinition {
                     Effect::exile(ObjectSelector::Each {
                         of: Scope::YouControl,
                         predicate: CardPredicate {
-                            token: Some(true),
+                            token: true,
                             subtype: Some("Nightmare".into()),
                             ..Default::default()
                         },
@@ -5074,10 +5057,7 @@ fn abyssal_harvester() -> CardDefinition {
 
 fn banner_of_kinship() -> CardDefinition {
     let text_box = "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.";
-    let chosen = CardPredicate {
-        chosen_subtype: true,
-        ..CardPredicate::creature()
-    };
+    let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
     let bonus = ObjectSelector::This.property(
         ObjectProperty::Counters(CounterKind::Fellowship),
         Aggregate::Sum,

@@ -30,8 +30,9 @@ use super::{
 };
 
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
-/// `EffectValue` for a static ability or a resolving instruction,
-/// and `i32` for the resulting record.
+/// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
+/// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
+/// the resulting record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
@@ -280,7 +281,10 @@ pub enum CopyException<N = i32> {
 }
 
 impl<N> CopyException<N> {
-    pub fn resolve(&self, mut amount: impl FnMut(&N) -> i32) -> CopyException {
+    /// The same exception with each amount replaced by `amount` of it: read
+    /// at resolution into a number, or a resolved number back into a value
+    /// for description.
+    pub fn map<M>(&self, mut amount: impl FnMut(&N) -> M) -> CopyException<M> {
         match self {
             Self::SetBasePt { power, toughness } => CopyException::SetBasePt {
                 power: power.as_ref().map(&mut amount),

@@ -739,7 +739,7 @@ fn silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf() {
         settle(&mut branch);
         play_land(&mut branch, "Forest");
         settle(&mut branch);
-        let elf = branch.battlefield_permanents_named(0, "Elf")[0];
+        let elf = branch.battlefield_permanents_named(0, "Elf Token")[0];
         assert_eq!(branch.game().characteristics(elf).pt(), (2, 2));
         assert_eq!(
             branch

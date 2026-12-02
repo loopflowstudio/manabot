@@ -3,15 +3,16 @@ use crate::state::ability::{PlayerQuantity, PlayerSelector};
 use crate::state::zone::ZoneType;
 use crate::{
     agent::action::Action,
+    cards::{deck_admission::deck_definition, world_pool},
     flow::{
-        decision::{Decision, EffectFrame, ResolutionCastOffer, SelectionOrigin},
+        decision::{CastOffer, Decision, EffectFrame, OfferedCards, SelectionOrigin},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
     },
     state::{
         ability::{
-            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
-            ObjectSelector, PlayerControlDuration,
+            CastFrom, CastWindow, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
+            Effect, EffectValue, ObjectSelector, PlayerControlDuration,
         },
         binding::ZoneSelection,
         card::CardType,
@@ -496,7 +497,12 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
 fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
     let old_top = game.library_from_top(OWNER).next().unwrap();
-    game.run_frame(EffectFrame::new(OWNER, vec![Effect::CastLibraryTopFree]));
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LibraryTop).free(),
+        )],
+    ));
     game.tick().unwrap();
     let known = game.known_decklist(VIEWER).unwrap();
     assert!(known.known_main.is_empty());
@@ -511,7 +517,10 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
         assert!(matches!(
             suspended.decision,
             Decision::CastDuringResolution {
-                offer: ResolutionCastOffer::LibraryTop { object },
+                offer: CastOffer {
+                    cards: OfferedCards::LibraryTop(object),
+                    ..
+                },
                 ..
             } if object == top
         ));
@@ -800,6 +809,10 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
     assert_eq!(classes[0].kind, "foretold");
     assert_eq!(classes[0].count, 1);
     assert!(classes[0].candidates.contains(&"Sozin's Comet".to_string()));
+    for candidate in &classes[0].candidates {
+        let row = deck_definition(world_pool(), candidate).unwrap();
+        assert!(is_foretell_bearer(row.card_def_id));
+    }
     assert!(classes[0]
         .candidates
         .windows(2)

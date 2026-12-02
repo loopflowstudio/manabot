@@ -48,8 +48,13 @@ fn brasss_bounty_makes_a_treasure_for_each_land_you_control() {
     let lands = s.zone_size(0, managym::state::zone::ZoneType::Battlefield);
     cast(&mut s, "Brass's Bounty");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), lands);
-    assert!(s.battlefield_permanents_named(1, "Treasure").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        lands
+    );
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
 }
 
 /// Ghalta costs {X} less where X is the total power of its caster's
@@ -84,13 +89,15 @@ fn token_producer_gleaming_barrier() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
     let mut s = five_color_setup(&["Gleaming Barrier"]);
     let barrier = enter_and_settle(&mut s, "Gleaming Barrier");
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     crate::support::play::move_and_settle(
         &mut s,
         barrier,
         managym::state::zone::ZoneType::Graveyard,
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
 #[test]

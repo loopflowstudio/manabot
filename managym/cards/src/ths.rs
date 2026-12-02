@@ -1,3 +1,4 @@
+use managym_cards_shared::temple;
 use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{
@@ -6,9 +7,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
-        ReplacementEffect,
     },
-    mana::{Mana, ManaCost},
+    mana::ManaCost,
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -26,45 +26,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         temple_of_silence(),
         temple_of_triumph(),
     ]
-}
-
-/// A Temple of the ten-card cycle: enters tapped, scries 1 on entering and
-/// taps for either of two colors. The other five are filed in `bng.rs` and
-/// `jou.rs`.
-pub(super) fn temple(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                effects: vec![Effect::Scry { count: 1 }],
-            }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
 }
 
 fn lightning_strike() -> CardDefinition {

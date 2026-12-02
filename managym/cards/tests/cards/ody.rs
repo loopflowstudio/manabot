@@ -8,10 +8,11 @@ use crate::support::{
         spend_named,
     },
 };
+use managym::state::payment::How;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::ActivatedAbilityDefinition,
         effect::{Affected, EffectDuration, Modification},
         game_object::{PermanentId, PlayerId},
@@ -63,6 +64,45 @@ fn standstill_sacrifices_and_the_casters_opponent_draws_three() {
         let opponent = 1 - caster;
         s.assert_zone_size(opponent, ZoneType::Hand, hands[opponent] + 3);
         s.assert_zone_size(caster, ZoneType::Hand, hands[caster] - 1);
+    }
+}
+
+#[test]
+fn cr_118_12_standstill_does_not_draw_after_exile() {
+    use crate::support::play::{resolve_top, target_opponent};
+    use managym::state::ability::ObjectSelector;
+
+    let mut s = five_color_setup(&["Standstill", "Lightning Bolt"]);
+    let standstill = s.force_permanent_on_battlefield(0, "Standstill");
+    let enchantment = card_of(&s, standstill);
+    // Add an ability to the example's otherwise unnamed exile source.
+    let artifact = s.force_permanent_on_battlefield(0, "Forest");
+    let source = card_of(&s, artifact);
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: vec![Effect::exile(ObjectSelector::Target(
+            managym::state::ability::TargetSpec::Permanent {
+                predicate: managym::state::predicate::CardPredicate {
+                    card_type: Some(managym::state::card::CardType::Enchantment),
+                    ..Default::default()
+                },
+            },
+        ))],
+        ..Default::default()
+    }];
+
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let hands = [0, 1].map(|player| s.zone_size(player, ZoneType::Hand));
+
+    activate(&mut s, artifact, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(standstill)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, enchantment), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    for (player, before) in hands.into_iter().enumerate() {
+        s.assert_zone_size(player, ZoneType::Hand, before);
     }
 }
 
@@ -304,7 +344,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     let source = card_of(&s, citadel);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))],
         ..Default::default()
     }];
@@ -366,8 +406,8 @@ fn the_great_henge_funds_an_announced_life_fee_after_canyon() {
     let henge = s.force_permanent_on_battlefield(0, "The Great Henge");
     let object = s.game().state.permanents[source].as_ref().unwrap().object;
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];

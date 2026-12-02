@@ -284,7 +284,11 @@ fn death_rewards_and_selected_activation_costs() {
         "Weaponize the Monsters",
     ]);
     play_and_settle(&mut s, "Bastion of Remembrance");
-    assert_eq!(s.battlefield_permanents_named(0, "Human Soldier").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
     let fodder = play_and_settle(&mut s, "Callous Inspector");
     play_and_settle(&mut s, "Weaponize the Monsters");
     let life = s.game().state.players[0].life;
@@ -298,7 +302,7 @@ fn death_rewards_and_selected_activation_costs() {
     settle(&mut s);
     assert_eq!(s.game().state.players[1].life, 17);
     assert_eq!(s.game().state.players[0].life, life);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 #[test]
