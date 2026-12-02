@@ -3660,7 +3660,7 @@ impl Game {
         Some((model, ability.life_cost))
     }
 
-    fn payment_life_owed(&self, player: PlayerId) -> u32 {
+    pub(super) fn payment_life_owed(&self, player: PlayerId) -> u32 {
         if let Some(SuspendedResolution {
             decision: Decision::Payment(progress),
             ..

@@ -156,6 +156,39 @@ impl Game {
         )
     }
 
+    /// Whether `player` can pay `cost` under `permissions` with `life`
+    /// after a forage: sacrificing the Food `food`, or exiling `withheld`
+    /// graveyard cards. The cards forage exiles pay forage, not delve (CR
+    /// 601.2h), so delve counts the graveyard less those.
+    pub(in crate::flow) fn payable_after_forage(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        permissions: CostPermissionContext,
+        food: Option<PermanentId>,
+        withheld: usize,
+        life: u32,
+    ) -> bool {
+        let mut permissions = permissions;
+        permissions.help = permissions.help.for_remaining_cost(cost);
+        let cost = match permissions.help.delve.take() {
+            Some(spell) => {
+                let cards = self
+                    .graveyard_payers(player, spell)
+                    .len()
+                    .saturating_sub(withheld);
+                cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
+            }
+            None => cost.clone(),
+        };
+        let model = self.payment_model_with_help(player, food, permissions.help);
+        model.payable(
+            self.pooled_mana(player),
+            self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some()),
+            SourcePolicy::All,
+        )
+    }
+
     /// Graveyard cards whose exile leaves a payable announced cost.
     pub(in crate::flow) fn delve_payment_objects(
         &self,

@@ -82,8 +82,7 @@ fn feed_the_cycle_forage_cards_are_not_offered_for_delve() {
     ]);
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
-    // Casting is admitted on mana alone; delve then pays the {1} instead.
-    s.force_permanent_on_battlefield(0, "Swamp");
+    // One Swamp pays the {B}: delve pays the {1} with the card forage leaves.
     s.force_permanent_on_battlefield(0, "Swamp");
     let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
     let cards: Vec<_> = (0..4)
@@ -114,6 +113,36 @@ fn feed_the_cycle_forage_cards_are_not_offered_for_delve() {
     assert!(s.game().state.permanents[victim].is_none());
     s.assert_zone_size(0, ZoneType::Exile, 4);
     assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+}
+
+/// With three graveyard cards, one Swamp and no Food, forage takes every
+/// card delve would need, so Feed the Cycle is not castable; a fourth card
+/// makes it castable (the control).
+#[test]
+fn feed_the_cycle_forage_and_delve_share_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::can_cast,
+    };
+    let castable = |cards: usize| {
+        let mut s = five_color_unfunded_setup(&[
+            "Feed the Cycle",
+            "Teval, Arbiter of Virtue",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        for _ in 0..cards {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        can_cast(&s, feed)
+    };
+    assert!(!castable(3), "three cards pay forage or delve, not both");
+    assert!(castable(4));
 }
 
 /// Feed the Cycle ({1}{B}) costs a forage or {B} more. The caster picks

@@ -859,11 +859,19 @@ impl Game {
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, &cost, Some(id), life));
         }
-        if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, &cost, life)
-                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
-        }
         let help = self.spell_help(player, object, cast, &cost);
+        if let Some(or_mana) = card.forage_or() {
+            let permissions = crate::flow::payment::CostPermissionContext::from_help(help);
+            return self.can_forage(player, object, &cost, help, life)
+                || self.payable_after_forage(
+                    player,
+                    &cost.plus(or_mana),
+                    permissions,
+                    None,
+                    0,
+                    life,
+                );
+        }
         if help != Help::default() {
             let pool = self.pooled_mana(player);
             self.payable_with_help_and_life(

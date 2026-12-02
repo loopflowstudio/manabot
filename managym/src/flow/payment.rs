@@ -642,19 +642,23 @@ impl Game {
 
     /// What `player` may choose to forage with for `payment`: a Food to
     /// sacrifice, or a graveyard card to exile while three can be. Once a
-    /// card is exiled only cards are offered. A Food whose mana the rest of
-    /// the cost needs is left out.
+    /// card is exiled only cards are offered. A Food or card is left out
+    /// when the rest of the cost, delve included, cannot be paid after it.
     pub(crate) fn forage_objects(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
         let CostComponent::Forage { exiled, .. } = payment.owed[0] else {
             return Vec::new();
         };
         let mana = payment.mana().0;
+        let permissions = payment.mana_permissions();
+        let life = self.payment_life_owed(player);
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
-                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
+                    .filter(|id| {
+                        self.payable_after_forage(player, mana, permissions, Some(*id), 0, life)
+                    })
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
@@ -663,8 +667,9 @@ impl Game {
         };
         let mut graveyard = self.graveyard_payers(player, spell);
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
-            && self.can_pay_with_mana_abilities(player, mana, None)
+        let withheld = usize::from(FORAGE_CARDS - exiled);
+        if graveyard.len() >= withheld
+            && self.payable_after_forage(player, mana, permissions, None, withheld, life)
         {
             objects.extend(graveyard);
         }
@@ -789,20 +794,24 @@ impl Game {
             .collect()
     }
 
-    /// Whether `player` could forage for `spell` beside paying `cost` in mana.
+    /// Whether `player` could forage for `spell` beside paying `cost` under
+    /// `help`, the cast's own delve counting what forage leaves.
     pub(super) fn can_forage(
         &self,
         player: PlayerId,
         spell: ObjectId,
         cost: &ManaCost,
+        help: Help,
         life: u32,
     ) -> bool {
-        self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
-            && self.can_pay_mana_and_life(player, cost, None, life)
+        let permissions = CostPermissionContext::from_help(help);
+        let cards = usize::from(FORAGE_CARDS);
+        self.graveyard_payers(player, spell).len() >= cards
+            && self.payable_after_forage(player, cost, permissions, None, cards, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
                 .into_iter()
-                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
+                .any(|id| self.payable_after_forage(player, cost, permissions, Some(id), 0, life))
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield
