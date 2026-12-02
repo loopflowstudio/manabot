@@ -12,6 +12,36 @@ use crate::state::{
 };
 use std::sync::Arc;
 
+/// Announce `payment`'s activation as the engine does before paying (CR
+/// 602.2a, 601.2h): the ability goes on the stack and the source's {T} is
+/// paid first.
+pub(in crate::flow::mana) fn announce_activation_payment(
+    game: &mut crate::flow::game::Game,
+    player: crate::state::game_object::PlayerId,
+    payment: &crate::flow::payment::Payment,
+) {
+    use crate::flow::{
+        game::ActivationSource, knowledge::Announcement, payment::CostComponent, payment::Operation,
+    };
+    let Operation::Activation {
+        source,
+        ability_index,
+        ability,
+        ..
+    } = &payment.operation
+    else {
+        panic!("an activation payment")
+    };
+    game.begin_announcement(Announcement::Ability);
+    game.stack_announced_ability(player, *source, *ability_index, ability)
+        .unwrap();
+    if let ActivationSource::Permanent(permanent) = source {
+        if payment.owes(&CostComponent::Source(How::Tapped)) {
+            game.tap_permanent(*permanent, false);
+        }
+    }
+}
+
 /// `cost` with `split` of its generic that any artifact or creature may tap
 /// to pay.
 fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
@@ -124,6 +154,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
     let abilities = std::mem::take(&mut game.state[object].activated_abilities);
     assert!(!game.help_tap_candidates(player, &payment).contains(&source));
     game.state[object].activated_abilities = abilities;
+    announce_activation_payment(&mut game, player, &payment);
     for life in [2, 4] {
         game.scenario_set_life(player, life);
         game.pending_choice = Some(PendingChoice::Pay {

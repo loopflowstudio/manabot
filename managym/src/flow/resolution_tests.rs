@@ -2752,11 +2752,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     };
     let payment = announce(spell);
     let activated = source
-        .prepare_card_activated_ability(
+        .stack_announced_ability(
             owner,
-            source.state.card_of(spell).unwrap(),
+            crate::flow::game::ActivationSource::Card(source.state.card_of(spell).unwrap()),
             0,
-            ActivatedAbilityDefinition {
+            &ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 ..Default::default()
             },

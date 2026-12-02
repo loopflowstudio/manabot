@@ -659,6 +659,20 @@ impl<'a> Projection<'a> {
                 source_after_cost,
                 cycling,
             } => {
+                let game = self.game;
+                let Some(ability) =
+                    game.state
+                        .stack_objects
+                        .iter()
+                        .find_map(|object| match object {
+                            StackObject::ActivatedAbility(stacked) if stacked.id == *ability => {
+                                Some(stacked)
+                            }
+                            _ => None,
+                        })
+                else {
+                    unreachable!("a paid activation is on the stack")
+                };
                 self.paid_summary();
                 self.return_point("paid activation");
                 if *cycling {

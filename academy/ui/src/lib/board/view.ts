@@ -414,19 +414,20 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell is on the stack from its announcement (CR 601.2a): mark its own
-    // entry, matched by identity so a same-named spell is never taken for it.
+    // A spell or ability is on the stack from its announcement (CR 601.2a,
+    // 602.2a): mark its own entry, matched by identity so a same-named spell
+    // is never taken for it. An announced ability is the top entry.
     const native = kind === 'spell'
       ? items.find(item => item.entry.kind === 'spell' && (item.entry.object_id ?? item.card?.id) === source.display_id)
-      : undefined;
+      : items.slice(0, 1).find(item => item.entry.kind === 'activated_ability' && item.entry.source_object === source.display_id);
     if (native) {
       native.announcing = kind;
       return items;
     }
-    // Recordings made before the stack carried the announced spell, and an
-    // activation being announced, get a row of their own. A spell's card is
-    // drawn here rather than in its zone (hand, graveyard, exile); an
-    // ability's source stays where it is.
+    // Recordings made before the stack carried the announced spell or
+    // ability get a row of their own. A spell's card is drawn here rather
+    // than in its zone (hand, graveyard, exile); an ability's source stays
+    // where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
@@ -458,13 +459,13 @@ export function stackProvenance(entry: StackEntryView): string[] {
  * A stack row's name: a spell's name, or an ability's recorded description
  * quoted whole ("“Dragon Token — Whenever this attacks: add {R}”"). The text
  * is the rules text from its controller's side, so the row names that
- * controller beneath it. An activation being announced has no text yet and
- * reads "X's ability".
+ * controller beneath it. An older recording's announced activation has no
+ * stack entry, so its own row has no text and reads "X's ability".
  */
 export function stackName(item: StackItem): string {
   const { entry } = item;
   if (entry.kind === 'spell') return entry.label;
-  if (item.announcing) return `${possessive(entry.label)} ability`;
+  if (item.announcing && entry.id < 0) return `${possessive(entry.label)} ability`;
   return `“${entry.label}”`;
 }
 
@@ -483,7 +484,7 @@ export function stackSubject(item: StackItem, viewer: number): string {
 /** A stack row's accessible name: an ability says its kind before its quoted text. */
 export function stackAccessibleName(item: StackItem): string {
   const name = stackName(item);
-  if (item.entry.kind === 'spell' || item.announcing) return name;
+  if (item.entry.kind === 'spell' || (item.announcing && item.entry.id < 0)) return name;
   return `${stackKind(item)} ${name}`;
 }
 

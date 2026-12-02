@@ -278,3 +278,43 @@ fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
         }
     }
 }
+
+/// An animated Vampiric Rites may sacrifice itself to its own ability: the
+/// ability is on the stack from its announcement (CR 602.2a), so the cost
+/// leaves it there with the source it was announced from.
+#[test]
+fn animated_vampiric_rites_sacrifices_itself_to_its_own_ability() {
+    use crate::support::{
+        game::{animate, five_color_unfunded_setup, force_lands, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{
+        permanent::CounterKind, player::ManaPayment, stack_object::StackObject, zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&["Vampiric Rites", "Gray Ogre"]);
+    let rites = s.force_permanent_on_battlefield(0, "Vampiric Rites");
+    animate(&mut s, rites);
+    set_counters(&mut s, rites, CounterKind::PlusOnePlusOne, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rites_card = card_of(&s, rites);
+    force_lands(&mut s, 0, "Swamp", 2);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, rites, 0);
+    let [StackObject::ActivatedAbility(announced)] = &s.game().state.stack_objects[..] else {
+        panic!("the announced ability is on the stack")
+    };
+    assert_eq!(announced.source_object, rites_card);
+    select_card(&mut s, rites_card);
+    assert_eq!(zone_of(&s, rites_card), Some(ZoneType::Graveyard));
+    let [StackObject::ActivatedAbility(paid)] = &s.game().state.stack_objects[..] else {
+        panic!("the paid ability stays on the stack")
+    };
+    assert_eq!(paid.source_object, rites_card);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(s.game().state.permanents[ogre].is_some());
+}

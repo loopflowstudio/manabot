@@ -800,9 +800,8 @@ pub struct DecisionContextView {
     pub chosen_mode: RequiredNullable<u32>,
     /// `source` is a spell (`spell`) or an activated ability
     /// (`activated_ability`) the actor is announcing. By the rules it is on
-    /// the stack (CR 601.2a, 602.2a): a spell is already a stack entry
-    /// showing each choice made, while an activation stays with its source
-    /// until its costs are paid. Omitted otherwise and on older frames.
+    /// the stack (CR 601.2a, 602.2a), as the top stack entry, its choices
+    /// shown as they are made. Omitted otherwise and on older frames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub announcing: Option<String>,
     /// What objects have already paid toward the cost being paid, in the

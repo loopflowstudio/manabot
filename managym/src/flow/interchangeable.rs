@@ -1276,14 +1276,10 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::SacrificePayment(payment) => self.walk_payment(payment),
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
             FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
+            // The ability itself is walked with the stack.
             FrameCompletion::Activated {
-                ability,
-                source_after_cost,
-                ..
-            } => {
-                self.walk_activated_ability_on_stack(ability);
-                self.mark_opt_object(*source_after_cost);
-            }
+                source_after_cost, ..
+            } => self.mark_opt_object(*source_after_cost),
             FrameCompletion::Frame(frame) => self.walk_effect_frame(frame),
             FrameCompletion::LibraryBottom { objects, frame, .. } => {
                 for &object in objects {

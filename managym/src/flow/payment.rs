@@ -29,6 +29,7 @@ use crate::{
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -1178,6 +1179,20 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation);
+        // The source's {T} is paid first (CR 601.2h allows any order), so a
+        // chosen sacrifice may then take the tapped source itself.
+        if let Operation::Activation {
+            source: ActivationSource::Permanent(permanent),
+            ..
+        } = operation
+        {
+            if owed.contains(&CostComponent::Source(How::Tapped)) {
+                if !self.permanent_can_tap(permanent) {
+                    return Err(AgentError("source cannot pay tap cost".into()));
+                }
+                self.tap_permanent(permanent, false);
+            }
+        }
         self.advance_payment(player, Payment::new(operation, owed))
     }
 
@@ -1838,11 +1853,10 @@ impl Game {
         }
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
-        let tap = payment.owes(&CostComponent::Source(How::Tapped));
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell(_) => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, []));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, Vec::new()));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -1855,29 +1869,22 @@ impl Game {
                 x,
             } => {
                 let cycling = ability.cycling;
-                let mut ability = match source {
-                    ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
-                        player,
-                        permanent,
-                        ability_index,
-                        *ability,
-                        x,
-                        tap,
-                    )?,
-                    ActivationSource::Card(card) => {
-                        self.prepare_card_activated_ability(player, card, ability_index, *ability)?
-                    }
+                let Some(announced) = self.announced_ability() else {
+                    return Err(AgentError("no announced ability on the stack".into()));
                 };
-                ability.targets = targets;
-                ability.target_req_indices = target_req_indices;
-                ability.target_divisions = target_divisions;
-                let source_object = ability.source_object;
-                // The source's own sacrifice is on the receipt.
+                let (id, source_object) = (announced.id, announced.source_object);
+                if let ActivationSource::Permanent(permanent) = source {
+                    if self.state.permanent_of(source_object) == Some(permanent) {
+                        self.state
+                            .record_activation(permanent, ability_index, &ability);
+                    }
+                }
+                let mut loyalty_change = None;
                 let mut source_costs = Vec::new();
                 for component in &payment.owed {
                     let event = match *component {
                         CostComponent::Loyalty(delta) => {
-                            ability.loyalty_change = Some(delta);
+                            loyalty_change = Some(delta);
                             if delta == 0 {
                                 continue;
                             }
@@ -1909,7 +1916,17 @@ impl Game {
                                 .receipt
                                 .contribute(source_object, how, Toward::Printed);
                             match how {
-                                How::Tapped | How::Sacrificed => continue,
+                                How::Tapped => continue,
+                                How::Sacrificed => {
+                                    if self.state.permanent_of(source_object).is_none() {
+                                        return Err(AgentError(
+                                            "the source has already left".into(),
+                                        ));
+                                    }
+                                    ProposedEvent::Sacrifice {
+                                        target: source_object,
+                                    }
+                                }
                                 How::Discarded => {
                                     self.discard_proposal(source_object, DiscardCause::Cost(player))
                                 }
@@ -1936,9 +1953,22 @@ impl Game {
                     source_costs.push(event);
                 }
                 frame.batch = Some(self.announced_cost_batch(&payment.receipt, source_costs));
-                ability.paid = payment.receipt;
+                let index = self
+                    .stack_index_of(Target::StackAbility(id))
+                    .expect("the announced ability is on the stack");
+                let StackObject::ActivatedAbility(stacked) =
+                    &mut self.state.stack_objects_mut()[index]
+                else {
+                    unreachable!("the announced ability is an activated ability")
+                };
+                stacked.x = x;
+                stacked.targets = targets;
+                stacked.target_req_indices = target_req_indices;
+                stacked.target_divisions = target_divisions;
+                stacked.loyalty_change = loyalty_change;
+                stacked.paid = payment.receipt;
                 FrameCompletion::Activated {
-                    ability,
+                    ability: id,
                     cycling,
                     source_after_cost: match source {
                         ActivationSource::Card(card) => Some(self.state.object_of(card)),
@@ -1977,16 +2007,24 @@ impl Game {
         })
     }
 
+    /// The source's own costs, paid last (CR 601.2h). Every other
+    /// sacrifice on `receipt` was made when it was chosen.
     fn announced_cost_batch(
         &self,
         receipt: &PaymentReceipt,
-        source_costs: impl IntoIterator<Item = ProposedEvent>,
+        source_costs: Vec<ProposedEvent>,
     ) -> EventBatch {
-        let sacrifices = receipt
-            .paid_as(How::Sacrificed)
-            .filter(|object| self.state.permanent_of(*object).is_some())
-            .map(|target| ProposedEvent::Sacrifice { target });
-        self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
+        debug_assert!(
+            receipt.paid_as(How::Sacrificed).all(|object| self
+                .state
+                .permanent_of(object)
+                .is_none()
+                || source_costs.iter().any(
+                    |cost| matches!(cost, ProposedEvent::Sacrifice { target } if *target == object)
+                )),
+            "a chosen sacrifice is made when it is chosen"
+        );
+        self.event_batch(EventBinding::None, source_costs)
     }
 
     /// Other untapped creatures `player` controls that can help crew

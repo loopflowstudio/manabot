@@ -16,7 +16,7 @@ use crate::{
     },
     known_decklist::SamplingExhausted,
     state::{
-        game_object::{ObjectId, PlayerId},
+        game_object::{ObjectId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -408,9 +408,11 @@ impl Game {
                         FrameCompletion::DiscardPayment(_)
                         | FrameCompletion::SacrificePayment(_) => frame.controller == opponent,
                         FrameCompletion::Paid { player, .. } => *player == opponent,
-                        FrameCompletion::Activated { ability, .. } => {
-                            ability.controller == opponent
-                        }
+                        FrameCompletion::Activated { ability, .. } => self
+                            .stack_index_of(Target::StackAbility(*ability))
+                            .is_some_and(|index| {
+                                self.state.stack_objects[index].controller() == opponent
+                            }),
                         _ => false,
                     };
                     if private_choices && retains_payment {

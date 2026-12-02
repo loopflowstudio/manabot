@@ -117,7 +117,8 @@ fn lumen_class_frigate_stations_for_a_departed_creatures_last_known_power() {
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     let giant_object = card_of(&s, giant);
     activate(&mut s, frigate, 0);
-    if s.game().state.stack_objects.is_empty() {
+    // The sole creature is chosen unasked when trivial choices are skipped.
+    if !s.game().state.permanents[giant].as_ref().unwrap().tapped {
         select_card(&mut s, giant_object);
     }
     // The tap identifies the creature. Its power can still change in response.

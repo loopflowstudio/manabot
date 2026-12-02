@@ -41,6 +41,10 @@ pub(crate) struct LibraryTopAnnouncement {
 }
 
 impl LibraryTopAnnouncement {
+    pub(crate) fn kind(&self) -> Announcement {
+        self.kind
+    }
+
     pub(crate) fn changed(&self) -> Option<u8> {
         (self.changed != 0).then_some(self.changed)
     }

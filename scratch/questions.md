@@ -390,3 +390,19 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     the sacrifice back to the end; that loses the transient state Feed the
     Cycle now observes). Once shipped, Command meanings and saved tokens
     become compatibility obligations — ship-review should confirm (3).
+
+31. **Pass 26 activation shape (2026-12-02).** Taken headless, reversible:
+    (a) The announced ability is found as the top stack object while the
+    open announcement is `Announcement::Ability` (`Game::announced_ability`);
+    `Operation::Activation`/`ActivatedTargeting` carry no stack id, since
+    their borrowed feasibility probes have none. Only mana abilities can be
+    activated meanwhile, and triggers wait for priority. (b) A source's {T}
+    is paid when payment begins (`begin_payment`), before chosen
+    sacrifices, so an animated Ravenous Amulet can tap and sacrifice
+    itself; the source can no longer tap for mana inside its own window.
+    (c) `attached` is read at announcement, not after costs. (d)
+    `record_activation` runs at completion only while the source remains.
+    (e) `FrameCompletion::Activated` names the stack ability by id; the
+    effect-execution projection reads the same fields from the stack entry.
+    Academy marks the native top entry and keeps the synthetic row only
+    for older recordings.

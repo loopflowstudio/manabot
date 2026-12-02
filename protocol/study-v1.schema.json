@@ -787,7 +787,7 @@
           "minimum": 0
         },
         "announcing": {
-          "description": "`source` is a spell (`spell`) or an activated ability\n(`activated_ability`) the actor is announcing. By the rules it is on\nthe stack (CR 601.2a, 602.2a): a spell is already a stack entry\nshowing each choice made, while an activation stays with its source\nuntil its costs are paid. Omitted otherwise and on older frames.",
+          "description": "`source` is a spell (`spell`) or an activated ability\n(`activated_ability`) the actor is announcing. By the rules it is on\nthe stack (CR 601.2a, 602.2a), as the top stack entry, its choices\nshown as they are made. Omitted otherwise and on older frames.",
           "type": [
             "string",
             "null"

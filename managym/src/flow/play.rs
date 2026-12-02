@@ -39,7 +39,7 @@ use crate::{
             SpellProfile, StaticAbility,
         },
         effect::Modification,
-        game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, Target},
+        game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
         payment::PaymentReceipt,
         permanent::CounterKind,
@@ -1943,7 +1943,8 @@ impl Game {
         if !self.can_tap_grantor(ability) {
             return Err(AgentError("grantor cannot tap".into()));
         }
-        self.announce(Announcement::Ability, |game| {
+        let source = ActivationSource::Permanent(permanent_id);
+        self.announce_activation(player, source, ability_index, ability, |game| {
             if ability.announces_x() {
                 if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {
                     return Err(AgentError("no payable value of X".into()));
@@ -1964,7 +1965,7 @@ impl Game {
             }
             game.begin_activation_targets(
                 player,
-                ActivationSource::Permanent(permanent_id),
+                source,
                 ability_index,
                 Box::new(ability.clone()),
                 0,
@@ -2165,14 +2166,10 @@ impl Game {
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
-        self.announce(Announcement::Ability, |game| {
-            game.begin_activation_targets(
-                player,
-                ActivationSource::Card(card),
-                ability_index,
-                ability,
-                0,
-            )
+        let source = ActivationSource::Card(card);
+        let announced = ability.clone();
+        self.announce_activation(player, source, ability_index, &announced, |game| {
+            game.begin_activation_targets(player, source, ability_index, ability, 0)
         })
     }
 
@@ -2403,8 +2400,13 @@ impl Game {
             .zip(targeting.chosen.iter().copied())
             .collect();
         let chosen: Vec<Target> = targeting.clause_targets(requirement).collect();
+        // CR 115.5: the announced ability cannot target itself.
+        let announced = self
+            .announced_ability()
+            .map(|ability| Target::StackAbility(ability.id));
         let candidates: Vec<Target> = self
             .legal_clause_targets(clause, player, ability_source)
+            .filter(|target| Some(*target) != announced)
             .filter(|target| {
                 self.can_add_clause_target(clause, x, chosen.iter().copied(), *target)
                     && self.relations_admit(
@@ -2582,118 +2584,125 @@ impl Game {
         )
     }
 
-    /// Put the announced ability into stack form before the source pays its
-    /// own costs. Frame completion puts it on the stack.
-    pub(super) fn prepare_activated_ability(
+    /// Announce an activation (CR 602.2a): its ability goes on the stack
+    /// before X, targets and costs are chosen, then `rest` makes those
+    /// choices. A refused announcement takes it back off.
+    fn announce_activation(
         &mut self,
         player: PlayerId,
-        permanent_id: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
-        ability: ActivatedAbilityDefinition,
-        x: i32,
-        tap: bool,
-    ) -> Result<ActivatedAbilityOnStack, AgentError> {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return Err(AgentError("source permanent does not exist".to_string()));
-        };
-        let source_object = self
-            .permanent_object(permanent_id)
-            .ok_or_else(|| AgentError("missing activation source identity".into()))?;
-        let source_transforms = permanent.transforms;
-        let source_definition_id = self.state[source_object].definition_id;
-        let inherited_from = self.inherited_definition_id(permanent_id);
-        let program = !self.activation_catalog_program(
-            source_object,
-            source_definition_id,
-            inherited_from,
-            ability_index,
-            ability.granted_by,
-            &ability.effects,
-        );
-        if tap {
-            if !self.permanent_can_tap(permanent_id) {
-                return Err(AgentError("source cannot pay tap cost".into()));
+        ability: &ActivatedAbilityDefinition,
+        rest: impl FnOnce(&mut Self) -> Result<(), AgentError>,
+    ) -> Result<(), AgentError> {
+        self.announce(Announcement::Ability, |game| {
+            let id = game.stack_announced_ability(player, source, ability_index, ability)?;
+            let result = rest(game);
+            if result.is_err() {
+                let index = game.stack_index_of(Target::StackAbility(id));
+                game.state
+                    .stack_objects_mut()
+                    .remove(index.expect("the refused ability is still announced"));
             }
-            self.tap_permanent(permanent_id, false);
-        }
-        self.state
-            .record_activation(permanent_id, ability_index, &ability);
+            result
+        })
+    }
 
+    /// Put the announced ability on the stack, capturing its source
+    /// appearance, controller and program as they are when it is announced,
+    /// so a cost that moves the source changes none of them (CR 602.2a,
+    /// 113.7a). Payment completion fills in X, targets, loyalty and the
+    /// receipt.
+    pub(super) fn stack_announced_ability(
+        &mut self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Result<PublicId, AgentError> {
+        let (source_object, source_transforms, inherited_from, attached, program) = match source {
+            ActivationSource::Permanent(permanent_id) => {
+                let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
+                    return Err(AgentError("source permanent does not exist".to_string()));
+                };
+                let (transforms, attached) = (permanent.transforms, permanent.attached_to);
+                let source_object = self
+                    .permanent_object(permanent_id)
+                    .ok_or_else(|| AgentError("missing activation source identity".into()))?;
+                let inherited_from = self.inherited_definition_id(permanent_id);
+                let program = !self.activation_catalog_program(
+                    source_object,
+                    self.state[source_object].definition_id,
+                    inherited_from,
+                    ability_index,
+                    ability.granted_by,
+                    &ability.effects,
+                );
+                (source_object, transforms, inherited_from, attached, program)
+            }
+            ActivationSource::Card(card) => {
+                let object = self.state.object_of(card);
+                if !self
+                    .state
+                    .zones
+                    .contains(object, ability.zone.zone(), player)
+                {
+                    return Err(AgentError("activation source left its zone".into()));
+                }
+                // The completion replaces this identity after a discard cost commits.
+                let source_object = self
+                    .state
+                    .live(object)
+                    .ok_or_else(|| AgentError("missing activation source identity".into()))?;
+                (source_object, 0, None, None, false)
+            }
+        };
         debug_assert!(
             ability.granted_by.is_none() || ability.acquired.is_some(),
             "attached ability grant must carry an Acquired grant key"
         );
         let id = self.state.id_gen_mut().next_id();
-        Ok(ActivatedAbilityOnStack {
+        let (granted_by, acquired) = match source {
+            ActivationSource::Permanent(_) => (ability.granted_by, ability.acquired),
+            ActivationSource::Card(_) => (None, None),
+        };
+        self.push_to_stack(StackObject::ActivatedAbility(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            effects: ability.effects,
+            effects: ability.effects.clone(),
             program,
             source_transforms,
             inherited_from,
             id,
             controller: player,
-            source_definition_id,
+            source_definition_id: self.state[source_object].definition_id,
             source_object,
             ability_index,
             targets: Vec::new(),
-            attached: self.state.permanents[permanent_id]
-                .as_ref()
-                .and_then(|p| p.attached_to),
-            x,
-            loyalty_change: None,
-            granted_by: ability.granted_by,
-            acquired: ability.acquired,
-            paid: PaymentReceipt::default(),
-            copy: false,
-        })
-    }
-
-    /// Prepare the announced off-battlefield ability. Frame completion binds the
-    /// post-cost source identity (CR 602.2b, 113.7a) before putting the
-    /// ability on the stack.
-    pub(super) fn prepare_card_activated_ability(
-        &mut self,
-        player: PlayerId,
-        card: CardId,
-        ability_index: usize,
-        ability: ActivatedAbilityDefinition,
-    ) -> Result<ActivatedAbilityOnStack, AgentError> {
-        if !self
-            .state
-            .zones
-            .contains(self.state.object_of(card), ability.zone.zone(), player)
-        {
-            return Err(AgentError("activation source left its zone".into()));
-        }
-        // The completion replaces this identity after a discard cost commits.
-        let source_object = self
-            .state
-            .live(self.state.object_of(card))
-            .ok_or_else(|| AgentError("missing activation source identity".into()))?;
-        let source_definition_id = self.state[self.state.object_of(card)].definition_id;
-        let id = self.state.id_gen_mut().next_id();
-        Ok(ActivatedAbilityOnStack {
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            effects: ability.effects,
-            program: false,
-            source_transforms: 0,
-            inherited_from: None,
-            id,
-            controller: player,
-            source_definition_id,
-            source_object,
-            ability_index,
-            targets: Vec::new(),
-            attached: None,
+            attached,
             x: 0,
             loyalty_change: None,
-            granted_by: None,
-            acquired: None,
+            granted_by,
+            acquired,
             paid: PaymentReceipt::default(),
             copy: false,
-        })
+        }));
+        Ok(id)
+    }
+
+    /// The ability being activated. It is on top of the stack from its
+    /// announcement until it is paid for: only mana abilities, which do not
+    /// use the stack, can be activated meanwhile, and triggers wait for the
+    /// next priority (CR 602.2a, 603.3).
+    pub(crate) fn announced_ability(&self) -> Option<&ActivatedAbilityOnStack> {
+        let announcing = self.state.library_top_announcement.as_ref()?;
+        if announcing.kind() != Announcement::Ability {
+            return None;
+        }
+        match self.state.stack_objects.last()? {
+            StackObject::ActivatedAbility(ability) => Some(ability),
+            _ => None,
+        }
     }
 
     /// Legal targets for one targeting requirement of `object` with already

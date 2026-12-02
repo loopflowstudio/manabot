@@ -532,7 +532,24 @@ describe('the spell being cast', () => {
     expect(view.stack[1].card?.id).toBe(twin.id);
   });
 
-  it('names an ability being activated by its source and leaves the source on the battlefield', () => {
+  it('marks the announced ability\'s own top stack entry and reads its text', () => {
+    const frame = structuredClone(navigation.PAY_OR_NOT.frame);
+    const land = frame.projection.agent.battlefield[0];
+    const context = frame.projection.decision_context!;
+    context.announcing = 'activated_ability';
+    context.source = { entity_id: land.id, subject: { kind: 'object', id: { entity: land.id, incarnation: 0 } }, display_id: land.id, label: land.name ?? 'Land' };
+    const below = frame.projection.stack_objects ?? [];
+    frame.projection.stack_objects = [
+      { id: 9201, kind: 'activated_ability', controller: context.actor, label: 'Draw a card.', source_permanent: land.id, source_object: land.id },
+      ...below
+    ];
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack.length).toBe(below.length + 1);
+    expect(view.stack[0]).toMatchObject({ announcing: 'activated_ability', entry: { id: 9201 } });
+    expect(stackName(view.stack[0])).toBe('“Draw a card.”');
+  });
+
+  it('names an older recording\'s announced activation by its source and leaves the source on the battlefield', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const land = frame.projection.agent.battlefield[0];
     const context = frame.projection.decision_context!;

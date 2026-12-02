@@ -125,6 +125,20 @@ effect), CR 603.4 (intervening if), CR 704.4.
   authored-match receipts unchanged. Card roots 1661/1661 debug; engine
   1122/1125 before rerecord (only the 3 frozen), kernel 20/20 after.
 
+- Pass 26 (`dded2f5d0`, this commit): T5 — `RETURN_POINTS` is the one
+  list the retained `return` writer accepts and the vocabulary registers
+  (`dst::finality_colossus_sacrificed_to_dispute_pauses_payment_at_a_readable_choice`:
+  both viewers, v11 rows, restore). T4 — `announce_activation` puts the
+  ability on the stack at announcement (`stack_announced_ability`, refused
+  announcements take it back), `announced_ability` finds it on top, the
+  source's {T} is paid when payment begins, `FrameCompletion::Activated`
+  names it by id, `announced_cost_batch` takes only the source's own costs;
+  Academy marks the native top entry (questions.md #31). Tests: Rites and
+  Amulet self-sacrifice, vitest native-row case. Card roots 1664/1664
+  debug, engine lib 604/604; 11 of 14 kernel `frozen_*` cases moved
+  (activation stack timing + early tap), left for pass 27's rerecord. T7
+  not started.
+
 ## Concept review 12 (`scratch/concept-review.html`, reviewed `c982a806c`)
 
 Keeps: 603.8 detection/rearm, `as_one_action`, waiting identity,
@@ -202,10 +216,9 @@ because pass 24's immediate sacrifice breaks a legal action.
 
 ## Next
 
-- **Pass 26 — crashes and identity:** T4, T5, T7. Teaches whether one
-  announced stack entry serves spells and activations alike (Rites, Amulet,
-  Feed the Cycle Food choice, Rolling Thunder controls) and whether Academy's
-  pending-activation row can be dropped.
+- **Pass 26b — T7:** the stack spell owns completed targets; retire
+  `AnnouncedSpell.targets` (payment projection, preview, continuation,
+  effect-execution read the stack appearance; serialized meanings kept).
 - **Pass 27 — payment correctness:** T1, T2, T3, T6 together (one
   feasibility query + pool-until-spend + free component order + preview of
   a chosen branch share `Payment`). Rerecord saved consumers after

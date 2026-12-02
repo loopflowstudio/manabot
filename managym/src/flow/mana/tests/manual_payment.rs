@@ -65,6 +65,7 @@ fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
         receipt: Default::default(),
         locked: false,
     };
+    super::announce_activation_payment(game, player, &payment);
     game.pending_choice = Some(PendingChoice::Pay {
         player,
         payment: Box::new(payment),

@@ -9,6 +9,8 @@ use crate::state::card::SpellProfile;
 use crate::state::player::ManaFloats;
 use std::{collections::VecDeque, sync::Arc};
 
+use crate::state::stack_object::StackObject;
+
 use rand::seq::SliceRandom;
 
 use crate::cards::names::NameOption;
@@ -125,8 +127,10 @@ pub enum FrameCompletion {
         player: PlayerId,
         payment: Payment,
     },
+    /// The announced ability on the stack is paid for; it becomes
+    /// activated (CR 602.2i).
     Activated {
-        ability: crate::state::stack_object::ActivatedAbilityOnStack,
+        ability: PublicId,
         source_after_cost: Option<ObjectId>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         cycling: bool,
@@ -1625,37 +1629,54 @@ impl Game {
                         }
                     }
                     FrameCompletion::Activated {
-                        mut ability,
+                        ability: id,
                         source_after_cost,
                         cycling,
                     } => {
+                        let index = self
+                            .stack_index_of(Target::StackAbility(id))
+                            .expect("the paid ability is on the stack");
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
                         if let Some(source) =
                             source_after_cost.and_then(|object| self.state.zones.successor(object))
                         {
-                            ability.source_object = source;
+                            if let StackObject::ActivatedAbility(ability) =
+                                &mut self.state.stack_objects_mut()[index]
+                            {
+                                ability.source_object = source;
+                            }
                         }
-                        self.emit_permanents_targeted(
-                            &ability.targets,
-                            Target::StackAbility(ability.id),
+                        let StackObject::ActivatedAbility(ability) =
+                            &self.state.stack_objects[index]
+                        else {
+                            unreachable!("an announced ability is an activated ability")
+                        };
+                        let (targets, controller, source_object) = (
+                            ability.targets.clone(),
                             ability.controller,
+                            ability.source_object,
                         );
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
-                                player: ability.controller,
-                                source_object: ability.source_object,
+                                player: controller,
+                                source_object,
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
+                        self.emit_permanents_targeted(
+                            &targets,
+                            Target::StackAbility(id),
+                            controller,
+                        );
                         let cycled = cycling.then_some(GameEvent::CardCycled {
-                            object: ability.source_object,
-                            player: ability.controller,
+                            object: source_object,
+                            player: controller,
                         });
-                        let ability =
-                            crate::state::stack_object::StackObject::ActivatedAbility(ability);
-                        self.presentation_activated(&ability);
-                        self.push_to_stack(ability);
+                        if self.presentation.is_some() {
+                            let ability = self.state.stack_objects[index].clone();
+                            self.presentation_activated(&ability);
+                        }
                         // CR 602.2i: the ability is activated once on the stack and paid for.
                         if let Some(event) = loyalty {
                             self.emit(event);

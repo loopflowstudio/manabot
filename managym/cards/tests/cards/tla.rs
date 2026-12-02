@@ -11179,7 +11179,7 @@ fn yue_reserves_her_tap_through_nested_mana_payment() {
                 |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == helper),
             );
         }
-        assert!(!tapped(&s, yue), "Yue's tap is owed, not yet committed");
+        assert!(tapped(&s, yue), "Yue's own {{T}} is paid first");
         assert!(helpers[..2].iter().all(|helper| tapped(&s, *helper)));
         let filter_offered = s.action_space().actions.iter().any(|a| {
             matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism)

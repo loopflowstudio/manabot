@@ -1605,7 +1605,12 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
     assert_eq!(ann1.division_remaining, 5);
     assert_eq!(div1.action_space.actions.len(), 3);
     let enc1 = InputRows::read(&div1, &ObservationEncoderConfig::default()).unwrap();
-    let header1 = enc1.row("relations", 0);
+    // The announced ability's own stack row precedes the announcement header.
+    let header1 = enc1
+        .rows("relations")
+        .into_iter()
+        .find(|row| row[relation::DIVISION] != 0.0)
+        .expect("announcement header");
     assert_eq!(header1[relation::X], 5.0);
     assert_eq!(header1[relation::DIVISION], 5.0);
     for (idx, offer) in div1.action_space.actions.iter().enumerate() {
@@ -1635,7 +1640,12 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
     assert_eq!(ann2.division_remaining, 3);
     assert_eq!(ann2.targets[0].division, 2);
     let enc2 = InputRows::read(&div2, &ObservationEncoderConfig::default()).unwrap();
-    let header2 = enc2.row("relations", 0);
+    // The announced ability's own stack row precedes the announcement header.
+    let header2 = enc2
+        .rows("relations")
+        .into_iter()
+        .find(|row| row[relation::DIVISION] != 0.0)
+        .expect("announcement header");
     assert_eq!(header2[relation::X], 5.0);
     assert_eq!(header2[relation::DIVISION], 3.0);
 

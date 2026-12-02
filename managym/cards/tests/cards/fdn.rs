@@ -10462,3 +10462,40 @@ fn crystal_barricade_allows_combat_damage_to_another_blocker() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(permanent(&s, wurm).damage, 2);
 }
+
+/// An animated Ravenous Amulet pays {T} before a chosen sacrifice, so it may
+/// sacrifice itself to its first ability (CR 601.2h): the ability draws, and
+/// its soul counter has nowhere to go.
+#[test]
+fn animated_ravenous_amulet_taps_then_sacrifices_itself_for_a_card() {
+    use crate::support::{
+        game::{animate, set_counters},
+        inspect::{offer_labels, zone_of},
+        play::select_card,
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Ravenous Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Ravenous Amulet");
+    animate(&mut s, amulet);
+    set_counters(&mut s, amulet, CounterKind::PlusOnePlusOne, 1);
+    let card = card_of(&s, amulet);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, amulet, 0);
+    assert!(s.game().state.permanents[amulet].as_ref().unwrap().tapped);
+    let labels = offer_labels(&s);
+    assert!(
+        labels.iter().any(|label| label.contains("Ravenous Amulet")),
+        "{labels:?}"
+    );
+    select_card(&mut s, card);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        &s.game().state.stack_objects[..],
+        [StackObject::ActivatedAbility(ability)] if ability.source_object == card
+    ));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
