@@ -223,17 +223,28 @@ impl Game {
                 definition,
             });
         }
+        // Count from the hand known before the move: a card whose library
+        // position was public is already credited by the move itself.
+        let mut known: std::collections::BTreeMap<CardDefId, u32> = definitions
+            .iter()
+            .map(|&definition| {
+                let count = self.state.players[player.0]
+                    .known_hand
+                    .get(&definition)
+                    .copied()
+                    .unwrap_or(0);
+                (definition, count)
+            })
+            .collect();
         let moved = self.move_objects_with_entry(objects, ZoneType::Hand, entry);
         for (moved, definition) in moved.into_iter().zip(definitions) {
             if self.state.object(moved).is_ok()
                 && self.state.zones.contains(moved, ZoneType::Hand, player)
             {
-                let before = self.state.players[player.0]
-                    .known_hand
-                    .get(&definition)
-                    .copied()
-                    .unwrap_or(0);
-                self.set_known_hand_count(player, definition, before + 1);
+                let count = known.get_mut(&definition).expect("revealed definition");
+                *count += 1;
+                let count = *count;
+                self.set_known_hand_count(player, definition, count);
             }
         }
     }
@@ -357,17 +368,19 @@ impl Game {
             if self.card_capture.is_some() || self.statistics.is_some() {
                 self.capture_drawing = Some(object);
             }
-            let drawn = self.put_library_top_in_hand(object);
-            self.capture_drawing = None;
-            self.state.turn.history[player.0].cards_drawn += 1;
-            self.emit(GameEvent::CardDrawn {
-                player,
-                nth_this_turn: self.state.turn.history[player.0].cards_drawn,
+            // CR 121.2: cards are drawn one at a time. A state trigger sees
+            // the hand after each complete draw, never a card moved but not
+            // yet counted as drawn (CR 603.8).
+            self.as_one_action(|game| {
+                let drawn = game.put_library_top_in_hand(object);
+                game.capture_drawing = None;
+                game.state.turn.history[player.0].cards_drawn += 1;
+                game.emit(GameEvent::CardDrawn {
+                    player,
+                    nth_this_turn: game.state.turn.history[player.0].cards_drawn,
+                });
+                game.presentation_drawn(player, drawn, draw_step);
             });
-            self.presentation_drawn(player, drawn, draw_step);
-            // CR 121.2: cards are drawn one at a time, and a state trigger
-            // sees each intermediate hand (CR 603.8).
-            self.check_state_triggers();
         }
     }
 
@@ -853,30 +866,24 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> Vec<ObjectId> {
-        let live: Vec<ObjectId> = objects
-            .iter()
-            .copied()
-            .filter(|&object| self.state.zones.is_latest(object))
+        let live: Vec<usize> = (0..objects.len())
+            .filter(|&index| self.state.zones.is_latest(objects[index]))
             .collect();
+        let mut moved = objects.to_vec();
         if live.is_empty() {
-            return objects.to_vec();
+            return moved;
         }
         let events: Vec<_> = live
             .iter()
-            .map(|&object| self.zone_move_proposal(object, to_zone, entry.clone()))
+            .map(|&index| self.zone_move_proposal(objects[index], to_zone, entry.clone()))
             .collect();
         let batch = self.event_batch(EventBinding::None, events);
-        let results = self.complete_immediate_batch(batch);
-        objects
-            .iter()
-            .map(|&object| {
-                live.iter()
-                    .position(|&moved| moved == object)
-                    .and_then(|index| results.get(index))
-                    .and_then(|result| result.arrivals().next())
-                    .unwrap_or(object)
-            })
-            .collect()
+        for (ordinal, result) in self.complete_immediate_batch_by_ordinal(batch) {
+            if let Some(arrival) = result.arrivals().next() {
+                moved[live[ordinal]] = arrival;
+            }
+        }
+        moved
     }
 
     pub(crate) fn zone_move_proposal(

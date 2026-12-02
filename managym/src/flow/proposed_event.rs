@@ -735,7 +735,6 @@ pub(crate) enum EventBinding {
     ThisWay,
     Discard {
         player: PlayerId,
-        remaining: usize,
     },
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1588,9 +1587,28 @@ impl Game {
     /// Commit `batch` and every consequence of it without a retained caller,
     /// returning the root's results.
     /// An optional entry copy is declined: no caller can ask for it.
-    pub(crate) fn complete_immediate_batch(&mut self, mut batch: EventBatch) -> Vec<EventResult> {
-        // CR 603.8: a state trigger sees each completed event.
+    pub(crate) fn complete_immediate_batch(&mut self, batch: EventBatch) -> Vec<EventResult> {
+        self.complete_immediate_batch_by_ordinal(batch)
+            .into_iter()
+            .map(|(_, result)| result)
+            .collect()
+    }
+
+    /// `complete_immediate_batch`, pairing each result with the index of its
+    /// original proposal (a stale proposal has no result).
+    pub(crate) fn complete_immediate_batch_by_ordinal(
+        &mut self,
+        mut batch: EventBatch,
+    ) -> Vec<(usize, EventResult)> {
+        // CR 603.8: a state trigger sees each completed event, unless it is
+        // a member of a larger rules action (`as_one_action`).
         let (results, mut followups) = self.advance_immediate_batch(&mut batch);
+        let results = batch
+            .events
+            .iter()
+            .map(|pending| pending.ordinal)
+            .zip(results)
+            .collect();
         self.check_state_triggers();
         while !followups.is_empty() {
             let mut next = self.event_batch(EventBinding::None, followups);

@@ -1756,6 +1756,7 @@ mod tests {
                 owner: player,
                 revealed: vec![],
                 remaining: 1,
+                selected: vec![],
             },
             Decision::CastDuringResolution {
                 player,
@@ -1783,6 +1784,7 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
+                selected: Vec::new(),
             },
             Decision::KeepPermanents {
                 player,

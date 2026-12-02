@@ -299,7 +299,10 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
             events = len(game.trace.events)
             searched = decision_surface_view(game.env, 0)
             assert searched["agent"]["inspected"]
-            assert chosen.focus[0] in {c["id"] for c in searched["opponent"]["exile"]}
+            # The pick stays where it was, private to the searcher, until
+            # the search ends; then every pick is exiled in one public move.
+            exiled = {c["id"] for c in searched["opponent"]["exile"]}
+            assert chosen.focus[0] not in exiled
             assert not searched["opponent"]["hand"]
             assert not decision_surface_view(game.env, 1)["agent"].get("inspected")
 
@@ -332,7 +335,9 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
             assert len(game.trace.events) == events
 
             stop = next(
-                o for o in recovered.offers if o.label == "Stop searching and shuffle"
+                o
+                for o in recovered.offers
+                if o.label == "Finish searching, exile the chosen cards and shuffle"
             )
             socket.send_json(
                 {"type": "command", "command": _command(recovered, stop, "search-stop")}
@@ -340,5 +345,5 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
             assert settled_message(socket)["status"] == "accepted"
             finished = decision_surface_view(game.env, 0)
             assert not finished["agent"].get("inspected")
-            assert chosen.focus[0] in {c["id"] for c in finished["opponent"]["exile"]}
+            assert len(finished["opponent"]["exile"]) == len(exiled) + 1
             assert not decision_surface_view(game.env, 1)["agent"].get("inspected")

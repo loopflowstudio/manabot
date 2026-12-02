@@ -7892,3 +7892,31 @@ fn state_trigger_copy_does_not_hold_back_its_ability() {
         "the countered original rearms the ability beside its copy"
     );
 }
+
+#[test]
+fn a_bulk_move_returns_each_arrival_at_its_proposal_position() {
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        603_8001,
+        false,
+    );
+    game.keep_opening_hands();
+    let in_hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+    let in_library = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .last()
+        .unwrap();
+    // The card already in hand does not move; the library card does.
+    let moved =
+        game.move_objects_with_entry(&[in_hand, in_library], ZoneType::Hand, Default::default());
+    assert_eq!(moved[0], in_hand);
+    assert_ne!(moved[1], in_library);
+    assert_eq!(game.state.zones.zone_of(moved[1]), Some(ZoneType::Hand));
+}

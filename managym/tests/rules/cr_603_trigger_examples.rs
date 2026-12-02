@@ -914,3 +914,95 @@ fn cr_603_2d_an_additional_time_doubles_a_state_trigger() {
         .iter()
         .all(|trigger| trigger.source_ref() == Some(card_of(&s, katara))));
 }
+
+/// A watcher on `source` that gains 1 life whenever `condition` holds.
+fn watch_state(
+    s: &mut Scenario,
+    source: PermanentId,
+    condition: managym::state::ability::Condition,
+) {
+    watch(s, source, TriggerCondition::State(condition));
+}
+
+#[test]
+fn cr_603_8_a_drawn_card_is_counted_before_state_triggers_look() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let drawn = s.game().state.turn.history[0].cards_drawn;
+    cast_effect(&mut s, Effect::DrawCards { count: 1.into() }, Vec::new());
+    spend_colorless(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    // "One card in hand and no new draw" holds only for a card that has
+    // moved but is not yet counted as drawn.
+    watch_state(
+        &mut s,
+        artifact,
+        Condition::AllOf(vec![
+            Condition::compare(EffectValue::CardsInHand, CompareOp::Eq, 1),
+            Condition::Not(Box::new(Condition::CardsDrawnAtLeast { count: drawn + 1 })),
+        ]),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn cr_701_9a_cards_discarded_together_leave_the_hand_together() {
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let forests = [
+        move_to_hand(&mut s, "Forest"),
+        move_to_hand(&mut s, "Forest"),
+    ];
+    watch_hand_size(&mut s, artifact, 1, vec![Effect::gain_life(1)]);
+    cast_effect(
+        &mut s,
+        Effect::Discard {
+            what: ObjectSelector::You,
+            count: 2,
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == forests[0]),
+    );
+    // The first choice stays in hand and is not offered again.
+    assert_eq!(zone_of(&s, forests[0]), Some(ZoneType::Hand));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert!(!s.action_space().actions.iter().any(
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == forests[0])
+    ));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == forests[1]),
+    );
+    settle(&mut s);
+    // The hand went from two cards to none; it never held exactly one.
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn cr_603_8_cards_put_into_hand_by_one_instruction_arrive_as_one_action() {
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(&mut s, artifact, 2, vec![Effect::gain_life(1)]);
+    cast_effect(&mut s, Effect::PutTopCardsInHand { count: 3 }, Vec::new());
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // Accumulate Wisdom's cards are put into hand by one action: the hand
+    // never held exactly two.
+    s.assert_zone_size(0, ZoneType::Hand, 3);
+    s.assert_life(0, 20);
+}

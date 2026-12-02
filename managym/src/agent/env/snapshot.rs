@@ -242,6 +242,7 @@ impl GameSnapshot {
             skip_trivial: self.skip_trivial,
             skip_trivial_count: self.skipped,
             skipped_priority_passes: self.priority_passes,
+            open_actions: 0,
             mana_floats: self.mana_floats,
             mana_payment: self.mana_payment,
             derived: Default::default(),

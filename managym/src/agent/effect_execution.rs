@@ -1808,7 +1808,7 @@ pub(crate) fn project_decision(
             picked,
             ..
         } => {
-            out.object_ids("picked", picked);
+            out.object_ids("selected", picked);
             let known = default_content_pack().catalog_name(name);
             out.field_tokens("named search", &(owner, known, remaining));
             out.note(|| {
@@ -1850,9 +1850,11 @@ pub(crate) fn project_decision(
             owner,
             revealed,
             remaining,
+            selected,
             ..
         } => {
             out.object_ids("revealed lands", revealed);
+            out.object_ids("selected", selected);
             out.field("graveyard choices remaining", &(owner, remaining));
         }
         Decision::DiscardFromRevealedHand {
@@ -1864,7 +1866,14 @@ pub(crate) fn project_decision(
                 out.effects("instructions", mode);
             }
         }
-        Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
+        Decision::Discard {
+            remaining,
+            selected,
+            ..
+        } => {
+            out.object_ids("selected", selected);
+            out.field("discards remaining", remaining);
+        }
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
                 crate::flow::decision::KeepLimit::AllBut { count, predicate } => {

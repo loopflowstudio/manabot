@@ -2012,7 +2012,7 @@ def test_sozin_search_plays_through_text_policy_and_academy_projection() -> None
     stop = next(
         action
         for action in decision.actions
-        if "Stop searching and shuffle" in action.description
+        if "Finish searching, exile the chosen cards and shuffle" in action.description
     )
     submit_response(env, decision, stop.reference)
     assert not decision_surface_view(env, viewer)["agent"].get("inspected")
@@ -3067,9 +3067,7 @@ def test_discard_payment_refuses_opponent_sampling_and_keeps_caster_sampling() -
     assert spell.characteristics is not None
     assert spell.characteristics.name == "Seize the Spoils"
     [exiled] = [
-        card
-        for card in observation.agent_cards
-        if card.zone == managym.ZoneEnum.EXILE
+        card for card in observation.agent_cards if card.zone == managym.ZoneEnum.EXILE
     ]
     assert exiled.characteristics.name == "Lightning Bolt"
 

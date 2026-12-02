@@ -1208,6 +1208,9 @@ pub struct Game {
     pub skip_trivial_count: usize,
     /// Forced passes consumed directly in tick_priority, before a space exists.
     pub(crate) skipped_priority_passes: usize,
+    /// Open complete rules actions whose members state triggers must not
+    /// see one at a time (`as_one_action`); zero between rules actions.
+    pub(crate) open_actions: u8,
 }
 
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
@@ -1251,6 +1254,7 @@ impl Clone for Game {
             pending_choice: self.pending_choice.clone(),
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,
+            open_actions: 0,
             card_capture: None,
             committed_choices: None,
             statistics: None,

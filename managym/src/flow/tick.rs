@@ -503,6 +503,7 @@ impl Game {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
                         remaining: 1,
+                        selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();
                 }

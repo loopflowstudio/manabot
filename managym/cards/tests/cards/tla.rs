@@ -16039,8 +16039,14 @@ fn sozin_payment_setup() -> Scenario {
         |sc| sc.action_space().kind == ActionSpaceKind::Modal,
         "Sozin offers optional X".into(),
     );
+    // The resolving trigger stays on the stack until it finishes (CR 608.2n).
     assert!(
-        s.game().state.stack_objects.is_empty(),
+        matches!(
+            s.game().state.stack_objects.as_slice(),
+            [managym::state::stack_object::StackObject::TriggeredAbility(
+                _
+            )]
+        ),
         "original trigger is resolving"
     );
     assert!(s

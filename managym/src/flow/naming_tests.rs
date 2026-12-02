@@ -235,7 +235,7 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
             .unwrap()
             .offers
             .iter()
-            .position(|o| o.label == "Stop searching and shuffle")
+            .position(|o| o.label == "Finish searching, exile the chosen cards and shuffle")
             .unwrap();
         branch
             .execute_semantic_command(&command(&branch, stop))

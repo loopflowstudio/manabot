@@ -702,7 +702,7 @@ pub enum Decision {
         remaining: usize,
         /// Chosen so far; they stay where they are until the search ends
         /// and are then exiled together.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         picked: Vec<ObjectId>,
     },
     Payment(PaymentProgress),
@@ -862,12 +862,16 @@ pub enum Decision {
         face_up: Vec<ObjectId>,
     },
     /// An opponent chooses `remaining` more of `owner`'s `revealed` library
-    /// cards for the graveyard; the rest enter tapped, then `owner` shuffles.
+    /// cards for the graveyard. The cards `selected` so far stay in the
+    /// library until the last choice; then they go to the graveyard together,
+    /// the rest enter tapped, and `owner` shuffles.
     OpponentSplitsRevealed {
         player: PlayerId,
         owner: PlayerId,
         revealed: Vec<ObjectId>,
         remaining: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        selected: Vec<ObjectId>,
     },
     /// "You may cast [a spell] (without paying its mana cost)" while an
     /// effect resolves (CR 608.2g): choose a candidate from `offer`, or
@@ -909,9 +913,14 @@ pub enum Decision {
     Learn {
         player: PlayerId,
     },
+    /// `player` chooses `remaining` more cards to discard. The cards
+    /// `selected` so far stay in hand until the last choice and are then
+    /// discarded together (CR 701.9a).
     Discard {
         player: PlayerId,
         remaining: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        selected: Vec<ObjectId>,
     },
     /// Both players choose in APNAP order, then sacrifice the unkept permanents together.
     KeepPermanents {
@@ -1523,21 +1532,6 @@ impl Game {
                         // results are already its own.
                         if !followups.is_empty() {
                             frame.batch = Some(self.event_batch(EventBinding::None, followups));
-                        }
-                        if let EventBinding::Discard { player, remaining } = batch.binding {
-                            if remaining > 0
-                                && self
-                                    .state
-                                    .zone_cards(ZoneType::Hand, player)
-                                    .next()
-                                    .is_some()
-                            {
-                                self.continue_resolution(
-                                    frame,
-                                    Some(Decision::Discard { player, remaining }),
-                                );
-                                return Ok(());
-                            }
                         }
                         if frame.batch.is_some() {
                             continue;
@@ -2318,11 +2312,19 @@ impl Game {
             Decision::OpponentSplitsRevealed {
                 player,
                 revealed: object_ids,
+                selected,
                 ..
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(*player, object_ids.iter().copied(), false),
+                actions: select_objects(
+                    *player,
+                    object_ids
+                        .iter()
+                        .copied()
+                        .filter(|object| !selected.contains(object)),
+                    false,
+                ),
                 focus: self.object_focus(object_ids),
             },
             Decision::OrderLibrary {
@@ -2336,12 +2338,16 @@ impl Game {
                 actions: select_objects(*player, object_ids[*next..].iter().copied(), false),
                 focus: self.object_focus(&object_ids[*next..]),
             },
-            Decision::Discard { player, .. } => ActionSpace {
+            Decision::Discard {
+                player, selected, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
-                    self.card_objects(self.state.zone_cards(ZoneType::Hand, *player)),
+                    self.card_objects(self.state.zone_cards(ZoneType::Hand, *player))
+                        .into_iter()
+                        .filter(|object| !selected.contains(object)),
                     false,
                 ),
                 focus: source_focus,
@@ -3202,7 +3208,11 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::Discard { player, remaining },
+                Decision::Discard {
+                    player,
+                    remaining,
+                    selected,
+                },
                 Action::SelectCard {
                     object: object_id, ..
                 },
@@ -3212,21 +3222,40 @@ impl Game {
                     .zones
                     .contains(*object_id, ZoneType::Hand, *player)
                     || self.state.card_of(*object_id).is_none()
+                    || selected.contains(object_id)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard must be from hand".into()));
                 }
+                let (player, remaining) = (*player, *remaining - 1);
+                let mut selected = std::mem::take(selected);
+                selected.push(*object_id);
+                let unselected = self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, player)
+                    .iter()
+                    .any(|object| !selected.contains(object));
+                if remaining > 0 && unselected {
+                    self.continue_resolution(
+                        suspended.frame,
+                        Some(Decision::Discard {
+                            player,
+                            remaining,
+                            selected,
+                        }),
+                    );
+                    return Ok(());
+                }
+                // CR 701.9a: the chosen cards are discarded together.
                 suspended.frame.batch = Some(self.discard_batch(
-                    EventBinding::Discard {
-                        player: *player,
-                        remaining: *remaining - 1,
-                    },
+                    EventBinding::Discard { player },
                     if matches!(suspended.frame.completion, FrameCompletion::Continue) {
                         DiscardCause::Cleanup
                     } else {
                         DiscardCause::effect(&suspended.frame)
                     },
-                    [*object_id],
+                    selected,
                 ));
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -3613,26 +3642,33 @@ impl Game {
                     owner,
                     revealed,
                     remaining,
+                    selected,
                     ..
                 },
                 Action::SelectCard {
                     object: object_id, ..
                 },
             ) => {
-                let Some(index) = revealed.iter().position(|c| c == object_id) else {
+                if !revealed.contains(object_id) || selected.contains(object_id) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a revealed card".into()));
-                };
-                revealed.remove(index);
-                let chosen = self.graveyard_batch(EventBinding::None, [*object_id]);
+                }
+                selected.push(*object_id);
                 *remaining -= 1;
-                if *remaining > 0 && !revealed.is_empty() {
-                    suspended.frame.batch = Some(chosen);
-                    self.continue_resolution(suspended.frame, Some(suspended.decision));
+                if *remaining > 0 && revealed.len() > selected.len() {
+                    *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
                 }
+                // The chosen cards go to the graveyard together, then the
+                // rest enter the battlefield together.
+                let selected = std::mem::take(selected);
+                let chosen = self.graveyard_batch(EventBinding::None, selected.iter().copied());
                 let owner = *owner;
-                let events = std::mem::take(revealed).into_iter().map(|object_id| {
+                let rest: Vec<ObjectId> = std::mem::take(revealed)
+                    .into_iter()
+                    .filter(|object| !selected.contains(object))
+                    .collect();
+                let events = rest.into_iter().map(|object_id| {
                     self.zone_move_proposal(
                         object_id,
                         ZoneType::Battlefield,
@@ -4130,14 +4166,16 @@ impl Game {
                     owner: player,
                     revealed: std::mem::take(selected),
                     remaining: picks,
+                    selected: Vec::new(),
                 };
                 *self.state.suspended_decision_mut() = Some(suspended);
             }
             _ => {
-                for object in std::mem::take(selected) {
-                    self.reveal_object_to_hand(object, player, ZoneEntry::default());
-                }
-                self.shuffle_library(player);
+                let selected = std::mem::take(selected);
+                self.as_one_action(|game| {
+                    game.reveal_objects_to_hand(&selected, player, ZoneEntry::default());
+                    game.shuffle_library(player);
+                });
                 self.run_frame(suspended.frame);
             }
         }

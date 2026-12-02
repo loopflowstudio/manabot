@@ -1298,20 +1298,10 @@ impl Game {
                 else {
                     continue;
                 };
-                let holds = match leaf {
-                    TriggerCondition::NoCounters { kind } => source
-                        .lki
-                        .as_ref()
-                        .is_none_or(|lki| lki.counters.get(*kind) == 0),
-                    TriggerCondition::State(condition) => self.condition_holds(
-                        condition,
-                        source.controller,
-                        None,
-                        Some(source.object),
-                        None,
-                    ),
-                    _ => unreachable!("state trigger leaf"),
-                };
+                let counters = source.lki.as_ref().map(|lki| &lki.counters);
+                let holds = self
+                    .state_leaf_holds(leaf, source.controller, source.object, counters)
+                    .expect("state trigger leaf");
                 if !holds
                     || (once && self.once_spent(source, origin))
                     || self.state_trigger_waiting(source, origin)
@@ -1969,6 +1959,9 @@ impl Game {
     /// Checked whenever a player would receive priority and after each
     /// completed rules action, including inside a resolution.
     pub(crate) fn check_state_triggers(&mut self) {
+        if self.open_actions > 0 {
+            return;
+        }
         let index = self.trigger_index();
         if !index.has_state_triggers {
             return;
@@ -1992,6 +1985,17 @@ impl Game {
         self.enqueue_fired(fired, None);
     }
 
+    /// Perform one complete rules action (a draw, a discard of several cards,
+    /// a bulk move) whose member events state triggers must not see one at
+    /// a time, then check them once (CR 603.8). `action` never suspends.
+    pub(crate) fn as_one_action<R>(&mut self, action: impl FnOnce(&mut Self) -> R) -> R {
+        self.open_actions += 1;
+        let result = action(self);
+        self.open_actions -= 1;
+        self.check_state_triggers();
+        result
+    }
+
     /// Whether any active state trigger of this permanent has a leaf state
     /// that holds now. A necessary condition for `firing_state_triggers`
     /// (wrappers, waiting occurrences and intervening ifs only narrow it),
@@ -2008,18 +2012,34 @@ impl Game {
             .iter()
             .any(|trigger| {
                 let Ability::Triggered { condition, .. } = &trigger.ability;
-                match condition.leaf() {
-                    TriggerCondition::NoCounters { kind } => permanent.counters.get(*kind) == 0,
-                    TriggerCondition::State(condition) => self.condition_holds(
-                        condition,
-                        permanent.controller,
-                        None,
-                        Some(object),
-                        None,
-                    ),
-                    _ => false,
-                }
+                self.state_leaf_holds(
+                    condition.leaf(),
+                    permanent.controller,
+                    object,
+                    Some(&permanent.counters),
+                ) == Some(true)
             })
+    }
+
+    /// Whether a state trigger's state holds for `object` (CR 603.8), or
+    /// `None` when `leaf` is not a state. `counters` are the source's, absent
+    /// for a source with no permanent record (no counters at all).
+    fn state_leaf_holds(
+        &self,
+        leaf: &TriggerCondition,
+        controller: PlayerId,
+        object: ObjectId,
+        counters: Option<&crate::state::permanent::Counters>,
+    ) -> Option<bool> {
+        match leaf {
+            TriggerCondition::NoCounters { kind } => {
+                Some(counters.is_none_or(|counters| counters.get(*kind) == 0))
+            }
+            TriggerCondition::State(condition) => {
+                Some(self.condition_holds(condition, controller, None, Some(object), None))
+            }
+            _ => None,
+        }
     }
 
     /// All occurrences waiting to join the stack, including the group being ordered.

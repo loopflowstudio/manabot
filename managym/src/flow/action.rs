@@ -363,7 +363,7 @@ impl Game {
                             self.state[*object_id].name
                         )),
                         Decision::SearchNamed { .. } => Some(format!(
-                            "Exile {} from {}",
+                            "Choose {} from {}",
                             self.state[*object_id].name,
                             self.state
                                 .zones
@@ -391,7 +391,9 @@ impl Game {
                 Some("Pay the mana cost".into())
             }
             Action::Decline { .. } => match &self.state.suspended_decision.as_ref()?.decision {
-                Decision::SearchNamed { .. } => Some("Stop searching and shuffle".into()),
+                Decision::SearchNamed { .. } => {
+                    Some("Finish searching, exile the chosen cards and shuffle".into())
+                }
                 Decision::Surveil { .. } => Some("Keep on top".into()),
                 _ => None,
             },

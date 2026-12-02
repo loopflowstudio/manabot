@@ -1524,8 +1524,13 @@ impl<'a> ReferenceCensus<'a> {
                     question: EntryQuestion { object, kind: _ },
                 } => self.mark_object(*object),
             },
-            Decision::SearchNamed { picked, .. } => {
-                for &object in picked {
+            Decision::SearchNamed {
+                picked: objects, ..
+            }
+            | Decision::Discard {
+                selected: objects, ..
+            } => {
+                for &object in objects {
                     self.mark_object(object);
                 }
             }
@@ -1533,8 +1538,7 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::Modal { .. }
-            | Decision::Learn { .. }
-            | Decision::Discard { .. } => {}
+            | Decision::Learn { .. } => {}
             Decision::Payment(progress) => self.walk_payment_progress(progress),
             Decision::ManaSpend {
                 player: _,
@@ -1692,6 +1696,7 @@ impl<'a> ReferenceCensus<'a> {
                 owner: _,
                 revealed,
                 remaining: _,
+                selected: _,
             } => {
                 for &object in revealed {
                     self.mark_object(object);

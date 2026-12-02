@@ -332,7 +332,8 @@ def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
             assert searching
             assert len(offers) > 5
             assert all(
-                "Gray Ogre" in o["label"] or o["label"] == "Stop searching and shuffle"
+                "Gray Ogre" in o["label"]
+                or o["label"] == "Finish searching, exile the chosen cards and shuffle"
                 for o in offers
             )
         if choice == 512:
@@ -347,13 +348,15 @@ def test_catalog_naming_large_support_learns_and_rejects_wrong_binding(
             stop = next(
                 i
                 for i, offer in enumerate(offers)
-                if offer["label"] == "Stop searching and shuffle"
+                if offer["label"]
+                == "Finish searching, exile the chosen cards and shuffle"
             )
             branch.step(stop)
         else:
             # No matching cards leaves only fail-to-find, skipped natively.
             assert all(
-                offer["label"] != "Stop searching and shuffle" for offer in offers
+                offer["label"] != "Finish searching, exile the chosen cards and shuffle"
+                for offer in offers
             )
     assert root.state_digest() == root_digest
     # Portable model state preserves candidate preferences exactly.

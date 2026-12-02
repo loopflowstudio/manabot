@@ -1476,16 +1476,19 @@ impl Game {
                 None
             }
             Effect::RemoveAllCounters { from } => {
-                for id in self.selected_permanents(from, frame) {
-                    for kind in CounterKind::ALL {
-                        let count = self.state.permanents[id]
-                            .as_ref()
-                            .map_or(0, |permanent| permanent.counter_count(kind));
-                        if count > 0 {
-                            self.change_counters(id, kind, -count);
+                let permanents = self.selected_permanents(from, frame);
+                self.as_one_action(|game| {
+                    for id in permanents {
+                        for kind in CounterKind::ALL {
+                            let count = game.state.permanents[id]
+                                .as_ref()
+                                .map_or(0, |permanent| permanent.counter_count(kind));
+                            if count > 0 {
+                                game.change_counters(id, kind, -count);
+                            }
                         }
                     }
-                }
+                });
                 None
             }
             Effect::RemoveCounters {
@@ -1750,6 +1753,7 @@ impl Game {
                     .then_some(Decision::Discard {
                         player,
                         remaining: *count,
+                        selected: Vec::new(),
                     })
             }
             Effect::CopyTriggeringObject => {
@@ -2084,12 +2088,13 @@ impl Game {
                 )))
             }
             Effect::ExileEachLibraryTopCastFree => {
-                let mut objects = Vec::new();
-                for owner in [PlayerId(0), PlayerId(1)] {
-                    if let Some(card) = self.library_top_card(owner) {
-                        objects.push(self.move_object(self.state.object_of(card), ZoneType::Exile));
-                    }
-                }
+                let tops: Vec<ObjectId> = [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter_map(|owner| self.library_top_card(owner))
+                    .map(|card| self.state.object_of(card))
+                    .collect();
+                let objects =
+                    self.move_objects_with_entry(&tops, ZoneType::Exile, ZoneEntry::default());
                 let decision = Decision::CastDuringResolution {
                     player: frame.controller,
                     offer: ResolutionCastOffer::AmongExiled { objects },
@@ -2254,10 +2259,14 @@ impl Game {
                     .zones
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
-                for object_id in graveyard {
-                    self.move_object(object_id, ZoneType::Library);
-                }
-                self.shuffle_library(player);
+                self.as_one_action(|game| {
+                    game.move_objects_with_entry(
+                        &graveyard,
+                        ZoneType::Library,
+                        ZoneEntry::default(),
+                    );
+                    game.shuffle_library(player);
+                });
                 None
             }
             Effect::DealDamage { amount, what, by } => {
@@ -2913,9 +2922,12 @@ impl Game {
                 None
             }
             Effect::PutTopCardsInHand { count } => {
-                for object_id in self.library_top_objects(frame.controller, *count) {
-                    self.put_library_top_in_hand(object_id);
-                }
+                let objects = self.library_top_objects(frame.controller, *count);
+                self.as_one_action(|game| {
+                    for object_id in objects {
+                        game.put_library_top_in_hand(object_id);
+                    }
+                });
                 None
             }
             Effect::Learn => Some(Decision::Learn {

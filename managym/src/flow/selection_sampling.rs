@@ -1510,6 +1510,7 @@ impl Game {
                 rebind(selected.iter_mut(), &rebinding.objects);
             }
             Decision::SearchNamed { picked, .. } => rebind(picked.iter_mut(), &rebinding.objects),
+            Decision::Discard { selected, .. } => rebind(selected.iter_mut(), &rebinding.objects),
             Decision::CastDuringResolution {
                 offer: ResolutionCastOffer::LibraryTop { object },
                 ..
