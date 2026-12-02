@@ -14,14 +14,15 @@ use crate::{
         observation::spell_profile_code,
     },
     experience::{
-        DecisionContextView, DecisionObjectView, DecisionTargetView, OfferSubjectView, PaidView,
-        RequiredNullable, SubjectRef,
+        DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
+        OfferSubjectView, PaidView, RequiredNullable, RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
         action::cost_label,
         decision::Decision,
         game::{Game, PendingChoice},
         payment::{CostComponent, Help},
+        retarget::Retargeted,
     },
     state::{
         card::CastOption,
@@ -75,6 +76,26 @@ impl Game {
                 self.decision_object(*object)
             }
             Target::StackAbility(id) => self.decision_object(self.stack_ability_source(*id)?),
+        }
+    }
+
+    fn retarget_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
+        if let Target::StackAbility(id) = target {
+            let source = self.stack_ability_source(id)?;
+            return Some(DecisionObjectView {
+                entity_id: id.0,
+                subject: SubjectRef::Stack {
+                    id: StackRenderId(id.0.into()),
+                },
+                display_id: id.0,
+                label: format!("Ability of {}", self.observed_object_name(source)),
+            });
+        }
+        let reference = self.target_reference(target, viewer);
+        if reference.object.is_some() || reference.player.is_some() {
+            self.decision_target(&target)
+        } else {
+            None
         }
     }
 
@@ -322,6 +343,7 @@ impl Game {
             announcing: None,
             paid: Vec::new(),
             copy_order: Vec::new(),
+            retarget: None,
         };
         if let Some(opening) = self.state.opening() {
             let (stage, instruction) = opening.instruction();
@@ -602,8 +624,23 @@ impl Game {
                 Decision::CastDuringResolution { paid: false, .. } => ("free_cast", "Choose a spell to cast without paying its mana cost, or decline."),
                 Decision::CastDuringResolution { paid: true, .. } => ("resolution_cast", "Choose a spell to cast now, paying its costs, or decline."),
                 Decision::DistributeCounters { .. } => ("distribute_counters", "Place the next counter on a tapped creature an opponent controls; each placement is one choice."),
-                Decision::Retarget { object: crate::flow::retarget::Retargeted::Copy(_), .. } => ("retarget", "Choose new targets for the copy, or keep its targets when offered. The copy goes on the stack after you finish."),
-                Decision::Retarget { .. } => ("retarget", "Choose a new target for the spell or ability on the stack, or keep its target when offered."),
+                Decision::Retarget { object, chosen, .. } => {
+                    let keep = space.actions.iter().any(|action| {
+                        matches!(action, crate::agent::action::Action::Decline { .. })
+                    });
+                    view.retarget = Some(RetargetView {
+                        chosen: chosen.iter().map(|target| self.retarget_target(*target, viewer)).collect(),
+                        keep: keep.then(|| KeepTargetView {
+                            target: RequiredNullable(self.inherited_target(object, chosen.len())
+                                .and_then(|target| self.retarget_target(target, viewer))),
+                        }),
+                    });
+                    let instruction = match object {
+                        Retargeted::Copy(_) => "Choose new targets for the copy, or keep its targets when offered. The copy goes on the stack after you finish.",
+                        Retargeted::Stack(_) => "Choose a new target for the spell or ability on the stack, or keep its target when offered.",
+                    };
+                    ("retarget", instruction)
+                }
                 Decision::ChooseToExile { .. } => ("choose_to_exile", "Choose up to one permanent from among those the resolving ability's controller's opponents control; every chosen permanent is then exiled."),
                 Decision::KeepPermanents { limit: crate::flow::decision::KeepLimit::AllBut { .. }, .. } => ("keep_permanents", "Choose a permanent to keep. Each player sacrifices the required number of eligible permanents they did not keep."),
                 Decision::KeepPermanents { .. } => ("keep_permanents", "Choose another creature you control to keep within the total power, or stop; every creature not kept is then sacrificed."),

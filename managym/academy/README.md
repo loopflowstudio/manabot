@@ -169,8 +169,12 @@ the opponent's hand ribbon. While crewing or saddling, the decision rail shows
 the creatures you have selected to tap at finish. If two creatures share
 a name, their board numbers distinguish them. Select a creature on the rail
 to inspect that exact permanent. While ordering spell copies, the rail lists
-the committed recipients in resolution order. A copy that lets you change its
-targets appears on the stack after you finish choosing.
+the committed recipients in resolution order. When changing a spell or
+ability's targets, the rail lists selected targets in slot order and shows
+which target the current Keep choice inherits. An unavailable target retains
+its slot. These details return on reconnect for the player making the choice.
+A copy that lets you change its targets appears on the stack after you finish
+choosing.
 
 Academy uses native trivial-decision skipping, like every game runner: the
 engine resolves sole legal actions for either seat, so no forced prompt reaches

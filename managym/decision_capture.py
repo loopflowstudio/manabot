@@ -96,7 +96,7 @@ class ObjectRenderId(CaptureModel):
 
 
 class Subject(CaptureModel):
-    kind: Literal["object", "player"]
+    kind: Literal["object", "player", "stack"]
     id: ObjectRenderId | int
 
 
@@ -121,6 +121,17 @@ class Paid(CaptureModel):
     )
 
 
+class KeepTarget(CaptureModel):
+    target: DecisionObject | None
+
+
+class Retarget(CaptureModel):
+    chosen: list[DecisionObject | None]
+    keep: KeepTarget | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class Continuation(CaptureModel):
     recent_facts: list[Literal["unsupported"]]
     actor: int
@@ -141,6 +152,9 @@ class Continuation(CaptureModel):
     paid: list[Paid] = Field(default_factory=list, exclude_if=lambda value: not value)
     copy_order: list[DecisionObject] = Field(
         default_factory=list, exclude_if=lambda value: not value
+    )
+    retarget: Retarget | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
 

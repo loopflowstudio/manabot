@@ -3140,7 +3140,7 @@ def test_biogenic_shares_are_announced_in_text_and_visible_on_both_tables() -> N
         assert "1 assigned to Hill Giant" in spell["label"]
 
 
-def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
+def test_keep_permanents_surfaces_in_text_and_academy() -> None:
     env = priority_root(
         ("Deadly Brew",),
         ("Swamp", "Forest", "Gray Ogre", "Hill Giant"),
@@ -3158,10 +3158,14 @@ def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
         decision_surface_view(env, 0)["decision_context"]["stage"] == "keep_permanents"
     )
 
+
+def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> None:
     copy_env = priority_root(
         ("Teach by Example", "Biogenic Upgrade"),
-        ("Island", "Mountain") + ("Forest",) * 6 + ("Gray Ogre", "Hill Giant"),
-        opponent=("Wind Drake", "Llanowar Elves"),
+        ("Island", "Mountain")
+        + ("Forest",) * 6
+        + ("Gray Ogre", "Hill Giant", "Llanowar Elves", "Wind Drake"),
+        opponent=("Wind Drake",),
     )
     _choose(copy_env, "(Teach by Example)")
     while not copy_env.is_game_over():
@@ -3172,23 +3176,91 @@ def test_retarget_and_keep_permanents_surface_in_text_and_academy() -> None:
     _choose(copy_env, "(Biogenic Upgrade)")
     _choose(copy_env, "(Gray Ogre)")
     _choose(copy_env, "(Hill Giant)")
-    _choose(copy_env, "Decline")
-    _choose(copy_env, "Assign 2 to Gray Ogre")
+    _choose(copy_env, "(Llanowar Elves)")
+    _choose(copy_env, "Assign 1 to Gray Ogre")
     _choose(copy_env, "Assign 1 to Hill Giant")
+    _choose(copy_env, "Assign 1 to Llanowar Elves")
+    _choose(copy_env, "Pay the offered cost")
     while decision_surface_view(copy_env, 0)["decision_context"]["stage"] != "retarget":
         _choose(copy_env, "Pass")
-    fork_a = copy_env.clone_env()
-    fork_b = copy_env.clone_env()
-    _choose(fork_a, "(Wind Drake)")
-    _choose(fork_b, "(Llanowar Elves)")
-    text_a = capture_text_decision(fork_a)
-    text_b = capture_text_decision(fork_b)
-    assert "New targets chosen so far: Wind Drake." in text_a.text
-    assert "New targets chosen so far: Llanowar Elves." in text_b.text
-    assert "new target:" in text_a.text
-    assert text_a.text != text_b.text
-    _assert_policy_input_holds_the_decision(fork_a, text_a)
-    _assert_policy_input_holds_the_decision(fork_b, text_b)
+
+    def target_ref(display_id: int) -> dict[str, object]:
+        return {"kind": "object", "id": {"entity": display_id, "incarnation": 0}}
+
+    current_hashes: set[str] = set()
+    native_digests: set[str] = set()
+    for order, text_order in (
+        ([373, 374], "P12 (Wind Drake), P13 (Wind Drake)"),
+        ([374, 373], "P13 (Wind Drake), P12 (Wind Drake)"),
+    ):
+        branch = copy_env.snapshot().restore()
+        for display_id in order:
+            subjects = json.loads(branch.decision_offer_subjects_json(0))
+            [index] = [
+                i
+                for i, choices in enumerate(subjects)
+                if choices and choices[0]["object"]["subject"] == target_ref(display_id)
+            ]
+            offer = capture_text_decision(branch)
+            submit_response(branch, offer, offer.actions[index].reference)
+        branch = branch.snapshot().restore()
+        native_digests.add(branch.state_digest())
+        decision = capture_text_decision(branch)
+        assert render_decision(decision.capture_json).text == decision.text
+        assert f"New targets chosen so far: {text_order}." in decision.text
+        assert "Decline keeps target 3: P11 (Llanowar Elves)." in decision.text
+        assert "1 assigned to Llanowar Elves" in decision.text
+        _assert_policy_input_holds_the_decision(branch, decision)
+
+        context = decision_surface_view(branch, 0)["decision_context"]
+        retarget = context["retarget"]
+        assert [target["subject"] for target in retarget["chosen"]] == [
+            target_ref(display_id) for display_id in order
+        ]
+        assert retarget["keep"]["target"]["subject"] == target_ref(372)
+        assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
+
+        obs = branch.observation_for_player(0)
+        academy = GameSession(trace_dir=tmp_path)
+        academy.human_seat = 0
+        academy.env = branch
+        academy.obs = obs
+        recovery = academy.current_recovery("reconnect")
+        assert (
+            recovery["frame"]["projection"]["decision_context"]["retarget"] == retarget
+        )
+
+        current = recorded_viewer_frame(
+            {
+                "match_id": "biogenic-upgrade",
+                "viewer_frame_version": VIEWER_FRAME_VERSION,
+            },
+            obs,
+            branch,
+            revision=2,
+        )
+        assert current["projection"]["decision_context"]["retarget"] == retarget
+        current_hashes.add(current["frame_hash"])
+        retained = recorded_viewer_frame(
+            {
+                "match_id": "biogenic-upgrade",
+                "viewer_frame_version": "native-decision-context-v1",
+            },
+            obs,
+            branch,
+            revision=2,
+        )
+        assert "retarget" not in retained["projection"]["decision_context"]
+        assert retained["frame_hash"] == (
+            "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
+        )
+
+        _choose(branch, "Decline")
+        copy, original = branch.observation_for_player(0).stack_objects
+        assert copy.is_copy
+        assert [target.permanent_id for target in copy.targets] == [*order, 372]
+        assert [target.permanent_id for target in original.targets] == [370, 371, 372]
+    assert len(native_digests) == len(current_hashes) == 2
 
 
 def test_savage_ventmaw_end_of_turn_mana_renders_in_text_and_academy() -> None:

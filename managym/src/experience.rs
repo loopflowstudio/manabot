@@ -803,6 +803,26 @@ pub struct DecisionContextView {
     /// Targets of committed spell copies, in resolution order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copy_order: Vec<DecisionObjectView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retarget: Option<RetargetView>,
+}
+
+/// Slot order comes from the suspended target assignment. A target without a
+/// visible live reference still occupies its slot.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetargetView {
+    pub chosen: Vec<Option<DecisionObjectView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<KeepTargetView>,
+}
+
+/// Present when the next slot has a Keep offer, even if its target has left.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepTargetView {
+    #[serde(deserialize_with = "deserialize_required_nullable")]
+    pub target: RequiredNullable<DecisionObjectView>,
 }
 
 /// One object's payment toward the pending cost: "sacrificed Gray Ogre to
@@ -894,6 +914,7 @@ impl LegacyHeroObservation {
                     || context.reserved_sacrifice.0.is_some()
                     || !context.paid.is_empty()
                     || !context.copy_order.is_empty()
+                    || context.retarget.is_some()
                     || context.mana_cost.0.is_some()
                     || context.chosen_mode.0.is_some())
         })

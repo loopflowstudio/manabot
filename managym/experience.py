@@ -187,6 +187,17 @@ class PaidView(ProtocolModel):
     )
 
 
+class KeepTargetView(ProtocolModel):
+    target: DecisionObjectView | None
+
+
+class RetargetView(ProtocolModel):
+    chosen: list[DecisionObjectView | None]
+    keep: KeepTargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class DecisionContextView(ProtocolModel):
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     recent_facts: list[str]
@@ -209,6 +220,9 @@ class DecisionContextView(ProtocolModel):
     )
     copy_order: list[DecisionObjectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
+    )
+    retarget: RetargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
 
@@ -787,6 +801,7 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid
                 or self.decision_context.copy_order
+                or self.decision_context.retarget is not None
             )
         ):
             raise ValueError("decision context is not oriented to its acting viewer")

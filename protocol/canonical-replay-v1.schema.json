@@ -800,6 +800,16 @@
         "reserved_sacrifice": {
           "$ref": "#/$defs/RequiredNullable2"
         },
+        "retarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "$ref": "#/$defs/RequiredNullable2"
         },
@@ -1064,6 +1074,19 @@
         "confirm_label",
         "action_type",
         "focus"
+      ]
+    },
+    "KeepTargetView": {
+      "description": "Present when the next slot has a Keep offer, even if its target has left.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/RequiredNullable2"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target"
       ]
     },
     "KeywordAbilityView": {
@@ -3396,6 +3419,39 @@
       "additionalProperties": false,
       "required": [
         "kind"
+      ]
+    },
+    "RetargetView": {
+      "description": "Slot order comes from the suspended target assignment. A target without a\nvisible live reference still occupies its slot.",
+      "type": "object",
+      "properties": {
+        "chosen": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionObjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeepTargetView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "chosen"
       ]
     },
     "ScheduleView": {

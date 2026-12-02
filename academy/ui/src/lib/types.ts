@@ -309,6 +309,16 @@ export interface PaidView {
   object?: DecisionObjectView;
 }
 
+export interface KeepTargetView {
+  target: DecisionObjectView | null;
+}
+
+export interface RetargetView {
+  /** Chosen slots in order, including slots without a live reference. */
+  chosen: (DecisionObjectView | null)[];
+  keep?: KeepTargetView | null;
+}
+
 export interface DecisionContextView {
   pending?: string[];
   recent_facts: string[];
@@ -326,6 +336,7 @@ export interface DecisionContextView {
   paid?: PaidView[];
   /** Targets of committed spell copies, in resolution order. */
   copy_order?: DecisionObjectView[];
+  retarget?: RetargetView | null;
 }
 
 export interface StackEntryView {

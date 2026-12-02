@@ -2,8 +2,8 @@
 
 Arena games, replay and checkpoint scenarios record the acting player's
 redacted protocol-v1 frame and the Command chosen from its offers. Current
-records bind the observer's native continuation. Retained evidence keeps the
-original frame projection. Torch-free: game children import it.
+records bind the observer's native continuation. Replay uses the projection
+recorded with the game. Torch-free: game children import it.
 """
 
 from __future__ import annotations
@@ -29,7 +29,8 @@ from managym.experience_projection import (
     serialize_observation,
 )
 
-VIEWER_FRAME_VERSION = "native-decision-context-v1"
+_VIEWER_FRAME_V1 = "native-decision-context-v1"
+VIEWER_FRAME_VERSION = "native-decision-context-v2"
 
 
 def recorded_viewer_frame(
@@ -40,7 +41,7 @@ def recorded_viewer_frame(
 ) -> dict[str, Any]:
     """Rebuild the frame under the projection bound by the game record."""
     version = game.get("viewer_frame_version")
-    if version not in (None, VIEWER_FRAME_VERSION):
+    if version not in (None, _VIEWER_FRAME_V1, VIEWER_FRAME_VERSION):
         raise ValueError(f"unsupported viewer frame version: {version!r}")
     return build_viewer_frame(
         raw,
@@ -48,7 +49,8 @@ def recorded_viewer_frame(
         revision=revision,
         content_hash=UNVERSIONED_CONTENT_HASH,
         asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-        engine=engine if version == VIEWER_FRAME_VERSION else None,
+        engine=engine if version is not None else None,
+        viewer_frame_version=version,
     )
 
 
@@ -64,6 +66,7 @@ def build_viewer_frame(
     content_hash: str,
     asset_manifest_hash: str,
     engine: managym.Env | None = None,
+    viewer_frame_version: str | None = VIEWER_FRAME_VERSION,
 ) -> dict[str, Any]:
     """Build the protocol frame for exactly the acting player's observation."""
 
@@ -72,6 +75,8 @@ def build_viewer_frame(
     if engine is not None:
         context = json.loads(engine.decision_context_json(actor))
         if context is not None:
+            if viewer_frame_version == _VIEWER_FRAME_V1:
+                context.pop("retarget", None)
             projection["decision_context"] = context
     redact_observation(projection)
     actions = describe_actions(raw)

@@ -10,7 +10,7 @@
    */
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
-  import type { ExperienceFrame } from '$lib/types';
+  import type { DecisionObjectView, ExperienceFrame } from '$lib/types';
   import type { HistoryLine, HistoryTurn } from './history';
   import type { Segment } from './tell';
   import { offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
@@ -410,6 +410,16 @@
               <ManaText text={label} size={13} />
             </button>
           {/snippet}
+          {#snippet targetReference(target: DecisionObjectView | null)}
+            {#if !target}
+              <span>Target unavailable</span>
+            {:else if target.subject.kind === 'object' && battlefield.some(permanent => permanent.id === target.display_id)}
+              {@const sameName = battlefield.some(permanent => permanent.name === target.label && permanent.id !== target.display_id)}
+              {@render inspectPermanent(target.display_id, sameName ? `${target.label} · #${target.display_id}` : target.label)}
+            {:else}
+              <ManaText text={target.label} size={13} />
+            {/if}
+          {/snippet}
           {#if paid.length}
             <div class="committed" data-testid="decision-committed">
               <h3 class="type-caption text-ink-3">Committed to this cost</h3>
@@ -431,13 +441,29 @@
               <h3 class="type-caption text-ink-3">Copies to resolve in this order</h3>
               <ol>
                 {#each context.copy_order as recipient (recipient.display_id)}
-                  {@const sameName = battlefield.some(permanent => permanent.name === recipient.label && permanent.id !== recipient.display_id)}
                   <li class="type-body text-ink">
-                    {@render inspectPermanent(recipient.display_id, sameName ? `${recipient.label} · #${recipient.display_id}` : recipient.label)}
+                    {@render targetReference(recipient)}
                   </li>
                 {/each}
               </ol>
             </div>
+          {/if}
+          {#if context?.retarget}
+            {#if context.retarget.chosen.length}
+              <div class="target-order" data-testid="retarget-chosen">
+                <h3 class="type-caption text-ink-3">Selected targets</h3>
+                <ol>
+                  {#each context.retarget.chosen as target, slot (slot)}
+                    <li class="type-body text-ink">{@render targetReference(target)}</li>
+                  {/each}
+                </ol>
+              </div>
+            {/if}
+            {#if context.retarget.keep}
+              <p class="type-caption text-ink-3" data-testid="retarget-keep">
+                Decline keeps target {context.retarget.chosen.length + 1} · {@render targetReference(context.retarget.keep.target)}
+              </p>
+            {/if}
           {/if}
           {#if hint}<p class="type-caption text-ink-3 hint" data-testid="decision-hint">{hint}</p>{/if}
         {/if}
@@ -605,7 +631,7 @@
   .committed ol { list-style: none; margin: 2px 0 0; padding: 0; }
   .committed li { padding-left: 10px; border-left: 2px solid var(--planned); line-height: 20px; }
   .committed li + li { margin-top: 2px; }
-  .copy-order ol { list-style: decimal; margin: 2px 0 0; padding-left: 1.5rem; }
+  .copy-order ol, .target-order ol { list-style: decimal; margin: 2px 0 0; padding-left: 1.5rem; }
   .card-ref { text-align: left; text-decoration: underline; text-underline-offset: 2px; }
   .primary:disabled { background: var(--bg-muted); color: var(--text-secondary); opacity: 1; }
   .secondary { width: 100%; height: auto; min-height: 32px; padding-block: 5px; justify-content: flex-start; text-align: left; white-space: normal; }

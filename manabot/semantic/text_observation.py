@@ -608,6 +608,8 @@ class _Renderer:
     def decision_object(self, value: DecisionObject) -> str:
         if value.subject.kind == "player" and isinstance(value.subject.id, int):
             return self.seats[value.subject.id]
+        if value.subject.kind == "stack" and isinstance(value.subject.id, int):
+            return self.name(value.subject.id)
         if value.subject.kind != "object" or not isinstance(
             value.subject.id, ObjectRenderId
         ):
@@ -1506,7 +1508,28 @@ class _Renderer:
             "target_shares",
             "retarget",
         }:
-            lines.extend(context.pending)
+            # Older captures carry the retarget prefix only as a summary.
+            lines.extend(
+                fact
+                for fact in context.pending
+                if context.retarget is None
+                or not fact.startswith("New targets chosen so far: ")
+            )
+        if context.retarget is not None:
+            chosen = context.retarget.chosen
+            if chosen:
+                lines.append(
+                    "New targets chosen so far: "
+                    + ", ".join(
+                        self.decision_object(target) if target else "unavailable"
+                        for target in chosen
+                    )
+                    + "."
+                )
+            if context.retarget.keep is not None:
+                target = context.retarget.keep.target
+                label = self.decision_object(target) if target else "unavailable"
+                lines.append(f"Decline keeps target {len(chosen) + 1}: {label}.")
         if context.chosen_mode is not None:
             lines.append(f"Chosen mode: {context.chosen_mode + 1}.")
         if context.targets:

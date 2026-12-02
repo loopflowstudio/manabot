@@ -244,6 +244,8 @@ describe('experience protocol v1 conformance', () => {
       StackEntryView: 'StackEntryView',
       DecisionObjectView: 'DecisionObjectView',
       DecisionTargetView: 'DecisionTargetView',
+      KeepTargetView: 'KeepTargetView',
+      RetargetView: 'RetargetView',
       PaidView: 'PaidView',
       OfferSubjectView: 'OfferSubjectView',
       LegacyCardTypesView: 'CardTypes',

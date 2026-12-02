@@ -76,14 +76,27 @@ struct TargetChange {
 }
 
 impl Game {
+    fn retargeted_stack_object<'a>(&'a self, object: &'a Retargeted) -> Option<&'a StackObject> {
+        match object {
+            Retargeted::Stack(target) => {
+                Some(&self.state.stack_objects[self.stack_index_of(*target)?])
+            }
+            Retargeted::Copy(copy) => Some(&copy.stacked),
+        }
+    }
+
+    pub(crate) fn inherited_target(&self, object: &Retargeted, slot: usize) -> Option<Target> {
+        self.retargeted_stack_object(object)?
+            .targets()
+            .get(slot)
+            .copied()
+    }
+
     fn target_change(&self, object: &Retargeted) -> Option<TargetChange> {
-        let (stacked, face, live) = match object {
-            Retargeted::Stack(target) => (
-                &self.state.stack_objects[self.stack_index_of(*target)?],
-                None,
-                Some(*target),
-            ),
-            Retargeted::Copy(copy) => (&copy.stacked, copy.face.as_ref(), None),
+        let stacked = self.retargeted_stack_object(object)?;
+        let (face, live) = match object {
+            Retargeted::Stack(target) => (None, Some(*target)),
+            Retargeted::Copy(copy) => (copy.face.as_ref(), None),
         };
         let original = stacked.targets().to_vec();
         let indices = stacked.target_req_indices();

@@ -652,6 +652,24 @@ fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
         serde_json::to_value(frame).unwrap()
     );
     for branch in [&mut s, &mut restored] {
+        let context = branch.game().decision_context(PlayerId(0)).unwrap();
+        let retarget = context.retarget.unwrap();
+        let [Some(chosen)] = retarget.chosen.as_slice() else {
+            panic!("expected the first target slot to contain seat 1");
+        };
+        assert_eq!(
+            chosen.subject,
+            managym::experience::SubjectRef::Player {
+                id: managym::experience::PlayerId(0),
+            }
+        );
+        assert!(retarget.keep.unwrap().target.0.is_none());
+        assert!(branch
+            .game()
+            .decision_context(PlayerId(1))
+            .unwrap()
+            .retarget
+            .is_none());
         let before = witness(branch.game());
         assert!(matches!(
             branch.game_mut().execute_semantic_command(&first),

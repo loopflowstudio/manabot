@@ -1830,6 +1830,17 @@
             }
           ]
         },
+        "retarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetargetView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "source": {
           "anyOf": [
             {
@@ -2339,6 +2350,26 @@
         "focus"
       ],
       "title": "InteractionOffer",
+      "type": "object"
+    },
+    "KeepTargetView": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecisionObjectView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "KeepTargetView",
       "type": "object"
     },
     "KeywordAbilityView": {
@@ -4482,6 +4513,41 @@
         "kind"
       ],
       "title": "RestrictionView",
+      "type": "object"
+    },
+    "RetargetView": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DecisionObjectView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Chosen",
+          "type": "array"
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeepTargetView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "chosen"
+      ],
+      "title": "RetargetView",
       "type": "object"
     },
     "SampledWorldRobustness": {
