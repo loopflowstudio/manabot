@@ -137,3 +137,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 35. **Pass 17 checks**: nextest rejected a separate config that inherited
     `ci` from the workspace file. The job appends its profile to a temporary
     copy of that file. The support-only sample times the added card batch.
+36. **Fourteenth concept review** (`ef7fec838`): rules and state edits add the
+    existing whole card batch (1a, not leaving cross-set behavior to the PR gate);
+    verifier and benchmark script edits select Python Unit (2a, not also
+    Integration). LOO-1142 stays deferred. Both fixes are Pass 18; agent sources
+    keep their own routes.
