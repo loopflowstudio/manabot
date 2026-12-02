@@ -35,3 +35,9 @@
 - (compress) Keep the record format and recovery decisions from pass 11. Policy construction receives a copy of the settings with the staged paths. The attempt retains the original settings and portable input references.
 - (ship-review implementation) Use the existing release preflight test suite for removal deadlines. Label the shared object-attention call only during a profiling sample so ordinary training and replay timings keep their existing call paths.
 - (compress) Check the default collection row limit and decision schedule in the emitted run record. That fixture exercises both fields through the training entry point.
+
+## Headless ship-review (2026-12-02)
+
+- Kept the admitted record and the 0.4.0 cutoff. The preceding pass covered the deadline, profiler and shared header, and QA reproduced the run from its record. Kept the existing Etude pointer authority and the interim stabilizer receipt.
+- MTG-650 already owns the remaining Manabot admission gaps. Filed Etude 86f7ee for the related handoff, publication and retention work. Filed MTG-667 for the 0.4.0 migration and MTG-668 for the other training loops. The snapshot portability idea and pre-existing profiler capture cleanup can wait.
+- Delivery owns the Academy History recheck. The same browser scenario failed on the PR base at a different assertion. The PR's only Rust hunk is a comment, and paired Engine Budget samples preserve the full native workloads and digests.

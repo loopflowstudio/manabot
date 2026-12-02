@@ -421,3 +421,5 @@ findings f2–f6 were not answered; kept as built.
 
 None in scope. Realign (decision pass 1, 2026-12-02): advance. Full CI runs
 on the PR; MTG-650 and the Etude Tasks above carry the deferred work.
+
+Ship-review (2026-12-02), after the recovery system was explained: Jack Heart said "that sounds prettty reasonable tbh" (scope question 1: ship as is), following "ship it".

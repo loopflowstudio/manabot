@@ -1,4 +1,4 @@
-at: c8098972f99b0f74e2d8c293b18e09c2ef1ec365
+at: 023ae6b18ee8f07dd0444a5675f3417af447457b
 first:
   - path: docs/training.md
     why: Inspect a run and reconstruct its inputs
@@ -11,7 +11,7 @@ first:
   - path: manabot/model/architecture.py
     why: Historical omissions preserve architecture identities
   - path: manabot/training/learning.py
-    why: Default z-loss and saved learning settings
+    why: Default z-loss and recorded learning settings
   - path: manabot/training/state/training_setup.py
     why: Setup shared by attempt records and saves
   - path: manabot/training/state/policy_sources.py
@@ -19,15 +19,17 @@ first:
   - path: manabot/training/state/run_record.py
     why: Attempt history, initial config and inherited saves
   - path: manabot/training/state/continuation.py
-    why: One header encoding for export and restore
+    why: Shared header encoding for export and restore
   - path: manabot/training/loops/self_play.py
-    why: Admission and publication in both training loops
+    why: Both loops admit inputs before recording attempts
   - path: experiments/eval_precision_profile.py
-    why: Attribute native and normalized attention to one bucket
+    why: Measure native and normalized object attention
+  - path: managym/src/python/layout_bindings.rs
+    why: Mark flat layout keywords for 0.4.0 removal
   - path: tests/training/test_training_run_record.py
     why: Explicit defaults, retained inputs and child recovery
   - path: tests/training/test_self_play_loop.py
-    why: Legacy save admission and actionable refusal messages
+    why: Legacy save admission and recovery instructions
   - path: tests/training/test_cross_backend_continuation.py
     why: Saved Adam state survives backend transitions
   - path: tests/infra/test_release.py
@@ -37,5 +39,5 @@ first:
   - path: tests/model/test_attention_stabilization.py
     why: Fresh defaults and historical identity checks
   - path: .lf/qa/training.md
-    why: Reproduce raw and EMA weights from a record
+    why: Reproduce raw and EMA weights from records
 hide: []
