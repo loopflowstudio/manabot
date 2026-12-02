@@ -1,12 +1,16 @@
-at: 8f90fb22ab88b55232944859798c177b30e67660
+at: b6fde6ec1ee1a0943ad18b4c3a2d8a3b2b13988e
 first:
+  - path: docs/benchmarks/engine-rebuild.md
+    why: Profile decision, first edits and dev artifact reuse
   - path: docs/benchmarks/worktree-seeding.md
     why: Timings, registration checks and reproduction
   - path: docs/development.md
-    why: Installed hook and checkout workflow
+    why: Installed hook and current Cargo profiles
   - path: scripts/bench_card_rebuild.py
-    why: Alternating seeds and cold targets with shared cache
+    why: Paired checkout and profile benchmarks
   - path: tests/infra/test_bench_card_rebuild.py
-    why: Command resource timing and cache reset tests
+    why: Profile override, resource timing and cache checks
+  - path: docs/benchmarks/engine-rebuild.json
+    why: Per-command build and profile receipts
   - path: docs/benchmarks/worktree-seeding.json
     why: Per-checkout Cargo and cache receipts

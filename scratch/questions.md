@@ -21,3 +21,10 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 9. **Obsolete root seed**: removed this checkout's generated `target/`. The
    other Task's checkout was left alone. The nested-workspace hook ignores
    the obsolete root seed.
+10. **Profile comparison**: use the same revision and vary the Cargo test
+    profile on the command line. Keep gameplay stable by editing card
+    text and adding comments to the Rust rules, agent and binding modules.
+    Run each first test in a separate seeded worktree, and use the unedited
+    pair for the test-to-dev artifact reuse probe with matching engine features.
+    Check the Python-featured crate with Cargo after the plain build hit
+    undefined Python symbols at the macOS link step.

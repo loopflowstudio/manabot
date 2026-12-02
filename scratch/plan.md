@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Pass 1 verified the nested target hook with three paired
-cohorts. Pass 2 measures the first state+card edit in a seeded worktree. The
-concept review choices are marked **[review]**.
+Status 2026-12-01: Pass 1 verified target seeding. Pass 2 measured whole-profile
+incremental and retained the shipped Cargo profiles. Pass 3 starts with the
+Python crate compile probe. The concept review choices are marked **[review]**.
 
 ## Done when
 
@@ -105,15 +105,8 @@ concept review choices are marked **[review]**.
 ### Pass 1 — Done
 - `8f90fb22a`: six directed tests passed, median 5.10 s seeded vs. 11.87 s cold and 59 vs. 0 fresh Cargo units. Use the real `managym/target` seed for Pass 2. LOO-1142 owns the upstream fix and co-change path argument. Reinstall and verify the Machine copy once it lands. No cache-cap change from these windows.
 
-### Pass 2 — Whole test profile incremental, led by the state+card edit
-- Arms: current profiles vs. `[profile.test] incremental = true` (dev stays
-  `false`; delete the stale `managym-cards` override). Edit shapes in seeded fresh
-  worktrees: state+card (lead), flow+card, card-only (tla, lea), agent+python, unedited first test.
-- Gate ranks the **first edit in a seeded worktree** above the repeat edit (seeds
-  exclude `incremental/`). Count engine compiles in a worktree running both a dev
-  build and a test build (dev/test artifact sharing may break). Report incremental
-  bytes per worktree × live worktrees against free disk.
-- Commit `docs/benchmarks/engine-rebuild.{json,md}`.
+### Pass 2 — Done
+- `b6fde6ec1`: three pairs per shape, 43 directed passes and 12 dev commands. First state+card 47.49 → 45.74 s, repeat 38.42 → 17.39 s, unedited checkout-to-pass 4.95 → 40.10 s. Use the shipped Cargo profiles for Pass 3. [Report and receipts](../docs/benchmarks/engine-rebuild.md).
 
 ### Pass 3 — Split 1 step 1 (python + policy_input into the top crate)
 - First a compile probe: `cargo check --manifest-path managym/Cargo.toml --features python`
@@ -135,18 +128,15 @@ concept review choices are marked **[review]**.
   (disk cleanup, rustc upgrade, sccache, 16 GB → 1–2 concurrent builds), Modal
   hourly vs. a monthly dedicated server with persistent cache (current published
   prices, break-even hours). Recommendation → PR description + Infrastructure Wave memory.
-- Reconcile the pre-written docs (`docs/development.md`, `managym/README.md`) with
-  what Passes 1–3 actually keep (revert the Pass 2 test-profile incremental line in
-  `docs/development.md` or the Pass 3 `managym` crate boundary in `managym/README.md`
-  if either fails its gate) and add links to the committed benchmark reports
-  (`docs/benchmarks/worktree-seeding.md`, `docs/benchmarks/engine-rebuild.md`).
-  Note in closeout that Pass 1 delivers MTG-264's warm-Rust-build half.
+- Reconcile `managym/README.md` with the crate boundary Pass 3 keeps. The
+  development guide links both committed benchmark reports. Note in closeout
+  that Pass 1 delivers MTG-264's warm-Rust-build half.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
-  cold fallback) and the `[profile.test]` incremental paragraph under
-  `## Validation by change area` (conditional on Pass 2 gate).
+  cold fallback) and the test profile in `## Validation by change area`, reconciled
+  with the Pass 2 measurements.
 - `managym/README.md` — `## Architecture` crate boundary and `## Build and test`
   `cargo check -p managym --features python` for `src/python/` + `src/policy_input/`
   in the top `managym` crate (conditional on Pass 3 gate).
