@@ -210,3 +210,12 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   the original context and preserves its target summary text, and the reader
   for unversioned records still uses the original frame projection. The
   retarget field is additive in the Experience and decision capture schemas.
+
+## Pass 9 choices (2026-12-02)
+
+- `native-decision-context-v2` is branch-only, so Pass 9 changes its retarget
+  projection in place rather than adding v3. Concept-review question 3 is
+  answered by that: no retained Arena evidence binds v2.
+- A pending copy whose original left the stack is identified by its captured
+  public label alone (concept-review question 1); revisit if review finds two
+  same-named pending copies in one decision.
