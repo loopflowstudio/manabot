@@ -25,8 +25,9 @@ use crate::{
     },
     state::{
         ability::DayNight,
-        card::{Keyword, Keywords},
-        game_object::{ObjectId, ObjectKind, PermanentId},
+        card::{Keyword, Keywords, StaticAbility},
+        effect::Modification,
+        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
     },
 };
@@ -152,7 +153,29 @@ impl Game {
         {
             return entry.face;
         }
-        if self.entry_keywords(object, entry).has(Keyword::Daybound) {
+        let daybound = if card.form.is_none()
+            && entry.counters.is_empty()
+            && self.state.effects.is_empty()
+            && card.statics.iter().all(preserves_daybound)
+            && [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
+                self.state.zones.size(ZoneType::Command, seat) == 0
+                    && self
+                        .state
+                        .zones
+                        .battlefield_objects(seat)
+                        .iter()
+                        .all(|&id| self.state[id].statics.iter().all(preserves_daybound))
+            }) {
+            let printed = card.keywords.has(Keyword::Daybound);
+            debug_assert_eq!(
+                printed,
+                self.entry_keywords(object, entry).has(Keyword::Daybound)
+            );
+            printed
+        } else {
+            self.entry_keywords(object, entry).has(Keyword::Daybound)
+        };
+        if daybound {
             EntryFace::Transformed
         } else {
             entry.face
@@ -175,5 +198,21 @@ impl Game {
         };
         let id = probe.install_permanent(object, controller, entry, 0, false);
         probe.characteristics(id).keywords
+    }
+}
+
+/// Check the printed statics, even ones currently suppressed or conditional:
+/// adding the entrant can change which of them apply on the prospective board.
+fn preserves_daybound(ability: &StaticAbility) -> bool {
+    match ability {
+        StaticAbility::KeywordGrant(grant) => !grant.keywords.has(Keyword::Daybound),
+        StaticAbility::Continuous(effect) => effect.modifications.iter().all(|part| match part {
+            Modification::AddKeywords(keys) | Modification::LoseKeywords(keys) => {
+                !keys.has(Keyword::Daybound)
+            }
+            Modification::ModifyPt { .. } | Modification::SetBasePt { .. } => true,
+            _ => false,
+        }),
+        _ => false,
     }
 }

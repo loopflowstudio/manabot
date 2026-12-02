@@ -28,7 +28,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType, EntryScope,
-            GraveyardExileCost, Keyword, Keywords, ReplacementEffect, StaticAbility, StaticScope,
+            GraveyardExileCost, Keyword, Keywords, ReplacementEffect, StaticAbility,
+            StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
@@ -1661,6 +1662,26 @@ fn a_card_granted_daybound_enters_transformed_at_night() {
             "no transform trigger"
         );
     }
+}
+
+#[test]
+fn an_entrants_own_keyword_grant_can_make_it_enter_transformed_at_night() {
+    let mut s = five_color_setup(&["Concealing Curtains"]);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    let curtains = cast(&mut s, "Concealing Curtains");
+    s.game_mut().state[curtains]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: None,
+            keywords: Keywords::of(&[Keyword::Daybound]),
+        }));
+    settle(&mut s);
+    let eye = only(&s, 0, "Revealing Eye");
+    assert_eq!(
+        s.game().state.permanents[eye].as_ref().unwrap().transforms,
+        0
+    );
 }
 
 /// A replacement can give the entrant daybound as it enters: with "other
