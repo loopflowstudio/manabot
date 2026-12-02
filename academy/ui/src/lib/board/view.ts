@@ -414,7 +414,19 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays where it is.
+    // A spell is on the stack from its announcement (CR 601.2a): mark its own
+    // entry, matched by identity so a same-named spell is never taken for it.
+    const native = kind === 'spell'
+      ? items.find(item => item.entry.kind === 'spell' && (item.entry.object_id ?? item.card?.id) === source.display_id)
+      : undefined;
+    if (native) {
+      native.announcing = kind;
+      return items;
+    }
+    // Recordings made before the stack carried the announced spell, and an
+    // activation being announced, get a row of their own. A spell's card is
+    // drawn here rather than in its zone (hand, graveyard, exile); an
+    // ability's source stays where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };

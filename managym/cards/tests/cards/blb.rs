@@ -276,6 +276,86 @@ fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
     assert_eq!(s.life(0), 20);
 }
 
+/// Targets are declared before costs are paid (CR 601.2c, h). While the
+/// Food is chosen, Feed the Cycle already names Cackling Prowler for both
+/// viewers, and the Prowler's ward, triggered by becoming a target, waits
+/// until the cast finishes (CR 702.21a); a fork at that choice carries
+/// both, and paying puts ward above the spell. Gray Ogre has no ward.
+#[test]
+fn feed_the_cycle_names_its_target_and_ward_waits_while_it_forages() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, Scenario},
+        inspect::top_spell,
+        play::{cast_card, fork_selecting, pass_until, pay_rest, select_card},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, stack_object::StackObject},
+    };
+    for name in ["Cackling Prowler", "Gray Ogre"] {
+        let warded = name == "Cackling Prowler";
+        let mut s = five_color_unfunded_setup(&["Feed the Cycle", "Cackling Prowler", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, name);
+        s.force_permanent_on_battlefield(0, "Swamp");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        let food = s
+            .game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        let food = s.game().state.permanents[food].as_ref().unwrap().object;
+        let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+        cast_card(&mut s, feed);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+
+        let announced = |s: &Scenario| {
+            assert_eq!(top_spell(s).targets, vec![Target::Permanent(victim)]);
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let observation = Observation::for_player(s.game(), viewer);
+                assert_eq!(observation.stack_objects.len(), 1);
+                assert_eq!(observation.stack_objects[0].targets.len(), 1, "{viewer:?}");
+            }
+            assert_eq!(s.game().state.pending_triggers.len(), usize::from(warded));
+        };
+        announced(&s);
+        let finish = |mut s: Scenario| {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                pay_rest(&mut s);
+            }
+            assert!(s.game().state.pending_triggers.is_empty());
+            let stack: Vec<bool> = s
+                .game()
+                .state
+                .stack_objects
+                .iter()
+                .map(|item| matches!(item, StackObject::Spell(_)))
+                .collect();
+            assert_eq!(
+                stack,
+                if warded {
+                    vec![true, false]
+                } else {
+                    vec![true]
+                },
+                "{name}: ward goes above the spell"
+            );
+            s
+        };
+        let mut fork = fork_selecting(&s, food);
+        if fork.action_space().kind == ActionSpaceKind::PayOrNot {
+            announced(&fork);
+        }
+        fork = finish(fork);
+        select_card(&mut s, food);
+        let s = finish(s);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            fork.game().state.stack_objects.len()
+        );
+    }
+}
+
 fn convocation_draw(s: &mut crate::support::game::Scenario) {
     use crate::support::play::activate_named;
     use managym::state::zone::ZoneType;

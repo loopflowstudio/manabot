@@ -44,7 +44,7 @@ use crate::{
         payment::PaymentReceipt,
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
-        stack_object::{ActivatedAbilityOnStack, StackObject},
+        stack_object::{ActivatedAbilityOnStack, SpellOnStack, StackObject},
         subtype::CreatureTypes,
         zone::ZoneType,
     },
@@ -1059,6 +1059,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
+        self.announced_spell_mut(object).x = cast.x;
         match self.fixed_cast_cost_choices(player, object, cast) {
             Some(fixed) => self.begin_mode_selection(player, object, fixed),
             None => {
@@ -1299,6 +1300,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
+        self.announced_spell_mut(object).kicked = cast.kicked;
         if cast.spell(self, object).spell_modes().is_some() {
             if self.legal_spell_modes(player, object, cast).is_empty() {
                 return Err(AgentError("no legal spell mode".into()));
@@ -1329,6 +1331,7 @@ impl Game {
         if chooser != player || !self.legal_spell_modes(player, object, cast).contains(&mode) {
             return Err(AgentError("illegal spell mode".into()));
         }
+        self.announced_spell_mut(object).mode = Some(mode);
         self.advance_target_selection(SpellTargeting::new(player, object, cast, Some(mode)))
     }
 
@@ -1704,6 +1707,14 @@ impl Game {
             target_divisions: targeting.target_divisions,
             target_shares: Vec::new(),
         };
+        // CR 601.2c: the declared targets belong to the spell, and each
+        // permanent becomes its target now; ward waits for the cast to finish.
+        let on_stack = self.announced_spell_mut(spell.object);
+        on_stack.targets = spell.targets.clone();
+        on_stack.target_req_indices = spell.target_req_indices.clone();
+        on_stack.target_divisions = spell.target_divisions.clone();
+        self.emit_permanents_targeted(&spell.targets, Target::StackSpell(spell.object), player);
+        self.process_game_events();
         if division > 0 && !spell.targets.is_empty() {
             self.pending_choice = Some(PendingChoice::DivideAmongTargets {
                 player,
@@ -1743,6 +1754,7 @@ impl Game {
             else {
                 unreachable!()
             };
+            self.announced_spell_mut(spell.object).target_shares = spell.target_shares.clone();
             self.begin_payment(player, Operation::Spell(*spell))?;
         }
         Ok(())
@@ -1783,11 +1795,8 @@ impl Game {
         let Operation::Spell(AnnouncedSpell {
             object,
             cast,
-            mode,
             targets,
-            target_req_indices,
-            target_divisions,
-            target_shares,
+            ..
         }) = payment.operation
         else {
             unreachable!("activation prepared before costs")
@@ -1803,26 +1812,10 @@ impl Game {
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
-        // CR 601.2i — the spell on the stack becomes cast with what was
-        // announced and paid.
+        // CR 601.2i — the spell on the stack, which already shows what was
+        // announced, becomes cast with what was paid.
         let paid = u32::from(payment.receipt.total());
-        let spell = self
-            .state
-            .stack_objects_mut()
-            .iter_mut()
-            .find_map(|item| match item {
-                StackObject::Spell(spell) if spell.object == object => Some(spell),
-                _ => None,
-            })
-            .expect("the announced spell is on the stack");
-        spell.targets = targets.clone();
-        spell.target_req_indices = target_req_indices;
-        spell.target_shares = target_shares;
-        spell.target_divisions = target_divisions;
-        spell.kicked = cast.kicked;
-        spell.x = cast.x;
-        spell.mode = mode;
-        spell.spent = payment.receipt;
+        self.announced_spell_mut(object).spent = payment.receipt;
         let total = &mut self.state.turn.history[player.0].mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
@@ -1832,10 +1825,22 @@ impl Game {
             spend_before,
             spend_after,
             object_id: object,
-            targets: targets.clone(),
+            targets,
         });
-        self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
+    }
+
+    /// The spell being announced, which shows each choice as it is made
+    /// (CR 601.2b–d).
+    fn announced_spell_mut(&mut self, object: ObjectId) -> &mut SpellOnStack {
+        self.state
+            .stack_objects_mut()
+            .iter_mut()
+            .find_map(|item| match item {
+                StackObject::Spell(spell) if spell.object == object => Some(spell),
+                _ => None,
+            })
+            .expect("the announced spell is on the stack")
     }
 
     /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or

@@ -508,6 +508,30 @@ describe('the spell being cast', () => {
     expect(view.stack[0]).toMatchObject({ announcing: 'spell', card: { id: source.display_id } });
   });
 
+  it('marks the announced spell\'s own stack entry once, by identity rather than name', () => {
+    const frame = structuredClone(navigation.PAY_OR_NOT.frame);
+    const source = frame.projection.decision_context!.source!;
+    const { agent, opponent } = frame.projection;
+    const card = agent.hand.find(candidate => candidate.id === source.display_id)!;
+    agent.hand = agent.hand.filter(candidate => candidate !== card);
+    agent.stack = [...agent.stack, { ...card, zone: 'stack' }];
+    // An opponent's spell of the same name, below it on the stack.
+    const twin = { ...card, id: 9001, owner_id: opponent.id, zone: 'stack' };
+    opponent.stack = [...opponent.stack, twin];
+    const actor = frame.projection.decision_context!.actor;
+    frame.projection.stack_objects = [
+      { id: 9101, kind: 'spell', controller: actor, label: card.name, object_id: card.id },
+      { id: 9102, kind: 'spell', controller: 1 - actor, label: card.name, object_id: twin.id },
+      ...(frame.projection.stack_objects ?? [])
+    ];
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack.length).toBe(frame.projection.stack_objects.length);
+    expect(view.stack.filter(item => item.announcing)).toHaveLength(1);
+    expect(view.stack[0]).toMatchObject({ announcing: 'spell', entry: { id: 9101 }, card: { id: card.id } });
+    expect(view.stack[1].announcing).toBeUndefined();
+    expect(view.stack[1].card?.id).toBe(twin.id);
+  });
+
   it('names an ability being activated by its source and leaves the source on the battlefield', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const land = frame.projection.agent.battlefield[0];

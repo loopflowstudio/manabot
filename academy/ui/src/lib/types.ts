@@ -315,7 +315,10 @@ export interface DecisionContextView {
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
   chosen_mode: number | null;
-  /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
+  /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a).
+   *  An announced spell is also a `stack_objects` entry whose `object_id` is
+   *  `source.display_id`, showing each choice already made; recordings from
+   *  before that, and activations, carry it only here. */
   announcing?: 'spell' | 'activated_ability';
   /** What objects have already paid toward the cost being paid, in paid order. */
   paid?: PaidView[];

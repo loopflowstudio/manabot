@@ -721,3 +721,32 @@ fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
     }
     assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
 }
+
+/// Kicker is announced before targets (CR 601.2b–c): while Burst
+/// Lightning's target is chosen, the spell on the stack already reads its
+/// kicker for both viewers, and resolution deals the announced damage.
+#[test]
+fn burst_lightning_shows_its_kicker_while_its_target_is_chosen() {
+    use crate::support::inspect::top_spell;
+    use managym::{agent::observation::Observation, state::game_object::Target};
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Burst Lightning"]);
+        crate::support::play::cast(&mut s, "Burst Lightning");
+        if kicked {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert_eq!(top_spell(&s).kicked, kicked);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            assert_eq!(observation.stack_objects.len(), 1);
+            assert_eq!(observation.stack_objects[0].kicked, kicked, "{viewer:?}");
+        }
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(1, if kicked { 16 } else { 18 });
+    }
+}
