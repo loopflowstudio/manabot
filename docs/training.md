@@ -56,9 +56,10 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
   run.json                the job, seed, config and clocks
   ...                     logged rows and tables
   out/
-    config.json           resolved settings and input references from the first committed attempt
-    attempts/             resolved settings, inputs, target and source revision for every admitted attempt
-      0.json              attempt starting at update 0 (one file per start update)
+    runs/elemental/elemental/    records for the elemental experiment and run
+      config.json               settings and inputs from the first committed attempt
+      attempts/                 settings, inputs, target and source revision per attempt
+        0.json                  attempt starting at update 0
     inputs/               content-addressed companions for rosters, policies and inherited saves
     state/                what the next attempt loads
       current.json        names the save to load; written last
@@ -73,9 +74,8 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
 ```
 
 The policy a run trained is its last checkpoint: `out/policies/00003200-ema.safetensors`
-for a recipe that reached update 3200. `out/config.json` and `out/attempts/`
-hold the full resolved settings and input references. The run record describes
-how to retrieve or supply each input. See the [run record](#run-record).
+for a recipe that reached update 3200. The [run record](#run-record) holds the
+full resolved settings and describes how to retrieve or supply each input.
 
 Read `state/` with `json` and safetensors. `current.json` names the committed
 save. Other save folders may be in progress or waiting to be removed.
@@ -195,9 +195,14 @@ and verify baseline runs through the selected backend in explicit CPU float32.
 
 ### Run record
 
-Every `self_play` and `fresh_iteration` run writes its complete resolved
-configuration under `out/` after validating replayed game roots and before its
-first checkpoint or update. Every active field on `SelfPlay`, `ModelConfig`,
+After validating game roots and before its first checkpoint or update,
+`self_play` writes records under `out/runs/<experiment>/<run>/`. The path uses
+both names even when Etude displays a compact address. For example,
+`local` uses `out/runs/local/local/`. A continued run inherits the parent's
+files under the parent's path and writes its own records under the child's
+path. Standalone `fresh_iteration` writes its records directly under `out/`.
+
+Every active field on `SelfPlay`, `ModelConfig`,
 `ObservationConfig`, `DampedPolicyLearning`, `Learning`, and `Kickstart`
 (including defaults such as `attention_qk_norm`, `logit_z_loss`, and
 `max_stack_objects`) is serialized explicitly so a reader does not have to
@@ -209,7 +214,7 @@ jq '{seed, backend, started_at_update,
      qk_norm: .settings.model.attention_qk_norm,
      z_loss: .settings.learning.logit_z_loss,
      stack: .settings.observation.max_stack_objects}' \
-  ~/.etude/track/local/out/config.json
+  ~/.etude/track/local/out/runs/local/local/config.json
 ```
 
 ```json
@@ -226,9 +231,10 @@ jq '{seed, backend, started_at_update,
 After validating the game roots, the loop installs the input files and commits
 the attempt with an atomic write. It then writes `config.json` from the first
 committed attempt for this run address. A refused resume or root-replay failure
-leaves previous attempt records untouched.
+leaves previous records intact. A child whose first admission is refused has
+no records under its address.
 
-- **`out/config.json`** holds the initial admitted `settings` (`SelfPlay` with
+- **`config.json`** holds the initial admitted `settings` (`SelfPlay` with
   `run_settings` expanded), the collector's `reward` settings, `backend`,
   `seed`, `kind`, `recipe`, `etude_run`, `learner_digest`, the configured
   update `horizon`, and `inputs`. It also carries the initial attempt's
@@ -237,7 +243,7 @@ leaves previous attempt records untouched.
   On retry, the loop can recover a missing config from the first committed
   attempt. `fresh_iteration` records `etude_run: null`, runs the configured
   belief trainers' update, and exports their checkpoints alongside the policy.
-- **`out/attempts/<start_update>.json`** holds that attempt's full resolved
+- **`attempts/<start_update>.json`** holds that attempt's full resolved
   settings and input references, its `target_updates` after applying `--until`,
   and the producing `source_commit` and `source_dirty` marker. An attempt
   that restores state records `restored_state_sha256`. A retry at the same
@@ -256,8 +262,8 @@ leaves previous attempt records untouched.
 
     from manabot.training.decks import UniformDecks
 
-    out = Path("~/.etude/track/my-run/out").expanduser()
-    config = json.loads((out / "config.json").read_text())
+    out = Path("~/.etude/track/experiment/job@0/out").expanduser()
+    config = json.loads((out / "runs/experiment/job@0/config.json").read_text())
     deck_ref = config["inputs"]["decks"]
     decks = UniformDecks.model_validate(
         json.loads((out / deck_ref["path"]).read_text())
@@ -269,20 +275,19 @@ leaves previous attempt records untouched.
   - **Pretrained and teacher policies** record the byte SHA-256 and the
     producer experiment, run and update when present. The learner loads the
     admitted bytes. Input references take the place of worker paths in the
-    saved settings. If the producer's output is on the local Etude track
-    and its checksum matches, `artifact` carries an Etude `Input` with the
-    exact raw or EMA file's run address and
-    key relative to that run's folder. A launched run's file can be fetched with
-    `etude fetch RUN NAME`, using the key without its `out/` prefix. Otherwise,
-    `path` names the retained copy at `out/inputs/policy-<sha256>.safetensors`,
-    relative to the consuming run's `out`. Verify the SHA-256 and use that
-    file for `settings.pretrained` or `settings.teacher` when recreating the
-    setup. The policy checksums also enter `learner_digest`, so staging the
-    same inputs under different filenames preserves learner identity.
-  - **Inherited state** is retained once by a continued child. The child's
-    initial attempt and config record `continuation` with the Etude parent
-    identity, clock and value, parent run address, and `save` directory under
-    the child's `out/inputs/state-<sha256>/`. Use `etude fetch CHILD NAME` with
+    saved settings. `path` names the retained copy under the consuming run's
+    `out/inputs/policy-<sha256>.safetensors`. Fetch it with
+    `etude fetch RUN NAME`, using `path` as `NAME`. Verify the SHA-256 and use
+    that file for `settings.pretrained` or `settings.teacher` when recreating
+    the setup. If the producer's output is on the local Etude track and its
+    checksum matches, `artifact` records the exact raw or EMA Etude `Input`
+    as provenance. The policy checksums enter `learner_digest`, so staging
+    the same inputs under different filenames preserves learner identity.
+  - **Inherited state** is retained once by a continued child after game-root
+    validation. The child's initial attempt and config record `continuation`
+    with the Etude parent identity, clock and value, parent run address, and
+    `save` directory under the child's `out/inputs/state-<sha256>/`.
+    Use `etude fetch CHILD NAME` with
     `NAME` set to `<save>/manifest.json` and then each path in the manifest
     relative to `<save>`. The `restored_state_sha256` is the SHA-256 of
     the manifest encoded as compact JSON with sorted keys. Each manifest value
@@ -468,7 +473,7 @@ def self_play(
                 settings, run, backend, collector,
                 policies=AdmittedPolicies(), settings_digest=settings_digest,
                 start_update=counts.updates, target_updates=int(target),
-                etude_run=run.address, kind=kind, recipe=recipe,
+                declaration=run.files.run_file(), kind=kind, recipe=recipe,
                 restored_folder=restored.folder if restored is not None else None,
             )
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
@@ -1539,7 +1544,7 @@ digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `Counts.learning` is refused so a resumed run cannot silently pick up changed
 learning defaults (such as `logit_z_loss`); resume it from the revision that
 started the run. The collector then replays and verifies the
-native game roots before the loop can write `out/config.json`, publish a
+native game roots before the loop can commit the run record, publish a
 milestone or advance the saved update.
 
 Etude compares the config and the seed between attempts and nothing else.

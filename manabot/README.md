@@ -57,8 +57,8 @@ search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
 [Etude evaluation](../docs/evaluation.md#etude-evaluation)
 
 The loop logs completed updates and cumulative transitions, writes its full
-resolved configuration and input references to `out/config.json`,
-`out/attempts/<start_update>.json`, and `out/inputs/`
+resolved configuration and attempt records under `out/runs/<experiment>/<run>/`,
+keeps the inputs they reference under `out/inputs/`
 ([run record](../docs/training.md#run-record)), publishes raw and configured
 EMA policies, and saves the learner, Adam, EMA and counts under `out/state/`
 for the next attempt. Remote storage, rentals and scientific runs require

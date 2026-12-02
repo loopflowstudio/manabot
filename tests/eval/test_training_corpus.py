@@ -370,7 +370,8 @@ def test_pretrained_corpus_follows_the_published_parent_checkpoint(
             updates=1,
         )
     out = tmp_path / "child"
-    reference = json.loads((out / "config.json").read_bytes())["inputs"]["pretrained"]
+    config = json.loads((out / "runs/second/child/config.json").read_bytes())
+    reference = config["inputs"]["pretrained"]
     assert reference["run"] == "parent" and reference["experiment"] is None
     assert reference["update"] == 1
     assert file_sha256(out / reference["path"]) == reference["sha256"] == file_sha256(parent)

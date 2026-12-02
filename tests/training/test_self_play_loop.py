@@ -5,16 +5,17 @@ from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
-from shutil import copyfile, copytree
+from shutil import copyfile, copytree, rmtree
 from typing import BinaryIO, Literal
 from unittest.mock import Mock, call
 
-from etude.errors import EtudeError
+from etude.errors import EtudeError, LauncherError
+from etude.launch.storage.files import select_output
 from etude.out import MEMBERSHIP, OutFiles
 from etude.records import Continuation
 from etude.run import sync
 from etude.spec import Input
-from etude.storage import Artifact, DirectoryStorage, place_artifact, run_prefix
+from etude.storage import DirectoryStorage, run_prefix
 from etude.train.read import read
 from etude.train.tracking import Stopped, track
 import numpy as np
@@ -53,6 +54,7 @@ from manabot.training.learning import (
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
+from manabot.training.rollout import collection
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.rollout.snapshot_vector import RecordedSnapshotVector
 from manabot.training.rollout.snapshots import (
@@ -302,7 +304,8 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         checkpoint = self_play(settings, run, updates=800, kind="smoke", recipe="test")
         address = run.address
     assert checkpoint.name == "00000001-ema.safetensors"
-    config_path = out / "config.json"
+    records = out / "runs/test/policy"
+    config_path = records / "config.json"
     first = config_path.read_bytes()
     config = json.loads(first)
     assert config["etude_run"] == address
@@ -323,7 +326,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert resolved["learning"]["logit_z_loss"] == 1e-4
     assert resolved["observation"]["max_stack_objects"] == 32
     assert SelfPlay.model_validate(resolved) == settings
-    attempt = json.loads((out / "attempts/0.json").read_bytes())
+    attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt == {
         key: value for key, value in config.items() if key != "started_at_update"
     } | {"start_update": 0}
@@ -342,7 +345,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         checkpoint = self_play(changed, run, updates=800, kind="smoke", recipe="test")
     assert checkpoint.name == "00000002-raw.safetensors"
     assert config_path.read_bytes() == first
-    resumed = json.loads((out / "attempts/1.json").read_bytes())
+    resumed = json.loads((records / "attempts/1.json").read_bytes())
     restored_digest = resumed.pop("restored_state_sha256")
     assert len(restored_digest) == 64
     assert resumed == attempt | {
@@ -408,8 +411,9 @@ def test_run_record_recovers_after_each_admission_write(
                 self_play(settings, run, updates=1)
 
     (decks,) = (out / "inputs").glob("decks-*.json")
-    attempt_path = out / "attempts/0.json"
-    config_path = out / "config.json"
+    records = out / "runs/test/policy"
+    attempt_path = records / "attempts/0.json"
+    config_path = records / "config.json"
     assert attempt_path.exists() == (boundary != "decks")
     assert config_path.exists() == (boundary == "config")
     first_attempt = (
@@ -447,6 +451,19 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
     )
     track = tmp_path / "track"
     storage = DirectoryStorage(tmp_path / "storage")
+
+    def membership(address: str) -> OutFiles:
+        return OutFiles.model_validate_json(
+            storage.get(run_prefix(address) + MEMBERSHIP)
+        )
+
+    def fetch_record(address: str, name: str) -> bytes:
+        prefix = run_prefix(address)
+        member = select_output(address, name, (), lambda: membership(address))
+        payload = storage.get(prefix + member.key)
+        assert hashlib.sha256(payload).hexdigest() == member.sha256
+        return payload
+
     monkeypatch.delenv("ETUDE_OUT", raising=False)
     with recording(
         experiment="test",
@@ -460,7 +477,9 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         parent = run.files.run_file()
         assert parent is not None
         parent_out = run.out
-    initial = (parent_out / "config.json").read_bytes()
+    parent_records = parent_out / "runs/test/parent"
+    initial = (parent_records / "config.json").read_bytes()
+    first = (parent_records / "attempts/0.json").read_bytes()
     save_name = json.loads((parent_out / "state/current.json").read_bytes())["save"]
     parent_save = parent_out / "state" / save_name
     original_save = run_record.state_manifest(parent_save)
@@ -477,13 +496,37 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
             storages=(storage,),
         ) as run:
             self_play(settings, run, updates=1)
-        parent_attempt = (parent_out / "attempts/1.json").read_bytes()
+        parent_attempt = (parent_records / "attempts/1.json").read_bytes()
         # Etude's output handoff gives the child the parent's files, including saves.
-        copytree(parent_out, parent_out.parent.parent / "child/out")
+        child_out = parent_out.parent.parent / "child/out"
+        copytree(parent_out, child_out)
         continuation = Continuation(parent=parent.source_key, clock="updates", value=1)
         name = "child"
+        root_refusal = Mock(side_effect=ValueError("collector root mismatch"))
+        with monkeypatch.context() as patch:
+            patch.setattr(collection, "reconstruct_roots", root_refusal)
+            with pytest.raises(ValueError, match="collector root mismatch"):
+                with recording(
+                    experiment="test",
+                    run=name,
+                    clocks=CLOCKS,
+                    directory=track,
+                    seed=SEED,
+                    continues=continuation,
+                    storages=(storage,),
+                ) as run:
+                    self_play(settings, run, updates=2)
+        root_refusal.assert_called_once()
+        assert not list(child_out.glob(".state-*"))
+        assert not list((child_out / "inputs").glob("state-*"))
+        assert not storage.keys(run_prefix("test/child") + "out/inputs/state-")
+        for record in ("config.json", "attempts/0.json", "attempts/1.json"):
+            with pytest.raises(LauncherError, match="has no output"):
+                fetch_record("test/child", f"runs/test/child/{record}")
+        assert fetch_record("test/parent", "runs/test/parent/config.json") == initial
+        assert fetch_record("test/parent", "runs/test/parent/attempts/0.json") == first
     else:
-        (parent_out / "config.json").unlink()
+        (parent_records / "config.json").unlink()
     changed = settings.model_copy(
         update={"run_settings": RunSettings(combat_probe_every=0)}
     )
@@ -493,16 +536,18 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         clocks=CLOCKS,
         directory=track,
         seed=SEED,
-        resume=not continued,
-        continues=continuation,
+        resume=True,
         storages=(storage,),
     ) as run:
         self_play(changed, run, updates=2)
         address = run.address
         out = run.out
-    config = json.loads((out / "config.json").read_bytes())
+    records = out / "runs/test" / name
+    config_bytes = (records / "config.json").read_bytes()
+    config = json.loads(config_bytes)
     assert config["etude_run"] == address
-    attempt = json.loads((out / "attempts/1.json").read_bytes())
+    attempt_bytes = (records / "attempts/1.json").read_bytes()
+    attempt = json.loads(attempt_bytes)
     assert attempt["etude_run"] == address
     assert attempt["settings"]["run_settings"]["combat_probe_every"] == 0
     assert attempt["restored_state_sha256"] == canonical_sha256(original_save)
@@ -522,8 +567,15 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
             }
         )
         assert "prior_attempts" not in attempt
-        assert (parent_out / "config.json").read_bytes() == initial
-        assert (parent_out / "attempts/1.json").read_bytes() == parent_attempt
+        assert (parent_records / "config.json").read_bytes() == initial
+        assert (parent_records / "attempts/1.json").read_bytes() == parent_attempt
+        assert (out / "runs/test/parent/config.json").read_bytes() == initial
+        assert (out / "runs/test/parent/attempts/0.json").read_bytes() == first
+        assert (out / "runs/test/parent/attempts/1.json").read_bytes() == parent_attempt
+        assert fetch_record(address, "runs/test/child/config.json") == config_bytes
+        assert fetch_record(address, "runs/test/child/attempts/1.json") == attempt_bytes
+        with pytest.raises(LauncherError, match="has no output"):
+            fetch_record(address, "runs/test/child/attempts/0.json")
         with recording(
             experiment="test",
             run="parent",
@@ -538,8 +590,7 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         assert not parent_save.exists()
         assert not storage.keys(f"{run_prefix(parent.id)}out/state/{save_name}/")
         prefix = run_prefix(address)
-        membership = OutFiles.model_validate_json(storage.get(prefix + MEMBERSHIP))
-        published = {file.key: file.sha256 for file in membership.files}
+        published = {file.key: file.sha256 for file in membership(address).files}
         key = f"out/{retained}/"
         manifest = json.loads(storage.get(prefix + key + "manifest.json"))
         assert manifest == original_save
@@ -557,13 +608,13 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
             storages=(storage,),
         ) as run:
             self_play(changed, run, updates=2)
-        resumed = json.loads((out / "attempts/2.json").read_bytes())
+        resumed = json.loads((records / "attempts/2.json").read_bytes())
         assert "continuation" not in resumed
         assert resumed["restored_state_sha256"] != digest
         assert list((out / "inputs").glob("state-*")) == [out / retained]
     else:
         assert "continuation" not in config and "continuation" not in attempt
-        assert (out / "config.json").read_bytes() == initial
+        assert (records / "config.json").read_bytes() == initial
         assert not (out / "inputs").exists()
 
 
@@ -614,7 +665,8 @@ def test_run_record_identifies_caller_snapshot_requirements(
         "capture_predicate": {"producer": f"{__name__}.{capture.__qualname__}"},
     }
     reward_config.assert_called_once_with()
-    for path in (out / "config.json", out / "attempts/0.json"):
+    records = out / "runs/test/snapshot"
+    for path in (records / "config.json", records / "attempts/0.json"):
         record = json.loads(path.read_bytes())
         assert record["inputs"]["snapshot"] == expected
         assert record["reward"] == reward.model_dump(mode="json")
@@ -656,10 +708,12 @@ def test_sampled_run_records_rehydrate_exact_populations(
             ) as run:
                 self_play(settings, run, updates=1)
                 address = run.address
+            records = out / "runs/test/sampled"
         else:
             loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
             address = None
-        config = json.loads((out / "config.json").read_bytes())
+            records = out
+        config = json.loads((records / "config.json").read_bytes())
         ref = config["inputs"]["decks"]
         assert config["etude_run"] == address
         assert ref == {
@@ -675,7 +729,8 @@ def test_sampled_run_records_rehydrate_exact_populations(
             SelfPlay.model_validate(config["settings"] | {"deck_source": restored})
             == settings
         )
-        assert json.loads((out / "attempts/0.json").read_bytes())["target_updates"] == 1
+        attempt = json.loads((records / "attempts/0.json").read_bytes())
+        assert attempt["target_updates"] == 1
         paths.append(ref["path"])
     assert len(set(paths)) == 2
 
@@ -721,7 +776,7 @@ def test_fresh_iteration_retains_local_policy_once_for_both_roles(
     assert file_sha256(companion) == digest
 
 
-def test_run_record_fetches_the_exact_raw_and_ema_inputs(
+def test_run_record_retains_the_exact_raw_and_ema_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     track_dir = tmp_path / "track"
@@ -736,6 +791,7 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
     with track(clocks=CLOCKS, strict=True) as run:
         ema = self_play(settings, run, updates=1)
         producer = run.address
+        producer_out = run.out
     raw = ema.with_name("00000001-raw.safetensors")
     assert ema.name == "00000001-ema.safetensors"
 
@@ -780,8 +836,9 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
         self_play(warm, run, updates=1)
         out = run.out
 
-    config = json.loads((out / "config.json").read_bytes())
-    attempt = json.loads((out / "attempts/0.json").read_bytes())
+    records = out / "runs/test/consumer"
+    config = json.loads((records / "config.json").read_bytes())
+    attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt["inputs"] == config["inputs"]
     initial, _ = load_checkpoint(str(out / "policies/00000000-raw.safetensors"))
     expected, _ = load_checkpoint(str(ema))
@@ -792,19 +849,12 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
         ref = config["inputs"][role]
         assert (ref["experiment"], ref["run"], ref["update"]) == ("test", "producer", 1)
         assert ref["sha256"] == loaded[role] == file_sha256(policy)
-        assert "path" not in ref
+        assert ref["path"] == f"inputs/policy-{ref['sha256']}.safetensors"
+        assert file_sha256(out / ref["path"]) == ref["sha256"]
         artifact = Input.model_validate(ref["artifact"])
         assert (artifact.run, artifact.key) == (producer, f"out/policies/{policy.name}")
-        assert artifact.uri is not None
-        placed = place_artifact(
-            Artifact(
-                location=artifact.uri,
-                sha256=artifact.sha256,
-                size_bytes=artifact.size_bytes,
-            ),
-            tmp_path / f"restaged-{role}",
-        )
-        assert file_sha256(placed) == ref["sha256"]
+        assert artifact.uri == policy.as_uri()
+        assert artifact.sha256 == ref["sha256"]
     assert (
         config["inputs"]["teacher"]["sha256"]
         != config["inputs"]["pretrained"]["sha256"]
@@ -812,29 +862,37 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
     save_name = json.loads((out / "state/current.json").read_bytes())["save"]
     saved = json.loads((out / "state" / save_name / "state.json").read_bytes())
     assert saved["extra"]["teacher_sha256"] == loaded["teacher"]
-    restaged = warm.model_copy(
+    pretrained = config["inputs"]["pretrained"]
+    teacher = config["inputs"]["teacher"]
+    replay = warm.model_copy(
         update={
-            "pretrained": tmp_path / "restaged-pretrained",
-            "teacher": tmp_path / "restaged-teacher",
+            "pretrained": out / pretrained["path"],
+            "teacher": out / teacher["path"],
         }
     )
-    assert config["learner_digest"] == learner_digest(restaged)
     assert (
-        learner_digest(restaged.model_copy(update={"teacher": ema}))
+        learner_digest(replay.model_copy(update={"teacher": ema}))
         != config["learner_digest"]
     )
-    assert not (out / "inputs").exists()
 
     # The same run, key and size cannot identify different bytes.
     content = raw.read_bytes()
     different = tmp_path / "different.safetensors"
     different.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
     different.replace(raw)
+    assert run_record.stored_policy(teacher, "raw", len(content)) is None
+
+    rmtree(producer_out.parent)
+    assert not ema.exists() and not raw.exists()
+    assert config["learner_digest"] == learner_digest(replay)
     fresh_out = tmp_path / "fresh"
-    loop.fresh_iteration(restaged, backend=resolve("torch"), seed=SEED, out=fresh_out)
-    retained = json.loads((fresh_out / "config.json").read_bytes())["inputs"]["teacher"]
-    assert "artifact" not in retained
-    assert file_sha256(fresh_out / retained["path"]) == retained["sha256"]
+    loop.fresh_iteration(replay, backend=resolve("torch"), seed=SEED, out=fresh_out)
+    fresh = json.loads((fresh_out / "config.json").read_bytes())
+    assert fresh["learner_digest"] == config["learner_digest"]
+    for role in ("pretrained", "teacher"):
+        retained = fresh["inputs"][role]
+        assert "artifact" not in retained
+        assert file_sha256(fresh_out / retained["path"]) == loaded[role]
 
 
 def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> None:
@@ -918,9 +976,10 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
-    config_path = out / "config.json"
+    records = out / "runs/test/policy"
+    config_path = records / "config.json"
     config = config_path.read_bytes()
-    attempt_path = out / "attempts/0.json"
+    attempt_path = records / "attempts/0.json"
     attempt = attempt_path.read_bytes()
     (state,) = (out / "state").glob("save-*/state.json")
     saved = json.loads(state.read_text())
@@ -948,7 +1007,7 @@ def test_resume_requires_the_saved_learning_settings(
             self_play(settings, run, updates=2)
     assert config_path.read_bytes() == config
     assert attempt_path.read_bytes() == attempt
-    assert list((out / "attempts").iterdir()) == [attempt_path]
+    assert list((records / "attempts").iterdir()) == [attempt_path]
     assert not list(out.glob(".*"))
 
 

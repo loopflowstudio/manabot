@@ -20,6 +20,7 @@ from itertools import zip_longest
 import os
 from pathlib import Path
 import random
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Any, Literal, Protocol
 from uuid import uuid4
@@ -120,8 +121,8 @@ from manabot.training.state.run_record import (
     continued_start,
     learner_digest,
     policy_path,
-    retain_state,
     snapshot_requirements,
+    stage_state,
     write_run_record,
 )
 from manabot.training.update_metrics import (
@@ -1169,7 +1170,7 @@ def resume_training(
     ema: BackendPolicy | None,
     *,
     teacher_sha256: str | None = None,
-    inherited: bool = False,
+    inherited_staging: Path | None = None,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
@@ -1202,8 +1203,8 @@ def resume_training(
         readings = resume_readings(
             counts, learner.agent.readings, learner.agent.observation_space
         )
-        if inherited:
-            folder = retain_state(run.out, folder)
+        if inherited_staging is not None:
+            folder = stage_state(folder, inherited_staging)
         restored = restore_continuation(
             folder,
             state=state,
@@ -1221,7 +1222,7 @@ def resume_training(
         raise RuntimeError("cannot export self-play before opening the collector")
 
     run.resume(export=unopened_export, restore=restore, extra=counts)
-    if inherited and restored is None:
+    if inherited_staging is not None and restored is None:
         raise ValueError("continued self-play requires the inherited save")
     counts.model = model
     counts.learning = learning
@@ -1278,8 +1279,15 @@ def self_play(
     backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
-    continued = continued_start(run.out, run.files.run_file())
+    declaration = run.files.run_file()
+    continued = continued_start(run.out, declaration)
+    state_staging = (
+        TemporaryDirectory(prefix=".state-", dir=run.out)
+        if continued is not None
+        else nullcontext()
+    )
     with (
+        state_staging as staging,
         device_settings(settings, backend=backend),
         admit_policies(settings, backend, out=run.out) as policies,
     ):
@@ -1310,7 +1318,7 @@ def self_play(
             learner,
             ema,
             teacher_sha256=checksums["teacher"],
-            inherited=continued is not None,
+            inherited_staging=Path(staging) / "save" if staging is not None else None,
             deck_belief=belief_trainer,
             hand_belief=hands,
         )
@@ -1350,7 +1358,7 @@ def self_play(
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
-                etude_run=run.address,
+                declaration=declaration,
                 kind=kind,
                 recipe=recipe,
                 restored_folder=restored.folder if restored is not None else None,

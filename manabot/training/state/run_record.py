@@ -59,8 +59,8 @@ class DeckReference(TypedDict):
 
 class PolicyReference(ParentCheckpoint):
     experiment: str | None
+    path: str
     artifact: NotRequired[dict[str, object]]
-    path: NotRequired[str]
 
 
 class SnapshotRequirement(TypedDict):
@@ -173,7 +173,7 @@ def policy_path(update: int, weights: Literal["raw", "ema"]) -> str:
 def stored_policy(
     reference: PolicyReference, weights: object, size: int
 ) -> Input | None:
-    """Verify the producer's retained output before using it as an Etude input."""
+    """Verify the producer's output before recording its Etude locator."""
     experiment, run, update = (
         reference["experiment"],
         reference["run"],
@@ -226,12 +226,11 @@ def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> Admitted
         experiment=provenance.get("etude_experiment"),
         update=milestone.get("update"),
         sha256=digest,
+        path=f"inputs/policy-{digest}.safetensors",
     )
     artifact = stored_policy(reference, milestone.get("weights"), staged.stat().st_size)
     if artifact is not None:
         reference["artifact"] = artifact.model_dump(mode="json", exclude_none=True)
-    else:
-        reference["path"] = f"inputs/policy-{digest}.safetensors"
     return AdmittedPolicy(staged, reference)
 
 
@@ -264,13 +263,12 @@ def admit_policies(
 def retain_policy(out: Path, policy: AdmittedPolicy | None) -> PolicyReference | None:
     if policy is None:
         return None
-    if (relative := policy.reference.get("path")) is not None:
-        target = out / relative
-        if not target.exists() or file_sha256(target) != policy.sha256:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            link = policy.path.with_suffix(".retain")
-            link.hardlink_to(policy.path)
-            link.replace(target)
+    target = out / policy.reference["path"]
+    if not target.exists() or file_sha256(target) != policy.sha256:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        link = policy.path.with_suffix(".retain")
+        link.hardlink_to(policy.path)
+        link.replace(target)
     return policy.reference
 
 
@@ -283,26 +281,26 @@ def state_manifest(folder: Path) -> dict[str, str]:
     }
 
 
-def retain_state(out: Path, folder: Path) -> Path:
-    """Keep the inherited save outside Etude's rolling state directory."""
+def stage_state(folder: Path, staged: Path) -> Path:
+    """Prepare a verified private copy to restore while admitting game roots."""
     manifest = state_manifest(folder)
-    digest = canonical_sha256(manifest)
-    target = out / "inputs" / f"state-{digest}"
+    copytree(folder, staged)
+    if state_manifest(staged) != manifest:
+        raise ValueError(f"save changed while staging {folder}")
+    atomic_json(staged / "manifest.json", manifest)
+    return staged
+
+
+def retain_state(staged: Path, target: Path, manifest: dict[str, str]) -> None:
+    """Install the admitted starting save outside Etude's rolling state directory."""
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(prefix=".state-", dir=target.parent) as temporary:
-            staged = Path(temporary)
-            copytree(folder, staged, dirs_exist_ok=True)
-            if state_manifest(staged) != manifest:
-                raise ValueError(f"save changed while retaining {folder}")
-            atomic_json(staged / "manifest.json", manifest)
-            staged.rename(target)
+        staged.replace(target)
     elif (
         json.loads((target / "manifest.json").read_bytes()) != manifest
         or state_manifest(target) != manifest
     ):
         raise ValueError(f"retained save differs from its manifest: {target}")
-    return target
 
 
 def producer_name(value: object) -> str:
@@ -379,30 +377,33 @@ def config_from_attempt(attempt: dict[str, object]) -> dict[str, object]:
     return config
 
 
-def first_attempt(out: Path, etude_run: str | None) -> dict[str, object] | None:
+def record_directory(out: Path, declaration: RunRecord | None) -> Path:
+    if declaration is None:
+        return out
+    return out / "runs" / declaration.experiment / declaration.name
+
+
+def first_attempt(records: Path) -> dict[str, object] | None:
     """Recover the initial admission from the committed attempt files."""
-    paths = (
-        path for path in (out / "attempts").glob("*.json") if path.stem.isdecimal()
+    paths = (records / "attempts").glob("*.json")
+    path = min(
+        (path for path in paths if path.stem.isdecimal()),
+        key=lambda path: int(path.stem),
+        default=None,
     )
-    for path in sorted(paths, key=lambda path: int(path.stem)):
-        attempt = json.loads(path.read_bytes())
-        if attempt["etude_run"] == etude_run:
-            history = attempt.pop("prior_attempts", [])
-            return history[0] if history else attempt
-    return None
-
-
-def run_config(out: Path) -> dict[str, object]:
-    path = out / "config.json"
-    return json.loads(path.read_bytes()) if path.exists() else {}
+    if path is None:
+        return None
+    attempt = json.loads(path.read_bytes())
+    history = attempt.pop("prior_attempts", [])
+    return history[0] if history else attempt
 
 
 def continued_start(out: Path, declaration: RunRecord | None) -> RunRecord | None:
     """Identify a child that has yet to commit its starting attempt."""
     if declaration is None or declaration.continues is None:
         return None
-    config = run_config(out)
-    if config.get("etude_run") == declaration.id or first_attempt(out, declaration.id):
+    records = record_directory(out, declaration)
+    if (records / "config.json").exists() or first_attempt(records) is not None:
         return None
     return declaration
 
@@ -417,7 +418,7 @@ def write_run_record(
     settings_digest: str,
     start_update: int,
     target_updates: int,
-    etude_run: str | None = None,
+    declaration: RunRecord | None = None,
     kind: str | None = None,
     recipe: str | None = None,
     restored_folder: Path | None = None,
@@ -454,7 +455,7 @@ def write_run_record(
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,
-        "etude_run": etude_run,
+        "etude_run": declaration.id if declaration is not None else None,
         "learner_digest": settings_digest,
         "horizon": horizon,
         "inputs": inputs,
@@ -463,34 +464,36 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
-    config = run_config(run.out)
+    records = record_directory(run.out, declaration)
+    config_path = records / "config.json"
     if continued is not None:
         assert restored_folder is not None
         assert continued.continues is not None
         continues = continued.continues
         manifest = json.loads((restored_folder / "manifest.json").read_bytes())
-        attempt["restored_state_sha256"] = canonical_sha256(manifest)
+        digest = canonical_sha256(manifest)
+        save = f"inputs/state-{digest}"
+        attempt["restored_state_sha256"] = digest
         attempt["continuation"] = {
             **continues.model_dump(mode="json"),
-            "run": config.get("etude_run")
-            or run_address(continues.parent.source_id, continued.experiment),
-            "save": restored_folder.relative_to(run.out).as_posix(),
+            "run": run_address(continues.parent.source_id, continued.experiment),
+            "save": save,
         }
+        retain_state(restored_folder, run.out / save, manifest)
     elif restored_folder is not None:
         attempt["restored_state_sha256"] = canonical_sha256(
             state_manifest(restored_folder)
         )
 
     initial = None
-    if not config or config["etude_run"] != etude_run:
-        initial = config_from_attempt(first_attempt(run.out, etude_run) or attempt)
-    attempt_path = run.out / "attempts" / f"{start_update}.json"
+    if not config_path.exists():
+        initial = config_from_attempt(first_attempt(records) or attempt)
+    attempt_path = records / "attempts" / f"{start_update}.json"
     if attempt_path.exists():
         previous = json.loads(attempt_path.read_bytes())
-        if previous["etude_run"] == etude_run:
-            history = previous.pop("prior_attempts", [])
-            attempt["prior_attempts"] = [*history, previous]
+        history = previous.pop("prior_attempts", [])
+        attempt["prior_attempts"] = [*history, previous]
     atomic_json(attempt_path, attempt)
     if initial is not None:
-        atomic_json(run.out / "config.json", initial)
+        atomic_json(config_path, initial)
     return inputs
