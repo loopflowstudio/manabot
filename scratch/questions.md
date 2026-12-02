@@ -132,3 +132,7 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     at paid costs and lets that shared read pick up the new top. The loyalty
     cost folds the same-source add/remove terms that MTG-543 exposes through
     its activation cost accessors, and locks the sum in `CostComponent::Loyalty`.
+29. **Seventh concept review questions (2026-12-01, at `143d6edb6`)** were
+    unanswered; recommended answers taken: a revealed object expires at the
+    completed real shuffle/reorder; offers and exact replay bind the fresh
+    appearance, hypothetical placements keep the known one. See plan Pass 12.

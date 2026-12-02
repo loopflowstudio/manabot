@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–11 are implemented. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
+**Status (2026-12-01).** Passes 1–11 are implemented; Pass 12 (seventh concept review fix) is next. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -54,7 +54,8 @@ Nobody answered the review's questions; each recommended direction is taken and 
 6. **One spelling for "this creature can't block"** (third review at `cb31dcb94`, Q1 → a, taken headless, for review). `Restriction::CantBlock` over a `StaticScope` says who can't block; `BlockRestriction` is only for which attackers (a real predicate). This branch created the overlap, so the doc comment lands here; moving the existing empty-predicate cards is deferred. *Passed over*: moving them here (changes shipped cards' tokens, needs pinned-pilot work); leaving both spellings unmarked.
 7. **Fifth concept review (at `25de8be31`), questions unanswered, recommended answers taken headless, for review.** (a) The cast's CR 401.5 exposure boundary lives in the in-flight rules operation, not in a list of action variants. *Passed over*: adding `SelectCard` to the variant list (it would also conceal around ordinary card selections such as sacrifice choices). (b) Academy shows the scoped block prohibition with its source, from the same layered rule as legal block offers; the MTG-649 spelling migration comes into this branch if the token/checkpoint contract is preserved. (c) Share only the hand-size read between `LayerCount` and `EffectValue`; the layer interpreter keeps its restricted input set. *Passed over*: folding `EffectValue` into layers (admits resolution-only inputs like targets and X).
 8. **Sixth concept review (at `9f24b1236`), questions unanswered, recommended answers taken headless, for review.** (a) The new library top is first shown at the first resolution prompt after the last enclosing announcement is paid: a mana activation's concealment ends when its costs are paid, before `ManaChoice` or any resolution effect; a nested activation ends only its own boundary. *Passed over*: closing at `ChooseMode` or after bonuses (hides information the player is owed before choosing), or right after the sacrifice (too early if a replacement or cost choice still needs input). (b) A loyalty ability has one combined signed loyalty cost (printed symbol + continuous modifiers + same-source additional loyalty costs), stored once locked so forks, the stack record and loyalty-activation triggers read the paid value. *Passed over*: netting only the completion event (still rejects affordable activations and emits separate counter events replacements can see).
-9. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
+9. **Seventh concept review (at `143d6edb6`, `scratch/concept-review.html`), questions unanswered, recommended answers taken headless, for review.** (a) A revealed library object expires at the completed real shuffle or reorder (CR 701.20d, 401.5–6), not at the next decision, so later instructions and exact object checks see it gone even while the card stays hidden. (b) The next offer and an exact replay both bind the fresh public appearance once the enclosing announcement permits; hypothetical placements (determinization, exact-world materialization, search sampling) keep the appearance the viewer already knows. *Passed over*: refreshing only at the next decision (fixes the displayed top, leaves the old object live below it); retiring on every in-place library mutation (changes viewer ids during sampling).
+10. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
 
 ## Done when
 
@@ -245,9 +246,21 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 11 — Mana exposure at paid costs and one combined loyalty cost in `1d5c7ea7c`
 
+### Pass 12 — Retire revealed library objects at real shuffles and reorders (next)
+
+Seventh review finding 1, reproduced at `143d6edb6`: Melek keeps the defender's top public; Bribery searches, finds nothing, shuffles. In a five-card library at seed 1 the same physical card returns to top and both viewers still see viewer id 26 with no new reveal; at seed 3 a different card is revealed (id 22) but the old exact object stays live below the top. Cause: `Game::shuffle_library` (`managym/src/flow/zones.rs:188`) only forgets order; retirement/renewal (`knowledge.rs` `renew_top`, `game.rs:766` `renew_library_top`) runs only on the reveal-then-shuffle event path (`proposed_event.rs:1275`). Deliver:
+
+- At each actual rules shuffle or ordered placement (ordinary shuffle, Bribery-style search-then-shuffle, scry/surveil/order-library reorders): retire the affected revealed appearances in place (existing generation + viewer-id transition), keep physical cards and final ranks, then apply positional knowledge changes; the existing announcement boundary then exposes the resulting top, even when it is the same physical card. No scan or allocation when no reveal is active.
+- Leave hypothetical placements (`selection_sampling.rs:432`, determinization, exact-world materialization) untouched.
+- Rollback restores original identities and knowledge; an exact fork from before the shuffle reproduces the new appearance and exactly one reveal event.
+- Witnesses (in `managym/cards/tests/cards/dgm.rs` or the existing library-top test home): same card returns to top → fresh id, one reveal; another card reaches top → old object retired below, new top public; reveal static still active through a scry reorder; a shuffle inside an enclosing announcement stays hidden until cast; a no-permutation search sample keeps the viewer's ids; a new top cast offer binds the fresh object; a stale Command fails at the frame boundary.
+- Re-check active semantic/parity receipts and Academy fixtures for moved digests; keep historical receipts.
+
+Teaches: whether reveal lifetime is now fully owned by rules transitions. If an eighth review raises yet another library-top boundary, defer it to the follow-on Task rather than iterate again.
+
 ## Deferred findings
 
-- Further library-top concealment boundaries found in the seventh review belong in a follow-on Task.
+- Library-top concealment boundaries beyond Pass 12 (any eighth-review finding there) belong in a follow-on Task.
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
 - **Unify `LayerCount` and `EffectValue`** beyond the shared hand-size read of Pass 10: needs a review of which values are safe inside layer evaluation.
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
