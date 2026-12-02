@@ -44,7 +44,14 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Passes 5–16 (`3eb8b9049` … `b33fb2971`) confirmed by review `8bcf86c67`. Pass 17 `10112a79d`: endpoint readout reads seeds from the declared `TrainingJob`; the frozen control run is row identity through continuation.
 
-Pass 18 `d4af90325` resolves review `37f321471`: scheduling and readout share the declared roster, skip seeds with competing learner roots, and preserve match keys and continuation coverage. Advance to ship-review.
+Pass 18 `d4af90325` resolves review `37f321471`: scheduling and readout share the declared roster (`candidate_roster()`), mark seeds with competing learner roots `ambiguous-training-line`, and preserve match keys and continuation coverage.
+
+## Next: pass 19 (review `2a177bbcb`, both `Fix here`)
+
+1. **Bind each declared seed to a compatible launch, not name + seed.** Review probe: a temporary store held a finished `epochs-2@40901` line whose recorded config had `epochs=1`; with the template declaring `epochs=2` it was seated in all four families (160 deals per control). In `candidate_roster()` (`manabot/eval/tla_control.py:169-211`) admit a root only when its recorded launch config (Etude `RunRecord.config` via the run's stored record; `TrainingRunSummary.job` carries a config digest when one name ran several configs) equals the declared `TrainingJob.config`, or its `smoke` config on the smoke path. Count competing roots only among compatible ones, so an incompatible older root no longer makes the intended candidate's row `ambiguous-training-line` and hide its stored score (regression from pass 18; fixture `tests/eval/test_tla_control.py:1401-1430`). Two compatible roots stay ambiguous (no latest-save/best-score rule). Fixtures: wrong config only → empty row (`no-training-line`); wrong config then intended launch → intended scored; independent compatible retry → ambiguous; genuine continuation → fills the existing row. Keep existing match keys.
+2. **Choose the final-update checkpoint once.** `CandidateCheckpoints.final` holds every u400 save; the scheduler seats them all in equal updates, heuristic top-up and anchors while `seed_endpoint()` reads only `final[-1]` (two saves × two controls × four deals → eight scheduled matches per save, eight read). Make the candidate carry one final checkpoint (last save at `preset.updates`) and use it in scheduling and readout; the ordinary checkpoint grid keeps all saves for progress, and previously delivered matches stay readable by key.
+
+Acceptance for pass 19: `uv run python -m pytest tests/eval/test_tla_control.py -q`, ruff, `etude check experiments/tla_trial_template.py`; record the standing environment identity (expect unchanged `e56d32a8…5ee9501`). Then advance to ship-review; further eval-infra findings default to `File Task` unless they break this branch's promised behavior.
 
 ## Source of truth
 
@@ -117,4 +124,5 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Deliver Environment to batch workers / experiment-scoped learner identity** — re-confirmed File Task by review `37f321471`.
 - **Etude learner identity includes experiment** (File Task; review a9c64ca90 finding 4). Temporary-store probe: candidate and archived control both trained as `screen-ep2@40901`, scored at u100; compiled data held both scores, one training run, zero curve marks. Carry experiment through SDK tournament selections and placement keys; fixture draws both. Unique job names across experiments rejected (leaks an Etude constraint into every trial).
 - **Etude learner-line selector** (File Task; review 3c41058d0 finding 5) — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
+- **Etude-recorded binding for pre-existing trials with two compatible roots** (review `2a177bbcb` question): which launch evidence picks the intended candidate. Pass 19 leaves them ambiguous; a seed chosen after scores are visible needs a disclosed exploratory readout.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
