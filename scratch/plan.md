@@ -25,6 +25,53 @@ in `8cf9a690a`. The [report](../experiments/reports/tla_teacher_actor_rows.md)
 gives both endpoint readings, residual time gaps and the excluded deal.
 Review weighs equal updates and equal time.
 
+### Performance review of the strength trial
+
+The four sealed runs identify writer host `b791b9481025`. The host receipt
+records an EPYC 9554 with a 15.3-core quota, one L4 and the shared native
+build. Within each paired seed, the raw u0 tensor bytes match. The u40 tensor
+bytes differ. The tensor layout, model and training settings, observation
+capacities, world binding, vocabulary, columns and readings match between
+arms at both endpoints. Re-reading the 44 checkpoint files, sealed clocks
+and held-out scores reproduced `cohort-results.json` byte for byte.
+
+The table uses medians over the same post-warmup ordinals (u2–u40).
+Runs executed serially in the order shown, reversing arm order on seed
+40902. Wall time is the difference between consecutive end-of-step clocks.
+Teacher forward is included in learner time.
+
+| Run | Wall s (range) | Collection s | Native step / encode s | Inference + selection s | Learner / teacher s | Decisions / games per update |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense 40901 | 151.17 (131–184) | 21.50 | 1.99 / 0.43 | 15.07 | 129.71 / 76.98 | 47,428 / 265 |
+| Actor 40901 | 99.58 (82–221) | 23.41 | 2.09 / 0.47 | 16.08 | 74.39 / 20.14 | 49,120 / 267 |
+| Actor 40902 | 92.03 (78–118) | 20.90 | 1.98 / 0.43 | 14.56 | 69.75 / 19.00 | 46,577 / 268 |
+| Dense 40902 | 147.87 (118–199) | 22.07 | 1.98 / 0.43 | 15.76 | 127.37 / 75.32 | 46,913 / 266 |
+
+All four runs recorded zero skipped or rejected optimizer steps. The cohort
+omits collection inference call counts and rows per call. The earlier u2
+adapter receipts below supply those measurements for a different run.
+Actor 40901 includes a 124.64 s native-stepping outlier. Time to u40
+includes it. The result measures time to train on each arm's own games.
+
+All 320 replay receipts passed, including the truncated leg. They account
+for 163,887 decisions with zero missing decisions or mismatches. The 320
+`performance.json` files attribute 125.50 of 132.73 summed cell seconds
+(94.6%) to replay and 0.94 s to output retention. These files cover cell
+finalization. The successful held-out scoring job took 635 s, about 3.0%
+of the four timed training runs plus that scoring job. It ran after training.
+
+At u40, both head-to-head deal intervals include 50%, and the heuristic
+comparison favors a different arm on each seed. At matched time, both
+head-to-head intervals exceed 50% and both heuristic comparisons favor
+actor rows. The dense checkpoints were 3.88 min later and 4.11 min earlier,
+respectively. The [report](../experiments/reports/tla_teacher_actor_rows.md)
+gives each score and interval. Adoption goes to human review on this
+single-epoch w384l8 workload. The two-epoch cache remains unqualified,
+and the pinned teacher and student require separate preparation. Other
+model sizes and full-size MLX performance remain unmeasured. The evaluation
+and learner fixtures passed (19 tests), with two CUDA-only checks deferred
+to CI. The public API snapshot matched.
+
 ## Frozen-target cache comparison
 
 The candidate uses the first row in each stable execution chunk to look up
