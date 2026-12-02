@@ -146,114 +146,84 @@ day/night flags `5d2aa410d`, `03a539b43`; keyword catalog `c28615fd0`;
 fixtures `2ef43a672`; §4 scenarios 1–4 `92955420e` (vow root 56 pass, debug).
 §4 scenario 5 is covered by the review's closed-deck Curtains/Visionary controls.
 
-## Concept review of 92955420e (`scratch/concept-review.html`, commit 3075a2ebf)
+### Slices 14–17 — third concept review (3075a2ebf) R1–R8 and release check: built
+Transform/day-night rules `69492f6eb`; forage+delve, day/night capture
+history, memory interning `f81741ce8`, `ca6d7f303`, `5085c01b1`;
+graveyard-exile mana abilities `38c575e6d`; extension rebuilt, fixtures
+`feaca97d8`; release-check suites passed (full suites to CI).
 
-All eight findings are "Fix here", each from a directed probe. Passing
-controls to keep: Villager entering mid-ability establishes day before the
-next instruction (and in a restored Modal); memory flags separate day/night
-records while the old saved prefix and old-width archives read unchanged;
-Wolfrider reservation survives snapshot restore with stale Command rejected,
-manual payment offers ordinary and Human-restricted red, auto spends the
-restricted red (receipt: three mana, three exiles); Arsonist/Loner/Avenger/
-Wielder/Wolf Strike recipients, prevented hit gives Loner nothing; closed-deck
-Revealing Eye choose/decline and Visionary land play reproduce on forks;
-pinned pilot, LLM field coverage, schemas, public API pass.
+## Concept review of feaca97d8 (`scratch/concept-review.html`, commit 311c46dec)
 
-- **R1 Forage admission skips delve.** `play.rs::can_pay_cast_with_targets`
-  returns on `forage_or` before `spell_help`; `payment.rs::can_forage` and
-  `forage_objects` ask about mana alone. Repro: Teval + one Swamp + four Hill
-  Giants in graveyard + Feed the Cycle → castable false (two Swamps passes).
-  For each forage option reserve its Food/graveyard cards, then ask the
-  existing payer (with delve permission) about the rest; use the same answer
-  for the offer and the next choice. Controls: one-Swamp/four-cards casts,
-  three cards/one Swamp/no Food fails; fix `blb.rs:84-91`'s extra Swamp.
-- **R2 Graveyard exile cost makes a mana ability non-mana.**
-  `state/src/card.rs::mana_parts` bails on `exile_from_graveyard.is_some()`,
-  which also drives `is_mana_ability`. Repro: "{T}, exile a card from your
-  graveyard: Add {R}" goes on the stack, pool 0 (also with `count: 0`).
-  Classify by output (CR 605.1a); let the cost use the same reservation and
-  payment path when activated inside another payment, without reusing the
-  parent's reservation. `count: 0` must behave as no cost. Keep Wolfrider's
-  Wolf on the stack and Weaver's mana immediate.
-- **R3 Entry face ignores granted daybound.** `day_night.rs:165` requires
-  printed daybound then subtracts `LayerBoard.daybound_losses`. Repro: at
-  night, a static granting daybound to other creatures + Concealing Curtains
-  cast → enters front and transforms (ChooseTarget) instead of entering as
-  Revealing Eye with no trigger. Replace `layers.rs::EntryCoverage` and
-  `daybound_losses` with an entry-characteristics query that applies the
-  layer operations in order to the prospective face under its controller.
-  Keep loss-only, source-relative, copy, token (front, then transforms) and
-  face-down controls.
-- **R4 Transform trigger lost when abilities go away in the same
-  resolution.** Repro: Curtains activation with "this loses all abilities
-  until end of turn" right after its transform → Priority, stack 0; the Eye
-  should trigger. `resolution.rs::execute_frame_effect` drains only after
-  `SetDayNight`; `TransformSource` relies on `settle_day_night`. Match
-  occurrences right after the complete transform operation (look-ahead,
-  CR 603.10 / 701.27f–g), place triggers at the priority boundary, one
-  eligibility check against the borrowed layer view for both causes, batch
-  day/night turns before matching. Targets `zones.rs::can_transform`,
-  `commit_transform`, `day_night.rs::sync_day_night`,
-  `triggers.rs::process_game_events`.
-- **R5 Previous-turn cast count lost.** `game.rs:874-887` saves the count only
-  if day/night is set or something is phased out at turn end. Repro: neither,
-  Gray Ogre removes abilities on your turn, cast Villager, pass → day
-  established at opponent's turn start, next upkeep sees previous 0 → night.
-  Capture where `TurnState::advance_step_position` clears `spells_cast`,
-  always; keep the first-turn exception, hash and restore; check pinned replay
-  fixtures. Fix stale comments (monarch references in `event.rs`,
-  `decision_memory.py`, public stub → CR 732; transform-count guard in
-  `resolution.rs` → 701.27g).
-- **R6 LLM history misses day/night changes between decisions.** Repro: Ogre
-  activation makes night then day; `capture_decision(viewer, 32)` history
-  `[]`. Project committed `DayNightChanged` into bounded viewer-safe capture
-  history and render it in order (`agent/policy_history.rs::record`,
-  `decision_capture.rs::capture_decision`,
-  `manabot/semantic/text_observation.py`). No new learning column or old
-  policy-input meaning change; history-off captures unchanged.
-- **R7 Engine lib tests don't compile.** `flow/target_authority_tests.rs:1782`
-  calls `trigger_condition_fires` with the old five arguments. Pass source,
-  controller, presence, ability-set context; keep the namesake/second-cast
-  assertion. Run `cargo test -p managym-engine --features fixtures --lib`
-  filters `state_edit` and the target authority test.
-- **R8 Memory chunk copied three times.** `MemoryStore._intern` miss: freeze
-  blocks, `chunk_key(rows)` re-serializes, `Chunk.__post_init__` copies again.
-  Hash and intern from the same immutable blocks; validate old archives
-  against original bytes before padding. Keep collision checks, read-only
-  payloads, weak interning, stream-local ownership
-  (`manabot/env/memory_store.py`).
+Passing controls to keep: Wolfrider snapshot restore after a graveyard pick
+with stale Command rejected; manual payment leaving Human-restricted red
+floating, auto spending it (receipt three mana, three exiles); day/night
+capture order; Arsonist/Loner/Avenger/Wielder recipients; closed-deck Eye
+reveal/decline and Visionary land play on forks; Ridgewolf/Pup self-exclusion;
+debug engine lib, rules, card roots, pinned pilot, schemas, public API.
+All eight findings are "Fix here", each from a directed debug probe. F1–F3
+come from Slice 16's separate graveyard-mana enumeration.
 
-### Slice 14 — transform and day/night rules (R3, R4, R5, R7): built (`69492f6eb`)
-Entry face reads a probe clone's layer view (no second list); instruction
-transforms match at once; count captured at `spells_cast` clear and consumed
-by the untap check (zero at decisions, so day/night state digests can move);
-vow root 59 pass in debug, lib `state_edit`/target-authority pass. Extension
-rebuild and fixture refresh deferred to Slice 15's release check. card-perf:
-the probe clones `Game` once per transforming card entering at night.
+- **F1 Cast hidden when graveyard-exile mana is the only supply.** Bolt in
+  hand, Hill Giant in graveyard, Ogre with "{T}, exile a card from your
+  graveyard: Add {R}" → only PassPriority (floats off); Bolt appears only
+  after floating. Put the graveyard cost on the ordinary activation candidate
+  in the payer (`flow/mana.rs::payment_sources`, `permanent_mana_activations`,
+  `mana/coupled.rs`) and ask one payer for a completion reserving the cards
+  and source; the player still picks among all completing selections. Delete
+  the `graveyard` flag and the `graveyard_mana_ability_actions` rescan. Also
+  remove the nested-activation test's spare Mountain and still require the
+  outer activation.
+- **F2 Offer taps an already-reserved source.** Same Ogre plus
+  "{R},{T}: gain 1 life" and an untapped Mountain; activate the second → mana
+  step offers the Ogre's mana ability → "source cannot pay tap cost". Filter
+  every candidate through the caller's source/counter/sacrifice reservations
+  (`PaymentModel::activation_payable`); test rejection and recovery via the
+  Mountain from the original snapshot.
+- **F3 Panic on tap-dependent discount.** Ogre: exile-one-card for {R}, and
+  {2}→{G}{G} once, discounted per tapped Forest; Forest + one graveyard card,
+  floats on → `flow/mana.rs:4114` `assert!(base.coupled.is_none())`. Carry the
+  candidate through the coupled transition and verify the payer after the
+  exile (not just drop the assertion).
+- **F4 Forage's Food can't feed delve.** Teval, one Swamp, nontoken Food card,
+  empty graveyard, Feed the Cycle → castable false (true with one extra card).
+  Replace the pre-sacrifice count in `mana/help.rs::payable_after_forage` with
+  a witness through the actual cost moves (CR 601.2h, 400.7, 702.66); cover
+  admission and payment to resolution, a sacrifice redirected to exile, and a
+  Food token (neither can delve).
+- **F5 Entry face checked before other entry replacements.** Night; Ogre gives
+  other creatures "enter with a +1/+1 counter" and "with a counter, daybound";
+  cast Curtains → ChooseTarget, transforms 1. Should enter as Revealing Eye
+  with no trigger. Ask `night_entry_face` inside the ordered entry-replacement
+  procedure (`zones.rs::zone_move_proposal`,
+  `proposed_event.rs::apply_replacement`; CR 614.12, 616.1). Keep token,
+  grant, ability-loss and transformed-entry controls.
+- **F6 Both bound keywords: nightbound's restriction ignored.** Grant
+  nightbound to front-up Villager by day; at night it transforms. Apply each
+  keyword's restriction to the cause in `zones.rs::transforms_for`
+  (702.145); keep the mirrored day control.
+- **F7 Reconnect loses reserved graveyard picks.** Exile-two cost, pick one,
+  restore: offer correct, but context pending [] / source null; continuation
+  holds no selected refs. Project `ManaUpfront.exiled` as pending selections
+  (`decision_context.rs::decision_context_from_frames`,
+  `agent/continuation.rs`), committed after payment. Compare with Wolfrider
+  (two copies, different links).
+- **F8 Archive and restore share ndarray headers.** Reshaping an archive's
+  array changes the restored one and breaks its key. Give each owner its own
+  header over shared read-only bytes (`manabot/env/memory_store.py`
+  `frozen_rows`, `archive_memory`, `restore_memory`); relax the identity
+  assertion in `test_interning_freezes_rows_once_and_shares_them` to shared
+  storage; keep the legacy-width digest check before padding.
 
-### Slice 15 — forage, history, memory (R1, R6, R8): built (`f81741ce8`, `ca6d7f303`, `5085c01b1`)
-Forage admission/offers ask the helped payer with forage's cards held back
-from delve (`help.rs::payable_after_forage`); capture history records
-`HistoryKind::DayNight` (amount 0 day, 1 night) that the policy encoder skips
-and that never displaces a policy row (policy rows bounded at 32, day/night
-rows at 32); `MemoryStore._intern` freezes rows once (`frozen_rows`).
-Tests: blb `feed_the_cycle_forage_and_delve_share_the_graveyard` (3 vs 4
-cards, one Swamp), lib `day_night_rows_leave_policy_rows_unchanged`,
-`capture_history_records_day_night_changes`, Python text render and
-`test_interning_freezes_rows_once_and_shares_them`.
+### Slice 18 — one payer for graveyard-exile mana (F1–F4): next
+Riskiest first: put the graveyard cost on the existing activation candidate
+so admission, offers and execution ask one payer, deleting Slice 16's
+parallel enumeration; then forage's witness through the real cost moves.
+Teaches whether the coupled payer carries a chosen-card cost without a
+second path. Rebuild extension; vow, blb, rules roots and engine lib in debug.
 
-### Slice 16 — graveyard-exile mana abilities (R2): built (`38c575e6d`)
-`mana_parts` keeps graveyard-exile abilities as mana abilities; ManaUpfront
-chooses the cards (`exiled`, reserved against every pending payment) and
-exiles them with counter costs; planner never plans them
-(`permanent_mana_activations(.., graveyard)`), offers come from
-`graveyard_mana_ability_actions`. Engine lib (604) and vow root pass in debug.
-
-### Slice 17 — release check: done
-Extension rebuilt (cp313); fixtures refreshed (choice-navigation digests moved);
-public API check, pinned pilot, the four protocol schema tests, experience
-protocol / decision memory / text observation / rollout transport / Academy
-choice-navigation suites pass. Full suites deferred to CI.
+### Slice 19 — entry face, bound restriction, reconnect, memory (F5–F8): next
+Same pass if time allows. Then refresh Academy fixtures and rerun the
+Slice 17 release-check suites.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including
