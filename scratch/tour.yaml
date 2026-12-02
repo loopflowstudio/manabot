@@ -1,9 +1,9 @@
-at: 7872da59c223ba6bd0cd642f16abbc14c791f53c
+at: b316ccc905c625688ddb0115e3d2862f5e3dc8b6
 first:
   - path: experiments/reports/tla_teacher_actor_rows.md
-    why: Strength predictions, frozen protocol, and L4 preflight
+    why: Held-out scores, elapsed times, and deal exclusions
   - path: experiments/tla_teacher_actor_rows.py
-    why: Paired training, checkpoint times, and held-out matchups
+    why: Paired training and endpoint selection from sealed timings
   - path: docs/learning.md
     why: When the teacher can skip unselected rows
   - path: manabot/training/updates/damped_policy.py
@@ -11,8 +11,8 @@ first:
   - path: tests/training/test_learner_readback.py
     why: Mixed chunks and dense value distillation coverage
   - path: tests/eval/test_teacher_actor_rows.py
-    why: Timed checkpoint selection and reused held-out deals
+    why: Etude discovery, timed checkpoints, and reused held-out deals
   - path: scratch/plan.md
-    why: Cohort launch and earlier cache diagnostics
+    why: Completed cohort and earlier cache diagnostics
   - path: AGENTS.md
     why: Full-size workload limits for development machines
