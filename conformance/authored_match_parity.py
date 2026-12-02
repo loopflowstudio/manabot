@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json"
 )
-AUTHORITY_SHA256 = "b0f752b4d7e5e2533c75d680efc9f84e08734e4c17fb9f400663f85f42d7ff41"
-TERMINAL_STATE = "f1111d31ff7f2bbd40cc1fc7175978642b3070ea39eebb2309927782b3e868ef"
+AUTHORITY_SHA256 = "051ca9dd2b35a6dc7dceaa178452f0b3bc71f8f2c512363dfbcd97c4f79f304e"
+TERMINAL_STATE = "d11483757c20f3d56af19191a6bb4b6570d42e574ceb33df45eb01a71a1adbec"
 
 COMMAND_COUNT = 174
 
