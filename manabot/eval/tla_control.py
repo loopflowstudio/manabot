@@ -348,24 +348,34 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
 
     selected = cohort(version)
     controls = selected.controls(preset)
-    by_experiment: dict[str, list[ControlRun]] = defaultdict(list)
+    jobs_by_experiment: dict[str, set[str]] = defaultdict(set)
+    tournaments_by_experiment: dict[str, set[str]] = defaultdict(set)
+    omitted: list[str] = []
     for run in controls:
-        by_experiment[run.experiment].append(run)
+        jobs_by_experiment[run.experiment].add(run.run.split("@", 1)[0])
+        compatible = {
+            tournament
+            for evaluation in run.heuristic_evaluations
+            if evaluation.version == HEURISTIC_VERSION
+            for tournament in evaluation.tournaments
+        }
+        tournaments_by_experiment[run.experiment].update(compatible)
+        if not compatible:
+            omitted.append(f"{run.experiment}/{run.run}")
 
     include = tuple(
         Include(
             experiment=experiment,
-            jobs=tuple(sorted({run.run.split("@", 1)[0] for run in runs})),
-            tournaments=(
-                tuple(
-                    sorted({name for run in runs for name in run.heuristic_tournaments})
-                )
-                if selected.heuristic_version == HEURISTIC_VERSION
-                else ()
-            ),
+            jobs=tuple(sorted(jobs)),
+            tournaments=tuple(sorted(tournaments_by_experiment[experiment])),
         )
-        for experiment, runs in by_experiment.items()
+        for experiment, jobs in jobs_by_experiment.items()
     )
+    heuristic_title = "Score against the heuristic"
+    if omitted:
+        heuristic_title += (
+            f" (no {HEURISTIC_VERSION} evaluation for {', '.join(omitted)})"
+        )
     heuristic = (
         Matches(tag=family_tag(version, preset, name, "heuristic")),
         *(
@@ -384,7 +394,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
-            Curve(title="Score against the heuristic", matches=heuristic),
+            Curve(title=heuristic_title, matches=heuristic),
             head_to_head(
                 "Score at equal updates",
                 comparison_seatings("equal-updates"),

@@ -32,6 +32,7 @@ from manabot.training.panels import self_play_report
 from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
+RECIPE_VERSION = "tla-v3"
 DEFAULT_MINIBATCH_ROWS = 256
 DEFAULT_EPOCHS = 1
 DEFAULT_LOGIT_Z_LOSS = 1e-4

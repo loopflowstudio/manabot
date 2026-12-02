@@ -18,20 +18,20 @@ Each recipe row names the frozen comparison available at promotion.
 
 ## Comparisons
 
-Each comparison records the control runs and their source revisions, anchor
-checkpoints, combat saturation ceilings, and heuristic version. Fresh controls
-can receive their own comparison version while the standing recipe continues
-to use the same settings.
+Each comparison records the control runs with their source revisions and
+heuristic versions, anchor checkpoints, and combat saturation ceilings. Both
+presets use the `MEDIUM`-derived ceilings. Fresh controls can receive their
+own comparison version while the standing recipe uses the same settings.
 
 The `tla-v1` and `tla-v2` `MEDIUM` controls trained on two-slot Colab L4
 instances. Their shared `LARGE` control trained alongside `w64` through
 `u1643`. Its `u2000` champion checkpoint is also the standing recipe's
 kickstart teacher.
 
-| Comparison | MEDIUM controls | LARGE controls | Anchors | Attack ceiling | Block ceiling | Heuristic |
-| --- | --- | --- | --- | --- | --- | --- |
-| `tla-v1` | `tla_learning_utilization/control@40901` (`c7209b4711a0`), `tla_learning_utilization/control@40902` (`c7209b4711a0`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 15.1% | 11.1% | `native-v3` |
-| `tla-v2` | `tla_aligned_bf16/screen-ep2@40901` (`19cf5408d24b`), `tla_aligned_bf16/screen-ep2@40902` (`19cf5408d24b`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 9.3% | 4.6% | `native-v4` |
+| Comparison | MEDIUM controls | LARGE controls | Anchors | MEDIUM-derived attack ceiling | MEDIUM-derived block ceiling |
+| --- | --- | --- | --- | --- | --- |
+| `tla-v1` | `tla_learning_utilization/control@40901` (`c7209b4711a0`, `native-v3`), `tla_learning_utilization/control@40902` (`c7209b4711a0`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 15.1% | 11.1% |
+| `tla-v2` | `tla_aligned_bf16/screen-ep2@40901` (`19cf5408d24b`, `native-v4`), `tla_aligned_bf16/screen-ep2@40902` (`19cf5408d24b`, `native-v4`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 9.3% | 4.6% |
 
 ## Guard status (`tla-v3`)
 
@@ -49,7 +49,7 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   - The MTG-628 brief reports a completed evaluation with a `+9.4 ± 8.8` percentage-point heuristic difference, `71–57` head-to-head for 8 layers, and `144–112` pooled across 8 and 12 layers. The stored receipt for those figures is pending.
   - In the from-scratch `l4_ceiling_s2` screen, `w384l8` (`6×64`, `ffn=1536`, `bf16`) trained fastest per update and led `w512l12` on the heuristic at comparable active times. At `u800` it scored `46.1% ± 6.5` against `w160l8@u2000` and `67.2% ± 8.4` against its own `u400`. [L4 scaling report (PR #693)](https://github.com/loopflowstudio/manabot/pull/693)
   - In the kickstarted `g4_kickstart_scale` screen, a second epoch on `w384l8` doubled pre-fade time per update (`205.8` vs `101.7 s/update`). At `u400`, the difference between epoch arms on the same teacher deals was `−10.9 ± 6.5` percentage points (two epochs minus one). The two-epoch arm scored `44.5% ± 5.9` directly against the one-epoch arm. [G4 kickstart report (PR #692)](https://github.com/loopflowstudio/manabot/pull/692)
-- **Retained controls.** The `tla-v3` recipe uses the frozen `tla-v2` comparison. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
+- **Retained controls.** The trial template selects the `tla-v2` comparison available at `tla-v3` promotion. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`, `native-v3`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
 - **Previous standing recipe.** The final `tla-v2` training settings are at `5e09a7cc1626b`.
 - **Earlier promotion trial.** The two `MEDIUM` runs, `tla_w384l8_promotion/w384l8-qk@40901` and `tla_w384l8_promotion/w384l8-qk@40902`, were declared at `68810557954e`. The report at `e699c4fc8:experiments/reports/tla_w384l8_promotion.md` records the Colab capacity refusal and the queued runs. If they finish, transcribe their pins into a new comparison version using the [control pin command](../../docs/experiments.md#promotion-top-up-and-pruning).
 - **Precision by backend:** `recommended_training_precision` selects `bf16` on Torch CUDA and MLX/MPS, and `float32` on Torch CPU and Torch MPS.

@@ -1,8 +1,8 @@
 """Copy this trial to compare a candidate with the frozen controls.
 
-The two-epoch candidate uses the standing recipe. Keep the comparison
-version literal in each copy so later recipe changes leave its opponents
-fixed. Include a matched baseline job to measure an isolated change.
+The two-epoch candidate follows `tla_trophy.RECIPE_VERSION`. Keep the
+comparison version literal in each copy so later recipe changes leave its
+opponents fixed. Include a matched baseline job to measure an isolated change.
 """
 
 from typing import TYPE_CHECKING

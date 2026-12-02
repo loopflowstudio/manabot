@@ -15,7 +15,7 @@ from etude.eval.records import (
     Tournament,
     assemble,
 )
-from etude.eval.tournament import evaluating
+from etude.eval.tournament import evaluating, stored_runs
 from etude.experiment import state_of
 from etude.jobs import (
     Checkpoints,
@@ -39,6 +39,7 @@ from manabot.recipes.tla_trophy_cohort import (
     MEDIUM,
     SMALL,
     ControlRun,
+    HeuristicEvaluation,
     Preset,
     cohort,
 )
@@ -701,15 +702,15 @@ def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
         assert all(base_counts[key] == 32 for key in expected_extra[pin])
 
 
-def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_report_selects_family_tags_and_only_compatible_heuristic_overlays() -> None:
     # tla-v1 controls were scored against native-v3, so their heuristic curve is omitted.
     v1_prefix = f"tla-v1-medium-{NAME}"
     v1_report = tla_control.control_report(NAME, MEDIUM, version="tla-v1")
     assert v1_report.include == (
         Include(experiment="tla_learning_utilization", jobs=("control",)),
     )
+    for control in cohort("tla-v1").medium:
+        assert f"{control.experiment}/{control.run}" in v1_report.evals[0].title
     assert [panel.matches for panel in v1_report.evals] == [
         (Matches(tag=f"{v1_prefix}-heuristic"),),
         tuple(
@@ -724,15 +725,15 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
 
     # The retained tla-v2 controls were scored against HEURISTIC_VERSION (native-v4),
     # so their heuristic tournaments overlay directly.
-    retained = cohort(COMPARISON)
-    assert retained.heuristic_version == HEURISTIC_VERSION
     report = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
-    expected_tournaments = tuple(sorted(retained.medium[0].heuristic_tournaments))
     assert report.include == (
         Include(
             experiment="tla_aligned_bf16",
             jobs=("screen-ep2",),
-            tournaments=expected_tournaments,
+            tournaments=(
+                "tla-bf16-held-out-32-screen-ep2",
+                "tla-bf16-held-out-extra-128-screen-ep2-u400",
+            ),
         ),
     )
     assert (
@@ -746,13 +747,67 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
         Matches(tag=f"{PREFIX}-anchors"),
     ]
 
-    incompatible = replace(retained, heuristic_version="native-v3")
-    monkeypatch.setattr(tla_control, "cohort", lambda version: incompatible)
-    omitted = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
-    assert omitted.include == (
-        Include(experiment="tla_aligned_bf16", jobs=("screen-ep2",)),
+    large = tla_control.control_report(NAME, LARGE, version=COMPARISON)
+    assert large.include == (
+        Include(experiment="tla_trophies_colab_500k_v2", jobs=("w160l8",)),
     )
-    assert omitted.evals[0].matches == (Matches(tag=f"{PREFIX}-heuristic"),)
+    assert large.evals[0].matches == (
+        Matches(tag=f"{COMPARISON}-large-{NAME}-heuristic"),
+    )
+    assert "tla_trophies_colab_500k_v2/w160l8@40902" in large.evals[0].title
+
+
+def test_mixed_heuristics_keep_both_controls_in_head_to_head(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    retained = cohort(COMPARISON)
+    older = cohort("tla-v1").medium[1]
+    first = retained.medium[0]
+    current = replace(
+        first,
+        heuristic_evaluations=(
+            HeuristicEvaluation("native-v3", ("older-screen",)),
+            *first.heuristic_evaluations,
+        ),
+    )
+    mixed = replace(retained, medium=(current, older))
+    monkeypatch.setattr(tla_control, "cohort", lambda version: mixed)
+
+    report = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
+    (current_evaluation,) = first.heuristic_evaluations
+    tournaments = tuple(sorted(current_evaluation.tournaments))
+    assert report.include == (
+        Include(
+            experiment=current.experiment, jobs=("screen-ep2",), tournaments=tournaments
+        ),
+        Include(experiment=older.experiment, jobs=("control",)),
+    )
+    heuristic = report.evals[0]
+    assert heuristic.matches == (
+        Matches(tag=f"{PREFIX}-heuristic"),
+        *(Matches(tournament=tournament) for tournament in tournaments),
+    )
+    assert (
+        f"no {HEURISTIC_VERSION} evaluation for {older.experiment}/{older.run}"
+        in heuristic.title
+    )
+    assert current.run not in heuristic.title
+
+    state = trial_state(candidate(current))
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON
+    )
+    run_by_pin = {
+        run.player(pin.updates).key: run.run
+        for run in mixed.medium
+        for pin in run.checkpoints
+    }
+    for family in ("equal-updates", "equal-time"):
+        assert {
+            run_by_pin[called.match.players[1].key]
+            for job in family_jobs(jobs, family)
+            for called in schedule(job, state).schedule()
+        } == {current.run, older.run}
 
 
 def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
@@ -765,7 +820,11 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
             run,
             experiment=experiment,
             run=f"medium@{run.seed}",
-            heuristic_tournaments=("medium-shared", f"medium-{run.seed}"),
+            heuristic_evaluations=(
+                HeuristicEvaluation(
+                    HEURISTIC_VERSION, ("medium-shared", f"medium-{run.seed}")
+                ),
+            ),
         )
         for run in incumbent.medium
     )
@@ -774,12 +833,12 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
             incumbent.large[0],
             experiment=experiment,
             run="large@40902",
-            heuristic_tournaments=("large-shared",),
+            heuristic_evaluations=(
+                HeuristicEvaluation(HEURISTIC_VERSION, ("large-shared",)),
+            ),
         ),
     )
-    promoted = replace(
-        incumbent, heuristic_version=HEURISTIC_VERSION, medium=medium, large=large
-    )
+    promoted = replace(incumbent, medium=medium, large=large)
     monkeypatch.setattr(tla_control, "cohort", lambda version: promoted)
 
     for preset, tournaments in (
@@ -811,11 +870,26 @@ def store_results(
     directory: Path, state: ExperimentState, jobs: list[EvalJob]
 ) -> Counter[tuple[str, int, str]]:
     coverage: Counter[tuple[str, int, str]] = Counter()
+    stored: set[tuple[str, str]] = set()
     for job in jobs:
         assert isinstance(job.tournament, Benchmark)
         checkpoints = {c.key: c for c in job.checkpoints}
-        matches = [called.match for called in schedule(job, state).schedule()]
-        assert len(matches) == len(job.checkpoints) * len(job.tournament.seatings)
+        scheduled = tuple(schedule(job, state).schedule())
+        assert len(scheduled) == len(job.checkpoints) * len(job.tournament.seatings)
+        matches = []
+        for called in scheduled:
+            match = called.match
+            learner = match.players[0]
+            assert isinstance(learner, CheckpointPlayer)
+            checkpoint = checkpoints[learner.checkpoint.key]
+            # The page credits every schedule that can read this result.
+            coverage[checkpoint.run, checkpoint.ordinal, job.name] += 1
+            key = (job.tournament.environment.identity, match.key)
+            if key not in stored:
+                stored.add(key)
+                matches.append(match)
+        if not matches:
+            continue
         with evaluating(
             job.tournament,
             experiment=EXPERIMENT,
@@ -825,10 +899,7 @@ def store_results(
             directory=directory,
         ) as active:
             for match in active.matches:
-                learner, opponent = match.players
-                assert isinstance(learner, CheckpointPlayer)
-                checkpoint = checkpoints[learner.checkpoint.key]
-                coverage[checkpoint.run, checkpoint.ordinal, job.name] += 1
+                opponent = match.players[1]
                 value = 0.6 if "@40902-" in opponent.name else 0.8
                 active.store(
                     match,
@@ -858,15 +929,13 @@ def trial_page(
         ),
     )
     selected = cohort(tla_trial_template.COMPARISON)
-    external_overlays = (
-        {
-            f"A Curve panel names tournament {tournament!r}, which nothing holds."
-            for run in selected.controls(preset)
-            for tournament in run.heuristic_tournaments
-        }
-        if selected.heuristic_version == HEURISTIC_VERSION
-        else set()
-    )
+    external_overlays = {
+        f"A Curve panel names tournament {tournament!r}, which nothing holds."
+        for run in selected.controls(preset)
+        for evaluation in run.heuristic_evaluations
+        if evaluation.version == HEURISTIC_VERSION
+        for tournament in evaluation.tournaments
+    }
     assert set(page.notes) <= external_overlays
     assert {
         (entry.run, entry.ordinal, entry.tournament): entry.played
@@ -929,6 +998,10 @@ def test_page_pools_paired_controls_and_places_only_candidates(
         )
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
     expected_coverage = store_results(directory, state, jobs)
+    if preset == LARGE:
+        stored = stored_runs(EXPERIMENT, directory=directory).tournaments
+        assert any("-equal-time-" in name for name in stored)
+        assert not any("-equal-updates-" in name for name in stored)
 
     page = trial_page(directory, expected_coverage, preset=preset)
     # The compiler offers each tournament and its family tag, the fixed

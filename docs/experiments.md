@@ -262,16 +262,17 @@ on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 The cohort module defines launch presets and the frozen controls and anchors
 for each comparison version. The ledger's recipe table records promotion
 evidence and names the comparison available at promotion. Its comparison
-table lists the pinned runs, source revisions, anchors, guard ceilings, and
-heuristic versions.
+table lists the pinned runs with their source revisions and heuristic versions,
+the anchors, and the `MEDIUM`-derived combat saturation ceilings.
 [Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
 
-The `tla-v3` recipe uses the `tla-v2` comparison, which has `MEDIUM` controls
-(`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled) and the retained
-`tla-v1` `LARGE` baseline (`w160l8`). A candidate-only trial measures its full
-recipe against those controls. An isolated comparison needs a baseline that
-matches the candidate's other settings and workload. The `tla-v2` recipe
-raised `max_facts` from 512 to 2,048 after its frozen controls trained.
+The trial chooses its comparison. The template selects `tla-v2`, which has
+`MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled)
+and the retained `tla-v1` `LARGE` baseline (`w160l8`). A candidate-only trial
+measures its full recipe against those controls. An isolated comparison needs
+a baseline that matches the candidate's other settings and workload. The
+`tla-v2` recipe raised `max_facts` from 512 to 2,048 after its frozen controls
+trained.
 
 The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
 code and the shared pool and deck helpers in
@@ -392,20 +393,20 @@ All four families seat candidates through a `CheckpointSlot()`. Equal time
 groups candidates by control pin in one tournament for deals 1–32 and, where
 an endpoint uses that pin, a second for deals 33–160. A tournament can hold
 candidates at different updates.
-Equal updates and equal time use `head_to_head` over fixed per-deal seating names
-(`{version}-{preset}-{name}-equal-time-deal-1` through `-deal-160`), so each
-candidate checkpoint's score is pooled across its paired controls. Etude's report
+Equal updates and equal time use `head_to_head` over fixed per-deal seating
+names (`{version}-{preset}-{name}-equal-updates-deal-1` through `-deal-160`,
+with `equal-time` for the other family), so each candidate checkpoint's score
+is pooled across its paired controls. Etude's report
 draws that pooled score without an interval when a checkpoint meets more than
 one control, so read the promotion interval from the stored evaluation records
 (paired plays pooled across the controls) until Etude draws it. Each family
 carries one fixed tag (`{version}-{preset}-{name}-equal-time` and so on). The
 equal-time tournament name identifies the control pin. The checkpoint records
-and cohort pins give the updates and training times. Etude notes endpoint deals until a
-comparison holds them. The evaluator declares equal-time first so Etude records
-shared matches there. If an equal-update tournament has only shared matches,
-Etude omits that tournament from the archive and its equal-update panel can
-have gaps or be empty. For the written report, use the shared results from the
-equal-time records for any missing equal-update pairs.
+and cohort pins give the updates and training times. The evaluator declares
+equal time first, and Etude stores matches shared by both families once under
+equal time. Both panels read those shared results by match identity, even if
+the archive has no equal-update tournament record. Gaps for scheduled
+checkpoint pairs mean matches are still unplayed.
 
 Each evaluation job gets its own cap with a startup allowance. Jobs that
 offer more than 32 deals per checkpoint or more than 128 deals across all
@@ -425,11 +426,11 @@ training panels (combat saturation, RSS, peak VRAM when logged, pace, loss)
 from the control jobs with `Report.include`. The overlay selects whole Etude
 jobs, not pinned runs: a seed later added to a control job appears in those
 panels even though no comparison seats it. Read guards from the pinned control
-runs (`ControlRun.experiment` / `ControlRun.run`). It overlays the controls' heuristic
-curves only when the cohort was scored against the current heuristic version:
-the `tla-v1` controls were scored against `native-v3`, so that comparison's
-heuristic panel shows the candidate alone. The `tla-v2` `MEDIUM` controls were
-scored against `native-v4` and their heuristic curves appear in the overlay.
+runs (`ControlRun.experiment` / `ControlRun.run`). The heuristic panel overlays
+each control's stored evaluations against the current heuristic and names
+controls without a compatible evaluation. The `tla-v2` `MEDIUM` controls
+were scored against `native-v4` and appear in the overlay. The shared `LARGE`
+control and the `tla-v1` `MEDIUM` controls were scored against `native-v3`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, branch from the revision that
@@ -463,9 +464,9 @@ from one Etude job and policy role.
     the full run.
   - Combat-probe saturation averaged over the final 50 updates no higher than
     the cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated` (the worst control seed's mean of each over its
-    final 50 updates). The `tla-v1` ceilings are 15.1% attack and 11.1% block.
-    The `tla-v2` ceilings are 9.3% attack and 4.6% block.
+    `combat/block/saturated`. Both presets use the worst `MEDIUM` control
+    seed's mean of each over `u351–400`. The `tla-v1` ceilings are 15.1% attack
+    and 11.1% block. The `tla-v2` ceilings are 9.3% attack and 4.6% block.
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM
     (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)
@@ -518,14 +519,13 @@ from one Etude job and policy role.
     r2://manabot/jobs EXPERIMENT RUN
   ```
 
-  Record the heuristic tournaments that scored each run on its `ControlRun`.
+  Record each heuristic version and the tournaments that scored the run
+  against it on the run's `ControlRun`.
 
-- **A promotion PR** is scoped to `manabot/recipes/tla_trophy.py` (new settings),
-  `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION` and any new
-  `Cohort` entry),
-  and [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
-  recipe row, guard status, notes, and a comparison row if new controls are
-  pinned).
+- **A promotion PR** updates the settings and `RECIPE_VERSION` in
+  `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes
+  to the ledger. When the PR pins new controls, add the new `Cohort` entry
+  and comparison row. [Promotion ledger](../manabot/recipes/tla_trophy.md)
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. Any trial or promotion that
   chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`

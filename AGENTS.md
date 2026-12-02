@@ -1035,7 +1035,11 @@ To pool fixed pairs in a report, reuse the per-deal names across benchmarks
 and select those names with `Matches(seating=...)`. When tournaments request
 the same pending matches, Etude assigns them to the first declaration and
 writes a tournament record only when there is work for it. Declare the primary
-comparison first. Each worker owns checkpoint loading and residency through
+comparison first. Etude reports credit the stored result to each declared
+schedule holding the match in the same environment, even without a tournament
+record for that schedule.
+
+Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework

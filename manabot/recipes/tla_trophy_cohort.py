@@ -5,15 +5,13 @@ pair checkpoints without opening the control runs or fetching policy weights.
 """
 
 from argparse import ArgumentParser
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
-
-RECIPE_VERSION = "tla-v3"
 
 
 @dataclass(frozen=True)
@@ -47,6 +45,14 @@ class ControlCheckpoint:
 
 
 @dataclass(frozen=True)
+class HeuristicEvaluation:
+    """Stored tournaments that scored a control run against one heuristic."""
+
+    version: str
+    tournaments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ControlRun:
     experiment: str
     run: str
@@ -55,7 +61,7 @@ class ControlRun:
     machine: str
     slots: int
     checkpoints: tuple[ControlCheckpoint, ...]
-    heuristic_tournaments: tuple[str, ...] = ()
+    heuristic_evaluations: tuple[HeuristicEvaluation, ...] = ()
 
     @property
     def uri(self) -> str:
@@ -92,7 +98,6 @@ class Cohort:
     large: tuple[ControlRun, ...]
     anchors: tuple[CheckpointPlayer, ...]
     saturation_ceiling: CombatSaturationCeiling
-    heuristic_version: str
 
     def controls(self, preset: Preset) -> tuple[ControlRun, ...]:
         match preset.name:
@@ -106,9 +111,12 @@ class Cohort:
                 )
 
 
-MEDIUM_HEURISTIC_TOURNAMENTS = (
-    "tla-util-held-out-32-control",
-    "tla-util-held-out-extra-128-control-u400",
+V1_MEDIUM_HEURISTIC = HeuristicEvaluation(
+    version="native-v3",
+    tournaments=(
+        "tla-util-held-out-32-control",
+        "tla-util-held-out-extra-128-control-u400",
+    ),
 )
 
 MEDIUM_40901 = ControlRun(
@@ -118,7 +126,7 @@ MEDIUM_40901 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_evaluations=(V1_MEDIUM_HEURISTIC,),
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -178,7 +186,7 @@ MEDIUM_40902 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_evaluations=(V1_MEDIUM_HEURISTIC,),
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -239,7 +247,9 @@ LARGE_40902 = ControlRun(
     commit="82c5d1d1b7cf",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=("tla-trophies-colab-held-out-32-w160l8",),
+    heuristic_evaluations=(
+        HeuristicEvaluation("native-v3", ("tla-trophies-colab-held-out-32-w160l8",)),
+    ),
     checkpoints=(
         ControlCheckpoint(
             100,
@@ -365,9 +375,12 @@ LARGE_40902 = ControlRun(
 )
 
 
-V2_MEDIUM_HEURISTIC_TOURNAMENTS = (
-    "tla-bf16-held-out-32-screen-ep2",
-    "tla-bf16-held-out-extra-128-screen-ep2-u400",
+V2_MEDIUM_HEURISTIC = HeuristicEvaluation(
+    version="native-v4",
+    tournaments=(
+        "tla-bf16-held-out-32-screen-ep2",
+        "tla-bf16-held-out-extra-128-screen-ep2-u400",
+    ),
 )
 
 V2_MEDIUM_40901 = ControlRun(
@@ -377,7 +390,7 @@ V2_MEDIUM_40901 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_evaluations=(V2_MEDIUM_HEURISTIC,),
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -437,7 +450,7 @@ V2_MEDIUM_40902 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,
+    heuristic_evaluations=(V2_MEDIUM_HEURISTIC,),
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -498,18 +511,15 @@ TLA_V1 = Cohort(
     anchors=(LARGE_40902.player(2000),),
     # Worst medium control seed's u351–400 mean, per combat probe.
     saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
-    heuristic_version="native-v3",
 )
 TLA_V2 = Cohort(
     version="tla-v2",
     medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
     # The tla-v1 u2000 champion supplies the LARGE baseline and anchor.
-    # Its native-v3 heuristic tournaments cannot overlay native-v4.
-    large=(replace(LARGE_40902, heuristic_tournaments=()),),
+    large=(LARGE_40902,),
     anchors=(LARGE_40902.player(2000),),
     # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
     saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
-    heuristic_version="native-v4",
 )
 
 COHORTS = {cohort.version: cohort for cohort in (TLA_V1, TLA_V2)}

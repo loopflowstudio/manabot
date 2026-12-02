@@ -40,6 +40,7 @@ def test_standing_settings_use_stabilized_w384l8(
 ) -> None:
     monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
 
+    assert tla_trophy.RECIPE_VERSION == "tla-v3"
     default = tla_trophy.Config()
     assert default == tla_trophy.preset_config(MEDIUM)
     medium = tla_trophy.settings(default)

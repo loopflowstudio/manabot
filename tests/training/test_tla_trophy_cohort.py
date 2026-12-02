@@ -12,12 +12,11 @@ from etude.train.read import read_all
 import pytest
 
 from manabot.eval.tla_control import ENDPOINT_DEALS, control_evaluations
-from manabot.recipes import tla_trophy_cohort
+from manabot.recipes import tla_trophy, tla_trophy_cohort
 from manabot.recipes.tla_trophy_cohort import (
     COHORTS,
     LARGE,
     MEDIUM,
-    RECIPE_VERSION,
     SMALL,
     Cohort,
     ControlRun,
@@ -68,13 +67,12 @@ def assert_cohort_pins(cohorts: dict[str, Cohort]) -> None:
 def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     assert_cohort_pins(COHORTS)
 
-    assert RECIPE_VERSION == "tla-v3"
     v1 = cohort("tla-v1")
     assert (v1.saturation_ceiling.attack, v1.saturation_ceiling.block) == (0.151, 0.111)
-    assert v1.heuristic_version == "native-v3"
     v2 = cohort("tla-v2")
     assert (v2.saturation_ceiling.attack, v2.saturation_ceiling.block) == (0.093, 0.046)
-    assert v2.heuristic_version == "native-v4"
+    assert v1.large[0] is v2.large[0]
+    assert v2.large[0].heuristic_evaluations[0].version == "native-v3"
 
 
 def ledger_rows(ledger: str, heading: str) -> dict[str, list[str]]:
@@ -90,21 +88,23 @@ def ledger_rows(ledger: str, heading: str) -> dict[str, list[str]]:
     return rows
 
 
-def control_labels(runs: tuple[ControlRun, ...]) -> str:
-    return ", ".join(f"`{run.experiment}/{run.run}` (`{run.commit}`)" for run in runs)
+def control_label(run: ControlRun) -> str:
+    versions = ", ".join(f"`{item.version}`" for item in run.heuristic_evaluations)
+    heuristic = versions or "no heuristic evaluation"
+    return f"`{run.experiment}/{run.run}` (`{run.commit}`, {heuristic})"
 
 
 def assert_ledger(ledger: str, cohorts: dict[str, Cohort]) -> None:
     recipes = ledger_rows(ledger, "Recipes")
     comparisons = ledger_rows(ledger, "Comparisons")
-    assert RECIPE_VERSION in recipes
+    assert tla_trophy.RECIPE_VERSION in recipes
     for comparison, *_ in recipes.values():
         assert comparison.strip("`") in cohorts
     assert comparisons.keys() == cohorts.keys()
     for version, selected in cohorts.items():
-        medium, large, anchors, attack, block, heuristic = comparisons[version]
-        assert medium == control_labels(selected.medium)
-        assert large == control_labels(selected.large)
+        medium, large, anchors, attack, block = comparisons[version]
+        assert medium == ", ".join(map(control_label, selected.medium))
+        assert large == ", ".join(map(control_label, selected.large))
         assert anchors == ", ".join(f"`{anchor.name}`" for anchor in selected.anchors)
         assert attack.endswith("%") and block.endswith("%")
         assert float(attack[:-1]) / 100 == pytest.approx(
@@ -113,7 +113,6 @@ def assert_ledger(ledger: str, cohorts: dict[str, Cohort]) -> None:
         assert float(block[:-1]) / 100 == pytest.approx(
             selected.saturation_ceiling.block
         )
-        assert heuristic == f"`{selected.heuristic_version}`"
 
 
 def test_ledger_lists_recipe_versions_and_comparison_pins() -> None:
@@ -131,7 +130,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
             run=f"w384l8@{seed}",
             commit="0123456789ab",
             seed=seed,
-            heuristic_tournaments=(),
+            heuristic_evaluations=(),
         )
         for seed in (101, 102, 103)
     )
@@ -142,13 +141,13 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
     retained_cells = ledger_rows(ledger, "Comparisons")[retained.version]
     before_guards, heading, guards = ledger.partition("\n## Guard status")
     new_row = (
-        "| `tla-test` | `synthetic_controls/w384l8@101` (`0123456789ab`), "
-        "`synthetic_controls/w384l8@102` (`0123456789ab`), "
-        "`synthetic_controls/w384l8@103` (`0123456789ab`) | "
+        "| `tla-test` | "
+        + ", ".join(map(control_label, controls))
+        + " | "
         + " | ".join(retained_cells[1:])
         + " |"
     )
-    assert tla_trophy_cohort.RECIPE_VERSION == "tla-v3"
+    assert tla_trophy.RECIPE_VERSION == "tla-v3"
     assert_ledger(f"{before_guards.rstrip()}\n{new_row}\n{heading}{guards}", cohorts)
     assert_cohort_pins(cohorts)
 
