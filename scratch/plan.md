@@ -32,7 +32,7 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 ## Choices made for review
 
 1. **`DEFAULT_EPOCHS = 1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (a `−10.9 ± 6.5 pp` difference between epoch arms on the same teacher deals); PRs #691/#693 ran `w384l8` at `epochs=1`.
-2. **`RECIPE_VERSION = "tla-v3"` whose comparison cohort reuses the retained `tla-v2` MEDIUM and `tla-v1` LARGE pins** (passed over: staying at `tla-v2`, or `medium=()`, which breaks `tla_control` and the template). Register it once: `COHORTS` built from a tuple of `Cohort`s keyed by `Cohort.version`, with `tla-v3 = replace(tla_v2, version="tla-v3")` sharing the immutable pin data. Once a report uses a comparison version, its pins never change; future `w384l8` controls get a new comparison version (see Deferred).
+2. **`RECIPE_VERSION = "tla-v3"`; trials compare against the retained `tla-v2` comparison by explicit name** (pass 3 replaces the pass-1 `tla-v3` alias cohort). `COHORTS` registers each `Cohort` once keyed by `Cohort.version`; once a report uses a comparison version its pins never change; future `w384l8` controls get a new comparison version (see Deferred).
 3. **Delete the superseded gatekeeping trial files** (`experiments/tla_w384l8_promotion.py`, its report, its 3 lines in `tests/eval/test_experiment_files.py`). Its declaration stays at commit `688105579`; the ledger's `tla-v3` notes and the PR body name that commit and the queued Etude runs `tla_w384l8_promotion/w384l8-qk@4090{1,2}` for later recovery.
 4. **Template demonstrates the retained-control comparison, not an isolated epoch effect** (passed over: adding a matched one-epoch `w384l8` arm to the template). Keeps the first launch runnable on existing pins; the docstring and docs say what the report actually compares and how to isolate one factor. Mark for `ship-review`.
 
@@ -40,22 +40,36 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Template/docs describe the retained-control comparison; one `COHORTS` registration; reruns use recorded revision; guard evidence cited per workload; promoted values explicit in `settings()` (MTG-629 owns dataclass defaults); precision is backend-dependent.
 
-## Concept review (b8b58524b, of built `0df732ee9`) — findings by substance
+## Concept review (b8b58524b) — settled in pass 2 (`fac64e62d`)
 
-1. **Recipe version and comparison version are one name** (Fix here). The template's `VERSION = RECIPE_VERSION` selects opponents; `teacher_input()` defaults to `cohort(RECIPE_VERSION)`; `test_ledger_names_each_version_and_its_control_runs` asserts `set(ledger rows) == set(COHORTS)`. Fresh `w384l8` controls would force a recipe bump or fail the test.
-2. **Ledger overstates PR #691** (Fix here). PR #691 (open, head `12d3f9acb`) records only the interim 8L `u200` reading: control `43.0% ± 6.6`, stabilized `50.0% ± 8.9`, paired `+7.0 ± 8.6` pts, interval crosses zero; full eval queued. The `+9.4 ± 8.8`, `55.5%` H2H and `144–112` pooled figures come from the Task brief with no stored receipt. G4's `−10.9 ± 6.5 pp` is an epoch-arm difference on the same teacher deals.
-3. **Guide still promises one-change `tla-v2` trials** (Fix here). `docs/experiments.md#the-standing-tla-recipe` intro (~l.255–272) says trials test one change; `tla-v2` controls trained at `max_facts=512` while the `tla-v2` recipe later moved to 2,048. Isolated claims need matching settings and workload, whatever the version names.
-4. **PR #697 copy** (Fix at publish) — unchanged from pass 1 plan.
-5. **Saved-config migration** (File Task) — already MTG-629; see Deferred.
+Template pins its comparison literal; teacher bound directly to `LARGE_40902.player(2000)`; ledger cites PR #691's interim reading (`+7.0 ± 8.6`, crosses zero) and attributes G4's `−10.9 ± 6.5 pp` to epoch arms on shared teacher deals; guide no longer promises one-change `tla-v2` trials.
 
-## Pass 2 — complete (`fac64e62d`)
+## Concept review (daedd8783, of `89fbb79cc`) — findings by substance
 
-Pinned the template's comparison independently of the recipe, bound the standing teacher directly, and corrected the guide and ledger against the interim receipt.
+1. **Omitted comparison still falls back to the recipe version** (Fix here, pass 3). `cohort(version=RECIPE_VERSION)`, `control_evaluations(..., version=RECIPE_VERSION)` and `control_report(..., version=RECIPE_VERSION)` (`manabot/eval/tla_control.py:205,347`) let a recipe bump silently change a trial's opponents; tests in `tests/eval/test_tla_control.py` and `tests/training/test_tla_trophy_cohort.py` lean on the default. `tla-v3` in `COHORTS` is `replace(TLA_V2, version="tla-v3")`: a second name for the same pins with different seating/tournament names. No stored report uses the `tla-v3` comparison (grep of `experiments/` at `daedd8783`: only the template).
+2. **Guide's blanket "every guard must hold" leaves direct adoption unclear** (Fix here, pass 3). Scope guards to verification claims; direct adoption records pending measurements with the decision. `tla_trophy.md` `## Notes on tla-v2` still says a future run will replace the retained `LARGE` baseline — describe those pins as retained and give fresh controls a new comparison id.
+3. **PR #697 copy** (Fix at publish) — title/body still say "Hold the trial" and link the deleted file. Describe the one-epoch standing recipe, the retained `tla-v2` comparison and pending verification; link archived declaration `68810557954e` and report `e699c4fc8`.
+4. **Legacy saved settings** (File Task) — MTG-629; see Deferred.
+
+## Pass 3 — next: comparison is always an explicit choice
+
+Delivers:
+
+- `cohort(version)` with no default; `control_evaluations(..., version)` and `control_report(..., version)` require it; drop `RECIPE_VERSION` import from `manabot/eval/tla_control.py`.
+- Drop the `tla-v3` alias cohort: `COHORTS` registers `TLA_V1`, `TLA_V2` only. Template `COMPARISON = "tla-v2"`. Ledger `tla-v3` row and notes name `tla-v2` as its comparison; guard text in `docs/experiments.md` drops "retained `tla-v3`" wording.
+- Tests name their comparison explicitly; replace `set(ledger rows) == set(COHORTS)` with: every cohort has a ledger row and `RECIPE_VERSION` has one. Keep the test that a template comparison change reaches both schedule and report.
+- Item 2 docs fixes (guide guard scope, `tla-v2` LARGE note).
+- Acceptance block below, plus `uv run etude check experiments/tla_trial_template.py`.
+
+Teaches: whether anything outside the template relied on the default (expect nothing).
+
+**Choice for review:** editing `tla_control.py` changes the evaluator environment digest (it hashes `Path(__file__)`). Taken: accept it — scored trials extend from their recorded revision (the freeze is the commit and Etude run ID; archived `tla_w384l8_promotion` selects `tla-v2` at `68810557954e`). Passed over: freezing the legacy default to keep the old identity, since no active experiment besides the template calls these helpers. Also passed over: keeping the `tla-v3` alias comparison (unused name, duplicate seating names for identical pins).
 
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
 - `manabot/recipes/tla_trophy_cohort.py` — `RECIPE_VERSION`, single `COHORTS` registration.
+- `manabot/eval/tla_control.py` — scheduling/report helpers; hashed into the evaluator environment.
 - `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3` (written in `write-docs`).
 
 ## User-facing docs written (`write-docs`)

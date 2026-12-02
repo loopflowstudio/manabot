@@ -1,5 +1,5 @@
 # Open questions (MTG-628)
 
-- Pass 2 keeps the template on the existing `tla-v3` comparison. Fresh `w384l8` controls can get a new comparison version on first use, independently of the standing recipe.
+- Pass 3 points the template at `tla-v2` and drops the unused `tla-v3` alias comparison; fresh `w384l8` controls get a new comparison version on first use. Editing `tla_control.py` rolls the evaluator environment digest; scored trials extend from their recorded revision.
 - Should the trial template demonstrate an isolated factor with a matched one-epoch `w384l8` arm instead of the retained-control comparison? Taken: retained-control comparison (first launch runs on existing pins).
 - Smoke used the current checkout and a temporary Etude store. The launcher path can publish source refs, which belongs to the publish step.
