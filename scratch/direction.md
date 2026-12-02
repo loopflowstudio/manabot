@@ -1,30 +1,56 @@
-# Direction for replanning MTG-535 (from ship-review, 2026-11-30)
+# Direction for replanning MTG-539 (from ship-review, 2026-12-02)
 
-MTG-535 reached `ship-review` with 36 admitted TLA positions across 6 families (26 `win_by(1)` lethal puzzles and 10 `horizon_turns=2` board-predicate puzzles using `absent(...)` / `life_at_least(...)`), where calibration failed (`w64` ρ = 0.233, `w160l8` ρ = 0.731, and every checkpoint scored 0/6 on `holding_instants`).
+PR #669 built a 17Lands turn-end-snapshot lethal-cut ingester (8 emitted mid-turn trailing cuts from 921 mythic TLA games; 0 verified from 4 Wayback Pro Tour articles). At `ship-review`, this did not achieve the goal and is sent back to `plan`.
 
-The change is sent back to `plan` with the following direction:
+## Verbatim direction (Jack Heart, 2026-12-02)
 
-> "i think its a lot stronger if its always set up as win or lose the game to start, an we should try to push that as far as we can. eventually i can iagine hitting limits but its harder to be confient that its measuring something correctly then. palying your 2 drop instead of holding up quench on 2 forexample is usually going to be correct"
+> i dont think this is realy achieving what i was looking for. lets target this instead.  
+>
+> Lets identify the 10 best players of the last ten years:
+>
+> - JED
+> - Nathan Steuer
+> - Javier Dominguez
+> - Seth Manfield
+> - Stefan Schutz
+> - Simon Nielsen
+> a few more
+>
+> then lets try to find all the premiere games they've played on camera and see if we can at least start with just getting a full game transcription of at least ~5 games a piece, trying to identify chatter on the internet about which games were particularly interesting dont worry about turning into puzzles yet.
 
-> "send it back. make the plan be more ambitious to design harder puzzles that are provably correct. study old starcity games articles, patrick chapin writings, mtg the puzzling etc to generate ideas. Aim for 10 categories of at least 10 puzzles each. ok to require up to ~100 cards to be built to make it work, though clearly we want some set we can launch with"
+> i like arne and eli over  yuta and paulo
 
 ## Requirements for the revised plan
 
-1. **Win-or-lose-the-game outcomes only (push as far as possible):**
-   - Anchor puzzles in actually winning or losing the game (`win_by` / forced win-or-die outcomes) rather than author-opinion board predicates (`absent(...)` / `life_at_least(...)`) that stop short of proving the worse play loses.
-   - Example to avoid: holding up `It'll Quench Ya!` on turn 2 against an unknown non-haste 2-drop instead of playing your own 2-drop is usually wrong in real Magic; defensive and instant-holding puzzles must be constructed so the wrong play loses the game (or misses a forced crackback win).
-   - Only introduce non-terminal goals if a concrete hard limit is hit and explicitly justified.
+1. **Fixed 10-player roster (2016–2026):**
+   1. **Jean-Emmanuel Depraz (JED)**
+   2. **Nathan Steuer**
+   3. **Javier Domínguez**
+   4. **Seth Manfield**
+   5. **Stefan Schütz**
+   6. **Simon Nielsen**
+   7. **Ken Yukuhiro**
+   8. **Reid Duke**
+   9. **Arne Huschenbeth**
+   10. **Eli Kassis**
 
-2. **Higher ambition and genuine puzzle depth, grounded in MTG puzzle literature:**
-   - Study classic StarCityGames strategy/puzzle articles, Patrick Chapin's writings (*Next Level Magic*, SCG columns), *MTG: The Puzzling* (and related classic MTG tactical puzzles) to generate non-trivial, provably-correct puzzle ideas and mechanics.
-   - Keep the exhaustive/adversarial verification bar so every admitted puzzle has a provably sound target play.
+2. **Premiere on-camera game catalog (all 10 players):**
+   - Enumerate premiere on-camera appearances for each of the 10 players across the last ~10 years (World Championships, Pro Tours, Mythic Championships, Arena Championships, etc.).
+   - Record structured metadata for each match/game: event, date, format, round, players, opponent, official YouTube/VOD URL + match/game timestamps, and official 75-card decklist links (Magic.gg / Melee / MTGTop8) where available.
 
-3. **Target taxonomy and scale: 10 categories × ≥10 puzzles each (≥100 puzzles):**
-   - Expand from the initial 6 families / 36 positions to **10 named tactical categories with at least 10 admitted puzzles each**.
+3. **Internet chatter discovery & interest ranking:**
+   - Search and record community discussion (Reddit `r/spikes` & `r/magicTCG`, YouTube comments, MTG strategy/coverage articles, X/Twitter mentions where accessible) to identify which on-camera games were widely discussed as particularly interesting, skill-testing, or memorable.
+   - Store citations/links and brief quotes/reasons alongside catalog entries so game selection is grounded in real community signal.
 
-4. **Card budget and launchable subset:**
-   - Up to ~100 new cards may be built in `managym` (on top of the ~2,483 cards already in `managym/cards/src/`) to support genuinely deep, classic tactical puzzles.
-   - Define a clear **launchable subset** that works immediately (including scoring retained world-bound TLA checkpoints) alongside the full card-backed 10×10 suite, so we can launch with real signal right away while scaling to the full 100+ puzzle benchmark.
+4. **Full game transcriptions — target at least ~5 games per player (~50 games total):**
+   - Build a reproducible pipeline and output a clean corpus of **full turn-by-turn game transcriptions** for at least ~5 standout on-camera games per player.
+   - Combine official decklists, YouTube transcripts/captions, selective keyframes (`yt-dlp` + `ffmpeg`, installed locally), and written coverage where available.
+   - Each transcription should capture structured JSON + readable play-by-play: metadata, both 75-card decklists, opening hands/mulligans when visible (e.g., Arena UI / broadcast hand overlays), turn-by-turn draws, land drops, spell casts, targets, triggers, combat declarations/blocks, life totals, VOD timestamps, and explicit visibility/uncertainty markers where information is hidden or unverified.
+   - **Do NOT turn games into `managym` puzzles yet.** No `managym` state injection, no puzzle proofs, no `MTG-535` `Position` conversion.
 
-5. **Build on existing branch work:**
-   - `manabot/tactics/` (position schema, choice resolution, exhaustive adversary proof, ladder, admission, CPU scoring, calibration) already exists and works on HEAD (`60ea709ef`). Reuse and evolve it rather than rebuilding from scratch.
+5. **Clean replacement of the rejected prototype:**
+   - Replace/remove the earlier 17Lands lethal-cut puzzle prototype and revert PR #669's unneeded edits to shared `manabot/tactics/` files (`proof.py`, `validation.py`, `play.py`, `ladder.py`, `position.py`, `admission.py`, `admitted.json`) that are no longer needed now that this Task focuses on full pro-game cataloging and transcription rather than puzzle proofs.
+   - Keep zero GPU spend (local CPU, `yt-dlp`, `ffmpeg`, web/transcript/vision tooling only) and stay Torch-free / off the published `manabot` API.
+
+6. **Parallel child Task (17Lands public games from 6 top Limited players):**
+   - Gathering public 17Lands games from HamTV, Alex Nikolic (`chord_o_calls`), LSV, JustLolaMan, Dafore, and Paul Cheon (`Haumph`) is split into a dedicated child Task under `MTG-539` so both tracks move in parallel cleanly.
