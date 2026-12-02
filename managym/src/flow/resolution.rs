@@ -1533,10 +1533,12 @@ impl Game {
                     EventBinding::None,
                     [
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: PlayerId(1 - frame.controller.0),
                             delta: -amount,
                         },
                         ProposedEvent::LifeChange {
+                            lifelink: None,
                             player: frame.controller,
                             delta: amount,
                         },
@@ -2306,6 +2308,7 @@ impl Game {
                     .selected_players(player, frame)
                     .into_iter()
                     .map(|player| ProposedEvent::LifeChange {
+                        lifelink: None,
                         player,
                         delta: -amount,
                     });
@@ -2753,6 +2756,7 @@ impl Game {
                 frame.batch = Some(self.event_batch(
                     EventBinding::None,
                     [ProposedEvent::LifeChange {
+                        lifelink: None,
                         player: frame.controller,
                         delta: amount.max(0),
                     }],

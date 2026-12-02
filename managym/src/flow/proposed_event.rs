@@ -46,6 +46,14 @@ pub(crate) enum DiscardCause {
 }
 
 impl DiscardCause {
+    pub(crate) fn cause_and_player(self) -> (EventCause, Option<PlayerId>) {
+        match self {
+            Self::Effect { controller, .. } => (EventCause::Effect, Some(controller)),
+            Self::Cost(player) => (EventCause::Cost, Some(player)),
+            Self::Cleanup => (EventCause::TurnAction, None),
+        }
+    }
+
     pub(crate) fn effect(frame: &super::decision::EffectFrame) -> Self {
         Self::Effect {
             controller: frame.resolving_controller.unwrap_or(frame.controller),
@@ -318,6 +326,9 @@ pub(crate) enum ProposedEvent {
         combat: bool,
     },
     LifeChange {
+        /// The damage source whose lifelink generated this batch member. V16
+        /// already records its contributing damage in the same batch.
+        lifelink: Option<ObjectId>,
         player: PlayerId,
         delta: i32,
     },
@@ -368,7 +379,7 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("combat", combat)?;
                 variant.end()
             }
-            Self::LifeChange { player, delta } => {
+            Self::LifeChange { player, delta, .. } => {
                 let mut variant =
                     serializer.serialize_struct_variant("ProposedEvent", 1, "LifeChange", 2)?;
                 variant.serialize_field("player", player)?;
@@ -1074,6 +1085,7 @@ impl Game {
             batch.lifelink_proposed = true;
             for gain in gains {
                 let event = ProposedEvent::LifeChange {
+                    lifelink: Some(gain.source),
                     player: gain.controller,
                     delta: gain.amount,
                 };
@@ -1409,6 +1421,20 @@ impl Game {
         })
     }
 
+    /// CR 508.4: a creation may already specify attacking before its
+    /// individual entrants have chosen defenders.
+    pub(crate) fn tokens_enter_attacking(
+        &self,
+        binding: &EventBinding,
+        controller: PlayerId,
+        entry: &ZoneEntry,
+    ) -> bool {
+        entry.attack_target.is_some()
+            || (matches!(binding, EventBinding::Created { attacking: true })
+                && self.state.combat.is_some()
+                && controller == self.active_player())
+    }
+
     /// The physical tokens of a creation whose replacements have finished,
     /// allocated outside every zone, as entry proposals under its terms.
     fn allocate_tokens(
@@ -1659,7 +1685,7 @@ impl Game {
             ProposedEvent::CreateTokens {
                 controller, count, ..
             } => *count > 0 && self.state.players.get(controller.0).is_some(),
-            ProposedEvent::LifeChange { player, delta } => {
+            ProposedEvent::LifeChange { player, delta, .. } => {
                 *delta != 0 && self.state.players.get(player.0).is_some()
             }
             ProposedEvent::Destroy { target }
@@ -1868,7 +1894,7 @@ impl Game {
                 to,
                 entry,
             } => self.zone_move_replacements(*object_id, *from, *to, entry),
-            ProposedEvent::LifeChange { player, delta }
+            ProposedEvent::LifeChange { player, delta, .. }
                 if *delta > 0 && self.can_gain_life(*player) =>
             {
                 self.matching_replacements(None, |_, controller, effect| {
@@ -2413,7 +2439,7 @@ impl Game {
             } => {
                 return self.commit_damage(source, target, amount, combat);
             }
-            ProposedEvent::LifeChange { player, delta } => {
+            ProposedEvent::LifeChange { player, delta, .. } => {
                 result.life_delta = self.commit_life_change(player, delta);
                 result.life_delta != 0
             }
@@ -2704,7 +2730,11 @@ mod tests {
         *game.state.life_mut(player).unwrap() = i32::MAX - 1;
         let batch = game.event_batch(
             EventBinding::None,
-            [ProposedEvent::LifeChange { player, delta: 3 }],
+            [ProposedEvent::LifeChange {
+                lifelink: None,
+                player,
+                delta: 3,
+            }],
         );
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
@@ -2741,6 +2771,7 @@ mod tests {
                 },
             );
             let gain = ProposedEvent::LifeChange {
+                lifelink: None,
                 player: life_player,
                 delta: 1,
             };
@@ -3069,6 +3100,7 @@ mod tests {
         game.state.events.clear();
 
         assert!(game.apply_immediate_event(ProposedEvent::LifeChange {
+            lifelink: None,
             player: PlayerId(0),
             delta: -3,
         }));

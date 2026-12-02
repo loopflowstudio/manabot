@@ -249,3 +249,196 @@ def test_simultaneous_damage_names_each_pending_recipient() -> None:
         == {"Savannah Lions", "Gray Ogre"}
     )
     assert all(p.damage == 0 for p in survivors)
+
+
+def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) -> None:
+    env = priority_root(
+        ("Seize the Spoils", "Lightning Bolt"),
+        ("Mountain",) * 3 + ("Dryad Militant",),
+        opponent=("Dryad Militant",),
+    )
+    choose(env, "Seize the Spoils")
+    choose(env, "Lightning Bolt")
+    scene = observe(env)
+    names = definition_names(env)
+    assert (
+        scene.about is not None
+        and printing(names, scene, scene.about) == "Lightning Bolt"
+    )
+    assert columns(scene, scene.about)["zone"] == int(managym.ZoneEnum.HAND) + 1
+    assert printing(names, scene, source_row(scene, "Source")) == "Seize the Spoils"
+    assert columns(scene, source_row(scene, "DiscardController"))["is_viewer"] == 1
+    (event,) = scene.rows[-1].programs
+    assert event[0] == word("EventWord", "ZoneMove")
+    assert event.index(variant("ZoneType::Hand")) < event.index(
+        variant("ZoneType::Graveyard")
+    )
+    assert (
+        word("EventWord", "Discard") in event and variant("EventCause::Cost") in event
+    )
+
+    position = policy.prepare(scene)
+    scores, _ = policy(position)
+    assert scores.numel() == 2 and torch.isfinite(scores).all()
+    assert {columns(scene, o.focus[0])["viewer_controls"] for o in scene.offers} == {
+        0,
+        1,
+    }
+    for offer in scene.offers:
+        assert printing(names, scene, offer.focus[0]) == "Dryad Militant"
+        assert (
+            variant("ReplacementEffect::GraveyardInstead") in offer.operands[0].program
+        )
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        view = branch.observation_for_player(0)
+        assert any(
+            c.zone == managym.ZoneEnum.EXILE
+            and c.characteristics.name == "Lightning Bolt"
+            for c in view.agent_cards
+        )
+
+
+@pytest.mark.parametrize("creatures", [1, 2])
+def test_pending_rat_count_and_entry_match_the_created_tokens(
+    policy: ScenePolicy, creatures: int
+) -> None:
+    env = priority_root(
+        ("Revenge of the Rats",),
+        ("Swamp",) * 4 + ("Gray Ogre",) * creatures + ("Doubling Season",) * 2,
+    )
+    edits = [
+        managym.GameStateEdit.move_permanent(p.id)
+        for p in env.observation_for_player(0).agent_permanents
+        if p.characteristics.name == "Gray Ogre"
+    ]
+    env = env.snapshot().restore(managym.RestoreOptions.exact(game_state_edits=edits))
+    choose(env, "Revenge of the Rats")
+    resolve(env)
+    scene = observe(env)
+    names = definition_names(env)
+    assert scene.about is not None and columns(scene, scene.about)["is_viewer"] == 1
+    assert printing(names, scene, source_row(scene, "Source")) == "Revenge of the Rats"
+    (event,) = scene.rows[-1].programs
+    assert event[0] == word("EventWord", "CreateTokens")
+    (token,) = [value for kind, value in event if kind == TOKEN_KINDS["definition_ref"]]
+    assert names[token] == "Rat Token"
+    assert (TOKEN_KINDS["integer"], creatures) in event
+    assert word("EventWord", "EntersTapped") in event
+    position = policy.prepare(scene)
+    scores, _ = policy(position)
+    assert scores.numel() == 2 and torch.isfinite(scores).all()
+    for offer in scene.offers:
+        assert printing(names, scene, offer.focus[0]) == "Doubling Season"
+        assert variant("ReplacementEffect::MultiplyTokens") in offer.operands[0].program
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        rats = [
+            p for p in branch.observation_for_player(0).agent_permanents if p.is_token
+        ]
+        assert len(rats) == 4 * creatures
+        assert all(p.tapped and p.characteristics.name == "Rat Token" for p in rats)
+
+
+def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> None:
+    env = priority_root(
+        (), ("Healer's Hawk", "Vampire Nighthawk") + ("Angel of Vitality",) * 2
+    )
+    env.scenario_set_life(0, 24)
+    env.scenario_refresh()
+    resolve(env)
+    resolve(env)
+    names = definition_names(env)
+    for _ in range(4):
+        scene = observe(env)
+        assert scene.about is not None
+        choose(
+            env,
+            "Do not attack"
+            if printing(names, scene, scene.about) == "Angel of Vitality"
+            else "Attack with",
+        )
+    resolve(env)
+    resolve(env)
+
+    gains = {}
+    for _ in range(2):
+        scene = observe(env)
+        assert scene.about is not None and columns(scene, scene.about)["life"] == 24
+        assert env.observation_for_player(0).opponent.life == 20
+        source = printing(names, scene, source_row(scene, "Source"))
+        (event,) = scene.rows[-1].programs
+        assert (
+            event[0] == word("EventWord", "LifeChange")
+            and word("EventWord", "Lifelink") in event
+        )
+        (amount,) = [value for kind, value in event if kind == TOKEN_KINDS["integer"]]
+        gains[source] = amount
+        position = policy.prepare(scene)
+        scores, _ = policy(position)
+        assert scores.numel() == 2 and torch.isfinite(scores).all()
+        assert len({o.focus[0] for o in scene.offers}) == 2
+        for offer in scene.offers:
+            assert printing(names, scene, offer.focus[0]) == "Angel of Vitality"
+            assert (
+                variant("ReplacementEffect::ModifyLifeGain")
+                in offer.operands[0].program
+            )
+        env.step(position.actions[int(scores.argmax())])
+    assert gains == {"Healer's Hawk": 1, "Vampire Nighthawk": 2}
+    view = env.observation_for_player(0)
+    assert (view.agent.life, view.opponent.life) == (31, 17)
+
+
+def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
+    policy: ScenePolicy,
+) -> None:
+    env = priority_root(
+        ("Electroduplicate",),
+        ("Mountain",) * 3 + ("Gray Ogre",) + ("Doubling Season",) * 2,
+    )
+    choose(env, "Electroduplicate")
+    choose(env, "Gray Ogre")
+    resolve(env)
+    scene = observe(env)
+    names = definition_names(env)
+    (event,) = scene.rows[-1].programs
+    assert event[0] == word("EventWord", "CreateTokens")
+    assert [
+        names[value] for kind, value in event if kind == TOKEN_KINDS["definition_ref"]
+    ] == ["Gray Ogre"]
+    assert variant("Modification::AddKeywords") in event
+    assert variant("Modification::GrantTriggered") in event
+    position = policy.prepare(scene)
+    scores, _ = policy(position)
+    env.step(position.actions[int(scores.argmax())])
+    copies = [p for p in env.observation_for_player(0).agent_permanents if p.is_token]
+    assert len(copies) == 4
+    assert all(
+        p.characteristics.name == "Gray Ogre" and p.characteristics.keywords.haste
+        for p in copies
+    )
+
+
+def test_direct_life_gain_keeps_the_resolving_ability_as_source(
+    policy: ScenePolicy,
+) -> None:
+    env = priority_root(
+        (), ("Vampire Neonate", "Swamp", "Swamp") + ("Angel of Vitality",) * 2
+    )
+    choose(env, "Vampire Neonate")
+    resolve(env)
+    scene = observe(env)
+    assert scene.about is not None and columns(scene, scene.about)["is_viewer"] == 1
+    assert (
+        printing(definition_names(env), scene, source_row(scene, "Source"))
+        == "Vampire Neonate"
+    )
+    (event,) = scene.rows[-1].programs
+    assert event == [word("EventWord", "LifeChange"), (TOKEN_KINDS["integer"], 1)]
+    position = policy.prepare(scene)
+    for offer in scene.offers:
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        view = branch.observation_for_player(0)
+        assert (view.agent.life, view.opponent.life) == (23, 19)

@@ -115,3 +115,7 @@ Flight exercises both replacements on the same permanent.
 The CR 616 fixture supplies its own prevent-one rule. For the Torch check,
 Fated Firepower cast at X=1 and Twinflame Tyrant give a Lightning Bolt two
 printed rules with observable, order-dependent outcomes.
+
+## Pass 2b zone moves, creation and life gain
+
+Use the visible moving card as the subject of a zone move and the affected player as the subject of creation or life gain. Carry the damage source on each lifelink proposal when it is queued. Add Vampire Nighthawk to the Hawk and two Angels fixture so exchanging two simultaneous gains would fail the check.

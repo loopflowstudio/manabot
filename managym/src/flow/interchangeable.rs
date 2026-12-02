@@ -1336,7 +1336,7 @@ impl<'a> ReferenceCensus<'a> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { .. } => {}
+                ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
                 ProposedEvent::Destroy { target }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),

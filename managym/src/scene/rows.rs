@@ -28,12 +28,28 @@ words!(ArrowRole {
     Remembers,
     PreparedBy,
     Source,
-    PlacedBy
+    PlacedBy,
+    DiscardController,
+    EntersUnder,
+    Attacks,
+    AttachedTo
 });
 words!(EventWord {
     DiesOrIsExiled,
     Damage,
-    CounterChange
+    CounterChange,
+    LifeChange,
+    Lifelink,
+    ZoneMove,
+    Discard,
+    Sacrifice,
+    CreateTokens,
+    TokenCopy,
+    EntersTapped,
+    EntersAttacking,
+    EntersFaceDown,
+    EntersTransformed,
+    EntersBackFace
 });
 words!(PromptKind {
     Priority,

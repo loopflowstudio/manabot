@@ -1,17 +1,16 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    inset_word, program, rows::Spell, Ability, ArrowRole, EventWord, Instructions, Offer,
-    OfferRole, Operand, Program, Projection, PromptKind, RowData,
+    inset_word, program, rows::Spell, Ability, Instructions, Offer, OfferRole, Operand, Program,
+    Projection, PromptKind, RowData,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
     cards::{content_pack::default_content_pack, tokens::TokenKind},
     flow::{
         combat::AttackTarget,
-        decision::{Decision, EffectFrame, ResolutionCastOffer, SpendCompletion},
+        decision::{Decision, ResolutionCastOffer, SpendCompletion},
         game::{CastChoices, PendingChoice},
         payment::Operation,
-        proposed_event::{ProposedDamageTarget, ProposedEvent, ReplacementCandidate},
     },
     state::{
         ability::{Effect, Modes},
@@ -170,7 +169,7 @@ impl Projection<'_> {
         Ok((vec![role.text(body)], focus))
     }
 
-    fn offers(
+    pub(super) fn offers(
         &mut self,
         actions: &[Action],
         mut read: impl FnMut(&mut Self, &Action) -> Result<(Vec<Operand>, Vec<usize>), AgentError>,
@@ -218,94 +217,6 @@ impl Projection<'_> {
             }
             Action::Decline { .. } => Ok((vec![OfferRole::Finish.bare()], vec![])),
             _ => Err(unsupported(action)),
-        })
-    }
-
-    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
-    /// Only published actions are offers: a payment can exclude some candidates.
-    fn replacement_order(
-        &mut self,
-        frame: &EffectFrame,
-        candidates: &[ReplacementCandidate],
-        actions: &[Action],
-    ) -> Result<(), AgentError> {
-        let batch = frame
-            .batch
-            .as_ref()
-            .ok_or_else(|| AgentError("missing Scene replacement batch".into()))?;
-        let pending = batch
-            .events
-            .get(batch.cursor)
-            .ok_or_else(|| AgentError("missing Scene replacement event".into()))?;
-        let (event, terms, recipient, source) = match &pending.event {
-            ProposedEvent::Damage {
-                source,
-                target,
-                amount,
-                combat,
-            } => {
-                let recipient = match target {
-                    ProposedDamageTarget::Player(seat) => self.target(Target::Player(*seat)),
-                    ProposedDamageTarget::Object(object) => self.card(*object)?,
-                };
-                (
-                    EventWord::Damage,
-                    program(&(amount, combat))?,
-                    recipient,
-                    *source,
-                )
-            }
-            ProposedEvent::CounterChange {
-                target,
-                provenance,
-                kind,
-                delta,
-                by,
-            } => {
-                if let Some(seat) = by {
-                    let player = self.target(Target::Player(*seat));
-                    self.prompt_arrows.push((ArrowRole::PlacedBy, player));
-                }
-                (
-                    EventWord::CounterChange,
-                    program(&(kind, delta, provenance.cause, provenance.replaced))?,
-                    self.card(*target)?,
-                    frame.source(),
-                )
-            }
-            _ => return Err(AgentError("unsupported Scene replacement event".into())),
-        };
-        self.scene.prompt_kind = PromptKind::OrderReplacement.word();
-        self.scene.about = Some(recipient);
-        self.prompt_program.push(event.word());
-        self.prompt_program.extend(terms);
-        if let Some(object) = source {
-            let row = self.cards.get(&object).copied().or_else(|| {
-                // A departed source can still have a visible last-known printing.
-                let definition = self
-                    .game
-                    .visible_reference(object, self.viewer)
-                    .definition?;
-                Some(self.reference_row(Some(definition)))
-            });
-            if let Some(row) = row {
-                self.prompt_arrows.push((ArrowRole::Source, row));
-            }
-        }
-        self.offers(actions, |view, action| {
-            let Action::ChooseMode { mode, .. } = action else {
-                return Err(unsupported(action));
-            };
-            let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut operands = vec![OfferRole::ApplyReplacement.text(program(&candidate.effect)?)];
-            // A resolved shield is on its recipient. Its creator may have left.
-            if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
-                operands.push(
-                    OfferRole::CreatedBy
-                        .text(vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)]),
-                );
-            }
-            Ok((operands, vec![view.card(candidate.source())?]))
         })
     }
 
@@ -588,7 +499,7 @@ impl Projection<'_> {
     }
 }
 
-fn unsupported(action: &Action) -> AgentError {
+pub(super) fn unsupported(action: &Action) -> AgentError {
     AgentError(format!(
         "unsupported Scene offer {:?}",
         action.action_type()

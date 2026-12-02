@@ -2107,6 +2107,21 @@ example, an opponent facing a Lightning Bolt, Twinflame Tyrant and Fated
 Firepower with one fire counter can choose which rule applies first. Doubling
 first deals seven damage. Adding one first deals eight.
 
+For a pending zone move, Scene shows the source and destination zones and
+identifies the moving card when the chooser can see it. When Seize the Spoils
+discards Lightning Bolt as a cost, the prompt points to the Bolt in hand and
+names Seize the Spoils as the source. Each Dryad Militant offers its own exile
+replacement.
+
+For token creation, the prompt points to the player creating the tokens. It
+shows how many they would create, the token printing or copiable values, and
+entry terms such as tapped. With one creature card in the graveyard, Revenge of
+the Rats proposes one tapped Rat. Two Doubling Seasons make that four tapped
+Rats in either order. For a life change, the prompt points to the player whose
+life would change. Each lifelink gain names its own damage source and amount
+after prevention. The damage and all the gains commit once the last player
+has chosen a replacement order.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the

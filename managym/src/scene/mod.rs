@@ -3,6 +3,7 @@
 mod delayed;
 mod instructions;
 mod offers;
+mod replacements;
 mod rows;
 
 use rows::{

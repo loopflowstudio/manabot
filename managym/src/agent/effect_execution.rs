@@ -990,17 +990,15 @@ impl<'a> Projection<'a> {
             });
         }
         if let Some(cause) = entry.discard {
-            use crate::flow::proposed_event::{DiscardCause, EventCause};
-            let (kind, controller) = match cause {
-                DiscardCause::Effect { controller, source } => {
-                    if let Some(source) = source {
-                        self.object("discard source", source);
-                    }
-                    (EventCause::Effect, Some(controller))
-                }
-                DiscardCause::Cost(player) => (EventCause::Cost, Some(player)),
-                DiscardCause::Cleanup => (EventCause::TurnAction, None),
-            };
+            use crate::flow::proposed_event::DiscardCause;
+            let (kind, controller) = cause.cause_and_player();
+            if let DiscardCause::Effect {
+                source: Some(source),
+                ..
+            } = cause
+            {
+                self.object("discard source", source);
+            }
             self.field("discard cause", &kind);
             if let Some(player) = controller {
                 self.field("discard controller", &player);
@@ -1081,7 +1079,7 @@ impl<'a> Projection<'a> {
                         )
                     });
                 }
-                ProposedEvent::LifeChange { player, delta } => {
+                ProposedEvent::LifeChange { player, delta, .. } => {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
                 }
@@ -1143,12 +1141,9 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
-                    // CR 508.4: the defender is chosen as each token enters, so
-                    // before then only the creation binding says it will attack.
-                    let attacking = entry.attack_target.is_some()
-                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
-                            && self.game.state.combat.is_some()
-                            && *controller == self.game.active_player());
+                    let attacking =
+                        self.game
+                            .tokens_enter_attacking(&batch.binding, *controller, entry);
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();

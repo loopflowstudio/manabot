@@ -263,9 +263,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ("LibraryEnd", &["Top", "Bottom"][..]),
         // Supported stack-ability targeting has no printed card program yet.
         ("TargetSpec", &["Ability"][..]),
-        // Retained execution can refer to a spell already on the stack;
-        // printed card programs do not supply this zone's token.
-        ("ZoneType", &["Stack"][..]),
+        // Retained zone moves can name zones absent from printed programs.
+        ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
         ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
         // Offered only by a resolved shield record, never printed.

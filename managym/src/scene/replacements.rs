@@ -1,0 +1,280 @@
+//! The proposed batch member whose replacement order the chooser controls.
+use super::{
+    offers::unsupported, program, ArrowRole, EventWord, OfferRole, Program, Projection, PromptKind,
+};
+use crate::{
+    agent::action::{Action, AgentError},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{definition_tokens, TokenKind},
+    },
+    flow::{
+        decision::{EffectFrame, FrameCompletion},
+        proposed_event::{
+            DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent, ReplacementCandidate,
+            TokenSource, ZoneEntry,
+        },
+    },
+    state::{
+        game_object::{ObjectId, Target},
+        zone::ZoneType,
+    },
+};
+
+/// A copy carries the values captured by its creating instruction. There may
+/// be no permanent left to point to when the creation asks for an order.
+fn token_program(source: &TokenSource) -> Result<Program, AgentError> {
+    let pack = default_content_pack();
+    let word = |d: crate::state::card::CardDefId| (TokenKind::DefinitionRef as u16, d.0 as i32);
+    match source {
+        TokenSource::Registered(key) => {
+            let definition = pack
+                .token_id(key)
+                .ok_or_else(|| AgentError(format!("unknown Scene token {key}")))?;
+            Ok(vec![word(definition)])
+        }
+        TokenSource::Copy { values, exceptions } => {
+            let mut text = vec![EventWord::TokenCopy.word()];
+            if let Some(d) = values.definition_id.and_then(|d| d.catalog_id()) {
+                text.push(word(d));
+            }
+            if let Some(faces) = &values.faces {
+                text.extend([word(faces.front.0), word(faces.back.0)]);
+            }
+            // An ordinary printing is already in the catalog. Inline the
+            // captured characteristics only for anonymous or modified faces.
+            let printed = values.definition_id.and_then(|d| pack.definition(d));
+            if printed.is_none_or(|row| row.printed != values.definition.printed) {
+                text.extend(
+                    definition_tokens(&values.definition, pack)
+                        .map_err(|e| AgentError(e.to_string()))?
+                        .into_iter()
+                        .map(|(k, v)| (k as u16, v)),
+                );
+            }
+            text.extend(program(exceptions)?);
+            Ok(text)
+        }
+    }
+}
+
+impl Projection<'_> {
+    /// Some resolving spells have left the stack list, and a damage source
+    /// may already have left play. Only the viewer's reference can name it.
+    fn replacement_object(&mut self, object: ObjectId) -> Option<usize> {
+        if let Some(&row) = self.cards.get(&object) {
+            return Some(row);
+        }
+        let definition = self
+            .game
+            .visible_reference(object, self.viewer)
+            .definition?;
+        let row = self.reference_row(Some(definition));
+        self.cards.insert(object, row);
+        Some(row)
+    }
+
+    fn entry_terms(&mut self, entry: &ZoneEntry, terms: &mut Program) -> Result<(), AgentError> {
+        use crate::flow::proposed_event::EntryFace;
+        if entry.tapped {
+            terms.push(EventWord::EntersTapped.word());
+        }
+        if entry.is_face_down() {
+            terms.push(EventWord::EntersFaceDown.word());
+        }
+        match entry.face {
+            EntryFace::Transformed => terms.push(EventWord::EntersTransformed.word()),
+            EntryFace::ModalBack => terms.push(EventWord::EntersBackFace.word()),
+            EntryFace::Melded { result, .. } => {
+                terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
+            }
+            EntryFace::Front | EntryFace::Manifested => {}
+        }
+        for counter in entry.counters.iter() {
+            terms.extend(program(&counter)?);
+        }
+        if let Some(player) = entry.controller {
+            let row = self.target(Target::Player(player));
+            self.prompt_arrows.push((ArrowRole::EntersUnder, row));
+        }
+        if let Some(defender) = entry
+            .attack_target
+            .and_then(|t| self.game.attack_target_subject(t))
+        {
+            let row = self.target(defender);
+            self.prompt_arrows.push((ArrowRole::Attacks, row));
+        }
+        if let Some(row) = entry.attached_to.and_then(|id| self.replacement_object(id)) {
+            self.prompt_arrows.push((ArrowRole::AttachedTo, row));
+        }
+        Ok(())
+    }
+
+    /// One CR 616.1 choice applies to the batch member at the engine's cursor.
+    /// Only published actions are offers: a payment can exclude some candidates.
+    pub(super) fn replacement_order(
+        &mut self,
+        frame: &EffectFrame,
+        candidates: &[ReplacementCandidate],
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let batch = frame
+            .batch
+            .as_ref()
+            .ok_or_else(|| AgentError("missing Scene replacement batch".into()))?;
+        let pending = batch
+            .events
+            .get(batch.cursor)
+            .ok_or_else(|| AgentError("missing Scene replacement event".into()))?;
+        let (event, terms, recipient, source) = match &pending.event {
+            ProposedEvent::Damage {
+                source,
+                target,
+                amount,
+                combat,
+            } => {
+                let recipient = match target {
+                    ProposedDamageTarget::Player(seat) => self.target(Target::Player(*seat)),
+                    ProposedDamageTarget::Object(object) => self.card(*object)?,
+                };
+                (
+                    EventWord::Damage,
+                    program(&(amount, combat))?,
+                    Some(recipient),
+                    *source,
+                )
+            }
+            ProposedEvent::CounterChange {
+                target,
+                provenance,
+                kind,
+                delta,
+                by,
+            } => {
+                if let Some(seat) = by {
+                    let player = self.target(Target::Player(*seat));
+                    self.prompt_arrows.push((ArrowRole::PlacedBy, player));
+                }
+                (
+                    EventWord::CounterChange,
+                    program(&(kind, delta, provenance.cause, provenance.replaced))?,
+                    Some(self.card(*target)?),
+                    frame.source(),
+                )
+            }
+            ProposedEvent::LifeChange {
+                player,
+                delta,
+                lifelink,
+            } => {
+                let mut terms = program(delta)?;
+                if lifelink.is_some() {
+                    terms.push(EventWord::Lifelink.word());
+                }
+                (
+                    EventWord::LifeChange,
+                    terms,
+                    Some(self.target(Target::Player(*player))),
+                    lifelink.or(frame.source()),
+                )
+            }
+            ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to,
+                entry,
+            } => {
+                let mut terms = program(&(from, to))?;
+                let mut source = frame.source();
+                if let Some(discard) = entry.discard {
+                    let (cause, player) = discard.cause_and_player();
+                    source = match (discard, &frame.completion) {
+                        (DiscardCause::Effect { source, .. }, _) => source,
+                        (DiscardCause::Cost(_), FrameCompletion::DiscardPayment(payment)) => {
+                            self.game.payment_source_object(&payment.operation)
+                        }
+                        _ => source,
+                    };
+                    terms.push(EventWord::Discard.word());
+                    terms.extend(program(&cause)?);
+                    if let Some(seat) = player {
+                        let row = self.target(Target::Player(seat));
+                        self.prompt_arrows.push((ArrowRole::DiscardController, row));
+                    }
+                } else if pending.sacrifice.is_some() {
+                    terms.push(EventWord::Sacrifice.word());
+                } else if matches!(
+                    batch.binding,
+                    EventBinding::Destroyed | EventBinding::Milled
+                ) {
+                    terms.extend(program(&batch.binding)?);
+                }
+                self.entry_terms(entry, &mut terms)?;
+                // A token already allocated for entry has no previous zone.
+                let row = if from.is_none() && *to == ZoneType::Battlefield && !entry.is_face_down()
+                {
+                    let definition = self
+                        .game
+                        .state
+                        .entry_object(*object_id)
+                        .definition_id
+                        .catalog_id();
+                    let row = self.reference_row(definition.map(|d| d.0));
+                    self.cards.insert(*object_id, row);
+                    Some(row)
+                } else {
+                    self.replacement_object(*object_id)
+                };
+                (EventWord::ZoneMove, terms, row, source)
+            }
+            ProposedEvent::CreateTokens {
+                definition,
+                controller,
+                count,
+                entry,
+            } => {
+                let mut terms = token_program(definition)?;
+                terms.extend(program(count)?);
+                self.entry_terms(entry, &mut terms)?;
+                if self
+                    .game
+                    .tokens_enter_attacking(&batch.binding, *controller, entry)
+                {
+                    terms.push(EventWord::EntersAttacking.word());
+                }
+                (
+                    EventWord::CreateTokens,
+                    terms,
+                    Some(self.target(Target::Player(*controller))),
+                    frame.source(),
+                )
+            }
+            ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
+                return Err(AgentError("unnormalized Scene replacement event".into()));
+            }
+        };
+        self.scene.prompt_kind = PromptKind::OrderReplacement.word();
+        self.scene.about = recipient;
+        self.prompt_program.push(event.word());
+        self.prompt_program.extend(terms);
+        if let Some(row) = source.and_then(|object| self.replacement_object(object)) {
+            self.prompt_arrows.push((ArrowRole::Source, row));
+        }
+        self.offers(actions, |view, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
+            let mut operands = vec![OfferRole::ApplyReplacement.text(program(&candidate.effect)?)];
+            // A resolved shield is on its recipient. Its creator may have left.
+            if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
+                operands.push(
+                    OfferRole::CreatedBy
+                        .text(vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)]),
+                );
+            }
+            let focus = view.replacement_object(candidate.source());
+            Ok((operands, focus.into_iter().collect()))
+        })
+    }
+}
