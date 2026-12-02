@@ -13,6 +13,7 @@
 - Docs cite the interim l4_depth_stabilizers receipt (12d3f9acb); the brief's +9.4/56.3% figures have no receipt in the repo.
 - (realign 2, second review) Retain a continued child's inherited save once under `out/inputs/state-<sha256>/`; ordinary retries keep Etude's rolling retention. Alternative: retain every resumed boundary. Path form joins the irreversible layout choice.
 - `config.json` becomes a view of the earliest committed attempt for the run address, written after it.
-- (realign 3, third review) Record paths become `out/runs/<experiment>/<run>/{config.json,attempts/}`; inputs stay shared at `out/inputs/`. Alternative: clear inherited files at start or check owners at fetch. Irreversible once readers use it — flagged for ship-review.
-- Pass 6 uses the declaration's experiment and run name even for compact Etude addresses. A variable-depth path such as `runs/local/config.json` would conflict with a run named `local/config.json`.
 - (realign 3) Policies always retain a checksum companion; Etude locator kept as provenance. Alternative: locator-only when "durable" — Etude 0.5.1 cannot tell.
+- (realign 4, fourth review) Record directory becomes `out/runs/<RunRecord.id>/_training/` (verbatim address, reserved leaf) — replaces the `<experiment>/<run>` form, which collided for compact vs qualified addresses. Irreversible once readers use it.
+- (realign 4) Drop the derived `continuation.run`; lineage is Etude's source key plus the archived save until Etude carries the exact parent address.
+- (realign 4) Remote fetch of a record is documented as eventually consistent; consistent publication is an Etude Task. Alternative passed over: a manabot reader that waits for inputs.

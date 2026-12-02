@@ -9,10 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–6 are committed. The third concept review
-(`scratch/concept-review.page.html`, c4ddf679c, reviewing 2e3ff0fca) found
-three run-record gaps. Pass 6 closes them. The path layout is open for
-ship-review.
+Passes 1–6 are committed. The fourth concept review (41a371adb) found the
+record directory still ambiguous for compact vs qualified Etude addresses and
+the recorded parent address guessed. Pass 7 fixes both and documents the
+publication limit. The path layout is open for ship-review.
 
 ## User-visible outcome
 
@@ -33,7 +33,7 @@ ship-review.
    `evals-b7298b821bdb`'s report lands, cite it instead.
 3. **Reproducible run record.** `config.json` holds the initial admitted
    configuration and `attempts/<start_update>.json` holds each attempt's resolved
-   settings. Etude runs write them under `out/runs/<experiment>/<run>/`.
+   settings. Etude runs write them under `out/runs/<etude-address>/_training/`.
    Standalone `fresh_iteration` writes them under `out/`. Records reference
    policy, deck and inherited-state files under `out/inputs/`. Callers supply
    their snapshot components again. Same-run retry saves follow Etude's
@@ -158,54 +158,56 @@ a genuinely changed backend still conflicts. Implement checks
 - Install inputs before committing the attempt. Local publication uses
   atomic replacement or rename from hidden staging paths.
 
-### Third review: records must carry their run's identity at fetch time
+### Run record identity (third and fourth reviews)
 
-Review repros (c4ddf679c, all on 2e3ff0fca):
+Settled in pass 6 (`aa50df355`): each Etude run writes records under its own
+directory, inputs stay content-addressed and shared at `out/inputs/`, every
+input policy gets a checksum companion (the Etude locator is provenance only),
+and the inherited state is staged in a hidden directory and installed under
+`inputs/state-<sha256>/` only after root validation. Owner filtering in the
+writer is gone.
 
-1. **Parent records leak into a child.** Etude copies the parent's whole `out/`
-   into a child and publishes it even when the child fails. A child whose
-   resume was refused (changed horizon) published the parent's `config.json`
-   and `attempts/0.json` as its own; after a successful retry the child wrote
-   `config.json` and `attempts/1.json`, but `attempts/0.json` still belonged
-   to the parent. Owner filtering inside the writer cannot help a child that
-   never reaches the writer.
-2. **Policy locator without a retrievable copy.** A warm-started
-   `fresh_iteration` from a standalone producer (no published output
-   membership) recorded `review/producer`, the raw key and a `file:` URI and
-   wrote no companion; moving the producer file made the record unusable.
-3. **Refused admission publishes the child's state archive.** After restore,
-   an injected root-replay refusal stopped admission, yet Etude published the
-   five members of `inputs/state-<sha256>/` (~4 MB Gray Ogre) with no attempt
-   referring to them.
+Fourth review (`scratch/concept-review.page.html`, 41a371adb, reviewing
+830d7e51a) reproduced two remaining identity defects and one publication gap:
 
-Decisions (review recommendations, taken for a headless run; *for review*):
+1. **Compact and qualified addresses collide.** `record_directory`
+   (`manabot/training/state/run_record.py:380`) builds
+   `runs/<experiment>/<declaration.name>`; `RunRecord.name` strips the
+   qualifier, so compact `probe` and qualified `probe/probe` both resolve to
+   `runs/probe/probe`. Repro: parent `probe` at update 1 copied into child
+   `probe/probe` with one refused root replay — refused and recovered child both
+   fetched the parent's config, and the recovered child's update-1 attempt
+   omitted the inherited archive (`continued_start` saw the parent's config).
+   With the proposed resolver the child had no config after refusal and its own
+   config plus archive after retry.
+   **Fix here:** `runs/<RunRecord.id verbatim>/_training/` (e.g.
+   `runs/probe/_training/`, `runs/probe/probe/_training/`). Run names start with
+   a letter or digit, so `_training` cannot be claimed by a run. One derivation
+   (`record_directory`) serves first-admission detection, recovery, tests and
+   the documented fetch path. Standalone iterations keep `out/`.
+2. **Derived parent address can be wrong.** `attempt["continuation"]["run"] =
+   run_address(continues.parent.source_id, continued.experiment)` (line 479)
+   re-qualifies Etude's already-local `source_id` with the child's experiment;
+   a qualified parent `probe/probe` came out as `probe`.
+   **Fix here:** drop the derived `run` field; record the handed `Continuation`
+   (source key) and the archived `save` only. Delete the `run_address` import if
+   unused (`stored_policy` at line 194 still uses it — check).
+3. **Publication is list-then-read.** Etude's standalone shipper (and the worker
+   courier) lists `out/`, then reads files. A retry at update 0 replaced
+   `attempts/0.json` with one naming a new policy companion; the shipment
+   published the new JSON without the companion, which arrived only in the next
+   pass. Atomic renames protect local readers only.
+   **Deferred (Etude Task):** freeze a consistent membership at Etude's
+   publication boundary. This pass documents the remote-fetch contract as
+   eventually consistent: a fetched attempt's inputs may arrive in a later
+   shipment; verify each input's checksum before use.
 
-- **Address-scoped record paths.** Write each Etude run's records under
-  `out/runs/<experiment>/<run>/config.json` and
-  `out/runs/<experiment>/<run>/attempts/<start_update>.json`, where the
-  segments come from the Etude declaration's experiment and run name. Using
-  both segments keeps the layout at a fixed depth for compact addresses such
-  as `local`. The writer
-  finds the first committed attempt only in its own directory; a missing child
-  config means the child has not been admitted. Content-addressed inputs stay
-  at `out/inputs/…` (shared, dedup by digest). `fresh_iteration` without an
-  Etude run uses `out/` itself as scope (no `runs/` segment). Delete the
-  owner filtering in `first_attempt`/`write_run_record` that this replaces.
-  *Passed over:* deleting inherited files at self_play start (fails when setup
-  dies before the loop) and fetch-time owner checks (every consumer must
-  repeat them).
-- **Policies always get a companion.** Always install
-  `out/inputs/policy-<sha256>.safetensors` from the admitted snapshot (existing
-  install path, dedup by checksum); record the Etude `Input` locator and
-  producer coordinates beside it as provenance when verified. Drop the
-  "locator instead of companion" branch — no durable-locator check exists in
-  Etude 0.5.1, and a verified local file is not a retrievable one. Cost: one
-  retained copy per selected policy.
-- **Stage the inherited state until admission.** `resume_training` restores
-  from a verified copy in a hidden directory under `out/`. After root
-  validation, `write_run_record` installs it under `inputs/state-<sha256>/`
-  before committing the attempt. The staging context removes its directory
-  on refusal.
+*For review* (headless, recommended directions taken): Q1 the
+`runs/<etude-address>/_training/` layout; Q2 Etude's source key plus the
+archived save as the lineage contract until Etude carries the exact parent
+address; Q3 remote fetch is eventually consistent until Etude snapshots
+publication (alternative: a manabot reader that waits for and verifies inputs,
+passed over as a second retrieval path Etude should own).
 
 ### Unchanged
 
@@ -228,6 +230,18 @@ Decisions (review recommendations, taken for a headless run; *for review*):
 - Pass 4 `55b8ed578`: exact raw/EMA policy bytes via verified Etude keys, checksum companions otherwise; fresh deck-belief iteration fits and publishes.
 - Pass 5 `209a7cb06` binds policy loading and receipts, commits attempts before config, retains the child's starting save, and documents snapshot dependencies.
 - Pass 6 `aa50df355` scopes Etude records by experiment and run name, retains all input policies, and installs inherited state after root admission.
+
+- **Pass 7 (next, ~30 min):** (a) `record_directory` → `runs/<declaration.id>/_training/`;
+  extend the fetch test (`tests/training/test_self_play_loop.py`) with a
+  compact parent `probe` copied into qualified child `probe/probe` and one
+  refused root replay: child has no config after refusal, its own config and
+  `inputs/state-…` after retry, parent records untouched. (b) Drop
+  `continuation.run`; assert the record carries the handed `Continuation` and
+  `save`. (c) Docs: replace `runs/<experiment>/<run>/` in `AGENTS.md`,
+  `docs/experiments.md`, `docs/training.md` (demo path becomes
+  `out/runs/local/_training/config.json`), `manabot/README.md`; state the
+  eventually-consistent remote fetch. Teaches: whether any consumer besides
+  the writer and tests derives the path.
 
 Pass 6 passed 29 targeted Torch tests, the Torch-free MLX continuation exercise,
 and the public API check. Etude's output selection refused the child's
@@ -252,7 +266,7 @@ uv run pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py
 ```
 
 Demo: `uv run etude train manabot/recipes/local.py`, then open
-`~/.etude/track/local/out/runs/local/local/config.json` (`"attention_qk_norm": true`,
+`~/.etude/track/local/out/runs/local/_training/config.json` (`"attention_qk_norm": true`,
 `"logit_z_loss": 0.0001`, …), `…/attempts/0.json`, and the first policy's header.
 
 ## Deferred findings
@@ -265,6 +279,16 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   reviews). Records requirement and provenance only; serializing Python
   callables is a new capability. Waits for a caller that needs one.
 
+- **Consistent publication of records and their inputs** (fourth review Q3,
+  Etude Task in `loopflowstudio/etude`): Etude's shipper and worker courier
+  list then read, so a replaced attempt can publish before its new input.
+  Freeze membership at the publication boundary and test a shipment across an
+  attempt replacement. Until then the docs call remote fetch eventually
+  consistent.
+- **Exact parent storage address in Etude lineage** (fourth review Q2): needs
+  Etude's `Continuation` to carry the parent's full address; record it once
+  Etude supplies it.
+
 ## Open choices for ship-review
 
 - Record-less old saves refuse resume rather than infer z-loss 0. (Note: if
@@ -276,13 +300,17 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
 - Each attempt carries complete resolved settings (review Q1).
 - Policies always retain a checksum companion; the Etude locator is provenance
   only (third review Q2).
-- Record paths carry the run address even when fetching from that run
-  (third review Q1).
+- Record paths carry the verbatim Etude address plus a reserved `_training`
+  leaf (third review Q1, fourth review Q1).
+- Lineage is Etude's source key plus the archived save; no derived parent
+  address (fourth review Q2).
+- Remote fetch is eventually consistent until Etude snapshots publication
+  (fourth review Q3).
 - Continued runs retain their exact inherited save; ordinary retries keep
   rolling retention (second review Q1).
 - `config.json` is a view of the earliest committed attempt (second review Q2).
-- Run record layout: `runs/<experiment>/<run>/config.json` +
-  `runs/<experiment>/<run>/attempts/<start_update>.json` +
+- Run record layout: `runs/<etude-address>/_training/config.json` +
+  `runs/<etude-address>/_training/attempts/<start_update>.json` +
   `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors` /
   `inputs/state-<sha256>/`. This is
   the first version future readers rely on — confirm the path form before ship.
