@@ -327,3 +327,30 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe, points: &mut Vec<(String,
         _ => unreachable!(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{build, first_action, recipe};
+    use managym::benchmark_layers;
+
+    #[test]
+    fn dusk_checks_one_source_per_wildsong_howler() {
+        for (state, size, howlers) in [
+            ("daybound-flip", 4, 2),
+            ("daybound-flip", 8, 3),
+            ("daybound-flip", 16, 6),
+            ("daybound-control", 16, 0),
+        ] {
+            let mut env = final_pass(&build(&recipe(state, size)), "Into the Night");
+            let pass = first_action(&mut env, "resolve").unwrap();
+            benchmark_layers::reset();
+            env.step(pass as i64).unwrap();
+            let work = benchmark_layers::snapshot();
+            assert_eq!(
+                (work.trigger_sources, work.triggers_found),
+                (howlers, howlers)
+            );
+        }
+    }
+}

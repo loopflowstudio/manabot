@@ -24,7 +24,7 @@ use managym::{
     state::{
         ability::{
             Ability, Actor, Condition, DayNight, Effect, ObjectSelector, PlayerSelector,
-            TargetRequirement, TargetSpec, TriggerCondition,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType, EntryScope,
@@ -1507,6 +1507,48 @@ fn wildsong_howler_triggers_when_night_and_day_pass_within_one_ability() {
         2,
         "Hill Giant and the Howler's trigger"
     );
+}
+
+/// The middle Piper sees the other two turn over at night. Each Howler
+/// also sees its own transformation, even the one holding both abilities.
+#[test]
+fn transform_observers_and_self_triggers_keep_event_and_object_order() {
+    let mut s = five_color_setup(&["Howlpack Piper"]);
+    let pipers = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Howlpack Piper"));
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    until_end_of_turn(
+        &mut s,
+        pipers[1],
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::ActiveIf {
+                active_if: Condition::DayNight(DayNight::Night),
+                condition: Box::new(TriggerCondition::Transforms {
+                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                    into: None,
+                }),
+            },
+            effects: vec![Effect::gain_life(1)],
+        })),
+    );
+    let [first, middle, last] = pipers.map(|id| card_of(&s, id));
+    let next_id = s.game().state.trigger_enqueue_counter;
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+
+    // One group per transformation, with eligible sources in object order.
+    let mut on_first = [first, middle];
+    let mut on_last = [middle, last];
+    on_first.sort();
+    on_last.sort();
+    let expected = [on_first[0], on_first[1], middle, on_last[0], on_last[1]];
+    let placement = s.game().state.trigger_placement.as_ref().unwrap();
+    let occurrences: Vec<_> = placement
+        .remaining
+        .iter()
+        .map(|trigger| (trigger.id.0, trigger.source_object()))
+        .collect();
+    assert_eq!(occurrences, (next_id..).zip(expected).collect::<Vec<_>>());
 }
 
 /// "Transforms into Wildsong Howler" reads the permanent it became (CR

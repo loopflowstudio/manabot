@@ -119,14 +119,14 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
     }
 }
 
-/// A set of `EventKind`s, one bit per variant, and a bit of its own for
-/// state triggers (CR 603.8), which are asked of their source, never an
-/// event.
+/// Event kinds indexed for a source, with two additional index bits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct EventKinds(u64);
 
 impl EventKinds {
     const NONE: Self = Self(0);
+    // A transform listener whose subject can be a different permanent.
+    const OBSERVES_OTHER_TRANSFORMS: Self = Self(1 << 62);
     const STATE_TRIGGER: Self = Self(1 << 63);
 
     fn of(kind: EventKind) -> Self {
@@ -196,7 +196,13 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
-        TriggerCondition::Transforms { .. } => EventKinds::of(EventKind::PermanentTransformed),
+        TriggerCondition::Transforms { subject, .. } => {
+            let kind = EventKinds::of(EventKind::PermanentTransformed);
+            match subject {
+                TriggerSubject::This => kind,
+                _ => kind | EventKinds::OBSERVES_OTHER_TRANSFORMS,
+            }
+        }
         TriggerCondition::DayNightChanges => EventKinds::of(EventKind::DayNightChanged),
         TriggerCondition::BecomesTargeted { .. } => EventKinds::of(EventKind::PermanentTargeted),
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
@@ -297,6 +303,9 @@ struct TriggerSourceEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
     sources: Vec<TriggerSourceEntry>,
+    /// Indices into `sources`, in the same order. A transform also consults
+    /// the transformed object's own entry for “when this transforms”.
+    transform_observers: Vec<usize>,
 }
 
 impl Game {
@@ -2225,19 +2234,49 @@ impl Game {
             .sources
             .iter()
             .filter(|entry| entry.kinds.intersects(kinds))
-            .map(|entry| match entry.command_controller {
-                Some(controller) => TriggerSourceSnapshot {
-                    object: entry.object,
-                    controller,
-                    definition: self.state[entry.object].definition_id,
-                    lki: None,
-                },
-                None => self
-                    .snapshot_current_permanent(entry.object)
-                    .expect("indexed permanent")
-                    .into(),
-            })
+            .map(|entry| self.snapshot_indexed_source(entry))
             .collect()
+    }
+
+    fn snapshot_indexed_source(&self, entry: &TriggerSourceEntry) -> TriggerSourceSnapshot {
+        match entry.command_controller {
+            Some(controller) => TriggerSourceSnapshot {
+                object: entry.object,
+                controller,
+                definition: self.state[entry.object].definition_id,
+                lki: None,
+            },
+            None => self
+                .snapshot_current_permanent(entry.object)
+                .expect("indexed permanent")
+                .into(),
+        }
+    }
+
+    fn transform_sources(&self, permanent: PermanentId) -> Vec<TriggerSourceSnapshot> {
+        let index = self.trigger_index();
+        let mut sources: Vec<_> = index
+            .transform_observers
+            .iter()
+            .map(|&i| self.snapshot_indexed_source(&index.sources[i]))
+            .collect();
+        let Some(object) = self.permanent_object(permanent) else {
+            return sources;
+        };
+        let Ok(i) = index
+            .sources
+            .binary_search_by_key(&object, |entry| entry.object)
+        else {
+            return sources;
+        };
+        let entry = &index.sources[i];
+        if entry.kinds.contains(EventKind::PermanentTransformed) {
+            // A source with both abilities is already among the observers.
+            if let Err(at) = index.transform_observers.binary_search(&i) {
+                sources.insert(at, self.snapshot_indexed_source(entry));
+            }
+        }
+        sources
     }
 
     /// Trigger candidates at the current source and characteristic revisions.
@@ -2271,49 +2310,61 @@ impl Game {
                     }
                     let permanent = self.state.permanents[id].as_ref().unwrap();
                     let object = permanent.object;
-                    Some(TriggerSourceEntry {
+                    self.trigger_source_entry(
                         object,
-                        command_controller: None,
-                        kinds: view.triggered_abilities.iter().fold(
-                            EventKinds::NONE,
-                            |kinds, grant| {
-                                let Ability::Triggered { condition, .. } = &grant.ability;
-                                if self.trigger_condition_functions(object, condition) {
-                                    kinds | condition_event_kinds(condition)
-                                } else {
-                                    kinds
-                                }
-                            },
-                        ),
-                    })
+                        None,
+                        view.triggered_abilities.iter().map(|grant| &grant.ability),
+                    )
                 })
                 .collect()
         });
-        sources.extend(
-            self.functioning_command_objects(None)
-                .map(|(controller, object)| {
-                    let kinds = self.state[object].abilities.iter().fold(
-                        EventKinds::NONE,
-                        |kinds, ability| {
-                            let Ability::Triggered { condition, .. } = ability;
-                            if self.trigger_condition_functions(object, condition) {
-                                kinds | condition_event_kinds(condition)
-                            } else {
-                                kinds
-                            }
-                        },
-                    );
-                    TriggerSourceEntry {
-                        object,
-                        kinds,
-                        command_controller: Some(controller),
-                    }
-                }),
-        );
+        sources.extend(self.functioning_command_objects(None).filter_map(
+            |(controller, object)| {
+                self.trigger_source_entry(
+                    object,
+                    Some(controller),
+                    self.state[object].abilities.iter(),
+                )
+            },
+        ));
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        TriggerIndex { sources }
+        let transform_observers = sources
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| {
+                entry
+                    .kinds
+                    .intersects(EventKinds::OBSERVES_OTHER_TRANSFORMS)
+                    .then_some(i)
+            })
+            .collect();
+        TriggerIndex {
+            sources,
+            transform_observers,
+        }
+    }
+
+    fn trigger_source_entry<'a>(
+        &self,
+        object: ObjectId,
+        command_controller: Option<PlayerId>,
+        abilities: impl Iterator<Item = &'a Ability>,
+    ) -> Option<TriggerSourceEntry> {
+        let kinds = abilities.fold(EventKinds::NONE, |kinds, ability| {
+            let Ability::Triggered { condition, .. } = ability;
+            if self.trigger_condition_functions(object, condition) {
+                kinds | condition_event_kinds(condition)
+            } else {
+                kinds
+            }
+        });
+        (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
+            object,
+            kinds,
+            command_controller,
+        })
     }
 
     /// The sources whose abilities can see `event`: the indexed permanents
@@ -2321,6 +2372,9 @@ impl Game {
     /// `snapshot_trigger_sources` reads, less sources nothing could fire
     /// for), plus a moved card's last battlefield object.
     fn trigger_ability_sources(&self, event: &GameEvent) -> Vec<TriggerSourceSnapshot> {
+        if let GameEvent::PermanentTransformed { permanent } = event {
+            return self.transform_sources(*permanent);
+        }
         let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
         if let GameEvent::CardCycled { object, player } = event {
             if let Ok(card) = self.state.object(*object) {
