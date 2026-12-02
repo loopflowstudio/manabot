@@ -49,8 +49,11 @@ inspect the relevant precedent and put a checked note in the finding for
    or layer algebras, duplicate cast-free verbs and hand-paired keyword lists.
 5. **Workspace cross-consumer checks.** Read the recorded
    [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
-   and run only the missing or stale checks from that list. Also run affected
-   debug Rust tests (`rules_tests`, `scenario_tests` and touched card suites),
-   plus `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
+   and run only the missing or stale checks from that list. Run the affected
+   [card test roots](../../managym/cards/tests/cards/README.md) together with
+   `CARGO_BUILD_JOBS=2`. For engine or state changes, run the relevant rules,
+   conformance or scenario filters. CI runs the full debug suite.
+
+   Also check `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
    `uv run python scripts/public_api.py check` when those surfaces changed.
    Skip full games and training checks.

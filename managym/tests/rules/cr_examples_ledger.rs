@@ -1,4 +1,10 @@
-use std::{collections::HashMap, fs, path::Path};
+use std::{
+    cell::OnceCell,
+    collections::HashMap,
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 use syn::{Attribute, Expr, Item, Lit, Meta};
@@ -35,19 +41,15 @@ enum Status {
 /// Subrule numbers are numeric, so for example 107.4e sorts before 107.11.
 fn rule_number(rule: &str) -> Option<(u16, u16, Option<u8>)> {
     let (section, subrule) = rule.split_once('.')?;
-    let suffix = subrule.bytes().last().filter(u8::is_ascii_lowercase);
     let digits = subrule.trim_end_matches(|c: char| c.is_ascii_lowercase());
-    let section_number: u16 = section.parse().ok()?;
-    let subrule_number: u16 = digits.parse().ok()?;
-    let normalized = format!(
-        "{section_number}.{subrule_number}{}",
-        suffix.map(char::from).map(String::from).unwrap_or_default()
-    );
-    (section_number >= 100 && subrule_number > 0 && normalized == rule).then_some((
-        section_number,
-        subrule_number,
-        suffix,
-    ))
+    let suffix = &subrule[digits.len()..];
+    let section: u16 = section.parse().ok()?;
+    let number: u16 = digits.parse().ok()?;
+    (section >= 100
+        && number > 0
+        && suffix.len() <= 1
+        && format!("{section}.{number}{suffix}") == rule)
+        .then_some((section, number, suffix.bytes().next()))
 }
 
 fn module_source(path: &Path) -> syn::File {
@@ -78,57 +80,78 @@ fn is_bug_reason(reason: &str) -> bool {
         })
 }
 
+fn unconditional(attrs: &[Attribute]) -> bool {
+    attrs
+        .iter()
+        .all(|attr| !attr.path().is_ident("cfg") && !attr.path().is_ident("cfg_attr"))
+}
+
+struct TestModule {
+    path: PathBuf,
+    source: OnceCell<syn::File>,
+}
+
+/// The ledger uses stable suite names even when card sets move between test roots.
+fn registered_modules() -> HashMap<String, TestModule> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut modules = HashMap::new();
+    let mut register = |suite: &str, root: &Path| {
+        for item in module_source(root).items {
+            let Item::Mod(module) = item else { continue };
+            if module.content.is_some() || !unconditional(&module.attrs) {
+                continue;
+            }
+            let name = module.ident;
+            let file = format!("{name}.rs");
+            let path = module
+                .attrs
+                .iter()
+                .find(|attr| attr.path().is_ident("path"));
+            let relative = match (suite, path) {
+                ("rules", None) => file,
+                ("cards", Some(attr)) if text_attribute(attr) == Some(format!("cards/{file}")) => {
+                    format!("cards/{file}")
+                }
+                _ => continue,
+            };
+            modules.insert(
+                format!("{suite}::{name}"),
+                TestModule {
+                    path: root.with_file_name(relative),
+                    source: OnceCell::new(),
+                },
+            );
+        }
+    };
+    register("rules", &manifest.join("tests/rules/mod.rs"));
+    for entry in fs::read_dir(manifest.join("cards/tests")).unwrap() {
+        let root = entry.unwrap().path();
+        if root.extension() == Some(OsStr::new("rs")) && root.is_file() {
+            register("cards", &root);
+        }
+    }
+    modules
+}
+
 fn referenced_test(
     path: &str,
     bug: bool,
-    modules: &mut HashMap<(String, String), syn::File>,
-    rules: &syn::File,
-    cards: &syn::File,
+    modules: &HashMap<String, TestModule>,
 ) -> Result<(), String> {
-    let parts: Vec<_> = path.split("::").collect();
-    let [suite, module, function] = parts.as_slice() else {
-        return Err(format!("invalid test path {path}"));
-    };
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (directory, registry) = match *suite {
-        "rules" => ("tests/rules", rules),
-        "cards" => ("cards/tests/cards", cards),
-        _ => return Err(format!("unknown test suite in {path}")),
-    };
-    let registered = registry.items.iter().any(|item| {
-        let Item::Mod(item) = item else {
-            return false;
-        };
-        let explicit_path = item.attrs.iter().find(|attr| attr.path().is_ident("path"));
-        let matches_path = match *suite {
-            "cards" => explicit_path.and_then(text_attribute) == Some(format!("cards/{module}.rs")),
-            _ => explicit_path.is_none(),
-        };
-        item.ident == *module
-            && item.content.is_none()
-            && matches_path
-            && item
-                .attrs
-                .iter()
-                .all(|attr| !attr.path().is_ident("cfg") && !attr.path().is_ident("cfg_attr"))
-    });
-    if !registered {
-        return Err(format!("unregistered test module in {path}"));
-    }
-    let source = modules
-        .entry((suite.to_string(), module.to_string()))
-        .or_insert_with(|| module_source(&manifest.join(directory).join(format!("{module}.rs"))));
+    let (module, function) = path
+        .rsplit_once("::")
+        .ok_or_else(|| format!("invalid test path {path}"))?;
+    let module = modules
+        .get(module)
+        .ok_or_else(|| format!("unregistered test module in {path}"))?;
+    let source = module.source.get_or_init(|| module_source(&module.path));
     let Some(attrs) = source.items.iter().find_map(|item| match item {
-        Item::Fn(item) if item.sig.ident == *function => Some(&item.attrs),
+        Item::Fn(item) if item.sig.ident == function => Some(&item.attrs),
         _ => None,
     }) else {
         return Err(format!("missing test {path}"));
     };
-    if !attrs.iter().any(|attr| attr.path().is_ident("test"))
-        || attrs
-            .iter()
-            .any(|attr| attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr"))
-    {
+    if !attrs.iter().any(|attr| attr.path().is_ident("test")) || !unconditional(attrs) {
         return Err(format!("{path} must be an unconditional #[test]"));
     }
     let ignore = attrs.iter().find(|attr| attr.path().is_ident("ignore"));
@@ -149,10 +172,7 @@ fn referenced_test(
 
 #[test]
 fn cr_examples_ledger_is_valid() {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let rules = module_source(&manifest.join("tests/rules/mod.rs"));
-    let cards = module_source(&manifest.join("cards/tests/cards.rs"));
-    let mut modules = HashMap::new();
+    let modules = registered_modules();
     let mut previous = None;
 
     assert_eq!(
@@ -181,14 +201,8 @@ fn cr_examples_ledger_is_valid() {
         );
         match example.status {
             Status::Tested { ref test } | Status::Bug { ref test } => {
-                referenced_test(
-                    test,
-                    matches!(example.status, Status::Bug { .. }),
-                    &mut modules,
-                    &rules,
-                    &cards,
-                )
-                .unwrap_or_else(|error| panic!("{label}: {error}"));
+                referenced_test(test, matches!(example.status, Status::Bug { .. }), &modules)
+                    .unwrap_or_else(|error| panic!("{label}: {error}"));
             }
             Status::Needs { needs } => {
                 let slug = |value: &String| {

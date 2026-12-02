@@ -78,8 +78,7 @@ enum TriggerAbility<'a> {
 #[derive(Clone)]
 enum TriggerMember {
     Event,
-    Attacker(PermanentId),
-    Blocking(PermanentId),
+    Combatant(PermanentId),
     AttackBatch(Vec<PermanentId>),
     CombatHit(CombatPlayerHit),
     CombatTotal(ObjectId, u32),
@@ -1488,7 +1487,7 @@ impl Game {
                     Per::Object => {
                         for &id in attackers {
                             if matches(id) {
-                                emit(TriggerMember::Attacker(id));
+                                emit(TriggerMember::Combatant(id));
                             }
                         }
                     }
@@ -1524,9 +1523,9 @@ impl Game {
                             blocker,
                         ) {
                             match attacker {
-                                Some(_) => emit(TriggerMember::Blocking(attacking)),
+                                Some(_) => emit(TriggerMember::Combatant(attacking)),
                                 None if seen.insert(blocker) => {
-                                    emit(TriggerMember::Blocking(blocker))
+                                    emit(TriggerMember::Combatant(blocker))
                                 }
                                 None => {}
                             }
@@ -1552,11 +1551,11 @@ impl Game {
                         Some(predicate) => {
                             for &blocker in blockers {
                                 if self.permanent_matches_with_source(blocker, predicate, source) {
-                                    emit(TriggerMember::Blocking(blocker));
+                                    emit(TriggerMember::Combatant(blocker));
                                 }
                             }
                         }
-                        None => emit(TriggerMember::Blocking(*attacker)),
+                        None => emit(TriggerMember::Combatant(*attacker)),
                     }
                 }
             }
@@ -1646,9 +1645,7 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Attacker(id) | TriggerMember::Blocking(id) => {
-                return Some(Target::Permanent(*id));
-            }
+            TriggerMember::Combatant(id) => return Some(Target::Permanent(*id)),
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }

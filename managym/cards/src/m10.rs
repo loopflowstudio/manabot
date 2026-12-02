@@ -134,7 +134,6 @@ fn runeclaw_bear() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
 
-            text_box: "".into(),
             ..Default::default()
         },
         ..Default::default()

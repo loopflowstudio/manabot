@@ -65,7 +65,7 @@ impl Game {
     pub fn shuffle_unseen_libraries(&mut self, seed: u64) {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let fixed = self.pending_library_objects();
-        let visible_tops = self.visible_library_tops();
+        let visible_tops = self.library_top_access();
         for owner in [PlayerId(0), PlayerId(1)] {
             let knowledge = &self.state.players[owner.0].known_library;
             let library = self.state.zones.zone_objects(ZoneType::Library, owner);
@@ -74,7 +74,8 @@ impl Game {
                 .enumerate()
                 .filter_map(|(index, object)| {
                     let rank = library.len() - 1 - index;
-                    let pinned = (rank == 0 && visible_tops[owner.0])
+                    let pinned = (rank == 0
+                        && visible_tops[owner.0] != super::statics::LibraryTopAccess::Hidden)
                         || knowledge.public.contains_key(&rank)
                         || knowledge.own.contains_key(&rank)
                         || self.state.library_order_pins[owner.0].contains(object)

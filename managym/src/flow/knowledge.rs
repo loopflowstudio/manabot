@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use rand::{seq::SliceRandom, Rng};
 
 use crate::{
-    flow::{decision::Decision, game::Game, selection_sampling::HiddenCommitments},
+    flow::{
+        decision::Decision, game::Game, selection_sampling::HiddenCommitments,
+        statics::LibraryTopAccess,
+    },
     state::{
         card::CardDefId,
         game_object::{ObjectId, PlayerId},
@@ -120,7 +123,7 @@ impl Game {
     }
 
     pub(super) fn record_revealed_library_top(&mut self, owner: PlayerId) {
-        if !self.reveals_library_top(owner) {
+        if self.library_top_access()[owner.0] != LibraryTopAccess::Public {
             return;
         }
         if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
@@ -132,9 +135,9 @@ impl Game {
     }
 
     pub(crate) fn refresh_visible_library_tops(&mut self) {
-        let visible = self.visible_library_tops();
+        let access = self.library_top_access();
         for owner in [PlayerId(0), PlayerId(1)] {
-            if visible[owner.0] {
+            if access[owner.0] != LibraryTopAccess::Hidden {
                 if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
                     let definition = self.state[object].definition_id;
                     self.record_revealed_library_top(owner);

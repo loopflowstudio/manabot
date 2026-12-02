@@ -337,16 +337,42 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
-- Card-edit rebuild loop (`managym-cards` vs. `managym-engine`): add `-v` to
-  the directed `cargo test ... -p managym-cards --test cards <filter>` and grep
-  `Fresh managym-engine`; `--timings` writes
-  `managym/target/cargo-timings/*.html`, whose `UNIT_DATA` JSON gives per-unit
-  seconds (delete the directory afterwards). Measure an edit only after an
-  unedited build in the same target: reverting the previous edit is itself an
-  edit, and repeating an earlier edit's exact text reuses its artifacts. Use
-  a fresh string per run. To see an edit reach play, build two debug wheels
-  (`maturin build` without `--release`, `-o .runs/qa/<name>`) before and after,
-  unzip each into its own directory and prepend it to `sys.path` under
-  `python -I`. An all-Island/Ancestral Recall deck with a policy that casts
-  only onto an empty stack and passes otherwise shows the draw count as the
-  drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per resolution.
+- To check a card rebuild, add `-v` to the directed `cargo test` command in
+  the [card test guide](../../managym/cards/tests/cards/README.md). Look for
+  `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and
+  untouched set crates. The authoring `cargo check -p managym-cards` builds
+  only the catalog and its dependencies. With `--timings`, Cargo writes
+  per-unit times to `managym/target/cargo-timings/*.html` in `UNIT_DATA`. Measure an edit only
+  after an unedited build in the same target: reverting the previous edit is
+  itself an edit, and repeating an earlier edit's exact text reuses its
+  artifacts. Use a fresh string per run. To see an edit reach play, build two
+  debug wheels (`uv run maturin build` without `--release`, `-o .runs/qa/<name>`)
+  before and after, unzip each into its own directory and prepend it to
+  `sys.path` under `uv run python -I`. An all-Island/Ancestral Recall deck with a
+  policy that casts only onto an empty stack and passes otherwise shows the
+  draw count as the drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per
+  resolution.
+  Action types print CamelCase (`ActionEnum.PriorityCastSpell`); match on
+  `str(a.action_type)` substrings. In a warm target the second debug wheel
+  takes seconds and compiles only the edited set crate, `managym-cards` and
+  `managym`; with `Fixed(3)` changed to `Fixed(4)`, 10 seeds of the
+  Island/Recall mirror moved the per-cast library drop from {3, 4} to {4, 5}
+  (the higher bucket adds a draw step). To check the registration guard,
+  add an empty `src/<new>.rs` and an unmounted `tests/cards/vow.rs`, run
+  `--test catalog` after each, and follow its message.
+- Comprehensive Rules example ledger (`managym/tests/fixtures/cr_examples.jsonl`,
+  guard `rules::cr_examples_ledger`): the guard `include_str!`s the ledger, so
+  each mutation relinks `rules_tests` (about a minute after the first build).
+  Back the ledger up to `/tmp`, then check one realistic mistake at a time with
+  `-E 'test(cr_examples)'`: a typo in a `test` path, `unreviewed` in a reviewed
+  section, a `bug` row relabelled `tested`, and deleting a `bug` test's
+  `#[ignore = "MTG-…"]` (expects "change this row to `tested`"). Confirm `bug`
+  rows still fail with `--run-ignored only`. New cards: build a debug wheel to
+  `.runs/<dir>/wheels`, unzip to `site`, and play biased random games
+  (85 % land/cast/activate) between two decks of the new cards, tracking each
+  name's zones from both viewers and walking `semantic_decision_frame_json()`
+  strings for labels that name them; this caught doubled type words in trigger
+  text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
+  change and compare after the rebuild.
+- Local `rustfmt` 1.9.0 reformats files this branch never touched; after
+  `cargo fmt --all`, restore every file outside the change with `git checkout`.

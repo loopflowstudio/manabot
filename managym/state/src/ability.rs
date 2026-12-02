@@ -1184,6 +1184,7 @@ pub enum EffectValue {
     },
     /// Cards in `controller`'s hand.
     CardsInHand,
+    /// `controller`'s distinct declared attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
     /// Number of objects named by a resolution result or selector.
     Objects {
@@ -3392,8 +3393,28 @@ impl Effect {
 
     /// Capture exact objects for one occurrence at the next end step.
     pub fn at_next_end_step(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
+        Self::when_next(
+            DelayedEvent::EndStep { your_turn: false },
+            remember,
+            effects,
+        )
+    }
+
+    pub fn at_end_of_combat(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
+        Self::when_next(
+            DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::EndOfCombat,
+                Actor::AnyPlayer,
+            ))),
+            remember,
+            effects,
+        )
+    }
+
+    /// Bind the objects now for the first subsequent occurrence (CR 603.7).
+    pub fn when_next(event: DelayedEvent, remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::CreateDelayedTrigger {
-            event: DelayedEvent::EndStep { your_turn: false },
+            event,
             remember: Some(remember),
             effects,
             frequency: DelayedFrequency::Once,

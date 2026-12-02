@@ -64,6 +64,14 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     as the spelling for who can't block and move the three empty-predicate
     definitions, including a token, in a separate Task) and Q2 a (add nine
     doc comments). See Pass 7 of the MTG-588 plan.
+17. **Sync with split card targets.** Register `m3c` in the existing `m`
+    set crate and mount the `m11` and `m3c` tests in its matching test root.
+    The ledger keeps its set-based test names and checks all card test roots.
+    Put Tarmogoyf's printed characteristics in the shared crate so its card
+    and named token use the same definition across the two crates.
+18. **Casting restrictions.** Store each prohibition with the player it
+    affects when evaluating the board. Void Winnower’s test checks the same
+    spell from both sides. The printed ability still names its actor.
 
 ## MTG-611
 

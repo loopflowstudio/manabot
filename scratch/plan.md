@@ -2,7 +2,7 @@
 
 ## Scope & Ledger Audit
 
-MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MTG-588. The upstream plan is in `57d537d90:scratch/plan.md` and its verification is in [the report](report.md). MTG-611 adds no cards.
+MTG-611 is a rules-engine fix routed through the `coverage` graph, stacked on MTG-588. The upstream plan is in `9b92aadc4:scratch/plan.md` and its verification is in [the report](report.md). MTG-611 adds no cards.
 
 - **Existing catalog cards exercising state triggers (`managym/cards/`)**:
   - `csp.dark_depths` (`TriggerCondition::NoCounters { kind: CounterKind::Ice }`)
@@ -79,7 +79,7 @@ all three (questions.md MTG-611 #3):
 
 ### Pass 7 — complete rules actions own detection, and fix regressions
 
-Sync MTG-588's tip (`a42d75916`, split card test roots) first.
+MTG-588 was synced at `9b92aadc4`, with split card test roots, before this pass.
 
 - **Draw**: drop the check inside `advance_immediate_batch` for draw moves;
   check once per card after `cards_drawn` and `CardDrawn` (`zones.rs` ~357).
