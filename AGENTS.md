@@ -46,9 +46,10 @@ for seed-and-action replays) for unrelated concepts, even internally, and avoid
 duplicating module filenames across packages. When renaming or replacing a
 published API, rename surviving core modules and functions into the new
 vocabulary, convert callers, and keep the old names only on thin compatibility
-wrappers emitting a `DeprecationWarning` targeting the next minor release (e.g.
-`0.3.0` on `0.2.x`). Tag the deletable code with the release-tested
-`# compatibility: remove in X.Y.Z (graph name)` marker (`//` in Rust).
+wrappers emitting a `DeprecationWarning` targeting the next minor release.
+Tag each removal site, including temporary readers for older checkpoints and
+training saves, with the release-tested `# compatibility: remove in X.Y.Z (graph name)`
+marker (`//` in Rust).
 Serialized keys, checkpoint fields and frozen evidence keep their spelling.
 
 Published library API and patch-clean `main`: `manabot`'s published surface is
