@@ -174,6 +174,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
         "tla_trophies_floor",

@@ -1461,8 +1461,9 @@ fn a_block_the_engine_already_declared_is_kept_by_the_plan() {
             let result = game.preview(Some(&addr), &choice).unwrap();
             if predeclared || blocks.contains(&forced) {
                 assert!(result.refused.is_none(), "{context}: {:?}", result.refused);
-                let Some(DecisionOutcome::DeclareBlockers { blocks: mut declared }) =
-                    result.outcome
+                let Some(DecisionOutcome::DeclareBlockers {
+                    blocks: mut declared,
+                }) = result.outcome
                 else {
                     panic!("expected DeclareBlockers outcome");
                 };

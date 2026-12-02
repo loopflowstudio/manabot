@@ -20,9 +20,11 @@ import type {
   InteractionOffer,
   PermanentState,
   PlayerState,
+  SideboardCard,
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
+import { targetNamer } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -77,6 +79,16 @@ export interface HandItem {
 export interface StackItem {
   entry: StackEntryView;
   card: CardState | null;
+  /** An ability's source while the viewer can see that exact appearance
+   *  (on the battlefield, or a card in a graveyard, exile or the command
+   *  zone): what the row focuses, previews and pictures. It stays drawn in
+   *  its own zone with its own offers. A spell, or an ability whose source
+   *  has left, has none. */
+  source: PermanentState | CardState | null;
+  /** What the entry targets, named from the projection that draws the row
+   *  ("you", a player, a permanent or another entry), so a replayed stop
+   *  names what was there then. */
+  targets: string[];
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -90,6 +102,8 @@ export interface TrayItem {
   /** That card's projection, for inspecting its rules text, counters and
    *  play permissions; null for a sideboard candidate. */
   card: CardState | null;
+  /** The sideboard candidate the offer names (a Lesson to learn), with its rules text. */
+  candidate: SideboardCard | null;
 }
 
 export interface BoardView {
@@ -177,14 +191,55 @@ export function inspectableCards(players: PlayerState[]): CardState[] {
   ]);
 }
 
+/** A zone a plate opens as a list of the cards this viewer sees in it. */
+export type ListedZone = 'Graveyard' | 'Emblems' | 'Exile';
+
+/** The cards a player's listed zone shows this viewer. */
+export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {
+  switch (zone) {
+    case 'Graveyard': return player.graveyard;
+    case 'Emblems': return player.command ?? [];
+    case 'Exile': return player.exile;
+  }
+}
+
+/**
+ * An open zone list, kept as which zone it is rather than the cards it showed:
+ * `scope` is the game and drawn viewer it was opened under.
+ */
+export interface ZoneSelection {
+  player: number;
+  zone: ListedZone;
+  scope: string;
+}
+
+/**
+ * What an open zone list says when the viewer sees none of its cards at this
+ * stop. The zone may still hold cards hidden from the viewer (a foretold card),
+ * so the text never claims it is empty; the plate keeps the public count.
+ */
+export const NO_VISIBLE_ZONE_CARDS = 'No cards visible at this stop';
+
+/**
+ * The open zone's cards the viewer sees on the shown board, read again at
+ * every stop: empty when none is visible there (the list stays open, and the
+ * zone may still hold hidden cards), null under another game or viewer, whose
+ * cards the list must not keep.
+ */
+export function openZoneCards(selection: ZoneSelection, scope: string, players: readonly PlayerState[]): CardState[] | null {
+  if (selection.scope !== scope) return null;
+  const player = players.find(item => item.player_index === selection.player);
+  return player ? zoneCards(player, selection.zone) : null;
+}
+
 function trayItem(frame: ExperienceFrame, placed: PlacedOffer): TrayItem {
   const id = placed.anchor.kind === 'tray' ? placed.anchor.id : null;
-  if (id === null) return { placed, name: null, card: null };
+  if (id === null) return { placed, name: null, card: null, candidate: null };
   const players = [frame.projection.agent, frame.projection.opponent];
   const card = inspectableCards(players).find(candidate => candidate.id === id) ?? null;
-  if (card) return { placed, name: card.name, card };
-  const candidate = players.flatMap(player => player.sideboard ?? []).find(entry => entry.candidate_id === id);
-  return { placed, name: candidate?.name ?? null, card: null };
+  if (card) return { placed, name: card.name, card, candidate: null };
+  const candidate = players.flatMap(player => player.sideboard ?? []).find(entry => entry.candidate_id === id) ?? null;
+  return { placed, name: candidate?.name ?? null, card: null, candidate };
 }
 
 // ———————————————————————————————————————— Board rows
@@ -293,41 +348,83 @@ function alignCombatRows(a: SideView, b: SideView): void {
   defender.creatures = [...blockers.map(entry => entry.pile), ...idleDefenders];
 }
 
-/** Stack entries in display order (top first) with their spell cards. */
-function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) => PlacedOffer[]): StackItem[] {
-  const cards = [...frame.projection.agent.stack, ...frame.projection.opponent.stack];
-  const used = new Set<number>();
+/**
+ * A spell entry's card on the stack. New frames name it by `object_id`; an
+ * older frame joins only a name that one entry and one card share, since two
+ * spells of one name cannot be told apart by name.
+ */
+function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], cards: readonly CardState[]): CardState | null {
+  if (entry.kind !== 'spell') return null;
+  if (entry.object_id !== undefined) return cards.find(card => card.id === entry.object_id) ?? null;
+  const named = cards.filter(card => card.name === entry.label);
+  const entriesNamed = entries.filter(other => other.kind === 'spell' && other.object_id === undefined && other.label === entry.label);
+  return named.length === 1 && entriesNamed.length === 1 ? named[0] : null;
+}
+
+/** What an ability's source may be, by drawn id; built at most once per projection. */
+interface SourceIndex {
+  permanents: ReadonlyMap<number, PermanentState>;
+  /** Cards in a graveyard, exile or the command zone, and spells on the stack. */
+  cards: ReadonlyMap<number, CardState>;
+}
+
+function sourceIndex(players: readonly PlayerState[]): SourceIndex {
+  return {
+    permanents: new Map(players.flatMap(player => player.battlefield.map(permanent => [permanent.id, permanent] as const))),
+    cards: new Map(players.flatMap(player => [...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
+      .map(card => [card.id, card] as const))),
+  };
+}
+
+/**
+ * An ability's source while the viewer can see that exact appearance: a
+ * permanent, a spell on the stack (a cast trigger, cascade), or a card in a
+ * graveyard, exile or the command zone. New frames name it by
+ * `source_object`, which the projection drops once the source has changed
+ * zones (CR 400.7); a card keeps its id across zones, so only a permanent is
+ * joined by `source_permanent`, the id no later appearance takes.
+ */
+function abilitySource(entry: StackEntryView, index: () => SourceIndex): PermanentState | CardState | null {
+  if (entry.kind === 'spell') return null;
+  if (entry.source_object !== undefined) {
+    const { permanents, cards } = index();
+    return permanents.get(entry.source_object) ?? cards.get(entry.source_object) ?? null;
+  }
+  return entry.source_permanent === undefined ? null : index().permanents.get(entry.source_permanent) ?? null;
+}
+
+/**
+ * Stack rows in display order (top first) with their spell cards and ability
+ * sources. Recorded stack entries alone set the rows and their order; the
+ * per-seat spell lists become rows only in recordings that carry no entries.
+ */
+function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (anchor: Anchor) => PlacedOffer[]): StackItem[] {
+  const { agent, opponent } = frame.projection;
+  const players = [agent, opponent];
+  // Rows speak to the viewing seat: its own targets read "you".
+  const targets = targetNamer(frame, { you: 'You', opponent: names.opponent });
+  const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
-  const items: StackItem[] = entries.map(entry => {
-    const card = entry.kind === 'spell'
-      ? cards.find(candidate => !used.has(candidate.id) && candidate.name === entry.label) ?? null
-      : null;
-    if (card) used.add(card.id);
-    const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-    return { entry, card, offers };
-  });
-  // Spells the projection lists without a stack entry (historical frames).
-  const fallbackSpells: StackItem[] = [];
-  for (const card of cards) {
-    if (used.has(card.id)) continue;
-    fallbackSpells.push({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
-      offers: offersAt({ kind: 'object', id: card.id }) });
-  }
-  if (fallbackSpells.length) items.push(...fallbackSpells.reverse());
+  // Only ability rows read the index, so a stack of spells never builds it.
+  let built: SourceIndex | null = null;
+  const sources = (): SourceIndex => (built ??= sourceIndex(players));
+  const items: StackItem[] = entries.length
+    ? entries.map(entry => {
+      const card = spellCard(entry, entries, cards);
+      const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
+      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), offers };
+    })
+    : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
+      source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays on the battlefield.
-    const players = [frame.projection.agent, frame.projection.opponent];
+    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
-    items.unshift({
-      entry: { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
-        ...(kind === 'activated_ability' ? { source_permanent: source.display_id } : {}) },
-      card,
-      offers: card ? offersAt({ kind: 'object', id: card.id }) : [],
-      announcing: kind,
-    });
+    const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
+      ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
+    items.unshift({ entry, card, source: abilitySource(entry, sources), targets: [], offers: card ? offersAt({ kind: 'object', id: card.id }) : [], announcing: kind });
   }
   return items;
 }
@@ -349,11 +446,48 @@ export function stackProvenance(entry: StackEntryView): string[] {
   return [entry.from_prepared && 'prepared', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
 }
 
-/** A stack entry's short name: a spell's name, or "X's trigger" / "X's ability" for an ability of X. */
-export function stackName(entry: StackEntryView): string {
+/**
+ * A stack row's name: a spell's name, or an ability's recorded description
+ * quoted whole ("“Dragon Token — Whenever this attacks: add {R}”"). The text
+ * is the rules text from its controller's side, so the row names that
+ * controller beneath it. An activation being announced has no text yet and
+ * reads "X's ability".
+ */
+export function stackName(item: StackItem): string {
+  const { entry } = item;
   if (entry.kind === 'spell') return entry.label;
-  const source = entry.label.split(' — ')[0];
-  return `${possessive(source)} ${entry.kind.includes('trigger') ? 'trigger' : 'ability'}`;
+  if (item.announcing) return `${possessive(entry.label)} ability`;
+  return `“${entry.label}”`;
+}
+
+/**
+ * What is on the stack, said to the viewing seat: a spell by its name, an
+ * ability by its kind and controller ("your opponent's activated ability").
+ * Ability text speaks from its controller's side, so it is never put in a
+ * sentence addressed to the other player.
+ */
+export function stackSubject(item: StackItem, viewer: number): string {
+  if (item.entry.kind === 'spell') return item.entry.label;
+  const kind = stackKind(item).toLowerCase();
+  return `${item.entry.controller === viewer ? 'your' : "your opponent's"} ${kind}`;
+}
+
+/** A stack row's accessible name: an ability says its kind before its quoted text. */
+export function stackAccessibleName(item: StackItem): string {
+  const name = stackName(item);
+  if (item.entry.kind === 'spell' || item.announcing) return name;
+  return `${stackKind(item)} ${name}`;
+}
+
+/** "Spell", "Triggered ability" or "Activated ability": what a row stands for. */
+export function stackKind(item: StackItem): string {
+  if (item.entry.kind === 'spell') return 'Spell';
+  return item.entry.kind.includes('trigger') ? 'Triggered ability' : 'Activated ability';
+}
+
+/** The name a stack row previews and pictures: its spell's card or its ability's visible source. */
+export function stackSubjectName(item: StackItem): string | null {
+  return item.card?.name ?? item.source?.name ?? null;
 }
 
 // ———————————————————————————————————————— The view
@@ -430,7 +564,7 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const paid = new Map((frame.projection.decision_context?.paid ?? [])
     .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
   const items = attachedItems(seats, offersAt, paid);
-  const stack = stackItems(frame, offersAt);
+  const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   const you = side(agent, yourHand, onStack, items, offersAt);
   const them = side(opponent, theirHand, onStack, items, offersAt);

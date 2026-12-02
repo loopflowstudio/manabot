@@ -207,7 +207,7 @@ fn impact_tremors_triggers_for_each_goblin() {
         spend_colorless(&mut s);
         resolve_top(&mut s);
         pass_until(&mut s, ActionSpaceKind::Priority);
-        let goblins = s.battlefield_permanents_named(0, "Goblin");
+        let goblins = s.battlefield_permanents_named(0, "Goblin Token");
         assert_eq!(goblins.len(), count);
         assert_eq!(goblins.iter().collect::<HashSet<_>>().len(), count);
         for goblin in goblins {

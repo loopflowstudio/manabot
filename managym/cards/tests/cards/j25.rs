@@ -21,7 +21,7 @@ fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
     cast(&mut s, "Frontline Heroism");
     spend_colorless(&mut s);
     settle(&mut s);
-    let old_soldiers = s.battlefield_permanents_named(0, "Soldier");
+    let old_soldiers = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(old_soldiers.len(), 2);
 
     s.set_player_mana_pool(0, "W");
@@ -29,7 +29,7 @@ fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_top(&mut s);
     let soldiers: Vec<_> = s
-        .battlefield_permanents_named(0, "Soldier")
+        .battlefield_permanents_named(0, "Soldier Token")
         .into_iter()
         .filter(|id| !old_soldiers.contains(id))
         .collect();

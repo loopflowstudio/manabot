@@ -653,7 +653,7 @@ fn quiet_token_records_its_later_sacrifice_resolution() {
     game.activate_ability_action(HERO, clue, 0).unwrap();
     game.resolve_top_of_stack();
     let rows = game.statistics.as_ref().unwrap().rows();
-    let row = rows.iter().find(|row| row.name == "Clue").unwrap();
+    let row = rows.iter().find(|row| row.name == "Clue Token").unwrap();
     assert_eq!(row.resolutions, Some(1));
     let retained =
         reduce_capture(&serde_json::to_string(game.card_capture.as_ref().unwrap()).unwrap())

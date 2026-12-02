@@ -749,8 +749,17 @@ pub struct StackEntryView {
     pub kind: String,
     pub controller: u8,
     pub label: String,
+    /// A spell's object id: the `id` of its card in the owner's `stack` list.
+    /// Omitted for abilities and in frames recorded before it was carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_id: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_permanent: Option<u32>,
+    /// The `id` the board draws for an ability's source while that exact
+    /// appearance is in a public zone, a spell on the stack included. Omitted once
+    /// it has left, for spells, and in frames recorded before it was carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_object: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ability_index: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

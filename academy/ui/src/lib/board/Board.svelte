@@ -33,6 +33,7 @@
    * Live play also takes pointer drags (`drag.ts`): each drop goes where a
    * click goes, so a drag adds no choice a click or key cannot make.
    */
+  import type { CardFace } from '$lib/card-faces.svelte';
   import { onMount, setContext, untrack, type Snippet } from 'svelte';
   import ArtCredits from '$lib/components/ArtCredits.svelte';
   import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
@@ -65,7 +66,7 @@
   import Field from './Field.svelte';
   import Inspect from './Inspect.svelte';
   import ManaText from './ManaText.svelte';
-  import { permissionTerms } from './inspect';
+  import { inspected, offeredCards, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
   import Lines from './Lines.svelte';
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
@@ -88,7 +89,7 @@
   import { recentMarks, boardLines, turnOwners, type Endpoint, type RecentMarks } from './recent';
   import Plate from './Plate.svelte';
   import DeckTracker from './DeckTracker.svelte';
-  import { buildOpponentTracker, buildSelfTracker, loadTrackerCardFaces, type TrackerCardFace } from './deck-tracker';
+  import { buildOpponentTracker, buildSelfTracker, loadTrackerCardFaces } from './deck-tracker';
   import { autoTapNote, autoTapOffer, nextFullControl, type FullControlMode } from './auto-tap';
   import Rail from './Rail.svelte';
   import BoardCard from './BoardCard.svelte';
@@ -97,7 +98,7 @@
   import Strip from './Strip.svelte';
   import type { DecisionMark } from '$lib/analysis';
   import { decidesBy, shortName } from '$lib/opponent-name';
-  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem } from './view';
+  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
 
   interface Props {
     frame: ExperienceFrame;
@@ -135,6 +136,12 @@
     workStarted: number | null;
     /** The live session is gone; offers are the last recorded decision's. */
     interrupted: boolean;
+    /**
+     * The line of play the shown positions belong to (a recording, a Study
+     * attempt, a policy's line). Changing it clears what is pinned for
+     * inspection: a branch shares its game's ids for different objects.
+     */
+    branch?: string;
     /** The automatic payer's answer for the offer last asked about, if any. */
     payment?: PreviewState | null;
     /** Ask for the payment preview of this offer, or of none. Asking sends no action. */
@@ -145,8 +152,12 @@
     onpassturn?: () => void;
     /** Where "since your last move" starts, when the caller knows (a recording); else the person's last commit. */
     since?: number | null;
-    /** The history list, when the caller keeps it (a recording); else read from `presentation`. */
-    history?: HistoryTurn[];
+    /**
+     * The history list, when the caller keeps it (a recording), with the
+     * track it was read from: a history pin is kept for that track and line
+     * of play. Else read from `presentation`, scoped by its track.
+     */
+    history?: { turns: HistoryTurn[]; scope: string };
     /** Jump to the position a move names; moves are buttons when set. */
     onjump?: (id: string, boardSeq: number | null) => void;
     /** Nothing here can be answered (a recording, or a policy's line through it): the rail drops its answer buttons and empty stack. Defaults to `onjump` being set. */
@@ -205,7 +216,7 @@
 
   let {
     frame, interaction, yourHand, status, you, opponent, stops, onceStops, oncyclestop, connection = null, connectionLabel = '', notes = [], canPassTurn,
-    presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
+    presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
     since: sinceGiven, history: historyGiven, onjump, readOnly = onjump !== undefined, currentMove = null, cursorSeq = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
@@ -663,7 +674,7 @@
   // ———————————————— History and one cursor
 
   const tellPlayers = $derived({ youSeat: projection.agent.player_index, you: players.you, opponent: players.opponent });
-  const history = $derived(historyGiven ?? buildHistory(
+  const history = $derived(historyGiven?.turns ?? buildHistory(
     presentation.events,
     index => presentation.labelsAt(index),
     tellPlayers,
@@ -1027,15 +1038,16 @@
   // ———————————————— Menus and preview
 
   type Menu = { title: string; offers: PlacedOffer[]; x: number; y: number };
-  type Zone = { title: string; cards: CardState[]; x: number; y: number };
-  /** What is inspected: a name, and the object it names when there is one. */
-  type Subject = { name: string; text: string | null; permanent: number | null; card: number | null };
+  // An open zone list keeps which zone it is, never its cards: each shown stop draws them again.
+  let zoneAt = $state<(ZoneSelection & { x: number; y: number }) | null>(null);
   let menuAt = $state<Menu | null>(null);
-  let zoneAt = $state<Zone | null>(null);
   let menuElement = $state<HTMLElement | null>(null);
 
   // Inspecting: a preview floats beside the card under the pointer or focus,
-  // or the sidebar's docked pane keeps the last card inspected.
+  // or the sidebar's docked pane keeps the last thing inspected. Both keep the
+  // choice (`InspectSelection`), never what it showed, and read it again from
+  // what is shown now: the board drawn at the shown stop for this game and
+  // viewer, the history line on the rail, or the panel that offers a card.
   const INSPECT_KEY = 'academy.table.inspect';
   let sheet = $state<HTMLDetailsElement | null>(null);
   let inspectMode = $state<'float' | 'dock'>(typeof localStorage !== 'undefined' && localStorage.getItem(INSPECT_KEY) === 'dock' ? 'dock' : 'float');
@@ -1043,10 +1055,15 @@
     inspectMode = inspectMode === 'dock' ? 'float' : 'dock';
     localStorage.setItem(INSPECT_KEY, inspectMode);
   }
-  let hovered = $state<{ subject: Subject; x: number; y: number } | null>(null);
+  let hovered = $state<{ selection: InspectSelection; x: number; y: number } | null>(null);
   let resultFolded = $state(false);
   $effect(() => { if (!result) resultFolded = false; });
-  let docked = $state<Subject | null>(null);
+  let docked = $state<InspectSelection | null>(null);
+  // Within one line a pin follows its stops; entering, leaving or replacing a branch drops it, keeping the dock open.
+  $effect(() => {
+    void branch;
+    untrack(() => { docked = null; hovered = null; zoneAt = null; });
+  });
 
   // A new revision replaces the cards a menu or preview was opened from. A
   // frame that repeats the revision (a resume, a stops echo) keeps them, so
@@ -1122,37 +1139,52 @@
     if (dwell !== null) clearTimeout(dwell);
     dwell = null;
   }
-  function show(subject: Subject | null, element: HTMLElement | null): void {
+  function show(choice: InspectChoice | null, element: HTMLElement | null): void {
     if (dragging) return;
     stopDwell();
-    if (!subject || !element) { hovered = null; return; }
-    docked = subject;
-    if (element.matches(':focus-visible')) { place(subject, element); return; }
+    if (!choice || !element) { hovered = null; return; }
+    const selection: InspectSelection = { ...choice, scope: choice.kind === 'line' ? historyScope : inspectScope };
+    docked = selection;
+    if (element.matches(':focus-visible')) { place(selection, element); return; }
     // Quiet is read when the dwell ends: the pointer may still be arriving.
-    dwell = setTimeout(() => { dwell = null; if (!quietAt && element.isConnected) place(subject, element); }, DWELL_MS);
+    dwell = setTimeout(() => { dwell = null; if (!quietAt && element.isConnected) place(selection, element); }, DWELL_MS);
   }
-  function place(subject: Subject, element: HTMLElement): void {
+  function place(selection: InspectSelection, element: HTMLElement): void {
     const rect = element.getBoundingClientRect();
     const flip = rect.right + 290 > window.innerWidth - 290;
-    hovered = { subject, x: flip ? rect.left - 282 : rect.right + 12, y: Math.max(48, Math.min(rect.top - 40, window.innerHeight - 440)) };
+    hovered = { selection, x: flip ? rect.left - 282 : rect.right + 12, y: Math.max(48, Math.min(rect.top - 40, window.innerHeight - 440)) };
   }
 
-  // The inspected object as it is in this frame, by id; a name alone when it has left.
+  // The inspected object as it is on the drawn board, by id; nothing once it is not drawn.
+  const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);
+  // A history name belongs to the track the rail reads and the line of play, not the drawn seat: rotating keeps it.
+  const historyScope = $derived(`${historyGiven?.scope ?? presentation.scope}|${branch}`);
+  // The panels a decision's cards are shown in; a past board (rewound cursor) or finished game shows none.
+  const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
+  const partitionShown = $derived(partitionGroup !== null && !finished && activeCursor === null);
+  const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
+  // What the tray or grouped panel on screen offers beyond the drawn board; a board with no panel offers nothing.
+  const offered = $derived(offeredCards(
+    trayShown ? view.tray : [],
+    arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
+  ));
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
   const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item => item.card)].map(card => [card.id, card])));
-  const shown = $derived(inspectMode === 'dock' ? docked : hovered?.subject ?? null);
-  const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);
-  const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);
+  const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, {
+    scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, offered,
+  }));
+  const shownPermanent = $derived(shown?.permanent);
+  const blocks = $derived(shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null);
 
-  function previewDecisionCard(entityId: number | null, label: string | null, element: HTMLElement | null): void {
-    if (entityId === null || label === null || !element) { show(null, null); return; }
-    const card = cards.get(entityId) ?? null;
-    show({ name: card?.name ?? label, text: card?.text_box ?? null, permanent: null, card: card?.id ?? null }, element);
+  function previewDecisionCard(entityId: number | null, element: HTMLElement | null): void {
+    if (entityId === null || !element) { show(null, null); return; }
+    // A card the decision shows but the board does not draw (a library card being arranged) inspects as its group item.
+    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'offered', id: entityId }, element);
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
-  const castTerms = $derived(permissionTerms(shownCard,
+  const castTerms = $derived(permissionTerms(shown?.card ?? null,
     id => permanents.get(id)?.name ?? `permanent #${id}`,
     playerName));
   const enteredUnder = $derived(
@@ -1168,39 +1200,40 @@
   }
   function previewPermanent(item: PermanentItem | null, element: HTMLElement | null): void {
     point(item?.offers ?? null);
-    previewPermanentId(item?.permanent.id ?? null, element);
-  }
-  function previewPermanentId(id: number | null, element: HTMLElement | null): void {
-    const permanent = id === null ? null : permanents.get(id);
-    show(permanent ? { name: permanent.name ?? 'Permanent', text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null, element);
+    show(item ? { kind: 'permanent', id: item.permanent.id } : null, element);
   }
   function previewCard(card: CardState | null, element: HTMLElement | null): void {
     point(card ? [...board.you.hand, ...topSide.hand].find(item => item.card.id === card.id)?.offers ?? null : null);
-    show(card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null, element);
+    show(card ? { kind: 'card', id: card.id } : null, element);
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
-    if (!item.card) { previewName(element ? item.name : null, element); return; }
+    if (!item.card) { show(element && item.candidate ? { kind: 'offered', id: item.candidate.candidate_id } : null, element); return; }
     point(element ? [item.placed] : null);
-    show(element ? { name: item.card.name, text: item.card.text_box ?? null, permanent: null, card: item.card.id } : null, element);
-  }
-  function previewName(name: string | null, element: HTMLElement | null): void {
-    show(name ? { name, text: textOf(name), permanent: null, card: null } : null, element);
+    show(element ? { kind: 'card', id: item.card.id } : null, element);
   }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
   }
 
-  /** Rules text for a name in the log, from any card of that name this viewer can see. */
-  function textOf(name: string): string | null {
-    const card = [...cards.values()].find(candidate => candidate.name === name);
-    const permanent = [...permanents.values()].find(candidate => candidate.name === name);
-    return card?.text_box ?? permanent?.text_box ?? null;
-  }
-  function openZone(title: string, cards: CardState[], element: HTMLElement): void {
+  function openZone(player: number, zone: ListedZone, element: HTMLElement): void {
     const rect = element.getBoundingClientRect();
-    zoneAt = zoneAt?.title === title ? null : { title, cards, x: rect.right + 8, y: Math.min(rect.top, window.innerHeight - 320) };
+    zoneAt = zoneAt?.player === player && zoneAt.zone === zone && zoneAt.scope === inspectScope
+      ? null
+      : { player, zone, scope: inspectScope, x: rect.right + 8, y: Math.min(rect.top, window.innerHeight - 320) };
   }
+  // Another game or drawn viewer closes the list; within them it follows the shown stop, empty included.
+  $effect(() => {
+    void inspectScope;
+    untrack(() => { if (zoneAt && zoneAt.scope !== inspectScope) zoneAt = null; });
+  });
+  const zoneShown = $derived.by(() => {
+    if (!zoneAt) return null;
+    const cards = openZoneCards(zoneAt, inspectScope, [boardProjection.agent, boardProjection.opponent]);
+    if (!cards) return null;
+    const title = zoneAt.player === boardProjection.agent.player_index ? `Your ${zoneAt.zone.toLowerCase()}` : `${said} · ${zoneAt.zone}`;
+    return { title, cards, x: zoneAt.x, y: zoneAt.y };
+  });
 
   // ———————————————— Hand
 
@@ -1241,7 +1274,6 @@
   const handFull = $derived(Math.max(56, Math.min(HAND_CARD_MAX, Math.floor((handHeight - 22) * CARD_RATIO))));
   // Cards offered from outside the board (a castable card in exile, Lessons outside the game) are a size smaller than the hand's.
   const trayCard = $derived(Math.round(Math.min(handFull, 120) * 0.78));
-  const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
 
   // ———————————————— Hand ribbons
 
@@ -1517,7 +1549,7 @@
     lastAutoTappedHash = frame.frame_hash;
     onautotap(candidate.offer, autoTapNote(frame));
   });
-  let trackerFaces = $state.raw<Record<string, TrackerCardFace>>({});
+  let trackerFaces = $state.raw<Record<string, CardFace>>({});
   const trackerDefNames = $derived(boardProjection.definition_names ?? {});
   const selfTracker = $derived(buildSelfTracker(boardProjection.agent, trackerFaces, trackerDefNames));
   const oppTracker = $derived(buildOpponentTracker(boardProjection.opponent, trackerFaces, trackerDefNames));
@@ -1749,7 +1781,7 @@
     <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
-        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, cards, element) => openZone(`${said} · ${zone}`, cards, element)}
+        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
         <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -1761,7 +1793,7 @@
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
         choosing={choosingSeat !== null && choosingSeat === boardProjection.agent.player_index} handToggle={handToggle('you', board.you)}
         pointed={pointedPlayerIndex === boardProjection.agent.player_index}
-        side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, cards, element) => openZone(`Your ${zone.toLowerCase()}`, cards, element)}
+        side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
         <div class="row creatures"><Field piles={board.you.creatures} label="Your creatures" limits={CREATURES} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} deaths={yourDeaths} {acting} toward="up" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -1776,7 +1808,7 @@
       <div class="tray" class:above-hand={!tucked && handWell > 0 && ribbonOut('opponent', topSide.hand)} role="group" aria-label="Choices from outside the board" data-testid="tray">{@render trayItems()}</div>
     {/if}
 
-    {#if partitionGroup && !finished && activeCursor === null}
+    {#if partitionGroup && partitionShown}
       <!-- Over the board, foldable so the battlefield stays readable around it. -->
       <section use:region={{ across: connection !== null }} class="partition-panel" class:folded={partitionFolded} aria-label={`${partitionSourceName}: split into two piles`} data-testid="partition-panel" data-group-kind="partition_piles">
         {#if partitionFolded}
@@ -1828,7 +1860,7 @@
                         <BoardCard name={card?.name ?? entry.label} width={104} {card} live={live && !pending} draft={pile.draft}
                           note={pile.note}
                           onactivate={() => togglePartitionCard(entry.item.entity)}
-                          onpreview={element => previewDecisionCard(element ? entry.item.entity : null, element ? entry.label : null, element)} />
+                          onpreview={element => previewDecisionCard(element ? entry.item.entity : null, element)} />
                       </div>
                     {/each}
                   </div>
@@ -1854,7 +1886,7 @@
       </div>
     {/if}
 
-    {#if arrangeGroup && activeArrangeDraft && !finished && activeCursor === null}
+    {#if arrangeGroup && activeArrangeDraft && arrangeShown}
       <ArrangePanel
         group={arrangeGroup}
         draft={activeArrangeDraft}
@@ -1937,7 +1969,7 @@
   <div class="rail-slot" id="rail-choices">
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
-      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} onpreviewpermanent={previewPermanentId} {notices} over={finished}
+      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} oninspect={show} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
@@ -2179,13 +2211,15 @@
   </div>
 {/if}
 
-{#if zoneAt}
-  <div class="menu zone" role="dialog" aria-label={zoneAt.title} style:left={`${zoneAt.x}px`} style:top={`${zoneAt.y}px`}>
-    <p class="type-heading text-ink-2">{zoneAt.title}</p>
+{#if zoneShown}
+  <div class="menu zone" role="dialog" aria-label={zoneShown.title} style:left={`${zoneShown.x}px`} style:top={`${zoneShown.y}px`}>
+    <p class="type-heading text-ink-2">{zoneShown.title}</p>
     <ol>
-      {#each zoneAt.cards as card (card.id)}
+      {#each zoneShown.cards as card (card.id)}
         <li><button type="button" onmouseenter={event => previewCard(card, event.currentTarget)} onmouseleave={() => previewCard(null, null)}
           onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>{card.name}</button></li>
+      {:else}
+        <li class="type-caption text-ink-3">{NO_VISIBLE_ZONE_CARDS}</li>
       {/each}
     </ol>
     <button type="button" class="cancel" onclick={() => (zoneAt = null)}><kbd>Esc</kbd>Close</button>
@@ -2195,19 +2229,17 @@
 {#snippet dock()}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region must be reachable by keyboard) -->
   <section class="dock" aria-label="Inspect" data-testid="inspect-dock" tabindex="0">
-    {#if docked}
-      <Inspect name={docked.name} text={shownPermanent?.text_box ?? shownCard?.text_box ?? docked.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-        blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} art={72} />
+    {#if shown}
+      <Inspect {...shown} {castTerms} {enteredUnder} {blocks} art={72} />
     {:else}
       <p class="type-body text-ink-3">Hover or focus a card to inspect it.</p>
     {/if}
   </section>
 {/snippet}
 
-{#if inspectMode === 'float' && hovered}
+{#if inspectMode === 'float' && hovered && shown}
   <div class="preview" aria-hidden="true" style:left={`${hovered.x}px`} style:top={`${hovered.y}px`} data-testid="card-preview">
-    <Inspect name={hovered.subject.name} text={shownPermanent?.text_box ?? shownCard?.text_box ?? hovered.subject.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-      blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} />
+    <Inspect {...shown} {castTerms} {enteredUnder} {blocks} />
   </div>
 {/if}
 

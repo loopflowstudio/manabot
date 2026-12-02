@@ -607,7 +607,11 @@ def stack_entries(
                 if entry.characteristics is not None
                 else names[entry.source_card_registry_key]
             ),
+            "object_id": (
+                entry.object_id if entry.characteristics is not None else None
+            ),
             "source_permanent": entry.source_permanent_id,
+            "source_object": stack_source(entry, subjects),
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, subjects),
@@ -651,6 +655,19 @@ def label_target_offers(
         if target is not None and target["subject"]["kind"] != "player":
             label += f" · #{target['display_id']}"
         offer["label"] = offer["confirm_label"] = f"{verb} {label}"
+
+
+def stack_source(
+    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
+) -> int | None:
+    """The drawn id of an ability's exact source, while it is in a public zone.
+
+    The native ``stack_source:<id>`` subject exists only while the source
+    appearance the ability recorded has not changed zones (CR 400.7), so a
+    card that left and returned is never named as the source.
+    """
+    subject = subjects.get(f"stack_source:{int(entry.stack_object_id)}")
+    return None if subject is None else int(subject["id"]["entity"])
 
 
 def stack_target_subjects(

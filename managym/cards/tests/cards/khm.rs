@@ -74,7 +74,7 @@ fn seize_the_spoils_discards_a_chosen_card_then_draws_two_and_makes_a_treasure()
         let s = crate::support::play::cast_discarding_a_chosen_card("Seize the Spoils", 3, auto);
         // The Ogre and two drawn cards.
         assert_eq!(s.zone_size(0, ZoneType::Hand), 3);
-        assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 }
 
@@ -274,7 +274,9 @@ fn foundations_5d_goldvein_pick() {
         attack_with(branch, attacker);
         branch.advance_to_active_step(0, StepKind::PostcombatMain);
         assert_eq!(
-            branch.battlefield_permanents_named(0, "Treasure").len(),
+            branch
+                .battlefield_permanents_named(0, "Treasure Token")
+                .len(),
             count
         );
     }
@@ -317,7 +319,6 @@ fn foundations_5f_axgard_cavalry() {
 }
 
 #[test]
-#[ignore = "MTG-612: unnamed tokens must be named for their subtypes plus Token"]
 fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
     use crate::support::play::{cast, spend_colorless};
 
@@ -334,6 +335,13 @@ fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
         assert_eq!(token.subtypes, ["Dwarf", "Berserker"]);
         assert_eq!(token.name, "Dwarf Berserker Token");
     }
+    // Prose says "token" once.
+    let content = managym::cards::content_pack::default_content_pack();
+    assert_eq!(
+        content.token_noun("token.dwarf_berserker"),
+        "Dwarf Berserker token"
+    );
+    assert_eq!(content.token_noun("token.boo"), "Boo token");
 }
 
 #[test]

@@ -125,7 +125,7 @@ def test_constructed_limits_and_unreachable_rows() -> None:
         fmt.available(row)
 
 
-@pytest.mark.parametrize("name", ["Ally", "Crossroads of Destiny", "Not a Card"])
+@pytest.mark.parametrize("name", ["Ally Token", "Crossroads of Destiny", "Not a Card"])
 def test_fixed_lists_reject_ineligible_names(name: str) -> None:
     with pytest.raises(ValueError, match=name):
         Limited([name])

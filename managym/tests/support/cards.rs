@@ -67,19 +67,21 @@ pub fn printed_creature_combat(
     );
 }
 
-/// Check the controller's tokens in the resolved position, including any active team bonus.
+/// Check the controller's unnamed tokens with creature types `types` (so
+/// named "<types> Token", CR 111.4) in the resolved position, including any
+/// active team bonus.
 pub fn assert_creature_tokens(
     s: &Scenario,
-    name: &str,
+    types: &str,
     count: usize,
     pt: (i32, i32),
     colors: &[managym::state::mana::Color],
     keywords: &[managym::state::card::Keyword],
 ) {
     use managym::state::{card::Keywords, game_object::ObjectKind, mana::Colors};
-    let tokens = s.battlefield_permanents_named(0, name);
+    let tokens = s.battlefield_permanents_named(0, &format!("{types} Token"));
     assert_eq!(tokens.len(), count);
-    let subtypes: Vec<_> = name.split_whitespace().collect();
+    let subtypes: Vec<_> = types.split_whitespace().collect();
     for id in tokens {
         assert_eq!(
             s.game().state[crate::inspect::card_of(s, id)].kind(),
@@ -971,11 +973,11 @@ pub fn cast_prepared_insets(cards: &[(&str, &str)]) {
             "Aqueous Aria" | "Craft with Pride" | "Soul Tether" | "Peer Review"
             | "Awaken the Ages" => {
                 let (token, count) = match spell {
-                    "Aqueous Aria" => ("Elemental", 1),
-                    "Craft with Pride" => ("Treasure", 1),
-                    "Soul Tether" => ("Heartwood", 1),
+                    "Aqueous Aria" => ("Elemental Token", 1),
+                    "Craft with Pride" => ("Treasure Token", 1),
+                    "Soul Tether" => ("Heartwood Token", 1),
                     "Peer Review" => ("Cadet", 1),
-                    _ => ("Spirit", 2),
+                    _ => ("Spirit Token", 2),
                 };
                 assert_eq!(
                     s.battlefield_permanents_named(0, token).len(),

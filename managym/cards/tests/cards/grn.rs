@@ -203,7 +203,7 @@ fn foundations_stack_copy_storm_counts_only_earlier_matching_casts() {
             settle(state);
             assert_eq!(state.life(1), if counter_original { 20 } else { 17 });
             assert_eq!(
-                state.battlefield_permanents_named(1, "Spirit").len(),
+                state.battlefield_permanents_named(1, "Spirit Token").len(),
                 16 - prior
             );
             assert_eq!(

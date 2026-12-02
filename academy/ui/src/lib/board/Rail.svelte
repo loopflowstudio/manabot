@@ -11,20 +11,20 @@
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
   import type { DecisionObjectView, ExperienceFrame } from '$lib/types';
+  import type { InspectChoice } from './inspect';
   import type { HistoryLine, HistoryTurn } from './history';
-  import type { Segment } from './tell';
   import { offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
-  import { targetNames } from './recent';
   import { formatProbability, type OfferEvidence } from './replay';
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
   import Thumb from './Thumb.svelte';
-  import { stackName, stackProvenance, type PlacedOffer, type StackItem, type BoardView } from './view';
+  import { stackAccessibleName, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
 
   interface Props {
     view: BoardView;
     /** Stack entries for the drawn board (may be an earlier cursor board while `view` stays live). */
     stack?: StackItem[];
+    /** The live frame: the decision, its offers and history. */
     frame: ExperienceFrame;
     live: boolean;
     /** What to do now, in plain words. */
@@ -50,8 +50,7 @@
     stackSources?: Set<number>;
     drop?: number;
     onstack: (item: StackItem, element: HTMLElement) => void;
-    onpreviewname: (name: string | null, element: HTMLElement | null) => void;
-    onpreviewpermanent: (id: number | null, element: HTMLElement | null) => void;
+    oninspect: (choice: InspectChoice | null, element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -92,7 +91,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewpermanent, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -211,24 +210,21 @@
     return '';
   }
 
-  function hover(name: string): { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void } {
-    return {
-      onmouseenter: event => onpreviewname(name, event.currentTarget as HTMLElement),
-      onmouseleave: () => onpreviewname(null, null),
-      onfocus: event => onpreviewname(name, event.currentTarget as HTMLElement),
-      onblur: () => onpreviewname(null, null),
-    };
+  function hover(choice: InspectChoice) {
+    const show = (event: Event) => oninspect(choice, event.currentTarget as HTMLElement);
+    const hide = () => oninspect(null, null);
+    return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
   }
 </script>
 
-{#snippet lineSegments(parts: readonly Segment[], focusable: boolean)}
-  {#each parts as segment, segIdx (segIdx)}
+{#snippet lineSegments(line: HistoryLine, focusable: boolean)}
+  {#each line.segments as segment, segIdx (segIdx)}
     {#if segment.card}
       {#if focusable}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus shows the card; a button would not wrap inside a line) -->
-        <span class="card-name" tabindex="0" {...hover(segment.card)}>{segment.text}</span>
+        <span class="card-name" tabindex="0" {...hover({ kind: 'line', line: line.id, segment: segIdx })}>{segment.text}</span>
       {:else}
-        <span class="card-name" {...hover(segment.card)}>{segment.text}</span>
+        <span class="card-name" {...hover({ kind: 'line', line: line.id, segment: segIdx })}>{segment.text}</span>
       {/if}
     {:else}
       <ManaText text={segment.text} size={13} />
@@ -237,7 +233,7 @@
 {/snippet}
 
 {#snippet moveWhat(entry: HistoryLine, prevWho: string, focusable: boolean)}
-  <span class="what">{#if entry.who !== '' && prevWho !== entry.who}<span class="who">{entry.who}</span>{/if}{@render lineSegments(entry.segments, focusable)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}</span>
+  <span class="what">{#if entry.who !== '' && prevWho !== entry.who}<span class="who">{entry.who}</span>{/if}{@render lineSegments(entry, focusable)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}</span>
 {/snippet}
 
 <aside class="rail" class:recording aria-label="History, stack and decision">
@@ -269,7 +265,7 @@
                     {#if isJump}
                       <span class="gutter" aria-hidden="true" title={at === 0 && turn.owner ? `Turn ${turn.turn ?? ''}, ${turn.owner}` : undefined}>{at === 0 ? turn.turn ?? '·' : ''}</span>
                       <span class="who" class:repeat={!entry.passes && prevWho === entry.who}>{entry.passes ? '' : entry.who}</span>
-                      <span class="what">{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry.segments, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
+                      <span class="what">{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
                       {#if mark}{@const same = mark.agreed === mark.of}
                         <span class="reading">
                           <span class="mark type-caption" data-testid="move-mark" data-same={same} data-agreed={mark.agreed} data-of={mark.of}>{markText(mark)}</span>
@@ -321,10 +317,10 @@
                               data-history-seq={child.boardSeq ?? undefined}
                               title={isChildJump ? child.segments.map(segment => segment.text).join('') : undefined}
                               onclick={() => (isChildJump ? onjump!(child.jumpKey!, child.boardSeq) : onselectline!(child))}>
-                              <span class="what">{@render lineSegments(child.segments, false)}</span>
+                              <span class="what">{@render lineSegments(child, false)}</span>
                             </button>
                           {:else}
-                            <span class="what">{@render lineSegments(child.segments, true)}</span>
+                            <span class="what">{@render lineSegments(child, true)}</span>
                           {/if}
                         </li>
                       {/each}
@@ -346,7 +342,6 @@
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
             {@const provenance = stackProvenance(item.entry)}
-            {@const targets = targetNames(item.entry, frame, { you: 'You', opponent: opponentName })}
             <li>
               <button type="button" class="stack-entry" class:legal={live && item.offers.length > 0} class:top={index === 0}
                 data-testid="stack-entry" data-stack-entry={item.entry.id} data-connect-source={stackSources?.has(item.entry.id) || undefined} data-drop={drop === item.entry.id || undefined}
@@ -355,18 +350,18 @@
                 data-travel-id={item.card ? `card:${item.card.id}` : `stack:${item.entry.id}`}
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
-                data-travel-name={item.card?.name ?? item.entry.label.split(' — ')[0]}
-                aria-label={`${item.entry.label}${referenced ? ` · #${item.entry.id}` : ''}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
+                data-travel-name={stackSubjectName(item) ?? stackName(item)}
+                aria-label={`${stackAccessibleName(item)}${referenced ? ` · #${item.entry.id}` : ''}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
-                {...hover(item.card?.name ?? item.entry.label)}>
-                <Thumb name={item.card?.name ?? item.entry.label} />
+                {...hover({ kind: 'stack', entry: item.entry.id })}>
+                <Thumb name={stackSubjectName(item)} />
                 <span class="entry-text">
                   <span class="entry-title">
-                    <span class="truncate entry-name"><ManaText text={stackName(item.entry)} size={13} /></span>
+                    <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>
                     {#if referenced}<span class="tag type-caption">#{item.entry.id}</span>{/if}
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
-                  {#if targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {targets.join(', ')}</span>{/if}
+                  {#if item.targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {item.targets.join(', ')}</span>{/if}
                   {#if damageHistory}<span class="type-caption text-ink-3">{damageHistory}</span>{/if}
                   <span class="type-caption text-ink-3">{mine(item.entry.controller) ? 'You' : opponentName}{item.announcing ? ` · ${item.announcing === 'spell' ? 'casting' : 'activating'}` : index === 0 ? ' · resolves next' : ''}</span>
                 </span>
@@ -421,12 +416,9 @@
         {:else if frame.prompt}
           <p class="type-prompt text-ink" data-testid="decision-prompt" data-kind={frame.action_space}><ManaText text={line} size={16} /></p>
           {#snippet inspectPermanent(id: number, label: string)}
-            <button type="button" class="card-ref" data-object-id={id}
-              onclick={event => onpreviewpermanent(id, event.currentTarget)}
-              onmouseenter={event => onpreviewpermanent(id, event.currentTarget)}
-              onmouseleave={() => onpreviewpermanent(null, null)}
-              onfocus={event => onpreviewpermanent(id, event.currentTarget)}
-              onblur={() => onpreviewpermanent(null, null)}>
+            {@const choice = { kind: 'permanent', id } as const}
+            <button type="button" class="card-ref" data-inspect-permanent={id}
+              onclick={event => oninspect(choice, event.currentTarget)} {...hover(choice)}>
               <ManaText text={label} size={13} />
             </button>
           {/snippet}

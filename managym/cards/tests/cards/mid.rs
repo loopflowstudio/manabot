@@ -107,14 +107,14 @@ fn join_the_dance_makes_two_humans_and_flashes_back_for_two_more() {
     let mut s = five_color_setup(&["Join the Dance"]);
     let dance = cast(&mut s, "Join the Dance");
     settle(&mut s);
-    let humans = s.battlefield_permanents_named(0, "Human");
+    let humans = s.battlefield_permanents_named(0, "Human Token");
     assert_eq!(humans.len(), 2);
     let view = s.game().characteristics(humans[0]);
     assert_eq!((view.power, view.toughness), (1, 1));
     assert_eq!(zone_of(&s, dance), Some(ZoneType::Graveyard));
     crate::support::play::cast_card(&mut s, dance);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 4);
     assert_eq!(zone_of(&s, dance), Some(ZoneType::Exile));
 }
 

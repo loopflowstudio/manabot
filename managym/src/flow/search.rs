@@ -22,7 +22,7 @@ use crate::{
 };
 
 #[derive(Debug)]
-pub(crate) enum DeterminizeError {
+pub enum DeterminizeError {
     Agent(AgentError),
     Exhausted(SamplingExhausted),
 }

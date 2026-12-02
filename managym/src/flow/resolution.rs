@@ -1813,7 +1813,7 @@ impl Game {
                 }
                 let resolved: Vec<_> = exceptions
                     .iter()
-                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
+                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
                     .collect();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
@@ -2507,7 +2507,7 @@ impl Game {
                 let values = self.copiable_values(copied)?;
                 let mut exceptions: Vec<_> = exceptions
                     .iter()
-                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
+                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
                     .collect();
                 if *retain_ability {
                     exceptions.push(frame.copy_ability.as_deref()?.clone());
@@ -2525,7 +2525,7 @@ impl Game {
                 let count = self.effect_value(count, frame);
                 let exceptions: Vec<_> = exceptions
                     .iter()
-                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
+                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
                     .collect();
                 let copied: Vec<ObjectId> = match of {
                     ObjectSelector::This => vec![frame.source()?],

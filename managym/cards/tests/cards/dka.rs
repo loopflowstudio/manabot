@@ -163,7 +163,7 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     let huntmaster = enter_and_settle(&mut s, "Huntmaster of the Fells");
     let source = permanent_of(&s, huntmaster).unwrap();
     assert_eq!(observed(&s, source).mana_value(), 4);
-    assert_eq!(s.battlefield_permanents_named(0, "Wolf").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
     s.assert_life(0, 22);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
 
@@ -201,7 +201,7 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     );
     settle(&mut s);
     assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");
-    assert_eq!(s.battlefield_permanents_named(0, "Wolf").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);
     s.assert_life(0, 24);
 }
 

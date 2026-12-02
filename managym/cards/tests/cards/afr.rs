@@ -23,7 +23,7 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     let mut s = five_color_setup(&["Deadly Dispute", "Unlucky Cabbage Merchant"]);
     s.allow_priority_floats();
     play_and_settle(&mut s, "Unlucky Cabbage Merchant");
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     let food_card = s.game().state.permanents[food].as_ref().unwrap().object;
     cast(&mut s, "Deadly Dispute");
     let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
@@ -35,12 +35,14 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
         hand + 1
     );
-    let treasure = permanent_named(&s, "Treasure");
+    let treasure = permanent_named(&s, "Treasure Token");
     let stack = s.game().state.stack_objects.len();
     activate_first(&mut s, treasure);
     assert_eq!(s.game().state.stack_objects.len(), stack);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
 
 #[test]
@@ -55,7 +57,7 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
             enter_and_settle(&mut s, "Callous Inspector");
         }
         s.game_mut().create_token("token.treasure", PlayerId(0));
-        let treasure = permanent_named(&s, "Treasure");
+        let treasure = permanent_named(&s, "Treasure Token");
         let treasure_card = s.game().state.permanents[treasure].as_ref().unwrap().object;
         s.set_player_mana_pool(0, if mode == 1 { "BB" } else { "B" });
         let dispute = library_card(&s, 0, "Deadly Dispute");
@@ -93,7 +95,7 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
                 &mut s,
                 |a| matches!(a, Action::SelectCard { object, .. } if *object == inspector_card),
             );
-            activate_named(&mut s, "Treasure", 0);
+            activate_named(&mut s, "Treasure Token", 0);
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         assert!(s.game().state.permanents[treasure].is_none());

@@ -74,7 +74,7 @@ def test_actual_viewer_projection_hides_determinized_private_cards_and_binds_ref
         for row in managym.content_pool("world")["definitions"]
     }
     (program_row,) = pack.program_rows(rows["Invasion Reinforcements"])
-    ally_row = pack.definition_row(rows["Ally"])
+    ally_row = pack.definition_row(rows["Ally Token"])
     padded_catalog = pack.pad_catalog()
     targets = padded_catalog["definition_ref_target_rows"][program_row]
     mask = padded_catalog["definition_ref_mask"][program_row]

@@ -19,7 +19,7 @@ fn savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain() 
         assert!(s.choose_target(Target::Permanent(target)));
         settle(&mut s);
         assert_eq!(s.game().characteristics(target).toughness, 2);
-        let food = permanent_named(&s, "Food");
+        let food = permanent_named(&s, "Food Token");
         s.game_mut().state.permanents[food].as_mut().unwrap().tapped = true;
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!s
@@ -124,7 +124,7 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
             let labels = offer_labels(&s);
             for label in [
-                "Sacrifice Food (forage)",
+                "Sacrifice Food Token (forage)",
                 "Exile Hill Giant (forage)",
                 "Pay {B} instead of foraging",
             ] {
@@ -193,7 +193,7 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                 if branch == "cards" { 3 } else { 0 }
             );
             assert_eq!(
-                s.battlefield_permanents_named(0, "Food").len(),
+                s.battlefield_permanents_named(0, "Food Token").len(),
                 usize::from(branch != "food")
             );
             settle(&mut s);
@@ -217,7 +217,7 @@ fn convocation_draw(s: &mut crate::support::game::Scenario) {
 fn collector_food(s: &mut crate::support::game::Scenario) {
     use crate::support::play::{activate_first, enter_and_settle};
     enter_and_settle(s, "Cat Collector");
-    let food = permanent_named(s, "Food");
+    let food = permanent_named(s, "Food Token");
     activate_first(s, food);
     spend_colorless(s);
     settle(s);
@@ -252,7 +252,7 @@ fn lunar_convocation_checks_life_history_when_the_end_step_begins() {
         let mut branch = fork_stepping(&s, order);
         settle(&mut branch);
         branch.assert_life(1, 19);
-        assert_eq!(branch.battlefield_permanents_named(0, "Bat").len(), 1);
+        assert_eq!(branch.battlefield_permanents_named(0, "Bat Token").len(), 1);
     }
 
     restore(&mut s);
@@ -261,7 +261,7 @@ fn lunar_convocation_checks_life_history_when_the_end_step_begins() {
     s.set_player_mana_pool(0, "1B");
     convocation_draw(&mut s);
     s.assert_life(1, 19);
-    assert!(s.battlefield_permanents_named(0, "Bat").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
     assert_eq!(witness(&root), root_witness);
 }
 
@@ -286,7 +286,7 @@ fn lunar_convocation_counts_equal_gain_and_loss_then_resets() {
         let opponent_life = if gained { 19 } else { 20 };
         for active in [1, 0] {
             s.assert_life(1, opponent_life);
-            assert_eq!(s.battlefield_permanents_named(0, "Bat").len(), bats);
+            assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), bats);
             s.advance_to_active_step(active, StepKind::End);
             assert!(s.game().state.stack_objects.is_empty());
             assert_eq!(s.game().state.turn.history[0].life_gains, 0);
@@ -323,7 +323,7 @@ fn bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment() {
     play_and_settle(&mut s, "Gray Ogre");
     assert_eq!(s.game().state.turn.history[0].mana_spent_casting, 3);
 
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     activate_first(&mut s, food);
     settle(&mut s);
     s.assert_life(0, 23);

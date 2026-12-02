@@ -104,7 +104,7 @@ fn audit_prism_treasure_empty_pool_activation() {
     s.set_player_mana_pool(0, "0");
     activate_named(&mut s, "Prophetic Prism", 0);
     // Paying the upfront cost exposes the nested Treasure/color decisions.
-    activate_named(&mut s, "Treasure", 0);
+    activate_named(&mut s, "Treasure Token", 0);
     choose(&mut s, |action| {
         matches!(action, Action::ChooseMode { mode: 4, .. })
     });
@@ -113,7 +113,9 @@ fn audit_prism_treasure_empty_pool_activation() {
         matches!(action, Action::ChooseMode { mode: 1, .. })
     });
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     assert!(
         s.game().state.permanents[permanent_named(&s, "Prophetic Prism")]
             .as_ref()
@@ -350,7 +352,7 @@ fn nested_mana_every_offer_completes_replays_and_rolls_back() {
         enter_and_settle(&mut s, "Prophetic Prism");
         s.game_mut().create_token("token.treasure", PlayerId(0));
         let prism = permanent_named(&s, "Prophetic Prism");
-        let treasure = permanent_named(&s, "Treasure");
+        let treasure = permanent_named(&s, "Treasure Token");
         s.set_player_mana_pool(0, "0");
         s.game_mut().scenario_refresh_priority().unwrap();
         let spell = if spell {
@@ -433,7 +435,7 @@ fn filters_require_a_real_seed_and_do_not_reuse_a_reserved_source() {
             // cannot spend Treasure and leave the original payment unpaid.
             let actions = &s.action_space().actions;
             assert!(!actions.iter().any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == filters[0])));
-            activate_named(&mut s, "Treasure", 0);
+            activate_named(&mut s, "Treasure Token", 0);
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
             assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
@@ -541,7 +543,7 @@ fn nested_mana_nonmana_life_cost_is_reserved_and_paid_once() {
         s.allow_priority_floats();
         enter_and_settle(&mut s, "Prophetic Prism");
         s.game_mut().create_token("token.treasure", PlayerId(0));
-        let treasure = permanent_named(&s, "Treasure");
+        let treasure = permanent_named(&s, "Treasure Token");
         let source_object = s.game().state.permanents[treasure].as_ref().unwrap().object;
         s.game_mut().state[source_object].activated_abilities[0].life_cost = 2;
         s.game_mut().state.players[0].life = life;
@@ -556,7 +558,7 @@ fn nested_mana_nonmana_life_cost_is_reserved_and_paid_once() {
         );
         if life >= 2 {
             activate_named(&mut s, "Prophetic Prism", 0);
-            activate_named(&mut s, "Treasure", 0);
+            activate_named(&mut s, "Treasure Token", 0);
             assert_eq!(s.game().state.players[0].life, 1);
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
