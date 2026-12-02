@@ -521,6 +521,11 @@ impl<'a> Projection<'a> {
 
     fn finish(mut self, frame: &mut ContinuationFrame) {
         if !self.started {
+            // A text-only line (a count the frame's mode already carries)
+            // retains no fact for the policy.
+            if let Some(text) = self.text.filter(|text| !text.summary.is_empty()) {
+                frame.effect_execution_summary = text.summary;
+            }
             return;
         }
         // Fact programs are routed to the controller's player row. Explicitly
