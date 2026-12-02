@@ -249,11 +249,11 @@ exiles them with counter costs; planner never plans them
 (`permanent_mana_activations(.., graveyard)`), offers come from
 `graveyard_mana_ability_actions`. Engine lib (604) and vow root pass in debug.
 
-### Slice 17 — release check
-Extension rebuild (Slices 14–16 native changes unbuilt in the `.so`),
-`scripts/refresh_academy_fixtures.py`, public API check, pinned pilot,
-protocol schemas (ManaUpfront gained `exiled`; check schema tests), vow root
-and touched suites in debug; R6 moves capture digests for day/night games.
+### Slice 17 — release check: done
+Extension rebuilt (cp313); fixtures refreshed (choice-navigation digests moved);
+public API check, pinned pilot, the four protocol schema tests, experience
+protocol / decision memory / text observation / rollout transport / Academy
+choice-navigation suites pass. Full suites deferred to CI.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including
