@@ -56,10 +56,11 @@ observation dictionary and does no validation or lookups of its own
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
    objects only; it replaced the pooled token stream
-   ([token-stream report](../experiments/reports/token_stream.md)). Optional
-   parameter-free [attention stabilization](#attention-stabilization) switches
-   (`attention_qk_norm`, `attention_exclusive`) bound query–key dot products or
-   remove self-value projection inside each object-attention layer.
+   ([token-stream report](../experiments/reports/token_stream.md)). Parameter-free
+   [attention stabilization](#attention-stabilization) switches
+   (`attention_qk_norm`, on by default when attention is enabled, and opt-in
+   `attention_exclusive`) bound query–key dot products or remove self-value
+   projection inside each object-attention layer.
 3. **Score actions.** Each action gathers the post-attention embeddings of its
    focus objects, and a small head gives it one logit. With `focus_film`, the
    focus objects first scale the action's own features; with `policy_film`, a
@@ -213,44 +214,64 @@ which cards are known, not how many; the player row still carries hand and
 library sizes. A decklist entry stays a share of the deck (count / 60) in
 both layouts.
 
-Omitted, the field serializes as nothing and the model is the historical one:
-unnormalized sums, post-normalization attention and the `/ 60` pools. A stored
-checkpoint therefore computes what it did. The field cannot be changed on a
-trained model, since it adds parameters and moves the norms. The `baseline`
-and Elemental self-play recipes set it; frozen recipes and experiment files
-are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
+When `stream_norm=False`, the model is the historical one: unnormalized sums,
+post-normalization attention and the `/ 60` pools. New serialized configs and
+checkpoints write `stream_norm` explicitly; checkpoints saved before it existed
+omit the key and load as false, so stored checkpoints compute what they did.
+The field cannot be changed on a trained model, since it adds parameters and
+moves the norms. The `baseline` and Elemental self-play recipes set it; frozen
+recipes and experiment files are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
 supports both `stream_norm` and `focus_film` with matching weights and outputs.
 
 ### Attention stabilization
 
 Two parameter-free switches apply to every object-attention layer. Both
-require `attention_on=True` and default to false.
+require `attention_on=True`. `attention_qk_norm` defaults to `True` (and
+automatically resolves to `False` when `attention_on=False` and the field is
+omitted; passing `attention_on=False, attention_qk_norm=True` explicitly
+raises `ValueError`). `attention_exclusive` defaults to `False`.
 
 ```python
 from manabot.infra.config import ModelConfig
 
-model = ModelConfig(attention_qk_norm=True, attention_exclusive=True)
+default = ModelConfig()
+default.attention_qk_norm, default.attention_qk_norm_scale  # (True, 1.3)
+
+no_attn = ModelConfig(attention_on=False)
+no_attn.attention_qk_norm                                   # False
+
+opt_out = ModelConfig(attention_qk_norm=False, attention_exclusive=True)
+opt_out.model_dump()["attention_qk_norm"]                   # False
 ```
 
-- **`attention_qk_norm`** bounds each attention logit's magnitude by
-  `attention_qk_norm_scale · sqrt(d)` for head width `d`. Before the usual
-  scaled dot product, each head applies `rms(x) = x / sqrt(mean(x²) + 1e-6)`
-  to its queries and keys, then multiplies queries by `attention_qk_norm_scale`.
-  The scale defaults to 1.3 and must be finite and positive. A custom scale
-  requires the switch.
-- **`attention_exclusive`** removes the component of a head's attended output
-  along the token's own value direction before the output projection. For
-  output `y` and value `v`, the head returns `y − (y · u) u`, where
-  `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the output intact. This
-  implementation uses the ungated projection. [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
+- **`attention_qk_norm`** (default `True` with attention on) bounds each
+  attention logit's magnitude by `attention_qk_norm_scale · sqrt(d)` for head
+  width `d`. Before the usual scaled dot product, each head applies
+  `rms(x) = x / sqrt(mean(x²) + 1e-6)` to its queries and keys, then
+  multiplies queries by `attention_qk_norm_scale`. The scale defaults to 1.3
+  and must be finite and positive. A custom scale requires the switch.
+- **`attention_exclusive`** (default `False`) removes the component of a head's
+  attended output along the token's own value direction before the output
+  projection. For output `y` and value `v`, the head returns
+  `y − (y · u) u`, where `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the
+  output intact. This implementation uses the ungated projection.
+  [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
 
 Torch and MLX apply these operations in float32 and cast back on both padded
-and packed inputs. The switches affect only `GameObjectAttention`. Their
-defaults are omitted from serialized configurations. Enabling either switch
-preserves the parameter shapes and initialization draws, records the setting
-in `agent_hypers`, and changes the checkpoint's `architecture_identity`.
-Readers that predate the switch reject the unknown field. GPU playing strength
-with either switch remains unmeasured.
+and packed inputs. The switches affect only `GameObjectAttention`.
+`ModelConfig.model_dump()` and checkpoint `agent_hypers` serialize every
+active field explicitly (including defaults). Older checkpoints that omit
+`attention_qk_norm` load via `ModelConfig.from_checkpoint` with
+`attention_qk_norm=False` (regardless of `world`), and `architecture_identity`
+strips historical default omissions so existing checkpoints keep their
+identity hashes. Enabling either switch preserves parameter shapes and
+initialization draws and changes the checkpoint's `architecture_identity`;
+readers that predate the switch reject the unknown field. In
+`l4_depth_stabilizers` at u200, `attention_qk_norm=True` paired with
+`DampedPolicyLearning.logit_z_loss=1e-4` improved playing strength by
++9.4 ± 8.8 pp on `w384l8` against `native-v4` and +5.5 pp on `w512l12`
+(56.3% pooled head-to-head, 0 rejected steps); `attention_exclusive` stays
+opt-in.
 
 ### Bucketed padding
 
@@ -744,13 +765,18 @@ assert space.layout.limits == config.limits
 ```
 
 All ten non-memory limits must be positive (`> 0`), and the four
-`max_decision_*` limits must be either all zero or all positive. `max_facts` is
-always serialized, so saved configurations retain their recorded fact budget. To
-keep saved dumps and experiment identities stable, `max_stack_objects` is
-omitted from `model_dump()` when equal to `32`, and `max_relations`,
-`max_effects`, `max_effect_details` and `max_effect_members` are omitted when
-equal to `256`, `128`, `4096` and `2048` and excluded from
-`architecture_identity`. (`max_facts` remains part of `architecture_identity`.)
+`max_decision_*` limits must be either all zero or all positive.
+`ObservationConfig.model_dump()` and checkpoint `observation_hypers` serialize
+every active field explicitly (including `max_facts`, `max_stack_objects`,
+`max_relations`, `max_effects`, `max_effect_details`, `max_effect_members`,
+`action_overflow`, `mana_payment`, `mana_floats`, and the decision-memory
+fields). To keep existing checkpoint receipts stable, `architecture_identity`
+projects out historical default omissions (including `max_stack_objects=32` and
+`max_relations=256`, `max_effects=128`, `max_effect_details=4096`,
+`max_effect_members=2048`), while `max_facts` remains part of
+`architecture_identity`. Continuation resume compares saved observation headers
+semantically through `ObservationConfig.from_checkpoint`, so older saves that
+omitted default fields still resume cleanly.
 
 Checkpoint loading, scenario replay and batch preparation require the same
 buffers, dtypes, focus width and object strides (`max_cards_per_player`,

@@ -322,8 +322,9 @@ has a separate job:
   Set ε with `reference_forward_kl`. Its default is 0.
 - **Policy-logit z-loss** adds $c\,\big(\mathrm{logsumexp}(z_{\text{legal}})\big)^2$
   per retained actor row (over legal policy logits $z_{\text{legal}}$) to keep
-  the legal log-partition near zero. Set $c$ with `logit_z_loss`. Its default
-  is 0.
+  the legal log-partition near zero. Set $c$ with `logit_z_loss`. On
+  `DampedPolicyLearning` it defaults to `1e-4` (pass `logit_z_loss=0` to turn
+  it off).
   [Influences](#influences) says where each term comes from.
 
 The **behavior policy** is the frozen weights that played the batch, and the
@@ -385,8 +386,8 @@ Each update records `reference_forward_kl_coefficient` (ε). The KL panel
 shows `reference_forward_kl`, the mean KL(magnet ‖ π) in nats over actor
 rows in the last optimized minibatch, including when the floor is off. The
 weight stays constant as τ decays. A negative weight is refused. A stored
-learning record or capture row without the key reads 0. At 0 the learning
-record omits the key, preserving the serialized settings of existing recipes.
+learning record or capture row without the key reads 0; new serialized
+learning records always write `reference_forward_kl` explicitly (`0` when off).
 
 At ε = 0.002 a two-offer choice with a constant advantage of 0.06 at τ = 0.0063
 settles at a gap of about 3.6, where the rarer offer is still sampled about 2.6%
@@ -400,20 +401,34 @@ probabilities unchanged. The PaLM z-loss (Chowdhery et al., 2022) penalizes
 that drift by pulling the legal log-partition toward zero. It adds
 $c\,(\operatorname{logsumexp}(z_{\text{legal}}))^2$ to each retained actor
 row in the damped policy objective. This is an extension to Ataraxos and
-applies only to the policy head.
+applies only to the policy head (`categorical_wdl` value logits are excluded).
+
+`DampedPolicyLearning` enables `logit_z_loss=1e-4` by default (alongside
+`ModelConfig.attention_qk_norm=True`; in `l4_depth_stabilizers` at u200,
+the pair improved playing strength by +9.4 ± 8.8 pp on `w384l8` against
+`native-v4` and +5.5 pp on `w512l12`, scored 56.3% pooled head-to-head,
+kept z-loss near 5 vs 44–109, and had zero rejected steps). Pass
+`logit_z_loss=0` to disable it; the lower-level `damped_policy_loss` helper
+keeps `logit_z_loss=0.0` so `DampedPolicyLearning` is the config authority:
 
 ```python
 from manabot.training.learning import DampedPolicyLearning
 
-learning = DampedPolicyLearning(gradient="damped_policy", logit_z_loss=1e-4)
+default = DampedPolicyLearning(gradient="damped_policy")
+default.model_dump()["logit_z_loss"]    # 0.0001
+
+disabled = DampedPolicyLearning(gradient="damped_policy", logit_z_loss=0)
+disabled.model_dump()["logit_z_loss"]   # 0.0
 ```
 
-The coefficient must be finite and nonnegative. Its default of zero is omitted
-from serialized learning records and captures. Each update logs the coefficient
-as `logit_z_loss_coefficient`. The `logit_z_loss` metric is the mean squared
-legal log-partition using the actor weights from the last optimized minibatch,
-before applying the coefficient. The `ML` report plots it on a log scale even
-when the coefficient is zero.
+The coefficient must be finite and nonnegative. Every active field on
+`DampedPolicyLearning`, `Learning`, and `Kickstart` is written explicitly in
+`model_dump()` (including `0`, `1`, and `None` defaults), and self-play saves
+and validates the learning record on resume ([recovery](training.md#recovery)).
+Each update logs the coefficient as `logit_z_loss_coefficient`. The
+`logit_z_loss` metric is the mean squared legal log-partition using the actor
+weights from the last optimized minibatch, before applying the coefficient.
+The `ML` report plots it on a log scale even when the coefficient is zero.
 
 ### Kickstarting with a decaying teacher loss
 
@@ -624,7 +639,7 @@ outputs are selected explicitly at arena registration.
 | S3.4 eq. (6), clipped surrogate | `damped_policy_loss`; both clipping branches tested | Same loss |
 | Both reverse KLs, S3.4 | Exact legal-support sums against saved behavior and magnet | Finite legal log support required; rounded zeros counted, no smoothing |
 | Forward-KL floor (not in the source) | `reference_forward_kl * KL(magnet ‖ current)` over legal offers of retained rows | Departure, default 0: the reverse KL's pull vanishes at a locked choice |
-| Policy-logit z-loss (PaLM; not in the source) | `logit_z_loss * logsumexp(logits_legal)²` on retained actor rows (policy logits only; `categorical_wdl` value logits excluded) | Departure, default 0: pins the shift-invariant gauge of legal policy logits |
+| Policy-logit z-loss (PaLM; not in the source) | `logit_z_loss * logsumexp(logits_legal)²` on retained actor rows (policy logits only; `categorical_wdl` value logits excluded) | Departure, default `1e-4` on `DampedPolicyLearning` (`0` in `damped_policy_loss`): pins the shift-invariant gauge of legal policy logits |
 | Kickstarting (Schmitt et al., 2018) | `Kickstart` on `DampedPolicyLearning` + `SelfPlay.teacher`: decaying `KL(π_teacher ‖ π_student)` (plus optional value distillation) on trained rows | Opt-in, default off (`None`); exact zero past fade horizon stops teacher inference |
 | Magnet, S3.4 | `reference_distribution`, action-type uniform by default; uniform-offer control | MTG action types replace piece-then-move groups |
 | Scalar advantage, S3.4 | Transition-end GAE, gamma=1, lambda=.5; detached collection values | Learner decisions replace same-player positions |

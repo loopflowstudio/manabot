@@ -172,6 +172,14 @@ hand. The report's job is to make that easy:
   change it. Adopt, keep as a switch, drop and measure more are all
   legitimate outcomes, and inconclusive is a result.
 
+- **Adopt wins at the deepest default.** When a technique clears the bar, turn
+  it on by default in the core config types (`ModelConfig`,
+  `DampedPolicyLearning`, `ObservationConfig`, `SelfPlay`) so every recipe
+  inherits it—for example, `ModelConfig.attention_qk_norm=True` and
+  `DampedPolicyLearning.logit_z_loss=1e-4` following `l4_depth_stabilizers`.
+  To reproduce an exact historical training recipe with older defaults, check
+  out the commit that ran it rather than keeping stale defaults on `main`.
+
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
 and refutations stay on the record, dated.
@@ -238,6 +246,22 @@ then calls `evaluate(config, directory)` on that run's `out`. Evaluation compare
 checkpoints on the same four deck/seat legs per deal, runs the existing native
 choice inspection, and writes `learning.json` for aggregation across training
 seeds. Training time and evaluation time remain separate.
+
+Every `self_play` and `fresh_iteration` run writes its complete resolved
+configuration (every active model, observation, learning and loop field,
+including defaults) to `out/config.json`, per-attempt execution settings to
+`out/attempts/<start_update>.json`, and content-addressed companions for
+sampled rosters (`out/inputs/decks-<digest>.json`) or local-only policies
+(`out/inputs/policy-<sha256>.safetensors`)
+([run record](training.md#run-record)). Recipe declaration configs
+(`SelfPlayRecipe`, `RunSettings`) keep their Etude representation so existing
+runs continue to match Etude's resume checks, while `out/config.json` expands
+every field explicitly. Fetch any launched run's config directly from storage
+to inspect or replicate it:
+
+```sh
+uv run etude fetch EXPERIMENT/JOB@SEED config.json .
+```
 
 ### Retained comparisons
 

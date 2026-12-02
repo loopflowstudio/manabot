@@ -56,6 +56,10 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
   run.json                the job, seed, config and clocks
   ...                     logged rows and tables
   out/
+    config.json           full resolved run settings and input references; written once on first admission
+    attempts/             per-attempt target, producer commit, backend, device, workers, threads and row limits
+      0.json              attempt starting at update 0 (one file per start update)
+    inputs/               content-addressed companions when needed (sampled deck rosters, local-only policies)
     state/                what the next attempt loads
       current.json        names the save to load; written last
       save-00000012/      one save, complete in itself and never changed
@@ -69,7 +73,9 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
 ```
 
 The policy a run trained is its last checkpoint: `out/policies/00003200-ema.safetensors`
-for a recipe that reached update 3200. `state/` reads with `json` and
+for a recipe that reached update 3200. `out/config.json` and `out/attempts/`
+hold the full resolved settings and inputs so any run can be inspected and
+replicated directly ([run record](#run-record)). `state/` reads with `json` and
 safetensors, without Etude or manabot. Read it through `current.json`: a save
 folder it does not name is being written or waiting to be removed.
 
@@ -185,6 +191,81 @@ policy (`.safetensors`) and belief sampler (`belief.safetensors`) containers,
 preserve live streams and RNGs across stops between updates in the
 [portable training save](../manabot/backends/mlx.md#tracked-training-and-recovery),
 and verify baseline runs through the selected backend in explicit CPU float32.
+
+### Run record
+
+Every `self_play` and `fresh_iteration` run writes its complete resolved
+configuration under `out/` after validating replayed game roots and before its
+first checkpoint or update. Every active field on `SelfPlay`, `ModelConfig`,
+`ObservationConfig`, `DampedPolicyLearning`, `Learning`, and `Kickstart`
+(including defaults such as `attention_qk_norm`, `logit_z_loss`, and
+`max_stack_objects`) is serialized explicitly so a reader does not have to
+reconstruct defaults from the source commit:
+
+```bash
+uv run etude train manabot/recipes/local.py
+jq '{seed, backend, started_at_update,
+     qk_norm: .settings.model.attention_qk_norm,
+     z_loss: .settings.learning.logit_z_loss,
+     stack: .settings.observation.max_stack_objects}' \
+  ~/.etude/track/local/out/config.json
+```
+
+```json
+{
+  "seed": 0,
+  "backend": "torch",
+  "started_at_update": 0,
+  "qk_norm": true,
+  "z_loss": 0.0001,
+  "stack": 32
+}
+```
+
+Three files make up the record (all written atomically via dotfile temp files
+and `os.replace`, so a refused resume or root-replay failure leaves earlier
+records untouched):
+
+- **`out/config.json`** — written once by the first admitted attempt and never
+  replaced. Holds the full explicit `settings` (`SelfPlay` with `run_settings`
+  expanded), `backend`, `seed`, `kind`, `recipe`, `learner_digest`, `horizon`
+  (the schedule's configured horizon, independent of `--until`),
+  `started_at_update` (`0` for a fresh run; `N` if an existing run first writes
+  a config on resume at update `N`), and `inputs`.
+- **`out/attempts/<start_update>.json`** — written on every admitted attempt,
+  recording the attempt's effective stop target (`run.until("updates",
+  default=updates)`), producer commit (`etude.eval.source.source_commit`),
+  `backend`, `device`, `workers`, `threads`, and execution row limits
+  (`collection_rows`, `bootstrap_rows`, `learner_rows`). Changes across attempts
+  (such as `--resume --until updates=N`, a new commit, or a different device)
+  are visible without mutating `config.json`.
+- **`out/inputs/`** — content-addressed companions for inputs too large or
+  local to inline in `config.json`:
+  - **Deck population:** a fixed `match` is inlined in full. A sampled
+    `UniformDecks` roster (17–31 MB for large pools) is written once as
+    `out/inputs/decks-<digest>.json` before `config.json` names it, with
+    `config.json` recording `{"path": "inputs/decks-<digest>.json", "digest",
+    "deck_count", "decklists", "sampling"}`. Rehydrate and verify it directly:
+
+    ```python
+    import json
+    from pathlib import Path
+
+    from manabot.training.decks import UniformDecks
+
+    out = Path("~/.etude/track/my-run/out").expanduser()
+    deck_ref = json.loads((out / "config.json").read_text())["inputs"]["decks"]
+    decks = UniformDecks.model_validate(
+        json.loads((out / deck_ref["path"]).read_text())
+    )
+    assert decks.digest == deck_ref["digest"]
+    ```
+
+  - **Pretrained and teacher policies:** recorded by Etude run, update, and
+    byte SHA-256 (`parent_checkpoint`). When a policy is a local-only file with
+    no Etude run/update provenance, the loop copies it once to
+    `out/inputs/policy-<sha256>.safetensors` and references that relative path
+    (any worker staging path is diagnostic only).
 
 ### Saved regimes
 
@@ -615,7 +696,8 @@ A recipe sets it from its own update count
 (`gray_ogre_self_play(horizon=config.updates)`), so the horizon follows a
 config field and resuming under another is refused like any other changed
 config; to train under another horizon, start a new run. Extending a run past
-its horizon is allowed and trains on at the final rates. An unset `horizon` is omitted from serialization. Saved regimes took progress
+its horizon is allowed and trains on at the final rates. `Learning.model_dump()`
+always writes `horizon` explicitly (`null` when unset). Saved regimes took progress
 from each stage's own length and run only from the revision
 [saved regimes](#saved-regimes) names.
 
@@ -1351,8 +1433,8 @@ calls `run.save()` every update through Etude's `run.resume(export=, restore=, e
 API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
-  (updates, transitions, optimizer steps, saved model settings, input readings and
-  snapshot-bank state);
+  (updates, transitions, optimizer steps, saved model settings, learning
+  settings, input readings and snapshot-bank state);
 - `continuation.json` — framework-free host state: global-slot stream roots and
   committed action prefixes, `learned_game_rows`, opponent RNG when
   `behavior="random"`, minibatch RNG and Python/NumPy RNGs;
@@ -1405,18 +1487,24 @@ stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
 and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
 Before installing the learner tensors, resume validates
-model settings, saved column readings, precision, EMA presence, lookup-buffer
+model settings, learning settings (`Counts.learning`), saved column readings,
+observation settings (compared semantically through
+`ObservationConfig.from_checkpoint` so older saves that omitted default
+observation fields still match), precision, EMA presence, lookup-buffer
 digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `HostContinuation`, and the `Counts`, `continuation.json` and
-`sampling.safetensors` digests. The collector then replays and verifies the
-native game roots before the loop can publish a milestone or advance the saved
-update.
+`sampling.safetensors` digests. A save with `updates > 0` that predates
+`Counts.learning` is refused so a resumed run cannot silently pick up changed
+learning defaults (such as `logit_z_loss`); resume it from the revision that
+started the run. The collector then replays and verifies the
+native game roots before the loop can write `out/config.json`, publish a
+milestone or advance the saved update.
 
 Etude compares the config and the seed between attempts and nothing else.
 Keeping the code compatible is the recipe author's: an attempt may run a later
 commit, which it records, but settings built in the recipe's body are not
-compared by Etude. Changing model settings, readings, precision or lookup
-buffers fails when the saved state loads.
+compared by Etude. Changing model settings, learning settings, readings,
+precision or lookup buffers fails when the saved state loads.
 
 ### What resume does not promise
 

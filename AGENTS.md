@@ -186,6 +186,28 @@ it.
   regime, digest check or schedule test suite. Put reusable machinery in
   `manabot/` or Etude. Keep paired deals, replay verification, checkpoint
   compatibility and training seeds as the unit of evidence.
+- **Explicit saved configs and run records:** Active fields on `ModelConfig`,
+  `ObservationConfig`, `DampedPolicyLearning`, `Learning`, `Kickstart`, and
+  `SelfPlay` (except retired `world`) serialize explicitly—do not hide active
+  model or training fields with `exclude_if`. Keep `exclude_if` only on stored
+  eval/replay/wire identity models (`MatchConfig`, `UniformDecks`, `Deal`,
+  `AuthoredMatchup`/`DeckMatchup`, `EvaluationKey`/`PlayerRegistration`/
+  `MonitorProtocol`, `Counts`, `GameErrorPolicy`/`GameAttempt`/
+  `GameErrorState`, `GameInputs`) and Etude declaration models (`RunSettings`,
+  `SelfPlayRecipe`). Preserve historical `architecture_identity` hashes in
+  `manabot/model/architecture.py` through its historical-omission projection,
+  and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
+  `self_play` / `fresh_iteration` run writes `out/config.json` (once on first
+  admitted attempt, after root validation), `out/attempts/<start_update>.json`
+  (every admitted attempt), and content-addressed `out/inputs/` companions for
+  sampled rosters (`decks-<digest>.json`) or local-only policies
+  (`policy-<sha256>.safetensors`). Resume compares `Counts.learning` and
+  refuses changed learning settings or record-less old saves.
+- **Promote proven wins to defaults:** Turn proven training and architecture
+  wins on by default at the deepest config layer
+  (`ModelConfig.attention_qk_norm=True` when `attention_on=True`,
+  `DampedPolicyLearning.logit_z_loss=1e-4`); reproducing an old training recipe
+  runs its commit rather than keeping stale defaults on `main`.
 
 ### Python structure and documentation
 
@@ -449,8 +471,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   reference, then a group's first and last name rows, all one-based. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
-  (`ModelConfig.record_vocabulary="catalog"`, the fresh default, omitted from
-  regimes). Register hashed fact and shared-effect names in native
+  (`ModelConfig.record_vocabulary="catalog"`, the fresh default). Register hashed fact and shared-effect names in native
   `agent/record_vocabulary.rs`. Program admission uses the union of
   `catalog_tokens()` and `runtime_tokens()`, including every program token
   aliased by a record name. Decision-memory names live in native
