@@ -191,3 +191,9 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     over: pinning every same-name observation to a physical card (discloses
     the private selection); catching the stale-object panic (fork keeps a
     different public history); per-pick payment (publishes false triggers).
+
+14. **Sync with main at `a9d0d9a46`.** The Academy fixture inputs match on
+    both parents. Refresh the generated positions using main's fixtures and
+    the combined engine. Record the combined conformance under
+    `state-triggers-token-names`; each parent's receipts stay at their
+    recorded revision.

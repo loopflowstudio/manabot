@@ -220,7 +220,7 @@ fn sanar_makes_treasure_after_an_instant_and_wild_idea_finds_one() {
     );
     activate(&mut s, sanar, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 
     let wild_idea = find_owned_card_off_battlefield(&s, 0, "Wild Idea");
     cast_card(&mut s, wild_idea);

@@ -629,7 +629,7 @@ def test_spell_and_ability_results_exile_destroy_tokens_pump_and_control_change(
     )
 
     _command(session, "Cast Lightning Bolt", "cast-bolt")
-    _command(session, "Target Ally", "target-ally")
+    _command(session, "Target Ally Token", "target-ally")
     advance_until(
         session,
         start,
@@ -696,12 +696,12 @@ def test_spell_and_ability_results_exile_destroy_tokens_pump_and_control_change(
 
     token = _first(events, "token_created")
     assert token["kind"]["player"] == 0
-    assert "Ally" in token["labels"]["objects"].values()
+    assert "Ally Token" in token["labels"]["objects"].values()
     assert "cause" in token
 
     died = _first(events, "died")
     assert died["rule"] == "lethal_damage"
-    assert "Ally" in died["labels"]["objects"].values()
+    assert "Ally Token" in died["labels"]["objects"].values()
 
     pump = _first(events, "pt_changed")
     assert pump["kind"]["power"] == 1 and pump["kind"]["toughness"] == 0
@@ -773,7 +773,7 @@ def test_spell_and_ability_results_exile_destroy_tokens_pump_and_control_change(
     assert "cause" in gain
 
     clue = _first(cevents, "token_created")
-    assert "Clue" in clue["labels"]["objects"].values()
+    assert "Clue Token" in clue["labels"]["objects"].values()
 
     ret = next(
         e

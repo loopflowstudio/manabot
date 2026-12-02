@@ -55,7 +55,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     activate(&mut s, liliana, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 7);
-    let zombies = s.battlefield_permanents_named(0, "Zombie");
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
     assert_eq!(zombies.len(), 1);
     assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
 
@@ -69,7 +69,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     settle(&mut s);
     // Both players had exactly 2 creatures, so all 4 were sacrificed; Liliana triggers twice for own 2 creatures.
     assert!(s.game().state.permanents[own_ogre].is_none());
-    assert!(s.battlefield_permanents_named(0, "Zombie").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),

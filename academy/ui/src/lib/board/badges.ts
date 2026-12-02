@@ -12,6 +12,9 @@ export interface Badge {
   detail?: string;
   source?: string;
   granted?: boolean;
+  /** Known to be printed: an ability whose source is neither named nor known
+   * to be printed (a sparse recording's shared face) claims neither. */
+  printed?: boolean;
   overridden?: boolean;
   inspectOnly?: boolean;
 }
@@ -51,20 +54,24 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   };
   const abilities: Badge[] = (p.keywords ?? []).map(keyword => {
     let source: string | undefined;
+    let printed = false;
     const counters = p.counters?.[keyword] ?? 0;
     if (p.keyword_grants) {
       const grant = p.keyword_grants[keyword];
       if (grant) source = grant.counter ? counterTerm(keyword, counters) : grant.source ?? fromRecord(grant.effect_timestamp);
+      else printed = true;
     } else if (counters > 0) source = counterTerm(keyword, counters);
     else {
       // Older recordings contain the effective keywords, but only record grants have a source.
       const record = effects.find(e => e.modification === 'AddKeywords' && e.keywords?.includes(keyword));
       if (record) source = effectLabel(record);
-      else if (p.abilities_lost || p.face_down || (face && !face.keywords.includes(keyword))) source = 'Another ability';
+      else if (p.abilities_lost || p.face_down || (face?.keywords && !face.keywords.includes(keyword))) source = 'Another ability';
+      // A face several definitions share has no agreed keywords: unknown, not printed.
+      else printed = !!face?.keywords?.includes(keyword);
     }
     const overridden = keyword === 'defender' && p.attacks_despite_defender;
     return {
-      label: labelText(keyword), kind: 'ability', source, granted: !!source, inspectOnly: keyword === 'flash',
+      label: labelText(keyword), kind: 'ability', source, granted: !!source, printed, inspectOnly: keyword === 'flash',
       overridden, detail: overridden ? 'Defender · can attack anyway' : undefined,
     };
   });
@@ -76,7 +83,7 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   const prowess = new Map<string | undefined, { badge: Badge; count: number }>();
   for (const trigger of triggers) {
     const source = trigger.granted ? trigger.source ?? fromRecord(trigger.effect_timestamp) : undefined;
-    const badge: Badge = { label: trigger.label, kind: 'ability', source, granted: trigger.granted };
+    const badge: Badge = { label: trigger.label, kind: 'ability', source, granted: trigger.granted, printed: !trigger.granted };
     if (badge.label.startsWith('Firebending ')) badge.shortLabel = badge.label.replace('Firebending', 'Firebend');
     if (badge.label.startsWith('Ward—')) badge.shortLabel = 'Ward';
     if (trigger.label === 'Prowess') {

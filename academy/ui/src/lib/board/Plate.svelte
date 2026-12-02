@@ -7,7 +7,7 @@
   import { poolSymbols } from './payment';
   import Pips from './Pips.svelte';
   import type { CardState, PlayerState } from '$lib/types';
-  import type { PlacedOffer } from './view';
+  import { zoneCards, type ListedZone, type PlacedOffer } from './view';
 
   interface Props {
     player: PlayerState;
@@ -31,7 +31,8 @@
     side: 'you' | 'opponent';
     drop?: boolean;
     onactivate: (element: HTMLElement) => void;
-    onzone: (zone: string, cards: CardState[], element: HTMLElement) => void;
+    /** Opens a listed zone; the board reads its cards from each shown stop. */
+    onzone: (zone: ListedZone, element: HTMLElement) => void;
     ondeck?: () => void;
     deckOpen?: boolean;
   }
@@ -40,12 +41,13 @@
 
   const hand = $derived(player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0));
   // The hand's cards are on the board's edge ribbon; the plate counts them.
-  const zones = $derived<{ key: string; count: number; cards: CardState[] | null }[]>([
+  type ZoneRow = { key: 'Hand' | 'Library'; count: number; cards: null } | { key: ListedZone; count: number; cards: CardState[] };
+  const zones = $derived<ZoneRow[]>([
     { key: 'Hand', count: hand, cards: null },
     { key: 'Library', count: player.library_count, cards: null },
-    { key: 'Graveyard', count: Math.max(player.zone_counts.GRAVEYARD ?? 0, player.graveyard.length), cards: player.graveyard },
-    ...(player.command?.length ? [{ key: 'Emblems', count: player.command.length, cards: player.command }] : []),
-    { key: 'Exile', count: Math.max(player.zone_counts.EXILE ?? 0, player.exile.length), cards: player.exile },
+    { key: 'Graveyard', count: Math.max(player.zone_counts.GRAVEYARD ?? 0, player.graveyard.length), cards: zoneCards(player, 'Graveyard') },
+    ...(player.command?.length ? [{ key: 'Emblems' as const, count: player.command.length, cards: zoneCards(player, 'Emblems') }] : []),
+    { key: 'Exile', count: Math.max(player.zone_counts.EXILE ?? 0, player.exile.length), cards: zoneCards(player, 'Exile') },
   ]);
   const knownHand = $derived(Object.entries(player.known_hand ?? {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
@@ -89,7 +91,8 @@
     {#each zones as zone (zone.key)}
       <li data-graveyard-side={zone.key === 'Graveyard' ? side : undefined}>
         {#if zone.cards && zone.cards.length}
-          <button type="button" class="zone-open" onclick={event => onzone(zone.key, zone.cards!, event.currentTarget)}
+          {@const key = zone.key}
+          <button type="button" class="zone-open" onclick={event => onzone(key, event.currentTarget)}
             aria-label={`${zone.key}: ${zone.count}. Show cards`}>
             <span>{zone.key}</span><b>{zone.count}</b>
           </button>

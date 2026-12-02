@@ -56,7 +56,7 @@ fn token_producer_primeval_bounty() {
     let mut s = five_color_setup(&["Primeval Bounty", "Gray Ogre", "Sol Ring"]);
     enter_and_settle(&mut s, "Primeval Bounty");
     play_and_settle(&mut s, "Gray Ogre");
-    let beast = permanent_named(&s, "Beast");
+    let beast = permanent_named(&s, "Beast Token");
     assert_eq!(s.game().characteristics(beast).pt(), (3, 3));
     let ogre = permanent_named(&s, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -72,7 +72,7 @@ fn token_producer_primeval_bounty() {
     assert_eq!(counters(&s, beast), 3);
     enter_and_settle(&mut s, "Forest");
     s.assert_life(0, 23);
-    assert_eq!(s.battlefield_permanents_named(0, "Beast"), [beast]);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token"), [beast]);
 }
 
 #[test]

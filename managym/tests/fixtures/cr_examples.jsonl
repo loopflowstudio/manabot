@@ -10,7 +10,7 @@
 {"rule":"107.4f","n":1,"status":"needs","needs":["phyrexian-mana"],"summary":"Two white Phyrexian pips can be covered by mana, four life, or a mixture."}
 {"rule":"110.5c","n":1,"status":"needs","needs":["flip-cards"],"summary":"Dimir Doppelganger retains flipped status through copies that cannot use it."}
 {"rule":"111.3","n":1,"status":"tested","test":"cards::m12::cr_111_3_jade_mage_saproling_has_only_created_characteristics","summary":"Jade Mage's Saproling has only the characteristics assigned at creation."}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
+{"rule":"111.4","n":1,"status":"tested","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
 {"rule":"111.4","n":2,"status":"tested","test":"cards::afr::cr_111_4_minsc_names_the_hamster_boo","summary":"Minsc's Hamster uses the explicit name Boo."}
 {"rule":"111.4","n":3,"status":"needs","needs":["retrace"],"summary":"Spitting Image preserves the copied creature's name."}
 {"rule":"111.11","n":1,"status":"tested","test":"cards::m3c::cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics","summary":"Disa's combat trigger creates a token with Tarmogoyf's Oracle characteristics."}

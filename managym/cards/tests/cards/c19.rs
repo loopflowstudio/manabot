@@ -19,6 +19,8 @@ fn dockside_extortionist_makes_a_treasure_per_opponent_artifact_and_enchantment(
     s.force_permanent_on_battlefield(0, "Meteorite");
     cast(&mut s, "Dockside Extortionist");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 3);
-    assert!(s.battlefield_permanents_named(1, "Treasure").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
 }
