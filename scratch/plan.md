@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–6 are implemented. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–6 are implemented; Pass 7 (documentation of new rules words) remains. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -51,7 +51,8 @@ Nobody answered the review's questions; each recommended direction is taken and 
 3. **Ledger shape** (review Q3 → a): single bug-id owner, `unreviewed`, reviewed-section list, rules date — folded into the taxonomy above.
 4. **`LayerCount::CardsInHand`** is added for Maro as planned; unifying `LayerCount` with `EffectValue` is deferred (see Deferred findings).
 5. **Block triggers name the other creature, not an occurrence count** (post-Pass-5 review Q1 → a, taken headless, for review). Pass 5 gave `Blocks`/`BecomesBlocked` a `per` field; on block triggers `Per::Object` counts and binds the creature on the other side, while on `Attacks` it counts and binds the subject, and `BecomesBlocked { by, per: Batch }` describes a text CR 509.3 does not list. Replace with `Blocks { subject, attacker: Option<CardPredicate> }` and `BecomesBlocked { subject, by: Option<CardPredicate> }`: `None` = "blocks"/"becomes blocked", once per subject, binds the subject (CR 509.3a, c); `Some(pred)` = once per matching other creature, binds it (509.3b, d, f). *Passed over*: keeping `per` with corrected docs and rejecting `Batch` with `by` (leaves two meanings of `Per`). Free now; after merge it needs `token_renames.rs` entries.
-6. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
+6. **One spelling for "this creature can't block"** (third review at `cb31dcb94`, Q1 → a, taken headless, for review). `Restriction::CantBlock` over a `StaticScope` says who can't block; `BlockRestriction` is only for which attackers (a real predicate). This branch created the overlap, so the doc comment lands here; moving the existing empty-predicate cards is deferred. *Passed over*: moving them here (changes shipped cards' tokens, needs pinned-pilot work); leaving both spellings unmarked.
+7. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
 
 ## Done when
 
@@ -129,7 +130,7 @@ Expected result: all commands exit 0; the ledger guard verifies all 278 rows (al
      - `608.2i#1`: `Search Party Captain` (`mid.rs`) + existing `Bear Cub` — needs `StaticAbility::CostsLessPerCreatureAttackedThisTurn` reading existing `TurnState.attacks_this_turn` (`managym/src/flow/turn.rs:416–430`).
      - `608.2j#1`: generic — needs `CardPredicate.not_colors: Vec<Color>` (mirrors `not_card_types` / `not_subtypes` in `managym/state/src/predicate.rs:82, 105`).
      - `704.4#1`: `Maro` (`mir.rs`) — needs `LayerCount::CardsInHand` (mirrors existing `EffectValue::CardsInHand` at `managym/state/src/ability.rs:1109`).
-   - **30 `needs`** (whole keyword mechanics or major subsystems, NOT built here; grouped into ~3 per follow-on Task in the report):
+   - **32 `needs`** (the 30 below plus `101.2#1` and `608.3e#1` from Pass 3; whole keyword mechanics or major subsystems, NOT built here; grouped into ~3 per follow-on Task in the report):
      - Keyword mechanics: `phyrexian mana` (`107.4f#1`), `flip cards` (`110.5c#1`), `retrace` (`111.4#3`), `haunt` (`113.6k#1`), `morph` (`118.12#2`, `601.3e#1`), `wither` (`120.4d#1`), `shadow` (`509.1b#1`), `bestow` (`601.3b#1`), `embalm` (`603.12#1`), `regeneration` (`608.2b#2`, plus `607.2i#1`), `multi-kicker` (`607.2i#1`), `undying` (`704.8#1`).
      - Major subsystems: `stack-continuous-effects` (`112.4#1`), `dynamic/board-dependent mana abilities` (`106.5#1`, `106.6#1`, `106.7#1` — payment search/direct cross-check contract in `managym/src/flow/mana/`), `draw replacement & non-mana cumulative upkeep` (`118.11#1`), `damage prevention shields & life-floor replacement` (`120.4d#2`), `game-loss replacement` (`400.6#1`, `704.7#1`), `additional upkeep steps` (`500.10#1`), `coupled attacker restrictions & requirements` (`508.1c#1`, `508.1d#1` — `combat_actions.rs:112` checks only single-creature `must_attack`, no coupled attacker solver exists), `multi-mode / kicked-mode spells` (`601.4#1`), `first-draw reveal static & linked reveal trigger` (`603.11#1`), `temporary ability-copying & linked exile pools` (`607.5#1`), `become-copy effects & per-ability-set entry choices` (`607.5a#1`, `607.5a#2`), `arbitrary-count targeting & resolution target ordering` (`608.2f#2`).
    - **5 `out-of-scope`**: `123.6b#1`, `123.6c#1–#3` (stickers); `608.2f#1` (Blatant Thievery, multiplayer).
@@ -231,6 +232,17 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 6 — Counterpart predicates for block triggers, mirror binding regression, departed ability check, and cycling token cleanup in `28c903194`
 
+### Pass 7 — Say what each new rules word means (from the third concept review, `scratch/concept-review.html` at `cb31dcb94`)
+
+Doc-only; no behavior or token change. One line each, with the CR rule where there is one:
+
+- `Restriction::CantBlock` (`managym/state/src/card.rs:478`): the one spelling for "[scope] can't block" (CR 509.1b); `BlockRestriction::CantBlock` is for a nonempty attacker predicate. Also fix the Vampire Interloper comment (`managym/cards/src/isd.rs` near 176) that calls the empty predicate "the unconditional prohibition", pointing at the deferred move instead.
+- `Restriction::BlocksEachCombat` (CR 509.1c, mirror of `AttacksEachCombat`), `StaticScope::OpponentsControl`.
+- `StaticAbility::CantCast { who, spells }` (CR 601.3a), `StaticAbility::LoyaltyAbilitiesCostAdditional(i32)` (whose abilities; the number is added loyalty cost, CR 606.5/118.9-style addition).
+- `EffectValue::CreaturesAttackedThisTurn` (whose creatures; how a creature attacking twice counts), `LayerCount::CardsInHand` (whose hand), `CardPredicate::no_abilities` (CR 113.12, layered), `CardPredicate::even_mana_value` (zero is even; X on the stack counts, CR 202.3e).
+
+Check: `cargo fmt --check` and a debug build of the state crate. Nothing to re-record. Teaches nothing new; it closes the review.
+
 ## Deferred findings
 
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
@@ -240,4 +252,6 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 - **`colors_any` onto `ColorMask`** (note B): no token rename (serializes as names); needs a check that no definition relies on color order or repeats.
 - **Rename `StaticPlayPermissions`** (note C): it now also holds prohibitions and a loyalty cost change; rename when next touched.
 - **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked`, `Restriction::BlocksEachCombat` and `not_colors` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
+- **One spelling for plain "can't block"** (third review finding 1, second part): move the three empty-predicate `BlockRestriction::CantBlock` definitions (`isd.rs:176` Vampire Interloper, `fdn.rs:4284`, `tokens.rs:351`) to `Restriction::CantBlock` with `scope: This`, and drop the empty-predicate comparison in `cant_block_unconditionally` (`managym/src/flow/combat_actions.rs:46`). Changes shipped cards' tokens: needs `token_renames.rs` review and the pinned-pilot check before and after.
+- **Review notes A–D** (third review, no action asked): rename private `TriggerMember::Blocking` (holds either side) to e.g. `BlockParticipant`; a bound block member carries one id, so "the blocker deals damage to it" needs a second when a card needs it; `even_mana_value` cannot say odd; CR 509.3c–d triggers from effects that make a creature blocked are unmodeled (revisit the `!blockers.is_empty()` filter where `tick.rs` builds `BlocksAssigned`).
 - **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
