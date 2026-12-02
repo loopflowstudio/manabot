@@ -157,6 +157,22 @@ effect), CR 603.4 (intervening if), CR 704.4.
   and search suites; pinned pilot passes, public API clean, Academy
   digests refreshed (labels unchanged).
 
+- Pass 16 (7d8c22f79, a40615f4a): review 7's four findings. Forage cards
+  (`Forage.exiling`) and Greatwurm counters (`RemoveCounters.removing`)
+  wait on the component, are deducted from offers, projected as
+  `selected`/`counter placement`, and pay in one batch at completion with
+  one state check; Feed the Cycle ends at 20, Greatwurm's watcher at 21.
+  Placement passes `putative` (count of independently placeable group
+  abilities) to `targets_completable` and the relation lookahead; the
+  search prechecks each clause's candidate count and enumerates target
+  sets (order kept only under `AttachedToEarlier`), so 8 creatures + an
+  impossible ability clause rejects at once. `InspectedGroup.revealed_top`
+  pins the seen top in `evidence_order` and `rebind_commitments`;
+  `update_revealed_top` needed no change once the top stays. Debug:
+  rules_tests 309/309, tla 497/497, engine lib filter 197/197, fdn/blb/
+  observability/cost filter 126/126. Not run: Python checks (no rebuild;
+  no Python reader of the changed fields), Academy fixtures.
+
 ## Concept review 7 (`scratch/concept-review.html`, reviewed 4433cd324..ea747ecf1)
 
 Keeps: completed-action detection, source + ability/grant identity,
@@ -164,54 +180,9 @@ Keeps: completed-action detection, source + ability/grant identity,
 continuation, `is_copy`. Questions 1–2 unanswered; headless, recommended
 "yes" taken for both (questions.md #13). Reproductions are in the review.
 
-## Next: pass 16 (review 7's four findings)
+## Next: pass 17 (release check)
 
-1. **Visible rank keeps its appearance in sampled worlds.**
-   `rebind_commitments` shuffles inspected members and fills a known rank
-   with any copy of the printing, so a continuously revealed top Clone
-   (Garruk's Horde) changes physical identity in 10/16 forks; with
-   `inspected_pick_waits`' two-card look 7/7 changed forks panic at
-   `reorder_in_library` when Clone's copy choice finishes (seed 0
-   suffices). Fix in `selection_sampling.rs::{inspected_groups,
-   evidence_order, rebind_commitments}` and `knowledge.rs::update_revealed_top`:
-   a continuously visible rank pins its exact appearance; an entrant's
-   identity fixes only its group membership; a past reveal fixes only the
-   printing. Same constraints for observation counts, hand feasibility,
-   reservation and final assignment, in both native samplers. Test: public
-   card rows equal before/after the deal, entry finishes, rest reaches the
-   bottom; keep the duplicate-Clone remembered-printing test as control.
-2. **Forage and counter-removal costs commit whole** (CR 601.2h, 603.8,
-   701.61a). `payment.rs` exiles each forage pick (1267–1279) and removes
-   each counter (`remove_cost_counter`, 746–760) per Command, so Feed the
-   Cycle with a "two creature cards in graveyard" watcher gains an extra
-   life (21, should be 20) and Quilled Greatwurm's sixth counter passes
-   undetected. Retain picks on the active component (as
-   `ManaUpfront.tapping`), deduct reserved picks from options, commit one
-   zone/counter batch and check before the next component; project picks
-   and amount owed in the continuation; keep the Food/mana route choice
-   before the graveyard route. Update `decision_context.rs`' two per-pick
-   instructions and the Greatwurm fixture's intermediate board assertion.
-3. **Placement feasibility reads one consistent stack** (CR 603.3b–d).
-   `flush_triggers` passes a Boolean for a future ability, but
-   `relations_admit` checks the later clause against the current empty
-   stack, so a creature + distinct-ability-target trigger after a life-gain
-   trigger skips `OrderTriggers`; the Boolean also admits abilities a
-   single-target or two-distinct clause rejects. Use the possible preceding
-   occurrences and their constraints consistently (or prune only
-   occurrences removable in every order); keep the order that loses an
-   ability and the mandatory draw when two repeatable abilities only
-   target each other.
-4. **No permutations in target feasibility.** `targets_completable`
-   retries orderings after a failed suffix and repeats relation lookahead:
-   one trigger with up to 7 creature targets plus an independent required
-   ability target takes 2.2 s (debug) to reject on an empty stack (5.2 /
-   33.6 / 252 ms at 4/5/6). Precheck independent required clauses, search
-   combinations for dependent unordered choices, share one result across
-   order, mode, target and Decline offers. No global time or action cap.
-
-Delivers: no world fork changes public card identity, costs publish one
-board change, order prompts match legal orders, rejection is polynomial.
-Teaches whether the review loop has converged (pass 17 = release check).
+Re-review or release check; nothing planned beyond the deferred items.
 
 ## Deferred findings
 

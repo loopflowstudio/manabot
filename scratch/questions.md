@@ -197,3 +197,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     the combined engine. Record the combined conformance under
     `state-triggers-token-names`; each parent's receipts stay at their
     recorded revision.
+
+15. **Pass 16 choices (2026-12-02).** Delve still exiles each card as it is
+    chosen (the `Mana` component's help, not in review 7); it is the same
+    class of per-pick board change and could follow forage if a reviewer
+    asks. Placement's putative abilities count only toward the number of
+    ability targets and pass a `DistinctFromEarlier` lookahead; they still
+    over-approximate `SpellOrAbilityWithSingleTarget` (an ability may have
+    several targets), so a trigger removed in every order can keep a
+    harmless order choice. Reversible.
