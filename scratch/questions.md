@@ -26,3 +26,9 @@
 - **White Lotus Tile.** Its live helper includes noncreature permanents with
   creature types. Preserve this behavior when replacing the helper with
   `Aggregate::MostCommon`.
+- **Distinct names.** The surviving comparison is
+  `ControlsDistinctNamesAtLeast`. Its old variant also encoded plain counts,
+  so it has no single learning-token successor.
+- **Affected printing.** Off-battlefield CDA queries use the same evaluator
+  with the affected printing bound. In a layer pass the evaluator reads the
+  actual affected object from the intermediate board.

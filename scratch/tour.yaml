@@ -1,24 +1,24 @@
-at: 559ead373d31cd301ae7fdb394e924df36ec570e
+at: b10a3a05f8aa3049f3beae26914f56e722b0a28d
 first:
   - path: docs/engine.md
     why: Card author examples for composing numeric expressions
   - path: managym/state/src/ability.rs
-    why: The numeric expressions and selector builders
+    why: Selectors, numeric expressions, and shared comparisons
+  - path: managym/state/src/card.rs
+    why: Continuous effects and spell discounts use EffectValue
   - path: managym/src/flow/value.rs
     why: Shared evaluation and delayed source binding
-  - path: managym/src/flow/resolution.rs
-    why: Reads from live state and resolution frames
   - path: managym/src/flow/layers.rs
-    why: Intermediate characteristics and dependency tracking
-  - path: managym/cards/src/fdn.rs
-    why: Entry counters, delayed revival and life comparisons
+    why: Intermediate board reads and dependency tracking
+  - path: managym/src/flow/resolution.rs
+    why: Live reads, resolution bindings, and off-battlefield printings
   - path: managym/cards/src/tla.rs
-    why: White Lotus Tile aggregates effective creature types
+    why: Affected creature types and filtered spell discounts
   - path: managym/src/agent/ability_description.rs
     why: Numeric expressions describe themselves
   - path: managym/src/cards/token_renames.rs
     why: Dispositions for the retired program tokens
-  - path: managym/src/flow/resolution_tests.rs
-    why: Directed witnesses for timing and layer ordering
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: A count condition depends on a type change
   - path: managym/cards/tests/cards/observability.rs
     why: Card program and selector token witnesses

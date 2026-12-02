@@ -390,28 +390,14 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 - Pass 2 is committed as `559ead373`. Card programs and their consumers use the 16-value algebra, with 29 retired variants classified and filtering on selectors. Seventeen focused engine tests and 23 directed card tests passed, including White Lotus Tile with a noncreature Kindred permanent, Station with a departed payer, and Nine-Lives Familiar. The two inherited payment fixtures now declare `count: 1`. Full suites, pinned pilot, and Engine Budget remain deferred.
 
-### Pass 2b — Conditions, cost reductions and layer values
-
-- Convert the table's `Condition` variants to `Condition::Compare`, the four
-  cost variants to `CostsLess { amount }`, and `LayerValue`/`LayerCount` to
-  `EffectValue` in `StaticContinuous` (~110 card sites); delete each variant
-  with its evaluator, `Deps::condition`, description and token arms.
-- Keep the off-battlefield CDA read path through `off_battlefield_layer_value`
-  covered when supplying a printing or an object outside the live layer board
-  as the affected object.
-- `LayerValue::Scaled` still emits `factor` and `divisor`. Retire those
-  fields with `LayerValue` and update the historical `LayerCount::ColorsAmong`
-  aliases when their `LayerCount::Distinct` successors retire.
-- Rerun the same debug card and lib suites.
+- Pass 2b is committed as `b10a3a05f`. Comparisons, spell discounts, and continuous P/T use the shared evaluator. Off-battlefield CDAs bind the affected printing and same-layer conditions follow their dependency on earlier type changes. The pass classified retired program tokens, including the former layer fields and aliases. Thirty-three focused debug tests passed with an unoptimized test build. The final entry-copy ownership filter passed the library check.
 
 ### Pass 3 — Token renames, observability guards, and pinned pilot verification
 
-- Add all retired `EffectValue`, `Condition`, `StaticAbility`, `LayerValue`
-  and `LayerCount` `Variant`, closing `Structure`, and orphaned
-  `Field` entries to `managym/src/cards/token_renames.rs` (reconciling with
-  `MTG-543`'s existing `Half`/`DistinctManaValues` entries so there are no
-  duplicates).
-- Update card-level token assertions in
+- Audit the combined retirement table in `managym/src/cards/token_renames.rs`
+  after sync. Passes 2 and 2b classified the removed variants, closing
+  structures, and orphaned fields, including historical aliases.
+- Verify the migrated card-level token assertions in
   `managym/cards/tests/cards/observability.rs` (`Lunar Insight`, `Giada`,
   `Prime Speaker Zegana`, `Station` / `PowerTappedToPay`, etc.) and add
   exhaustive witness tests covering every `EffectValue`, `ArithmeticOp`,
