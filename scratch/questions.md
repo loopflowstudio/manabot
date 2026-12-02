@@ -264,3 +264,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 benchmark-only engine files → 1a: every `managym/src/benchmark_*.rs` is an input of each Cargo-tested target requiring `benchmark`; drop the per-file rows. Passed over 1b (row for `benchmark_search.rs`: arbitrary example) and 1c (table checked against `lib.rs`). Reversible. Pass 37.
 - Q2 `python,benchmark` compile check → 2a: none; review compiled it once (14.48 s, passed). Passed over 2b/2c. Reversible.
 - Finding 2 (doc sentence on gated blocks in ordinary files) → Pass 37. Finding 3 (released hook) stays with LOO-1142; finding 4 (Academy resume, fails on main) stays Deferred, File Task.
+
+## Review 34 (f91fb5ce9), taken headless
+- Q1 who decides local checks for unmapped paths → 1a: the CI selector; Rust/Python fallbacks follow the jobs it names. Passed over 1b (planner skip list for docs/notes/Markdown: second copy) and 1c (keep full fallback, document cost: receipt claims unchecked paths). Reversible. Pass 38.
+- Q2 receipt when only other jobs are affected → 2a: no receipt; print paths and gate jobs. Passed over 2b (empty receipt reads as a pass). Reversible. Pass 38.
+- Finding 3 (released hook) stays with LOO-1142; finding 4 (Academy resume, fails on main) stays Deferred, File Task.

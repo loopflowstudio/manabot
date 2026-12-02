@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–37 are built. The latest Ubuntu Rust Tests took
+Status 2026-12-02. Passes 1–37 are built; Pass 38 is next (review 34). The latest Ubuntu Rust Tests took
 380 s against its 480 s budget on the Pass 35 code head. Recheck the whole job
 after push. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
@@ -196,31 +196,42 @@ Choices are marked **[review]**.
   `bench_footprint` and allocation. Card test ownership and Python Unit Tests
   passed. [Pass 35 Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677)
 
-### Pass 36 — Done (review 32, `0384094d3`)
-- `5a4566d89`: payment edits select `bench_states` and layer edits select
-  `bench_layers` and `bench_states` with `benchmark` **[review]**. Mixed previews
-  keep the pure card preview's check. All 206 verifier and CI selection tests
-  passed. Temporarily removing Kuruk's setup tap failed the real witness with
-  exit 100 and no receipt (33.076 wall s, 146.149 CPU-s, load 15.93 to 22.68).
-  Restoring the tap passed all three states tests and wrote a receipt
-  (33.472 wall s, 149.096 CPU-s, load 22.68 to 35.26).
+### Passes 36–37 — Done (reviews 32–33)
+- `5a4566d89`, `5ef0675d1`: payment/layer helpers and every `managym/src/benchmark_*.rs`
+  select the Cargo-tested `benchmark` examples **[review]**. Broken fixtures
+  (missing Kuruk tap, renamed `Timer::new`) exited 100/101 with no receipt;
+  repairs wrote receipts (~33 wall s, ~147 CPU-s). The `python,benchmark` check
+  stays manual **[review]** (review 33 compiled it once, 14.48 s).
+- Rust Tests at `67bdf49e2` (run 46875847648) was still running at this
+  realign; its whole-job time is unknown. Passes 36–37 changed only the Python
+  planner, its tests and the guide.
 
-### Pass 37 — Done (review 33, `b73505f68`)
-- `5ef0675d1`: one rule selects all three Cargo-tested `benchmark` examples
-  for `managym/src/benchmark_*.rs` edits **[review]**. The search helper preview
-  showed one command for `bench_footprint`, `bench_layers` and `bench_states`.
-  Mixed edits kept the card check. The pass-scoped verifier passed 130 tests
-  in 81.090 s including the dev extension build. CI selection passed 79 tests.
-- Renaming `Timer::new` triggered E0599 and exit 101 with no receipt (7.970 wall s,
-  7.709 CPU-s, 1-minute load 20.93 to 20.05). Restoring it passed all five tests
-  and wrote a receipt (33.946 wall s, 147.438 CPU-s, load 19.41 to 18.81).
-- Removing Kuruk's setup tap failed the tapped assertion with exit 100 and no
-  receipt (5.752 wall s, 8.581 CPU-s, load 18.81 to 17.70). Restoring the tap
-  passed all five tests and wrote a receipt (32.648 wall s, 147.375 CPU-s,
-  load 17.70 to 19.69). Both temporary Rust diffs were removed.
-- The combined `python,benchmark` check stays manual **[review]**. Review 33's
-  `cargo check --locked -p managym --lib --features python,benchmark` passed in
-  14.48 s. The Ubuntu 480 s whole-job check awaits the next push.
+### Pass 38 — Next (review 34, `f91fb5ce9`)
+Unmapped paths follow the CI selector **[review]** (1a; passed over 1b, a longer
+planner skip list, which grows a second copy; and 1c, keeping the full fallback,
+which leaves receipts claiming checks they never ran).
+- In `scripts/verify_plan.py`, replace the skip list (`scratch/`,
+  `docs/development.md`) and the single `wider` bucket with one call to
+  `.github/ci/select-tests.sh` for the paths with no focused route. Add the
+  broad Rust fallback when it names Rust Tests; add the Python fallback (dev
+  extension + four files) when it names Python Unit Tests or Integration.
+- Preview and receipt list each unmapped path with the gate jobs the local run
+  did not represent. A run that selects nothing writes no receipt and prints
+  those paths and jobs (2a; passed over 2b, an empty receipt a reader could take
+  for a pass).
+- Replace the `docs/development.md` sentence on lockfiles, shared types and
+  paths outside focused mappings with this rule.
+- Tests (`tests/infra/test_verify_plan.py`): README/AGENTS.md/`.lf/` notes and
+  `academy/ui/src/app.css` select no local check and name their jobs;
+  `managym/perf/baseline.json` names Engine Budget only; an unmapped `manabot/`
+  module selects the Python fallback and no Rust command;
+  `managym/examples/bench_steps.rs` selects the Rust fallback; a lockfile,
+  `src/python/deck_bindings.rs`, a `content/` deck and an unknown path still
+  select the full fallback.
+- Proof: one broken fixture per route (exit nonzero, no receipt) and repair,
+  then a run with only a Markdown edit printing its gate jobs. Recheck the
+  whole Ubuntu Rust Tests job after push (Pass 35: 380 s / 480 s).
+- Teaches: whether passes editing notes and reports stop paying for the fallback.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
