@@ -1,4 +1,4 @@
-at: 14c98f9837fdffe8aa37bb1ebe7041345e5ce0c8
+at: 5d4f490679bbcc8776bb7e4294f8d15c20b47c32
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -9,9 +9,9 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Card mount obligations and scoped verification receipts
+    why: Card mount requirements, plan preview and verification receipts
   - path: tests/infra/test_verify_plan.py
-    why: Gated mounts, missing slot tests and Python skips
+    why: Registration-only edits, preview requirements and Python outcomes
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
@@ -19,7 +19,9 @@ first:
   - path: managym/Cargo.toml
     why: Shared PyO3 version and the extension feature
   - path: managym/src/agent/vector_env/slots.rs
-    why: Shared slot admission with distinct write orders
+    why: Slot admission and writes before game installation
+  - path: managym/src/agent/vector_env.rs
+    why: Slot write order, second-write failure and retry tests
   - path: managym/src/python/vector_env_bindings.rs
     why: Admission rows live through the callback
   - path: managym/src/python/deck_bindings.rs

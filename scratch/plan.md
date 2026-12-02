@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–12 are built. The ninth concept review (`e01ba644c`)
-queues Pass 13; release acceptance and PR CI follow it.
+Status 2026-12-01: Passes 1–13 are built. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -138,32 +137,14 @@ Choices are marked **[review]**.
   edit failed at inventory naming `lea` (2.10 wall s); restored, all 72 `h_l`
   tests passed (2.31 wall s). Pass 6–11 timings are in git history.
 
-### Pass 13 — Next (ninth concept review `e01ba644c`, all Fix here)
-1. **Set-registration edits require mounted modules (1a).** In
-   `scripts/verify_plan.py` card routing (~lines 205–235), an edit to
-   `managym/cards/sets/<set>/src/lib.rs` whose set has `tests/<set>.rs` must add
-   that root's mounted modules to `modules[target]`, exactly as a test-root edit
-   does; route both through one branch. Keep the exact catalog registration guard
-   and one run of the binary. Test in `tests/infra/test_verify_plan.py`: a
-   registration-only diff with `#[cfg(any())]` on the LEA mount and a passing
-   neighbour fails at inventory naming `lea` and leaves no receipt. Reproduction
-   (review): disabled LEA + registration-only edit exited 0 with a receipt.
-   *Passed over:* 1b, deriving modules from changed registration lines (needs Rust
-   diff parsing; misses shared registration edits).
-2. **Preview shows requirements (2a).** `plan` JSON emits, per Rust check, its
-   commands plus `required_tests` and `required_modules` (the same values the
-   receipt records), not commands alone. Update the docs example in
-   `docs/development.md` if it shows plan output. *Passed over:* 2b.
-3. **Slot load is all-or-nothing on writer failure (3a).**
-   `managym/src/agent/vector_env/slots.rs` `load_slots` (~line 195): run every
-   `write` over the prepared replacements (same write order) before installing
-   any env, setup, slot state or next seed; then install all; results keep
-   request order. Directed Rust test: admission succeeds, the second write errors,
-   and the vector's games, setups and seeds equal the originals; a retry with a
-   passing writer then loads. Preserve staged row publication with the writer.
-   *Passed over:* 3b, reporting per-slot partial success (changes the load contract).
-4. Evidence: scoped verifier run with `--base` at the pass's start, the vector
-   tests including the new one, and the two `verify_plan` fixtures above.
+### Pass 13 — Done
+- `f4a3dd7bf`, `5d4f49067`: install slot replacements after all writes succeed,
+  require runnable mounts for registration edits, and preview each Rust check's
+  commands and requirements. The scoped run from `9f5d27907` passed 36 vector
+  and 101 Python tests in 86.09 wall s (362.49 CPU-s, starting load 15.56).
+  With real nextest and the catalog guard in a disposable
+  fixture, a registration-only edit failed naming the gated LEA mount and left
+  no receipt. Restoring the mount let both card tests pass and wrote a receipt.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
