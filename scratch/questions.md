@@ -88,3 +88,14 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     and tour. The parent’s publication checks and search budget decision
     remain at `11335678a:scratch/report.md` and
     `11335678a:scratch/questions.md`.
+28. Complete the reveal cost and targeted shuffle together. Scoped naming
+    and public piles continue in the next pass because they change the
+    membership and visibility of decisions shared with other consumers.
+    The installed cp313 catalog measured 91 artifact names in 81 separate
+    runs across 1,293 rows. The 64-offer naming prompt cannot use one offer
+    per artifact or one group per contiguous artifact run. Keep global name
+    rows and make scope membership explicit when grouping filtered names.
+29. Silvergill Adept's mana branch contributes to the total before reductions.
+    Freeze the difference between the two reduced totals at announcement.
+    Loaming Shaman uses the existing shuffle batch binding, including for an
+    empty batch.

@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3f are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3g are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -170,10 +170,12 @@ Pass 3e (`3fa73e90c`) added five debut cards and the Wolf token, verifying six e
 
 Pass 3f (`dbb61e7fb`) added five debut cards and verified five examples through chosen protection, the chosen player's creature count, type changes during entry, and grants from attachments.
 
+Pass 3g (`a8805eee4`) added Telepathy, Silvergill Adept, and Loaming Shaman and verified CR 701.20c #1 and CR 701.24d #1 through live hand visibility, reveal costs, and owner-bound shuffle targets.
+
 ### Pass 3 — Remaining shared primitives and cards
 
-1. Naming/reveal/piles: artifact filter on naming (`Dispossess`, `akh`), opponent-separates piles (`Fact or Fiction`, `inv`), `OpponentsRevealHands` + reveal-or-mana cost (`Telepathy`, `usg` + `Silvergill Adept`, `lrw`), `TargetRelation::OwnedByEarlier` (`Loaming Shaman`, `dis`). The naming filter has to preserve catalog indices in `Observation` and the policy `name_candidates` block.
-2. Combat/crew/exhaust/station: `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
+1. Naming and piles (3h). Add the artifact naming scope (`Dispossess`, `akh`) and public piles with separate chooser and splitter (`Fact or Fiction`, `inv`). Preserve catalog indices in `Observation` and `name_candidates` and keep filtered group membership exact. The installed catalog has more artifact names and contiguous runs than a single prompt can offer. Keep the public library cards in place during the split and expose them to both viewers.
+2. Combat/crew/exhaust/station (3i). Add the `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), and `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
 - Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report

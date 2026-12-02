@@ -324,3 +324,32 @@ ledger scenarios, the direct Aura grant, shell conformance using the temporary
 printing overlay, the ledger guard, and the observation and token guards.
 The committed catalog refresh, v37 receipts, Python rebuild, pinned pilot,
 and full acceptance checks remain in Pass 4.
+
+## Pass 3g hand reveals and targeted shuffles
+
+The three debut definitions are Telepathy, Silvergill Adept, and Loaming
+Shaman.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 133 | 89 | 56 |
+| 144 examples for MTG-589 | 87 | 57 | 0 |
+
+- CR 701.20c #1 follows a hand shown by Telepathy through observation and
+  determinization, then reveals a Merfolk already in that hand. The alternate
+  branch pays mana without issuing an explicit reveal. Heartless Summoning
+  verifies that the extra mana is included before cost reductions.
+- CR 701.24d #1 targets the opponent, offers only their graveyard cards,
+  and shuffles their library with or without a selected card.
+
+The first Silvergill scenario used two interchangeable copies of the same
+card. Brineborn Cutthroat gives the reveal a distinct identity. The Command
+consumes the observation event increment, so the test checks the resulting
+game event ledger. The effect witness count now includes the targeted
+shuffle instruction.
+
+Nine focused checks passed across the runs, including the ledger, learning
+token and directed observability guards, and shell conformance using a
+temporary Scryfall printing fixture. Naming and public piles continue in
+Pass 3h. The committed catalog refresh, v37 receipts, Python rebuild, and
+pinned pilot remain in Pass 4.

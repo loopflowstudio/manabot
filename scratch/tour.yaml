@@ -1,4 +1,4 @@
-at: dbb61e7fb42e34fd08869aef2c381481780fcdac
+at: a8805eee41551b4fc396c202ecb16b1631d4a0fd
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and verified fixes
@@ -9,7 +9,17 @@ first:
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Every example's classification and registered scenario
   - path: managym/README.md
-    why: Entry choices, the extra type, and attached abilities
+    why: Entry, attachments, revealed hands, and shuffles
+  - path: managym/src/flow/statics.rs
+    why: Live hand visibility shared by observation and sampling
+  - path: managym/src/flow/payment.rs
+    why: Reveal the chosen card or pay additional mana
+  - path: managym/src/flow/play.rs
+    why: Include additional mana before casting cost reductions
+  - path: managym/cards/tests/cards/lrw.rs
+    why: Already revealed Merfolk and the reduced mana branch
+  - path: managym/cards/tests/cards/dis.rs
+    why: Graveyard targets and a shuffle with zero cards
   - path: managym/state/src/card.rs
     why: Chosen source qualities and creature counts
   - path: managym/src/flow/layers.rs
