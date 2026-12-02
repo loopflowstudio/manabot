@@ -41,3 +41,22 @@ Sync choices:
   regression stays in Pass 7.
 - Granted state triggers use main's inline program and separate intervening-if
   condition. Inherited grants carry their slot index through placement.
+
+Pass 7 choices, each reversible:
+
+- R3: the defender question checks the entering object with the same
+  look-ahead entry replacements use (`entry_matches_predicate`, creature);
+  installation checks the installed permanent's effective view. A static
+  animation (March of the Machines style) can make the two differ; then the
+  permanent enters outside combat. No card here does that.
+- R5: a `Reveal { Selected }` publishes a library position only when the
+  selection looked at one card (`selected` of one, nothing unselected).
+  `LibraryTop` reveals keep their positions.
+- R5's test injects a look-at-two ability into `cards/tests/cards/vow.rs`
+  beside Runo rather than opening the rules test root.
+- R6: the remaining count is the announcement frame's `mode` (as a multi-tap
+  cost) plus a text-only summary line; no new execution field, so no
+  vocabulary change. `reserved_sacrifice` keeps its first-object contract;
+  the receipt text lists every reserved object.
+- R7: Blood makers call `Effect::create_tokens(BLOOD, n)` with one `BLOOD`
+  key constant.

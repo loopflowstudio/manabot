@@ -1381,7 +1381,22 @@ pub(crate) fn project_pending_payment(
         Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
         _ => None,
     };
-    if remaining.is_none() && payment.receipt.is_empty() {
+    // A cost of several sacrifices states what is still owed; the policy
+    // reads the same count from the frame's mode.
+    let sacrifices = match payment.owed.first() {
+        Some(CostComponent::Sacrifice(cost, toward))
+            if cost.count
+                + payment
+                    .receipt
+                    .contributed(How::Sacrificed, *toward)
+                    .count()
+                > 1 =>
+        {
+            Some(cost.count)
+        }
+        _ => None,
+    };
+    if remaining.is_none() && sacrifices.is_none() && payment.receipt.is_empty() {
         return;
     }
     let mut out = Projection::new(game, viewer, text);
@@ -1390,6 +1405,12 @@ pub(crate) fn project_pending_payment(
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
+        });
+    }
+    if let Some(count) = sacrifices {
+        out.summary(|| match count {
+            1 => "1 more permanent to sacrifice.".into(),
+            n => format!("{n} more permanents to sacrifice."),
         });
     }
     out.receipt(&payment.receipt, None);

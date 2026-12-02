@@ -46,6 +46,25 @@ fn sacrifice_offers(s: &Scenario) -> Vec<ObjectId> {
         .collect()
 }
 
+/// The sacrifices a pending payment still owes: the announcement frame's
+/// count and the decision context's line stating it.
+fn sacrifices_owed(s: &Scenario) -> (Option<usize>, String) {
+    let mode = s
+        .game()
+        .continuation_frames(PlayerId(0))
+        .iter()
+        .find(|frame| frame.kind == 4)
+        .and_then(|frame| frame.mode);
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    let line = context
+        .pending
+        .iter()
+        .find(|line| line.contains("to sacrifice"))
+        .cloned()
+        .unwrap_or_default();
+    (mode, line)
+}
+
 #[test]
 fn blood_token_discards_then_draws_and_needs_a_card_in_hand() {
     let mut s = five_color_setup(&["Llanowar Elves"]);
@@ -93,7 +112,13 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
         panic!("one offer for two identical Blood tokens")
     };
     assert!(tokens.contains(&chosen));
+    assert_eq!(sacrifices_owed(&s), (Some(2), "2 more permanents to sacrifice.".into()));
     select_card(&mut s, chosen);
+    // A restored copy of the second choice shows the same progress.
+    let restored = s.clone();
+    for s in [&s, &restored] {
+        assert_eq!(sacrifices_owed(s), (Some(1), "1 more permanent to sacrifice.".into()));
+    }
     let [other] = sacrifice_offers(&s)[..] else {
         panic!("the other Blood token is offered next")
     };
