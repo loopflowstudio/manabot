@@ -139,5 +139,5 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
 30. **Pass 12 library ordering.** Commit the whole placement after the final
     `OrderLibrary` selection, matching Scry and Academy's grouped confirmation.
     Partial choices keep the inspected cards in their original places. A
-    chosen-order placement with the same rank keeps that appearance. A
-    shuffle retires the affected appearance even at an unchanged rank.
+    retained top keeps its appearance when it stays in place through a
+    chosen reorder. A shuffle retires it even at an unchanged rank.

@@ -398,6 +398,42 @@ Academy play demos replayed to their pinned decisions and digests, so the
 existing fixtures and receipts still verify. Linux Engine Budget remains
 with published CI.
 
+## Pass 12 revealed library identities
+
+Bribery now retires Melek's revealed object at the shuffle. The five-card
+witness covers seed 2, where the physical card returns to the top, and seed
+3, where it stays lower in the library. Both viewers see the current top.
+Restoring the pre-shuffle snapshot recovers the original object and position
+knowledge. The exact fork records one new reveal, rejects the spent Command,
+and offers the fresh object for a library cast when the instant returns.
+Sampling the searched library preserves its objects and creates zero
+reveal events.
+
+Scry and Surveil keep the original exposed object through partial choices
+and publish the new top once the final placement commits. The grouped
+submission and manual steps produce the same witness. The Darksteel
+Colossus cost case retires the old library object during an enclosing cast.
+The top stays hidden through payment and reveals once the spell is cast.
+
+The 42 focused debug checks passed across the ledger, decision groups, cards
+and frozen replays. All 14 semantic cases matched their recorded digests.
+The first test run corrected the Bribery fixture's returning seed and used
+a Scry spell with an ordinary mana cost. Formatting passed for the changed
+Rust files, and the workspace-wide format check reported earlier drift in
+untouched files.
+
+The rebuilt CPython 3.13 extension passed all 18 selected Python tests,
+including the pinned pilot, Academy navigation, grouped ordering over the
+WebSocket, and authored authority and parity. The parity replay retained
+174 Commands per surface and 1,050 viewer checks. All four Academy play
+demos reached their pinned revisions, digests and decisions. The public
+API snapshot matched. Linux Engine Budget remains with published CI.
+
+The historical public-commitment verifier still expects authority digest
+`39ec3796…`, while its input already hashed to `48f7a851…` at Pass 12's
+starting commit `27ead93ca`. Verification exits before replaying any
+Commands. The historical receipt stays at its recording revision.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

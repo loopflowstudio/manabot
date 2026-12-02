@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–11 are implemented; Pass 12 (seventh concept review fix) is next. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
+**Status (2026-12-01).** Passes 1–12 are implemented. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -246,21 +246,12 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 11 — Mana exposure at paid costs and one combined loyalty cost in `1d5c7ea7c`
 
-### Pass 12 — Retire revealed library objects at real shuffles and reorders (next)
-
-Seventh review finding 1, reproduced at `143d6edb6`: Melek keeps the defender's top public; Bribery searches, finds nothing, shuffles. In a five-card library at seed 1 the same physical card returns to top and both viewers still see viewer id 26 with no new reveal; at seed 3 a different card is revealed (id 22) but the old exact object stays live below the top. Cause: `Game::shuffle_library` (`managym/src/flow/zones.rs:188`) only forgets order; retirement/renewal (`knowledge.rs` `renew_top`, `game.rs:766` `renew_library_top`) runs only on the reveal-then-shuffle event path (`proposed_event.rs:1275`). Deliver:
-
-- At each actual rules shuffle or ordered placement (ordinary shuffle, Bribery-style search-then-shuffle, scry/surveil/order-library reorders): retire the affected revealed appearances in place (existing generation + viewer-id transition), keep physical cards and final ranks, then apply positional knowledge changes; the existing announcement boundary then exposes the resulting top, even when it is the same physical card. No scan or allocation when no reveal is active.
-- Leave hypothetical placements (`selection_sampling.rs:432`, determinization, exact-world materialization) untouched.
-- Rollback restores original identities and knowledge; an exact fork from before the shuffle reproduces the new appearance and exactly one reveal event.
-- Witnesses (in `managym/cards/tests/cards/dgm.rs` or the existing library-top test home): same card returns to top → fresh id, one reveal; another card reaches top → old object retired below, new top public; reveal static still active through a scry reorder; a shuffle inside an enclosing announcement stays hidden until cast; a no-permutation search sample keeps the viewer's ids; a new top cast offer binds the fresh object; a stale Command fails at the frame boundary.
-- Re-check active semantic/parity receipts and Academy fixtures for moved digests; keep historical receipts.
-
-Teaches: whether reveal lifetime is now fully owned by rules transitions. If an eighth review raises yet another library-top boundary, defer it to the follow-on Task rather than iterate again.
+### Pass 12 — Real shuffles retire revealed objects and ordered placements commit together in `af919fd7c`
 
 ## Deferred findings
 
 - Library-top concealment boundaries beyond Pass 12 (any eighth-review finding there) belong in a follow-on Task.
+- CR 701.24b excludes a found card from the shuffle when the same instruction places it afterward. Cruel Tutor and Campus Guide currently author separate shuffle and placement effects. Pass 12 preserves the selected physical card binding across renewal. Modeling the excluded card and the whole instruction's exposure belongs with the follow-on library work.
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
 - **Unify `LayerCount` and `EffectValue`** beyond the shared hand-size read of Pass 10: needs a review of which values are safe inside layer evaluation.
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
