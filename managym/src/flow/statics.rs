@@ -894,6 +894,14 @@ impl Game {
         }
     }
 
+    /// Whether a card leaving a hand changes nothing the board derives: no
+    /// layer, finalized activation or mana ability reads a hand.
+    pub(crate) fn board_ignores_hands(&self) -> bool {
+        self.with_layer_board(|board| {
+            !board.reads.hand && !board.dynamic_activations && !board.arithmetic.reads.hand
+        })
+    }
+
     /// Borrow the cached [`LayerBoard`] without atomic `Arc::clone`/`Arc::drop`
     /// on revision hits. Callers must not invoke `self.derived.borrow_mut()`
     /// (e.g., `characteristics()`, `board_scan()`, or trigger indexing) inside `f`.

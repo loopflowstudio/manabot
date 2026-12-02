@@ -548,9 +548,26 @@ impl ReadSet {
             Condition::SourceCountersAtLeast { .. } | Condition::AttachedCountersAtLeast { .. } => {
                 self.state.counters = true
             }
+            Condition::CardsInHandAtLeast { .. } | Condition::OpponentHasMoreCardsInHand => {
+                self.read_hand_size()
+            }
             _ => {}
         }
     }
+}
+
+/// What a cost reduction reads as a spell's total cost is determined
+/// (CR 601.2f): its amount and the condition it applies under.
+pub(super) fn cost_reduction_reads(
+    amount: &EffectValue,
+    condition: Option<&Condition>,
+) -> StateReads {
+    let mut reads = ReadSet::default();
+    reads.value(amount);
+    if let Some(condition) = condition {
+        reads.condition(condition);
+    }
+    reads.state
 }
 
 pub(super) fn payment_predicate_reads(predicate: &CardPredicate) -> StateReads {

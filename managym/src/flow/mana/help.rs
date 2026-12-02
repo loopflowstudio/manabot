@@ -93,7 +93,11 @@ impl Game {
         if help.delve.is_none() {
             return cost.clone();
         }
-        let cards = self.graveyard_payers(player).len();
+        let cards = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .len();
         cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
     }
 

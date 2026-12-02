@@ -294,3 +294,11 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     Review 10 also reverses #20: prohibitions and X legality must be proven
     on the proposal together (Rolling Thunder + Void Winnower + Teval).
     Reversible.
+
+23. **R8 `Help.delve` keeps its spell id (pass 20, 2026-12-02).** Since the
+    spell is on the stack before payment, the id no longer excludes
+    anything; `cost_after_delve` now counts the graveyard without copying
+    it. Turning the field into a bool would change the serialized `help`
+    of every in-flight delve payment (`"delve": <object>` → `true`), which
+    R8 says to keep, so the id stays as a serialized identity. Reversible:
+    make it a bool together with the pass 23 digest rerecord if wanted.

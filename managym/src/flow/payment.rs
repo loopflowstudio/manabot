@@ -258,7 +258,8 @@ pub struct Help {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub improvise: bool,
     /// Each card exiled from the payer's graveyard pays {1} (CR 702.66).
-    /// Holds the spell being cast, which its own delve cannot exile.
+    /// Names the spell being cast, a serialized identity only: the spell is
+    /// on the stack (CR 601.2a), so every graveyard card can pay.
     #[serde(
         skip_serializing_if = "Option::is_none",
         serialize_with = "crate::state::game_object::exact"

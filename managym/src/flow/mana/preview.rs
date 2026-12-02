@@ -210,8 +210,8 @@ impl Game {
                 // Price the cast where announcement would: with the card on
                 // the stack (CR 601.2a, 601.2f).
                 let (proposal, object) = self.propose_cast(player, *object, cast);
+                position = std::borrow::Cow::Owned(proposal);
                 let position = position.to_mut();
-                *position = proposal;
                 let card = cast.spell(position, object);
                 if position.cast_needs_x_announcement(object, cast) {
                     return Ok(PaymentPreview::message(

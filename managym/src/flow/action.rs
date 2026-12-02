@@ -15,12 +15,13 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
+        layers::cost_reduction_reads,
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard},
     },
     state::{
-        ability::{Effect, EffectValue},
-        card::{ActivatedAbilityDefinition, ActivationZone, CastOption},
+        ability::{Condition, Effect, EffectValue},
+        card::{ActivatedAbilityDefinition, ActivationZone, CastOption, StaticAbility},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost},
         payment::Toward,
@@ -1018,12 +1019,68 @@ impl Game {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
         }
+        if self.prices_in_place(player, object, cast) {
+            let value = self.announced_mana_value(player, object, cast);
+            #[cfg(debug_assertions)]
+            {
+                let (proposal, spell) = self.propose_cast(player, object, cast);
+                assert_eq!(
+                    value,
+                    proposal.announced_mana_value(player, spell, cast),
+                    "a hand cast priced in place differs from its proposal"
+                );
+            }
+            return value;
+        }
         let (proposal, spell) = self.propose_cast(player, object, cast);
         proposal.announced_mana_value(player, spell, cast)
     }
 
-    /// [`Game::castable_mana_value`] for a spell already on the stack being
-    /// announced.
+    /// Whether pricing a cast of `object` here answers what its proposal
+    /// would, sparing the fork. Moving a card from hand to the stack changes
+    /// the hand's size and contents and adds one spell to the stack, which
+    /// cannot target itself (CR 115.5). So the class is a hand cast that no
+    /// pricing input reads a hand through: the board's layers, finalized
+    /// activations and mana abilities ([`Game::board_ignores_hands`]), cost
+    /// reductions on the card or the battlefield, a discard cost, or an
+    /// exile-from-hand alternative cost. Anything else is priced on the
+    /// proposal; debug builds price both and compare.
+    fn prices_in_place(&self, player: PlayerId, object: ObjectId, cast: CastChoices) -> bool {
+        if self.state.zones.zone_of(object) != Some(ZoneType::Hand) {
+            return false;
+        }
+        let spell = cast.spell(self, object);
+        if spell.discard_cost() || self.uses_exile_alternative(object, cast) {
+            return false;
+        }
+        let reads_hand = |amount: &EffectValue, condition: Option<&Condition>| {
+            cost_reduction_reads(amount, condition).hand
+        };
+        if self
+            .functioning_object_statics(object)
+            .any(|ability| match ability {
+                StaticAbility::CostsLess { amount, condition } => {
+                    reads_hand(amount, condition.as_ref())
+                }
+                _ => false,
+            })
+        {
+            return false;
+        }
+        if !self.board_ignores_hands() {
+            return false;
+        }
+        let mut reductions_read_hand = false;
+        self.for_each_functioning_static(Some(player), |_, ability| {
+            if let StaticAbility::SpellsCostLess(reduction) = ability {
+                reductions_read_hand |= reads_hand(&reduction.generic, Some(&reduction.condition));
+            }
+        });
+        !reductions_read_hand
+    }
+
+    /// [`Game::castable_mana_value`] for a spell being announced on the
+    /// stack, or for a hand card where [`Game::prices_in_place`] holds.
     fn announced_mana_value(
         &self,
         player: PlayerId,
