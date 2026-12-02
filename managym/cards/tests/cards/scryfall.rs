@@ -191,28 +191,22 @@ fn every_token_key_is_a_unique_token_key() {
 }
 
 /// CR 111.4: a token keeps the name its creating effect gives it; any other
-/// token is named for its subtypes followed by "Token".
+/// token is named for its subtypes followed by "Token". The tokens with a
+/// given name are listed in `explicit_token_names.json`, which
+/// `check_scryfall.py` reads too.
 #[test]
 fn unnamed_tokens_are_named_for_their_subtypes() {
     use managym::state::card::default_token_name;
 
-    let named = BTreeMap::from([
-        ("token.ajanis_pridemate", "Ajani's Pridemate"),
-        ("token.ballistic_boulder", "Ballistic Boulder"),
-        ("token.boo", "Boo"),
-        ("token.cadet", "Cadet"),
-        ("token.komas_coil", "Koma's Coil"),
-        ("token.marit_lage", "Marit Lage"),
-        ("token.scion_of_the_deep", "Scion of the Deep"),
-        ("token.tarmogoyf", "Tarmogoyf"),
-        ("token.zeppelin", "Zeppelin"),
-    ]);
+    let named: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../fixtures/explicit_token_names.json"))
+            .expect("explicit token names");
     let mut seen = BTreeSet::new();
     for token in token_catalog() {
         let expected = match named.get(token.key) {
             Some(name) => {
                 seen.insert(token.key);
-                (*name).to_string()
+                name.clone()
             }
             None => default_token_name(&token.subtypes),
         };

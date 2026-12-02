@@ -1110,8 +1110,11 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let noun = content.token_noun(key);
-                            self.summary(|| format!("Pending: create {count} {noun}s."));
+                            self.summary(|| {
+                                let noun = content.token_noun(key);
+                                let plural = if *count == 1 { "" } else { "s" };
+                                format!("Pending: create {count} {noun}{plural}.")
+                            });
                         }
                         TokenSource::Copy { values, exceptions } => {
                             let CopiableValues {

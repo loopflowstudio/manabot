@@ -18,7 +18,7 @@ use crate::{
         play::CastAuthority,
     },
     state::{
-        ability::Effect,
+        ability::{Effect, EffectValue},
         card::{ActivatedAbilityDefinition, ActivationZone, CastOption},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost},
@@ -579,7 +579,11 @@ impl Game {
             Some(Decision::Modal { modes, .. }) => match modes.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => Some(format!("Add {}", mana_description(mana))),
-                [Effect::CreateToken { token, .. }] => Some(format!(
+                [Effect::CreateToken {
+                    token,
+                    count: EffectValue::Fixed(1),
+                    ..
+                }] => Some(format!(
                     "Create a {}",
                     default_content_pack().token_noun(token)
                 )),
@@ -2011,5 +2015,41 @@ mod identity_tests {
         };
         assert_eq!(spell.profile, SpellProfile::Adventure);
         assert!(game.live_grants(player, spell.object).next().is_none());
+    }
+
+    /// A resolving mode that creates one token reads "Create a"; one that
+    /// creates several keeps its count.
+    #[test]
+    fn a_mode_creating_tokens_names_its_count() {
+        use crate::flow::decision::{EffectFrame, SuspendedResolution};
+
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", BTreeMap::from([("Mountain".into(), 40)])),
+                PlayerConfig::new("p1", BTreeMap::from([("Island".into(), 40)])),
+            ],
+            1114,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = PlayerId(0);
+        *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame: EffectFrame::new(player, vec![]),
+            decision: Decision::Modal {
+                player,
+                modes: vec![
+                    vec![Effect::create_tokens("token.goblin_1_1_r", 1)],
+                    vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
+                ],
+            },
+        });
+        assert_eq!(
+            game.mode_description(0).as_deref(),
+            Some("Create a Goblin token")
+        );
+        assert_eq!(
+            game.mode_description(1).as_deref(),
+            Some("Create 2 Goblin tokens")
+        );
     }
 }

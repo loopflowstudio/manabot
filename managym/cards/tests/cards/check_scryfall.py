@@ -14,6 +14,7 @@ Usage: uv run python managym/cards/tests/cards/check_scryfall.py
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import sys
 import time
 import urllib.request
@@ -23,19 +24,13 @@ import managym
 USER_AGENT = "manabot-research/0.1"
 WORLD_POOL = "world"
 
-# Tokens whose creating text specifies a name. The cards crate checks the
-# same exceptions in `unnamed_tokens_are_named_for_their_subtypes`.
-NAMED_TOKENS = {
-    "token.ajanis_pridemate",
-    "token.ballistic_boulder",
-    "token.boo",
-    "token.cadet",
-    "token.komas_coil",
-    "token.marit_lage",
-    "token.scion_of_the_deep",
-    "token.tarmogoyf",
-    "token.zeppelin",
-}
+# Tokens whose creating text specifies a name, shared with the cards crate's
+# `unnamed_tokens_are_named_for_their_subtypes`.
+NAMED_TOKENS: dict[str, str] = json.loads(
+    (
+        Path(__file__).parent.parent / "fixtures" / "explicit_token_names.json"
+    ).read_text()
+)
 
 
 def fetch(scryfall_id: str) -> dict:
