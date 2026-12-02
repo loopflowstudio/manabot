@@ -198,6 +198,9 @@ pub struct ContinuationFrame {
     pub active_clause: Option<usize>,
     pub targets: Vec<ClauseTarget>,
     pub context: Option<VisibleReference>,
+    /// A sacrifice chosen toward a payment but not yet made. Only captures
+    /// recorded before sacrifices were made as chosen (CR 601.2h) set it;
+    /// they keep reading and encoding it.
     pub sacrifice: Option<VisibleReference>,
     pub cost: Option<[u8; 7]>,
     pub hybrid: Vec<[u8; 2]>,

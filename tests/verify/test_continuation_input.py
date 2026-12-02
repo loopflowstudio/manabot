@@ -27,7 +27,11 @@ from manabot.infra.config import (
 from manabot.policy.spans import ObservationSelection
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import render_decision
-from manabot.verify.text_observation import collision_branches, native_fixtures
+from manabot.verify.text_observation import (
+    inspection_branches,
+    native_fixtures,
+    target_branches,
+)
 from manabot.verify.trigger_order import ordering_root
 import managym
 from managym.decision_capture import DecisionInput
@@ -43,19 +47,17 @@ from tests.model.prepared_routes import device_input
 
 def test_native_continuations_separate_policy_inputs_and_model_outputs() -> None:
     torch.manual_seed(37)
-    branches = collision_branches()
-    observations = [
-        env.observation_for_player(env.current_agent_index()) for env in branches
-    ]
-    assert observations[0].toJSON() == observations[1].toJSON()
+    branches = inspection_branches()
+    actor = branches[0].current_agent_index()
+    assert actor is not None
+    # The kept card is the actor's alone: the opponent cannot tell them apart.
+    hidden = [env.observation_for_player(1 - actor) for env in branches]
+    assert hidden[0].toJSON() == hidden[1].toJSON()
+    assert hidden[0].continuation_json() == hidden[1].continuation_json()
+    observations = [env.observation_for_player(actor) for env in branches]
     space = ObservationSpace()
     encoded = [observation_arrays(space, obs) for obs in observations]
-    differences = [
-        key
-        for key in encoded[0]
-        if not np.array_equal(encoded[0][key], encoded[1][key])
-    ]
-    assert differences == ["relations"]
+    assert not np.array_equal(encoded[0]["relations"], encoded[1]["relations"])
     agent = ActorCritic(space, ModelConfig(hidden_dim=16, policy_film=True))
     prepared = device_input(agent, encode_policy_batch(space, observations))
     logits, value = agent(prepared)
@@ -97,12 +99,19 @@ def test_native_fixture_mana_outputs_and_other_viewer_safety() -> None:
                 assert np.count_nonzero(encoded["relations"][:, 0] == 6) == 10
             if viewer != actor:
                 assert all(frame.kind <= 3 for frame in observation.continuation)
-    left, right = collision_branches()
+    left, right = inspection_branches()
     viewer = 1 - left.current_agent_index()
     assert (
         left.observation_for_player(viewer).continuation_json()
         == right.observation_for_player(viewer).continuation_json()
     )
+    # A declared target is public: both viewers see which Ogre it is.
+    aimed = target_branches()
+    for viewer in (0, 1):
+        public = [
+            env.observation_for_player(viewer).continuation_json() for env in aimed
+        ]
+        assert public[0] != public[1]
 
 
 def test_checkpoint_retains_its_policy_input_version(tmp_path: Path) -> None:
@@ -134,7 +143,7 @@ def test_checkpoint_retains_its_policy_input_version(tmp_path: Path) -> None:
 
 
 def test_stack_targets_remain_distinct_after_the_same_committed_cost() -> None:
-    branches = collision_branches()
+    branches = target_branches()
     for env in branches:
         contract = SemanticDecisionContract.from_env(env)
         contract.apply(env, contract.frame.find_verb("select_card")["id"])
@@ -331,7 +340,7 @@ def test_retained_capture_schema_cannot_admit_current_name_references() -> None:
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_exported_observation_keeps_complete_policy_input_with_continuation() -> None:
     space = ObservationSpace()
-    for env in collision_branches():
+    for env in target_branches():
         actor = env.current_agent_index()
         assert actor is not None
         observation = env.observation_for_player(actor)

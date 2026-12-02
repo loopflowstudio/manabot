@@ -1381,33 +1381,53 @@ impl Game {
         }
     }
 
-    /// Finish target selection for one spell clause, entering sequential division
-    /// when `requirement.division` is set and multiple targets need shares.
+    /// Finish target selection for one spell clause and move to the next.
     fn finish_spell_clause(&mut self, mut targeting: SpellTargeting) -> Result<(), AgentError> {
+        targeting.requirement_index += 1;
+        self.advance_target_selection(targeting)
+    }
+
+    /// CR 601.2c–d: once every target is chosen, the spell on the stack names
+    /// them and each becomes a target; only then is a clause's amount divided.
+    fn announce_spell_targets(&mut self, mut targeting: SpellTargeting) -> Result<(), AgentError> {
+        let on_stack = self.announced_spell_mut(targeting.object);
+        on_stack.targets = targeting.chosen.clone();
+        on_stack.target_req_indices = targeting.chosen_req_indices.clone();
+        self.emit_permanents_targeted(
+            &targeting.chosen,
+            Target::StackSpell(targeting.object),
+            targeting.player,
+        );
+        self.process_game_events();
+        targeting.requirement_index = 0;
+        self.divide_spell_clauses(targeting)
+    }
+
+    /// Divide the amount of each clause from `targeting.requirement_index`
+    /// on that divides one (CR 601.2d), then finish the cast.
+    fn divide_spell_clauses(&mut self, mut targeting: SpellTargeting) -> Result<(), AgentError> {
         let requirements = targeting
             .cast
             .spell(self, targeting.object)
             .target_requirements_for_mode(targeting.mode);
-        let division = requirements
-            .get(targeting.requirement_index)
-            .and_then(|req| req.division.as_ref())
-            .cloned();
-        if let Some(value) = division {
-            let total = self
-                .announcement_division_total(
-                    &value,
-                    targeting.player,
-                    Some(targeting.object),
-                    i32::from(targeting.cast.x),
-                )
-                .max(0);
-            let slots: Vec<usize> = targeting
-                .clause_slots(targeting.requirement_index)
-                .collect();
-            return self.begin_division(slots, total, DivisionParent::Spell(targeting));
+        while let Some(requirement) = requirements.get(targeting.requirement_index) {
+            if let Some(value) = requirement.division.as_ref() {
+                let total = self
+                    .announcement_division_total(
+                        value,
+                        targeting.player,
+                        Some(targeting.object),
+                        i32::from(targeting.cast.x),
+                    )
+                    .max(0);
+                let slots: Vec<usize> = targeting
+                    .clause_slots(targeting.requirement_index)
+                    .collect();
+                return self.begin_division(slots, total, DivisionParent::Spell(targeting));
+            }
+            targeting.requirement_index += 1;
         }
-        targeting.requirement_index += 1;
-        self.advance_target_selection(targeting)
+        self.finish_casting(targeting)
     }
 
     /// Begin sequential amount assignment for `slots` summing to `total`,
@@ -1498,7 +1518,7 @@ impl Game {
         match parent {
             DivisionParent::Spell(mut targeting) => {
                 targeting.requirement_index += 1;
-                self.advance_target_selection(targeting)
+                self.divide_spell_clauses(targeting)
             }
             DivisionParent::Activation(targeting) => self.next_activation_clause(targeting),
         }
@@ -1517,7 +1537,7 @@ impl Game {
             .target_requirements_for_mode(targeting.mode);
         loop {
             let Some(requirement) = requirements.get(targeting.requirement_index) else {
-                return self.finish_casting(targeting);
+                return self.announce_spell_targets(targeting);
             };
             let max = self.effective_clause_max(
                 requirement,
@@ -1715,14 +1735,7 @@ impl Game {
             target_divisions: targeting.target_divisions,
             target_shares: Vec::new(),
         };
-        // CR 601.2c: the declared targets belong to the spell, and each
-        // permanent becomes its target now; ward waits for the cast to finish.
-        let on_stack = self.announced_spell_mut(spell.object);
-        on_stack.targets = spell.targets.clone();
-        on_stack.target_req_indices = spell.target_req_indices.clone();
-        on_stack.target_divisions = spell.target_divisions.clone();
-        self.emit_permanents_targeted(&spell.targets, Target::StackSpell(spell.object), player);
-        self.process_game_events();
+        self.announced_spell_mut(spell.object).target_divisions = spell.target_divisions.clone();
         if division > 0 && !spell.targets.is_empty() {
             self.pending_choice = Some(PendingChoice::DivideAmongTargets {
                 player,

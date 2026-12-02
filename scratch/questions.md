@@ -364,3 +364,16 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     set by announced payments, since sacrifices happen when chosen;
     retiring them touches policy input and Academy consumers (pass 25).
 
+
+29. **Pass 25 (2026-12-02).** Taken headless, reversible:
+    (a) Requirement-level division (Rolling Thunder) now runs after every
+    clause's targets are chosen and published (CR 601.2c then 601.2d);
+    previously each clause divided before the next clause chose. No catalog
+    card has two dividing clauses, so only the stack timing is observable.
+    `AnnouncedSpell.targets` still duplicates the stack spell's targets
+    while dividing and paying; retiring it touches payment projection and
+    preview and is left for ship-review. (b) The continuation frame's
+    `sacrifice` field and the decision context's `reserved_sacrifice` stay:
+    frames parse with `deny_unknown_fields` and retained captures encode the
+    relation row, so removal would break reading old evidence. New frames
+    leave them empty; the field says so.

@@ -109,7 +109,8 @@ def _choose(env: managym.Env, verb: str, *, focus_name: str | None = None) -> No
     raise AssertionError(f"missing {verb} {focus_name}: {decision.text[-1600:]}")
 
 
-def collision_branches() -> tuple[managym.Env, managym.Env]:
+def target_branches() -> tuple[managym.Env, managym.Env]:
+    """Deadly Precision aimed at either Gray Ogre: both viewers see the target."""
     env = priority_root(
         ("Deadly Precision",), ("Swamp", "Gray Ogre"), opponent=("Gray Ogre",)
     )
@@ -121,6 +122,36 @@ def collision_branches() -> tuple[managym.Env, managym.Env]:
         branch = env.clone_env()
         branch_decision = capture_text_decision(branch, history_capacity=32)
         submit_response(branch, branch_decision, action.reference)
+        branches.append(branch)
+    return branches[0], branches[1]
+
+
+def inspection_branches() -> tuple[managym.Env, managym.Env]:
+    """Accumulate Wisdom keeping a Gray Ogre or an Island it looked at.
+
+    The kept card waits in the actor's continuation until the rest is
+    ordered, so only the actor's policy input tells the branches apart.
+    """
+    env = priority_root(("Accumulate Wisdom",), ("Island", "Island", "Gray Ogre"))
+    _choose(env, "cast")
+    for _ in range(20):
+        capture = capture_text_decision(env, history_capacity=32)
+        source = DecisionInput.model_validate_json(capture.capture_json)
+        if source.observation.viewer_state["action_space"]["type"] == 6:
+            break
+        assert source.observation.decision is not None
+        verbs = [offer["verb"] for offer in source.observation.decision.offers]
+        _choose(env, "pay_cost" if "pay_cost" in verbs else "pass_priority")
+    else:
+        raise AssertionError("inspection not reached")
+    kept = ("Select C1 (Gray Ogre)", "Select C2 (Island)")
+    assert [action.description for action in capture.actions[:2]] == list(kept)
+    branches: list[managym.Env] = []
+    for action in capture.actions[:2]:
+        branch = env.clone_env()
+        submit_response(
+            branch, capture_text_decision(branch, history_capacity=32), action.reference
+        )
         branches.append(branch)
     return branches[0], branches[1]
 
@@ -192,7 +223,8 @@ def native_fixtures() -> dict[str, managym.Env]:
         ("Firebending Lesson",), ("Mountain",) * 5, opponent=("Gray Ogre",)
     )
     _choose(optional_payment, "cast")
-    left, right = collision_branches()
+    left, right = target_branches()
+    kept_ogre, kept_island = inspection_branches()
     return {
         "priority": priority,
         "target": target,
@@ -201,6 +233,8 @@ def native_fixtures() -> dict[str, managym.Env]:
         "selection": selection,
         "payment_left": left,
         "payment_right": right,
+        "inspection_ogre": kept_ogre,
+        "inspection_island": kept_island,
         "mana_payment": mana_payment,
         "mana_color": mana_color,
         "alternative_cost": alternative,
@@ -321,9 +355,28 @@ def run_demo(out: Path) -> None:
         DecisionInput.model_validate_json(decision.capture_json)
         for decision in (left, right)
     ]
-    assert a.observation == b.observation
+    # CR 601.2c: a declared target is on the stack for both viewers.
     assert a.continuation.targets != b.continuation.targets
+    for viewer in (0, 1):
+        stacks = [
+            json.loads(fixtures[name].observation_for_player(viewer).toJSON())[
+                "stack_objects"
+            ][0]["targets"]
+            for name in ("payment_left", "payment_right")
+        ]
+        assert all(stacks) and stacks[0] != stacks[1]
     assert left.capture_digest != right.capture_digest and left.text != right.text
+    ogre, island = fixtures["inspection_ogre"], fixtures["inspection_island"]
+    actor = ogre.current_agent_index()
+    assert actor is not None
+    assert (
+        ogre.observation_for_player(1 - actor).continuation_json()
+        == island.observation_for_player(1 - actor).continuation_json()
+    )
+    assert (
+        ogre.observation_for_player(actor).continuation_json()
+        != island.observation_for_player(actor).continuation_json()
+    )
     first, second = history_branches()
     histories = [
         capture_text_decision(env, history_capacity=32) for env in (first, second)
@@ -346,7 +399,8 @@ def run_demo(out: Path) -> None:
         _retain(out / name, decision)
     summary = {
         "legal_alternatives_executed_and_replayed": totals,
-        "schema_6_collision_preserved": True,
+        "declared_targets_public": True,
+        "inspected_choice_private": True,
         "captured_continuations_and_text_distinct": True,
         "equal_current_state_distinct_history": True,
         "expired_history_links_explicit": True,

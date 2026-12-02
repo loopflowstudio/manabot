@@ -34,10 +34,10 @@ from manabot.semantic.text_observation import (
     submit_response,
 )
 from manabot.verify.text_observation import (
-    collision_branches,
     keep_opening_hands,
     priority_root,
     run_demo,
+    target_branches,
 )
 import managym
 from managym.academy.server import GameSession
@@ -74,7 +74,8 @@ def test_native_decision_demo_retains_all_alternatives_and_collision(
             "optional_payment",
         )
     )
-    assert summary["schema_6_collision_preserved"]
+    assert summary["declared_targets_public"]
+    assert summary["inspected_choice_private"]
     assert summary["captured_continuations_and_text_distinct"]
     assert summary["equal_current_state_distinct_history"]
     assert summary["expired_history_links_explicit"]
@@ -261,7 +262,7 @@ def test_capture_object_key_order_does_not_change_text() -> None:
 
 
 def test_stack_text_uses_exact_native_links_over_frozen_card_ids() -> None:
-    _, env = collision_branches()
+    _, env = target_branches()
     decision = capture_text_decision(env)
     submit_response(env, decision, "A0")
     payload = json.loads(capture_text_decision(env).capture_json)
@@ -526,7 +527,7 @@ def test_effect_derived_characteristics_appear_only_when_present() -> None:
 
 
 def test_stack_text_states_announced_x_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "X = " not in decision.text
@@ -539,7 +540,7 @@ def test_stack_text_states_announced_x_only_when_present() -> None:
 
 
 def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
@@ -697,8 +698,8 @@ def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
     relations = capture_text_decision(env).text
     assert "; bargain included" in relations and "kicker included" not in relations
     _choose(env, "Target")
+    _choose(env, "Tap for mana P3 (Plains)")
     _choose(env, "Sacrifice Prophetic Prism (bargain)")
-    _choose(env, "Pay the offered cost")
     stack, _ = _stack_and_continuation(env)
     assert stack.startswith("S1") and "; bargained;" in stack
     assert "kicked" not in stack
@@ -713,24 +714,20 @@ def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
     assert "; kicker included" in capture_text_decision(env).text
 
 
-def test_a_chosen_sacrifice_is_committed_once_and_not_already_paid() -> None:
+def test_a_chosen_sacrifice_is_made_when_chosen() -> None:
     env = priority_root((), ("Hungry Ghoul", "Gray Ogre", "Swamp", "Plains"))
     _choose(env, "Activate ability")
-    _choose(env, "Sacrifice Gray Ogre")
+    _choose(env, "Tap for mana P3 (Swamp)")
     _, continuation = _stack_and_continuation(env)
-    assert (
-        "Committed to this cost: Gray Ogre, sacrificed when the payment completes."
-        in continuation
+    assert continuation[0].startswith(
+        "Stage: additional cost. Choose what to sacrifice; it is sacrificed at once."
     )
-    assert any(
-        "A chosen sacrifice leaves when the payment completes" in line
-        for line in continuation
-    )
-    # One line names the Ogre; it is neither paid nor listed a second time.
-    assert sum("Gray Ogre" in line for line in continuation) == 1
-    assert not any(
-        line.startswith(("Already paid", "Reserved sacrifice")) for line in continuation
-    )
+    assert "Committed to this cost: {B} from Swamp." in continuation
+    _choose(env, "Sacrifice Gray Ogre")
+    text = capture_text_decision(env).text
+    [ogre] = [line for line in text.splitlines() if line.startswith("C1 (Gray Ogre)")]
+    assert "zone graveyard" in ogre
+    assert "contribution: (Sacrificed, Printed)" in text
 
 
 def _single_changed_line(before: str, after: str) -> str:
