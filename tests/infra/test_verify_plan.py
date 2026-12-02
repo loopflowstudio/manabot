@@ -578,8 +578,10 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     search_binary = "managym::example/bench_search"
     witness = "#[test]\nfn states_witness() { assert_eq!(1, 1); }\n"
     broken = witness.replace("1, 1", "1, 2")
+    search_witness = "#[test]\nfn search_witness() {}\n"
     write_source(root, states, witness)
-    write_source(root, search, "#[test]\nfn search_witness() {}\n")
+    write_source(root, search, search_witness)
+    write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
     write_source(root, measure, "#[test]\nfn measurement() { panic!(); }\n")
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
@@ -646,6 +648,15 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     )
     output.unlink()
     monkeypatch.setattr(sys, "argv", ["verify_plan.py", "rust-suite"])
+    write_source(root, search, "#[ignore]\n" + search_witness)
+    assert verify_plan.main() == 1
+    ignored = published_junit(output, runner_temp, "junit.xml")
+    ignored_passes = card_tests.junit_passes(ignored)
+    assert ignored_passes["managym::rules_tests"] == {"rules"}
+    assert not ignored_passes.get(search_binary)
+
+    output.unlink()
+    write_source(root, search, search_witness)
     assert verify_plan.main() == 0
     ordinary_report = published_junit(output, runner_temp, "junit.xml")
     ordinary_passes = card_tests.junit_passes(ordinary_report)
@@ -653,6 +664,63 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     assert {binary for binary in ordinary_passes if "::example/" in binary} == {
         search_binary
     }
+
+
+@pytest.mark.usefixtures("require_nextest")
+def test_curated_edits_run_both_example_checks(
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = benchmark_checkout
+    workspace = root / "managym"
+    manifest = workspace / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text() + '\n[[example]]\nname = "bench_search"\ntest = true\n'
+        '\n[[example]]\nname = "bench_layers"\ntest = true\n'
+        'required-features = ["benchmark"]\n'
+    )
+    for name in ("bench_search", "bench_layers"):
+        write_source(
+            root,
+            f"managym/examples/{name}.rs",
+            '#[path = "curated/search.rs"]\nmod curated;\n'
+            "#[test]\nfn curated_witness() { assert_eq!(curated::value(), 1); }\n",
+        )
+    shared = "managym/examples/curated/search.rs"
+    repair = "pub fn value() -> u32 { 1 }\n"
+    write_source(root, shared, repair)
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
+
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(workspace / "target"))
+    env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
+    write_source(root, shared, "pub fn value() -> u32 { 2 }\n")
+    plan = verify_plan.build_plan(root, verify_plan.changed_paths(root, "HEAD"))
+    assert plan.changed == (shared,)
+    assert plan.wider == plan.python == ()
+    ordinary, feature = sorted(plan.rust, key=lambda check: check.features)
+    assert ordinary.target == ("--example", "bench_search")
+    assert ordinary.features == ()
+    assert feature.target == ("--example", "bench_layers")
+    assert feature.features == ("benchmark",)
+    receipt = root / ".cache/verify-plan.json"
+    for check in plan.rust:
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            verify_plan.execute_rust_check(root, check, env)
+        assert failure.value.returncode == 100
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(root, "HEAD")
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
+
+    write_source(root, shared, repair + "// Repaired fixture\n")
+    verify_plan.run(root, "HEAD")
+    passed = json.loads(receipt.read_text())
+    assert passed["plan"]["changed"] == [shared]
+    assert passed["result"] == "passed"
+    assert len(passed["commands"]) == 2
 
 
 @pytest.mark.usefixtures("require_nextest")

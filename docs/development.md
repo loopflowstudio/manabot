@@ -182,7 +182,8 @@ Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
 allocation test target. Shared engine inputs also select the ordinary rules and
 card checks. Cargo metadata supplies the source path and required features of
 each `managym` example declared with `test = true`. Editing that source selects
-the example locally. Editing `managym/src/benchmark_footprint.rs` also selects
+the example locally. Files under `managym/examples/curated/` select `bench_search`
+and `bench_layers`. Editing `managym/src/benchmark_footprint.rs` also selects
 the footprint example. Shared Cargo and nextest configuration selects all of
 these targets, including edits to the workspace lockfile and either feature
 manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
@@ -191,8 +192,8 @@ Rust Tests runs examples with no required features in the ordinary suite. A
 second nextest invocation runs feature-gated examples and the allocation test
 with their required features. Measurement-only examples stay outside the test
 roster. The local verifier groups the targets affected by the diff the same
-way. The feature invocation in CI and the local example checks each require
-a passing test per target in fresh JUnit. The allocation and footprint targets
+way. CI and the local verifier require a passing test per example in their
+respective fresh JUnit reports. The allocation and footprint targets
 must report their named witnesses. The preview and passing receipt show the
 features and required passes by binary.
 Lockfiles, shared types and paths outside the focused mappings add
@@ -588,7 +589,7 @@ neither skipped nor succeeded.
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
-| Other `managym/examples/bench_*.rs` | Rust, engine budget |
+| Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
 | UI dependency, build config, scripts, static assets, card art | UI, clean-machine |

@@ -26,9 +26,8 @@ else
       .github/workflows/academy-integration.yml) select_jobs academy_integration ;;
       .github/workflows/engine-budget.yml) select_jobs python_unit engine_budget ;;
       managym/examples/bench_footprint.rs) select_jobs rust ;;
-      managym/examples/bench_*.rs) select_jobs rust engine_budget ;;
-      managym/examples/curated/*|managym/perf/*)
-        select_jobs engine_budget ;;
+      managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
+      managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
       scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
