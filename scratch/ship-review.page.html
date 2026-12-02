@@ -1,0 +1,117 @@
+<h1>MTG-587 ship review: checkout to a passing card test, and the build machine</h1>
+
+<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/696">#696</a> at <code>c3b580f2e</code>, green. About 7,200 lines of code and docs plus 41,000 lines of raw benchmark JSON. The build took 39 passes and 35 concept reviews, mostly on the verifier merged in from MTG-264.</p>
+
+<h2>What was built</h2>
+
+<p>Three changes to a developer's loop, and one decision.</p>
+
+<table>
+  <thead><tr><th>What you do</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>
+    <tr><td>Open a worktree, change shared state and one TLA card, run that card's test</td><td>59.75 s cold</td><td><b>52.11 s</b> seeded (median paired saving 4.24 s)</td></tr>
+    <tr><td>Edit <code>src/python/bindings.rs</code>, then <code>maturin develop</code></td><td>34.90 s</td><td><b>8.54 s</b> (the engine is no longer rebuilt)</td></tr>
+    <tr><td>Same binding edit, Python-featured <code>cargo check</code></td><td>9.61 s</td><td><b>1.93 s</b></td></tr>
+    <tr><td>Verify a diff locally</td><td>Pick test roots by hand from <code>implement.md</code></td><td><code>scripts/verify_plan.py run</code> picks the focused checks, runs them and writes a receipt only on a pass</td></tr>
+  </tbody>
+</table>
+
+<p><b>The seeding win is small.</b> QA saw why. A checkout gives every file a new mtime, so the first build in a fresh worktree still recompiles all 23 workspace crates, from <code>managym-state</code> up. The seed supplies only the 59 third-party units. The shared sccache logged 0 hits on those workspace crates in every seeded run. The largest real gain here is the bindings split.</p>
+
+<p><b>Build machine:</b> keep the M4 Max for three or more open Tasks and stagger heavy builds. Prepare <code>mini-heart</code> for one overflow build before renting anything. A state-and-card rebuild is 225.86 CPU-s, so three at once need about 14.7 of the laptop's 16 cores. Modal at USD 0.95184/h breaks even with OVHcloud Advance-2 (USD 198/month) at about 208 hours a month. The decision is in the PR description and in the <a href="../.lf/wave/infra/MEMORY.md">Infrastructure Wave memory</a>.</p>
+
+<p>QA's run, from a new worktree with a comment edit in <code>tla.rs</code>:</p>
+<pre>$ cat managym/target/.loopflow-seed
+{"source": ".../manabot.mtg-587-seed-fresh-worktrees", "commit": "6213e045a0", "target": "managym/target"}
+$ uv run --no-sync python scripts/verify_plan.py run --base HEAD
+Finished `test` profile [optimized + debuginfo] target(s) in 26.74s
+Summary [  18.569s] 494 tests run: 494 passed, 0 skipped
+Verified in 46.518s (.cache/verify-plan.json)</pre>
+
+<p><b>How to try it:</b> <code>git worktree add ../manabot.try HEAD &amp;&amp; cd ../manabot.try &amp;&amp; echo '// try' &gt;&gt; managym/cards/src/tla.rs &amp;&amp; uv run --no-sync python scripts/verify_plan.py run --base HEAD</code></p>
+
+<h2>How it works</h2>
+
+<h3>The Python bindings now compile in the top crate</h3>
+<p>The engine crate used to hold <code>src/python/</code> and <code>src/policy_input/</code>, so an edit to a binding recompiled the 156k-line engine. Both directories now mount from the thin top crate. The files stay at the paths the wheel and the evaluation fingerprint hash.</p>
+<lf-diff path="managym/src/extension.rs"></lf-diff>
+<lf-diff path="managym/Cargo.toml" lines="1-50">
+  <lf-note line="43">The top crate's <code>python</code> feature now pulls in PyO3 itself. The engine still has its own <code>python</code> feature for <code>pyclass</code> on engine-owned types such as deck and format methods.</lf-note>
+</lf-diff>
+
+<h3>The verifier plans from the diff</h3>
+<p>Each changed path routes to a card test target (found from Cargo metadata), an engine filter, a tested benchmark example or Python test files. Lockfiles, shared types and unknown paths widen to the full fallback. The CI selector, <code>.github/ci/select-tests.sh --by-path</code>, is the one owner of which CI jobs each path needs.</p>
+<lf-file path="scripts/verify_plan.py" lines="370-384"></lf-file>
+<p>A run takes a checkout lock and writes no receipt on failure. If <code>HEAD</code> or the checkout's changes moved during the run, it refuses to write one.</p>
+<lf-file path="scripts/verify_plan.py" lines="783-812"></lf-file>
+
+<h3>Implement passes now use it</h3>
+<p>This changes how every future implement pass in this repository verifies its work.</p>
+<lf-diff path=".lf/skills/implement.md"></lf-diff>
+
+<h2>Key data structures and APIs</h2>
+
+<ul>
+  <li><b><code>VerificationPlan</code></b> (<code>scripts/verify_plan.py</code>): <code>changed</code>, <code>gate_jobs</code> (path → CI jobs, for every changed path), <code>rust</code> (<code>RustCheck | CardCheck</code>), <code>python</code> (test files), <code>cargo_metadata</code>. <code>verify_plan.py plan</code> prints it as JSON.</li>
+  <li><b>Receipt</b> at <code>.cache/verify-plan.json</code>: <code>base</code>, <code>head</code>, <code>checkout_changes</code> (a digest of the uncommitted changes), <code>plan</code>, <code>commands</code>, <code>python_files</code>, <code>result: "passed"</code>, <code>elapsed_seconds</code>. It is written atomically and only on a pass.</li>
+  <li><b>Seed record</b> at <code>managym/target/.loopflow-seed</code>: <code>source</code>, <code>commit</code>, <code>target</code>. Loopflow's hook owns it, and the shipped fix is LOO-1142.</li>
+  <li><b>Cargo:</b> the top crate's <code>lib</code> path is <code>src/extension.rs</code>, and its <code>python</code> feature adds <code>pyo3</code>, <code>serde</code>, <code>serde_json</code> and <code>sha2</code>. <code>pyo3</code> is a workspace dependency.</li>
+</ul>
+<lf-file path="scripts/verify_plan.py" lines="82-88"></lf-file>
+
+<h2>Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><b>Whole-profile incremental stays off.</b> It cut a repeat state-and-card edit from 38.42 s to 17.39 s, but an unedited fresh checkout's first test went from 4.95 s to 40.10 s because seeds carry no incremental state. Fresh worktrees are the common case. <a href="../docs/benchmarks/engine-rebuild.md">Receipts</a></li>
+  <li><b>Loopflow owns the Machine cache.</b> manabot ships no copy of <code>build_cache.py</code>. The hook on this Machine is locally patched to find <code>managym/target</code>. The released fix and reinstall wait on LOO-1142. Passed over: porting the 618-line script into manabot, which would leave two repositories fighting over <code>~/.cargo/config.toml</code>.</li>
+  <li><b>The split stopped at step 1.</b> The engine still has a <code>python</code> feature, so <code>cargo test</code> and <code>maturin</code> build two engine variants. Removing that would need about 22 new <code>Py*</code> wrappers, deferred until a measured workload shows the double build matters. The <code>managym-agent</code> crate split was not attempted.</li>
+  <li><b>Every engine <code>.rs</code> keeps its installed path.</b> Release validation and <code>manabot/eval/evaluate.py</code> hash those paths, so moved modules mount in place.</li>
+  <li><b>The Rust gate is judged against main's recent runs, not one job against 480 s.</b> Main's median is 449 s (3 of 9 over 480 s) and the branch's is 467 s (5 of 11). The same code on the same cache key ran in 380 s and 609 s.</li>
+  <li><b>No security-relevant change.</b> The verifier runs local commands from the checkout only.</li>
+</ul>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. A fresh checkout's first edit recompiles every workspace crate" recommendation="File Task">
+  <p>This is the limit on everything this PR measured. Checkout renews mtimes, so Cargo rebuilds all 23 workspace crates (about 27 s of QA's 46 s). Shared sccache does not catch them either: 0 workspace hits in every seeded run, because the cache keys include the worktree path (MTG-264's item 3). The candidate levers are restoring mtimes from the seed's commit for unchanged files, path-independent sccache keys for workspace crates, or Cargo's checksum freshness. File it under MTG-644, measured with this PR's benchmark tool against the same state-and-card edit.</p>
+  <button data-lf='{"kind":"task.create","title":"Stop fresh worktrees from recompiling every workspace crate on the first card edit"}'>File under the build-speed parent</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Rust CI gate: what 480 s means, and three benchmark examples nothing compiles" recommendation="File Task">
+  <p>Main's Rust Tests job goes over eight minutes in a third of its runs, and runner speed moves it about 200 s. Separately, <code>bench_observation</code>, <code>bench_execution</code> and <code>bench_payment</code> need the <code>benchmark</code> feature and are not Cargo-tested, so no job compiles them. Both predate this branch and both belong to the Rust gate. One Task: decide whether the budget bounds the median or every run (a second shard if every run), and add <code>cargo check --features benchmark --examples</code> to Engine Budget.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Released hook discovery (LOO-1142)" recommendation="Drop">
+  <p>Already tracked in Loopflow. After it merges, reinstall the hook and check <code>status --json</code> for <code>seed.target == "managym/target"</code>. Nothing in manabot changes.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Academy return-to-game failure" recommendation="Drop">
+  <p>The plan deferred an <code>academy/ui/e2e/game-history.spec.ts</code> failure that also failed on main. CI is green at this head, and MTG-489 already owns the stale Academy browser specs.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Split step 2, managym-agent, and the MTG-264 per-pass wait" recommendation="Drop">
+  <p>Each needs a measurement nobody has: a test-then-Maturin workload, an agent-only edit shape, or implement-pass timings from Tasks that use the new verifier. MTG-644 already traces a real card edit end to end, so these come back from there if its data shows a need.</p>
+</lf-component>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Raw benchmark JSON in git">
+  <p>The PR commits about 41,000 lines of raw samples (<code>python-split.json</code> 19k, <code>engine-rebuild.json</code> 17.5k and three smaller). The Markdown reports summarize them, and MTG-586 set the precedent with <code>card-rebuild-per-set.json</code>.</p>
+  <button data-value="a">1a. Keep them in git as committed receipts</button>
+  <button data-value="b">1b. Publish them to the artifact store and commit only the manifest</button>
+  <button data-value="c">1c. Trim each to the per-run rows the report tables use</button>
+</div>
+
+<div data-choice="q2" data-label="2. Every implement pass runs the verifier">
+  <p><code>.lf/skills/implement.md</code> now tells each implement pass to run <code>verify_plan.py run</code> and record its receipt. A state edit widens to the full fallback, which took 234 s and 944 CPU-s in one seeded sample.</p>
+  <button data-value="a">2a. Keep it as the default for implement passes (recommended)</button>
+  <button data-value="b">2b. Make it optional; keep the hand-picked test roots as the default</button>
+</div>
+
+<div data-choice="q3" data-label="3. Findings 1 and 2">
+  <button data-value="a">3a. File both as recommended, under MTG-644 (recommended)</button>
+  <button data-value="b">3b. File finding 1 only</button>
+  <button data-value="c">3c. Fix finding 2's benchmark check here, and file the rest</button>
+</div>
+
+<div data-question="q4" data-label="4. Anything else before delivery"><textarea></textarea></div>
