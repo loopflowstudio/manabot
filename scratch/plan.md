@@ -1,10 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–36 are built. Ubuntu Rust Tests passed on the
-Pass 35 code head in 380 s against its 480 s budget; no Rust job has run since
-(Pass 36 changed only the Python planner, tests and guide). Pass 37 replaces the
-per-file benchmark helper table with one rule. The released hook check stays
-with LOO-1142.
+Status 2026-12-02. Passes 1–37 are built. The latest Ubuntu Rust Tests took
+380 s against its 480 s budget on the Pass 35 code head. Recheck the whole job
+after push. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -207,37 +205,22 @@ Choices are marked **[review]**.
   Restoring the tap passed all three states tests and wrote a receipt
   (33.472 wall s, 149.096 CPU-s, load 22.68 to 35.26).
 
-### Pass 37 — Next (review 33, `b73505f68`)
-Review 33 found the engine's four `#[cfg(feature = "benchmark")]` modules have
-two representations in the verifier: three rows in `SHARED_EXAMPLE_INPUTS`
-(`scripts/verify_plan.py:163`) and `benchmark_search.rs` (edited by this
-branch: `Timer` made `pub`) treated as a rules input. Planner output today for
-that file: every card target, rules, conformance, vector tests and four Python
-files, none built with `benchmark`, so a compile break in it gets a passing
-local receipt and fails only at Rust Tests.
-- **[review] Q1 → 1a.** One rule: a `managym/src/benchmark_*.rs` file is an
-  input of every Cargo-tested target that requires `benchmark`, with no ordinary
-  route. Drop the three helper rows; the curated directory keeps its row on
-  `bench_search`/`bench_layers`. *Passed over:* 1b (a row for the search file:
-  any example choice is arbitrary); 1c (test the table against `lib.rs`: keeps
-  the table and adds a parser). Review 32's objection (whole feature suite slows
-  card edits) does not apply: card edits never touch these files, and mixed
-  edits keep their card checks. Expected four-file plan: one command
-  `-p managym --features benchmark --example bench_footprint --example
-  bench_layers --example bench_states`.
-- Prove: a `benchmark_search.rs` edit selects only the feature examples (no
-  card, rules or Python checks); a `Timer::new` compile break there exits
-  non-zero with no receipt, and repair writes one; the Pass 36 Kuruk payment
-  witness still fails (exit 100, no receipt) and recovers.
-- Docs: replace the per-file sentence at `docs/development.md:186-188` with the
-  rule, and add that benchmark-gated blocks inside ordinary engine files
-  (`flow/mana.rs`, `decision.rs`, …) are compiled by Rust Tests, not the local plan.
-- **[review] Q2 → 2a.** No check builds `python,benchmark`;
-  `scripts/bench_local_update.py` reports a build without attribution. Review
-  33 ran `cargo check --locked -p managym --lib --features python,benchmark`:
-  passed in 14.48 s. *Passed over:* 2b (a compile-only check kind in the planner
-  for a manual tool); 2c (CI compile check Task).
-- After push: Ubuntu Rust Tests whole-job time against 480 s.
+### Pass 37 — Done (review 33, `b73505f68`)
+- `5ef0675d1`: one rule selects all three Cargo-tested `benchmark` examples
+  for `managym/src/benchmark_*.rs` edits **[review]**. The search helper preview
+  showed one command for `bench_footprint`, `bench_layers` and `bench_states`.
+  Mixed edits kept the card check. The pass-scoped verifier passed 130 tests
+  in 81.090 s including the dev extension build. CI selection passed 79 tests.
+- Renaming `Timer::new` triggered E0599 and exit 101 with no receipt (7.970 wall s,
+  7.709 CPU-s, 1-minute load 20.93 to 20.05). Restoring it passed all five tests
+  and wrote a receipt (33.946 wall s, 147.438 CPU-s, load 19.41 to 18.81).
+- Removing Kuruk's setup tap failed the tapped assertion with exit 100 and no
+  receipt (5.752 wall s, 8.581 CPU-s, load 18.81 to 17.70). Restoring the tap
+  passed all five tests and wrote a receipt (32.648 wall s, 147.375 CPU-s,
+  load 17.70 to 19.69). Both temporary Rust diffs were removed.
+- The combined `python,benchmark` check stays manual **[review]**. Review 33's
+  `cargo check --locked -p managym --lib --features python,benchmark` passed in
+  14.48 s. The Ubuntu 480 s whole-job check awaits the next push.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
