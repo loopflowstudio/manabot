@@ -1,6 +1,6 @@
 # Own-turn trace decay on TLA trophies
 
-**Exploratory, Stage 1 in progress.** The per-decision control started from branch commit `f4986ef3964f` on the existing Colab L4. At 18:30 UTC on December 2, Etude reported the first training update and USD 1.80 committed against the shared USD 25 limit. The other L4 slot was running a separate experiment. Held-out scores and promotion decisions await the u100 checkpoints.
+**Exploratory, Stage 1 in progress.** The per-decision control started from branch commit `f4986ef3964f` on the existing Colab L4. By 19:01 UTC on December 2, Etude reported update 7 of 100 and USD 1.80 committed against the shared USD 25 limit. The other L4 slot was running a separate experiment. Held-out scores and promotion decisions await the u100 checkpoints.
 
 ## Question
 
@@ -81,7 +81,7 @@ The local CPU check exercised teacher loading, continuation with a clock switch,
 
 ## Caveats
 
-- **Early coverage:** Training has started. The first update cannot establish GPU pace or answer the playing-strength and cast-timing questions.
+- **Early coverage:** Training has started. The first five updates give an early throughput estimate. Playing strength and cast timing require held-out games.
 - **Early teacher overlap at update 100:** Stage 1 stops halfway through the 200-update linear kickstart fade, while every arm is still receiving teacher pull. An early screen leader can lose its edge once kickstarting reaches zero, which is why control must be carried through update 300 in Stage 2.
 - **Shared history in Stage 2 branches:** Continued and branched Stage 2 paths inherit their Stage 1 parent's update-100 weights, optimizer state, and seed `40902`; only Stage 3's fresh runs on seeds `57201` and `57202` provide independent replication.
 - **Behavioral timing confounds:** Shifts in Main 1, Main 2, or opponent-turn cast rates can arise from changes in spell availability, curve, or game length rather than better timing. Timing rates must always be read alongside paired strength, pooled denominators, draws, and critic calibration on the same deals.
