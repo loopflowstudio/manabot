@@ -244,3 +244,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 which verifier commands bypass the profile default filter → 1a: every planned Rust check, keeping explicit selection. Passed over 1b (benchmark targets only): a profile filter could hide a case in a diff-selected card module. Reversible. Pass 33.
 - Q2 benchmark-only file routing → 2a: declared on its `BenchmarkTarget` beside shared inputs. Passed over 2b (separate planner exception): two classifications per new source. Reversible. Pass 33.
 - Finding 3 (complete Rust job at code head) → Pass 33; finding 4 (released hook) stays with LOO-1142; finding 5 (Academy resume, fails on main too) → Deferred, File Task.
+
+## Review 30 (47c3306d0), taken headless
+- Q1 which benchmark examples run as tests → 1a: Cargo metadata's tested example targets, keeping exact allocation/footprint witnesses. Passed over 1b (fixed list plus states and layers): every future example needs three hand edits. Reversible. Pass 34.
+- Finding 2 (released hook) stays with LOO-1142; finding 3 (Academy resume, fails on main) stays Deferred, File Task.
