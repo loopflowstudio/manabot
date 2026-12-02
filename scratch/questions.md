@@ -145,3 +145,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   their recorded identities.
 - Keep the verified Scryfall shell rows for existing names and add the 32
   missing entries from the prior passes' debut-printing snapshots.
+
+## Pass 5 review choices (2026-12-01)
+
+- Crew/saddle: native finish action once the threshold is met, beside further legal taps (review Q1 → a).
+- Archive: one verified upcast for the full stacked-base v11 schema with documented defaults (Q2 → a).
+- Copy for each target: collect the copy controller's order in the resolving frame, then publish (Q3 → a).
