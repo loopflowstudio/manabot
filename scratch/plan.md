@@ -746,6 +746,18 @@ trigger counts and first payment witnesses. The 147-decision replay matched
 byte for byte. All 63 VOW debug tests, four benchmark self-tests, both
 payment-cache witnesses and the stale-layer-board invariant passed.
 
+## Publication verification · 2026-12-02
+
+Synced `6d59deef5` onto `main` with no conflicts. All 32 requested card
+definitions are registered. The final diff passed Rust formatting, 63 VOW
+scenarios, 98 observability tests, three conformance tests, nine Scryfall
+checks and 643 library tests.
+
+Rebuilt and installed the CPython 3.13 release extension. The public API
+check and 292 Python tests passed, including the pinned pilot, saved
+decision-memory inputs, Academy experience protocol and retained navigation
+positions. Academy type checking and all ten history text tests passed.
+
 ---
 
 ## 6. Invariants & Guardrails
