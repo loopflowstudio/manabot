@@ -2,8 +2,8 @@
 
 Each revision seeds a private sccache in an unedited checkout. Timed edits
 run in separate targets, with Cargo artifacts recording freshness and the
-sccache server log attributing hits by crate. The worktree comparison uses
-the installed checkout hook, the default Cargo target and the Machine cache.
+sccache server log attributing hits by crate. The worktree and test-profile
+comparisons use the installed checkout hook and the machine's Cargo cache.
 """
 
 import argparse
@@ -27,6 +27,9 @@ from typing import TypedDict
 MANIFEST = "managym/Cargo.toml"
 CARDS = "managym-cards"
 STATE_SOURCE = "managym/state/src/card.rs"
+FLOW_SOURCE = "managym/src/flow/game.rs"
+AGENT_SOURCE = "managym/src/agent/observation_encoder.rs"
+BINDINGS_SOURCE = "managym/src/python/bindings.rs"
 CARD_TESTS = {
     "lea": "lea::ancestral_recall_draws_three",
     "vow": "scryfall::printing_tables_name_sorted_catalog_keys_and_set_codes",
@@ -45,6 +48,7 @@ CARGO_FLAGS = [
 ]
 TEST = ["cargo", "test", *CARGO_FLAGS, "-p", CARDS]
 CHECK = ["cargo", "check", *CARGO_FLAGS, "-p"]
+BUILD = ["cargo", "build", *CARGO_FLAGS, "-p", "managym", "--lib"]
 SUITE = ["cargo", "test", *CARGO_FLAGS, "--workspace", "--no-run"]
 NON_INCREMENTAL = [
     "--config",
@@ -262,13 +266,15 @@ def edit_source(tree: Path, path: str, label: str) -> None:
         if original.count(STATE_DECLARATION) != 1:
             raise RuntimeError(f"expected one CardType declaration in {path}")
         edited = original.replace(STATE_DECLARATION, f"// {label}\n{STATE_DECLARATION}")
-    else:
+    elif path.startswith("managym/cards/src/"):
         # Ancestral Recall is the first text box in lea.rs on both revisions.
         edited, count = TEXT_BOX.subn(
             lambda match: f'{match[1]} ({label})"', original, count=1
         )
         if count != 1:
             raise RuntimeError(f"no card text box in {path}")
+    else:
+        edited = f"{original}\n\n// {label}"
     (tree / path).write_text(edited + "\n")
 
 
@@ -519,10 +525,13 @@ def write_receipt(output: Path, receipt: dict[str, object]) -> None:
 
 def debug_target(target: Path) -> DebugTarget:
     kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
-    incremental = sorted(
+    return DebugTarget(kib, incremental_targets(target))
+
+
+def incremental_targets(target: Path) -> list[str]:
+    return sorted(
         {path.name.split("-", 1)[0] for path in (target / "incremental").glob("*-*")}
     )
-    return DebugTarget(kib, incremental)
 
 
 def seed_revision(
@@ -799,100 +808,108 @@ def rust_cache_delta(
 
 
 @dataclass(frozen=True)
-class WorktreeSample:
-    cohort: int
-    arm: str
+class WorktreeCheckout:
+    tree: Path
+    target: Path
+    seed: SeedRecord | None
     checkout_command: list[str]
-    test_command: list[str]
     checkout: CommandUsage
+
+
+@dataclass(frozen=True)
+class WorktreeBuild:
     cargo: CommandUsage
-    tests_passed: int
+    tests_passed: int | None
     cargo_artifacts: dict[str, int]
     local_artifacts: list[Artifact]
     target_allocated_bytes: int
-    seed: SeedRecord | None
     cache_before_cargo: MachineCache
     cache_after_cargo: MachineCache
     shared_rust_cache_delta: dict[str, int] | None
 
-    @property
-    def checkout_to_passing_test_seconds(self) -> float:
-        return self.checkout.wall_seconds + self.cargo.wall_seconds
 
-
-def worktree_sample(
+@contextmanager
+def benchmark_checkout(
     repo: Path,
     tree: Path,
     revision: str,
-    hook: Path,
-    cold_hooks: Path,
-    cohort: int,
-    arm: str,
-) -> WorktreeSample:
-    command = test_command(["h_l"], filters=[CARD_TESTS["lea"]], exact=True)
+    *,
+    cold_hooks: Path | None = None,
+) -> Iterator[WorktreeCheckout]:
     add = ["git", "worktree", "add", "--detach", str(tree), revision]
-    if arm == "cold":
+    if cold_hooks is not None:
         add[1:1] = ["-c", f"core.hooksPath={cold_hooks}"]
     target = tree / Path(MANIFEST).parent / "target"
-    env = {**os.environ, "CARGO_BUILD_JOBS": str(CARGO_JOBS)}
-    for name in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"):
-        env.pop(name, None)
     try:
         _, checkout = time_command(add, cwd=repo)
         marker = target / ".loopflow-seed"
         seed: SeedRecord | None = (
             json.loads(marker.read_text()) if marker.is_file() else None
         )
-        if arm == "seeded":
+        if cold_hooks is None:
             if seed is None or seed["target"] != target.relative_to(tree).as_posix():
                 raise RuntimeError(f"post-checkout did not seed {target}")
         elif target.exists():
             raise RuntimeError(f"cold checkout already has {target}")
-        before = machine_cache(tree, hook, seed)
-        stdout, cargo = time_command(command, cwd=tree, env=env)
-        if not (target / "cargo-timings/cargo-timing.html").is_file():
-            raise RuntimeError(f"Cargo did not report timings in {target}")
-        after = machine_cache(tree, hook, seed)
-        if not before.listed or not after.loaded:
-            raise RuntimeError(
-                "checkout registration was not loaded by the serving cache"
-            )
-        artifacts = cargo_artifacts(tree, stdout, local_only=False)
-        fresh = sum(artifact["fresh"] for artifact in artifacts)
-        target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
-        return WorktreeSample(
-            cohort=cohort,
-            arm=arm,
-            checkout_command=add,
-            test_command=command,
-            checkout=checkout,
-            cargo=cargo,
-            tests_passed=test_count(command, stdout),
-            cargo_artifacts={"fresh": fresh, "compiled": len(artifacts) - fresh},
-            local_artifacts=[
-                artifact
-                for artifact in artifacts
-                if not Path(artifact["manifest"]).is_absolute()
-            ],
-            target_allocated_bytes=target_kib * 1024,
-            seed=seed,
-            cache_before_cargo=before,
-            cache_after_cargo=after,
-            shared_rust_cache_delta=rust_cache_delta(before, after),
-        )
+        yield WorktreeCheckout(tree, target, seed, add, checkout)
     finally:
         if (tree / ".git").is_file():
             run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo)
 
 
-def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
-    binary = pinned_sccache()
-    receipt = benchmark(repo, binary, {"source": revision})
-    revision = receipt.revisions["source"]
+def worktree_build(
+    checkout: WorktreeCheckout, hook: Path, command: list[str]
+) -> WorktreeBuild:
+    tree, target, seed = checkout.tree, checkout.target, checkout.seed
+    env = {**os.environ, "CARGO_BUILD_JOBS": str(CARGO_JOBS)}
+    for name in (
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET_DIR",
+        "CARGO_BUILD_BUILD_DIR",
+        "CARGO_INCREMENTAL",
+        "CARGO_PROFILE_TEST_INCREMENTAL",
+    ):
+        env.pop(name, None)
+    timing = target / "cargo-timings/cargo-timing.html"
+    timing.unlink(missing_ok=True)
+    before = machine_cache(tree, hook, seed)
+    stdout, cargo = time_command(command, cwd=tree, env=env)
+    if not timing.is_file():
+        raise RuntimeError(f"Cargo did not report timings in {target}")
+    after = machine_cache(tree, hook, seed)
+    if not before.listed or not after.loaded:
+        raise RuntimeError("checkout registration was not loaded by the serving cache")
+    artifacts = cargo_artifacts(tree, stdout, local_only=False)
+    fresh = sum(artifact["fresh"] for artifact in artifacts)
+    target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
+    return WorktreeBuild(
+        cargo=cargo,
+        tests_passed=test_count(command, stdout) if command[1] == "test" else None,
+        cargo_artifacts={"fresh": fresh, "compiled": len(artifacts) - fresh},
+        local_artifacts=[
+            artifact
+            for artifact in artifacts
+            if not Path(artifact["manifest"]).is_absolute()
+        ],
+        target_allocated_bytes=target_kib * 1024,
+        cache_before_cargo=before,
+        cache_after_cargo=after,
+        shared_rust_cache_delta=rust_cache_delta(before, after),
+    )
+
+
+def checkout_hook(repo: Path) -> Path:
     git_dir = run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo
     )
-    hook = Path(git_dir) / "hooks/loopflow-build-cache.py"
+    return Path(git_dir) / "hooks/loopflow-build-cache.py"
+
+
+def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
+    receipt = benchmark(repo, pinned_sccache(), {"source": revision})
+    revision = receipt.revisions["source"]
+    hook = checkout_hook(repo)
+    command = test_command(["h_l"], filters=[CARD_TESTS["lea"]], exact=True)
     samples: list[dict[str, object]] = []
     with TemporaryDirectory(prefix="worktree-bench-", dir=repo.parent) as temporary:
         root = Path(temporary).resolve()
@@ -907,11 +924,23 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
             order = ("seeded", "cold") if cohort % 2 else ("cold", "seeded")
             for arm in order:
                 tree = root / f"{cohort}-{arm}"
-                sample = worktree_sample(repo, tree, revision, hook, hooks, cohort, arm)
-                wall = sample.checkout_to_passing_test_seconds
-                samples.append(
-                    {**asdict(sample), "checkout_to_passing_test_seconds": wall}
-                )
+                with benchmark_checkout(
+                    repo, tree, revision, cold_hooks=hooks if arm == "cold" else None
+                ) as checkout:
+                    build = worktree_build(checkout, hook, command)
+                    wall = checkout.checkout.wall_seconds + build.cargo.wall_seconds
+                    samples.append(
+                        {
+                            "cohort": cohort,
+                            "arm": arm,
+                            "checkout_command": checkout.checkout_command,
+                            "test_command": command,
+                            "checkout": asdict(checkout.checkout),
+                            **asdict(build),
+                            "seed": checkout.seed,
+                            "checkout_to_passing_test_seconds": wall,
+                        }
+                    )
                 write_receipt(
                     output,
                     {
@@ -923,6 +952,115 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
                 print(f"{cohort} {arm}: {wall:.2f}s", flush=True)
 
 
+@dataclass(frozen=True)
+class TestEdit:
+    name: str
+    set_code: str
+    paths: tuple[str, ...] = ()
+
+
+TEST_EDITS = (
+    TestEdit("state_card", "tla", (STATE_SOURCE, card_source("tla"))),
+    TestEdit("flow_card", "tla", (FLOW_SOURCE, card_source("tla"))),
+    TestEdit("card_tla", "tla", (card_source("tla"),)),
+    TestEdit("card_lea", "lea", (card_source("lea"),)),
+    TestEdit("agent_python", "lea", (AGENT_SOURCE, BINDINGS_SOURCE)),
+    TestEdit("unedited", "lea"),
+)
+
+
+def test_profile_command(
+    mounts: dict[str, str], edit: TestEdit, *, incremental: bool
+) -> list[str]:
+    command = test_command(
+        [mounts[edit.set_code]], filters=[CARD_TESTS[edit.set_code]], exact=True
+    )
+    if incremental:
+        command[2:2] = ["--config", "profile.test.incremental=true"]
+    return command
+
+
+def profile_builds(
+    checkout: WorktreeCheckout, hook: Path, edit: TestEdit, cohort: int, arm: str
+) -> Iterator[dict[str, object]]:
+    tree, target = checkout.tree, checkout.target
+    incremental_dir = target / "debug/incremental"
+    if incremental_dir.exists():
+        raise RuntimeError(
+            f"checkout already has incremental state in {incremental_dir}"
+        )
+    command = test_profile_command(
+        test_mounts(tree), edit, incremental=arm == "incremental"
+    )
+    steps = [("first_test", command)]
+    if edit.name == "state_card":
+        steps.append(("repeat_test", command))
+    if edit.name == "unedited":
+        # Match the engine features in the card test when checking artifact reuse.
+        steps.append(("dev_build", [*BUILD, "--features", "fixtures"]))
+    if edit.name == "agent_python":
+        steps.append(("python_dev_build", [*BUILD, "--features", "python"]))
+    for step, cargo in steps:
+        if step in ("first_test", "repeat_test"):
+            for path in edit.paths:
+                edit_source(
+                    tree, path, f"profile benchmark {cohort} {edit.name} {step}"
+                )
+        build = worktree_build(checkout, hook, cargo)
+        targets = incremental_targets(target / "debug")
+        incremental_bytes = (
+            int(run(["du", "-sk", "."], cwd=incremental_dir).split()[0]) * 1024
+            if incremental_dir.is_dir()
+            else 0
+        )
+        engine_incremental = "managym_engine" in targets
+        if step == "first_test" and engine_incremental != (arm == "incremental"):
+            raise RuntimeError(f"{arm}: unexpected engine incremental state")
+        yield {
+            "cohort": cohort,
+            "arm": arm,
+            "edit": edit.name,
+            "edited_paths": edit.paths,
+            "step": step,
+            "command": cargo,
+            **asdict(build),
+            "incremental_bytes": incremental_bytes,
+            "incremental_targets": targets,
+            "seed": checkout.seed,
+            "checkout": asdict(checkout.checkout),
+        }
+        print(
+            f"{edit.name} {cohort} {arm} {step}: {build.cargo.wall_seconds:.2f}s",
+            flush=True,
+        )
+
+
+def compare_test_profiles(repo: Path, revision: str, output: Path) -> None:
+    receipt = benchmark(repo, pinned_sccache(), {"source": revision})
+    revision = receipt.revisions["source"]
+    hook = checkout_hook(repo)
+    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
+    samples: list[dict[str, object]] = []
+    with TemporaryDirectory(prefix="test-profile-bench-", dir=repo.parent) as tmp:
+        root = Path(tmp).resolve()
+        for edit in TEST_EDITS:
+            for cohort in range(1, 4):
+                arms = ("current", "incremental")
+                for arm in arms if cohort % 2 else reversed(arms):
+                    tree = root / f"{edit.name}-{cohort}-{arm}"
+                    with benchmark_checkout(repo, tree, revision) as checkout:
+                        for sample in profile_builds(checkout, hook, edit, cohort, arm):
+                            samples.append(sample)
+                            write_receipt(
+                                output,
+                                {
+                                    **asdict(receipt),
+                                    "hook_sha256": hook_sha256,
+                                    "samples": samples,
+                                },
+                            )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", help="baseline with a monolithic card test root")
@@ -930,13 +1068,16 @@ def main() -> None:
     parser.add_argument(
         "--worktrees", metavar="REVISION", help="compare seeded and cold checkouts"
     )
+    parser.add_argument(
+        "--test-profiles", metavar="REVISION", help="compare test incremental builds"
+    )
     parser.add_argument("--output", type=Path, required=True, help="JSON receipt path")
     args = parser.parse_args()
-    if args.worktrees:
-        if args.base or args.candidate:
-            parser.error("--worktrees cannot be combined with --base or --candidate")
-    elif not (args.base and args.candidate):
-        parser.error("pass --worktrees REVISION or both --base and --candidate")
+    modes = sum(bool(mode) for mode in (args.worktrees, args.test_profiles, args.base))
+    if modes != 1 or bool(args.base) != bool(args.candidate):
+        parser.error(
+            "pass --worktrees, --test-profiles, or both --base and --candidate"
+        )
     output = args.output.resolve()
     if output.exists():
         parser.error(f"output already exists: {output}")
@@ -944,6 +1085,8 @@ def main() -> None:
     repo = Path(__file__).resolve().parents[1]
     if args.worktrees:
         compare_worktrees(repo, args.worktrees, output)
+    elif args.test_profiles:
+        compare_test_profiles(repo, args.test_profiles, output)
     else:
         compare(repo, args.base, args.candidate, output)
 

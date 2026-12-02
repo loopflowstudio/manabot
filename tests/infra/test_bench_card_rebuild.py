@@ -92,6 +92,44 @@ def test_state_edit_touches_the_type_declaration(
     assert source.read_text() == "// state edit\npub enum CardType {\n    Instant,\n}\n"
 
 
+def test_engine_edit_changes_source_without_changing_behavior(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / bench.BINDINGS_SOURCE
+    source.parent.mkdir(parents=True)
+
+    def committed_text(command: list[str], *, cwd: Path) -> str:
+        assert command == ["git", "show", f"HEAD:{bench.BINDINGS_SOURCE}"]
+        assert cwd == tmp_path
+        return "use crate::state;"
+
+    monkeypatch.setattr(bench, "run", committed_text)
+    bench.edit_source(tmp_path, bench.BINDINGS_SOURCE, "binding edit")
+    assert source.read_text() == "use crate::state;\n\n// binding edit\n"
+
+
+def test_profile_override_applies_to_cargo_before_the_test_filter() -> None:
+    mounts = {"tla": "tla"}
+    case = bench.TEST_EDITS[0]
+    current = bench.test_profile_command(mounts, case, incremental=False)
+    incremental = bench.test_profile_command(mounts, case, incremental=True)
+    assert case.paths == (bench.STATE_SOURCE, bench.card_source("tla"))
+    assert current == [
+        *bench.TEST,
+        "--test",
+        "tla",
+        "--",
+        bench.CARD_TESTS["tla"],
+        "--exact",
+    ]
+    assert incremental == [
+        *current[:2],
+        "--config",
+        "profile.test.incremental=true",
+        *current[2:],
+    ]
+
+
 def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
     roots = tmp_path / "managym/cards/tests"
     roots.mkdir(parents=True)
