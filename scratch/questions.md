@@ -161,3 +161,12 @@
   or waterbend first, both legal under CR 601.2h). Taking the alternative:
   delve names the reserved Food and exiles its successor after the
   sacrifice event.
+
+## Realign after review of 7a4f81f1d
+- R2 (cast sequence: stack appearance at announcement, mana window before
+  costs, costs along actual zone moves) deferred to its own Task rather than
+  Slice 18b's pending-delve field. Reversible; flagged for ship-review.
+- Open idea: since no installed card has a graveyard-exile mana ability,
+  Slices 16/18 could be reverted in favour of rejecting that definition
+  shape until a card needs it. Not taken: CR 605.1a makes such abilities
+  mana abilities, and the payer work is already built.
