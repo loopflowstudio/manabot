@@ -90,6 +90,20 @@ all three (questions.md MTG-611 #3):
 
 ## Remaining passes
 
+### Pass 8 status (e579e30a9, partly built)
+
+Built: DistributeCounters grouped (`placed`), look-and-select rest deferred
+via `FrameCompletion::LibraryBottom`, per-modification grant slots
+(`push_granted_trigger`), graveyard state-trigger sources in the index.
+First focused debug run (fail-fast) stopped at
+`cr_113_6k_a_graveyard_state_trigger_triggers_once`: the occurrence is
+detected from the graveyard Ogre, but life stays 20 after `settle` (it should
+be 21). Find out why the occurrence doesn't resolve as gain-life + draw (does
+`settle` decline it, or does resolution read the graveyard source's ability
+wrongly?). Then rerun the filter with `--no-fail-fast`; the other new tests
+and `revealing_two_copies_…` (engine lib) have not run. Projection (Q3)
+and the Python rebuild checks below are still to do.
+
 ### Pass 8 — leftovers of pass 7, occurrence identity, functioning zone, and the decision view
 
 - **Carried from pass 7:** `finish_look_and_select` still runs
