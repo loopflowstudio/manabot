@@ -1161,7 +1161,8 @@ pub struct Game {
         std::sync::Arc<std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>>,
     >,
     pub(crate) capture_drawing: Option<ObjectId>,
-    pub(crate) card_capture: Option<crate::flow::card_capture::CardCapture>,
+    /// The capture payload is allocated only for games that record it.
+    pub(crate) card_capture: Option<Box<crate::flow::card_capture::CardCapture>>,
     pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
