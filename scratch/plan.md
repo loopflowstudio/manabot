@@ -201,6 +201,8 @@ are starting points; Pass 1 decides them against real decisions.
 
 Jack Heart asked: "why aren't the fax rows/badges here basically just yet more programming coatings?" Decision: a badge is a short program in the shared program-token vocabulary, attached to a row (or an arrow), read by the same `ProgramEncoder`. Counters, added/chosen subtypes and colors, non-evergreen keywords, names, used abilities, ward price, pooled-mana riders, protection and copy exceptions are all programs; counts and amounts are number tokens read continuously. The encoder pools sequences of at most two tokens as an embedding sum (no GRU step) and runs the GRU only on longer ones, so the common case costs one lookup. There is no badge-kind enum, no badge projection and no deduplication rule. Rows keep typed columns only for universal engine state (life, tapped, power/toughness, zone, owner/controller). Programs stay in player-facing words and object joins, never storage coordinates or interpreter field labels. Confirm before build (alternative: flat badges without the program vocabulary).
 
+Badges have no rows. A badge with exactly one host and no other participant is encoded and summed into its host's row before attention (sum keeps multiplicity). Anything with several affected objects, a source that matters, or its own lifetime is an `effects` row with `affects` arrows instead. Pass 2 checks for a single-host case where pairing between two badges carries meaning beyond the host's typed columns.
+
 ### Program text
 
 - One `ProgramEncoder` (token embedding, continuous integer reading, one

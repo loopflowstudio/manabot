@@ -44,3 +44,4 @@ I also suspect that this is either going to be something that we throw away or t
 So: a totally new format living in parallel with v11 (not a numbered successor by default — propose how formats are named and managed), both runnable in one experiment, forked at a high level (separate encoder/preparation/model modules sharing reusable pieces) so either side can be deleted whole without untangling conditionals.
 Jack Heart: "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it"
 Jack Heart: "why aren't the fax rows/badges here basically just yet more programming coatings?"
+Jack Heart: "but now do badges need their own separate row or do they just get directly installed on the objects which they modify?"
