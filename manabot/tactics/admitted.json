@@ -13,7 +13,7 @@
           "trials": 32
         }
       },
-      "nodes": 59,
+      "nodes": 81,
       "seed": 0
     },
     "alpha_strike/fly_over_for_the_last_one": {
@@ -29,7 +29,7 @@
           "trials": 32
         }
       },
-      "nodes": 2307,
+      "nodes": 2322,
       "seed": 0
     },
     "alpha_strike/leave_no_creatures_to_crack_back": {
@@ -45,7 +45,7 @@
           "trials": 32
         }
       },
-      "nodes": 809,
+      "nodes": 826,
       "seed": 0
     },
     "alpha_strike/lone_attack_beats_a_wide_attack": {
@@ -61,7 +61,7 @@
           "trials": 32
         }
       },
-      "nodes": 253,
+      "nodes": 260,
       "seed": 0
     },
     "alpha_strike/never_hold_back_a_soldier": {
@@ -77,7 +77,7 @@
           "trials": 32
         }
       },
-      "nodes": 224,
+      "nodes": 234,
       "seed": 0
     },
     "alpha_strike/only_vigilant_bodies_go_twice": {
@@ -89,11 +89,11 @@
           "trials": 1
         },
         "random": {
-          "solved": 0,
+          "solved": 2,
           "trials": 32
         }
       },
-      "nodes": 246,
+      "nodes": 263,
       "seed": 0
     },
     "alpha_strike/stun_before_the_all_in": {
@@ -109,7 +109,7 @@
           "trials": 32
         }
       },
-      "nodes": 29,
+      "nodes": 42,
       "seed": 0
     },
     "alpha_strike/sweep_then_send_the_boulder": {
@@ -125,7 +125,7 @@
           "trials": 32
         }
       },
-      "nodes": 71,
+      "nodes": 76,
       "seed": 0
     },
     "alpha_strike/wide_attack_over_a_huge_blocker": {
@@ -141,7 +141,7 @@
           "trials": 32
         }
       },
-      "nodes": 626,
+      "nodes": 634,
       "seed": 0
     },
     "alpha_strike/widen_then_skip_the_crackback": {
@@ -157,7 +157,7 @@
           "trials": 32
         }
       },
-      "nodes": 3139,
+      "nodes": 3160,
       "seed": 0
     },
     "blocking/block_then_let_ruffians_die": {
@@ -173,7 +173,7 @@
           "trials": 32
         }
       },
-      "nodes": 6,
+      "nodes": 14,
       "seed": 0
     },
     "blocking/dont_block_inspector": {
@@ -189,7 +189,7 @@
           "trials": 32
         }
       },
-      "nodes": 97,
+      "nodes": 113,
       "seed": 0
     },
     "blocking/double_block_beats_menace": {
@@ -205,7 +205,7 @@
           "trials": 32
         }
       },
-      "nodes": 64,
+      "nodes": 73,
       "seed": 0
     },
     "blocking/let_indestructibility_save_a_trade": {
@@ -221,7 +221,7 @@
           "trials": 32
         }
       },
-      "nodes": 52,
+      "nodes": 64,
       "seed": 0
     },
     "blocking/lifelink_needs_real_damage": {
@@ -237,7 +237,7 @@
           "trials": 32
         }
       },
-      "nodes": 5,
+      "nodes": 11,
       "seed": 0
     },
     "blocking/split_reach_and_ground": {
@@ -253,7 +253,7 @@
           "trials": 32
         }
       },
-      "nodes": 12,
+      "nodes": 21,
       "seed": 0
     },
     "blocking/take_the_small_hit_to_keep_the_lord": {
@@ -269,7 +269,7 @@
           "trials": 32
         }
       },
-      "nodes": 70,
+      "nodes": 80,
       "seed": 0
     },
     "blocking/trade_to_move_counters": {
@@ -285,7 +285,7 @@
           "trials": 32
         }
       },
-      "nodes": 38,
+      "nodes": 46,
       "seed": 0
     },
     "blocking/two_first_strikers_versus_one_big": {
@@ -301,7 +301,7 @@
           "trials": 32
         }
       },
-      "nodes": 32,
+      "nodes": 42,
       "seed": 0
     },
     "blocking/use_the_five_toughness": {
@@ -317,7 +317,7 @@
           "trials": 32
         }
       },
-      "nodes": 12,
+      "nodes": 20,
       "seed": 0
     },
     "blocking/vehicle_can_block_now": {
@@ -333,7 +333,7 @@
           "trials": 32
         }
       },
-      "nodes": 420,
+      "nodes": 508,
       "seed": 0
     },
     "combat_tricks/first_strike_saves_the_blocker": {
@@ -349,7 +349,7 @@
           "trials": 32
         }
       },
-      "nodes": 8,
+      "nodes": 19,
       "seed": 0
     },
     "combat_tricks/get_reach_before_declarations": {
@@ -365,7 +365,7 @@
           "trials": 32
         }
       },
-      "nodes": 9,
+      "nodes": 19,
       "seed": 0
     },
     "combat_tricks/hold_pump_until_blocks": {
@@ -381,7 +381,7 @@
           "trials": 32
         }
       },
-      "nodes": 16,
+      "nodes": 22,
       "seed": 0
     },
     "combat_tricks/keep_a_combat_damage_shield": {
@@ -397,7 +397,7 @@
           "trials": 32
         }
       },
-      "nodes": 395,
+      "nodes": 406,
       "seed": 0
     },
     "combat_tricks/leave_two_for_the_double_hit": {
@@ -409,11 +409,11 @@
           "trials": 1
         },
         "random": {
-          "solved": 2,
+          "solved": 0,
           "trials": 32
         }
       },
-      "nodes": 30,
+      "nodes": 72,
       "seed": 0
     },
     "combat_tricks/make_the_ally_fly_before_blocks": {
@@ -429,7 +429,7 @@
           "trials": 32
         }
       },
-      "nodes": 14,
+      "nodes": 18,
       "seed": 0
     },
     "combat_tricks/pump_through_the_attackers_death": {
@@ -445,7 +445,7 @@
           "trials": 32
         }
       },
-      "nodes": 41,
+      "nodes": 46,
       "seed": 0
     },
     "combat_tricks/save_the_small_blocker": {
@@ -461,7 +461,7 @@
           "trials": 32
         }
       },
-      "nodes": 12,
+      "nodes": 23,
       "seed": 0
     },
     "combat_tricks/trade_the_minimum_to_razor_rings": {
@@ -477,7 +477,7 @@
           "trials": 32
         }
       },
-      "nodes": 82,
+      "nodes": 97,
       "seed": 0
     },
     "combat_tricks/untap_for_a_second_block": {
@@ -493,7 +493,7 @@
           "trials": 32
         }
       },
-      "nodes": 69,
+      "nodes": 101,
       "seed": 0
     },
     "holding_up/hold_flash_for_both_attackers": {
@@ -505,11 +505,11 @@
           "trials": 1
         },
         "random": {
-          "solved": 1,
+          "solved": 0,
           "trials": 32
         }
       },
-      "nodes": 11558,
+      "nodes": 11587,
       "seed": 0
     },
     "holding_up/hold_reversal_for_the_crackback": {
@@ -525,7 +525,7 @@
           "trials": 32
         }
       },
-      "nodes": 850,
+      "nodes": 944,
       "seed": 0
     },
     "holding_up/keep_rings_for_the_manland": {
@@ -541,7 +541,7 @@
           "trials": 32
         }
       },
-      "nodes": 784,
+      "nodes": 954,
       "seed": 0
     },
     "holding_up/keep_swords_for_firebreathing": {
@@ -557,7 +557,7 @@
           "trials": 32
         }
       },
-      "nodes": 1690,
+      "nodes": 2179,
       "seed": 0
     },
     "holding_up/leave_two_for_food": {
@@ -573,7 +573,7 @@
           "trials": 32
         }
       },
-      "nodes": 284,
+      "nodes": 1774,
       "seed": 0
     },
     "holding_up/make_the_bolt_wait_for_the_pump": {
@@ -589,7 +589,7 @@
           "trials": 32
         }
       },
-      "nodes": 2503,
+      "nodes": 6642,
       "seed": 0
     },
     "holding_up/reserve_the_flight_for_villain": {
@@ -605,7 +605,7 @@
           "trials": 32
         }
       },
-      "nodes": 3981,
+      "nodes": 4694,
       "seed": 0
     },
     "holding_up/save_a_blocker_from_combat_burn": {
@@ -621,7 +621,7 @@
           "trials": 32
         }
       },
-      "nodes": 718,
+      "nodes": 2297,
       "seed": 0
     },
     "holding_up/save_the_attack_trigger_answer": {
@@ -637,7 +637,7 @@
           "trials": 32
         }
       },
-      "nodes": 46,
+      "nodes": 318,
       "seed": 0
     },
     "holding_up/shrink_the_trampler_with_a_blocker": {
@@ -653,7 +653,7 @@
           "trials": 32
         }
       },
-      "nodes": 1357,
+      "nodes": 2031,
       "seed": 0
     },
     "lethal/air_nomad_exact_damage": {
@@ -669,7 +669,7 @@
           "trials": 32
         }
       },
-      "nodes": 7,
+      "nodes": 12,
       "seed": 0
     },
     "lethal/appas_lift": {
@@ -685,7 +685,7 @@
           "trials": 32
         }
       },
-      "nodes": 42,
+      "nodes": 51,
       "seed": 0
     },
     "lethal/avatar_flyer_alone": {
@@ -701,7 +701,7 @@
           "trials": 32
         }
       },
-      "nodes": 292,
+      "nodes": 312,
       "seed": 0
     },
     "lethal/burn_the_blocker": {
@@ -717,7 +717,7 @@
           "trials": 32
         }
       },
-      "nodes": 28,
+      "nodes": 37,
       "seed": 0
     },
     "lethal/counter_grants_trample": {
@@ -733,7 +733,7 @@
           "trials": 32
         }
       },
-      "nodes": 12,
+      "nodes": 18,
       "seed": 0
     },
     "lethal/dont_pay_life_to_attack": {
@@ -749,7 +749,7 @@
           "trials": 32
         }
       },
-      "nodes": 82,
+      "nodes": 89,
       "seed": 0
     },
     "lethal/lift_the_biggest_attacker": {
@@ -765,7 +765,7 @@
           "trials": 32
         }
       },
-      "nodes": 43,
+      "nodes": 51,
       "seed": 0
     },
     "lethal/menace_and_the_cap": {
@@ -781,7 +781,7 @@
           "trials": 32
         }
       },
-      "nodes": 10,
+      "nodes": 15,
       "seed": 0
     },
     "lethal/remove_the_reach_blocker": {
@@ -797,7 +797,7 @@
           "trials": 32
         }
       },
-      "nodes": 105,
+      "nodes": 112,
       "seed": 0
     },
     "lethal/seven_point_haste": {
@@ -813,7 +813,7 @@
           "trials": 32
         }
       },
-      "nodes": 30,
+      "nodes": 39,
       "seed": 0
     },
     "lethal/trample_includes_the_flyer": {
@@ -829,7 +829,7 @@
           "trials": 32
         }
       },
-      "nodes": 5,
+      "nodes": 11,
       "seed": 0
     },
     "lethal/two_flyers_and_prowess": {
@@ -845,7 +845,7 @@
           "trials": 32
         }
       },
-      "nodes": 52,
+      "nodes": 59,
       "seed": 0
     },
     "lethal/undercut_the_blockers": {
@@ -861,7 +861,7 @@
           "trials": 32
         }
       },
-      "nodes": 121,
+      "nodes": 124,
       "seed": 0
     },
     "lethal/use_the_sweep_mode": {
@@ -877,7 +877,7 @@
           "trials": 32
         }
       },
-      "nodes": 355,
+      "nodes": 364,
       "seed": 0
     },
     "mana/ascension_tap_spare_creature": {
@@ -893,7 +893,7 @@
           "trials": 32
         }
       },
-      "nodes": 119,
+      "nodes": 155,
       "seed": 0
     },
     "mana/fight_for_the_last_two_spells": {
@@ -909,7 +909,7 @@
           "trials": 32
         }
       },
-      "nodes": 107,
+      "nodes": 126,
       "seed": 0
     },
     "mana/last_agni_kai_fuels_double_strike": {
@@ -925,7 +925,7 @@
           "trials": 32
         }
       },
-      "nodes": 17,
+      "nodes": 1573,
       "seed": 0
     },
     "mana/lesson_not_the_exile_ability": {
@@ -941,7 +941,7 @@
           "trials": 32
         }
       },
-      "nodes": 49,
+      "nodes": 63,
       "seed": 0
     },
     "mana/pay_the_five_life_or_the_two_mana": {
@@ -957,7 +957,7 @@
           "trials": 32
         }
       },
-      "nodes": 14,
+      "nodes": 19,
       "seed": 0
     },
     "mana/save_unrestricted_red_for_bolt": {
@@ -973,7 +973,7 @@
           "trials": 32
         }
       },
-      "nodes": 43,
+      "nodes": 59,
       "seed": 0
     },
     "mana/untap_the_mana_rock_with_cat_owl": {
@@ -989,7 +989,7 @@
           "trials": 32
         }
       },
-      "nodes": 8,
+      "nodes": 14,
       "seed": 0
     },
     "mana/use_the_sunbaked_source_exactly_once": {
@@ -1005,7 +1005,7 @@
           "trials": 32
         }
       },
-      "nodes": 2,
+      "nodes": 29,
       "seed": 0
     },
     "mana/use_waterskin_for_second_color": {
@@ -1021,7 +1021,7 @@
           "trials": 32
         }
       },
-      "nodes": 4038,
+      "nodes": 5914,
       "seed": 0
     },
     "mana/waterbend_with_the_clue_not_the_attacker": {
@@ -1037,7 +1037,167 @@
           "trials": 32
         }
       },
-      "nodes": 8884,
+      "nodes": 11924,
+      "seed": 0
+    },
+    "playing_around/attack_under_a_reach_untap": {
+      "band": "heuristic_solvable",
+      "digest": "acb845008456facd6950477e21896f67a26188994ec6eb404764909c5e2ba519",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 3,
+          "trials": 32
+        }
+      },
+      "nodes": 90,
+      "seed": 0
+    },
+    "playing_around/deny_the_rings_excess_damage": {
+      "band": "beyond_heuristic",
+      "digest": "c21281c822970dcd36fa66248a6a1cce3100b7037797a9111d37dce99b463361",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 5,
+          "trials": 32
+        }
+      },
+      "nodes": 89,
+      "seed": 0
+    },
+    "playing_around/fly_over_the_protected_blocker": {
+      "band": "beyond_heuristic",
+      "digest": "ef8a98405b771847946eb40ac3fd1810b35c4d5f438d08134c36accceeb98721",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 4,
+          "trials": 32
+        }
+      },
+      "nodes": 105,
+      "seed": 0
+    },
+    "playing_around/keep_the_flyer_out_of_a_pumped_block": {
+      "band": "beyond_heuristic",
+      "digest": "5254fbe6f71bb7edcc1fc4df3f5963a617c62e14f852f320312666c3bbba3902",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 922,
+      "seed": 0
+    },
+    "playing_around/leave_quench_for_the_sweeper": {
+      "band": "beyond_heuristic",
+      "digest": "2a1aa9f5bb13312bd88f1d0a1c8a666a5c700db17d74b7eefca54758f0dcbacb",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 2,
+          "trials": 32
+        }
+      },
+      "nodes": 434,
+      "seed": 0
+    },
+    "playing_around/pay_for_the_counter": {
+      "band": "heuristic_solvable",
+      "digest": "7b4ad7e976170e03dad24451088358f3b9342782a61862478bae1f35d802e3af",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 4,
+          "trials": 32
+        }
+      },
+      "nodes": 247,
+      "seed": 0
+    },
+    "playing_around/pump_the_attacker_that_survives_burn": {
+      "band": "heuristic_solvable",
+      "digest": "52e71969329e4af152762ec4f0bd3bf275cc8e9a5fdc762315f88362d07ef076",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 5,
+          "trials": 32
+        }
+      },
+      "nodes": 238,
+      "seed": 0
+    },
+    "playing_around/reserve_burn_for_the_burn_spell": {
+      "band": "beyond_heuristic",
+      "digest": "0a2a61dcc4cd84da4ae815db38d2ac7d8c203be6849647c7d9342ff65ee8ea6f",
+      "ladder": {
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 258,
+      "seed": 0
+    },
+    "playing_around/send_three_into_flash_reinforcements": {
+      "band": "heuristic_solvable",
+      "digest": "87e6e9b1d616cdb8de4ef078dbff2ff02b0b7d1535df25da7fd8378d09918175",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 177,
+      "seed": 0
+    },
+    "playing_around/wait_to_grant_hexproof": {
+      "band": "heuristic_solvable",
+      "digest": "cad483b42798c5ca3fa0bdc9dfd0fc240a7a7fdf8fc408de001eaf6aa0fc7766",
+      "ladder": {
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 2,
+          "trials": 32
+        }
+      },
+      "nodes": 147,
       "seed": 0
     },
     "race/buy_one_turn_with_a_food": {
@@ -1053,7 +1213,7 @@
           "trials": 32
         }
       },
-      "nodes": 5409,
+      "nodes": 5567,
       "seed": 0
     },
     "race/clear_the_reach_before_lifelink": {
@@ -1069,7 +1229,7 @@
           "trials": 32
         }
       },
-      "nodes": 4302,
+      "nodes": 4500,
       "seed": 0
     },
     "race/drain_before_combat_damage": {
@@ -1085,7 +1245,7 @@
           "trials": 32
         }
       },
-      "nodes": 36,
+      "nodes": 45,
       "seed": 0
     },
     "race/leave_the_temperamental_clock_home": {
@@ -1101,7 +1261,7 @@
           "trials": 32
         }
       },
-      "nodes": 2489,
+      "nodes": 2573,
       "seed": 0
     },
     "race/life_from_the_right_death": {
@@ -1117,7 +1277,7 @@
           "trials": 32
         }
       },
-      "nodes": 142,
+      "nodes": 159,
       "seed": 0
     },
     "race/reverse_the_lifelink_race": {
@@ -1133,7 +1293,7 @@
           "trials": 32
         }
       },
-      "nodes": 87,
+      "nodes": 100,
       "seed": 0
     },
     "race/skip_only_their_combat": {
@@ -1149,7 +1309,7 @@
           "trials": 32
         }
       },
-      "nodes": 137,
+      "nodes": 148,
       "seed": 0
     },
     "race/take_a_turn_away_with_stun": {
@@ -1165,7 +1325,7 @@
           "trials": 32
         }
       },
-      "nodes": 95,
+      "nodes": 110,
       "seed": 0
     },
     "race/transform_a_clock_into_a_blocker": {
@@ -1181,7 +1341,7 @@
           "trials": 32
         }
       },
-      "nodes": 140,
+      "nodes": 2169,
       "seed": 0
     },
     "race/vigilant_flyer_pays_for_a_clock": {
@@ -1197,7 +1357,7 @@
           "trials": 32
         }
       },
-      "nodes": 818,
+      "nodes": 827,
       "seed": 0
     },
     "sequencing/earthbend_the_unblockable_land": {
@@ -1213,7 +1373,7 @@
           "trials": 32
         }
       },
-      "nodes": 64,
+      "nodes": 77,
       "seed": 0
     },
     "sequencing/glider_staff_before_attack": {
@@ -1229,7 +1389,7 @@
           "trials": 32
         }
       },
-      "nodes": 577,
+      "nodes": 698,
       "seed": 0
     },
     "sequencing/haste_enabler_before_ally": {
@@ -1245,7 +1405,7 @@
           "trials": 32
         }
       },
-      "nodes": 332,
+      "nodes": 435,
       "seed": 0
     },
     "sequencing/landfall_makes_trample": {
@@ -1261,7 +1421,7 @@
           "trials": 32
         }
       },
-      "nodes": 56,
+      "nodes": 66,
       "seed": 0
     },
     "sequencing/lay_the_land_and_cast": {
@@ -1277,7 +1437,7 @@
           "trials": 32
         }
       },
-      "nodes": 116,
+      "nodes": 166,
       "seed": 0
     },
     "sequencing/lesson_before_combat": {
@@ -1293,7 +1453,7 @@
           "trials": 32
         }
       },
-      "nodes": 40,
+      "nodes": 47,
       "seed": 0
     },
     "sequencing/let_the_lesson_resolve_before_crew": {
@@ -1309,7 +1469,7 @@
           "trials": 32
         }
       },
-      "nodes": 1885,
+      "nodes": 2844,
       "seed": 0
     },
     "sequencing/mark_the_inspector_before_the_sweep": {
@@ -1325,7 +1485,7 @@
           "trials": 32
         }
       },
-      "nodes": 18293,
+      "nodes": 18320,
       "seed": 0
     },
     "sequencing/rid_the_sentries_before_training": {
@@ -1341,7 +1501,7 @@
           "trials": 32
         }
       },
-      "nodes": 98,
+      "nodes": 147,
       "seed": 0
     },
     "sequencing/trigger_landfall_before_attacking": {
@@ -1357,7 +1517,7 @@
           "trials": 32
         }
       },
-      "nodes": 82,
+      "nodes": 91,
       "seed": 0
     },
     "stack/cash_in_the_doomed_blocker": {
@@ -1373,7 +1533,7 @@
           "trials": 32
         }
       },
-      "nodes": 4,
+      "nodes": 8,
       "seed": 0
     },
     "stack/cast_burn_after_azula_attacks": {
@@ -1389,7 +1549,7 @@
           "trials": 32
         }
       },
-      "nodes": 34,
+      "nodes": 91,
       "seed": 0
     },
     "stack/counter_ward_not_the_spell": {
@@ -1405,7 +1565,7 @@
           "trials": 32
         }
       },
-      "nodes": 131,
+      "nodes": 140,
       "seed": 0
     },
     "stack/give_hexproof_in_response": {
@@ -1421,7 +1581,7 @@
           "trials": 32
         }
       },
-      "nodes": 43,
+      "nodes": 49,
       "seed": 0
     },
     "stack/leave_the_tap_trigger_waiting": {
@@ -1437,7 +1597,7 @@
           "trials": 32
         }
       },
-      "nodes": 93,
+      "nodes": 103,
       "seed": 0
     },
     "stack/pick_the_lethal_trigger": {
@@ -1453,7 +1613,7 @@
           "trials": 32
         }
       },
-      "nodes": 30,
+      "nodes": 51,
       "seed": 0
     },
     "stack/sacrifice_in_response_to_lifelink": {
@@ -1469,7 +1629,7 @@
           "trials": 32
         }
       },
-      "nodes": 26,
+      "nodes": 64,
       "seed": 0
     },
     "stack/stifle_the_crewing": {
@@ -1485,7 +1645,7 @@
           "trials": 32
         }
       },
-      "nodes": 295,
+      "nodes": 304,
       "seed": 0
     },
     "stack/stifle_the_manland": {
@@ -1501,7 +1661,7 @@
           "trials": 32
         }
       },
-      "nodes": 118,
+      "nodes": 127,
       "seed": 0
     },
     "stack/stop_the_trigger_not_its_source": {
@@ -1517,7 +1677,7 @@
           "trials": 32
         }
       },
-      "nodes": 45,
+      "nodes": 75,
       "seed": 0
     },
     "threat_assessment/answer_the_next_trigger": {
@@ -1533,7 +1693,7 @@
           "trials": 32
         }
       },
-      "nodes": 120,
+      "nodes": 136,
       "seed": 0
     },
     "threat_assessment/deny_the_gun_its_reload": {
@@ -1549,7 +1709,7 @@
           "trials": 32
         }
       },
-      "nodes": 193,
+      "nodes": 205,
       "seed": 0
     },
     "threat_assessment/kill_the_supporting_four_power": {
@@ -1565,7 +1725,7 @@
           "trials": 32
         }
       },
-      "nodes": 45,
+      "nodes": 58,
       "seed": 0
     },
     "threat_assessment/know_which_land_is_a_threat": {
@@ -1581,7 +1741,7 @@
           "trials": 32
         }
       },
-      "nodes": 1463,
+      "nodes": 1475,
       "seed": 0
     },
     "threat_assessment/leave_the_counter_carrier_alive": {
@@ -1597,7 +1757,7 @@
           "trials": 32
         }
       },
-      "nodes": 1351,
+      "nodes": 1837,
       "seed": 0
     },
     "threat_assessment/leave_the_die_trigger_on_board": {
@@ -1613,7 +1773,7 @@
           "trials": 32
         }
       },
-      "nodes": 59,
+      "nodes": 72,
       "seed": 0
     },
     "threat_assessment/life_is_not_free_on_removal": {
@@ -1629,7 +1789,7 @@
           "trials": 32
         }
       },
-      "nodes": 198,
+      "nodes": 209,
       "seed": 0
     },
     "threat_assessment/remove_the_live_ascension": {
@@ -1645,7 +1805,7 @@
           "trials": 32
         }
       },
-      "nodes": 249,
+      "nodes": 288,
       "seed": 0
     },
     "threat_assessment/remove_the_lord_before_damage": {
@@ -1657,11 +1817,11 @@
           "trials": 1
         },
         "random": {
-          "solved": 2,
+          "solved": 3,
           "trials": 32
         }
       },
-      "nodes": 200,
+      "nodes": 217,
       "seed": 0
     },
     "threat_assessment/the_blocker_should_become_small": {
@@ -1677,7 +1837,7 @@
           "trials": 32
         }
       },
-      "nodes": 1767,
+      "nodes": 1788,
       "seed": 0
     }
   },

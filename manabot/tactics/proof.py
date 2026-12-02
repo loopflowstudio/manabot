@@ -1,33 +1,52 @@
-"""Prove a timely game win by searching both seats' native decisions.
+"""Check the authored win, allowed alternatives and traps against adversarial play.
 
-The hero needs one winning child and the villain needs one refutation. Each
-position gets one node budget and transposition table across the reference
-line, allowed prefixes, traps and cook check.
+Public positions may script either seat. A hidden-hand position must make
+each tested hero choice from a shared view, then force a win across worlds.
 """
 
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
-from manabot.tactics.choices import HERO, PlayedAction, PositionError
+from manabot.tactics.adversary import (
+    NODE_LIMIT,
+    NodeLimit,
+    Outcome,
+    Search,
+    adversary,
+    refute,
+)
+from manabot.tactics.choices import (
+    HERO,
+    ChoiceError,
+    PlayedAction,
+    PositionError,
+    resolve_choice,
+)
 from manabot.tactics.play import (
-    ObserveDecision,
     Play,
-    build_position,
+    branch,
+    build_worlds,
     commit,
     finished,
+    hero_view_key,
     matchup,
     play_line,
     solved,
 )
-from manabot.tactics.position import Position
+from manabot.tactics.position import Hand, Line, Position, remaining_cards
 import managym
-from managym import ActionEnum as ActionType
 
-NODE_LIMIT = 200_000
 ProofCode = Literal[
-    "win_failed", "prefix_loses", "trap_wins", "unintended_line", "adversary_incomplete"
+    "win_failed",
+    "prefix_loses",
+    "trap_wins",
+    "trap_never_wins",
+    "trap_favored_by_unlisted_card",
+    "unintended_line",
+    "worlds_distinguishable",
+    "adversary_incomplete",
 ]
 
 
@@ -36,16 +55,18 @@ class ProofFailure:
     code: ProofCode
     line: tuple[PlayedAction, ...] = ()
     trap: int | None = None
+    hand: Hand | None = None
+    """`playing_around`: the villain hand of the world the line was played in."""
+    card: str | None = None
+    """The unlisted format card used in an admission probe."""
 
 
 @dataclass(frozen=True)
-class Outcome:
-    """A representative terminal or deadline variation of a minimax result."""
+class TrapHands:
+    """A hand the trap beats when known and the hand in its belief refutation."""
 
-    won: bool
-    line: tuple[PlayedAction, ...]
-    turn: int
-    winner: int | None
+    wins: Hand
+    loses: Hand
 
 
 @dataclass(frozen=True)
@@ -55,182 +76,7 @@ class Proof:
     nodes: int
     failures: tuple[ProofFailure, ...]
     refutations: dict[int, Outcome] = field(default_factory=dict)
-    library_accessed: bool = False
-
-
-class NodeLimit(ValueError):
-    """The decision search used its entire node budget."""
-
-
-@dataclass(frozen=True)
-class Resolved:
-    """A searched decision's minimax value and its witness from that decision."""
-
-    won: bool
-    suffix: tuple[PlayedAction, ...]
-    turn: int
-    winner: int | None
-
-
-@dataclass
-class Search:
-    """Node budget and transposition table shared by probes of one position's deal.
-
-    Each visit counts against the budget, including table hits. The table is
-    keyed by the native state digest, which covers every mutable match fact,
-    the pending decision and its action space; the position's deadline is
-    fixed for a search, so a stored value holds wherever the state recurs.
-    A reserved allowance starts its own table because it may probe another
-    position or deal.
-    """
-
-    limit: int = NODE_LIMIT
-    used: int = field(default=0, init=False)
-    table: dict[str, Resolved] = field(default_factory=dict, init=False)
-
-    @property
-    def remaining(self) -> int:
-        return self.limit - self.used
-
-    def visit(self) -> None:
-        if self.remaining <= 0:
-            raise NodeLimit(f"adversary exceeded {self.limit:,} search nodes")
-        self.used += 1
-
-    @contextmanager
-    def reserve(self, limit: int) -> Iterator["Search"]:
-        """Lend part of the remaining allowance and charge only spent nodes."""
-        child = Search(min(limit, self.remaining))
-        try:
-            yield child
-        finally:
-            self.used += child.used
-
-
-def children(play: Play) -> Iterator[Play]:
-    for index in range(len(play.obs.action_space.actions)):
-        yield commit(play.fork(), index)
-
-
-def adversary(
-    start: Play,
-    position: Position,
-    search: Search,
-    *,
-    observe: ObserveDecision | None = None,
-) -> Outcome:
-    """Return a minimax result and one native variation witnessing it."""
-    # Iterators keep only the active ancestry when payment and target prompts
-    # have many offers, and avoid relying on the Python recursion limit.
-    parents: list[tuple[bool, Iterator[Play], str, int]] = []
-    play = start
-    while True:
-        search.visit()
-        if observe is not None:
-            observe(play.obs)
-        key = play.env.state_digest()
-        if (known := search.table.get(key)) is not None:
-            outcome = Outcome(
-                known.won, (*play.line, *known.suffix), known.turn, known.winner
-            )
-        elif not finished(play, position):
-            replies = children(play)
-            hero = play.obs.agent.player_index == HERO
-            parents.append((hero, replies, key, len(play.line)))
-            child = next(replies, None)
-            if child is None:
-                raise PositionError("live position has no legal actions")
-            play = child
-            continue
-        else:
-            outcome = Outcome(
-                solved(play, position),
-                play.line,
-                play.obs.turn.turn_number,
-                play.env.winner_index() if play.obs.game_over else None,
-            )
-        while parents:
-            prefers_win, replies, key, depth = parents[-1]
-            if outcome.won != prefers_win:
-                sibling = next(replies, None)
-                if sibling is not None:
-                    play = sibling
-                    break
-            # A preferred child or the last refuted sibling settles the node.
-            search.table[key] = Resolved(
-                outcome.won, outcome.line[depth:], outcome.turn, outcome.winner
-            )
-            parents.pop()
-        else:
-            return outcome
-
-
-# ---------------------------------------------------------------------------
-# Scoring villain
-
-
-Moves = tuple[int, ...]
-
-
-def path(line: Sequence[PlayedAction]) -> Moves:
-    return tuple(action.index for action in line)
-
-
-def passive_hero(obs: managym.Observation) -> int:
-    """Attack with every creature and pass; never cast, activate or play a land."""
-    actions = obs.action_space.actions
-    for wanted in (
-        lambda a: a.action_type == ActionType.DECLARE_ATTACKER and a.declared is True,
-        lambda a: a.action_type == ActionType.PRIORITY_PASS_PRIORITY,
-        lambda a: a.action_type == ActionType.DECLINE_CHOICE or a.declared is False,
-    ):
-        for index, action in enumerate(actions):
-            if wanted(action):
-                return index
-    return 0
-
-
-def passive_rollout(play: Play, position: Position, search: Search) -> Play:
-    """Play a passive hero against the native heuristic villain to the deadline."""
-    heuristic = managym.Heuristic()
-    while not finished(play, position):
-        search.visit()
-        choose = (
-            passive_hero
-            if play.obs.agent.player_index == HERO
-            else heuristic.select_action
-        )
-        play = commit(play, choose(play.obs))
-    return play
-
-
-def villain_reply(
-    play: Play, position: Position, search: Search, plans: list[Moves]
-) -> int:
-    """Choose the scoring villain's reply, appending to `plans` the lines it adopts.
-
-    `plans` starts with the authored win. On a plan the villain plays its next
-    move, so a hero on the reference line meets the authored threat without a
-    search. Off every plan, a hero without a forced win meets the proved
-    refutation, kept as a plan. A hero who still wins meets the first reply
-    under which a hero that only attacks and passes misses the deadline, so a
-    solve has to answer the threat; failing that, the native heuristic replies.
-    """
-    here = path(play.line)
-    depth = len(here)
-    for plan in plans:
-        if len(plan) > depth and plan[:depth] == here:
-            return plan[depth]
-    outcome = adversary(play, position, search)
-    if not outcome.won:
-        plans.append(path(outcome.line))
-        return outcome.line[depth].index
-    for index in range(len(play.obs.action_space.actions)):
-        rollout = passive_rollout(commit(play.fork(), index), position, search)
-        if not solved(rollout, position):
-            plans.append(path(rollout.line))
-            return index
-    return managym.Heuristic().select_action(play.obs)
+    trap_hands: dict[int, TrapHands] = field(default_factory=dict)
 
 
 def tested_prefix(
@@ -244,97 +90,256 @@ def tested_prefix(
 
 
 def cook(
-    root: Play,
+    roots: tuple[Play, ...],
     position: Position,
     search: Search,
     prefixes: Sequence[tuple[PlayedAction, ...]],
-    observe: ObserveDecision,
-) -> Outcome | None:
-    """Find a winning departure at a hero decision on an authored prefix.
+) -> tuple[PlayedAction, ...] | None:
+    """Find an unlisted hero move that still forces the win.
 
-    A villain reply cannot itself be a cook. A reply absent from the
-    authored paths calls for a hero continuation chosen by the proof.
-    A completed allowed prefix exempts every continuation at that boundary.
+    Follow authored villain replies to reach later hero decisions. Completing
+    any allowed prefix exempts every continuation at that boundary.
     """
-    pending = [(root, prefixes)]
+    pending = [(roots, prefixes)]
     while pending:
-        play, remaining = pending.pop()
-        observe(play.obs)
-        if any(not line for line in remaining):
-            continue
+        plays, remaining = pending.pop()
         branches: dict[int, list[tuple[PlayedAction, ...]]] = {}
         for line in remaining:
             branches.setdefault(line[0].index, []).append(line[1:])
-        if play.obs.agent.player_index == HERO:
-            for index in range(len(play.obs.action_space.actions)):
+        lead = plays[0]
+        if lead.obs.agent.player_index == HERO:
+            for index in range(len(lead.obs.action_space.actions)):
                 if index in branches:
                     continue
-                outcome = adversary(
-                    commit(play.fork(), index), position, search, observe=observe
-                )
-                if outcome.won:
-                    return outcome
+                after = branch(plays, index)
+                if len(after) == 1:
+                    outcome = adversary(after[0], position, search)
+                    if outcome.won:
+                        return outcome.line
+                elif refute(after, position, search, events=True) is None:
+                    # A multi-world cook names the departure from the shared view.
+                    return after[0].line
         for index, tails in reversed(branches.items()):
             if all(tails):
-                pending.append((commit(play.fork(), index), tails))
+                pending.append((branch(plays, index), tails))
     return None
 
 
-def deviation(
+def first_losing_step(
     root: Play,
-    line: tuple[PlayedAction, ...],
+    line: Sequence[PlayedAction],
     position: Position,
     search: Search,
-    observe: ObserveDecision,
 ) -> Outcome | None:
-    """Find a villain departure from the reference line that stops the win.
-
-    The recorded suffix already wins when the villain stays on the reference;
-    after the first different reply the hero can adapt.
-    """
-    reference = root.fork()
+    """Return the refutation after the first hero step of `line` that loses."""
+    play = root.fork()
     for action in line:
-        if action.seat != HERO:
-            for index in range(len(reference.obs.action_space.actions)):
-                if index == action.index:
-                    continue
-                outcome = adversary(
-                    commit(reference.fork(), index), position, search, observe=observe
-                )
-                if not outcome.won:
-                    return outcome
-        reference = commit(reference, action.index)
+        play = commit(play, action.index)
+        if action.seat == HERO:
+            outcome = adversary(play, position, search)
+            if not outcome.won:
+                return outcome
     return None
 
 
-def library_counts(obs: managym.Observation) -> tuple[int, int]:
-    library = managym.ZoneEnum.LIBRARY
-    agent = obs.agent.zone_counts[library]
-    opponent = obs.opponent.zone_counts[library]
-    return (agent, opponent) if obs.agent.player_index == HERO else (opponent, agent)
+class WorldsDistinguishable(PositionError):
+    """A tested line lets the hero tell the worlds apart before villain acts."""
+
+    def __init__(self, line: tuple[PlayedAction, ...]) -> None:
+        super().__init__("the hero view differs between worlds on a tested line")
+        self.line = line
 
 
-def library_touched(
-    obs: managym.Observation, start: tuple[int, int], deadline: int
-) -> bool:
-    counts = library_counts(obs)
-    players = (obs.agent, obs.opponent)
-    if obs.turn.turn_number <= deadline:
-        return (
-            counts != start
-            or obs.action_space.action_space_type == managym.ActionSpaceEnum.SCRY
-            or any(p.known_library or p.turn_history.cards_drawn for p in players)
+def same_view(members: Sequence[Play], position: Position) -> bool:
+    """Every member awaits a live hero decision and shows the hero one view."""
+    return (
+        all(
+            play.obs.agent.player_index == HERO and not finished(play, position)
+            for play in members
         )
+        and len({hero_view_key(play.obs, events=True) for play in members}) == 1
+    )
 
-    # A forced pass can end at the next turn's decision. Discount its normal
-    # draw while retaining card moves that happened before the deadline.
-    if obs.turn.turn_number > deadline + 1:
-        return True
-    expected = list(start)
-    for player in players:
-        if player.is_active and player.turn_history.cards_drawn:
-            expected[player.player_index] -= 1
-    return counts != tuple(expected)
+
+def replay_window(
+    members: Sequence[Play], position: Position, line: Line
+) -> list[tuple[Play, ...]]:
+    """Replay hero-only choices in every world; return the members after each.
+
+    Each choice resolves in the first world and applies at the same index in
+    the others; every decision on the way must show the hero one view.
+    """
+    steps: list[tuple[Play, ...]] = []
+    current = tuple(members)
+    for choice in line:
+        if not same_view(current, position):
+            raise WorldsDistinguishable(current[0].line)
+        index = resolve_choice(current[0].obs, choice)
+        current = branch(current, index)
+        steps.append(current)
+    return steps
+
+
+def win_window_loses(
+    roots: Sequence[Play], position: Position, window: Line, search: Search
+) -> bool:
+    """Test the win prefix while the hero still faces the authored decisions."""
+    current = roots
+    for choice in window:
+        reference = current[0]
+        view = hero_view_key(reference.obs)
+        index = resolve_choice(reference.obs, choice)
+        current = tuple(
+            commit(member.fork(), index)
+            for member in current
+            if member.obs.agent.player_index == HERO
+            and not finished(member, position)
+            and hero_view_key(member.obs) == view
+        )
+        # Once a reply exposes a different decision, the preceding search
+        # already required that the hero can win there by adapting.
+        if refute(current, position, search) is not None:
+            return True
+    return False
+
+
+def unlisted_card_failure(
+    position: Position,
+    seed: int,
+    cards: Sequence[str],
+    node_limit: int,
+) -> ProofFailure | None:
+    """Find a trap that beats a single off-deck card that breaks the win proof.
+
+    One library basic becomes the candidate card. Test the win in the
+    widened belief and the trap with the new hand known.
+    Each candidate gets its own search budget, separate from the stored proof.
+    """
+    deck = position.decks.villain
+    filler = remaining_cards(deck, position.setup.villain) - Counter(
+        position.villain_reserve()
+    )
+    (basic,) = filler
+    # The authored proof already established that every tested step is hero-only.
+    window = position.win[: position.tactic_steps]
+    reference_hand = position.worlds[0]
+    for card in sorted(set(cards).difference(deck)):
+        widened_deck = {**deck, basic: deck[basic] - 1, card: 1}
+        widened = position.model_copy(
+            update={
+                "decks": position.decks.model_copy(update={"villain": widened_deck})
+            }
+        )
+        plays = build_worlds(widened, seed, matchup(widened))
+        # Keep the authored reference first even if the substitution changes hand order.
+        roots = sorted(plays, key=lambda play: play.root_hand != reference_hand)
+        search = Search(node_limit)
+        try:
+            if not win_window_loses(roots, widened, window, search):
+                continue
+            for member in roots:
+                hand = member.root_hand
+                if card not in hand:
+                    continue
+                for i, trap in enumerate(position.traps):
+                    try:
+                        (after,) = replay_window((member,), widened, trap)[-1]
+                    except (ChoiceError, WorldsDistinguishable):
+                        # The trap must be playable through its tested steps.
+                        continue
+                    outcome = adversary(after, widened, search)
+                    if outcome.won:
+                        return ProofFailure(
+                            "trap_favored_by_unlisted_card",
+                            outcome.line,
+                            trap=i,
+                            hand=hand,
+                            card=card,
+                        )
+        except NodeLimit:
+            return ProofFailure("adversary_incomplete", card=card)
+    return None
+
+
+def prove_worlds(
+    roots: tuple[Play, ...],
+    reference: Play,
+    position: Position,
+    seed: int,
+    search: Search,
+) -> Proof:
+    """Prove a `playing_around` position over its worlds as one information set."""
+    window = position.win[: len(tested_prefix(reference.line, position.tactic_steps))]
+
+    failures: list[ProofFailure] = []
+    refutations: dict[int, Outcome] = {}
+    trap_hands: dict[int, TrapHands] = {}
+    try:
+        win_steps = replay_window(roots, position, window)
+        prefix_steps = [
+            replay_window(roots, position, line) for line in position.allow_prefixes
+        ]
+        traps = [replay_window(roots, position, trap)[-1] for trap in position.traps]
+        for after in win_steps:
+            if (lost := refute(after, position, search)) is not None:
+                return Proof(
+                    seed,
+                    reference.line,
+                    search.nodes,
+                    (ProofFailure("win_failed", lost.outcome.line, hand=lost.hand),),
+                )
+        # The reader's variation past the window, in the first world, must
+        # not need a cooperative villain reply either.
+        loss = first_losing_step(roots[0], reference.line, position, search)
+        if loss is not None:
+            return Proof(
+                seed,
+                reference.line,
+                search.nodes,
+                (ProofFailure("win_failed", loss.line, hand=roots[0].root_hand),),
+            )
+
+        for steps in prefix_steps:
+            if len(steps) > position.tactic_steps:
+                raise PositionError("allowed prefixes must stay within tactic_steps")
+            for after in steps:
+                if (lost := refute(after, position, search)) is not None:
+                    failures.append(
+                        ProofFailure("prefix_loses", lost.outcome.line, hand=lost.hand)
+                    )
+                    break
+
+        for i, after in enumerate(traps):
+            for play in after:
+                hand = play.root_hand
+                outcome = adversary(play, position, search)
+                if outcome.won:
+                    break
+            if not outcome.won:
+                failures.append(
+                    ProofFailure("trap_never_wins", outcome.line, trap=i, hand=hand)
+                )
+            elif (lost := refute(after, position, search, events=True)) is None:
+                failures.append(
+                    ProofFailure("trap_wins", outcome.line, trap=i, hand=hand)
+                )
+            else:
+                refutations[i] = lost.outcome
+                trap_hands[i] = TrapHands(hand, lost.hand)
+
+        prefixes = [
+            win_steps[-1][0].line,
+            *(steps[-1][0].line for steps in prefix_steps),
+        ]
+        if (departure := cook(roots, position, search, prefixes)) is not None:
+            failures.append(ProofFailure("unintended_line", departure))
+    except WorldsDistinguishable as error:
+        failures.append(ProofFailure("worlds_distinguishable", error.line))
+    except NodeLimit:
+        failures.append(ProofFailure("adversary_incomplete"))
+    return Proof(
+        seed, reference.line, search.nodes, tuple(failures), refutations, trap_hands
+    )
 
 
 def prove(
@@ -343,38 +348,22 @@ def prove(
     *,
     setup: managym.GameSetup | None = None,
     node_limit: int = NODE_LIMIT,
-    budget: Search | None = None,
 ) -> Proof:
-    start_libraries: tuple[int, int] | None = None
-    library_accessed = False
-
-    def observe(obs: managym.Observation) -> None:
-        nonlocal start_libraries, library_accessed
-        if start_libraries is None:
-            start_libraries = library_counts(obs)
-        elif not library_accessed:
-            library_accessed = library_touched(obs, start_libraries, position.win_by)
-
-    root = build_position(
-        position,
-        seed,
-        setup if setup is not None else matchup(position),
-        observe=observe,
+    roots = build_worlds(
+        position, seed, setup if setup is not None else matchup(position)
     )
-    win = play_line(root.fork(), position, position.win, observe=observe)
+    root = roots[0]
+    win = play_line(root.fork(), position, position.win)
     if not solved(win, position):
-        return Proof(
-            seed,
-            win.line,
-            0,
-            (ProofFailure("win_failed", win.line),),
-            library_accessed=library_accessed,
-        )
+        failure = ProofFailure("win_failed", win.line, hand=root.root_hand or None)
+        return Proof(seed, win.line, 0, (failure,))
+    search = Search(node_limit)
+    if len(roots) > 1:
+        return prove_worlds(roots, win, position, seed, search)
 
     prefixes = [tested_prefix(win.line, position.tactic_steps)]
-    allowed_plays: list[Play] = []
     for line in position.allow_prefixes:
-        allowed = play_line(root.fork(), position, line, observe=observe)
+        allowed = play_line(root.fork(), position, line)
         if (
             allowed.line[-1].seat != HERO
             or sum(a.seat == HERO for a in allowed.line) > position.tactic_steps
@@ -383,43 +372,33 @@ def prove(
                 "allowed prefixes must end with a hero choice within tactic_steps"
             )
         prefixes.append(allowed.line)
-        allowed_plays.append(allowed)
 
-    search = budget if budget is not None else Search(node_limit)
-    start = search.used
     failures: list[ProofFailure] = []
     refutations: dict[int, Outcome] = {}
     try:
-        if (
-            refuted := deviation(root, win.line, position, search, observe)
-        ) is not None:
-            failures.append(ProofFailure("win_failed", refuted.line))
-        else:
-            # An allowed prefix is an alternative solution, so it must also win.
-            for allowed in allowed_plays:
-                outcome = adversary(allowed, position, search, observe=observe)
-                if not outcome.won:
-                    failures.append(ProofFailure("prefix_loses", outcome.line))
-            for i, trap in enumerate(position.traps):
-                trapped = play_line(root.fork(), position, trap, observe=observe)
-                if trapped.line[-1].seat != HERO:
-                    raise PositionError(
-                        "each trap must end with the tested hero choice"
-                    )
-                outcome = adversary(trapped, position, search, observe=observe)
-                if outcome.won:
-                    failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
-                else:
-                    refutations[i] = outcome
-            if (outcome := cook(root, position, search, prefixes, observe)) is not None:
-                failures.append(ProofFailure("unintended_line", outcome.line))
+        # Every hero step of the reference line and of each allowed prefix
+        # must keep a forced win, including after villain branches: a
+        # cooperative villain reply must not rescue a losing hero move.
+        if (loss := first_losing_step(root, win.line, position, search)) is not None:
+            return Proof(
+                seed, win.line, search.nodes, (ProofFailure("win_failed", loss.line),)
+            )
+        for allowed_line in prefixes[1:]:
+            loss = first_losing_step(root, allowed_line, position, search)
+            if loss is not None:
+                failures.append(ProofFailure("prefix_loses", loss.line))
+
+        for i, trap in enumerate(position.traps):
+            trapped = play_line(root.fork(), position, trap)
+            if trapped.line[-1].seat != HERO:
+                raise PositionError("each trap must end with the tested hero choice")
+            outcome = adversary(trapped, position, search)
+            if outcome.won:
+                failures.append(ProofFailure("trap_wins", outcome.line, trap=i))
+            else:
+                refutations[i] = outcome
+        if (departure := cook((root,), position, search, prefixes)) is not None:
+            failures.append(ProofFailure("unintended_line", departure))
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
-    return Proof(
-        seed,
-        win.line,
-        search.used - start,
-        tuple(failures),
-        refutations,
-        library_accessed,
-    )
+    return Proof(seed, win.line, search.nodes, tuple(failures), refutations)

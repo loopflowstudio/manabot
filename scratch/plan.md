@@ -53,9 +53,10 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 ## Passes
 
 ### Pass 1 — Remove the prototype; one game end to end, watched — NEXT
-- Delete `manabot/tactics/ingest/`, `tests/tactics/test_tactics_ingest.py`, `test_tactics_coverage.py`, the four `tests/tactics/fixtures/` prototype files, `experiments/reports/pro_game_ingest.md`, `.lf/qa/tactics.md`, stale `scratch/qa.html`, `qa.page.html`, `tour.yaml`, `ship-review*.html`. `git checkout 2ca9c41b8 --` the PR's edits to `manabot/tactics/{admission,ladder,play,position,proof,score,validation}.py`, `admitted.json`, `tests/tactics/test_tactics_{admission,position_proof}.py`, `docs/evaluation.md`, `tests/test_package_boundaries.py` (then add `manabot.pro_games.__main__`).
+- Prototype cleanup resolved in the sync onto MTG-535 at `338a84b70`. Removed the ingestion code, tests, fixtures and report. Tactics code, tests, admissions, QA and evaluation docs take the synced MTG-535 versions.
 - managym Arena-log state record + writer (+ reader if cheap, else MTG-666); route `export_arena.py` through the writer; existing `tests/eval/test_arena_log_conformance.py` must stay green; update `docs/arena-export.md`.
 - `manabot/pro_games` schema (decisions 1–4), sources, cards, transcribe, identity, compile, validate; tests for schema, gap handling, negative card ids, identity matching, and parser conformance of a compiled log.
+- Add `manabot.pro_games.__main__` to the Torch-free checks in `tests/test_package_boundaries.py`.
 - Transcribe **Reid Duke vs. Nathan Steuer, PT Phyrexia QF G5** (`eFBR-fFpV5g`, chapter "Game 5").
 - Teaches / report in the plan: plays checked against the video vs. plays wrong; states per game; log size; `claude -p` calls and cost for one game (sets the corpus estimate for Pass 3).
 - Hand the log + `cards.json` to MTG-666 as its fixture (`lf steer MTG-666`), and tell MTG-665 the writer exists.
@@ -90,7 +91,7 @@ Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings
 - `docs/pro-games.md`: corpus layout (`content/pro_games/`), 10-player roster, CLI (`catalog`, `transcribe`, `compile`, `validate`, `report`), state-authoritative transcript model, `cards.json` negative IDs, prerequisites and caching.
 - `docs/arena-export.md`: shared `managym.arena_log` state record (`ArenaGame`, `ArenaPlayer`, `ArenaState`, `ArenaZone`, `ArenaObject`, `write_log`), native `%Y-%m-%d %H:%M:%S` timestamps, `viewer_seats`, card ID conventions, `managym.export_arena` routing, and pinned-reader limits.
 - `README.md`: added `arena-export.md` and `pro-games.md` to Guides and map; noted `content/pro_games/` in the `content/` row.
-- `docs/evaluation.md`: reverted to `2ca9c41b8` (removed the rejected prototype's `## Tactics ingestion` section).
+- `docs/evaluation.md`: the synced MTG-535 version describes the current tactics suite.
 
 ### Details settled / open questions from writing docs
 

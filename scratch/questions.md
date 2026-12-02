@@ -13,3 +13,7 @@ Earlier assumptions still standing:
 - Corpus at `content/pro_games/`; compiled Arena logs are build output under `.runs/pro-games/`, not committed.
 - Decklists from MTGTop8; `magic.gg`, `melee.gg`, `mtggoldfish.com` cited only. Chatter from Arctic Shift + `yt-dlp` comments; no commenter usernames committed.
 - Unstacking PR #669 from MTG-535 (`lf sync main`) is left to ship-review.
+
+The sync applied the planned prototype cleanup because its remaining callers
+depended on the conflicted tactics APIs. The QA pages and reading order from
+MTG-535 replaced the prototype's copies.

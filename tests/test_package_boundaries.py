@@ -252,7 +252,10 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.eval.tla_control",
     "manabot.env.offers",
+    "manabot.recipes.tla_trophy_pools",
+    "manabot.recipes.tla_trophy_cohort",
     *(
         f"manabot.tactics.{path.stem}"
         for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
@@ -558,7 +561,6 @@ _BACKEND_ROOTS = frozenset(
         "manabot/eval/local.py",
         "manabot/sim/native_game.py",
         "manabot/sim/sim.py",
-        "manabot/tactics/__main__.py",
     )
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
@@ -567,10 +569,12 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/baseline.py": {"train", "evaluate"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
+    "manabot/recipes/tla_trophy.py": {"train_settings"},
     "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
+    "manabot/tactics/run.py": {"score_worker"},
     "manabot/verify/competency.py": {"_micro_worker"},
     "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},
@@ -707,9 +711,12 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.hand_checkpoint",
+    "manabot.belief.hand_prediction",
+    "manabot.belief.hand_training",
+    "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
-    "manabot.tactics.ingest.__main__",
 )
 
 

@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from manabot.tactics.admission import SUITE_ROOT
+from manabot.tactics.adversary import Search, adversary
 from manabot.tactics.choices import HERO, VILLAIN, PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
@@ -15,11 +17,13 @@ from manabot.tactics.play import (
 from manabot.tactics.position import (
     AbilityTarget,
     CardChoice,
+    Decline,
+    Pass,
     Target,
     read_position,
 )
-from manabot.tactics.proof import Search, adversary, passive_hero, prove
-from manabot.tactics.score import score_deal
+from manabot.tactics.proof import prove
+from manabot.tactics.score import legal_argmax, passive_hero, score_deal
 import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -95,11 +99,8 @@ def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
         for action in outcome.line
     )
 
-    # The refutation fits this budget when the proof searches the villain's
-    # deviation directly instead of rediscovering the attack and block line.
-    proof = prove(position, 0, node_limit=8)
+    proof = prove(position, 0)
     assert [failure.code for failure in proof.failures] == ["win_failed"]
-    assert proof.failures[0].line == outcome.line
 
 
 def test_traps_and_cooks_use_the_deadline_and_node_budget() -> None:
@@ -261,6 +262,78 @@ def test_allowed_prefixes_must_win() -> None:
     assert proof.failures[0].line[-1].turn == 2
 
 
+def test_allowed_prefix_loses_at_its_first_losing_hero_step() -> None:
+    """A cooperative villain reply after a losing move cannot rescue a prefix."""
+    position = read_position(
+        SUITE_ROOT / "positions/race/clear_the_reach_before_lifelink.json"
+    )
+    plains = CardChoice(kind="play_land", card="Plains")
+    prefix = (
+        CardChoice(kind="attack", card="First-Time Flyer"),
+        CardChoice(kind="attack", card="Turtle-Duck"),
+        Pass(),
+        Decline(),  # villain leaves the Flyer unblocked
+        CardChoice(kind="cast", card="Enter the Avatar State"),
+        Target(side="hero", card="First-Time Flyer"),
+        Pass(),
+        Decline(),  # villain keeps both attackers home
+        Decline(),
+        plains,  # villain's land
+        plains,  # hero's land, turn 3
+    )
+    rescued = position.model_copy(
+        update={"allow_prefixes": (prefix,), "tactic_steps": 6}
+    )
+    end = play_line(build_position(rescued, 0, matchup(rescued)), rescued, prefix)
+    assert [action.seat for action in end.line].count(VILLAIN) == 5
+    assert adversary(end, rescued, Search()).won
+
+    proof = prove(rescued, 0)
+    assert "prefix_loses" in [failure.code for failure in proof.failures]
+    loss = next(f for f in proof.failures if f.code == "prefix_loses")
+    assert loss.line[1].subjects == ("hero/Turtle-Duck",)
+    assert loss.line[-1].turn == 2
+
+
+def test_passive_hero_loses_when_the_villain_can_block() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/combat_tricks/leave_two_for_the_double_hit.json"
+    )
+
+    def passive(_env: managym.Env, obs: managym.Observation) -> int:
+        return passive_hero(obs)
+
+    result = score_deal(position, 0, matchup(position), passive)
+    assert not result.solved
+    assert any(
+        action.seat == VILLAIN
+        and action.action_type == "DeclareBlocker"
+        and action.declared
+        for action in result.line
+    )
+
+
+def test_scoring_villain_attacks_whenever_a_passive_hero_would_lose() -> None:
+    """The authored line spares Momo; the scoring villain sends the Cat-Owl."""
+    position = read_position(
+        SUITE_ROOT / "positions/race/vigilant_flyer_pays_for_a_clock.json"
+    )
+
+    def passive(_env: managym.Env, obs: managym.Observation) -> int:
+        return passive_hero(obs)
+
+    result = score_deal(position, 0, matchup(position), passive)
+    assert not result.solved
+    assert any(
+        action.seat == VILLAIN
+        and action.turn == 2
+        and action.action_type == "DeclareAttacker"
+        and action.subjects == ("villain/Cat-Owl",)
+        and action.declared
+        for action in result.line
+    )
+
+
 @pytest.mark.parametrize(
     "key",
     (
@@ -285,3 +358,11 @@ def test_scoring_villain_poses_the_threat_a_passive_hero_must_answer(
         for action in result.line
         if action.seat == HERO
     )
+
+
+def test_greedy_choice_ignores_padding_and_rejects_non_finite_logits() -> None:
+    padded = np.array([0.1, 0.7, 0.2, np.nan, 9.0], dtype=np.float32)
+    assert legal_argmax(padded, 3) == 1
+    for bad in (np.nan, np.inf):
+        with pytest.raises(ValueError, match="non-finite"):
+            legal_argmax(np.array([0.1, bad, 0.2], dtype=np.float32), 3)

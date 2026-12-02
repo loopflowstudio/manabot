@@ -1,57 +1,50 @@
 Read when the change touches the tactics suite (`manabot/tactics`, its positions, `admitted.json`) or the `validate` / `score` / `calibrate` commands.
 
+- After a main merge that touches `managym/`, rebuild the extension first
+  (CLAUDE.md maturin command, about 75 s on the M4 Max) or positions can fail
+  to build against a stale `.so`.
 - Retained checkpoints: `.runs/tactics-calibration/checkpoints/{w64,w160l8}/000NNNNN-raw.safetensors`
   (updates 0, 100, 200, 400, 700, 1000, 1500, 2000) with the cohort map
   `.runs/tactics-calibration/checkpoints.json`. A fresh checkout fetches them
   with `doppler run -p manabot -c prd -- uv run --extra reports etude fetch …`
   (see `experiments/reports/tactics_calibration.md`).
 - Score: `uv run python -m manabot.tactics score --checkpoint <file> --out .runs/<x>`
-  takes about 5–7 s on the M4 Max (4 CPU workers). `--solver random` and
-  `--solver heuristic` take about 1 s. Rerunning into the same `--out`
-  overwrites and must stay byte-identical; `cmp` the two `results.json`.
-  `--solver random` uses one solver seed per deal (seed = deal seed), so it is
-  not the ladder's 32-seed rate; 0/36 on 2026-11-30 matched the ladder exactly.
-- Validate the whole suite (no paths) in the background: 135 s for 36
-  accepts on 2026-11-30. One position takes about 3 s.
-- Broken candidates: copy a suite position into `.runs/<x>/cand/` and edit it
-  (unknown hand card, a target that fails the win, an extra field, empty
-  `traps`, a trap equal to the win, a 7-card deck, a duplicate permanent with
-  a bare target). Each must come back `abandon`/`modify` with its code;
-  `--admit` on a file outside `manabot/tactics/positions/` must abandon and
-  leave `admitted.json` unchanged (`git diff --stat`).
+  takes about 5 s wall for all 115 positions (4 CPU workers);
+  `w160l8` update 2000 solves 44/115 (3/10 `playing_around`), 39/91 on
+  `--subset tla`, 20/40 on `--subset tla-launch`. `--backend mlx` gives the
+  same 20/40 but needs `uv run --extra mlx ...`: plain `uv run` syncs the
+  extra away, and a missing extra fails every position with the same
+  `ImportError` line. `--solver heuristic` (59/115, the `heuristic_solvable`
+  count) takes about 2.5 s, `--solver flat_mc --subset tla-launch` (27/40)
+  about 22 s, `--solver random` (32 trials each) about 12 s. Rerunning into
+  the same `--out` overwrites and must stay byte-identical; `cmp` the two
+  `results.json`, and against an earlier pass's retained `results.json`
+  when the change should not move scores.
+- A corrupt checkpoint file exits 1 and writes a report with every position
+  `failed` and the `NotAContainer` reason repeated per position.
+- Validate the whole suite (no paths) in the background: about 245 s for 115
+  accepts and 113,396 proof nodes on 2026-12-01 (the ten hidden-hand
+  positions dominate). Per-position `nodes` must equal `admitted.json`. One
+  position takes 1–5 s.
+- Broken candidates: copy a suite position into `.runs/<x>/cand/` and edit it.
+  Expected codes: villain hand card → `hidden_villain_card`; mixed villain
+  library → `nonuniform_library`; old category slug, empty `traps`, an extra
+  `goal`, unknown card → `build_error` (pydantic / build message);
+  `win_by` too small or villain life low enough to end early → `build_error`
+  naming the line step that never ran; trap equal to the win → `modify`
+  `trap_wins`; dropping `allow_prefixes` from a position whose alternative
+  root move also wins → `modify` `unintended_line`. On a `playing_around`
+  copy (`pay_for_the_counter`): removing the counterspell from villain's deck
+  (pad Islands to 39) → `abandon` "needs at least two possible hands";
+  `villain_hidden_cards: 0` or the field on another category → `build_error`;
+  the win as a trap → `modify` `trap_wins` naming the hand. `--admit` on a file
+  outside `manabot/tactics/positions/` must abandon and leave `admitted.json`
+  unchanged (`git status`).
 - Calibrate: `uv run python -m manabot.tactics calibrate --checkpoints
-  .runs/tactics-calibration/checkpoints.json --out .runs/<x>` takes about
-  60 s and must reproduce `experiments/reports/tactics_calibration.md`
-  (ρ 0.731 `w160l8`, 0.233 `w64`).
+  .runs/tactics-calibration/checkpoints.json --subset tla-launch --out .runs/<x>`
+  takes about 13 s for 16 checkpoints × 40 positions. On 2026-11-30, with
+  the plan-free villain, it reproduced every row of the frozen
+  `experiments/reports/tactics_win_or_lose_calibration.md` (ρ 0.667 `w160l8`,
+  0.295 `w64`).
 - No tactics process should survive a run: `ps -axo pid,ppid,command | grep
   manabot.tactics`.
-
-Ingestion (`manabot/tactics/ingest`, `python -m manabot.tactics.ingest`):
-
-- The shared source cache is `.runs/tactics-ingest-cache/` (6 MB and 650 KB
-  TLA replay prefixes, `cards.csv`, `abilities.csv`, coverage documents and
-  Claude replies). Pass `--cache-dir` to reuse it; a new directory fetches
-  from `data.17landscapes.com` (300 KB takes about 2 s, yields 23 mythic games
-  and no lethal turns, so it shows only the empty funnel).
-- `run --source coverage` with the shared cache replays stored Claude replies
-  in under 1 s and makes no model call: 17 games, 7 turning points, 0
-  positions.
-- `run --source 17lands --max-bytes 6000000` takes about 7 minutes wall
-  (most of it proofs); run it in the background. Compare
-  `positions/*.json` byte for byte against the previous run directory named
-  in `scratch/plan.md` (eight files since pass 4).
-- `verify --set TLA <position>` takes 5–20 s per file, except
-  `tla_fe825bf413d3f152_t9`, whose Flat MC check grows without bound in the
-  native mana-payment search (deferred engine Task); skip it or kill it by
-  PID.
-- Wrong input: a missing `--out`, unknown `--source`, `--set ZZZ`,
-  `--max-bytes 0`, a missing file and a non-JSON file each exit non-zero with
-  one line.
-- An interrupted `run` writes nothing (output is written at the end), so a
-  rerun into the same `--out` starts clean; a finished `--out` is refused
-  with "already holds data". `kill -INT` does not reach a job started with
-  `&` from a non-interactive shell; stop it by PID with TERM.
-- Position files from before pass 6 carry `limited_set` and now fail with
-  `extra_forbidden`; the format was never published.
-- Headless, `lf page open` keeps serving and does not return; stop it by
-  PID after it prints the URL.

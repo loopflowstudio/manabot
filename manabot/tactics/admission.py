@@ -10,7 +10,7 @@ from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import SHA256_PATTERN, StrictModel, canonical_sha256
 from manabot.tactics.ladder import RANDOM_CEILING, Band, Ladder
-from manabot.tactics.play import deck_issues, suite_format
+from manabot.tactics.play import deck_issues
 from manabot.tactics.position import Position, Subset, read_position
 from manabot.tactics.score import RANDOM_TRIALS
 from manabot.tactics.validation import Validation, review
@@ -82,9 +82,13 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
 
 
 def position_digest(position: Position) -> str:
+    """Hash the position file's content, omitting an unset hidden-card count."""
+    record = position.model_dump(mode="json")
+    if position.villain_hidden_cards is None:
+        del record["villain_hidden_cards"]
     return canonical_sha256(
         {
-            "position": position.model_dump(mode="json"),
+            "position": record,
             "card_digest": managym.world_identity()["card_digest"],
         }
     )
@@ -96,13 +100,9 @@ def read_index(path: Path) -> AdmissionIndex:
 
 def make_admission(position: Position, validation: Validation) -> Admission:
     ladder = validation.ladder
-    if (
-        ladder is None
-        or len(validation.proofs) != 1
-        or review(validation).decision != "accept"
-    ):
+    proof = validation.proof
+    if ladder is None or proof is None or review(validation).decision != "accept":
         raise ValueError(f"{position.key} has no complete accepted validation")
-    (proof,) = validation.proofs
     return Admission(
         digest=position_digest(position),
         band=ladder.band,
@@ -144,7 +144,7 @@ def load_suite(root: Path, subset: Subset = "all") -> Suite:
             raise ValueError(f"{position.key} is missing from {INDEX_NAME}")
         if admission.digest != position_digest(position):
             raise ValueError(f"{position.key} has a stale admission digest")
-        tla = not deck_issues(position, suite_format(tla=True))
+        tla = not deck_issues(position, tla=True)
         if position.key in launch and not tla:
             raise ValueError(
                 f"TLA launch position {position.key} has an ineligible deck"

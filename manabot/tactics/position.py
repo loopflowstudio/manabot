@@ -1,5 +1,7 @@
 """The authored facts of a tactics position and its one-decision choices."""
 
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -19,6 +21,7 @@ Category = Literal[
     "sequencing",
     "mana",
     "stack",
+    "playing_around",
 ]
 Subset = Literal["all", "tla", "tla-launch"]
 
@@ -89,21 +92,14 @@ Choice = Annotated[
     Field(discriminator="kind"),
 ]
 Line = tuple[Choice, ...]
+Hand = tuple[str, ...]
 
 
 class PermanentSetup(StrictModel):
-    name: str | None = Field(default=None, exclude_if=lambda value: value is None)
-    # Existing positions retain their serialized shape and admission digest.
-    token: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    name: str
     tapped: bool = False
     counters: dict[str, PositiveInt] = Field(default_factory=dict)
     damage: NonNegativeInt = 0
-
-    @model_validator(mode="after")
-    def check_definition(self) -> Self:
-        if (self.name is None) == (self.token is None):
-            raise ValueError("a permanent names either a card or a token key")
-        return self
 
 
 class SeatSetup(StrictModel):
@@ -122,6 +118,29 @@ class Decks(StrictModel):
     villain: dict[str, PositiveInt]
 
 
+def remaining_cards(deck: dict[str, int], setup: SeatSetup) -> Counter[str]:
+    """Copies left after setup, with negative counts for missing setup cards."""
+    counts = Counter(deck)
+    counts.subtract(setup.hand)
+    counts.subtract(perm.name for perm in setup.battlefield)
+    return counts
+
+
+def possible_hands(cards: list[tuple[str, int]], size: int) -> Iterator[Hand]:
+    """Choose by card name and multiplicity, visiting each distinct hand once."""
+    available = sum(count for _, count in cards)
+    if not size:
+        yield ()
+    elif size <= available:
+        for i, (name, count) in enumerate(cards):
+            available -= count
+            # Choose at least one copy here and leave a fillable remainder.
+            minimum = max(1, size - available)
+            for copies in range(min(count, size), minimum - 1, -1):
+                for rest in possible_hands(cards[i + 1 :], size - copies):
+                    yield (name,) * copies + rest
+
+
 class Position(StrictModel):
     name: Annotated[str, Field(pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")]
     category: Category
@@ -135,6 +154,8 @@ class Position(StrictModel):
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
     win_by: PositiveInt
     """The last turn on which the hero's game win counts; play stops after it."""
+    villain_hidden_cards: PositiveInt | None = None
+    """`playing_around` only: the number of hidden cards dealt at the tested root."""
 
     @property
     def key(self) -> str:
@@ -146,7 +167,37 @@ class Position(StrictModel):
             raise ValueError("win must cover the tested tactic steps")
         if any(not line for line in (*self.allow_prefixes, *self.traps)):
             raise ValueError("each prefix and trap needs at least one choice")
+        if (self.villain_hidden_cards is not None) != (
+            self.category == "playing_around"
+        ):
+            raise ValueError(
+                "villain_hidden_cards is required on playing_around and only there"
+            )
         return self
+
+    @property
+    def worlds(self) -> tuple[Hand, ...]:
+        """The villain hand dealt in each world, empty in the single-world categories."""
+        if self.villain_hidden_cards is None:
+            return ((),)
+        return tuple(
+            possible_hands(
+                list(self.villain_reserve().items()), self.villain_hidden_cards
+            )
+        )
+
+    def villain_reserve(self) -> dict[str, int]:
+        """Copies to reserve for any root hand, with the most plentiful card first."""
+        if self.villain_hidden_cards is None:
+            return {}
+        remaining = remaining_cards(self.decks.villain, self.setup.villain)
+        return {
+            name: min(count, self.villain_hidden_cards)
+            for name, count in sorted(
+                remaining.items(), key=lambda item: (-item[1], item[0])
+            )
+            if count > 0
+        }
 
 
 def read_position(path: Path) -> Position:

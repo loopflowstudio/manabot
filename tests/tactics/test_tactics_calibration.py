@@ -1,13 +1,15 @@
+from collections.abc import Sequence
 import json
 from pathlib import Path
 
 import pytest
 
+from manabot.policy.protocol import BackendName
 from manabot.tactics import calibration
 from manabot.tactics.__main__ import main
 from manabot.tactics.admission import SUITE_ROOT, Suite
 from manabot.tactics.calibration import read_cohort
-from manabot.tactics.run import Aggregate, PositionResult, SuiteResult
+from manabot.tactics.run import Aggregate, PositionResult, SolverSpec, SuiteResult
 from manabot.tactics.score import DealResult
 
 
@@ -42,9 +44,20 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
     scored = {"a": [0, 2, 2, 8], "b": [0, 0, 6, 8]}
     calls: list[Path] = []
 
-    def score(suite: Suite, checkpoint: Path, *, workers: int) -> SuiteResult:
+    def score(
+        suite: Suite,
+        checkpoints: Sequence[SolverSpec],
+        *,
+        workers: int,
+        backend: BackendName,
+    ) -> tuple[SuiteResult, ...]:
         assert workers == 2
+        assert backend == "mlx"
         assert suite.subset == "tla-launch"
+        return tuple(score_one(suite, checkpoint) for checkpoint in checkpoints)
+
+    def score_one(suite: Suite, checkpoint: SolverSpec) -> SuiteResult:
+        assert isinstance(checkpoint, Path)
         calls.append(checkpoint)
         wins = scored[checkpoint.parent.name][int(checkpoint.stem)]
         positions = tuple(
@@ -60,6 +73,7 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
             suite.identity,
             str(checkpoint),
             "a" * 64,
+            "mlx",
             positions,
             {},
             {},
@@ -67,7 +81,7 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
             suite.subset,
         )
 
-    monkeypatch.setattr(calibration, "score_suite", score)
+    monkeypatch.setattr(calibration, "score_suites", score)
     out = tmp_path / "out"
     assert (
         main(
@@ -81,6 +95,8 @@ def test_calibrate_ranks_within_group_and_retains_checkpoint_evidence(
                 "2",
                 "--subset",
                 "tla-launch",
+                "--backend",
+                "mlx",
             ],
             root=SUITE_ROOT,
         )

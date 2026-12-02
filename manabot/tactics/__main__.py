@@ -1,17 +1,14 @@
-"""Prove game wins against every legal reply and score ten MTG tactics categories."""
+"""Score win-or-lose tactics against a refuting villain with closed decklists."""
 
 import argparse
 import json
-from multiprocessing.connection import Connection
 from pathlib import Path
 import sys
+from typing import get_args
 
-from manabot.backends import local_cpu_backend
-from manabot.policy.protocol import BackendPolicy
 from manabot.tactics.admission import (
     SUITE_ROOT,
     Admission,
-    SuitePosition,
     load_suite,
     make_admission,
     position_files,
@@ -19,35 +16,9 @@ from manabot.tactics.admission import (
     require_position_path,
 )
 from manabot.tactics.calibration import calibrate, write_calibration
-from manabot.tactics.position import read_position
-from manabot.tactics.run import (
-    SolverSpec,
-    error_message,
-    position_result,
-    score_entry,
-    score_suite,
-    write_results,
-)
-from manabot.tactics.score import Baseline
+from manabot.tactics.position import Category, read_position
+from manabot.tactics.run import SolverSpec, score_suites, write_results
 from manabot.tactics.validation import Validation, review, validate, validation_error
-
-
-def score_worker(
-    connection: Connection, entries: tuple[SuitePosition, ...], solver: SolverSpec
-) -> None:
-    player: Baseline | BackendPolicy
-    if isinstance(solver, Path):
-        try:
-            backend = local_cpu_backend("torch")
-            player, _space = backend.load_policy(solver)
-        except Exception as error:
-            for entry in entries:
-                connection.send(position_result(entry, failed=error_message(error)))
-            return
-    else:
-        player = solver
-    for entry in entries:
-        connection.send(score_entry(entry, player))
 
 
 def validate_paths(
@@ -120,25 +91,51 @@ def parse_solver(value: str) -> SolverSpec:
 
 def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m manabot.tactics", description=__doc__
+        prog="python -m manabot.tactics",
+        description=__doc__,
+        epilog=f"Categories include {', '.join(get_args(Category))}.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser(
         "validate",
         help="Prove the win, allowed prefixes and trap losses, then run the ladder",
+        description=(
+            "Prove a game win by the deadline against every legal reply. "
+            "Outside playing_around, any unseen villain cards are basic lands "
+            "whose identities the solver is never shown. "
+            "For playing_around, derive the possible hidden hands from the deck and "
+            "prove one strategy across all hands. Each trap must win with at least "
+            "one hand known and fail when the hand is hidden. Check whether an "
+            "unlisted format card can break the win while a trap can beat it."
+        ),
     )
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)
     validate_parser.add_argument("--max-attempts", type=positive_int, default=3)
-    validate_parser.add_argument("--admit", action="store_true")
+    validate_parser.add_argument(
+        "--admit",
+        action="store_true",
+        help="Record accepted positions from their suite paths",
+    )
 
     score_parser = commands.add_parser(
-        "score", help="Score the suite against a refuting villain"
+        "score",
+        help="Score the suite against a refuting villain",
+        description=(
+            "Score game wins against a refuting villain. Outside playing_around, any "
+            "unseen villain cards are basic lands whose identities the solver is never "
+            "shown. A playing_around position is solved only when hero wins in every "
+            "world derived from the authored deck."
+        ),
     )
     source = score_parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
+        "--checkpoint",
+        dest="solver",
+        metavar="CHECKPOINT",
+        type=checkpoint_file,
+        help="policy checkpoint that plays the hero greedily",
     )
     source.add_argument(
         "--solver",
@@ -157,12 +154,19 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
 
     for command in (score_parser, calibrate_parser):
         command.add_argument(
+            "--backend",
+            choices=("torch", "mlx"),
+            default="torch",
+            help="CPU float32 backend that opens checkpoints (default %(default)s)",
+        )
+        command.add_argument(
             "--subset",
             choices=("all", "tla", "tla-launch"),
             default="all",
             help=(
-                "all admitted positions, every position with TLA Limited decks, "
-                "or the frozen 40-position TLA launch roster (default: all)"
+                "Choose all admitted positions, every position with TLA Limited decks "
+                "(including playing_around), or the frozen 40-position TLA launch roster "
+                "(default %(default)s)."
             ),
         )
 
@@ -178,11 +182,15 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             )
         suite = load_suite(root, args.subset)
         if args.command == "calibrate":
-            calibration = calibrate(suite, args.checkpoints, workers=args.workers)
+            calibration = calibrate(
+                suite, args.checkpoints, workers=args.workers, backend=args.backend
+            )
             report = write_calibration(args.out, calibration)
             incomplete = calibration.verdict == "incomplete"
         else:
-            result = score_suite(suite, args.solver, workers=args.workers)
+            (result,) = score_suites(
+                suite, (args.solver,), workers=args.workers, backend=args.backend
+            )
             report = write_results(args.out, result)
             incomplete = bool(result.failures)
         print(report, end="")

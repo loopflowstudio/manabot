@@ -25,7 +25,7 @@ policy.cache_programs()  # inference with fixed weights: encode the catalog once
 logits, values = policy.evaluate(policy.prepare(observation, inference=True))
 ```
 
-`observation` is the dictionary of numpy buffers `VectorEnv` already produces.
+`observation` is a native `ObservationBatch` or an `ObservationSelection` over it.
 `prepare` checks it as the PyTorch policy does and builds the same `Prepared`
 batch (`manabot.policy.prepare`): every integer lookup (definition rows, record
 vocabulary, legal actions, packed GRU schedules, shared-effect routes, belief
@@ -39,7 +39,8 @@ and values `[B]` (signed expected outcome `P(win) - P(loss)` for
 `categorical_wdl`, scalar `[B]` otherwise); `policy.forward_distribution(batch)`
 returns the raw critic output (`[B,1]` or `[B,3]` logits).
 
-`backend.load_policy` reads only the container. An older `.pt` policy raises
+`backend.load_policy` reads the container and returns a policy in evaluation
+mode. An older `.pt` policy raises
 `NotAContainer`, saying to
 [convert it](README.md#convert-an-older-pt-checkpoint) first:
 
@@ -263,6 +264,20 @@ Torch (and vice versa) with matching `log_prob`. Both backends accept only
 payloads with a `ValueError` naming "unknown sampler checkpoint format", which
 says to fit the sampler again or read it with manabot 0.2.5.
 
+### Conditional opponent hands
+
+`resolve("mlx").hand_prediction.load_hand_predictor(path, device=...)` loads a
+hand predictor trained by either backend. The predictor runs in float32 on CPU
+by default. Pass `device="mps"` to score on Metal. It encodes the viewer's
+observation using cached catalog programs, then scores each proposed deck
+and partial hand on its own card axis.
+
+Set `SelfPlay.hand_belief` with MLX self-play to fit the predictor from recorded
+closed games on the configured device. Switching between Torch and MLX on
+resume carries over the predictor weights, AdamW moments and parameter update
+counts, journal cursor, replay buffer, and private NumPy RNG.
+[Closed-decklist search and co-training](../README.md#learned-opponent-hand-predictor)
+
 ### Architecture mirror and execution
 
 Both backends use the input versions admitted by `ObservationConfig`. Each MLX
@@ -290,10 +305,12 @@ anywhere in the batch. It restores the
 bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
-For fixed-weight inference, `policy.prepare_inference()` casts weights once to
-the selected compute dtype and caches the full encoded catalog. Attention runs
-eagerly. `clear_cache()`, a device change via `to(device)`, and a precision
-change via `set_precision(...)` invalidate the cached catalog encodings.
+For fixed-weight inference, `policy.prepare_inference()` enters evaluation mode,
+casts weights once to the selected compute dtype and caches the full encoded
+catalog. `cache_programs()` requires evaluation mode. Attention runs eagerly.
+`clear_cache()`, a device change via `to(device)`, and a precision change via
+`set_precision(...)` invalidate the cached catalog encodings. Clear the cache
+before evaluating with updated weights.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ
@@ -323,8 +340,8 @@ full `RL` surface (`UpdateBackend`), including scalar and categorical WDL critic
 terms (`categorical_lambda_returns`, `categorical_value_loss`,
 `outcome_probabilities`, `expected_outcome`) and PPO standardization
 (`standardized_advantages`). `manabot.backends.mlx.learner.Learner`
-differentiates whatever loss closure an update hands it, clips the global
-gradient norm and applies Adam (eps 1e-5, bias correction). Both maintained
+differentiates the loss closure an update hands it, clips the global gradient
+norm and applies bias-corrected Adam with epsilon 1e-5. Both maintained
 updates run on MLX. PPO prefetches one host batch ahead in `AdmittedRows`.
 Each logical optimizer step reads its execution chunks' policy and objective
 checks together with the diagnostic scalars. A rejection rebuilds the first
@@ -372,13 +389,36 @@ The recorder keeps the pre-step sample if Adam produces a nonfinite parameter.
 Unsampled steps skip the measurement reductions and weight snapshots.
 Disabling sampling preserves the collected actions and learned weights.
 
-The step runs eagerly: packed GRU schedules and legal-action counts change
-with every batch, so a compiled graph would retrace per call; only the GRU cell
-and its reverse are compiled. Each `PackedGRU` gathers and projects its tokens
-once, and its recurrence is an `mx.custom_function` with a hand-written VJP:
-autograd never traces the per-step slices, whose whole-input zero cotangents
-would make the backward quadratic in the number of steps. Collection samples
-once per group across execution chunks.
+The forward, backward and gradient-clipping stages run eagerly: packed GRU
+schedules and legal-action counts change with every batch, so a compiled graph
+would retrace per call. Only the GRU cell, its reverse, and the Adam optimizer
+step are compiled (`mx.compile`). Each `PackedGRU` gathers and projects its
+tokens once, and its recurrence is an `mx.custom_function` with a hand-written
+VJP: autograd never traces the per-step slices, whose whole-input zero
+cotangents would make the backward quadratic in the number of steps.
+Collection samples once per group across execution chunks.
+
+`Adam` compiles each leaf's moment update and parameter step into one fused
+kernel by default. MLX reuses the trace for the same gradient paths, moment
+layout, and array shapes and dtypes. A restore with lagged leaves can add a
+trace. The optimizer passes the learning rate as a float32 array, so rate
+changes reuse the trace. `Adam.state` is a flat dictionary keyed by MLX tree
+path (`step`, `learning_rate`, `<leaf>.m`, `<leaf>.v` and, for a leaf restored
+behind the global step, `<leaf>.lag`); the lags enter the step read-only. The
+parity tests require exact agreement on CPU and
+exact moments and step counts on Metal. Metal weights use `rtol=1e-6` and
+`atol=1e-7` to allow for fused rounding. For eager parity checks or debugging,
+replace the optimizer before setting the learning rate, loading saved state,
+or stepping.
+
+```python
+from manabot.backends.mlx.learner import Learner
+from manabot.backends.mlx.optimizer import Adam
+
+learner = Learner(policy, minibatch_rows=64)
+learner.optimizer = Adam(compiled=False)
+```
+
 Portable exports contain the policy’s float32 parameters and lookup buffers.
 
 ### Profile captured learner minibatches

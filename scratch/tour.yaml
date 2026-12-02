@@ -1,43 +1,41 @@
-at: 5ce57224444ef5c9f96f42d640a48bfa4f176d3e
+at: 611b383990fdc50186e6d405fa07b6f0b8701538
 first:
-  - path: experiments/reports/pro_game_ingest.md
-    why: Cached funnel, proof nodes, and Flat MC results.
   - path: docs/evaluation.md
-    why: Run ingestion and verify with the source set.
-  - path: manabot/tactics/ingest/__main__.py
-    why: Persist candidate evidence and report the offline verdict.
-  - path: manabot/tactics/ingest/turn.py
-    why: Source turns, tested moves, and difficulty diagnostics.
+    why: Scoring commands, admission rules, and calibration
+  - path: manabot/tactics/positions/playing_around/pay_for_the_counter.json
+    why: A lethal spell through a possible counter
   - path: manabot/tactics/position.py
-    why: Shared tactical positions contain the playable state.
-  - path: manabot/tactics/proof.py
-    why: Deviation walk, controls, and library access in one proof.
-  - path: manabot/tactics/validation.py
-    why: Required deal count and library-sensitive confirmation.
-  - path: manabot/tactics/ingest/verification.py
-    why: Bound proof and confirmation across ranked completions.
-  - path: manabot/tactics/ingest/turn_search.py
-    why: Keep timed choices and skip redundant manual payments.
-  - path: manabot/tactics/ingest/reconstruct.py
-    why: Catalog lookups, unsupported state, and activation matching.
-  - path: manabot/tactics/ladder.py
-    why: One solve count for every solver across proved deals.
+    why: Which hands the authored deck can produce
   - path: manabot/tactics/play.py
-    why: Native injection and replay of the tested decision.
-  - path: manabot/tactics/ingest/replay_archive.py
-    why: Bounded public archive and turn snapshot extraction.
-  - path: manabot/tactics/ingest/coverage.py
-    why: Archived reports, cached extraction, and incomplete evidence.
-  - path: manabot/tactics/ingest/coverage_html.py
-    why: Source paragraphs and registered decks.
+    why: World construction, hand identity, and canonical hero views
+  - path: manabot/tactics/adversary.py
+    why: Forced wins across villain replies and indistinguishable hands
+  - path: manabot/tactics/proof.py
+    why: Authored lines, unlisted moves, and format card substitutions
+  - path: manabot/tactics/validation.py
+    why: Proof and baseline evidence behind each verdict
+  - path: manabot/tactics/admission.py
+    why: Admitted identities and the frozen launch roster
+  - path: manabot/tactics/score.py
+    why: Solver decisions and villain replies across worlds
+  - path: manabot/tactics/run.py
+    why: CPU workers and lost-hand reports
+  - path: manabot/tactics/__main__.py
+    why: Validation, admission recording, scoring, and calibration commands
+  - path: tests/tactics/test_tactics_playing_around.py
+    why: Concealed replies and the Heartless Act counterexample
   - path: tests/tactics/test_tactics_position_proof.py
-    why: Refute greedy blocks within the search budget.
-  - path: tests/tactics/test_tactics_ingest.py
-    why: Cover distinct completions, refutations, payments, and format selection.
+    why: Public wins, refutations, and scoring witnesses
   - path: tests/tactics/test_tactics_admission.py
-    why: Reject a seed-dependent Accumulate Wisdom prelude.
-  - path: tests/tactics/test_tactics_coverage.py
-    why: Cached CLI outputs, invalid evidence, and Wayback pacing.
-  - path: tests/test_package_boundaries.py
-    why: Ingestion imports with Torch blocked.
-hide: []
+    why: Reproduces proof node counts from stored admissions
+  - path: experiments/reports/tactics_win_or_lose_calibration.md
+    why: Frozen prediction and measured checkpoint results
+  - path: manabot/tactics/CATALOG.md
+    why: Candidate coverage and remaining card dependencies
+  - path: manabot/tactics/admitted.json
+    why: Recorded evidence for all 115 positions
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy positions replayed through live Commands
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall shells for the ten added printings

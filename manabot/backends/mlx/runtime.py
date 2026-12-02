@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import mlx.core as mx
 from mlx.utils import tree_flatten
 
 from manabot.backends.mlx.arrays import all_finite, mlx_device, training_precision
 from manabot.backends.mlx.learner import Learner
-from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.policy import MLXActorCritic, ObjectEncoder
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.catalog import fresh_policy_tables
@@ -58,7 +58,9 @@ def synchronize(device: str) -> None:
 
 def memory_metrics(device: str) -> dict[str, int]:
     return (
-        {"memory/active_mlx_bytes": mx.get_active_memory()} if device == "mps" else {}
+        {"memory/active_mlx_bytes": mx.get_active_memory()}
+        if device in {"mps", "gpu"}
+        else {}
     )
 
 
@@ -84,17 +86,30 @@ def create_learner(
     )
 
 
-@dataclass(frozen=True)
+@dataclass
 class Runtime:
-    """The same configured precision constructs fresh and restored policies."""
+    """Coherent policy precision and memory windows for one MLX backend."""
 
     precision: MLXPrecision | None
+    _memory_at_reset: int = field(default=0, init=False)
     configure = staticmethod(configure)
     scoped = staticmethod(scoped)
     preserve_rng = staticmethod(preserve_rng)
     synchronize = staticmethod(synchronize)
     memory_metrics = staticmethod(memory_metrics)
     create_learner = staticmethod(create_learner)
+
+    def vram_peak_bytes(self, device: str) -> int | None:
+        if device in {"mps", "gpu"}:
+            return max(mx.get_peak_memory(), self._memory_at_reset)
+        return None
+
+    def reset_peak_memory(self, device: str) -> None:
+        if device in {"mps", "gpu"}:
+            # MLX resets to zero even while buffers are still live. Those
+            # buffers can be freed before the next allocation or reading.
+            self._memory_at_reset = mx.get_active_memory()
+            mx.reset_peak_memory()
 
     @staticmethod
     def admit_execution(device: str, *, live_tokens: bool) -> None:
@@ -109,6 +124,7 @@ class Runtime:
         precision: Precision | None = None,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
+        object_encoder: bool = False,
     ) -> MLXActorCritic:
         requested = training_precision(precision) if precision is not None else None
         if (
@@ -144,7 +160,8 @@ class Runtime:
                 return pretrained
             # The published table binds the writer's reading widths and vocabulary.
             dims, tables = pretrained.dims, pretrained._static.tables
-        policy = MLXActorCritic(
+        policy_type = ObjectEncoder if object_encoder else MLXActorCritic
+        policy = policy_type(
             dims,
             tables,
             config,

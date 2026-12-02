@@ -287,6 +287,7 @@ def test_half_damped_update_after_cached_inference(
     )
     before = learners[0].parameters()
     # A fixed-weight collection cache must not sever catalog gradients in training.
+    agents[0].eval()
     agents[0].cache_programs()
     result = update_damped_iteration(module, learners[0], batch, LEARNING, 1)
     assert result["numerical"]["optimizer_steps"] > 1

@@ -1,6 +1,7 @@
 """Score admitted positions in CPU children and retain deterministic reports."""
 
-from collections.abc import Callable, Iterable
+from collections import deque
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from itertools import groupby
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.protocol import BackendName, BackendPolicy, InferenceScope
 from manabot.sim.child import ChildProcess
 from manabot.tactics.admission import Suite, SuitePosition
 from manabot.tactics.ladder import Band
@@ -34,6 +35,7 @@ class PositionResult:
     band: Band
     deals: tuple[DealResult, ...] = ()
     failed: str | None = None
+    villain_hidden_cards: int | None = None
 
     @property
     def solved(self) -> int:
@@ -61,6 +63,7 @@ class SuiteResult:
     identity: str
     solver: str
     checkpoint_sha256: str | None
+    backend: BackendName | None
     positions: tuple[PositionResult, ...]
     categories: dict[Category, Aggregate]
     bands: dict[Band, Aggregate]
@@ -84,12 +87,23 @@ def position_result(
 ) -> PositionResult:
     position = entry.position
     return PositionResult(
-        position.key, position.category, entry.admission.band, deals, failed
+        position.key,
+        position.category,
+        entry.admission.band,
+        deals,
+        failed,
+        villain_hidden_cards=position.villain_hidden_cards,
     )
 
 
+@dataclass(frozen=True)
+class OpenCheckpoint:
+    policy: BackendPolicy
+    inference: InferenceScope
+
+
 def score_entry(
-    entry: SuitePosition, solver: Baseline | BackendPolicy
+    entry: SuitePosition, solver: Baseline | OpenCheckpoint
 ) -> PositionResult:
     position = entry.position
     seed = entry.admission.seed
@@ -103,50 +117,101 @@ def score_entry(
                 for trial in baseline_seeds(solver, seed)
             )
         else:
-            deals = (score_checkpoint(position, seed, solver),)
+            deals = (score_checkpoint(position, seed, solver.policy, solver.inference),)
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
     return position_result(entry, deals=deals)
 
 
+def score_worker(connection: Connection, backend_name: BackendName) -> None:
+    """Score `(solver, entry)` jobs until the parent closes the connection.
+
+    The child keeps the last checkpoint it opened and one inference scope on
+    it, so a pool that receives jobs in checkpoint order loads each checkpoint
+    and caches its card programs at most once per worker. The scope closes
+    when the next checkpoint opens or the worker exits. A checkpoint that
+    fails to open fails every job naming it.
+    """
+    from manabot.backends import local_cpu_backend
+
+    opened: tuple[Path, OpenCheckpoint | str] | None = None
+    scope = ExitStack()
+    try:
+        while True:
+            try:
+                solver, entry = connection.recv()
+            except EOFError:
+                return
+            if isinstance(solver, str):
+                connection.send(score_entry(entry, solver))
+                continue
+            if opened is None or opened[0] != solver:
+                scope.close()
+                try:
+                    policy, _space = local_cpu_backend(backend_name).load_policy(solver)
+                    inference = scope.enter_context(policy.inference_scope())
+                    opened = (solver, OpenCheckpoint(policy, inference))
+                except Exception as error:
+                    scope.close()
+                    opened = (solver, error_message(error))
+            player = opened[1]
+            if isinstance(player, str):
+                connection.send(position_result(entry, failed=player))
+            else:
+                connection.send(score_entry(entry, player))
+    finally:
+        scope.close()
+
+
+ScoreJob = tuple[SolverSpec, SuitePosition]
+
+
 def collect_scores(
-    suite: Suite,
-    solver: SolverSpec,
-    workers: int,
+    jobs: Sequence[ScoreJob], *, workers: int, backend: BackendName
 ) -> tuple[PositionResult, ...]:
+    """Score jobs on one pool of CPU children, handing each idle child the next job.
+
+    Each result depends only on its job, so dispatch order never changes a score.
+    """
     if workers < 1:
         raise ValueError("workers must be positive")
-    worker_count = min(workers, len(suite.positions))
-    pending: dict[Connection, dict[str, SuitePosition]] = {}
-    results: dict[str, PositionResult] = {}
+    results: dict[int, PositionResult] = {}
+    queue = deque(range(len(jobs)))
+    running: dict[Connection, int] = {}
+
+    def fail(index: int, reason: str) -> None:
+        results[index] = position_result(jobs[index][1], failed=reason)
+
+    def dispatch(connection: Connection) -> None:
+        if not queue:
+            return
+        index = queue.popleft()
+        try:
+            connection.send(jobs[index])
+        except OSError:  # The child died; another one takes the job.
+            queue.appendleft(index)
+            return
+        running[connection] = index
+
     with ExitStack() as stack:
-        for index in range(worker_count):
-            shard = suite.positions[index::worker_count]
-            child = ChildProcess(
-                "manabot.tactics.__main__:score_worker", (shard, solver)
-            )
+        for _ in range(min(workers, len(jobs))):
+            child = ChildProcess("manabot.tactics.run:score_worker", (backend,))
             stack.callback(child.close)
-            pending[child.connection] = {row.position.key: row for row in shard}
+            dispatch(child.connection)
 
-        while pending:
-            for connection in wait(pending):
-                remaining = pending[connection]
+        while running:
+            for connection in wait(list(running)):
+                index = running.pop(connection)
                 try:
-                    row = connection.recv()
+                    results[index] = connection.recv()
                 except (EOFError, OSError):
-                    for key, entry in remaining.items():
-                        results[key] = position_result(
-                            entry,
-                            failed="score worker exited before reporting this position",
-                        )
-                    del pending[connection]
+                    fail(index, "score worker exited before reporting this position")
                     continue
-                del remaining[row.position]
-                results[row.position] = row
-                if not remaining:
-                    del pending[connection]
+                dispatch(connection)
+        for index in queue:
+            fail(index, "no score worker remained to report this position")
 
-    return tuple(results[row.position.key] for row in suite.positions)
+    return tuple(results[index] for index in range(len(jobs)))
 
 
 def aggregate(rows: Iterable[PositionResult]) -> Aggregate | None:
@@ -168,28 +233,54 @@ def aggregate_by[K: str](
     }
 
 
-def score_suite(suite: Suite, solver: SolverSpec, *, workers: int) -> SuiteResult:
-    try:
-        checkpoint_digest = file_sha256(solver) if isinstance(solver, Path) else None
-    except OSError as error:
-        checkpoint_digest = None
-        rows = tuple(
-            position_result(entry, failed=error_message(error))
-            for entry in suite.positions
-        )
-    else:
-        rows = collect_scores(suite, solver, workers)
+def score_suites(
+    suite: Suite,
+    solvers: Sequence[SolverSpec],
+    *,
+    workers: int,
+    backend: BackendName = "torch",
+) -> tuple[SuiteResult, ...]:
+    """Score the suite once per solver, sharing one worker pool across solvers."""
+    digests: list[str | None] = []
+    unreadable: dict[int, str] = {}
+    for index, solver in enumerate(solvers):
+        try:
+            digests.append(file_sha256(solver) if isinstance(solver, Path) else None)
+        except OSError as error:
+            digests.append(None)
+            unreadable[index] = error_message(error)
+    jobs = [
+        (solver, entry)
+        for index, solver in enumerate(solvers)
+        if index not in unreadable
+        for entry in suite.positions
+    ]
+    scored = iter(collect_scores(jobs, workers=workers, backend=backend))
 
-    return SuiteResult(
-        suite.identity,
-        f"checkpoint:{solver}" if isinstance(solver, Path) else solver,
-        checkpoint_digest,
-        rows,
-        aggregate_by(rows, lambda row: row.category),
-        aggregate_by(rows, lambda row: row.band),
-        aggregate(rows),
-        suite.subset,
-    )
+    results: list[SuiteResult] = []
+    for index, solver in enumerate(solvers):
+        if index in unreadable:
+            rows = tuple(
+                position_result(entry, failed=unreadable[index])
+                for entry in suite.positions
+            )
+        else:
+            rows = tuple(next(scored) for _ in suite.positions)
+        checkpoint = isinstance(solver, Path)
+        results.append(
+            SuiteResult(
+                suite.identity,
+                f"checkpoint:{solver}" if checkpoint else str(solver),
+                digests[index],
+                backend if checkpoint else None,
+                rows,
+                aggregate_by(rows, lambda row: row.category),
+                aggregate_by(rows, lambda row: row.band),
+                aggregate(rows),
+                suite.subset,
+            )
+        )
+    return tuple(results)
 
 
 def format_rate(rate: float | None) -> str:
@@ -203,9 +294,13 @@ def render_report(result: SuiteResult) -> str:
         "Fast training feedback and competency diagnosis. "
         "Use paired tournaments for release and promotion decisions.",
         "",
+        "Outside `playing_around`, any unseen villain cards are basic lands "
+        "whose identities the solver is never shown.",
+        "",
         f"{len(result.positions)} positions · subset `{result.subset}` · suite `{result.identity}`",
         "",
-        f"Solver `{result.solver}` · closed decklists · refuting villain · CPU",
+        f"Solver `{result.solver}` · closed decklists · refuting villain · CPU"
+        + (f" ({result.backend})" if result.backend is not None else ""),
     ]
     if result.checkpoint_sha256 is not None:
         lines.append(f"Checkpoint SHA-256 `{result.checkpoint_sha256}`")
@@ -234,13 +329,32 @@ def render_report(result: SuiteResult) -> str:
             lines.append(
                 f"| {band} | {summary.solved}/{summary.trials} | {summary.rate:.1%} |"
             )
-    lines.extend(
-        ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
-    )
+    hidden = any(row.villain_hidden_cards is not None for row in result.positions)
+    if hidden:
+        lines.extend(
+            (
+                "",
+                "| Position | Category | Band | Rate | Lost hand |",
+                "| --- | --- | --- | ---: | --- |",
+            )
+        )
+    else:
+        lines.extend(
+            ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
+        )
     for row in result.positions:
         rate = "failed" if row.failed is not None else format_rate(row.rate)
-        lines.append(f"| {row.position} | {row.category} | {row.band} | {rate} |")
+        cells = [row.position, row.category, row.band, rate]
+        if hidden:
+            cells.append(lost_hands(row))
+        lines.append(f"| {' | '.join(cells)} |")
     return "\n".join(lines) + "\n"
+
+
+def lost_hands(row: PositionResult) -> str:
+    """The villain hands that beat the solver on a position, or a dash."""
+    hands = sorted({hand for deal in row.deals for hand in deal.lost_hands})
+    return "; ".join(", ".join(hand) for hand in hands) or "—"
 
 
 def result_payload(result: SuiteResult) -> dict[str, object]:

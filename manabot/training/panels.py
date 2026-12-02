@@ -44,6 +44,7 @@ PERF: tuple[MetricPanel, ...] = (
         unit="stream slots",
     ),
     Series(title="Process memory", keys=("coordinates/rss_bytes",), unit="bytes"),
+    Series(title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"),
     Series(title="Host load", keys=("coordinates/host_load_1m",), unit="1-min load"),
 )
 
@@ -147,6 +148,17 @@ ML: tuple[MetricPanel, ...] = (
     # Rows the update kept of those collected (Ataraxos-style filtering).
     Series(title="Retained rows", keys=("retained", "rows"), unit="rows"),
     Series(title="Clipped steps", keys=("numerical/clip_fraction",), unit="fraction"),
+    Series(
+        title="Behavior log-ratio",
+        keys=(
+            "numerical/behavior_log_ratio_abs_max",
+            "numerical/behavior_log_ratio_abs_p99",
+            "numerical/behavior_log_ratio_abs_mean",
+            "numerical/behavior_log_ratio_selected_abs_max",
+        ),
+        unit="nats",
+        scale="log",
+    ),
     Series(
         title="Attack and block log-odds",
         keys=("combat/attack/gap", "combat/block/gap"),
