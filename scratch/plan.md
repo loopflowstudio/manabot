@@ -46,13 +46,7 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled: passes 5–14 (`3eb8b9049` … `19e97a5c0`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, shared held-out resolver (standing and throughput) and archived trial recovery.
 
-### Pass 15 (next) — complete-deal endpoint readout, throughput identity, dated digests
-
-Fix here, all three in one pass:
-
-1. **Endpoint readout counts complete crossed deals.** Reproduction (review, temporary store, standing MEDIUM scheduler): one control's deal delivered four candidate losses, the other three wins and a timeout; both had Torch/CPU receipts; Etude reported delivered for both and the equal-time chart plotted 50%, though only one deal had four valid legs. Add one function beside the scheduler in `manabot/eval/tla_control.py` that takes the standing schedule's exact endpoint match keys, follows Etude's delivered match to its supplying run (not whichever run contains the key), and returns per seed × control: scheduled, delivered and complete deals (four valid scored legs, the arena's `EvaluationResult` whole-deal rule), the paired score over complete deals only, and the execution receipts of those same deals. Partial rows stay inspectable and never count. Tests: a same-target continuation with one delivered invalid leg; a pending match delivered from a different target. Replace the hand workflow in `docs/experiments.md#objective-and-guards` ("Scoring receipts") with this function, and document recovering an incomplete deal with original pins and seed. Do not change shared `pairing_result()` (other consumers keep replay-backed diagnostics). Review chart stays as progress diagnostic.
-2. **Managed throughput identity covers its callback.** `experiments/eval_throughput.py` builds the pairing and forwards it but borrows `trophy_environment`'s digest, which omits it. Give the throughput environment `scoring_sources()` plus `experiments/eval_throughput.py`; standing identity stays independent of throughput-only edits. Test: editing the throughput file's bytes moves throughput identity and leaves standing identity.
-3. **Date ledger digests by revision.** `manabot/recipes/tla_trophy.md` "Extending scored trials" lists `d7134ee6…` unqualified, but `19e97a5c0` changed it (standing now `e56d32a8…`). Label every retained digest with its revision and name the trial's own Etude declaration as authority for resuming; drop any unqualified "current" copy.
+Pass 15 built at `152d4f27e`. Endpoint scores use complete crossed deals and their supplying-run receipts. Throughput hashes its callback. The ledger dates the retained scorer digests by revision.
 
 Convergence rule for later passes: the promotion itself landed in pass 1; passes 5–15 harden the evaluation it reports with. After pass 15, a review finding on evaluation infrastructure becomes Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
 
@@ -176,6 +170,12 @@ Results at `19e97a5c0`:
 - 44 focused tests passed. Checkout and delivered fixtures retain the same decks in standing and throughput when an earlier pool is unsupported. Both reject a selected unsupported pool, recover its decks when supported, and reject reordered bytes. The resolver rejects negative and out-of-range positions. All 192 pinned pairings match the historical decks. Ruff lint, format for the changed resolver and consumers apart from pre-existing FDN formatting, `git diff --check`, and the Etude declaration check passed. Full acceptance goes to CI.
 - The CPU vector and managed Torch/MPS throughput CLI smokes each completed one deal with generated weights and verified all four replays. Strength parity remains unmeasured.
 - Standing scorer source digest is `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` and environment identity is `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Fresh managed throughput uses that scorer digest under `eval-throughput`, with float32 environment identity `b51ef0f8b1f12a470dad3ac0ccc4bdfa66722a5bb874d26857b225b93de6dd1c`. Resuming older evidence uses its recorded revision.
+
+Results at `152d4f27e`:
+
+- 62 focused comparison and throughput tests passed. The temporary Etude store kept a three-leg score with a timeout inspectable and omitted it from the endpoint result. Replaying the exact key supplied a complete deal from a fresh run. A cross-family fixture used the latest delivery's CUDA receipt and excluded a delivery from another environment. Ruff lint and format, `git diff --check`, and the two-seed Etude declaration check passed. Full acceptance goes to CI.
+- DuckDB selected 640 endpoint deliveries from 12,800 synthetic match records and 102,400 play rows in 45 ms. The physical plan filters `matches.newest` and candidate seats before joining and grouping the selected deals.
+- A managed Torch/MPS float32 smoke with seeded `w160l8` played one deal and replay-verified all four games. Its stored environment matched throughput source digest `449a4a45bc5c8c027da23a40c61bd7008243bfbc15e2e4e4992c3b2e143328ce` and identity `e3221faa4a2bab926bc9b548b825f358b3c3ec05b21931aabf6a7c33c1705c47`. The standing identity stayed `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`.
 
 ## Done when
 
