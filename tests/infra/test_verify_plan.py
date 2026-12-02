@@ -142,6 +142,7 @@ TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
 RULES_SOURCE = "managym/src/flow/decision.rs"
 GAME_SOURCE = "managym/src/flow/game.rs"
 GAME_OBJECT_SOURCE = "managym/state/src/game_object.rs"
+ALLOCATION_SOURCE = "managym/tests/content_pack_clone_allocations.rs"
 CONTINUATION_SOURCE = "managym/src/agent/continuation.rs"
 ALL_CARD_SELECTIONS = (
     card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
@@ -282,10 +283,9 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
         + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
         "[features]\nbenchmark = []\n",
     )
-    path = "managym/tests/content_pack_clone_allocations.rs"
-    target = checkout / path
+    target = checkout / ALLOCATION_SOURCE
     harness = 'include!("../src/flow/game.rs");\n'
-    write_source(checkout, path, harness)
+    write_source(checkout, ALLOCATION_SOURCE, harness)
     # The fixture has card targets and the allocation binary.
     monkeypatch.setattr(verify_plan, "BROAD_RUST", ())
     monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
@@ -376,12 +376,75 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     assert executed["argv"][-1] not in ci.stdout
 
 
+@pytest.mark.usefixtures("require_nextest")
+def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
+    card_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    root = card_checkout
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(root / "managym/target"))
+    # This workspace has a rules target and card targets, with no extension.
+    rules = verify_plan.rust_binary("rules_tests")
+    monkeypatch.setattr(verify_plan, "BROAD_RUST", (rules,))
+    monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
+    manifest_path = "managym/Cargo.toml"
+    manifest = root / manifest_path
+    wired = manifest.read_text() + (
+        '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        '\n[dependencies]\nmanagym-engine = { path = "src" }\n'
+        '\n[features]\nbenchmark = ["managym-engine/benchmark"]\n'
+    )
+    manifest.write_text(wired)
+    write_source(
+        root,
+        "managym/src/Cargo.toml",
+        '[package]\nname = "managym-engine"\nversion = "0.1.0"\nedition = "2021"\n'
+        "\n[features]\nbenchmark = []\n",
+    )
+    write_source(
+        root,
+        "managym/src/src/lib.rs",
+        '#[cfg(feature = "benchmark")]\npub fn allocation_count() -> usize { 0 }\n',
+    )
+    write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
+    witness = verify_plan.ALLOCATION_TEST
+    write_source(
+        root,
+        ALLOCATION_SOURCE,
+        '#![cfg(feature = "benchmark")]\n'
+        f"#[test]\nfn {witness}() {{ assert_eq!(managym_engine::allocation_count(), 0); }}\n",
+    )
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
+    base = verify_plan.resolve_revision(root, "HEAD")
+    receipt = root / ".cache/verify-plan.json"
+
+    manifest.write_text(wired.replace('["managym-engine/benchmark"]', "[]"))
+    assert verify_plan.changed_paths(root, base) == (manifest_path,)
+    verify_plan.execute_rust_check(root, rules, {**os.environ, "CARGO_BUILD_JOBS": "2"})
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(root, base)
+    assert failure.value.returncode == 101
+    assert "cannot find function `allocation_count`" in capfd.readouterr().err
+    assert not receipt.exists()
+
+    manifest.write_text(wired + "# Benchmark feature wiring restored.\n")
+    verify_plan.run(root, base)
+    result = json.loads(receipt.read_text())
+    assert result["base"] == base
+    assert result["plan"]["changed"] == [manifest_path]
+    assert result["result"] == "passed"
+    assert any(f"test(={witness})" in command["argv"] for command in result["commands"])
+
+
 def test_allocation_check_rejects_a_passing_report_without_its_witness(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write_source(
-        checkout, "managym/tests/content_pack_clone_allocations.rs", "// edit\n"
-    )
+    write_source(checkout, ALLOCATION_SOURCE, "// edit\n")
 
     def report_other_pass(
         root: Path, command: verify_plan.Command, env: dict[str, str]
@@ -923,7 +986,6 @@ def test_behavior_file_without_a_set_registration_fails(card_checkout: Path) -> 
         (CARD_SOURCE, RULES_SOURCE),
         (CARD_SOURCE, "managym/state/src/player.rs"),
         ("managym/state/Cargo.toml",),
-        ("managym/src/Cargo.toml",),
         ("managym/Cargo.lock",),
     ),
 )
@@ -938,8 +1000,17 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
 
 
-@pytest.mark.parametrize("path", (GAME_SOURCE, GAME_OBJECT_SOURCE))
-def test_clone_owners_add_the_named_allocation_check(
+@pytest.mark.parametrize(
+    "path",
+    (
+        GAME_SOURCE,
+        GAME_OBJECT_SOURCE,
+        "managym/src/allocator.rs",
+        "managym/Cargo.toml",
+        "managym/src/Cargo.toml",
+    ),
+)
+def test_clone_inputs_add_the_named_allocation_check(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
@@ -953,6 +1024,17 @@ def test_clone_owners_add_the_named_allocation_check(
     }
     assert verify_plan.ALLOCATION.features == ("benchmark",)
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+
+
+def test_allocation_test_edit_selects_only_the_named_allocation_check(
+    card_checkout: Path,
+) -> None:
+    write_source(card_checkout, ALLOCATION_SOURCE, "#[test]\nfn allocation() {}\n")
+
+    plan = verify_plan.build_plan(card_checkout, (ALLOCATION_SOURCE,))
+
+    assert plan.wider == plan.python == ()
+    assert plan.rust == (verify_plan.ALLOCATION,)
 
 
 def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:

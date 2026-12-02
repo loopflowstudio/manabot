@@ -178,11 +178,12 @@ Vector changes select the vector test module, including the required slot-load
 regressions, and Python snapshot and capacity tests. Snapshot restore, replay
 and binding edits select the native replay divergence test and the Python game
 snapshot tests, including forced-action rejection and signed-record validation.
-Edits to `managym/src/flow/game.rs`, `managym/state/src/game_object.rs` or the
-content-pack clone allocation test select the exact allocation regression with
-Cargo's `benchmark` feature. The Rust CI job runs the same check. Each
-invocation requires the named pass in its own fresh JUnit report. The preview
-and passing receipt show the features for each named Rust check. Lockfiles,
+Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
+`managym/state/src/game_object.rs`, `managym/src/allocator.rs` or either feature
+manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`) select the exact
+allocation regression with Cargo's `benchmark` feature. The Rust CI job runs
+the same check. Each invocation requires the named pass in a fresh JUnit report.
+The preview and passing receipt show the features for each named Rust check. Lockfiles,
 shared types and paths outside the focused mappings add representative rules,
 conformance and Python checks. The full suites run at the CI gate.
 

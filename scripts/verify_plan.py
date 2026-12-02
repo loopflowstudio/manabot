@@ -154,6 +154,15 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
 
 
 ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_bytes"
+ALLOCATION_SOURCE = "managym/tests/content_pack_clone_allocations.rs"
+ALLOCATION_PATHS = {
+    ALLOCATION_SOURCE,
+    "managym/src/flow/game.rs",
+    "managym/state/src/game_object.rs",
+    "managym/src/allocator.rs",
+    "managym/Cargo.toml",
+    "managym/src/Cargo.toml",
+}
 ALLOCATION = RustCheck(
     "managym",
     ("--test", "content_pack_clone_allocations"),
@@ -311,8 +320,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
-        if path in {"managym/src/flow/game.rs", "managym/state/src/game_object.rs"}:
+        if path in ALLOCATION_PATHS:
             rust.add(ALLOCATION)
+            if path == ALLOCATION_SOURCE:
+                continue
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
@@ -359,8 +370,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
         elif path.startswith("managym/tests/rules/"):
             rust.add(rust_binary("rules_tests"))
-        elif path == "managym/tests/content_pack_clone_allocations.rs":
-            rust.add(ALLOCATION)
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
         elif path == "scripts/card_tests.py":
