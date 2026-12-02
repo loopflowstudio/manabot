@@ -554,9 +554,8 @@ pub struct StackObjectData {
     pub spell: Option<SpellData>,
 }
 
-/// The observed code of a printed spell profile: 0 the front face, 1 an
-/// Adventure, 2 an Omen. Offers and announcement frames share it, and its
-/// category columns read it, so a new profile appends a code.
+/// Stable code shared by cast offers and spell frames. A new profile appends
+/// a code: 0 front face, 1 Adventure, 2 Omen, 3 back face.
 pub fn spell_profile_code(profile: SpellProfile) -> u8 {
     match profile {
         SpellProfile::Front => 0,

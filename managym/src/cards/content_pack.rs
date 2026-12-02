@@ -382,7 +382,10 @@ impl ContentPack {
             }
             SpellProfile::BackFace => self
                 .back_face_row(definition)
-                .map(|(_, back)| &*back.printed),
+                .map(|(_, back)| &*back.printed)
+                // The announced spell names the front row. On the stack
+                // its public definition is already the showing back row.
+                .or_else(|| self.front_face(definition).map(|_| &*row.printed)),
         }
     }
 

@@ -209,7 +209,7 @@ pub struct ContinuationFrame {
     pub mode: Option<usize>,
     pub ability: Option<usize>,
     pub kicked: bool,
-    /// The printed spell an announcement casts, as `spell_profile_code`.
+    /// The printed spell announced or on the stack, as `spell_profile_code`.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spell_profile: u8,
     pub active_clause: Option<usize>,
@@ -398,8 +398,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
 }
 
 impl Game {
-    /// A retained activation reads the printed ability at its source's public
-    /// definition and index only when that row describes the entire ability.
+    /// An activation reads the ability at its source's printed index if only
+    /// its mana price differs. Non-mana costs, effects and grant origin matter.
     pub(crate) fn activation_catalog_program(
         &self,
         source: ObjectId,
@@ -412,16 +412,11 @@ impl Game {
         else {
             return false;
         };
-        if printed.mana_cost.purpose == ability.mana_cost.purpose {
+        if printed.mana_cost == ability.mana_cost {
             return printed == ability;
         }
-        // The layers attach this source's spending context to every ability.
-        // It guides payment and never changes which rules the catalog holds.
         let mut printed = printed.clone();
-        printed
-            .mana_cost
-            .purpose
-            .clone_from(&ability.mana_cost.purpose);
+        printed.mana_cost.clone_from(&ability.mana_cost);
         &printed == ability
     }
 
@@ -448,8 +443,15 @@ impl Game {
     ) -> bool {
         let card = &self.state[object];
         let pack = crate::cards::content_pack::default_content_pack();
+        // A stack object's appearance is already the casting face. Asking it
+        // for the inset again would try to find an inset on the inset spell.
+        let actual = if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
+            Some(&**card)
+        } else {
+            crate::cards::content_pack::spell_face(card, profile).map(AsRef::as_ref)
+        };
         pack.catalog_spell(card.definition_id, profile)
-            .zip(crate::cards::content_pack::spell_face(card, profile))
+            .zip(actual)
             .is_some_and(|(printed, actual)| {
                 use crate::cards::tokens::SpellProgram;
                 SpellProgram::of(printed) == SpellProgram::of(actual)
@@ -921,15 +923,9 @@ impl Game {
                 frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
                 frame.mode = spell.mode;
-                let printing = &*self.state[spell.object];
-                if !crate::cards::content_pack::default_content_pack()
-                    .definition(spell.source_definition_id)
-                    .is_some_and(|front| {
-                        use crate::cards::tokens::SpellProgram;
-                        SpellProgram::of(front) == SpellProgram::of(printing)
-                    })
-                {
-                    frame.own_spell_program(printing, spell.mode);
+                frame.spell_profile = spell_profile_code(spell.profile);
+                if !self.spell_catalog_program(spell.object, spell.profile) {
+                    frame.own_spell_program(&self.state[spell.object], spell.mode);
                 }
                 frame.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),

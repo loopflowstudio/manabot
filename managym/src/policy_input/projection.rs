@@ -244,14 +244,17 @@ impl Projection {
             floats: batch.float_slab(),
             ..Prepared::default()
         };
-        let valid = batch.objects(&mut out)?;
-        batch.knowledge(&mut out)?;
         batch.relations(&mut out)?;
         batch.actions(&mut out)?;
         batch.facts(&mut out)?;
-        if self.explicit_joins() {
-            batch.slices(&mut out)?;
-        }
+        // Retained clauses are known after facts. The stack keeps its
+        // selectors whenever slice binding leaves a row without a program.
+        let stack_slices = self
+            .explicit_joins()
+            .then(|| batch.slices(&mut out))
+            .transpose()?;
+        let valid = batch.objects(&mut out, stack_slices)?;
+        batch.knowledge(&mut out)?;
         batch.effects(&mut out)?;
         if self.history {
             batch.events(&mut out)?;

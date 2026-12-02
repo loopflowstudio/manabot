@@ -44,7 +44,7 @@ impl Batch<'_> {
         Err("invalid action focus for printed program".into())
     }
 
-    pub(super) fn slices(&self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn slices(&self, out: &mut Prepared) -> Result<usize, String> {
         let relations = self.tables["relations"];
         let actions = self.tables["actions"];
         let focus = self.tables["action_focus"];
@@ -209,6 +209,6 @@ impl Batch<'_> {
                     key.map_or(0, |key| self.printed_slice(key));
             }
         }
-        Ok(())
+        Ok(stack_rows)
     }
 }

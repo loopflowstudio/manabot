@@ -57,7 +57,11 @@ fn schedule_parents(
 }
 
 impl Batch<'_> {
-    pub(super) fn objects(&mut self, out: &mut Prepared) -> Result<usize, String> {
+    pub(super) fn objects(
+        &mut self,
+        out: &mut Prepared,
+        stack_slices: Option<usize>,
+    ) -> Result<usize, String> {
         let b = self.rows;
         let c = self.capacity("agent_cards");
         let p = self.capacity("agent_permanents");
@@ -96,8 +100,12 @@ impl Batch<'_> {
             let definition = schema.fields.get("definition").copied();
             let stack_fields =
                 (segment == 6).then(|| (schema.field("is_mine"), schema.field("source")));
-            let stack_selectors = (segment == 6 && self.plan.explicit_joins())
-                .then(|| ["ability", "mode"].map(|name| schema.field(name).offset));
+            let stack_selectors = stack_slices.filter(|_| segment == 6).map(|start| {
+                (
+                    start,
+                    ["ability", "mode"].map(|name| schema.field(name).offset),
+                )
+            });
             let seat = segment % 2;
             let width = numeric.width
                 + match segment {
@@ -124,12 +132,15 @@ impl Batch<'_> {
                 let offset = (row * stride + seat_offset) * cap;
                 for (slot, record) in table.group(row).enumerate() {
                     let at = features + (offset + slot) * width;
+                    let printed = stack_selectors
+                        .filter(|(start, _)| out.indexes[start + offset + slot] != 0)
+                        .map(|(_, fields)| fields);
                     numeric.read(
                         record,
                         &mut out.floats[at..at + width],
                         &self.plan.scales,
                         None,
-                        |offset| stack_selectors.is_some_and(|fields| fields.contains(&offset)),
+                        |offset| printed.is_some_and(|fields| fields.contains(&offset)),
                     );
                     match segment {
                         4 | 5 => {
@@ -288,6 +299,10 @@ impl Batch<'_> {
             .then(|| (schema.field("parent"), schema.field("asks")));
         let [ability, mode, active_clause, clause] =
             ["ability", "mode", "active_clause", "clause"].map(|name| schema.field(name));
+        // 0.4.0 compatibility: saved policies read zero for a stacked spell's
+        // profile. The profile also appears on the frame's reference rows.
+        let legacy_spell_profile =
+            (!self.plan.explicit_joins()).then(|| schema.field("spell_profile").offset);
         let mut levels = Vec::new();
         let mut parents = Vec::new();
         let mut decisions = Vec::new();
@@ -350,6 +365,8 @@ impl Batch<'_> {
                     None,
                     |offset| {
                         (pending && (frame.offset..frame_kind.offset).contains(&offset))
+                            || (frame_type == frame_kind::SPELL
+                                && legacy_spell_profile == Some(offset))
                             || (joined && offset == ordinal.offset)
                             || (frame_links.is_some()
                                 && [active_clause.offset, clause.offset].contains(&offset))
@@ -421,6 +438,7 @@ impl Batch<'_> {
             (
                 schema.field("ability"),
                 schema.field("mode"),
+                schema.field("reads_own_program"),
                 r.field("kind"),
                 r.field("asks"),
             )
@@ -429,7 +447,7 @@ impl Batch<'_> {
         let mut i = 0;
         for row in 0..self.rows {
             let count = actions.count(row);
-            let printed_mode = action_selectors.is_some_and(|(_, _, kind, asks)| {
+            let printed_mode = action_selectors.is_some_and(|(_, _, _, kind, asks)| {
                 self.tables["relations"]
                     .group(row)
                     .any(|record| kind.integer(record) == 1 && asks.integer(record) == 2)
@@ -449,14 +467,17 @@ impl Batch<'_> {
                 out.indexes[batches + i] = row as i64;
                 out.indexes[slots + i] = slot as i64;
                 let at = features + i * numeric.width;
+                let printed_ability = action_selectors
+                    .is_some_and(|(_, _, misses, _, _)| misses.integer(action) == 0);
                 numeric.read(
                     action,
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
                     |offset| {
-                        action_selectors.is_some_and(|(ability, mode, _, _)| {
-                            offset == ability.offset || (printed_mode && offset == mode.offset)
+                        action_selectors.is_some_and(|(ability, mode, _, _, _)| {
+                            (printed_ability && offset == ability.offset)
+                                || (printed_mode && offset == mode.offset)
                         })
                     },
                 );

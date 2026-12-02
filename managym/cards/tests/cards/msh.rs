@@ -300,6 +300,12 @@ fn monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face() {
         let stacked = top_spell(&branch);
         assert_eq!(branch.game().state[stacked.object].name, name);
         assert_eq!(stacked.spent.mana().len(), price);
+        let frames = branch.game().continuation_frames(PlayerId(0));
+        assert_eq!(
+            frames[0].spell_profile,
+            if profile.is_front() { 0 } else { 3 }
+        );
+        assert!(!frames[0].reads_own_program);
         settle(&mut branch);
         let permanent = permanent_of(&branch, card).unwrap();
         let object = card_of(&branch, permanent);

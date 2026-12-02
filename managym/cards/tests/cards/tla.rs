@@ -8552,9 +8552,9 @@ fn momo_still_discounts_the_first_flier_after_a_resolved_omen() {
     cast_profile(&mut s, twinmaw, SpellProfile::Omen);
     assert!(s.choose_target(Target::Permanent(ogre)));
     let frames = s.game().continuation_frames(PlayerId(0));
-    assert!(frames[0].reads_own_program);
-    assert!(!frames[0].program.is_empty());
-    assert_eq!(frames[0].program_clause_positions.len(), 1);
+    assert_eq!(frames[0].spell_profile, 2);
+    assert!(!frames[0].reads_own_program);
+    assert!(frames[0].program.is_empty());
     settle(&mut s);
     let hawk = library_card(&s, 0, "Messenger Hawk");
     let hawk = move_card(&mut s, hawk, ZoneType::Hand);
@@ -11105,6 +11105,9 @@ fn yue_offers_spew_flame_from_hand() {
         .iter()
         .all(|frame| frame.spell_profile == 0));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let frames = s.game().continuation_frames(PlayerId(1));
+    assert_eq!(frames[0].spell_profile, 1);
+    assert!(!frames[0].reads_own_program);
     settle(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, smaug), Some(ZoneType::Exile));

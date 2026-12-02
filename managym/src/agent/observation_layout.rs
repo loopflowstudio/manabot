@@ -764,7 +764,7 @@ columns! { relation {
     46: HEXPROOF => ("hexproof", ValueLayout::FLAG),
     47: INDESTRUCTIBLE => ("indestructible", ValueLayout::FLAG),
     48: THIS_TURN => ("this_turn", ValueLayout::FLAG),
-    49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
+    49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell announced or on the stack (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
     52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 2 }, "0 inactive, 1 asking, 2 asking for a printed mode of this frame", "0..2")),

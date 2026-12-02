@@ -133,15 +133,19 @@ def _step_offer(
     return env.step(index)[0]
 
 
-def retained_spell_positions() -> dict[str, managym.Observation]:
-    """Two stack positions whose programs differ from their front printed spell."""
+def stacked_spell_positions() -> dict[str, managym.Observation]:
+    """A printed Omen and the retained programs of a prepared spell and its copy."""
     actions = managym.ActionEnum
     omen = priority_root(
         ("Twinmaw Stormbrood",), ("Mountain", "Mountain"), opponent=("Gray Ogre",)
     )
     target = _step_offer(omen, omen.scenario_refresh(), actions.PRIORITY_CAST_SPELL)
     stacked = _step_offer(omen, target, actions.CHOOSE_TARGET)
-    assert len(stacked.stack_objects) == 1 and stacked.continuation[0].reads_own_program
+    assert len(stacked.stack_objects) == 1
+    frame = stacked.continuation[0]
+    assert (
+        frame.spell_profile == 2 and not frame.reads_own_program and not frame.program
+    )
 
     crafter = priority_root(
         ("Heartwood Crafter",), ("Forest",) * 5 + ("Codie, Ravenous Codex",)
@@ -161,6 +165,68 @@ def retained_spell_positions() -> dict[str, managym.Observation]:
     assert copy.reads_own_program and original.reads_own_program
     assert copy.program == original.program and original.program
     return {"stacked Omen": stacked, "prepared spell and copy": prepared}
+
+
+def test_stacked_omen_reads_its_printed_profile() -> None:
+    obs = stacked_spell_positions()["stacked Omen"]
+    joined = _model()
+    space = joined.observation_space
+    batch = encode_policy_batch(space, [obs])
+    archive = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    prepared = joined.prepare(archive)
+    assert prepared.stack_slices is not None and prepared.relation_slices is not None
+    program = prepared.stack_slices[0, 0]
+    assert program > 0 and prepared.relation_slices[0, 0, 0] == program
+    assert prepared.relation_slices[0, 1, 1] > 0
+
+    frames = json.loads(obs.continuation_json())
+    del frames[0]["spell_profile"]
+    before = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    legacy = ActorCritic(space, ModelConfig(explicit_joins=False))
+    earlier = legacy.prepare(encode_policy_batch(space, [before]))
+    current = legacy.prepare(archive)
+    np.testing.assert_array_equal(current.relation_features, earlier.relation_features)
+
+
+@pytest.mark.parametrize(
+    ("creature", "lands"),
+    [
+        ("Kellan, Planar Trailblazer", ("Mountain",) * 5),
+        ("Rhys the Redeemed", ("Forest",) * 6),
+    ],
+)
+def test_repriced_activations_join_printed_abilities_and_restore_their_numbers(
+    creature: str, lands: tuple[str, ...]
+) -> None:
+    env = priority_root((), (creature, "Training Grounds", *lands))
+    obs = env.scenario_refresh()
+    offers = [
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_ACTIVATE_ABILITY
+    ]
+    assert [obs.action_space.actions[index].ability_index for index in offers] == [0, 1]
+
+    model = _model()
+    space = model.observation_space
+    batch = encode_policy_batch(space, [obs])
+    packed = model.prepare(managym.ObservationBatch.from_bytes(batch.to_bytes()))
+    assert packed.action_slices is not None
+    first, second = packed.action_slices[offers]
+    assert 0 < first != second > 0
+    np.testing.assert_array_equal(*packed.action_features[offers])
+
+    restored = managym.Observation.from_json(obs.toJSON())
+    missed = model.prepare(encode_policy_batch(space, [restored]))
+    assert missed.action_slices is not None and not missed.action_slices[offers].any()
+    assert not np.array_equal(*missed.action_features[offers])
+    with torch.no_grad():
+        for prepared in (packed, missed):
+            logits, _ = model(device_input(model, prepared))
+            first_logit, second_logit = logits[0, offers]
+            assert first_logit != second_logit
 
 
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
@@ -323,6 +389,16 @@ def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> N
     assert stack.stack_slices is not None and stack.relation_slices is not None
     assert stack.stack_slices[0, 0] == first
     assert stack.relation_slices[0, 1, 1] == clause
+
+    # A restored capture can report a miss for that same stack selector.
+    frames = json.loads(obs.continuation_json())
+    frames[0]["reads_own_program"] = True
+    retained = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    missed = model.prepare(encode_policy_batch(space, [retained]))
+    assert missed.stack_slices is not None and missed.stack_slices[0, 0] == 0
+    assert np.count_nonzero(missed.stack[0, 0] != stack.stack[0, 0]) == 1
 
 
 def test_printed_trigger_mode_joins_after_source_departs() -> None:
@@ -780,7 +856,7 @@ def joined_policy_positions(
         modes,
         targets,
         _program_choice(fetch_choice, nested=True),
-        *retained_spell_positions().values(),
+        *stacked_spell_positions().values(),
     ]
 
 

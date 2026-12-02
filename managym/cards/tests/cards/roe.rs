@@ -593,6 +593,17 @@ fn training_grounds_reduces_creature_activations_to_no_less_than_one_mana() {
     assert_eq!(cost(&s, june).mana_value, 1);
     assert_eq!(cost(&s, prism), before[2]);
     assert_eq!(cost(&s, rival), before[3]);
+
+    let offer = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == katara)
+        })
+        .expect("repriced waterbend activation");
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(!obs.action_space.actions[offer].reads_own_program);
 }
 
 #[test]

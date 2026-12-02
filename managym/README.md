@@ -985,6 +985,9 @@ and `relations.asks` mark the frame asking the acting viewer for a decision
 (0 inactive, 1 general decision, 2 printed mode of this frame).
 `ContinuationFrame.reads_own_program` and its relation column mark when the
 printed coordinates cannot identify the program, even if it is empty.
+Stacked spell frames include the printed `spell_profile`, including for
+Adventure, Omen and back-face spells. Changes to an activation's mana price
+leave the activation's printed program join intact.
 Targeted inline triggers carry their own clause starts through placement and
 on the stack. Earth Rumble's reflexive trigger uses those starts for its two
 fight targets.

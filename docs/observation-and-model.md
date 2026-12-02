@@ -312,18 +312,23 @@ this decision.**
   mode offers. Target offers and target relations use the program's
   corresponding targeting clause. The card encoder shares its token embedding
   and GRU across whole cards and these smaller programs. Inference can cache
-  both tables for the lifetime of an unchanged policy.
-- **Retained programs.** A stack frame whose rules differ from the front spell,
-  a trigger with inline or composed effects, and an activation whose printed
-  row differs carry the effects they run. `reads_own_program` makes all their
-  printed slice reads zero. Their target relations join to the clause starts
-  recorded in those effects. Activation and cast offers report the same miss
-  in `actions.reads_own_program`. Packed captures retain this field.
-  Standalone viewer JSON lacks that offer metadata, so restored activation
-  and cast offers read slice zero. A numeric choice such as X or a damage
-  amount has no printed mode slice. Retained programs share the `max_facts`
-  capacity with the other facts in new captures, including when a legacy
-  policy reads those captures.
+  both tables for the lifetime of an unchanged policy. An Adventure, Omen
+  or back-face spell keeps its printed profile from announcement onto the
+  stack. A repriced activation keeps its printed program, including the
+  printed cost tokens. The payment frame carries the actual price.
+- **Retained programs.** Spells with different effective rules, triggers with
+  inline or composed effects, and activations whose non-mana costs, effects or
+  origin differ from their printed row carry the effects they run.
+  `reads_own_program` makes their printed slice reads zero. Their target
+  relations join to the clause starts recorded in those effects. Activation
+  and cast offers report the same miss in `actions.reads_own_program`, which
+  packed captures retain. Standalone viewer JSON lacks that offer metadata,
+  so restored activation and cast offers read slice zero. Missed activation
+  offers keep their ability number, and missed stack rows keep their ability
+  and mode numbers. A numeric choice such as X or a damage amount has no
+  printed mode slice. Retained programs share the `max_facts` capacity with
+  the other facts in new captures, including when a legacy policy reads those
+  captures.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and
@@ -333,7 +338,8 @@ field load the legacy architecture and its saved column readings through the
 0.3.x line. The architectures have distinct parameters and checkpoint identities.
 The join path requires its structural columns in packed archives, including
 `actions.reads_own_program`, and reference positions in captures with execution
-references. Saved v11 legacy policies read the original column prefixes. Playing strength with
+references. Saved v11 legacy policies read their original column prefixes and
+mask the spell profile on stacked frames. Playing strength with
 `explicit_joins=True` remains unmeasured.
 
 ### Bucketed padding
@@ -1066,9 +1072,9 @@ game or a life-gain deck can exceed that.
 A fresh model reads a few columns according to their role in a structured row
 (`PLACED_READINGS` in `manabot/policy/readings.py`). The `valid` flags of actions,
 relations, facts and effects read `mask`: a mask already carries them, so no projection
-receives them. The structural columns `facts.program_role`, `relations.asks`
-and `relations.reads_own_program` read `gather` and contribute zero numeric
-input width.
+receives them. The structural columns `facts.program_role`, `relations.asks`,
+`relations.reads_own_program` and `actions.reads_own_program` read `gather` and
+contribute zero numeric input width.
 A fact's `kind` and detail words read `lookup`; its id words
 read `fact_id`, a token row for named kinds and the ordinal / 128 for frame
 and ability indexes (zeroed for continuation programs under `explicit_joins`); its `duration` reads `duration`, four flags for until end
