@@ -1,0 +1,108 @@
+<h1>MTG-587 build lifecycle review</h1>
+
+<p>This review follows a new Manabot worktree from checkout through a passing Rust test and follows the Python crate split through vector loading and packaged source identity. It compares <code>0d7f98b25</code> with its base <code>ea3c1fffa</code>.</p>
+
+<p>Keep the measured Python split and the retained Cargo profiles. The largest gap is setup. The hook that produced the 5.10 s median was patched on this machine. Running the documented installer from the local Loopflow main would put the old target assumption back. The split also moves build wiring into a file that the wheel's source identity does not cover.</p>
+
+<h2>One checkout, through a miss and recovery</h2>
+
+<ol>
+  <li><strong>Normal.</strong> Create a worktree, make the state-and-card edit and run the selected card test. The checkout hook can clone an idle sibling's debug dependencies into <code>managym/target</code> and record the source there. Registration updates the machine inventory. If the daemon needs a restart, the first Cargo command starts its successor. Cargo owns artifact validity and rebuilds the changed state and its dependents.</li>
+  <li><strong>Miss.</strong> A busy sibling, an incompatible fingerprint or a filesystem without copy-on-write cloning can each reduce reuse. The test can still run with the target and compiler cache available to it. A stale installer looks similar during checkout because the hook suppresses seed failures. Afterward, the new root can be registered while its actual Cargo target has no seed. A user has to read the target and registration facts separately.</li>
+  <li><strong>Recovery.</strong> Install a Loopflow revision with nested target discovery and check a fresh checkout with <code>status --json</code>. Look for <code>seed.target == "managym/target"</code> and verify Cargo reuse in the ordinary directed test. Keep any existing target usable. A miss can build normally, and the next fresh checkout can reuse that build. The marker records where cloning happened. Cargo's artifact events establish what a build reused.</li>
+</ol>
+
+<h2>Do the concepts people work with line up with the code?</h2>
+
+<table>
+  <thead><tr><th>What a person does or needs</th><th>Types, records and operations behind it</th><th>Match</th><th>What the pairing reveals</th></tr></thead>
+  <tbody>
+    <tr><td>Install the machine cache once</td><td>Loopflow's installer, the installed <code>post-checkout</code> script, the inventory and its serving sccache daemon</td><td>No</td><td>The documented operation takes an arbitrary Loopflow checkout. The measured behavior depends on a different script currently installed on this machine.</td></tr>
+    <tr><td>See whether this checkout got a warm target</td><td><code>.loopflow-seed</code>, <code>status --json</code>, Cargo artifact events</td><td>No</td><td>The marker identifies a past clone. Actual reuse is per build, profile and target directory. Documentation gives the marker both meanings.</td></tr>
+    <tr><td>Test a rules change plus a card</td><td>State and engine dependencies, card-set crates, seeded debug artifacts and effective test profile</td><td>Yes</td><td>The dependency rebuild and warm-target reuse match the edit. The benchmark measures the first test separately from a same-target repeat.</td></tr>
+    <tr><td>Edit what Python calls without recompiling the engine</td><td><code>managym</code> extension crate, <code>managym-engine</code> with feature-gated PyO3, and one workspace PyO3 version</td><td>Yes</td><td>The binding entry point has its own compile unit. Inherent methods still follow the types they implement. Feature-matched and Python-featured engine builds remain distinct.</td></tr>
+    <tr><td>Load a batch of vector slots and retry a rejected request</td><td>Python <code>load_slots_into_buffers</code>, engine <code>load_slots_checked_into</code>, strict Rust <code>load_slots_into</code>, internal <code>SlotReplacement</code></td><td>No</td><td>The Python call now has one owner. The two engine entry points still drive admission and publication separately, with different callback ordering to preserve.</td></tr>
+    <tr><td>Identify the Rust source behind an installed run</td><td><code>engine_source_sha256</code>, the wheel's source members, the separate compiled extension hash and <code>extension.rs</code></td><td>No</td><td>The new module declarations live outside the wheel's retained Rust source tree and both current source inventories.</td></tr>
+    <tr><td>Compare how long a build takes</td><td><code>WorktreeCheckout</code>, <code>CommandUsage</code>, Cargo JSON artifact events and timing HTML</td><td>No</td><td>The new Cargo and Maturin paths each implement the same machine-cache measurement lifecycle. They legitimately extract different command output.</td></tr>
+    <tr><td>Decide where the next heavy build runs</td><td>CPU-s and wall-time receipts, peak RSS and target size, dated Wave decision</td><td>Yes</td><td>The laptop decision uses measured work. The mini and rental comparisons are capacity and price estimates.</td></tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch — the verified hook has no standard installation path yet</h2>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>What the branch says to run.</strong> The install command accepts any local Loopflow checkout. Loopflow main in the local checkout still looks for <code>target/debug</code> at the repository root.</p>
+    <lf-diff path="docs/development.md" lines="101-121"></lf-diff>
+  </slot>
+  <slot name="after">
+    <p><strong>Recommended.</strong> Make the nested-target revision an explicit setup prerequisite and keep Loopflow as the sole installer. Reinstall that revision once available, then verify the first checkout. The existing positional proof is the target in the receipt, with actual reuse taken from Cargo.</p>
+    <lf-file path="docs/benchmarks/worktree-seeding.md" lines="18-34"></lf-file>
+    <lf-file path="scripts/bench_card_rebuild.py" lines="845-860"></lf-file>
+  </slot>
+</lf-component>
+
+<p>The installed copy reports <code>seed.target: "managym/target"</code> and this checkout loaded. LOO-1142 was unstarted and had no PR at review time. A fresh install from the inspected Loopflow main would use the former root-level target and could still register the checkout. A second installer or a Cargo target relocation would introduce a second owner or strand existing targets. The existing machine patch is evidence for the repair, and the upstream revision makes the repair reproducible.</p>
+
+<h2>The crate boundary under a real caller</h2>
+
+<p>During vector evaluation, Python refills completed slots through <code>load_slots_into_buffers</code>. The adapter borrows one set of buffers and supplies validation and write callbacks. The engine prepares every requested slot before publication. With request order <code>[1, 0]</code>, the Python path publishes in slot order and returns results in request order. If slot 0 exceeds the observation capacity, slot 1's live game, seed position, buffers and published rows must all survive. The existing capacity test checks that state and retries successfully with admissible positions. This contract covers admission failure. The generic publication loop still accepts a fallible writer, so it cannot promise an arbitrary writer failure leaves earlier writes untouched.</p>
+
+<lf-diff path="managym/src/python/vector_env_bindings.rs" lines="532-563"></lf-diff>
+<lf-file path="tests/env/test_vector_snapshot_slots.py" lines="309-334"></lf-file>
+
+<p>The warm binding-loop comparison supports the split. <code>maturin develop</code> fell from 34.90 s to 8.54 s and the engine was fresh on the candidate's binding edits. The first seeded state-and-card test rebuilt 23 units and reused 59 in both arms. Shared-cache variation limits the wall-time claim to comparable rebuild scope. Whole-profile incremental saves the repeat state-and-card edit but takes unedited checkout-to-pass from 4.95 s to 40.10 s. Keep incremental scoped as shipped. The empty-target workspace pair compiled tests without running them, under differing cache hit counts. The Ubuntu Rust Tests budget still needs its CI result.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Make fresh setup reproduce the verified hook" recommendation="Fix here">
+  <p>State the nested-target prerequisite where the branch introduces the install command. Describe the seed marker as a clone receipt, distinguish registration from artifact reuse, and document how to recognize a cold fallback. A target override or a removed <code>debug/</code> directory is a counterexample to the current claim that a marker proves Cargo reads a seed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Release the nested-target hook through Loopflow" recommendation="File Task">
+  <p>LOO-1142 already owns discovery in the Loopflow installer. The Manabot diff does not add to or edit that implementation. Use that existing Task for distribution and any structured status change. A multi-workspace status schema and target overrides can be handled there while keeping Manabot's single-workspace receipt readable.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Keep extension module wiring within packaged source identity" recommendation="Fix here">
+  <p>The diff started declaring the extension's Python and policy-input modules in <code>extension.rs</code>. A change to the feature guard or module path can change the built extension while leaving the source digest unchanged. The compiled extension digest still distinguishes changed binaries where it is recorded. Conditional search records the source digest independently. The wheel exclusion and release validator currently make this gap invisible to the wheel source-retention check.</p>
+  <lf-diff path="managym/extension.rs" lines="6-11"></lf-diff>
+  <lf-file path="managym/pyproject.toml" lines="35-47"></lf-file>
+  <lf-file path="manabot/infra/provenance.py" lines="41-64"></lf-file>
+  <lf-file path="manabot/sim/search/conditional.py" lines="397-410"></lf-file>
+  <p>Put the newly significant crate root inside the retained <code>managym/src/</code> tree, keeping all existing hashed paths in place. Update the manifest and release test, then verify the staged archive, installed wheel and source inventories all include the crate root. This reuses the path-based inventory already used by both consumers. Listing a special top-level path separately in each consumer would leave file ownership duplicated. The new source revision will have its own identity. Frozen receipts and explicit player registration paths retain their existing algorithms and data.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Let one engine routine drive slot load admission and publication" recommendation="Fix here">
+  <lf-file path="managym/src/agent/vector_env/slots.rs" lines="158-194"></lf-file>
+  <p>Have both entry points delegate to one engine implementation. Keep the strict Rust signature and its caller-order writes as an adapter. Preserve slot-ordered writes for packed Python buffers, request-ordered results on both paths and typed Python restore errors. The current split calls the same primitives in two places. Sharing the orchestration makes future admission or retry changes apply across both without exposing <code>SlotReplacement</code> outside the engine.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Measure machine-cache build commands through one lifecycle" recommendation="Fix here">
+  <lf-file path="scripts/bench_card_rebuild.py" lines="879-901"></lf-file>
+  <lf-file path="scripts/bench_card_rebuild.py" lines="1092-1111"></lf-file>
+  <p>Both new paths clear timing output, read cache state, time a command, require registration, measure target size and record the cache delta. Use one lifecycle for those operations, allowing Cargo and Maturin to supply their own output interpretation. Keep the registered-cache and target assertions active on both paths and preserve the committed receipt fields. The pre-existing private-cache harness still serves the older comparison.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Keep the measured boundary and require evidence for further extraction" recommendation="Drop">
+  <p>The diff leaves the flow-to-agent dependency graph in place and changes no extraction mechanism for an agent crate. Keep the current module split. Revisit the engine's PyO3 feature only with a paired test-to-Maturin workload that measures the cost of rebuilding the feature variant. An agent extraction would need its own measured edit shape and a source layout with clear ownership. Keep the dated overflow decision in the Wave and PR. Mini and rental throughput remain unmeasured.</p>
+</lf-component>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Distribution of the verified hook">
+  <p>Should the documented install name a merged LOO-1142 revision before this workflow is presented as available?</p>
+  <button data-value="a">1a. Verify after upstream merge (recommended)</button>
+  <button data-value="b">1b. Document the local patch as interim setup</button>
+</div>
+
+<div data-choice="q2" data-label="2. Where extension wiring lives">
+  <p>Where should the extension crate root live so wheel validation and current source receipts cover it?</p>
+  <button data-value="a">2a. Put it in the retained source tree (recommended)</button>
+  <button data-value="b">2b. Keep its path and explicitly add it to packaging and provenance</button>
+</div>
+
+<div data-choice="q3" data-label="3. Further PyO3 split">
+  <p>Should the next crate decision start with measuring the test-to-Maturin feature transition?</p>
+  <button data-value="a">3a. Measure that transition first (recommended)</button>
+  <button data-value="b">3b. Leave the current feature boundary as the endpoint</button>
+</div>
