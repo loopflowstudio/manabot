@@ -160,6 +160,15 @@ ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_b
 FOOTPRINT_TEST = "tests::bank_admission_includes_both_roots_and_inline_storage"
 FOOTPRINT_EXAMPLE = "bench_footprint"
 CURATED_EXAMPLE_INPUTS = "managym/examples/curated"
+SHARED_EXAMPLE_INPUTS = {
+    FOOTPRINT_EXAMPLE: ("managym/src/benchmark_footprint.rs",),
+    "bench_layers": (CURATED_EXAMPLE_INPUTS, "managym/src/benchmark_layers.rs"),
+    "bench_search": (CURATED_EXAMPLE_INPUTS,),
+    "bench_states": (
+        "managym/src/benchmark_layers.rs",
+        "managym/src/benchmark_payments.rs",
+    ),
+}
 WORKSPACE_MANIFEST = Path(CARGO_CWD) / "Cargo.toml"
 
 
@@ -202,21 +211,15 @@ def tested_examples(
     ):
         name = target["name"]
         source = Path(os.path.normpath(target["src_path"])).relative_to(root)
-        example = RustTestTarget(
-            "example",
-            name,
-            (source.as_posix(),),
-            tuple(target.get("required-features", ())),
-        )
-        if name == FOOTPRINT_EXAMPLE:
-            example = replace(
-                example,
-                inputs=(*example.inputs, "managym/src/benchmark_footprint.rs"),
-                required_tests=(FOOTPRINT_TEST,),
+        examples.append(
+            RustTestTarget(
+                "example",
+                name,
+                (source.as_posix(), *SHARED_EXAMPLE_INPUTS.get(name, ())),
+                tuple(target.get("required-features", ())),
+                required_tests=(FOOTPRINT_TEST,) if name == FOOTPRINT_EXAMPLE else (),
             )
-        if name in {"bench_search", "bench_layers"}:
-            example = replace(example, inputs=(*example.inputs, CURATED_EXAMPLE_INPUTS))
-        examples.append(example)
+        )
     return tuple(examples)
 
 

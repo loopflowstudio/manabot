@@ -183,10 +183,12 @@ allocation test target. Shared engine inputs also select the ordinary rules and
 card checks. Cargo metadata supplies the source path and required features of
 each `managym` example declared with `test = true`. Editing that source selects
 the example locally. Files under `managym/examples/curated/` select `bench_search`
-and `bench_layers`. Editing `managym/src/benchmark_footprint.rs` also selects
-the footprint example. Shared Cargo and nextest configuration selects all of
-these targets, including edits to the workspace lockfile and either feature
-manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
+and `bench_layers`. In `managym/src/`, edits to `benchmark_footprint.rs` select
+`bench_footprint`, edits to `benchmark_payments.rs` select `bench_states`, and
+edits to `benchmark_layers.rs` select `bench_layers` and `bench_states`. Shared
+Cargo and nextest configuration selects all of these targets, including edits to
+the workspace lockfile and either feature manifest (`managym/Cargo.toml`,
+`managym/src/Cargo.toml`).
 
 Rust Tests runs examples with no required features in the ordinary suite. A
 second nextest invocation runs feature-gated examples and the allocation test
