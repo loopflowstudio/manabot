@@ -37,7 +37,6 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_cohort import (
-    RECIPE_VERSION,
     ControlCheckpoint,
     ControlRun,
     Preset,
@@ -202,9 +201,9 @@ def control_evaluations(
     *,
     name: str,
     preset: Preset,
-    version: str = RECIPE_VERSION,
+    version: str,
 ) -> list[EvalJob]:
-    """Seat a job's learner lines against the cohort for its declared preset."""
+    """Seat a job's learner lines against the declared comparison cohort."""
     from etude.jobs import EvalJob
 
     selected = cohort(version)
@@ -343,9 +342,7 @@ def control_evaluations(
     return jobs
 
 
-def control_report(
-    name: str, preset: Preset, *, version: str = RECIPE_VERSION
-) -> Report:
+def control_report(name: str, preset: Preset, *, version: str) -> Report:
     from manabot.training.panels import ML, PERF
     from manabot.training.report import head_to_head
 

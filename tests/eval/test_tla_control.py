@@ -37,7 +37,6 @@ from manabot.recipes import tla_trophy, tla_trophy_cohort, tla_trophy_pools
 from manabot.recipes.tla_trophy_cohort import (
     LARGE,
     MEDIUM,
-    RECIPE_VERSION,
     SMALL,
     ControlRun,
     Preset,
@@ -49,7 +48,8 @@ from tests.fixtures.training_records import recording
 EXPERIMENT = "tla_trial_template"
 NAME = "epochs-2"
 LARGE_NAME = "epochs-2-large"
-PREFIX = f"{RECIPE_VERSION}-medium-epochs-2"
+COMPARISON = "tla-v2"
+PREFIX = f"{COMPARISON}-medium-{NAME}"
 
 
 def candidate(
@@ -139,7 +139,7 @@ def test_equal_time_has_one_endpoint_for_the_cohort(
 
 
 def test_equal_time_requires_every_control_and_a_timed_checkpoint() -> None:
-    first, second = cohort().medium
+    first, second = cohort(COMPARISON).medium
     early = candidate(first, speed=3, end=50)
     assert (
         tla_control.time_comparisons(early.checkpoints, (first, second), ended=True)
@@ -157,7 +157,7 @@ def test_equal_time_requires_every_control_and_a_timed_checkpoint() -> None:
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
 def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> None:
-    controls = cohort().controls(preset)
+    controls = cohort(COMPARISON).controls(preset)
     overlap_end = sum(
         control.checkpoints[-1].training_seconds for control in controls
     ) / len(controls)
@@ -239,7 +239,8 @@ def family_jobs(
 
 
 def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
-    first, second = cohort(tla_trial_template.COMPARISON).medium
+    assert tla_trial_template.COMPARISON == COMPARISON
+    first, second = cohort(COMPARISON).medium
     run = candidate(second, end=100)
     queued = TrainingRunSummary.queued(
         f"{NAME}@{first.seed}", EXPERIMENT, NAME, first.seed
@@ -270,38 +271,40 @@ def test_trial_uses_its_comparison_for_evaluations_and_report(
     )
 
 
-def test_promotion_preserves_the_evaluation_environment(
+def test_evaluation_environment_hashes_playing_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run = candidate(cohort().medium[0])
+    run = candidate(cohort(COMPARISON).medium[0])
 
     def environment_files() -> str:
         first = tla_control.control_evaluations(
-            trial_state(run), name=NAME, preset=MEDIUM
+            trial_state(run), name=NAME, preset=MEDIUM, version=COMPARISON
         )[0]
         assert isinstance(first.tournament, Benchmark)
         return first.tournament.environment.files
 
     original = environment_files()
     read_bytes = Path.read_bytes
-    cohort_source = Path(tla_trophy_cohort.__file__)
-    pools_source = Path(tla_trophy_pools.__file__)
-    changed_source = {cohort_source}
+    changed_source = Path(tla_trophy_cohort.__file__)
 
     def changed_bytes(path: Path) -> bytes:
         original = read_bytes(path)
-        return original + b"\n# Edited source\n" if path in changed_source else original
+        return original + b"\n# Edited source\n" if path == changed_source else original
 
     monkeypatch.setattr(Path, "read_bytes", changed_bytes)
     assert environment_files() == original
-    changed_source.add(pools_source)
+    changed_source = Path(tla_trophy_pools.__file__)
+    assert environment_files() != original
+    changed_source = Path(tla_control.__file__)
     assert environment_files() != original
 
 
 def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
-    runs = tuple(candidate(control) for control in cohort().medium)
+    runs = tuple(candidate(control) for control in cohort(COMPARISON).medium)
     state = trial_state(*runs)
-    jobs = tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON
+    )
     time_jobs = family_jobs(jobs, "equal-time")
     update_jobs = family_jobs(jobs, "equal-updates")
     assert jobs.index(time_jobs[-1]) < jobs.index(update_jobs[0])
@@ -318,16 +321,20 @@ def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
 
 def test_presets_use_disjoint_tournament_names_and_tags() -> None:
     medium = tla_control.control_evaluations(
-        trial_state(candidate(cohort().medium[0])), name=NAME, preset=MEDIUM
+        trial_state(candidate(cohort(COMPARISON).medium[0])),
+        name=NAME,
+        preset=MEDIUM,
+        version=COMPARISON,
     )
     large = tla_control.control_evaluations(
-        trial_state(candidate(cohort().large[0], end=LARGE.updates)),
+        trial_state(candidate(cohort(COMPARISON).large[0], end=LARGE.updates)),
         name=NAME,
         preset=LARGE,
+        version=COMPARISON,
     )
     assert {job.name for job in medium}.isdisjoint(job.name for job in large)
     for preset, jobs in ((MEDIUM, medium), (LARGE, large)):
-        prefix = f"{RECIPE_VERSION}-{preset.name}-{NAME}"
+        prefix = f"{COMPARISON}-{preset.name}-{NAME}"
         assert {
             tag
             for job in jobs
@@ -337,7 +344,7 @@ def test_presets_use_disjoint_tournament_names_and_tags() -> None:
             f"{prefix}-{family}"
             for family in ("heuristic", "equal-updates", "equal-time", "anchors")
         }
-        report = tla_control.control_report(NAME, preset)
+        report = tla_control.control_report(NAME, preset, version=COMPARISON)
         for curve, family in zip(
             report.evals[1:3], ("equal-updates", "equal-time"), strict=True
         ):
@@ -352,7 +359,7 @@ def test_presets_use_disjoint_tournament_names_and_tags() -> None:
 def test_fresh_large_run_schedules_deals_on_its_own_grid(
     run_state: RunState, end: int
 ) -> None:
-    source = cohort().large[0]
+    source = cohort(COMPARISON).large[0]
     initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
     run = candidate(
         replace(source, checkpoints=(initial, *source.checkpoints)),
@@ -360,8 +367,10 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
         state=run_state,
     )
     state = trial_state(run)
-    prefix = f"{RECIPE_VERSION}-large-{NAME}"
-    jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
+    prefix = f"{COMPARISON}-large-{NAME}"
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=LARGE, version=COMPARISON
+    )
     for job in jobs:
         assert isinstance(job.tournament, Benchmark)
         assert Counter(c.checkpoint for c in schedule(job, state).schedule()) == {
@@ -415,19 +424,22 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
 def test_evaluator_rejects_two_etude_jobs_with_the_same_launch_name(
     tmp_path: Path,
 ) -> None:
-    record_candidate(tmp_path, candidate(cohort().medium[0]), MEDIUM, (100,))
-    record_candidate(tmp_path, candidate(cohort().large[0]), LARGE, (100,))
+    selected = cohort(COMPARISON)
+    record_candidate(tmp_path, candidate(selected.medium[0]), MEDIUM, (100,))
+    record_candidate(tmp_path, candidate(selected.large[0]), LARGE, (100,))
     state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
     assert {line.launch for line in state.lines} == {NAME}
     assert len({line.job for line in state.lines}) == 2
     with pytest.raises(ValueError, match="one job and role"):
-        tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+        tla_control.control_evaluations(
+            state, name=NAME, preset=MEDIUM, version=COMPARISON
+        )
 
 
 def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
     tmp_path: Path,
 ) -> None:
-    source = cohort().medium[0]
+    source = cohort(COMPARISON).medium[0]
     parent = candidate(source, end=200)
     record_candidate(tmp_path, parent, MEDIUM, (100, 200))
     (stored,) = read_all(tmp_path, EXPERIMENT)
@@ -445,7 +457,9 @@ def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
     state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
     (line,) = state.lines
     assert line.name == parent.name
-    jobs = tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON
+    )
     heuristic, *_ = jobs
     assert heuristic.name == f"{PREFIX}-heuristic"
     assert {c.at["updates"]: c.run for c in heuristic.checkpoints} == {
@@ -468,13 +482,15 @@ def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
 
 
 def test_evaluator_rejects_mixed_checkpoint_roles() -> None:
-    first, second = (candidate(control) for control in cohort().medium)
+    first, second = (candidate(control) for control in cohort(COMPARISON).medium)
     ema = second.checkpoints[-1].model_copy(update={"role": "ema"})
     state = trial_state(
         first, replace(second, checkpoints=Checkpoints((*second.checkpoints, ema)))
     )
     with pytest.raises(ValueError, match="one job and role"):
-        tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+        tla_control.control_evaluations(
+            state, name=NAME, preset=MEDIUM, version=COMPARISON
+        )
 
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
@@ -708,10 +724,10 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
 
     # The retained tla-v2 controls were scored against HEURISTIC_VERSION (native-v4),
     # so their heuristic tournaments overlay directly.
-    standing = cohort()
-    assert standing.heuristic_version == HEURISTIC_VERSION
-    report = tla_control.control_report(NAME, MEDIUM)
-    expected_tournaments = tuple(sorted(standing.medium[0].heuristic_tournaments))
+    retained = cohort(COMPARISON)
+    assert retained.heuristic_version == HEURISTIC_VERSION
+    report = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
+    expected_tournaments = tuple(sorted(retained.medium[0].heuristic_tournaments))
     assert report.include == (
         Include(
             experiment="tla_aligned_bf16",
@@ -730,9 +746,9 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
         Matches(tag=f"{PREFIX}-anchors"),
     ]
 
-    incompatible = replace(standing, heuristic_version="native-v3")
+    incompatible = replace(retained, heuristic_version="native-v3")
     monkeypatch.setattr(tla_control, "cohort", lambda version: incompatible)
-    omitted = tla_control.control_report(NAME, MEDIUM)
+    omitted = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
     assert omitted.include == (
         Include(experiment="tla_aligned_bf16", jobs=("screen-ep2",)),
     )
@@ -742,7 +758,7 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
 def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    incumbent = cohort()
+    incumbent = cohort(COMPARISON)
     experiment = "tla-v2-rc"
     medium = tuple(
         replace(
@@ -770,7 +786,7 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
         (MEDIUM, ("medium-40901", "medium-40902", "medium-shared")),
         (LARGE, ("large-shared",)),
     ):
-        report = tla_control.control_report(NAME, preset)
+        report = tla_control.control_report(NAME, preset, version=COMPARISON)
         assert report.include == (
             Include(
                 experiment=experiment, jobs=(preset.name,), tournaments=tournaments
@@ -878,7 +894,9 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     record_candidate(trial_records, large, LARGE, (100, 200))
     after = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
     assert tla_trial_template.eval_jobs(after) == jobs
-    large_jobs = tla_control.control_evaluations(after, name=LARGE_NAME, preset=LARGE)
+    large_jobs = tla_control.control_evaluations(
+        after, name=LARGE_NAME, preset=LARGE, version=selected.version
+    )
     assert {c.run for job in large_jobs for c in job.checkpoints} == {large.name}
     trial_page(trial_records, coverage)
 
@@ -958,11 +976,18 @@ def test_page_pools_paired_controls_and_places_only_candidates(
 
 def test_empty_trial_and_unsupported_declarations() -> None:
     state = trial_state()
-    assert tla_control.control_evaluations(state, name=NAME, preset=MEDIUM) == []
+    assert (
+        tla_control.control_evaluations(
+            state, name=NAME, preset=MEDIUM, version=COMPARISON
+        )
+        == []
+    )
     with pytest.raises(ValueError, match="small has no controls"):
-        tla_control.control_evaluations(state, name=NAME, preset=SMALL)
+        tla_control.control_evaluations(
+            state, name=NAME, preset=SMALL, version=COMPARISON
+        )
     with pytest.raises(ValueError, match="small has no controls"):
-        tla_control.control_report(NAME, SMALL)
+        tla_control.control_report(NAME, SMALL, version=COMPARISON)
     with pytest.raises(ValueError, match="tla-v0"):
         tla_control.control_evaluations(
             state, name=NAME, preset=MEDIUM, version="tla-v0"

@@ -1,6 +1,5 @@
-"""The standing cohort resolves verified checkpoint pins offline."""
+"""Frozen comparison cohorts resolve verified checkpoint pins offline."""
 
-from dataclasses import replace
 from pathlib import Path
 import re
 
@@ -59,7 +58,6 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     v2 = cohort("tla-v2")
     assert (v2.saturation_ceiling.attack, v2.saturation_ceiling.block) == (0.093, 0.046)
     assert v2.heuristic_version == "native-v4"
-    assert cohort() == replace(v2, version="tla-v3")
 
 
 def test_ledger_names_a_comparison_and_its_control_runs_for_each_recipe() -> None:
@@ -70,6 +68,7 @@ def test_ledger_names_a_comparison_and_its_control_runs_for_each_recipe() -> Non
         if row.startswith("| `tla-v")
         for cells in (row.split("|"),)
     }
+    assert COHORTS.keys() <= rows.keys()
     assert RECIPE_VERSION in rows
     for cells in rows.values():
         comparison, control_runs = cells[7].strip().strip("`"), cells[8]

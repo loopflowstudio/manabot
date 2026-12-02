@@ -512,13 +512,10 @@ TLA_V2 = Cohort(
     heuristic_version="native-v4",
 )
 
-COHORTS = {
-    cohort.version: cohort
-    for cohort in (TLA_V1, TLA_V2, replace(TLA_V2, version="tla-v3"))
-}
+COHORTS = {cohort.version: cohort for cohort in (TLA_V1, TLA_V2)}
 
 
-def cohort(version: str = RECIPE_VERSION) -> Cohort:
+def cohort(version: str) -> Cohort:
     if version not in COHORTS:
         raise ValueError(f"no TLA trophy control cohort for {version!r}")
     return COHORTS[version]

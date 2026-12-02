@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
 
 NAME = "epochs-2"
-COMPARISON = "tla-v3"
+COMPARISON = "tla-v2"
 PRESET = MEDIUM
 
 
