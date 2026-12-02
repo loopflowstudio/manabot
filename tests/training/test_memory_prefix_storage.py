@@ -100,9 +100,27 @@ def test_memory_prefix_tail_fork_reset_and_duplicate_gather() -> None:
     np.testing.assert_array_equal(rows["decision_records"][:, 0, 21], [9, 20, 9, 0, 20])
     assert "decision_records" not in selection.fields
     archive = archive_memory(selected.memory.prefixes, CAPACITIES)
-    restored = gather_memory(restore_memory(archive))
+    restored_prefixes = restore_memory(archive)
+    restored = gather_memory(restored_prefixes)
     for key in MEMORY_FIELDS:
         np.testing.assert_array_equal(restored[key], rows[key])
+    # Archive, restore and the live store share immutable bytes under their
+    # own array headers: reshaping one in place reshapes no other.
+    live = after.tail.chunk
+    archived = archive.chunks[archive.keys.index(live.key)]
+    copy = next(
+        node.chunk.rows[0]
+        for prefix in restored_prefixes
+        for node in (prefix.tail.chunks() if prefix.tail else ())
+        if node.chunk.key == live.key
+    )
+    assert np.shares_memory(copy, archived[0])
+    assert np.shares_memory(archived[0], live.rows[0])
+    shape = archived[0].shape
+    copy.shape = (copy.size, 1)
+    assert archived[0].shape == shape and live.rows[0].shape == shape
+    assert memory_store.chunk_key(archived) == live.key
+    copy.shape = shape
     bad = tuple(a.copy() for a in archive.chunks[0])
     bad[0].flat[0] += 1
     with pytest.raises(ValueError, match="corrupt"):

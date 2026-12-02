@@ -292,12 +292,15 @@ impl Help {
 
 /// Copyable permission bundle for paying one mana cost with non-mana help:
 /// which help rules apply, how much generic remains payable by waterbend taps,
-/// and an optional permanent already tapped by the operation itself.
+/// an optional permanent already tapped by the operation itself, and the
+/// spell being cast, which no graveyard-exile cost of its payment may take
+/// (CR 601.2a).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct CostPermissionContext {
     pub help: Help,
     pub waterbend: u8,
     pub reserved_tap: Option<PermanentId>,
+    pub casting: Option<ObjectId>,
 }
 
 impl CostPermissionContext {
@@ -306,6 +309,7 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend,
             reserved_tap: None,
+            casting: None,
         }
     }
 
@@ -314,11 +318,18 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend_left(cost, receipt),
             reserved_tap: None,
+            casting: None,
         }
     }
 
     pub fn with_reserved_tap(mut self, reserved_tap: Option<PermanentId>) -> Self {
         self.reserved_tap = reserved_tap;
+        self
+    }
+
+    /// The permissions for paying the spell `spell` as it is cast.
+    pub fn casting(mut self, spell: ObjectId) -> Self {
+        self.casting = Some(spell);
         self
     }
 
@@ -751,9 +762,11 @@ impl Game {
         .collect()
     }
 
-    /// Every graveyard card a pending cost has chosen to exile: the
-    /// announced payment, each payment in the suspended caller chain and
-    /// each mana activation's own choices.
+    /// Every graveyard card no graveyard-exile cost may take: those a
+    /// pending cost has chosen to exile (the announced payment, each payment
+    /// in the suspended caller chain and each mana activation's own
+    /// choices), and a spell being paid for, which waits in the graveyard
+    /// while it is cast from there (CR 601.2a).
     pub(crate) fn reserved_graveyard_cards(&self) -> Vec<ObjectId> {
         let mut reserved = Vec::new();
         if let Some(suspended) = &self.state.suspended_decision {
@@ -766,8 +779,11 @@ impl Game {
                         reserved.extend(reserved_graveyard_exiles(receipt));
                     }
                     Decision::ManaSpend { completion, .. } => match completion.as_ref() {
-                        SpendCompletion::Announced(Payment { receipt, .. })
-                        | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
+                        SpendCompletion::Announced(payment) => {
+                            reserved.extend(payment.operation.spell());
+                            reserved.extend(reserved_graveyard_exiles(&payment.receipt));
+                        }
+                        SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
                             reserved.extend(reserved_graveyard_exiles(receipt));
                         }
                         SpendCompletion::Upfront(_) | SpendCompletion::Foretell(_) => {}
@@ -780,6 +796,7 @@ impl Game {
             }
         }
         if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
+            reserved.extend(payment.operation.spell());
             reserved.extend(reserved_graveyard_exiles(&payment.receipt));
         }
         reserved
@@ -874,16 +891,15 @@ impl Game {
     }
 
     /// Whether `player` could forage for `spell` beside paying `cost` under
-    /// `help`, the cast's own delve counting what forage leaves.
+    /// `permissions`, the cast's own delve counting what forage leaves.
     pub(super) fn can_forage(
         &self,
         player: PlayerId,
         spell: ObjectId,
         cost: &ManaCost,
-        help: Help,
+        permissions: CostPermissionContext,
         life: u32,
     ) -> bool {
-        let permissions = CostPermissionContext::from_help(help);
         let cards = usize::from(FORAGE_CARDS);
         self.graveyard_payers(player, spell).len() >= cards
             && self.payable_after_forage(player, cost, permissions, None, cards, life)

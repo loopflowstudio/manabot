@@ -86,8 +86,9 @@ class Chunk:
                 or rows.dtype != np.float32
             ):
                 raise ValueError("invalid decision-memory chunk shape")
-        # Rows already frozen (as `MemoryStore._intern` passes them) are kept
-        # as they are; others are copied once into immutable bytes.
+        # Rows already frozen (as `MemoryStore._intern` passes them) keep
+        # their bytes under new headers; others are copied once into
+        # immutable bytes.
         immutable = tuple(frozen_rows(rows) for rows in self.rows)
         if chunk_key(immutable) != self.key:
             raise ValueError("corrupt decision-memory chunk")
@@ -752,7 +753,9 @@ def archive_memory(
         capacities,
         tuple(p.identity for p in prefixes),
         tuple(chunks),
-        tuple(c.rows for c in chunks.values()),
+        # Independent headers over the chunks' immutable bytes: an archive
+        # shares storage with the live store, never array shapes.
+        tuple(tuple(frozen_rows(block) for block in c.rows) for c in chunks.values()),
         np.array(offsets, np.int64),
         np.array(references, np.int64),
     )
@@ -769,9 +772,11 @@ def chunk_key(rows: Sequence[np.ndarray]) -> str:
 
 
 def frozen_rows(block: np.ndarray) -> np.ndarray:
-    """`block` as float32 rows over immutable bytes: itself when it already
-    is, otherwise one copy. Read-only flags alone do not freeze an array,
-    since a writable base can still change it."""
+    """`block` as float32 rows over immutable bytes: a new header over the
+    same bytes when it already is, otherwise one copy. Read-only flags alone
+    do not freeze an array, since a writable base can still change it. The
+    header is always new, so reshaping the result in place never reshapes
+    `block` or another holder of the bytes."""
     base = block
     while isinstance(base, np.ndarray):
         base = base.base
@@ -780,7 +785,7 @@ def frozen_rows(block: np.ndarray) -> np.ndarray:
         and block.flags.c_contiguous
         and isinstance(base, bytes)
     ):
-        return block
+        return block.view()
     data = np.ascontiguousarray(block, dtype=np.float32).tobytes()
     return np.frombuffer(data, np.float32).reshape(block.shape)
 

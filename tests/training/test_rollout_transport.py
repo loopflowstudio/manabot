@@ -299,7 +299,10 @@ def test_interning_freezes_rows_once_and_shares_them() -> None:
     # Frozen rows are hashed and kept in place, and intern to the same chunk.
     assert store._intern(chunk.rows) is chunk
     again = Chunk(chunk.key, chunk.rows)
-    assert all(a is b for a, b in zip(again.rows, chunk.rows, strict=True))
+    assert all(
+        a is not b and np.shares_memory(a, b)
+        for a, b in zip(again.rows, chunk.rows, strict=True)
+    )
 
 
 def test_deep_prefixes_restore_certificates() -> None:

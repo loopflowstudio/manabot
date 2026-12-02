@@ -1479,7 +1479,8 @@ fn graveyard_mana_game(
             ("Gray Ogre", 4),
             ("Mountain", 4),
             ("Lightning Bolt", 1),
-            ("Forest", 31),
+            ("Think Twice", 1),
+            ("Forest", 30),
         ],
     );
     game.keep_opening_hands();
@@ -1703,6 +1704,58 @@ fn nested_graveyard_mana_needs_a_card_for_each_exile_cost() {
         }));
 }
 
+/// A mana ability's graveyard picks are part of its decision's context:
+/// the source is the ability's permanent, the chosen card is paid "chosen
+/// for exile" and listed as pending, and the opponent sees none of it.
+#[test]
+fn graveyard_mana_picks_are_in_the_decision_context() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = graveyard_mana_game(2, 2);
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: ogre,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    let Some(Action::SelectCard { object: chosen, .. }) =
+        game.action_space().unwrap().actions.first().cloned()
+    else {
+        panic!("a graveyard card to choose");
+    };
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: chosen,
+        },
+    )
+    .unwrap();
+    let name = game.observed_object_name(chosen);
+    for game in [game.clone(), game] {
+        let context = serde_json::to_value(game.decision_context(player).unwrap()).unwrap();
+        assert_eq!(context["source"]["label"], "Gray Ogre", "{context}");
+        assert_eq!(
+            context["paid"][0]["phrase"],
+            format!("{name}, chosen for exile"),
+            "{context}"
+        );
+        assert!(
+            context["pending"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|line| line.as_str().unwrap().contains(&name)),
+            "{context}"
+        );
+        let other = serde_json::to_value(game.decision_context(PlayerId(1)).unwrap()).unwrap();
+        assert!(other.get("paid").is_none(), "{other}");
+        assert!(other["source"].is_null(), "{other}");
+    }
+}
+
 #[test]
 fn graveyard_exile_mana_alone_casts_a_spell() {
     let player = PlayerId(0);
@@ -1734,6 +1787,90 @@ fn graveyard_exile_mana_alone_casts_a_spell() {
     assert_eq!(game.state.stack_objects.len(), 1);
     assert!(game.state.permanents[ogre].as_ref().unwrap().tapped);
     assert!(!game.state.zones.is_latest(graveyard[0]));
+    assert_eq!(
+        game.state.zones.zone_objects(ZoneType::Exile, player).len(),
+        1
+    );
+}
+
+/// Two Forests, the graveyard-exile Ogre producing {U}, Think Twice in the
+/// graveyard beside `others` hand cards, in main with mana floats `floats`.
+fn flashback_from_graveyard_mana_game(
+    others: usize,
+    floats: ManaFloats,
+) -> (Game, PermanentId, crate::state::game_object::ObjectId) {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = graveyard_mana_game(1, 0);
+    game.mana_floats[player.0] = floats;
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].activated_abilities[0].effects = vec![Effect::add_mana(Mana::parse("U"))];
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Forest", true)
+            .unwrap();
+    }
+    let in_hand = only_card_in_main(&mut game, player, "Think Twice");
+    let think_twice = game.move_object(in_hand, ZoneType::Graveyard);
+    for _ in 0..others {
+        game.scenario_force_card_in_hand(player, "Gray Ogre")
+            .unwrap();
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.move_object(card, ZoneType::Graveyard);
+    }
+    game.scenario_refresh_priority().unwrap();
+    (game, ogre, think_twice)
+}
+
+fn casts(game: &Game, spell: crate::state::game_object::ObjectId) -> Option<Action> {
+    game.action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .cloned()
+}
+
+#[test]
+fn flashback_spell_never_pays_for_itself_with_graveyard_mana() {
+    let player = PlayerId(0);
+    for floats in [ManaFloats::Off, ManaFloats::All] {
+        // Think Twice is the only graveyard card: it cannot fund its own
+        // flashback (CR 601.2a), so no cast is offered.
+        let (game, _, think_twice) = flashback_from_graveyard_mana_game(0, floats);
+        assert_eq!(casts(&game, think_twice), None, "{floats:?}");
+    }
+
+    let (mut game, ogre, think_twice) = flashback_from_graveyard_mana_game(1, ManaFloats::Off);
+    let other = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, player)
+        .iter()
+        .find(|object| **object != think_twice)
+        .unwrap();
+    let cast = casts(&game, think_twice).expect("castable");
+    step_action(&mut game, cast).unwrap();
+    for _ in 0..16 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        let actions = game.action_space().unwrap().actions.clone();
+        assert!(
+            !actions.iter().any(|action| matches!(
+                action,
+                Action::SelectCard { object, .. } if *object == think_twice
+            )),
+            "{actions:?}"
+        );
+        let index = actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == ogre)
+            })
+            .unwrap_or(0);
+        game.step(index).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(!game.state.zones.is_latest(other));
     assert_eq!(
         game.state.zones.zone_objects(ZoneType::Exile, player).len(),
         1

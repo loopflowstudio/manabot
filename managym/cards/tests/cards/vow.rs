@@ -27,8 +27,8 @@ use managym::{
             TargetRequirement, TargetSpec, TriggerCondition,
         },
         card::{
-            ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType,
-            GraveyardExileCost, Keyword, Keywords, StaticAbility, StaticScope,
+            ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType, EntryScope,
+            GraveyardExileCost, Keyword, Keywords, ReplacementEffect, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
@@ -1190,6 +1190,35 @@ fn a_daybound_permanent_transforms_no_other_way() {
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
 }
 
+/// Daybound and nightbound each forbid transforming except due to that
+/// keyword (CR 702.145b, e): a front-up Fearful Villager also granted
+/// nightbound stays front up as night falls, and a back-up Fearsome
+/// Werewolf also granted daybound stays back up as day comes.
+#[test]
+fn a_permanent_with_both_bound_keywords_never_turns_over() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    until_end_of_turn(
+        &mut s,
+        villager,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Nightbound])),
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, villager), "Fearful Villager");
+
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, villager), "Fearsome Werewolf");
+    until_end_of_turn(
+        &mut s,
+        villager,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Daybound])),
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    assert_eq!(name(&s, villager), "Fearsome Werewolf");
+}
+
 /// A werewolf that lost its abilities stays as it is when night falls, and
 /// turns over once it has daybound again.
 #[test]
@@ -1203,7 +1232,7 @@ fn a_werewolf_without_daybound_turns_over_when_it_regains_it() {
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
 }
 
-/// A card entering transformed has not transformed (CR 712.14a): its count
+/// A card entering transformed has not transformed (CR 712.11a): its count
 /// stays zero, so "transforms" abilities and CR 701.27f do not see it.
 #[test]
 fn entering_transformed_at_night_is_not_a_transform() {
@@ -1582,6 +1611,63 @@ fn a_card_granted_daybound_enters_transformed_at_night() {
                 .unwrap()
                 .transforms,
             0
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            0,
+            "no transform trigger"
+        );
+    }
+}
+
+/// A replacement can give the entrant daybound as it enters: with "other
+/// creatures you control enter with a +1/+1 counter" and "creatures with a
+/// +1/+1 counter have daybound", Concealing Curtains enters at night as
+/// Revealing Eye with its counter, having not transformed (CR 614.12,
+/// 616.1, 702.145b). Without the counter grant it enters front face up.
+#[test]
+fn a_card_an_entry_replacement_gives_daybound_enters_transformed_at_night() {
+    for counter in [true, false] {
+        let mut s = five_color_setup(&["Concealing Curtains", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let ogre_object = &mut s.game_mut().state[ogre_card];
+        ogre_object.statics.push(StaticAbility::continuous(
+            StaticScope::OtherYouControl(CardPredicate {
+                with_counter: true,
+                ..CardPredicate::creature()
+            }),
+            None,
+            vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::Daybound,
+            ]))],
+        ));
+        if counter {
+            ogre_object
+                .replacement_effects
+                .push(ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: 1.into(),
+                    condition: None,
+                });
+        }
+        s.game_mut().scenario_set_day_night(DayNight::Night);
+        cast(&mut s, "Concealing Curtains");
+        s.pass_priority();
+        s.pass_priority();
+        let expected = if counter {
+            "Revealing Eye"
+        } else {
+            "Concealing Curtains"
+        };
+        let entered = only(&s, 0, expected);
+        let permanent = s.game().state.permanents[entered].as_ref().unwrap();
+        assert_eq!(permanent.transforms, 0);
+        assert_eq!(
+            permanent.counters.get(CounterKind::PlusOnePlusOne),
+            i32::from(counter)
         );
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert_eq!(

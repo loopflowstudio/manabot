@@ -1231,7 +1231,7 @@ impl Game {
 
     /// Whether `permanent` can transform for `cause`, read from the current
     /// layer view ([`Game::transforms_for`]). Entering transformed is not
-    /// transforming (CR 712.14a) and does not ask.
+    /// transforming (CR 712.11a) and does not ask.
     pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
         self.with_layer_board(|board| {
             self.transforms_for(permanent, board.view(permanent).keywords, cause)
@@ -1240,9 +1240,11 @@ impl Game {
 
     /// The one transform eligibility check, given the permanent's layered
     /// `keywords`: only a permanent with two transforming faces, never onto
-    /// an instant or sorcery face (CR 701.27c); one with daybound or
-    /// nightbound only as day and night turn it, from the face day/night
-    /// turns away from (CR 702.145).
+    /// an instant or sorcery face (CR 701.27d-e). Daybound and nightbound
+    /// each say the permanent can't transform except due to that ability
+    /// (CR 702.145b, e): night turns a front-up permanent by its daybound
+    /// and day a back-up one by its nightbound, each only when the other
+    /// keyword is absent, and no instruction turns either.
     pub(crate) fn transforms_for(
         &self,
         permanent: PermanentId,
@@ -1257,8 +1259,12 @@ impl Game {
         };
         match cause {
             TransformCause::DayNight => match (self.state.turn.day_night, faces.back_up) {
-                (Some(DayNight::Night), false) => keywords.has(Keyword::Daybound),
-                (Some(DayNight::Day), true) => keywords.has(Keyword::Nightbound),
+                (Some(DayNight::Night), false) => {
+                    keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
+                }
+                (Some(DayNight::Day), true) => {
+                    keywords.has(Keyword::Nightbound) && !keywords.has(Keyword::Daybound)
+                }
                 _ => false,
             },
             TransformCause::Instruction => {
@@ -1270,10 +1276,10 @@ impl Game {
     /// Transform a double-faced permanent (CR 701.27a): it turns over and
     /// stays the same object, keeping its counters, damage, attachments and
     /// combat status. Anything [`Game::can_transform`] refuses stays as it is
-    /// (CR 701.27c). The transformation is matched against triggers at once,
+    /// (CR 701.27d-e). The transformation is matched against triggers at once,
     /// while the face it turned to still has its abilities, so a later
     /// instruction of the same resolution cannot take back "when this
-    /// transforms" (CR 603.2, 701.27e).
+    /// transforms" (CR 603.2, 701.27f).
     pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
         if self.can_transform(permanent, cause) {
             self.commit_transform(permanent);
@@ -1283,7 +1289,7 @@ impl Game {
 
     /// Turn over a permanent already found able to transform. The
     /// transformation is counted (CR 701.27g), and "when this transforms"
-    /// abilities (CR 701.27e) see the event after the permanent shows its new
+    /// abilities (CR 701.27f) see the event after the permanent shows its new
     /// face, so an ability printed on the back face triggers only on turning
     /// to that face. Day and night turn their whole set through here
     /// together, after deciding it; the caller matches the events.
@@ -1299,7 +1305,7 @@ impl Game {
     /// `object`'s raw transforming faces when it can turn over to the
     /// other: transformability comes from its physical backing (CR 712.9,
     /// 712.10), and an instant or sorcery face is never turned up on the
-    /// battlefield (CR 701.27c).
+    /// battlefield (CR 701.27e).
     pub(crate) fn turnable_faces(&self, object: ObjectId) -> Option<TransformingFaces> {
         let faces = default_content_pack().transforming_faces(&self.state[object])?;
         (!faces.turned_over().shown().1.types.is_instant_or_sorcery()).then_some(faces)

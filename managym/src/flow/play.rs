@@ -860,9 +860,10 @@ impl Game {
                 .any(|id| self.can_pay_mana_and_life(player, &cost, Some(id), life));
         }
         let help = self.spell_help(player, object, cast, &cost);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(help).casting(object);
         if let Some(or_mana) = card.forage_or() {
-            let permissions = crate::flow::payment::CostPermissionContext::from_help(help);
-            return self.can_forage(player, object, &cost, help, life)
+            return self.can_forage(player, object, &cost, permissions, life)
                 || self.payable_after_forage(
                     player,
                     &cost.plus(or_mana),
@@ -872,18 +873,8 @@ impl Game {
                     life,
                 );
         }
-        if help != Help::default() {
-            let pool = self.pooled_mana(player);
-            self.payable_with_help_and_life(
-                player,
-                &pool,
-                &cost,
-                crate::flow::payment::CostPermissionContext::from_help(help),
-                life,
-            )
-        } else {
-            self.can_pay_mana_and_life(player, &cost, None, life)
-        }
+        let pool = self.pooled_mana(player);
+        self.payable_with_help_and_life(player, &pool, &cost, permissions, life)
     }
 
     /// The values of X `player` may announce: zero through the largest

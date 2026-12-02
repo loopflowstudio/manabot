@@ -136,7 +136,7 @@ impl Game {
 
     /// The face a battlefield `entry` shows: at night a transforming
     /// double-faced card proposed front face up enters transformed when it
-    /// would have daybound as it enters (CR 702.145, 712.14), so
+    /// would have daybound as it enters (CR 702.145b, 712.11a), so
     /// replacements see that face. Whether it would is read like any entry
     /// replacement (CR 614.12): the front face placed under its prospective
     /// controller, with the layered characteristics the battlefield's

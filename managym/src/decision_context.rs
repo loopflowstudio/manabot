@@ -9,7 +9,7 @@
 use crate::state::ability::LibraryEnd;
 use crate::{
     agent::{
-        continuation::ContinuationFrame,
+        continuation::{kind as continuation_kind, obligation, ContinuationFrame},
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
@@ -26,7 +26,7 @@ use crate::{
     state::{
         card::CastOption,
         game_object::{ObjectId, PlayerId, Target},
-        payment::{PaidWith, PaymentReceipt, Toward},
+        payment::{Contribution, How, PaidWith, PaymentReceipt, Toward},
     },
 };
 
@@ -362,6 +362,14 @@ impl Game {
             .iter()
             .find(|frame| frame.kind == 8)
             .or_else(|| frames.iter().find(|frame| frame.kind == 4))
+            // A mana ability paying its own costs names its permanent, even
+            // inside a resolution (a mana ability runs as a sourceless frame).
+            .or_else(|| {
+                frames.iter().find(|frame| {
+                    frame.kind == continuation_kind::OBLIGATION
+                        && frame.decision == obligation::MANA_UPFRONT
+                })
+            })
             .or_else(|| frames.iter().find(|frame| frame.kind == 5))
         {
             let live = |reference: crate::agent::continuation::VisibleReference| {
@@ -465,6 +473,27 @@ impl Game {
                 },
             })
             .collect();
+        // A mana ability's own graveyard picks pay toward it, reserved in the
+        // graveyard until its costs commit.
+        if let Some(Decision::ManaUpfront { exiled, .. }) = self
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|suspended| &suspended.decision)
+        {
+            view.paid.extend(exiled.iter().map(|object| {
+                let paid = Contribution {
+                    object: *object,
+                    how: How::Exiled,
+                    toward: Toward::Printed,
+                    after_mana: 0,
+                };
+                PaidView {
+                    phrase: contribution_phrase(self, viewer, &paid),
+                    object: self.paid_object(*object, viewer),
+                }
+            }));
+        }
         // The one yes-or-no cost choice of a cast, named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {

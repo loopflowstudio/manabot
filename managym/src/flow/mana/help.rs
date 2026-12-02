@@ -149,6 +149,9 @@ impl Game {
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
+        if let Some(spell) = permissions.casting {
+            model.reserve_cards(&[spell]);
+        }
         model.payable(
             pool.clone(),
             self.cost_obligations(player, cost, permissions, life, model.coupled.is_some()),
@@ -181,7 +184,10 @@ impl Game {
             }
             None => cost.clone(),
         };
-        let model = self.payment_model_with_help(player, food, permissions.help);
+        let mut model = self.payment_model_with_help(player, food, permissions.help);
+        if let Some(spell) = permissions.casting {
+            model.reserve_cards(&[spell]);
+        }
         model.payable(
             self.pooled_mana(player),
             self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some()),
