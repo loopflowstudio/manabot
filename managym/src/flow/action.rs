@@ -979,16 +979,7 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        if self.cast_has_prohibitions(player) {
-            let prohibited = if self.cast_needs_x_announcement(object, cast) {
-                self.legal_x_values(player, object, cast).is_empty()
-            } else {
-                self.cast_prohibited(player, object, cast)
-            };
-            if prohibited {
-                return None;
-            }
-        }
+        self.check_cast_prohibitions(player, object, cast).ok()?;
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
         let cost = self.effective_spell_cost(player, object, cast, None)?;

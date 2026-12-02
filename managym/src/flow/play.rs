@@ -71,6 +71,20 @@ impl CastChoices {
         predicate.matches_printed_spell(self.spell(card), card.kind())
     }
 
+    fn prohibited_by(self, card: &Object, prohibitions: &[CardPredicate]) -> bool {
+        let face = self.spell(card);
+        let mana_value = if self.profile.is_front() {
+            card.mana_value_with_x(self.x)
+        } else {
+            face.mana_cost
+                .as_ref()
+                .map_or(0, |cost| cost.mana_value_at(self.x))
+        };
+        prohibitions.iter().any(|predicate| {
+            predicate.matches_printing(face, card.kind(), mana_value, face.power.unwrap_or(0), &[])
+        })
+    }
+
     pub(super) fn grant(
         self,
         game: &Game,
@@ -192,7 +206,7 @@ impl Game {
                 effect.modification == crate::state::effect::Modification::AdditionalLandPlay
             })
             .count() as u32;
-        self.with_layer_board(|board| board.play_permissions[player.0].extra_land_plays) + granted
+        self.with_layer_board(|board| board.play_rules[player.0].extra_land_plays) + granted
     }
 
     pub fn can_pay_mana_cost(&self, player: PlayerId, cost: &ManaCost) -> bool {
@@ -215,8 +229,7 @@ impl Game {
     /// next turn" restriction, or an opponent's permanent that says so.
     pub(crate) fn casts_only_from_hand(&self, player: PlayerId) -> bool {
         self.hand_only_until(player).is_some()
-            || self
-                .with_layer_board(|board| board.play_permissions[1 - player.0].opponents_hand_only)
+            || self.with_layer_board(|board| board.play_rules[player.0].cast_only_from_hand)
     }
 
     /// The routes `object`'s zone opens to `player`, before any face is
@@ -233,7 +246,7 @@ impl Game {
         let active = self.active_player() == player;
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Hand) if own => {
-                if self.with_layer_board(|board| board.play_permissions[player.0].free_from_hand) {
+                if self.with_layer_board(|board| board.play_rules[player.0].free_from_hand) {
                     Cow::Borrowed(&[PlayRoute::Hand, PlayRoute::FreeFromHand])
                 } else {
                     Cow::Borrowed(&[PlayRoute::Hand])
@@ -247,7 +260,7 @@ impl Game {
                     .map(|grant| PlayRoute::Grant(grant.key))
                     .collect();
                 self.with_layer_board(|board| {
-                    let permissions = &board.play_permissions[player.0];
+                    let permissions = &board.play_rules[player.0];
                     if zone == ZoneType::Exile && active && !own {
                         if let Some(counters) = self.state.object_counters.get(&object) {
                             routes.extend(
@@ -366,9 +379,9 @@ impl Game {
             PlayRoute::LibraryTop => {
                 !land
                     && !self.with_layer_board(|board| {
-                        board.play_permissions[player.0].library_spells.is_empty()
+                        board.play_rules[player.0].library_spells.is_empty()
                     })
-                    && self.layer_board().play_permissions[player.0]
+                    && self.layer_board().play_rules[player.0]
                         .library_spells
                         .iter()
                         .any(|predicate| cast.matches_spell(self, object, predicate))
@@ -754,21 +767,14 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
+        self.check_cast_prohibitions(player, object, cast)?;
         if self.cast_needs_x_announcement(object, cast) {
-            if self.cast_has_prohibitions(player)
-                && self.legal_x_values(player, object, cast).is_empty()
-            {
-                return Err(AgentError("no legal value of X".into()));
-            }
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
                 cast,
             });
             return Ok(());
-        }
-        if self.cast_prohibited(player, object, cast) {
-            return Err(AgentError("the spell can't be cast".into()));
         }
         self.begin_kicker_choice(player, object, cast)
     }
@@ -858,49 +864,29 @@ impl Game {
         }
     }
 
-    fn cast_prohibitions(
-        &self,
-        player: PlayerId,
-        mut matches: impl FnMut(&CardPredicate) -> bool,
-    ) -> bool {
-        self.with_layer_board(|board| {
-            board
-                .play_permissions
-                .iter()
-                .enumerate()
-                .any(|(seat, permissions)| {
-                    permissions
-                        .cast_prohibitions
-                        .iter()
-                        .any(|(who, predicate)| {
-                            who.includes(PlayerId(seat), player) && matches(predicate)
-                        })
-                })
-        })
-    }
-
-    pub(super) fn cast_prohibited(
+    /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
+    pub(super) fn check_cast_prohibitions(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> bool {
-        self.cast_prohibitions(player, |predicate| {
-            let card = &self.state[object];
-            let face = cast.spell(card);
-            let mana_value = if cast.profile.is_front() {
-                card.mana_value_with_x(cast.x)
-            } else {
-                face.mana_cost
-                    .as_ref()
-                    .map_or(0, |cost| cost.mana_value_at(cast.x))
-            };
-            predicate.matches_printing(face, card.kind(), mana_value, face.power.unwrap_or(0), &[])
-        })
-    }
-
-    pub(super) fn cast_has_prohibitions(&self, player: PlayerId) -> bool {
-        self.cast_prohibitions(player, |_| true)
+    ) -> Result<(), AgentError> {
+        if self.with_layer_board(|board| board.play_rules[player.0].cast_prohibitions.is_empty()) {
+            return Ok(());
+        }
+        if self.cast_needs_x_announcement(object, cast) {
+            if self.legal_x_values(player, object, cast).is_empty() {
+                return Err(AgentError("no legal value of X".into()));
+            }
+        } else if self.with_layer_board(|board| {
+            cast.prohibited_by(
+                &self.state[object],
+                &board.play_rules[player.0].cast_prohibitions,
+            )
+        }) {
+            return Err(AgentError("the spell can't be cast".into()));
+        }
+        Ok(())
     }
 
     /// The values of X `player` may announce: zero through the largest
@@ -925,9 +911,14 @@ impl Game {
                 values.retain(|x| usize::from(*x) <= legal);
             }
         }
-        if self.cast_has_prohibitions(player) {
-            values.retain(|&x| !self.cast_prohibited(player, object, CastChoices { x, ..cast }));
-        }
+        self.with_layer_board(|board| {
+            let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+            if !prohibitions.is_empty() {
+                values.retain(|&x| {
+                    !CastChoices { x, ..cast }.prohibited_by(&self.state[object], prohibitions)
+                });
+            }
+        });
         values
     }
 
@@ -1843,7 +1834,7 @@ impl Game {
 
     pub(super) fn loyalty_cost_adjustment(&self, player: PlayerId, source: PermanentId) -> i32 {
         self.with_layer_board(|board| {
-            let adjustment = board.play_permissions[player.0].loyalty_adjustment;
+            let adjustment = board.play_rules[player.0].loyalty_adjustment;
             if adjustment != 0
                 && board.get(source).is_some_and(|view| {
                     view.types

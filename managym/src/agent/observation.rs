@@ -11,7 +11,7 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         play::CastAuthority,
-        statics::Characteristics,
+        statics::{Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -1608,10 +1608,9 @@ impl Observation {
 
         let other = PlayerId(1 - agent_player.0);
         let perspectives = [agent_player, other];
-        let sees_top = perspectives.map(|owner| game.sees_library_top(agent_player, owner));
-        let needs_dedup = !game.pending_public_entries().is_empty()
-            || game.state.suspended_decision.is_some()
-            || sees_top.into_iter().any(|visible| visible);
+        let top_access = game.library_top_access();
+        let public_entries = game.pending_public_entries();
+        let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
 
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
@@ -1625,9 +1624,7 @@ impl Observation {
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
-        // Inspection paths can overlap (hand, library top and a pending
-        // search). When none are active, Hand/Command/Graveyard/Exile are
-        // mutually disjoint, so skip HashSet deduplication.
+        // Only pending entries and decisions can repeat an object from a visible zone.
         let mut seen = needs_dedup.then(HashSet::new);
         let mut add_object = |object_id: ObjectId, zone: ZoneType| {
             if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
@@ -1640,24 +1637,20 @@ impl Observation {
 
         // A replacement question identifies prospective battlefield entrants
         // publicly before their retained zone moves commit.
-        if needs_dedup {
-            for object in game.pending_public_entries() {
-                if let Some(zone) = game.state.zones.zone_of(object) {
-                    add_object(object, zone);
-                }
+        for object in public_entries {
+            if let Some(zone) = game.state.zones.zone_of(object) {
+                add_object(object, zone);
             }
         }
 
-        for (perspective, sees_top) in perspectives.into_iter().zip(sees_top) {
-            let top = if sees_top {
-                game.state.zones.top(ZoneType::Library, perspective)
-            } else {
-                None
-            };
+        for perspective in perspectives {
+            let access = top_access[perspective.0];
+            let top = || game.state.zones.top(ZoneType::Library, perspective);
             // Public reveals precede hand cards. Private looks follow them.
-            let public_top = top.filter(|_| game.reveals_library_top(perspective));
-            if let Some(object_id) = public_top {
-                add_object(object_id, ZoneType::Library);
+            if access == LibraryTopAccess::Public {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
             }
             if !game.shares_information(agent_player, perspective) {
                 continue;
@@ -1670,8 +1663,10 @@ impl Observation {
             {
                 add_object(*object_id, ZoneType::Hand);
             }
-            if let Some(object_id) = top.filter(|_| public_top.is_none()) {
-                add_object(object_id, ZoneType::Library);
+            if access == LibraryTopAccess::Controller {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
             }
 
             // Library objects revealed to the agent by a pending mid-resolution
@@ -1733,7 +1728,7 @@ impl Observation {
             add_object(object, ZoneType::Command);
         }
 
-        for player in [agent_player, PlayerId((agent_player.0 + 1) % 2)] {
+        for player in perspectives {
             for object_id in game
                 .state
                 .zones

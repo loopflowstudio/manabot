@@ -11,8 +11,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
-            PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+            Ability, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope, TargetSpec,
+            TriggerCondition, TriggerSubject,
         },
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         effect::Modification,
@@ -210,13 +210,7 @@ fn install_delayed_activation(
 ) {
     let card = card_of(s, source);
     s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
-        effects: vec![Effect::CreateDelayedTrigger {
-            remember: Some(ObjectSelector::This),
-            event,
-            frequency: DelayedFrequency::Once,
-            expiry: DelayedExpiry::Never,
-            effects,
-        }],
+        effects: vec![Effect::when_next(event, ObjectSelector::This, effects)],
         ..Default::default()
     }];
     activate(s, source, 0);

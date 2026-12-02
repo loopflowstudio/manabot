@@ -47,3 +47,13 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Realign after concept review 2 (2026-12-01)
 
 12. **An ambiguous token label shows no printed P/T or art.** "Beast Token" names three definitions; Inspect shows only recorded values and shared face fields. Alternative: a representative printing (wrong credit, possibly false printed abilities). Marked for ship-review.
+
+## MTG-588 catalog-kind sync (2026-12-01)
+
+13. Keep the MTG-612 plan, decisions and tour. Use the incoming ledger prose
+    with the active CR 111.4 card test command. Use the incoming live fixture
+    files as the replay input because both sides pin the same configurations,
+    offer IDs and labels. Replay reproduced the branch's four demos and five
+    navigation positions. Keep the recorded navigation frames since replay
+    only changed the session IDs and their frame hashes. The semantic corpus
+    and authored authority also reproduced byte for byte.

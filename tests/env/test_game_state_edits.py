@@ -672,7 +672,7 @@ def test_token_definitions_describe_same_name_tokens_by_key() -> None:
     assert tokens.keys() == {
         row["key"]
         for row in managym.content_pool("world")["definitions"]
-        if (row["key"] or "").startswith("token.")
+        if row["kind"] == "token"
     }
     spirit, plain, flying = (
         tokens[f"token.{key}"] for key in ("spirit", "plain_spirit", "flying_spirit")

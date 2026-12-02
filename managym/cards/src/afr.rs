@@ -119,10 +119,7 @@ fn minsc_beloved_ranger() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
 
-            abilities: vec![Ability::when_enters(
-                TriggerSubject::This,
-                vec![Effect::create_tokens("token.boo", 1)],
-            )],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.boo", 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{X}"),
                 sorcery_timing: true,
