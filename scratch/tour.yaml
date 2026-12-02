@@ -1,4 +1,4 @@
-at: 8904eb0aee6f47afd7971f174a7958233ee14b03
+at: 3e604c8b78abba355d2269c4ebf1dbef2b183f7f
 first:
   - path: managym/README.md
     why: Ledger format and offline guard command
@@ -7,9 +7,9 @@ first:
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Rule ordinals, coverage statuses, and scenario paths
   - path: managym/state/src/card.rs
-    why: Static abilities, loyalty costs, and layer values
+    why: Static restrictions, loyalty costs, and layer counts
   - path: managym/state/src/ability.rs
-    why: Block trigger subjects, counterpart predicates, and card-specific cycling
+    why: Block trigger bindings, attack counts, and card-specific cycling
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence, and mana value
   - path: managym/src/flow/play.rs
@@ -32,6 +32,10 @@ first:
     why: Linked imprint swaps and target-specific damage
   - path: managym/cards/src/sth.rs
     why: Wall of Tears binds its blocked permanent
+  - path: managym/cards/shared/src/lib.rs
+    why: Printed characteristics shared by Tarmogoyf and its named token
+  - path: managym/cards/sets/m/src/lib.rs
+    why: Commander set registration in the split card catalog
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Entire core scope checked for unresolved rows
   - path: managym/tests/rules/cr_509_blockers.rs

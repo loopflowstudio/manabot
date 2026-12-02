@@ -81,8 +81,10 @@ pub struct CardPredicate {
     /// Has none of these colors (for example, a nonblack creature).
     #[serde(skip_serializing_if = "ColorMask::is_empty")]
     pub not_colors: ColorMask,
+    /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
+    /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
