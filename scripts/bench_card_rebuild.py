@@ -1,8 +1,9 @@
-"""Measure card and rules edits on two revisions and test profiles.
+"""Measure Rust rebuilds across revisions, profiles and fresh worktrees.
 
 Each revision seeds a private sccache in an unedited checkout. Timed edits
 run in separate targets, with Cargo artifacts recording freshness and the
-sccache server log attributing hits by crate.
+sccache server log attributing hits by crate. The worktree comparison uses
+the installed checkout hook, the default Cargo target and the Machine cache.
 """
 
 import argparse
@@ -15,7 +16,9 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
 import tomllib
@@ -131,7 +134,9 @@ class BenchmarkArm:
     required_targets: set[str]
 
 
-def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> str:
+def command_result(
+    command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
     if result.returncode:
         messages: list[str] = []
@@ -147,7 +152,11 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
             + result.stderr
             + "".join(messages)
         )
-    return result.stdout.strip()
+    return result
+
+
+def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> str:
+    return command_result(command, cwd=cwd, env=env).stdout.strip()
 
 
 @contextmanager
@@ -332,7 +341,9 @@ def test_count(command: list[str], stdout: str) -> int:
     return sum(counts)
 
 
-def local_artifacts(tree: Path, stdout: str) -> list[Artifact]:
+def cargo_artifacts(
+    tree: Path, stdout: str, *, local_only: bool = True
+) -> list[Artifact]:
     artifacts: list[Artifact] = []
     for line in stdout.splitlines():
         if not line.startswith('{"reason":'):
@@ -342,15 +353,18 @@ def local_artifacts(tree: Path, stdout: str) -> list[Artifact]:
             continue
         manifest = Path(event["manifest_path"])
         if manifest.is_relative_to(tree):
-            artifacts.append(
-                {
-                    "manifest": str(manifest.relative_to(tree)),
-                    "target": event["target"]["name"],
-                    "kinds": event["target"]["kind"],
-                    "features": event["features"],
-                    "fresh": event["fresh"],
-                }
-            )
+            manifest = manifest.relative_to(tree)
+        elif local_only:
+            continue
+        artifacts.append(
+            {
+                "manifest": str(manifest),
+                "target": event["target"]["name"],
+                "kinds": event["target"]["kind"],
+                "features": event["features"],
+                "fresh": event["fresh"],
+            }
+        )
     return artifacts
 
 
@@ -381,7 +395,7 @@ def measure(
         stdout = run(command, cwd=tree, env=env)
         wall = perf_counter() - start
         load_after = os.getloadavg()
-        artifacts = local_artifacts(tree, stdout)
+        artifacts = cargo_artifacts(tree, stdout)
         targets = {artifact["target"] for artifact in artifacts}
         results: dict[str, list[str]] = {}
         for crate, outcome in CACHE_RESULT.findall(log.read().decode(errors="replace")):
@@ -490,14 +504,17 @@ def record_sample(
 ) -> None:
     """Append a verified run to the receipt and save it atomically."""
     (receipt.seeds if seed else receipt.samples).append(sample)
-    encoded = json.dumps(asdict(receipt), indent=2)
-    temporary = output.with_suffix(output.suffix + ".tmp")
-    temporary.write_text(encoded + "\n")
-    temporary.replace(output)
+    write_receipt(output, asdict(receipt))
     print(
         f"{sample.cohort} {sample.arm} {sample.case}: {sample.wall_seconds:.2f}s",
         flush=True,
     )
+
+
+def write_receipt(output: Path, receipt: dict[str, object]) -> None:
+    temporary = output.with_suffix(output.suffix + ".tmp")
+    temporary.write_text(json.dumps(receipt, indent=2) + "\n")
+    temporary.replace(output)
 
 
 def debug_target(target: Path) -> DebugTarget:
@@ -697,22 +714,238 @@ def compare_edits(
             set_edits(arm, tree, output, receipt)
 
 
+@dataclass(frozen=True)
+class CommandUsage:
+    wall_seconds: float
+    cpu_seconds: float
+    peak_rss_bytes: int
+    load_before: tuple[float, float, float]
+    load_after: tuple[float, float, float]
+
+
+def time_command(
+    command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+) -> tuple[str, CommandUsage]:
+    mac = sys.platform == "darwin"
+    options = ["-lp"] if mac else ["-f", "resource %U %S %M"]
+    load_before = os.getloadavg()
+    start = perf_counter()
+    result = command_result(["/usr/bin/time", *options, *command], cwd=cwd, env=env)
+    wall = perf_counter() - start
+    load_after = os.getloadavg()
+    pattern = (
+        r"^user (\S+)\nsys (\S+)\n\s*(\d+)\s+maximum resident set size"
+        if mac
+        else r"^resource (\S+) (\S+) (\d+)$"
+    )
+    usage = re.search(pattern, result.stderr, re.MULTILINE)
+    if usage is None:
+        raise RuntimeError("time did not report CPU and peak RSS")
+    return result.stdout, CommandUsage(
+        wall,
+        float(usage[1]) + float(usage[2]),
+        int(usage[3]) * (1 if mac else 1024),
+        load_before,
+        load_after,
+    )
+
+
+class SeedRecord(TypedDict):
+    target: str
+    source: str
+    commit: str | None
+
+
+@dataclass(frozen=True)
+class MachineCache:
+    listed: bool
+    loaded: bool
+    pid: int | None
+    rust_hits: int
+    rust_misses: int
+    bytes_used: int | None
+    capacity_bytes: int | None
+
+
+def machine_cache(tree: Path, hook: Path, seed: SeedRecord | None) -> MachineCache:
+    result = json.loads(run([sys.executable, str(hook), "status", "--json"], cwd=tree))
+    if result["seed"] != seed:
+        raise RuntimeError(
+            "cache status and the benchmark target disagree about the seed"
+        )
+    stats = result["stats"] or {}
+    counts = stats.get("stats", {})
+    return MachineCache(
+        listed=str(tree) in result["listed_roots"],
+        loaded=str(tree) in result["loaded_roots"],
+        pid=result["daemon"]["pid"] if result["daemon"] else None,
+        rust_hits=counts.get("cache_hits", {}).get("counts", {}).get("Rust", 0),
+        rust_misses=counts.get("cache_misses", {}).get("counts", {}).get("Rust", 0),
+        bytes_used=stats.get("cache_size"),
+        capacity_bytes=stats.get("max_cache_size"),
+    )
+
+
+def rust_cache_delta(
+    before: MachineCache, after: MachineCache
+) -> dict[str, int] | None:
+    # Registration may stop the daemon. Its successor starts from zero.
+    if after.pid is None or before.pid not in (None, after.pid):
+        return None
+    return {
+        "hits": after.rust_hits - before.rust_hits,
+        "misses": after.rust_misses - before.rust_misses,
+    }
+
+
+@dataclass(frozen=True)
+class WorktreeSample:
+    cohort: int
+    arm: str
+    checkout_command: list[str]
+    test_command: list[str]
+    checkout: CommandUsage
+    cargo: CommandUsage
+    tests_passed: int
+    cargo_artifacts: dict[str, int]
+    local_artifacts: list[Artifact]
+    target_allocated_bytes: int
+    seed: SeedRecord | None
+    cache_before_cargo: MachineCache
+    cache_after_cargo: MachineCache
+    shared_rust_cache_delta: dict[str, int] | None
+
+    @property
+    def checkout_to_passing_test_seconds(self) -> float:
+        return self.checkout.wall_seconds + self.cargo.wall_seconds
+
+
+def worktree_sample(
+    repo: Path,
+    tree: Path,
+    revision: str,
+    hook: Path,
+    cold_hooks: Path,
+    cohort: int,
+    arm: str,
+) -> WorktreeSample:
+    command = test_command(["h_l"], filters=[CARD_TESTS["lea"]], exact=True)
+    add = ["git", "worktree", "add", "--detach", str(tree), revision]
+    if arm == "cold":
+        add[1:1] = ["-c", f"core.hooksPath={cold_hooks}"]
+    target = tree / Path(MANIFEST).parent / "target"
+    env = {**os.environ, "CARGO_BUILD_JOBS": str(CARGO_JOBS)}
+    for name in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"):
+        env.pop(name, None)
+    try:
+        _, checkout = time_command(add, cwd=repo)
+        marker = target / ".loopflow-seed"
+        seed: SeedRecord | None = (
+            json.loads(marker.read_text()) if marker.is_file() else None
+        )
+        if arm == "seeded":
+            if seed is None or seed["target"] != target.relative_to(tree).as_posix():
+                raise RuntimeError(f"post-checkout did not seed {target}")
+        elif target.exists():
+            raise RuntimeError(f"cold checkout already has {target}")
+        before = machine_cache(tree, hook, seed)
+        stdout, cargo = time_command(command, cwd=tree, env=env)
+        if not (target / "cargo-timings/cargo-timing.html").is_file():
+            raise RuntimeError(f"Cargo did not report timings in {target}")
+        after = machine_cache(tree, hook, seed)
+        if not before.listed or not after.loaded:
+            raise RuntimeError(
+                "checkout registration was not loaded by the serving cache"
+            )
+        artifacts = cargo_artifacts(tree, stdout, local_only=False)
+        fresh = sum(artifact["fresh"] for artifact in artifacts)
+        target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
+        return WorktreeSample(
+            cohort=cohort,
+            arm=arm,
+            checkout_command=add,
+            test_command=command,
+            checkout=checkout,
+            cargo=cargo,
+            tests_passed=test_count(command, stdout),
+            cargo_artifacts={"fresh": fresh, "compiled": len(artifacts) - fresh},
+            local_artifacts=[
+                artifact
+                for artifact in artifacts
+                if not Path(artifact["manifest"]).is_absolute()
+            ],
+            target_allocated_bytes=target_kib * 1024,
+            seed=seed,
+            cache_before_cargo=before,
+            cache_after_cargo=after,
+            shared_rust_cache_delta=rust_cache_delta(before, after),
+        )
+    finally:
+        if (tree / ".git").is_file():
+            run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo)
+
+
+def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
+    binary = pinned_sccache()
+    receipt = benchmark(repo, binary, {"source": revision})
+    revision = receipt.revisions["source"]
+    git_dir = run(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo
+    )
+    hook = Path(git_dir) / "hooks/loopflow-build-cache.py"
+    samples: list[dict[str, object]] = []
+    with TemporaryDirectory(prefix="worktree-bench-", dir=repo.parent) as temporary:
+        root = Path(temporary).resolve()
+        # Both arms register at checkout. Only the ordinary hook seeds.
+        hooks = root / "cold-hooks"
+        hooks.mkdir()
+        register = shlex.join([sys.executable, str(hook), "register"])
+        post_checkout = hooks / "post-checkout"
+        post_checkout.write_text(f"#!/bin/sh\nexec {register}\n")
+        post_checkout.chmod(0o700)
+        for cohort in range(1, 4):
+            order = ("seeded", "cold") if cohort % 2 else ("cold", "seeded")
+            for arm in order:
+                tree = root / f"{cohort}-{arm}"
+                sample = worktree_sample(repo, tree, revision, hook, hooks, cohort, arm)
+                wall = sample.checkout_to_passing_test_seconds
+                samples.append(
+                    {**asdict(sample), "checkout_to_passing_test_seconds": wall}
+                )
+                write_receipt(
+                    output,
+                    {
+                        **asdict(receipt),
+                        "hook_sha256": hashlib.sha256(hook.read_bytes()).hexdigest(),
+                        "samples": samples,
+                    },
+                )
+                print(f"{cohort} {arm}: {wall:.2f}s", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", help="baseline with a monolithic card test root")
+    parser.add_argument("--candidate", help="revision with split card and test crates")
     parser.add_argument(
-        "--base", required=True, help="baseline with a monolithic card test root"
-    )
-    parser.add_argument(
-        "--candidate", required=True, help="revision with split card and test crates"
+        "--worktrees", metavar="REVISION", help="compare seeded and cold checkouts"
     )
     parser.add_argument("--output", type=Path, required=True, help="JSON receipt path")
     args = parser.parse_args()
+    if args.worktrees:
+        if args.base or args.candidate:
+            parser.error("--worktrees cannot be combined with --base or --candidate")
+    elif not (args.base and args.candidate):
+        parser.error("pass --worktrees REVISION or both --base and --candidate")
     output = args.output.resolve()
     if output.exists():
         parser.error(f"output already exists: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     repo = Path(__file__).resolve().parents[1]
-    compare(repo, args.base, args.candidate, output)
+    if args.worktrees:
+        compare_worktrees(repo, args.worktrees, output)
+    else:
+        compare(repo, args.base, args.candidate, output)
 
 
 if __name__ == "__main__":

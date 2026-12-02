@@ -77,7 +77,7 @@ worktree and check its cache status from inside the new checkout:
 ```bash
 git worktree add --detach ../manabot.try-seed HEAD
 cd ../manabot.try-seed
-python3 "$(git rev-parse --git-path hooks/loopflow-build-cache.py)" status
+uv run --no-project python "$(git rev-parse --git-path hooks/loopflow-build-cache.py)" status
 ```
 
 ```text
@@ -89,7 +89,9 @@ Rust     55 hits, 107 misses
 cache    10.0 GiB of 10.0 GiB
 ```
 
-A directed test in `managym/` then compiles only the units Cargo marks stale:
+A directed test in `managym/` then compiles only the units Cargo marks stale.
+If registration stopped the shared daemon, this build starts its successor
+with the new root loaded.
 
 ```bash
 cd managym
@@ -100,7 +102,7 @@ Manabot does not ship a separate cache script. Install or refresh the machine
 cache once from any manabot checkout using a local `loopflow` checkout:
 
 ```bash
-uv run --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
+uv run --no-project --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
 ```
 
 `install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
@@ -115,8 +117,8 @@ hook. On each new worktree checkout, the hook:
   executables and owns its incremental state;
 - writes `managym/target/.loopflow-seed` beside the cloned artifacts so `status`
   only reports a seed that Cargo actually reads;
-- registers the checkout root in `~/.cache/loopflow/sccache.json` and reloads
-  the serving `sccache` daemon if the new root was not yet loaded.
+- registers the checkout root in `~/.cache/loopflow/sccache.json` and stops a
+  serving `sccache` daemon that lacks the new root so the next build loads it.
 
 Seeding requires APFS (macOS) or a reflink-capable Linux filesystem and an idle
 sibling whose Cargo fingerprints predate the new checkout's files. When none is
@@ -126,10 +128,12 @@ installed (or after clearing `managym/target`), run the hook directly:
 
 ```bash
 HOOK="$(git rev-parse --git-path hooks/loopflow-build-cache.py)"
-python3 "$HOOK" seed           # no-op if managym/target already exists
-python3 "$HOOK" register       # refreshes ~/.cache/loopflow/sccache.json
-python3 "$HOOK" status --json  # machine-readable status and seed target
+uv run --no-project python "$HOOK" seed           # no-op if managym/target already exists
+uv run --no-project python "$HOOK" register       # refreshes ~/.cache/loopflow/sccache.json
+uv run --no-project python "$HOOK" status --json  # machine-readable status and seed target
 ```
+
+[Paired worktree measurements](benchmarks/worktree-seeding.md)
 
 ## Validation by change area
 

@@ -1,9 +1,26 @@
 from dataclasses import replace
 from pathlib import Path
+import sys
 
 import pytest
 
 from scripts import bench_card_rebuild as bench
+
+
+def test_timed_command_records_cpu_and_peak_rss(tmp_path: Path) -> None:
+    output, usage = bench.time_command(
+        [sys.executable, "-c", "print('directed test')"], cwd=tmp_path
+    )
+    assert output.strip() == "directed test"
+    assert usage.cpu_seconds >= 0
+    assert usage.peak_rss_bytes > 0
+
+
+def test_cache_delta_excludes_a_daemon_restart_during_cargo() -> None:
+    absent = bench.MachineCache(True, False, None, 0, 0, None, None)
+    started = bench.MachineCache(True, True, 12, 8, 2, 100, 200)
+    assert bench.rust_cache_delta(absent, started) == {"hits": 8, "misses": 2}
+    assert bench.rust_cache_delta(started, replace(started, pid=13)) is None
 
 
 def test_workspace_sample_records_the_target_it_built(
