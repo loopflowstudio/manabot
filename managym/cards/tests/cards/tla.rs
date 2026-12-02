@@ -15325,6 +15325,99 @@ fn foggy_swamp_visions_free_cast_still_announces_and_pays_additional_x() {
 /// exiled, and sacrifices the copies at the next end step.
 #[test]
 fn foggy_swamp_visions_copies_the_exiled_creature_cards_until_the_end_step() {
+    use crate::support::game::inject_ability;
+    use managym::state::ability::{
+        Ability, CompareOp, Condition, EffectValue, Scope, TriggerCondition,
+    };
+    use managym::state::predicate::CardPredicate;
+
+    let mut s =
+        five_color_unfunded_setup(&["Foggy Swamp Visions", "Gray Ogre", "Craw Wurm", "Sol Ring"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    // Exile, copy and sacrifice each act on both cards at once (CR 608.2c):
+    // the opponent's watcher for "one creature on the battlefield and a
+    // creature card in your graveyard" never sees the first copy beside
+    // the second card still in its graveyard.
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let watcher = card_of(&s, ring);
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::AllOf(vec![
+                Condition::compare(
+                    EffectValue::Objects {
+                        of: Box::new(ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate::creature(),
+                        )),
+                        predicate: None,
+                        in_zone: None,
+                    },
+                    CompareOp::Eq,
+                    1,
+                ),
+                Condition::compare(
+                    EffectValue::GraveyardMatching {
+                        base: 0,
+                        predicate: CardPredicate::creature(),
+                    },
+                    CompareOp::Ge,
+                    1,
+                ),
+            ])),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.set_player_mana_pool(0, "BBB2");
+    cast(&mut s, "Foggy Swamp Visions");
+    choose_mode(&mut s, 2);
+    for object_id in [mine, theirs] {
+        let object = now(&s, object_id);
+        assert!(s.choose_target(Target::GraveyardCard(object)));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].life,
+        20,
+        "the watcher never fired"
+    );
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    // One delayed trigger remembers both tokens.
+    let delayed = &s.game().state.delayed_triggers;
+    assert_eq!(delayed.len(), 1);
+    let remembered: Vec<_> = delayed[0]
+        .remembered
+        .iter()
+        .map(|binding| binding.object)
+        .collect();
+    assert_eq!(remembered.len(), 2);
+    for name in ["Gray Ogre", "Craw Wurm"] {
+        let token = s.battlefield_permanents_named(0, name)[0];
+        assert!(remembered.contains(&s.game().permanent_object(token).unwrap()));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    // One sacrifice occurrence: countering it would leave both tokens.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+    assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 2);
+}
+
+/// A target that left its graveyard before resolution is neither exiled nor
+/// copied; the legal one still is (CR 608.2b).
+#[test]
+fn foggy_swamp_visions_copies_only_the_cards_it_exiled() {
     let mut s = five_color_unfunded_setup(&["Foggy Swamp Visions", "Gray Ogre", "Craw Wurm"]);
     let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let theirs = plant_in_graveyard(&mut s, 1, "Craw Wurm");
@@ -15338,33 +15431,16 @@ fn foggy_swamp_visions_copies_the_exiled_creature_cards_until_the_end_step() {
     if s.action_space().kind == ActionSpaceKind::Waterbend {
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     }
+    move_card(&mut s, theirs, ZoneType::Hand);
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
-    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Hand));
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
-    let remembered: Vec<_> = s
-        .game()
-        .state
-        .delayed_triggers
-        .iter()
-        .flat_map(|trigger| trigger.remembered.iter().map(|binding| binding.object))
-        .collect();
-    assert_eq!(remembered.len(), 2);
-    assert_ne!(
-        remembered[0], remembered[1],
-        "each target iteration captured its own token"
-    );
-    for name in ["Gray Ogre", "Craw Wurm"] {
-        let token = s.battlefield_permanents_named(0, name)[0];
-        assert!(remembered.contains(&s.game().permanent_object(token).unwrap()));
-    }
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
-    assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 2);
+    let delayed = &s.game().state.delayed_triggers;
+    assert_eq!(delayed.len(), 1);
+    assert_eq!(delayed[0].remembered.len(), 1);
 }
 
 /// Bumi earthbends 4 as he enters; his combat damage untaps your lands and

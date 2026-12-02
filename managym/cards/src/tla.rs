@@ -4337,22 +4337,22 @@ fn foggy_swamp_visions() -> CardDefinition {
                 max_x: true,
                 ..TargetRequirement::one(creature_card())
             }],
-            spell_effects: vec![Effect::ForEachTarget {
-                effects: vec![
-                    Effect::exile(ObjectSelector::Target(creature_card())),
-                    Effect::create_token_copies(ObjectSelector::Target(creature_card()), 1),
-                    Effect::CreateDelayedTrigger {
-                        remember: Some(ObjectSelector::CreatedThisWay),
-                        event: DelayedEvent::EndStep { your_turn: true },
-                        frequency: DelayedFrequency::Once,
-                        expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::Sacrifice {
-                            what: ObjectSelector::Remembered,
-                            optional: false,
-                        }],
-                    },
-                ],
-            }],
+            // One exile, one simultaneous set of copies of what it
+            // exiled, one delayed sacrifice of every copy (CR 608.2c).
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::Targets(creature_card())),
+                Effect::create_token_copies(ObjectSelector::Moved, 1),
+                Effect::CreateDelayedTrigger {
+                    remember: Some(ObjectSelector::CreatedThisWay),
+                    event: DelayedEvent::EndStep { your_turn: true },
+                    frequency: DelayedFrequency::Once,
+                    expiry: DelayedExpiry::Never,
+                    effects: vec![Effect::Sacrifice {
+                        what: ObjectSelector::Remembered,
+                        optional: false,
+                    }],
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

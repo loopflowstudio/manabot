@@ -115,6 +115,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/TriggerSubject::AnyYouControl", None),
     (Structure, "ManaUse", None),
     (Variant, "Effect::WinWithDistinctGates", None),
+    (Variant, "Effect::ForEachTarget", None),
+    (Structure, "/Effect::ForEachTarget", None),
     (Variant, "Effect::SearchLandsOpponentSplits", None),
     (Variant, "Effect::FightLastTarget", Some("Effect::Fight")),
     (

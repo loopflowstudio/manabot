@@ -875,7 +875,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         }
         Effect::Earthbend { .. } => "Effect::Earthbend",
         Effect::AddMana { .. } => "Effect::AddMana",
-        Effect::ForEachTarget { .. } => "Effect::ForEachTarget",
         Effect::Simultaneously { .. } => "Effect::Simultaneously",
         Effect::Airbend { .. } => "Effect::Airbend",
         Effect::GrantPlay { .. } => "Effect::GrantPlay",
@@ -921,7 +920,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1093,7 +1092,6 @@ fn effect_witnesses() -> Vec<Effect> {
             amount: EffectValue::ExcessDamage,
             until_end_of_combat: true,
         },
-        Effect::ForEachTarget { effects: draw() },
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each {

@@ -130,7 +130,7 @@ pub enum FrameCompletion {
     },
     /// Read the mana output after all counter and sacrifice costs commit.
     ManaOutput(Box<PendingManaOutput>),
-    /// An iteration child returns to its interrupted scope.
+    /// A child scope returns to its interrupted scope.
     Frame(Box<EffectFrame>),
     /// Announce a completed rules operation before resuming its caller.
     /// Keyword events happen after every selection and ordering choice.
@@ -203,9 +203,6 @@ pub struct EffectFrame {
     /// The current instruction owns this batch through replacement and child choices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<EventBatch>,
-    /// An iteration owns its remaining subjects while one child scope runs.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub iteration: Option<TargetIteration>,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
@@ -333,13 +330,6 @@ pub struct EffectFrame {
     pub completion: FrameCompletion,
 }
 
-/// Runtime progress through one authored `ForEachTarget`, not another program.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct TargetIteration {
-    pub remaining: VecDeque<ResolutionTarget>,
-    pub effects: Vec<Effect>,
-}
-
 impl EffectFrame {
     pub fn source(&self) -> Option<ObjectId> {
         self.source_identity.map(|source| source.object())
@@ -375,7 +365,6 @@ impl EffectFrame {
         Self {
             program: Vec::new(),
             batch: None,
-            iteration: None,
             remembered: Vec::new(),
             inherited_from: None,
             source_transforms: 0,
@@ -457,25 +446,6 @@ impl EffectFrame {
         child.selected_from = from;
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Frame(Box::new(parent));
-    }
-
-    /// Start the next child with an isolated result scope. The interrupted
-    /// scope keeps its targets, results, suffix and finalization unchanged.
-    fn next_iteration(mut self) -> Self {
-        let iteration = self.iteration.as_mut().expect("pending iteration");
-        let Some(target) = iteration.remaining.pop_front() else {
-            self.iteration = None;
-            return self;
-        };
-        let effects = iteration.effects.clone();
-        let mut child = self.child_scope(effects);
-        child.targets = vec![ResolutionTarget {
-            requirement: 0,
-            ..target
-        }];
-        child.active_requirement = 0;
-        child.completion = FrameCompletion::Frame(Box::new(self));
-        child
     }
 
     /// Run a selected branch before the remaining effects, in authored order.
@@ -1535,10 +1505,6 @@ impl Game {
                         }
                     }
                 }
-            }
-            if frame.iteration.is_some() {
-                frame = frame.next_iteration();
-                continue;
             }
             let Some(effect) = frame.queue.pop_front() else {
                 match frame.completion {

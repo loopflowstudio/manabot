@@ -6,10 +6,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         cast_permission::PlayGrant,
-        decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionTarget,
-            TargetIteration,
-        },
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionTarget},
         event::GameEvent,
         game::Game,
         payment::{CostComponent, PaymentProgress},
@@ -1295,13 +1292,19 @@ impl Game {
                 None
             }
             Effect::PutCountersFrom { from, on } => {
-                let counters = self.selected_counters(from, frame);
+                let shared = (from != on).then(|| self.selected_counters(from, frame));
                 let mut events = Vec::new();
-                for target in self
+                for (id, target) in self
                     .selected_permanents(on, frame)
                     .into_iter()
-                    .filter_map(|id| self.permanent_object(id))
+                    .filter_map(|id| Some((id, self.permanent_object(id)?)))
                 {
+                    let counters = shared.clone().unwrap_or_else(|| {
+                        self.state.permanents[id]
+                            .as_ref()
+                            .map(|permanent| permanent.counters.clone())
+                            .unwrap_or_default()
+                    });
                     for (kind, delta) in counters.iter() {
                         events.push(ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
@@ -3176,13 +3179,6 @@ impl Game {
                     }
                 }
                 frame.batch = merged;
-                None
-            }
-            Effect::ForEachTarget { effects } => {
-                frame.iteration = Some(TargetIteration {
-                    remaining: frame.active_targets().collect(),
-                    effects: effects.clone(),
-                });
                 None
             }
         }

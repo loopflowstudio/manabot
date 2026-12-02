@@ -4484,11 +4484,9 @@ fn zimone_paradox_sculptor() -> CardDefinition {
                 tap_source: true,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(2, creature_or_artifact.clone()),
-                    effects: vec![Effect::ForEachTarget {
-                        effects: vec![Effect::double_counters(ObjectSelector::Target(
-                            creature_or_artifact,
-                        ))],
-                    }],
+                    effects: vec![Effect::double_counters(ObjectSelector::Targets(
+                        creature_or_artifact,
+                    ))],
                 }],
                 ..Default::default()
             }],

@@ -23,7 +23,6 @@ use crate::{
         decision::{
             AfterNaming, Decision, EffectFrame, FrameCompletion, ManaProduction, PendingManaBonus,
             ResolutionCastOffer, ResolutionTarget, SpendCompletion, SuspendedResolution,
-            TargetIteration,
         },
         event::{CombatPlayerHit, DamageTarget, GameEvent},
         game::{
@@ -1171,7 +1170,6 @@ impl<'a> ReferenceCensus<'a> {
         let EffectFrame {
             program: _,
             batch,
-            iteration,
             remembered,
             inherited_from: _,
             source_transforms: _,
@@ -1210,22 +1208,6 @@ impl<'a> ReferenceCensus<'a> {
 
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
-        }
-        if let Some(TargetIteration {
-            remaining,
-            effects: _,
-        }) = iteration
-        {
-            for ResolutionTarget {
-                target,
-                requirement: _,
-                legal: _,
-                share: _,
-                division: _,
-            } in remaining
-            {
-                self.mark_target(*target);
-            }
         }
         for binding in remembered {
             self.walk_object_binding(binding);

@@ -281,6 +281,59 @@ impl CardPredicate {
         self.source_relation.is_some() || self.children().any(Self::reads_source)
     }
 
+    /// This predicate with each source relation replaced by the comparison
+    /// it makes against `source` ("with the same name as this spell" becomes
+    /// "named Day of Judgment"), so a captured selection keeps its meaning
+    /// once the source is gone. Without a source or its entry choice, the
+    /// relation names nothing (CR 201.2a).
+    pub fn resolve_source(&self, source: Option<PredicateSource<'_>>) -> Self {
+        if !self.reads_source() {
+            return self.clone();
+        }
+        let mut rest = self.clone();
+        for child in rest.any_of.iter_mut().chain(&mut rest.none_of) {
+            *child = child.resolve_source(source);
+        }
+        let Some(relation) = rest.source_relation.take() else {
+            return rest;
+        };
+        let nothing = || Self {
+            named: Some(String::new()),
+            ..Default::default()
+        };
+        let chosen = source.and_then(|source| source.chosen);
+        let mut comparison = match (relation, source) {
+            (_, None) => nothing(),
+            (SourceRelation::Namesake, Some(source)) => Self {
+                named: Some(source.name.to_owned()),
+                ..Default::default()
+            },
+            (SourceRelation::ChosenName, _) => match chosen {
+                Some(EntryChoice::CardName(name)) => Self {
+                    named: Some(name.clone()),
+                    ..Default::default()
+                },
+                _ => nothing(),
+            },
+            (SourceRelation::ChosenColor, _) => match chosen {
+                Some(EntryChoice::Color(color)) => Self {
+                    colors_any: vec![*color],
+                    ..Default::default()
+                },
+                _ => nothing(),
+            },
+            (SourceRelation::ChosenSubtype, _) => match chosen {
+                Some(EntryChoice::CreatureType(subtype)) => Self {
+                    subtypes_any: vec![subtype.clone()],
+                    ..Default::default()
+                },
+                _ => nothing(),
+            },
+        };
+        comparison.any_of = vec![rest];
+        comparison
+    }
+
     /// Whether matching compares power, here or in a nested predicate.
     pub fn reads_power(&self) -> bool {
         self.min_power.is_some()

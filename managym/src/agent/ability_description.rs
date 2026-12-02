@@ -1881,7 +1881,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
-        ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
     })
 }
@@ -2371,11 +2370,9 @@ mod tests {
         let description = effects_description(&[
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(2, TargetSpec::CreatureYouControl),
-                effects: vec![Effect::ForEachTarget {
-                    effects: vec![Effect::untap(ObjectSelector::Target(
-                        TargetSpec::CreatureYouControl,
-                    ))],
-                }],
+                effects: vec![Effect::untap(ObjectSelector::Targets(
+                    TargetSpec::CreatureYouControl,
+                ))],
             },
             Effect::OptionalPayment {
                 cost: PaymentCost::Mana(ManaCost::parse("1W")),
@@ -2388,7 +2385,7 @@ mod tests {
                 }],
             },
         ]);
-        assert_eq!(description, "Choose 0–2 target creature you control for this clause: For each chosen target: Untap target creature you control. You may pay {1}{W}. If paid: Draw 2 cards. Otherwise: Deal 1 damage to you");
+        assert_eq!(description, "Choose 0–2 target creature you control for this clause: Untap each chosen target creature you control. You may pay {1}{W}. If paid: Draw 2 cards. Otherwise: Deal 1 damage to you");
     }
     #[test]
     fn object_counts_describe_the_filter_and_resolution_result() {

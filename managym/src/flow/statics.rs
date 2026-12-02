@@ -1388,6 +1388,23 @@ impl Game {
         Some(PredicateSource { name, chosen })
     }
 
+    /// `predicate` with its source relations resolved against `asker`'s
+    /// source as it is now ([`CardPredicate::resolve_source`]).
+    pub(crate) fn resolved_predicate(
+        &self,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> CardPredicate {
+        if !predicate.reads_source() {
+            return predicate.clone();
+        }
+        let mut view = None;
+        let source = self.object_predicate_source(asker, predicate, |id| {
+            Some(view.insert(self.layer_view(id)))
+        });
+        predicate.resolve_source(source)
+    }
+
     /// Keep the live source's layer view borrowed for this match. The lookup
     /// runs only when the predicate needs it, outside partial layer evaluation.
     pub(super) fn with_predicate_source(

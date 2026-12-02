@@ -5518,6 +5518,9 @@ impl Game {
             .permanent_object(permanent)
             .expect("an automatic mana source is on the battlefield");
         self.tap_permanent(permanent, true);
+        // CR 603.8: the paid tap cost is a state a state trigger sees
+        // before the ability's output changes the pool (CR 605.3b).
+        self.check_state_triggers();
         let origin = self.mana_origin(source);
         self.add_produced_mana(player, &produced, Some(origin));
         let tapped = self.tapped_for_mana(permanent);
@@ -5742,7 +5745,6 @@ impl Game {
         self.state.players[player.0].mana_pool.mana().clone()
     }
 
-    /// `object` as the producer of mana it is adding to a pool.
     /// Add the output of a mana ability or triggered mana ability to
     /// `player`'s pool. Producing it completes that ability (CR 605.3b,
     /// 605.4a), so state triggers see the new pool before a payment goes on
@@ -5757,6 +5759,7 @@ impl Game {
         self.check_state_triggers();
     }
 
+    /// `object` as the producer of mana it is adding to a pool.
     pub(crate) fn mana_origin(&self, object: ObjectId) -> ManaOrigin {
         ManaOrigin {
             object,

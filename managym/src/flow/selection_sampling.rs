@@ -49,10 +49,22 @@ pub(crate) struct HiddenCommitments {
     /// Read at the root: a dealt world puts other objects on top, and the
     /// retained slots still name the root's objects.
     inspections: BTreeMap<ObjectId, Vec<InspectionSlot>>,
-    /// Inspected library tops whose moves wait on an entry choice: the
-    /// entrants and the rest, top first, as the root holds them. A dealt
-    /// world puts each group back on top in this order once rebound.
-    inspected_groups: Vec<(PlayerId, Vec<ObjectId>)>,
+    /// Inspected library tops whose moves wait on an entry choice, read
+    /// once at the root.
+    inspected_groups: Vec<InspectedGroup>,
+}
+
+/// The top cards a look-and-select inspected while its picks' entry waits
+/// on a replacement choice (a Clone's copy) and the rest wait for the
+/// bottom: the waiting entrants and the rest, top first, as the root holds
+/// them. A dealt world puts the group back on top with each rank the viewer
+/// knows in place and the others sampled: seeing a card enter tells the
+/// viewer it was inspected, not where it lay.
+struct InspectedGroup {
+    owner: PlayerId,
+    objects: Vec<ObjectId>,
+    /// Whether the viewer knows what lies at each rank.
+    known: Vec<bool>,
 }
 
 /// A selection a retained card must still satisfy, with the exact source
@@ -650,10 +662,14 @@ impl Game {
                                     && self.object_matches_predicate(
                                         object,
                                         &source.predicate,
-                                        Asker::SourceNotKept,
+                                        Asker::Frame(frame),
                                     )
                             })
-                            .map(|source| source.predicate.clone())
+                            // The binding outlives the asking frame, so it
+                            // keeps the comparison its source made.
+                            .map(|source| {
+                                self.resolved_predicate(&source.predicate, Asker::Frame(frame))
+                            })
                             .unwrap_or_default(),
                     });
                 ObjectBinding {
@@ -671,7 +687,11 @@ impl Game {
             .collect()
     }
 
-    fn inspection_slots(&self, viewer: PlayerId) -> BTreeMap<ObjectId, Vec<InspectionSlot>> {
+    fn inspection_slots(
+        &self,
+        viewer: PlayerId,
+        groups: &[InspectedGroup],
+    ) -> BTreeMap<ObjectId, Vec<InspectionSlot>> {
         let mut slots: BTreeMap<ObjectId, Vec<InspectionSlot>> = BTreeMap::new();
         let Some(suspended) = &self.state.suspended_decision else {
             return slots;
@@ -696,12 +716,12 @@ impl Game {
         }
         // An inspection whose entrants wait on an entry choice keeps the
         // entrants and the rest bound jointly to the inspected positions.
-        for (owner, group) in self.inspected_groups(viewer) {
-            let facts = self.library_facts(owner, viewer);
-            for (position, object) in group.iter().enumerate() {
+        for group in groups {
+            let facts = self.library_facts(group.owner, viewer);
+            for (position, object) in group.objects.iter().enumerate() {
                 slots.entry(*object).or_default().push(InspectionSlot {
-                    owner,
-                    positions: 0..group.len(),
+                    owner: group.owner,
+                    positions: 0..group.objects.len(),
                     definition: facts.get(&position).copied(),
                 });
             }
@@ -732,11 +752,9 @@ impl Game {
         slots
     }
 
-    /// The top cards a look-and-select inspected while its picks' entry
-    /// waits on a replacement choice (a Clone's copy) and the rest wait for
-    /// the bottom: the waiting entrants and the rest, in library order, top
-    /// first. Only libraries hidden from `viewer` are sampled.
-    fn inspected_groups(&self, viewer: PlayerId) -> Vec<(PlayerId, Vec<ObjectId>)> {
+    /// Every [`InspectedGroup`] of the continuation. Only libraries hidden
+    /// from `viewer` are sampled.
+    fn inspected_groups(&self, viewer: PlayerId) -> Vec<InspectedGroup> {
         let Some(suspended) = &self.state.suspended_decision else {
             return Vec::new();
         };
@@ -766,17 +784,25 @@ impl Game {
                         .map(|(object, ..)| object)
                 });
                 let members: Vec<_> = entrants.chain(objects.iter().copied()).collect();
-                let group: Vec<_> = self
+                let objects: Vec<_> = self
                     .library_from_top(owner)
                     .take(members.len())
                     .filter(|object| members.contains(object))
                     .collect();
                 debug_assert_eq!(
-                    group.len(),
+                    objects.len(),
                     members.len(),
                     "the inspected cards stay on top until the entry finishes"
                 );
-                Some((owner, group))
+                let facts = self.library_facts(owner, viewer);
+                let known = (0..objects.len())
+                    .map(|rank| facts.contains_key(&rank))
+                    .collect();
+                Some(InspectedGroup {
+                    owner,
+                    objects,
+                    known,
+                })
             })
             .collect()
     }
@@ -1050,13 +1076,14 @@ impl Game {
                     .require(&Retained::any(zone_selection(owner, zone)));
             }
         }
+        let inspected_groups = self.inspected_groups(viewer);
         HiddenCommitments {
             viewer,
             pinned,
             slots,
             minimums,
-            inspections: self.inspection_slots(viewer),
-            inspected_groups: self.inspected_groups(viewer),
+            inspections: self.inspection_slots(viewer, &inspected_groups),
+            inspected_groups,
         }
     }
 
@@ -1541,12 +1568,24 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
         }
         self.repin_library_inspections(commitments.viewer);
-        for (owner, group) in &commitments.inspected_groups {
-            for object in group.iter().rev() {
-                let object = rebinding.objects.get(object).copied().unwrap_or(*object);
+        for group in &commitments.inspected_groups {
+            let mut order: Vec<_> = group
+                .objects
+                .iter()
+                .map(|object| rebinding.objects.get(object).copied().unwrap_or(*object))
+                .collect();
+            let unknown: Vec<_> = (0..order.len())
+                .filter(|rank| !group.known[*rank])
+                .collect();
+            let mut sampled: Vec<_> = unknown.iter().map(|rank| order[*rank]).collect();
+            sampled.shuffle(rng);
+            for (rank, object) in unknown.into_iter().zip(sampled) {
+                order[rank] = object;
+            }
+            for object in order.iter().rev() {
                 self.state
                     .zones
-                    .reposition(ZoneType::Library, *owner, object, usize::MAX);
+                    .reposition(ZoneType::Library, group.owner, *object, usize::MAX);
             }
         }
         self.library_knowledge_holds(commitments.viewer)

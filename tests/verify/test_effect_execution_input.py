@@ -1,6 +1,6 @@
 """Native retained-state pairs reach the policy input, text and real model.
 
-The fixture is produced by effect_execution_inputs_separate_results_iteration_and_completion
+The fixture is produced by effect_execution_inputs_separate_results_and_completion
 with EFFECT_EXECUTION_EVIDENCE set. It records constructed positions, not a
 training receipt or an admitted replay world.
 """

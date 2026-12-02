@@ -331,9 +331,10 @@ excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
 targets still resolve.
 `ObjectSelector::Targets` applies one verb to all eligible slots of that clause
-in one event batch. `ForEachTarget` instead runs a separate child program per
-slot, retaining its position across choices. Leaves from the Vine's simultaneous
-counter placement uses the former.
+in one event batch, and the next instruction reads its result (CR 608.2c):
+Foggy Swamp Visions exiles its targets together, copies what that exile moved
+and remembers every copy for one delayed sacrifice. A per-slot amount
+(`PutCounters`, Zimone's doubling) is read for each slot before the batch.
 A spell with a printed `division` assigns its total among the chosen targets
 before payment. The stack retains the shares in target order. Biogenic
 Upgrade places the announced counters in one batch, then reads the new

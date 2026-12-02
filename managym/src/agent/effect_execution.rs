@@ -176,7 +176,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "inherited definition",
     "inspected",
     "instructions",
-    "iteration instructions",
     "kept permanent",
     KEPT_ON_TOP,
     "last known attacking",
@@ -242,9 +241,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "assigned combat damage",
     "remaining",
     "remaining instructions",
-    "remaining iteration subjects",
     "remaining payment",
-    "remaining target",
     "replacement",
     "replacement option",
     "replacement source",
@@ -1563,15 +1560,6 @@ pub(crate) fn project_frame(
     }
     if let Some(object) = effect.grantor {
         out.object("grantor", object);
-    }
-    if let Some(iteration) = &effect.iteration {
-        out.field("remaining iteration subjects", &iteration.remaining.len());
-        for target in &iteration.remaining {
-            out.retained_target(target.target);
-            out.target("remaining target", target.target);
-            out.field("target eligibility", &(target.requirement, target.legal));
-        }
-        out.effects("iteration instructions", &iteration.effects);
     }
     out.completion(&effect.completion);
     if let Some(batch) = &effect.batch {

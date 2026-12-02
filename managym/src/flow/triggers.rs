@@ -596,56 +596,61 @@ impl Game {
             }));
         }
         'placement: loop {
-            let placement = self.state.trigger_placement.as_deref().unwrap();
-            // CR 603.3d: a trigger with no legal target for a required clause
-            // is removed as it would be put on the stack. Ordering it among
-            // the rest changes nothing, so it goes first without a choice.
-            let removed = placement.placing.is_none().then(|| {
-                placement
+            let placement = self.state.trigger_placement_mut().as_mut().unwrap();
+            if placement.placing.is_none() {
+                while placement.group < 4
+                    && !placement
+                        .remaining
+                        .iter()
+                        .any(|t| placement.in_current_group(t))
+                {
+                    placement.group += 1;
+                }
+                // CR 603.3d, 700.2a: a trigger with no legal target or mode
+                // for a required choice is removed as it would be put on the
+                // stack. Ordering it among the rest of the group about to be
+                // ordered changes nothing, so it goes first without a choice.
+                let placement = self.state.trigger_placement.as_deref().unwrap();
+                let removed = placement
                     .remaining
                     .iter()
                     .filter(|t| placement.in_current_group(t))
                     .find(|t| self.placement_removes(t))
+                    .map(|t| t.id);
+                let placement = self.state.trigger_placement_mut().as_mut().unwrap();
+                if let Some(id) = removed {
+                    let index = placement.remaining.iter().position(|t| t.id == id).unwrap();
+                    placement.remaining.remove(index);
+                    continue;
+                }
+                let candidates: Vec<_> = placement
+                    .remaining
+                    .iter()
+                    .filter(|t| placement.in_current_group(t))
                     .map(|t| t.id)
-            });
-            let placement = self.state.trigger_placement_mut().as_mut().unwrap();
-            if let Some(Some(id)) = removed {
-                let index = placement.remaining.iter().position(|t| t.id == id).unwrap();
-                placement.remaining.remove(index);
-                continue;
-            }
-            if placement.placing.is_none() {
-                while placement.group < 4 {
-                    let candidates: Vec<_> = placement
+                    .collect();
+                if candidates.len() > 1 {
+                    let player = placement.controller();
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::OrderTriggers,
+                        actions: candidates
+                            .into_iter()
+                            .map(|trigger_id| Action::ChooseTrigger { player, trigger_id })
+                            .collect(),
+                        focus: Vec::new(),
+                    });
+                }
+                if let Some(id) = candidates.first() {
+                    let index = placement
                         .remaining
                         .iter()
-                        .filter(|t| placement.in_current_group(t))
-                        .map(|t| t.id)
-                        .collect();
-                    if candidates.len() > 1 {
-                        let player = placement.controller();
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::OrderTriggers,
-                            actions: candidates
-                                .into_iter()
-                                .map(|trigger_id| Action::ChooseTrigger { player, trigger_id })
-                                .collect(),
-                            focus: Vec::new(),
-                        });
-                    }
-                    if let Some(id) = candidates.first() {
-                        let index = placement
-                            .remaining
-                            .iter()
-                            .position(|t| t.id == *id)
-                            .unwrap();
-                        placement.placing = Some(placement.remaining.remove(index));
-                        break;
-                    }
-                    placement.group += 1;
+                        .position(|t| t.id == *id)
+                        .unwrap();
+                    placement.placing = Some(placement.remaining.remove(index));
                 }
             }
+            let placement = self.state.trigger_placement_mut().as_mut().unwrap();
             let Some(mut trigger) = placement.placing.take() else {
                 *self.state.trigger_placement_mut() = None;
                 return None;
@@ -735,24 +740,44 @@ impl Game {
     }
 
     /// Whether placing `trigger` now certainly removes it for want of a
-    /// required target (CR 603.3d), whatever is placed before it. Placement
-    /// puts only abilities on the stack, so a clause that can target an
-    /// ability may yet find one; modal triggers choose first and are kept.
+    /// required mode or target (CR 603.3d, 700.2a), whatever is placed
+    /// before it. Placement puts only abilities on the stack, so a clause
+    /// or mode that can target an ability may yet find one.
     fn placement_removes(&self, trigger: &PendingTrigger) -> bool {
-        if self.pending_mode_rule(trigger).is_some() {
-            return false;
+        let targets_a_placed_ability = |requirement: &TargetRequirement| {
+            matches!(
+                requirement.spec,
+                TargetSpec::Ability | TargetSpec::SpellOrAbilityWithSingleTarget
+            )
+        };
+        if let Some(Effect::TriggerModes {
+            modes,
+            min,
+            up_to,
+            unchosen,
+        }) = self.pending_mode_rule(trigger)
+        {
+            let min_required = if up_to.is_some() { *min } else { 1 };
+            if up_to.is_some() && trigger.chosen_modes.len() >= min_required {
+                return false;
+            }
+            let legal = self.legal_trigger_modes(trigger, modes, *unchosen);
+            return (legal.is_empty() || trigger.chosen_modes.len() + legal.len() < min_required)
+                && !modes.iter().any(|mode| {
+                    effect_target_requirements(mode)
+                        .iter()
+                        .any(|requirement| targets_a_placed_ability(requirement))
+                });
         }
         let Some(requirements) = self.trigger_requirements(trigger) else {
             return false;
         };
         for requirement in &requirements[trigger.requirement_index.min(requirements.len())..] {
-            if matches!(
-                requirement.spec,
-                TargetSpec::Ability | TargetSpec::SpellOrAbilityWithSingleTarget
-            ) || self
-                .legal_clause_targets(requirement, trigger.controller, trigger.source_identity)
-                .next()
-                .is_some()
+            if targets_a_placed_ability(requirement)
+                || self
+                    .legal_clause_targets(requirement, trigger.controller, trigger.source_identity)
+                    .next()
+                    .is_some()
             {
                 return false;
             }

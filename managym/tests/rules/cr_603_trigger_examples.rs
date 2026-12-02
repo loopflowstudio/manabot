@@ -745,6 +745,42 @@ fn cr_603_8_life_paid_for_each_mana_ability_of_a_payment_is_seen() {
     s.assert_life(0, 22);
 }
 
+/// Tapping a Forest for mana pays its cost before its output reaches the
+/// pool (CR 602.2b, 605.3b): a watcher for "a tapped land and no unspent
+/// mana" sees the paid tap before the green mana arrives.
+#[test]
+fn cr_603_8_a_mana_ability_tap_cost_is_seen_before_its_output() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    watch(
+        &mut s,
+        ogre,
+        TriggerCondition::State(Condition::AllOf(vec![
+            Condition::compare(
+                EffectValue::BattlefieldMatching {
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Land),
+                        tapped: true,
+                        ..Default::default()
+                    },
+                },
+                CompareOp::Ge,
+                1,
+            ),
+            Condition::Not(Box::new(Condition::UnspentManaAtLeast { count: 1 })),
+        ])),
+    );
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
 #[test]
 fn cr_603_8_mana_produced_for_a_payment_is_seen_before_it_is_spent() {
     use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
@@ -1258,14 +1294,25 @@ fn cr_603_8_counters_chosen_for_removal_leave_together() {
     stop.assert_life(1, 21);
 }
 
-#[test]
-fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
-    use crate::support::{game::pin_top, inspect::library};
+/// A private two-card look with Clone selected, stopped at Clone's copy
+/// choice: Clone on top when `clone_first`, else beneath Wind Drake.
+fn clone_waits_at_its_entry_choice(
+    clone_first: bool,
+) -> (Scenario, ObjectId, ObjectId, PermanentId) {
+    use crate::support::game::pin_top;
 
     let mut s = five_color_setup(&["Clone", "Wind Drake", "Gray Ogre", "Day of Judgment"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let [clone, drake] = pin_top(&mut s, &["Clone", "Wind Drake"])[..] else {
-        unreachable!()
+    let names = if clone_first {
+        ["Clone", "Wind Drake"]
+    } else {
+        ["Wind Drake", "Clone"]
+    };
+    let pinned = pin_top(&mut s, &names);
+    let (clone, drake) = if clone_first {
+        (pinned[0], pinned[1])
+    } else {
+        (pinned[1], pinned[0])
     };
     cast_effect(
         &mut s,
@@ -1290,12 +1337,19 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
     if s.action_space().kind == ActionSpaceKind::LookAndSelect {
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    (s, clone, drake, ogre)
+}
+
+#[test]
+fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
+    use crate::support::inspect::library;
+
+    let (mut s, clone, drake, ogre) = clone_waits_at_its_entry_choice(true);
     // At Clone's copy choice Clone has not yet entered (CR 614.12) and the
     // unchosen Wind Drake is still directly beneath it.
-    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(library(&s, 0).ends_with(&[drake, clone]));
     let mut fork = s.clone();
-    let mut sampled = s.clone();
     for s in [&mut s, &mut fork] {
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(s);
@@ -1303,22 +1357,68 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
         assert!(permanent_of(s, clone).is_some());
     }
     assert_eq!(library(&s, 0), library(&fork, 0));
+}
 
-    // The opponent never saw the inspected cards, but a world it samples
-    // keeps them where they were: the public entrant on top and an unseen
-    // card beneath it, which is the card that goes to the bottom.
-    sampled.game_mut().determinize(PlayerId(1), 0).unwrap();
-    let top = library(&sampled, 0);
-    assert_eq!(top.last(), Some(&clone), "the entrant keeps its place");
-    let beneath = top[top.len() - 2];
-    assert!(sampled.choose_target(Target::Permanent(ogre)));
-    settle(&mut sampled);
-    assert!(permanent_of(&sampled, clone).is_some());
+/// The opponent sees Clone enter from a private look of two but not where
+/// it lay: two roots that differ only in Clone's rank look the same to it,
+/// and the worlds it samples from either place Clone at both ranks. Every
+/// sampled world puts the other inspected card on the bottom.
+#[test]
+fn cr_603_8_a_sampled_inspection_does_not_reveal_the_entrants_rank() {
+    use crate::support::inspect::library;
+    use managym::possible_worlds::viewer_observation;
+
+    let roots = [true, false].map(clone_waits_at_its_entry_choice);
     assert_eq!(
-        library(&sampled, 0).first(),
-        Some(&beneath),
-        "the inspected rest"
+        viewer_observation(roots[0].0.game(), PlayerId(1)),
+        viewer_observation(roots[1].0.game(), PlayerId(1)),
     );
+    for (root, clone, _, ogre) in &roots {
+        let mut ranks = [0; 2];
+        for seed in 0..16 {
+            let mut sampled = root.clone();
+            sampled.game_mut().determinize(PlayerId(1), seed).unwrap();
+            let top = library(&sampled, 0);
+            let rank = top.iter().rev().position(|object| object == clone).unwrap();
+            ranks[rank] += 1;
+            // The other inspected card: beneath Clone, or above it.
+            let rest = top[top.len() - 2 + rank];
+            assert!(sampled.choose_target(Target::Permanent(*ogre)));
+            settle(&mut sampled);
+            assert!(permanent_of(&sampled, *clone).is_some());
+            assert_eq!(
+                library(&sampled, 0).first(),
+                Some(&rest),
+                "the inspected rest"
+            );
+        }
+        assert!(ranks.iter().all(|count| *count > 0), "{ranks:?}");
+    }
+
+    // A viewer who knows the top card keeps every rank where it is.
+    for (root, clone, drake, _) in &roots {
+        let mut root = root.clone();
+        let top = *library(&root, 0).last().unwrap();
+        let definition = root.game().state[top].retained_base().0;
+        root.game_mut().state.players[0]
+            .known_library
+            .public
+            .insert(0, definition);
+        for seed in 0..8 {
+            let mut sampled = root.clone();
+            sampled.game_mut().determinize(PlayerId(1), seed).unwrap();
+            let sampled_top = *library(&sampled, 0).last().unwrap();
+            if top == *clone {
+                assert_eq!(sampled_top, *clone);
+            } else {
+                assert_ne!(sampled_top, *clone);
+                assert_eq!(
+                    sampled.game().state[sampled_top].name,
+                    root.game().state[*drake].name
+                );
+            }
+        }
+    }
 }
 
 /// A pick waiting in a private look-and-select stays a pick of the resolving
@@ -1388,6 +1488,77 @@ fn cr_603_8_a_sampled_pick_keeps_the_same_name_as_its_spell() {
 #[test]
 fn cr_603_8_a_sampled_pick_keeps_a_different_name_from_its_spell() {
     sampled_pick_keeps_its_source_relative_predicate(false);
+}
+
+/// A library pick remembered by a delayed ability keeps the comparison its
+/// spell made ("with the same name as this spell", or not), after the
+/// spell has left the stack, in an exact copy and in a world the opponent
+/// samples.
+fn remembered_pick_keeps_its_source_relative_predicate(same_name: bool) {
+    use crate::support::{game::pin_top, inspect::hand};
+    use managym::state::ability::{DelayedExpiry, DelayedFrequency};
+
+    let namesake = CardPredicate::namesake();
+    let (predicate, top) = if same_name {
+        (namesake, "Day of Judgment")
+    } else {
+        let other = CardPredicate {
+            none_of: vec![namesake],
+            ..Default::default()
+        };
+        (other, "Gray Ogre")
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    pin_top(&mut s, &[top, top]);
+    cast_effect(
+        &mut s,
+        Effect::SelectCards {
+            from: ObjectSelector::Zone(ZoneType::Library),
+            predicate,
+            max_mana_value: None,
+            min: 1,
+            max: 1.into(),
+            if_declined: Vec::new(),
+            effects: vec![Effect::CreateDelayedTrigger {
+                event: DelayedEvent::EndStep { your_turn: true },
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::Selected),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+            }],
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    settle(&mut s);
+    let binding = &s.game().state.delayed_triggers[0].remembered[0];
+    let selection = binding.selection.as_ref().unwrap();
+    assert!(!selection.predicate.reads_source(), "{selection:?}");
+    let mut exact = s.clone();
+    let mut sampled = s.clone();
+    sampled.game_mut().determinize(PlayerId(1), 0).unwrap();
+    for s in [&mut s, &mut exact, &mut sampled] {
+        s.advance_to_active_step(0, StepKind::End);
+        settle(s);
+        let names: Vec<_> = hand(s, 0)
+            .iter()
+            .map(|card| s.game().state[*card].name.clone())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert_eq!(names[0] == "Day of Judgment", same_name, "{names:?}");
+    }
+}
+
+#[test]
+fn cr_603_8_a_remembered_pick_keeps_the_same_name_as_its_spell() {
+    remembered_pick_keeps_its_source_relative_predicate(true);
+}
+
+#[test]
+fn cr_603_8_a_remembered_pick_keeps_a_different_name_from_its_spell() {
+    remembered_pick_keeps_its_source_relative_predicate(false);
 }
 
 #[test]
@@ -1560,6 +1731,99 @@ fn cr_603_3d_a_placeable_trigger_beside_a_target_less_one_is_stacked() {
     let s = empty_hand_watchers(true, false, &[vec![Effect::gain_life(1)]]);
     assert!(!s.game().is_game_over());
     assert_eq!(stacked_triggers(&s).len(), 1);
+}
+
+/// A modal trigger whose only mode destroys a target creature, or with
+/// `also` as a second mode.
+fn modal_destroy_target_creature(also: Option<Vec<Effect>>) -> Vec<Effect> {
+    vec![Effect::TriggerModes {
+        modes: std::iter::once(destroy_target_creature())
+            .chain(also)
+            .collect(),
+        min: 0,
+        up_to: None,
+        unchosen: false,
+    }]
+}
+
+/// Mandatory modal triggers with no mode that has a legal target are
+/// removed as they would be put on the stack (CR 700.2a, 603.3d): ordering
+/// them is no choice, so their repetition is a mandatory loop.
+#[test]
+fn cr_700_2a_modal_triggers_without_a_legal_mode_loop_whatever_their_order() {
+    let s = empty_hand_watchers(
+        false,
+        false,
+        &[
+            modal_destroy_target_creature(None),
+            modal_destroy_target_creature(None),
+        ],
+    );
+    assert!(
+        s.game().state.mandatory_loop_draw(),
+        "{:?}",
+        s.action_space().kind
+    );
+}
+
+/// A modal trigger with one placeable mode keeps its choices.
+#[test]
+fn cr_700_2a_a_modal_trigger_with_a_placeable_mode_is_kept() {
+    let s = empty_hand_watchers(
+        false,
+        false,
+        &[modal_destroy_target_creature(Some(vec![
+            Effect::gain_life(1),
+        ]))],
+    );
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+}
+
+/// The nonactive player's unplaceable triggers are removed before their
+/// own group is ordered, not only the active player's (CR 603.3b, 603.3d).
+#[test]
+fn cr_603_3d_the_nonactive_players_target_less_triggers_loop_without_an_order() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    for _ in 0..2 {
+        inject_ability(
+            &mut s,
+            source,
+            Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::State(Condition::compare(
+                    EffectValue::Objects {
+                        of: Box::new(ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate {
+                                card_type: Some(CardType::Land),
+                                ..Default::default()
+                            },
+                        )),
+                        predicate: None,
+                        in_zone: None,
+                    },
+                    CompareOp::Ge,
+                    1,
+                )),
+                effects: destroy_target_creature(),
+            },
+        );
+    }
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    assert!(
+        s.game().state.mandatory_loop_draw(),
+        "{:?}",
+        s.action_space().kind
+    );
 }
 
 #[test]

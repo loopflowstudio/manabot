@@ -1315,8 +1315,8 @@ pub enum ObjectSelector {
     /// The legal targets of a specified clause, independent of the cursor.
     ClauseTarget(usize),
     /// All eligible targets of the active clause, acted on by one instruction
-    /// ("put a counter on each target"). Unlike `ForEachTarget`, this does not
-    /// run a separate instruction sequence or commit a separate event per slot.
+    /// ("put a counter on each target"): one event batch across every slot,
+    /// each slot's amount read for that slot (CR 608.2c, f).
     Targets(TargetSpec),
     /// The clause's chosen target permanent and every other permanent with
     /// the same name as it (CR 201.2a: an empty name matches nothing), fixed
@@ -1618,7 +1618,10 @@ pub enum Effect {
         amount: EffectValue,
     },
     /// "Put its counters on [on]": every counter `from` has, or had as it
-    /// last existed on the battlefield (CR 603.10a), kind by kind.
+    /// last existed on the battlefield (CR 603.10a), kind by kind. When
+    /// `from` is `on` ("double the counters on each of them"), each
+    /// recipient reads its own counters before any is put (CR 701.10e),
+    /// and every recipient's counters are put in one action (CR 608.2f).
     PutCountersFrom {
         from: ObjectSelector,
         on: ObjectSelector,
@@ -2280,12 +2283,6 @@ pub enum Effect {
         up_to: i32,
         chosen: Option<CounterKind>,
     },
-    /// Run the inner effects once per chosen target, with that target as
-    /// the primary target (Fancy Footwork: "untap one or two target
-    /// creatures; they each get +2/+2"). Children may suspend.
-    ForEachTarget {
-        effects: Vec<Effect>,
-    },
     /// The inner instructions happen at once, as one event (CR 608.2c:
     /// Drakuseth "deals 4 damage to any target and 3 damage to each of up
     /// to two other targets"). Each inner instruction proposes its events
@@ -2777,7 +2774,6 @@ impl Effect {
                 if_declined: effects,
                 ..
             }
-            | Self::ForEachTarget { effects }
             | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
             | Self::TargetClause { effects, .. }
@@ -3044,7 +3040,6 @@ impl Effect {
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
             | Effect::AddManaPerColor { .. }
-            | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
             | Effect::AttachSourceTo { .. } => None,

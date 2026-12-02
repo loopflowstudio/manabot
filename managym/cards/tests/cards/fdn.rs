@@ -9403,6 +9403,69 @@ fn zimone_paradox_sculptor_adds_combat_counters_and_doubles_each_counter_kind() 
     assert_eq!(counters(&s, zimone), 1);
 }
 
+/// Zimone doubles both targets' counters in one action, each from its own
+/// counters before any is put (CR 608.2f, 701.10e): an opponent's watcher
+/// for "three page counters on creatures" never sees the total pass
+/// through three on its way from two to four.
+#[test]
+fn zimone_paradox_sculptor_doubles_every_target_at_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, inject_ability, set_counters},
+        inspect::counters_of,
+    };
+    use managym::state::{
+        ability::{
+            Ability, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+            ObjectSelector, Scope, TriggerCondition,
+        },
+        permanent::CounterKind::Page,
+        player::ManaPayment,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Zimone, Paradox Sculptor", "Gray Ogre", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let zimone = s.force_permanent_on_battlefield(0, "Zimone, Paradox Sculptor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, zimone);
+    set_counters(&mut s, zimone, Page, 1);
+    set_counters(&mut s, ogre, Page, 1);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let watcher = card_of(&s, ring);
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::Property {
+                    of: Box::new(ObjectSelector::each(
+                        Scope::Battlefield,
+                        CardPredicate::creature(),
+                    )),
+                    property: ObjectProperty::Counters(Page),
+                    aggregate: Aggregate::Sum,
+                },
+                CompareOp::Eq,
+                3,
+            )),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.set_player_mana_pool(0, "GU");
+    activate(&mut s, zimone, 0);
+    assert!(s.choose_target(Target::Permanent(zimone)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, zimone, Page), 2);
+    assert_eq!(counters_of(&s, ogre, Page), 2);
+    assert_eq!(
+        s.game().state.players[1].life,
+        20,
+        "the watcher never fired"
+    );
+}
+
 #[test]
 fn soul_shackled_zombie_exiles_from_one_graveyard_and_drains_only_if_creature_exiled() {
     use crate::support::{
