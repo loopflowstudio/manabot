@@ -1,14 +1,14 @@
 <h1>From a fresh worktree to a verified card change</h1>
 
-<p>This review covers checkout, local verification, the Rust gate and the measurements behind the build-machine decision. It compares <code>5c53a2150</code> with <code>origin/main</code> at <code>4433cd324</code>. Cargo now supplies the tested example roster. An edit to a shared curated benchmark module still skips both consumers’ tests in the local verifier and skips Rust Tests in CI.</p>
+<p>This review covers checkout, local verification, the Rust gate and the measurements behind the build-machine choice. It compares <code>dfe9fc1a8</code> with <code>origin/main</code> at <code>4433cd324</code>. Curated edits now reach both tested consumers, and both Rust suites prove a pass from each example they select. The remaining mismatch is a benchmark helper edit that runs card and Python checks locally while skipping the example that exercises the helper.</p>
 
 <h2>The developer’s path</h2>
 
 <ol>
-  <li>Open a worktree and edit a TLA card and the shared state it uses. Loopflow registers the checkout and tries to seed Cargo’s target from an idle sibling. Cargo validates the artifacts it finds. With no usable seed, the ordinary build still has access to the shared compiler cache.</li>
-  <li>Run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> with the edits uncommitted. The verifier resolves the card tests, adds the shared Rust checks and installs a fresh dev extension if the plan selects Python tests. A shared benchmark module should reach its tested example targets through the same command.</li>
-  <li>Fix a failure and rerun with the same base. The verifier clears the old receipt before execution, reuses valid Cargo artifacts and consumes fresh test reports. It publishes a new receipt after checking the Git-visible inputs for changes.</li>
-  <li>Push the change. Rust Tests supplies ordinary and feature test reports. Engine Budget measures release search and step workloads on the same runner as their reference. A curated workload edit needs both answers.</li>
+  <li>Open a worktree and change a TLA card and its shared state. Loopflow registers the checkout and tries to seed Cargo’s target from an idle sibling. Cargo validates the artifacts. A checkout without a usable seed can still build with the shared compiler cache.</li>
+  <li>Run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> while the edits are uncommitted. The planner selects card behavior, shared rules checks and any affected benchmark checks. If it selects Python checks, it builds and atomically installs the dev extension before pytest.</li>
+  <li>Repair a failing check and rerun with the same base. The verifier discards the old receipt, reuses valid Cargo artifacts and reads fresh reports. It publishes a receipt after confirming the Git-visible inputs still match.</li>
+  <li>Push the change. Rust Tests runs the ordinary and benchmark-feature suites. Engine Budget measures release search and step workloads against their reference. Both answers matter for a change to the shared curated workload.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -16,91 +16,76 @@
 <table>
   <thead><tr><th>What a developer works with</th><th>Code and records</th><th>Match</th><th>Assessment</th></tr></thead>
   <tbody>
-    <tr><td>A worktree ready to build</td><td>Loopflow hook, sccache registration, <code>.loopflow-seed</code>, Cargo fingerprints</td><td>Yes</td><td>Loopflow owns registration and seeding. Cargo owns artifact validity. The locally patched hook seeds the nested workspace target. Released rollout remains with LOO-1142.</td></tr>
-    <tr><td>A rules edit or a Python binding edit</td><td>Per-set crates, <code>managym-engine</code>, top-level extension, packaged source inventory</td><td>Yes</td><td>Shared state invalidates its dependents. A binding-only edit reuses the engine. The wheel retains the extension entry point for installed source identity. Engine-owned PyO3 methods stay with their types.</td></tr>
-    <tr><td>A card and its behavior tests</td><td>Cargo metadata, <code>CardTestOwnership</code>, <code>CardTestSelection</code>, nextest JUnit</td><td>Yes</td><td>Ownership binds behavior files to their actual mounts. A shared rules edit adds the card batch. Fresh JUnit proves each affected module and the exact observability case when selected.</td></tr>
-    <tr><td>The Rust cases a plan shows</td><td><code>VerificationPlan</code>, nextest command and <code>ci</code> profile</td><td>Yes</td><td>Preview, execution and card inventory bypass the default filter and retain explicit selectors and timeouts.</td></tr>
-    <tr><td>A testable benchmark</td><td>Cargo <code>[[example]]</code> test flag and required features, <code>RustTestTarget</code></td><td>Yes</td><td>Cargo supplies the source and features. The ordinary suite includes search. The feature run includes states, layers and footprint alongside the allocation test. Measurement-only examples stay outside the test roster.</td></tr>
-    <tr><td>A change to a benchmark’s shared setup or scoring</td><td><code>curated/mod.rs</code>, <code>curated/search.rs</code>, example mounts, <code>RustTestTarget.inputs</code> and CI path selector</td><td>No</td><td>Both tested consumers mount the shared code. Local planning matches their entry files and falls back to unrelated suites for the shared files. CI sends the shared files only to Engine Budget.</td></tr>
-    <tr><td>Evidence that a tested example ran</td><td>Per-binary <code>required_tests</code>, fresh JUnit and the <code>rust-suite</code> entry point</td><td>No</td><td>Focused checks and the feature gate require a passing case from each selected target. The ordinary gate checks the report exists and can succeed while every case in an ordinary example is skipped.</td></tr>
-    <tr><td>Repair and retry</td><td>Checkout lock, input digest, fresh nextest store, atomic extension install and receipt</td><td>Yes</td><td>Failure leaves reusable build artifacts and no passing receipt. Native slot admission likewise stages replacements so a rejected load leaves live games available for retry.</td></tr>
-    <tr><td>A Rust gate answer within eight minutes</td><td>Whole-job timings on hosted Ubuntu</td><td>No</td><td>Pass 34 took 574 s. Prior results include a 461 s run and a 180 s spread between attempts at one revision. The observed overrun remains open.</td></tr>
-    <tr><td>Where to build</td><td>Paired checkout and rebuild receipts, a full-verifier sample and Infrastructure Wave memory</td><td>Yes</td><td>The M4 Max is the measured default. The mini is the first overflow candidate and still needs preparation. Rental comparisons use dated quotes and capacity estimates.</td></tr>
+    <tr><td>A worktree ready to build</td><td>Loopflow hook, sccache registration, <code>.loopflow-seed</code>, Cargo fingerprints</td><td>Yes</td><td>Loopflow seeds and registers. Cargo decides which artifacts it can reuse. The locally patched hook seeds <code>managym/target</code>. LOO-1142 owns the released rollout check.</td></tr>
+    <tr><td>A state change or a Python binding change</td><td>Per-set crates, <code>managym-engine</code>, top-level extension, released Rust sources</td><td>Yes</td><td>Shared state rebuilds its dependents. A warm binding edit reuses the engine. The wheel retains the extension entry point for installed source identity. Engine-owned PyO3 methods stay with their types.</td></tr>
+    <tr><td>A card and its behavior checks</td><td>Cargo metadata, <code>CardTestOwnership</code>, <code>CardTestSelection</code>, nextest JUnit</td><td>Yes</td><td>Ownership follows Cargo’s actual test roots and module mounts. Shared rules edits select the card batch. Fresh JUnit proves a pass in each affected module and the required observability test when selected.</td></tr>
+    <tr><td>A Rust check shown in the preview</td><td><code>VerificationPlan</code>, nextest selectors and <code>ci</code> profile</td><td>Yes</td><td>Preview, execution and card inventory use the same explicit case selection and retain the CI timeouts.</td></tr>
+    <tr><td>A testable benchmark and proof it ran</td><td>Cargo <code>test = true</code>, required features, <code>RustTestTarget</code>, fresh JUnit</td><td>Yes</td><td>Cargo identifies the tested examples. Both gate invocations require a pass for each selected example. Footprint and allocation also require their named cases.</td></tr>
+    <tr><td>A benchmark change, including its setup code</td><td>Example entry files, curated modules, feature-only engine helpers, <code>RustTestTarget.inputs</code></td><td>No</td><td>Curated and footprint inputs follow their consumers. The same rule skips the states example when its Kuruk setup changes in <code>benchmark_payments.rs</code>. The broad local fallback runs ordinary checks that compile without <code>benchmark</code>.</td></tr>
+    <tr><td>Repair and retry</td><td>Checkout lock and digest, fresh nextest store, atomic extension install and receipt</td><td>Yes</td><td>A failed check leaves reusable artifacts. A successful retry gets fresh results. Python outcomes preserve which selected files passed, skipped or collected no tests. Rejected native slot loads similarly preserve the live games for another attempt.</td></tr>
+    <tr><td>A Rust gate answer within eight minutes</td><td>Whole-job timings on hosted Ubuntu</td><td>Yes</td><td>The reviewed code finished in 380 s against 480 s. Earlier runs with the same cache key varied enough that one passing run establishes the result for that run.</td></tr>
+    <tr><td>Where to build</td><td>Paired directed tests, one full-verifier receipt and Infrastructure Wave memory</td><td>Yes</td><td>The M4 Max is the measured default. The mini is the first overflow candidate after preparation. Estimates for the mini and rentals use the recorded local workload and dated quotes.</td></tr>
   </tbody>
 </table>
 
-<h2>A shared benchmark edit should reach its tests</h2>
+<h2>Benchmark helpers need the tests that exercise them</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p>Search and layers mount both curated modules. The search tests assert the curated board and the decision digest. The planner learns only each Cargo entry file. The shell sends the whole curated directory to Engine Budget, which builds and runs the release binaries for search and steps.</p>
-    <lf-file path="managym/examples/bench_search.rs" lines="9-13"></lf-file>
-    <lf-file path="managym/examples/bench_layers.rs" lines="1-7"></lf-file>
-    <lf-diff path=".github/ci/select-tests.sh" lines="28-33"></lf-diff>
-    <lf-file path=".github/workflows/engine-budget.yml" lines="89-109"></lf-file>
+    <p><code>bench_states</code> calls <code>prepare_kuruk</code> through the engine’s benchmark feature. Its test checks the exact offer boundary at 20 sources. A helper-only edit currently selects the broad card, rules and Python route and omits the benchmark feature.</p>
+    <lf-file path="managym/src/lib.rs" lines="1-10"></lf-file>
+    <lf-file path="managym/src/benchmark_payments.rs" lines="101-117"></lf-file>
+    <lf-file path="managym/examples/bench_states.rs" lines="1135-1141"></lf-file>
+    <lf-file path="managym/examples/bench_states.rs" lines="2268-2291"></lf-file>
+    <lf-diff path="scripts/verify_plan.py" lines="386-396"></lf-diff>
   </slot>
   <slot name="after">
-    <p><strong>Recommended.</strong> Give the Cargo-discovered search and layers targets the shared curated inputs in their existing input records. Keep the two existing feature configurations. A curated-only diff should run the search and layers tests with their own features and fresh JUnit. Route the same directory to Rust Tests and Engine Budget in CI.</p>
-    <p>The verifier already models additional inputs for footprint and allocation. Extend that ownership to the two consumers of the curated files. Treating every example as affected would run unrelated checks on each local edit. Deriving arbitrary Rust module dependencies would add a second discovery mechanism to the fast preview. The curated dependency is explicit and the change is reversible.</p>
-    <lf-diff path="scripts/verify_plan.py" lines="189-210"></lf-diff>
-    <lf-file path="scripts/verify_plan.py" lines="455-473"></lf-file>
+    <p><strong>Recommended.</strong> Record feature-only helper files on the existing Cargo-discovered consumer records, as the verifier does for footprint and curated inputs. Give <code>benchmark_payments.rs</code> the states route. Give <code>benchmark_layers.rs</code> the states and layers routes, whose binaries both use it. Keep ordinary rules changes on their current route. The selected feature examples can share one nextest invocation and use its fresh per-binary proof.</p>
+    <p>Running the whole feature suite for every engine source edit would slow the main card workflow. Adding a helper-specific command would create another route to maintain. The existing input records can express these two shared dependencies, and the change is reversible.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="196-233"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="472-493"></lf-diff>
+    <lf-file path="managym/examples/bench_layers.rs" lines="233-241"></lf-file>
   </slot>
 </lf-component>
 
 <h2>Failure and recovery</h2>
 
 <table>
-  <thead><tr><th>Interaction</th><th>Observed result</th></tr></thead>
+  <thead><tr><th>Interaction</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Preview a <code>bench_search.rs</code>-only edit, then a <code>bench_layers.rs</code>-only edit</td><td>The current planner selects search with ordinary features and layers with <code>benchmark</code>. Both paths select Rust Tests and Engine Budget.</td></tr>
-    <tr><td>Preview a change to either curated module</td><td>The current planner falls back to rules, conformance, vector and Python checks. Neither example is selected. The current CI selector enables Engine Budget alone.</td></tr>
-    <tr><td>Break a shared curated function in a disposable Cargo fixture mounted by search and layers</td><td>Explicit targeted nextest checks exit 100 for both binaries. Repairing the shared function makes both pass. This checks the two execution groups. Routing that diff to them remains proposed.</td></tr>
-    <tr><td>Ignore the only search test in a fixture where another ordinary example still passes</td><td>The real <code>rust-suite</code> command exits 0. The focused execution’s per-binary proof rejects the fresh report because search has no pass. Restoring the test makes both paths record the search pass.</td></tr>
+    <tr><td>Edit <code>curated/search.rs</code></td><td>The current planner selects search with ordinary features and layers with <code>benchmark</code>. In the Pass 35 fixture a shared failure exited 100 in both checks and left no receipt. Repair produced a receipt for both.</td></tr>
+    <tr><td>Ignore the only search test in a fixture with an unrelated pass</td><td>The ordinary CI entry point rejects the JUnit report. Restoring the search test makes the same command pass. The proof comes from the full-suite report.</td></tr>
+    <tr><td>Preview only <code>benchmark_payments.rs</code> or <code>benchmark_layers.rs</code></td><td>The planner selects the card batch and four Python files, with zero example checks. An edit that stops the Kuruk helper from tapping its target would fail the states witness. The local plan skips that witness. The Rust gate still selects it.</td></tr>
+    <tr><td>Try the proposed route in a disposable Cargo fixture</td><td>A helper-only edit selected the states example with <code>benchmark</code> and wrote a receipt. Breaking the setup assertion made nextest exit 100 and removed the receipt. Repair wrote a fresh receipt for that example. The implementation should also check that a mixed edit keeps the card’s original checks and a pure card edit keeps its current scope.</td></tr>
   </tbody>
 </table>
 
 <h2>What the measurements support</h2>
 
-<p>Seeding saved a median <strong>4.24 s within pairs</strong> over three checkout-to-passing-test trials with a state and TLA card edit and a shared compiler cache available in both arms. The arm medians were 59.75 s cold and 52.11 s seeded. Whole-profile incrementality improved repeat state-and-card checks and increased first-build time on several edit shapes. The binding split cut a warm binding-only <code>maturin develop</code> from 34.90 s to 8.54 s, with the same number of recompiled Cargo units in both arms of the state-and-card test. Keep the current crate boundary and profiles. <a href="https://github.com/loopflowstudio/manabot/blob/5c53a21505b4f9a0baadaf3ae717e724c8dc896d/docs/benchmarks/worktree-seeding.md">Paired seeding report</a> · <a href="https://github.com/loopflowstudio/manabot/blob/5c53a21505b4f9a0baadaf3ae717e724c8dc896d/docs/benchmarks/engine-rebuild.md">Split and profile report</a></p>
+<p>Seeding saved a median <strong>4.24 s within pairs</strong> across three checkout-to-passing-test trials with a shared state and TLA card edit. The arm medians were 59.75 s cold and 52.11 s seeded. Both used the shared compiler cache. Whole-profile incrementality helped repeat edits and increased first-build time on several edit shapes. The binding split reduced warm binding-only <code>maturin develop</code> from 34.90 s to 8.54 s, with identical Cargo unit counts in the state-and-card comparison. Keep the current profile and crate boundary. <a href="https://github.com/loopflowstudio/manabot/blob/dfe9fc1a8/docs/benchmarks/worktree-seeding.md">Paired seeding report</a> · <a href="https://github.com/loopflowstudio/manabot/blob/dfe9fc1a8/docs/benchmarks/engine-rebuild.md">Split and profile report</a></p>
 
-<p>One full seeded verifier run took 234.18 wall s and 944.24 CPU-s. The retained split’s directed state-and-card build used about 226 CPU-s and 4,440 MiB peak RSS. Keep the M4 Max as the default, stagger heavy builds and prepare the mini for overflow. The receipts time the M4 Max. The rental comparison uses December 1 quotes. <a href="https://github.com/loopflowstudio/manabot/blob/5c53a21505b4f9a0baadaf3ae717e724c8dc896d/docs/benchmarks/seeded-verify-plan.json">Full verifier receipt</a> · <a href="https://github.com/loopflowstudio/manabot/blob/5c53a21505b4f9a0baadaf3ae717e724c8dc896d/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
+<p>One full seeded verifier run took 234.18 wall s and 944.24 CPU-s. The retained split’s directed state-and-card workload used about 226 CPU-s and 4,440 MiB peak RSS. Keep heavy builds staggered on the M4 Max and prepare the mini for overflow. The machine comparison uses M4 Max measurements and December 1 rental quotes. <a href="https://github.com/loopflowstudio/manabot/blob/dfe9fc1a8/docs/benchmarks/seeded-verify-plan.json">Full verifier receipt</a> · <a href="https://github.com/loopflowstudio/manabot/blob/dfe9fc1a8/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
 
-<p>Rust Tests on <code>9d5e14f55</code> took <strong>574 s</strong>, 94 s over budget. The ordinary step grew from 363 s to 457 s compared with Pass 33, accounting for 94 s of the 113 s job difference. The feature step went from 68 s to 92 s, of which about 4 s was nextest execution on Pass 34. Two Pass 32 attempts with the same runner image and exact cache key took 599 s and 419 s. The corrected job needs a whole-job measurement before a budget claim. If the overrun repeats, compare ordinary build and test time against the same-base workflow on the same runner class before changing coverage or profiles. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614">Pass 34</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46864167005/job/143401335255">Pass 33</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143381063906">Pass 32 attempt 1</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387611230">Pass 32 attempt 2</a></p>
+<p>Ubuntu Rust Tests on <code>39dd828bf</code> took <strong>380 s</strong> including setup, with 297 s in the ordinary step and 59 s in the benchmark-feature step. Pass 34 took 574 s with the same exact cache key, and the ordinary step alone varied by 160 s between these two runs. The 380 s run meets the job budget for the reviewed code. The observed variance still matters when evaluating future regressions. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677">Pass 35 Rust Tests</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614">Pass 34 Rust Tests</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Route shared curated inputs to their tested consumers" recommendation="Fix here">
-  <p>This branch edits the CI benchmark path selector and adds source-based example routing. Attach the curated inputs to search and layers, give a curated-only diff the two focused checks locally, and have the CI selector choose Rust Tests and Engine Budget. Prove the route by breaking an assertion through a shared module edit, then repairing it and obtaining a new receipt. Keep the release measurement workload and baseline intact.</p>
+<lf-component name="decision" id="f1" title="1. Route feature-only helpers to their tested consumers" recommendation="Fix here">
+  <p>This branch owns the input records for tested benchmarks and extends them to shared sources. Apply the same rule to the benchmark-only payment and layers helpers. Check a helper-only diff against the affected example tests and show that a broken setup blocks the receipt until repaired. Keep the existing Rust gate coverage.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Prove ordinary example passes in the full Rust report" recommendation="Fix here">
-  <p>The branch introduces per-target proof and the full-suite report producer. Apply the existing per-binary check to the Cargo-declared ordinary examples in the full suite’s fresh JUnit. Keep the current workspace selection, card ownership check and both report artifacts. A fixture with an ignored example and a passing unrelated test should make the full gate fail until the example runs again. An extra nextest invocation would repeat builds and tests to obtain evidence already available in the ordinary report.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="634-655"></lf-diff>
-  <lf-diff path="scripts/verify_plan.py" lines="777-798"></lf-diff>
+<lf-component name="decision" id="f2" title="2. Verify released hook discovery" recommendation="File Task">
+  <p>LOO-1142 owns the installed hook outside this diff. Verify that a fresh checkout’s recorded seed target matches Cargo’s effective target, the daemon loads the new root, and a directed test reuses the seeded artifacts. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Verify the 480-second Rust job budget on the corrected head" recommendation="Fix here">
-  <p>The branch changes the job’s build and test entry points. The observed 574 s run leaves this acceptance condition open. Time the complete corrected job and retain the ordinary build, ordinary execution and feature step durations with the cache outcome. The measurements so far support preserving coverage while checking where the time goes.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Verify released hook discovery" recommendation="File Task">
-  <p>LOO-1142 owns the installed hook outside this diff. After its release, compare a fresh checkout’s seed target with Cargo’s effective target, confirm daemon registration and run a directed test to observe reuse. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Restore Academy’s return to an unfinished game" recommendation="File Task">
-  <p>The prior branch and base runs both timed out when navigating to <code>/</code> after resuming a game from History and submitting a decision. The diff leaves Academy’s resume mechanism untouched. Trace the remembered game and verify that the original game returns at <code>/</code> and on reload. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46847974222/job/143359296315">Main Academy UI job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387682893">PR Academy UI job</a></p>
+<lf-component name="decision" id="f3" title="3. Restore Academy’s return to an unfinished game" recommendation="File Task">
+  <p>The recorded base and PR runs both timed out when navigating to <code>/</code> after resuming a game from History and submitting a decision. This diff leaves the resume mechanism untouched. Trace the remembered game and verify that it returns on <code>/</code> and on reload. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46847974222/job/143359296315">Main Academy UI job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387682893">PR Academy UI job</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Shared benchmark inputs">
-  <p>How should a curated-only diff select its local tests?</p>
-  <button data-value="a">1a. Record the curated inputs on the two tested consumers (recommended)</button>
-  <button data-value="b">1b. Run all tested examples for any curated edit</button>
-</div>
-
-<div data-choice="q2" data-label="2. Ordinary example evidence">
-  <p>Where should the gate prove that each ordinary example ran?</p>
-  <button data-value="a">2a. Check per-binary passes in the existing ordinary JUnit report (recommended)</button>
-  <button data-value="b">2b. Run the ordinary examples again in a focused check</button>
+<div data-choice="q1" data-label="1. Feature-only benchmark inputs">
+  <p>Which local checks should a feature-only helper edit select?</p>
+  <button data-value="a">1a. Select the tested consumers through their input records (recommended)</button>
+  <button data-value="b">1b. Run the whole benchmark-feature suite for any benchmark helper edit</button>
 </div>
