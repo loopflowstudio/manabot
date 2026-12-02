@@ -8,9 +8,12 @@ choices at recurring decisions. A trained value estimate can flag positions to
 inspect. Replay through the next main phase before counting a delayed play as
 missed. Verify the change on paired deals.
 
-Run `uv run --no-sync python scripts/verify_plan.py run` for the pass. Use its
-elapsed or reuse line as the pass evidence. The [development setup](../../docs/development.md#verify-a-diff-locally)
-includes Maturin for the runner's dev extension build.
+Record the starting commit before editing. Run `uv run --no-sync python
+scripts/verify_plan.py run --base <pass-start-commit>` for the pass, or use
+`--base HEAD` while the entire pass is uncommitted. Use its elapsed or reuse
+line as the pass evidence. The default base checks the whole branch. The
+[development setup](../../docs/development.md#verify-a-diff-locally) includes
+Maturin for the runner's dev extension build.
 
 While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
 managym-cards`. Finish Rust edits before running directed card, engine or state
