@@ -1,7 +1,7 @@
-at: fe7775796b346095dcefeb84779510961344bd2e
+at: 1c988ac79ee728498a86193533f9ce3b53a46a0a
 first:
   - path: scratch/plan.md
-    why: Card coverage, review findings and measured payment costs
+    why: Card coverage, review findings and measured performance
   - path: managym/README.md
     why: Payment queries and their cached first witnesses
   - path: managym/state/src/ability.rs
@@ -15,6 +15,7 @@ first:
   - path: managym/src/flow/event.rs
     why: DayNightChanged and discard-count events
   - path: managym/src/flow/triggers.rs
+    why: Effective transform listeners in trigger occurrence order
   - path: managym/src/flow/payment.rs
     why: Graveyard-exile cost for Kessig Wolfrider
   - path: managym/src/flow/mana.rs
@@ -32,7 +33,7 @@ first:
     why: The VOW werewolf and wolf definitions
   - path: managym/cards/src/tokens.rs
   - path: managym/cards/tests/cards/vow.rs
-    why: Directed card and interaction tests
+    why: Card interactions, transform order and renamed Howlers
   - path: managym/cards/tests/cards/observability.rs
   - path: managym/examples/bench_states/vow.rs
     why: Reproducible VOW payment and transformation positions

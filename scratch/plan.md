@@ -464,16 +464,7 @@ command and the two-state bounded search reproduced their respective digests
 1. **Built (`b26bb0d40`).** Fixed taps and activated mana abilities share one eligibility check per permanent. Curated steps retired 1.70% fewer instructions and search 2.86% fewer.
 2. **Built (`4778c6c1d`).** Only a positive exile cost stores candidates. Blossom-Clad activation saved 7/15/31 allocations at 4/8/16 producers.
 3. **Built (`fe7775796`).** Each Wolfrider exile offer shares one payment model and ordered candidate list. The first pick built 2 models at all three sizes and retired 16.9% and 23.8% fewer instructions at 8 and 16 cards.
-4. **Index self-transform listeners by the object that turned over.**
-   Remove the scan and snapshot of every other Piper for each transformed
-   permanent. Use the effective trigger index to select that object's self
-   listeners alongside any listeners that can observe another permanent.
-   Keep object order, wrapper checks, grants, post-transform names and the
-   delayed-trigger path. Check that dusk examines 2/3/6 sources for its
-   2/3/6 triggers, with lower instructions at 16 and zero sources on the
-   Ogre control. Include an observer of another permanent and a renamed
-   Piper in the focused checks. Preserve event order, pending trigger IDs,
-   and both faces across the day–night–day replay.
+4. **Built (`1c988ac79`).** Dusk examines 2/3/6 sources for its 2/3/6 Howler triggers. Resolving Into the Night at 16 permanents retired 27.9% fewer instructions.
 
 For each slice compare both curated digests, per-seed search scores, cap hits
 and the complete affected stress rows against the pre-slice run. Retain exact
@@ -568,6 +559,53 @@ Debug checks passed for the first witness with each card reserved, cached
 tap selections, nested graveyard payments, coupled affordability and mana
 output, and Wolfrider's three-card simultaneous exile. All three
 `bench_states` debug self-tests passed.
+
+#### Dusk transform listeners · 2026-12-02
+
+Compared the engine at `b6d7dabd5` with `1c988ac79`. The last pass targeted
+Wolfrider exile payments. This pass changed the trigger index. It retains
+sources with functioning triggers, looks up the transformed object's own
+entry, and includes every source that can observe another transform in
+object order.
+
+| Permanents | Sources examined | Howler triggers | Dusk allocations | Dusk retired instructions |
+|---:|---:|---:|---:|---:|
+| 4 | 8 → 2 | 2 | 324 → 272 | 261,307 → 244,565 |
+| 8 | 24 → 3 | 3 | 556 → 382 | 401,432 → 348,366 |
+| 16 | 96 → 6 | 6 | 1,350 → 603 | 818,831 → 590,325 |
+
+The Ogre boards examined zero sources and fired zero triggers at all
+three sizes. Instruction counts are the median of three readings around
+the final priority pass that resolves Into the Night. The release
+`bench_states daybound-flip daybound-control --sizes 4,8,16 --layers
+actions,step:resolve,step:cast,observe,search --allocations` run matched
+the ordered behavior digest
+`3e70488a0ccc9935daadb4dda8c986420b723d95e4a1ae063d25aa032431ea70`.
+Across all 114 rows, trigger occurrences, outputs, payment witnesses and
+all work counters except sources examined matched.
+
+The pre-slice default-feature curated runs are the retained `fe7775796`
+results above. Steps retired 37,801,922,307 → 37,335,158,733 instructions
+(−1.23%). Search-64 retired 667,688,873,690 → 651,428,127,947 (−2.44%).
+Both matched the 119,453-step digest, each seed's score digest, action
+counts and simulation count, and zero cap hits.
+
+A temporary driver recorded the action index at each decision from casting
+Into the Night through the untap that restored day. Replaying those 147
+indices across the three pack and three Ogre boards matched the complete
+trace byte for byte, including offers, state digests, face names, transform
+counts, ordered event ledgers and waiting trigger identities. Fourteen
+decisions had a trigger placement in progress. Both traces had SHA-256
+`4f03149b8f2a0d9cc540e9eadc812563de04dafe00ab28ee9a66720108cc92da`.
+
+Debug checks passed for a Howler granted an ability that watches other
+transformations, a renamed Piper, dusk and dawn within one ability, and
+the full Werewolf cycle. Layer and payment cache checks, delayed untap,
+mana tap, mana-trigger keyword changes and simultaneous departures passed,
+as did all four `bench_states` self-tests.
+
+All four profiled changes are built. Performance review should compare the
+branch with its synced base and reprofile any remaining curated regression.
 
 ---
 

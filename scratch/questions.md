@@ -223,3 +223,11 @@ I counted model constructions in the existing benchmark-only payment metrics.
 For the short first-exile step, I used the median of three instruction counts
 around the operation, following the earlier profile. Whole-process counts also
 include catalog startup, fixture traversal and output.
+
+## Transform measurements
+
+Used the prior pass's retained default-feature results for the curated baseline.
+Only scratch notes changed between its measured engine and this pass. For
+dusk and dawn, measured the pre-edit release binary on both the pack and
+Ogre boards. Kept the per-step replay capture and instruction reader outside
+the timed benchmark.
