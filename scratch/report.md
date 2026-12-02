@@ -327,6 +327,51 @@ was retained. The current conformance receipts still verify. The x86_64
 Linux engine cross-check passed. Engine Budget remains with published
 Linux CI.
 
+## Pass 10 rules operations
+
+The Yue and Melek regression confirms that Altar's Reap reaches the
+`SpellCast` event before the changed library top is revealed. The new
+top stays hidden and sampleable while the cast is suspended. The tests
+also check rejected selections, nested mana fees, exact forks and the
+canonical concealment state. The previous overlap and consecutive-draw
+cases still pass.
+
+Void Winnower's blocking restriction appears in Academy with its source
+and matches the native blocker offers for both seats. Vampire Interloper,
+Vampire Soulcaller and the Rat token now express their restriction through
+the same scoped rule (MTG-649). The pinned pilot replay and policy
+probabilities passed before and after the migration with the existing
+checkpoint and recording.
+
+The Carth regression locks a signed loyalty cost, including zero, alongside
+other loyalty-counter costs. Losing Carth or changing its controller after
+locking leaves the paid symbol and activation event consistent. Maro reads
+the same hand size in hand and on the battlefield. The Legend of Kyoshi's
+resolution test still reads it when earthbending.
+
+The final debug run passed 153 focused tests, including the ledger guard,
+rule and card regressions, observability, match hashing and semantic
+conformance. The directed Vampire Soulcaller and Redcap Gutter-Dweller tests
+also passed. The first run exposed test setup mistakes in the block walk,
+the sampling seat and the pending activation payment. The three migrated
+definitions changed the content digest. The active semantic evidence kept all
+14 outcomes and command counts across 3,161 commands. The refreshed authored
+authority kept all 174 commands, and live, headless and replay parity checked
+1,050 viewer projections. Earlier receipts retain their original bytes.
+
+The rebuilt CPython 3.13 extension passed 31 Python tests, including the
+pinned pilot, Academy openings, authored authority and parity. The public
+API and 11 Academy badge tests passed.
+
+The local release Search-64 run matched all three committed baseline digests,
+with 20,608 simulations and zero cap hits. It used 37.75 seconds of process
+CPU, with 37.752 seconds of timed replies and a 1.024-second worst reply.
+The retained Apple M4 Max reference runs at `b612847b7` used 74.98 and
+86.22 seconds of process CPU on this workload. The reference runs were
+collected earlier under heavier host contention, so this comparison does
+not isolate a speedup. The published Linux Engine Budget remains the timing
+gate.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

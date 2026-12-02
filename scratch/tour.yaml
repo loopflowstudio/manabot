@@ -1,11 +1,11 @@
-at: f0096d01034bfd679f248a04ba7006f7b803df60
+at: fbe89588d1d1687d8649a91e22aed611387eb9a3
 first:
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
   - path: scratch/report.md
     why: Coverage, first failures, search budget and follow-ons
   - path: docs/engine.md
-    why: Public library-top visibility and appearance lifetime
+    why: Library-top visibility, rules boundaries and appearance lifetime
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: All 278 worked examples in rules order
   - path: managym/state/src/ability.rs
@@ -14,42 +14,52 @@ first:
     why: Static restrictions, loyalty costs and layer counts
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence and mana value
+  - path: managym/src/flow/knowledge.rs
+    why: Operation-owned concealment and exposure reconciliation
+  - path: managym/src/flow/play.rs
+    why: Cast and activation admission and completion
+  - path: managym/src/flow/mana.rs
+    why: Nested payments and their mana production boundaries
+  - path: managym/src/flow/decision.rs
+    why: Continuations finish payments before resuming their callers
+  - path: managym/src/state/hash.rs
+    why: Hashing concealment of changed tops
+  - path: managym/src/flow/statics.rs
+    why: Evaluated static rules and viewer access
   - path: managym/src/state/knowledge.rs
     why: Physical exposures and remembered library definitions
-  - path: managym/src/flow/statics.rs
-    why: Evaluated static rules indexed by affected player
-  - path: managym/src/flow/knowledge.rs
-    why: Library-top transitions before offers are computed
   - path: managym/state/src/zone.rs
     why: Renew an appearance in its existing library slot
   - path: managym/src/flow/action.rs
     why: Priority offers reuse admitted casts and their costs
-  - path: managym/src/flow/play.rs
-    why: Cast admission, distinct targets and permitted values of X
   - path: managym/src/agent/observation.rs
     why: Public and privately visible library cards
+  - path: managym/src/flow/payment.rs
+    why: Fixed loyalty symbol costs and cycling activations
   - path: managym/src/flow/layers.rs
     why: Ability predicates and hand-size dependencies
-  - path: managym/src/flow/payment.rs
-    why: Loyalty costs and cycling activations
   - path: managym/src/flow/block_requirements.rs
     why: Block solver shares one evaluated board
   - path: managym/src/flow/combat_actions.rs
-    why: Block eligibility reads that board's characteristics and restrictions
+    why: Shared unconditional blocker prohibitions and their sources
+  - path: managym/src/permanent_details.rs
+    why: Academy projects the same prohibitions as combat
   - path: managym/src/flow/triggers.rs
     why: Binding a combatant from a completed declaration
-  - path: managym/src/flow/game.rs
-    why: Hand revisions and opt-in diagnostic storage
   - path: managym/cards/src/sth.rs
     why: Wall of Tears remembers the attacker it blocked
   - path: managym/cards/shared/src/lib.rs
     why: Characteristics shared by Tarmogoyf and its token
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Test registration, issue references and reviewed sections
-  - path: managym/cards/tests/cards/bfz.rs
-    why: Void Winnower and source-relative X restrictions
+  - path: managym/cards/tests/cards/tla.rs
+    why: Yue casts Altar's Reap through the rules operation
   - path: managym/cards/tests/cards/dgm.rs
-    why: Reveal lifetime, announcement timing and Adventure faces
+    why: Library access through mana, casts and draws
+  - path: managym/cards/tests/cards/bfz.rs
+    why: Void Winnower matches blocker offers and Academy details
+  - path: managym/cards/tests/cards/mh2.rs
+    why: Locked loyalty through a change of control
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs
@@ -61,9 +71,9 @@ hide:
     why: Generated printing data checked against card definitions
   - path: managym/academy/fixtures/
     why: Generated openings exercised by Academy tests
-  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples-card-predicate.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples-announcement.json
     why: Generated semantic replay digests
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples-card-predicate.json
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples-announcement.json
     why: Recorded commands and terminal witness
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-card-predicate.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-announcement.json
     why: Generated replay and viewer projection evidence

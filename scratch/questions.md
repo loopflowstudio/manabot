@@ -112,3 +112,13 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     in-flight rules operation; Academy shows the scoped block prohibition
     with its source, folding MTG-649 only if the pinned pilot holds; share
     only the hand-size read. See plan Pass 10.
+25. **Pass 10 announcement state.** Record the original tops inline at the
+    start of the outer rules operation, including when no permission grants
+    access yet. This covers a grant that comes into force during payment
+    without allocating on ordinary boards. Persist the changed seats in the
+    canonical hash. Sampling can replace an unchanged unknown witness
+    without performing a rules move.
+26. **Pass 10 retained navigation frames.** Refresh the state digests reached
+    by the original commands. The writer generated fresh match IDs and
+    frame hashes. The remaining frame fields matched, so retain the original
+    frames.

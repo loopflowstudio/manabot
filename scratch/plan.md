@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–9 are implemented. The fifth concept review (`scratch/concept-review.html`, at `25de8be31`) found four in-scope defects; Pass 10 fixes them. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
+**Status (2026-12-01).** Passes 1–10 are implemented. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -240,16 +240,7 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 9 — Composed predicate sync (`7cb033f69`), source-relative X checks, CR 401.5–6 library exposure, and completed CR 601.3e casts (`f0096d010`)
 
-### Pass 10 — Fifth concept review fixes (next)
-
-Delivers four fixes; teaches whether the operation-owned cast boundary holds without new Engine Budget cost.
-
-1. **Cast concealment owned by the rules operation** (finding 1). Reproduction: Melek on the battlefield; resolve Yue, the Moon Spirit's ability, choose Altar's Reap, sacrifice Darksteel Colossus (shuffles into library). Today the events read `CardRevealed Darksteel Colossus`, `CardRevealed Mountain` (new top), then `SpellCast Altar's Reap`: Reap began through `SelectCard`, which skips the action-variant concealment entry. Fix: open concealment when the engine accepts a cast, activation or special action, carry it on the in-flight operation through continuations and nested mana payments, close on commit or rollback, and reconcile the top before publishing the next decision. Keep the state in exact snapshots and canonical hashes while it affects legal outcomes. Tests: Yue line event order (Mountain revealed only after `SpellCast`); no public card or sampling pin while suspended; rollback of a rejected selection keeps the original decision and evidence; a nested mana activation keeps the outer boundary; unchanged top under two grants keeps identity; ordinary draw still exposes successive tops. Delete the action-variant list path this replaces.
-2. **One owner for unconditional block eligibility** (finding 2). Reproduction: Void Winnower board, native details for an opponent's Runeclaw Bear return `restrictions: []`, so Academy shows no badge. Route `PermanentDetails` restrictions through the same layered check as block offers, with source provenance. Fold MTG-649: move `isd.rs:176` Vampire Interloper, `fdn.rs:4284` and `tokens.rs:351` to `Restriction::CantBlock` (scope `This`) and drop the empty-predicate path in `cant_block_unconditionally` (`managym/src/flow/combat_actions.rs:46`). Run `tests/model/test_pinned_pilot.py` before and after; a compatible `token_renames.rs` mapping is in scope, but if the pilot must be re-recorded, stop that part, keep the projection fix, and record the choice in `questions.md` for a separate decision. Witnesses: actual offers both seats, CR 113.2a printed-ability presence, Academy source badge.
-3. **Locked loyalty payment keeps its origin** (finding 3). Carry the signed loyalty-symbol delta explicitly in the locked cost; payment applies it through the ordinary counter-change event; `FrameCompletion::Activated` reports it directly (including zero) instead of reconstructing from the definition. Check correctness when Carth changes control or leaves after locking, and check pending-payment serialization for exact replay.
-4. **One hand-size read** (finding 4). Define the controller hand-size read once, with its hand dependency, used by both `LayerCount::CardsInHand` and `EffectValue::CardsInHand`; keep serialized fact names. Verify Maro on battlefield and in hand, plus an existing resolution effect counting the same hand.
-
-Validation: targeted debug nextest (`CARGO_BUILD_JOBS=2`, `--test-threads 2`) for rules, the affected card roots, observability and semantic conformance; rebuild cp313 extension; `test_pinned_pilot.py`; Academy restriction badge test; `scripts/public_api.py check`. Compare search fast path on boards without top access against the Engine Budget baseline (local CPU-time comparison as in questions 20; Linux gate is authority).
+### Pass 10 — Rules-operation concealment, sourced block prohibitions, locked loyalty and shared hand size in `fbe89588d`
 
 ## Deferred findings
 
@@ -258,6 +249,5 @@ Validation: targeted debug nextest (`CARGO_BUILD_JOBS=2`, `--test-threads 2`) fo
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
 - **`colors_any` onto `ColorMask`** (note B): no token rename (serializes as names); needs a check that no definition relies on color order or repeats.
 - **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked` and `Restriction::BlocksEachCombat` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
-- **MTG-649 pilot re-record, if needed**: Pass 10 item 2 does the migration only when the existing pinned pilot passes with a compatible mapping; otherwise the migration waits on a separate decision.
 - **Remaining third-review notes**: a bound block member carries one id, so "the blocker deals damage to it" needs a second when a card needs it; `even_mana_value` cannot say odd; CR 509.3a–d triggers from effects that force a creature to block or put it onto the battlefield blocking are unmodeled (fifth review: file a Task for these block-event producers) (they must also distinguish blocked-by-a-creature from blocked-by-an-effect) (revisit the `!blockers.is_empty()` filter where `tick.rs` builds `BlocksAssigned`).
 - **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.
