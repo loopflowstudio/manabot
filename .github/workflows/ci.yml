@@ -88,23 +88,38 @@ jobs:
           enable-cache: false
 
       # nextest runs every test of every binary in parallel and reports each
-      # failure as it happens; the `ci` profile (managym/.config/nextest.toml)
+      # failure as it happens. The inherited `ci` profile
       # kills any single test after 5 minutes. The suite has no doctests.
       - name: Rust tests
+        id: rust-tests
         working-directory: managym
         run: |
-          cargo nextest run --profile ci
+          report_dir=$(mktemp -d "$RUNNER_TEMP/rust-tests.XXXXXX")
+          junit="$report_dir/junit.xml"
+          printf 'junit=%s\n' "$junit" >> "$GITHUB_OUTPUT"
+          config="$report_dir/nextest.toml"
+          cp .config/nextest.toml "$config"
+          cat >> "$config" <<EOF
+
+          [profile.github-actions]
+          inherits = "ci"
+          [profile.github-actions.junit]
+          path = "$junit"
+          EOF
+          cargo nextest run --profile github-actions --config-file "$config"
           cargo test --locked --features benchmark --test content_pack_clone_allocations --example bench_footprint
 
       - name: Check card test ownership
-        run: uv run --no-project python scripts/card_tests.py --junit managym/target/nextest/ci/junit.xml
+        env:
+          JUNIT: ${{ steps.rust-tests.outputs.junit }}
+        run: uv run --no-project python scripts/card_tests.py --junit "$JUNIT"
 
       - name: Upload Rust test timings
-        if: always()
+        if: ${{ always() && steps.rust-tests.outputs.junit != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: rust-test-junit
-          path: managym/target/nextest/ci/junit.xml
+          path: ${{ steps.rust-tests.outputs.junit }}
           if-no-files-found: ignore
 
       - name: Preserve regenerated conformance cases

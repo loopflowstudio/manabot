@@ -125,6 +125,7 @@ SCRYFALL_TEST = "managym/cards/tests/cards/scryfall.rs"
 OBSERVABILITY_TARGET = "managym/cards/tests/observability.rs"
 OBSERVABILITY_TEST = "managym/cards/tests/cards/observability.rs"
 SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
+TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
 
 
 def write_source(root: Path, path: str, text: str) -> None:
@@ -271,6 +272,9 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
         "managym/cards/tokens/src/lib.rs",
         "managym/cards/src/emblems.rs",
         "managym/cards/src/printings.rs",
+        TEST_SUPPORT_SOURCE,
+        "managym/tests/support/game.rs",
+        "managym/tests/support/Cargo.toml",
     ),
 )
 def test_shared_card_changes_require_all_active_roots(
@@ -284,30 +288,62 @@ def test_shared_card_changes_require_all_active_roots(
         card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
         card_tests.CardTestSelection("observability", ("observability",), whole=True),
     )
+    if path.startswith("managym/tests/support/"):
+        assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
+        assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
 
 
 @pytest.mark.skipif(
     which("cargo-nextest") is None, reason="cargo-nextest is unavailable"
 )
-def test_shared_card_regression_fails_the_behavior_test_without_a_receipt(
+@pytest.mark.parametrize("source", (SHARED_CARD_SOURCE, TEST_SUPPORT_SOURCE))
+def test_shared_regression_fails_the_card_behavior_without_a_receipt(
     card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
+    source: str,
 ) -> None:
     root = card_checkout
-    shared = root / SHARED_CARD_SOURCE
+    shared = root / source
     monkeypatch.setenv("CARGO_TARGET_DIR", str(root / "managym/target"))
     write_source(root, "managym/.gitignore", "target/\n")
     write_source(root, NEXTEST_CONFIG, '[profile.ci.junit]\npath = "junit.xml"\n')
-    lib = root / "managym/cards/src/lib.rs"
-    lib.write_text(
-        lib.read_text() + '#[path = "../shared/src/lib.rs"]\npub mod shared;\n'
-    )
-    write_source(root, SHARED_CARD_SOURCE, "pub fn value() -> i32 { 3 }\n")
+    if source == TEST_SUPPORT_SOURCE:
+        manifest = root / "managym/Cargo.toml"
+        manifest.write_text(
+            manifest.read_text()
+            + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        write_source(root, "managym/src/lib.rs", "")
+        write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
+        write_source(
+            root,
+            "managym/tests/support/Cargo.toml",
+            '[package]\nname = "managym-test-support"\nversion = "0.1.0"\nedition = "2021"\n'
+            '[lib]\npath = "cards.rs"\n',
+        )
+        manifest = root / CARD_MANIFEST
+        manifest.write_text(
+            manifest.read_text()
+            + '\n[dev-dependencies]\nmanagym-test-support = { path = "../tests/support" }\n'
+        )
+        # The tiny workspace has one rules target and no Python extension.
+        monkeypatch.setattr(
+            verify_plan, "BROAD_RUST", (verify_plan.rust_binary("rules_tests"),)
+        )
+        monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
+        value = "managym_test_support::value()"
+    else:
+        lib = root / "managym/cards/src/lib.rs"
+        lib.write_text(
+            lib.read_text() + '#[path = "../shared/src/lib.rs"]\npub mod shared;\n'
+        )
+        value = "managym_cards::shared::value()"
+    write_source(root, source, "pub fn value() -> i32 { 3 }\n")
     write_source(
         root,
         CARD_TEST,
-        "#[test]\nfn shared_value() { assert_eq!(managym_cards::shared::value(), 3); }\n",
+        f"#[test]\nfn shared_value() {{ assert_eq!({value}, 3); }}\n",
     )
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
@@ -316,7 +352,7 @@ def test_shared_card_regression_fails_the_behavior_test_without_a_receipt(
     commit(root)
 
     shared.write_text("pub fn value() -> i32 { 4 }\n")
-    assert verify_plan.changed_paths(root, "HEAD") == (SHARED_CARD_SOURCE,)
+    assert verify_plan.changed_paths(root, "HEAD") == (source,)
     receipt = root / ".cache/verify-plan.json"
     with pytest.raises(subprocess.CalledProcessError):
         verify_plan.run(root, "HEAD")
@@ -329,8 +365,8 @@ def test_shared_card_regression_fails_the_behavior_test_without_a_receipt(
     shared.write_text("pub fn value() -> i32 { 3 } // restored\n")
     verify_plan.run(root, "HEAD")
     result = json.loads(receipt.read_text())
-    assert result["plan"]["changed"] == [SHARED_CARD_SOURCE]
-    assert len(result["commands"]) == 2
+    assert result["plan"]["changed"] == [source]
+    assert len(result["commands"]) == (3 if source == TEST_SUPPORT_SOURCE else 2)
 
 
 def test_plan_preview_shows_commands_and_rust_requirements(

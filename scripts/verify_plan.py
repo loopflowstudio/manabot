@@ -145,14 +145,14 @@ def card_check(
     sources: dict[str, Path],
     whole: set[str],
     *,
-    shared_config: bool,
+    all_targets: bool,
 ) -> CardCheck | None:
     ownership = card_tests.card_test_ownership(root, sources)
     by_source: dict[Path, set[str]] = defaultdict(set)
     for target, source in sources.items():
         by_source[source].add(target)
     modules: dict[str, set[str]] = defaultdict(set)
-    if shared_config:
+    if all_targets:
         whole.update(sources)
     for path in paths:
         if root / path in by_source:
@@ -192,20 +192,23 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     card_binaries: set[str] = set()
     wider = []
     card_sources: dict[str, Path] = {}
-    if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and any(
-        path.endswith(".rs")
-        or path in CARD_TEST_CONFIG
-        or Path(path).is_relative_to(card_tests.CARD_ROOT)
+    all_card_targets = any(
+        path in CARD_TEST_CONFIG or path.startswith("managym/tests/support/")
         for path in changed
+    )
+    if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and (
+        all_card_targets
+        or any(
+            path.endswith(".rs") or Path(path).is_relative_to(card_tests.CARD_ROOT)
+            for path in changed
+        )
     ):
         card_sources = card_tests.card_test_sources(root)
     active_roots = set(card_sources.values())
-    shared_card_config = False
     for path in changed:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
-        shared_card_config |= path in CARD_TEST_CONFIG
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
@@ -259,9 +262,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
-    if cards or card_binaries or shared_card_config:
+    if cards or card_binaries or all_card_targets:
         if check := card_check(
-            root, cards, card_sources, card_binaries, shared_config=shared_card_config
+            root, cards, card_sources, card_binaries, all_targets=all_card_targets
         ):
             rust.add(check)
     return VerificationPlan(

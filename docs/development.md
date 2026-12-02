@@ -152,8 +152,10 @@ unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the module in the owning card
 test target. A test-root, set registration or bucket manifest edit selects the
-owning binary. Shared card code, token code and shared Cargo or nextest
-configuration select all card test targets. Edits to printing data
+owning binary. Shared card code, token code, the `managym/tests/support/`
+crate and shared Cargo or nextest configuration select all card test targets.
+Test-support edits also select the representative rules and cross-layer checks.
+Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
 actual behavior file under its canonical module name. The definitions, Scryfall
@@ -462,7 +464,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | debug `cargo nextest run --profile ci` in `managym/`, including `semantic_conformance_tests`. Card test ownership is checked against the uploaded JUnit report. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The job inherits the `ci` profile and gives nextest, the card test ownership check and the artifact upload the same fresh JUnit path. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |

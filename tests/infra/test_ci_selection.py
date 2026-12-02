@@ -292,6 +292,22 @@ def workflow_job_blocks(workflow_text: str) -> dict[str, str]:
     return {job: "\n".join(lines) for job, lines in blocks.items()}
 
 
+def test_rust_job_produces_checks_and_uploads_the_same_junit_report() -> None:
+    rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
+    producer, consumers = rust.split("      - name: Check card test ownership\n")
+    guard, upload = consumers.split("      - name: Upload Rust test timings\n")
+    report = "${{ steps.rust-tests.outputs.junit }}"
+
+    assert "id: rust-tests" in producer
+    assert 'mktemp -d "$RUNNER_TEMP/' in producer
+    assert 'printf \'junit=%s\\n\' "$junit" >> "$GITHUB_OUTPUT"' in producer
+    assert 'path = "$junit"' in producer
+    assert 'nextest run --profile github-actions --config-file "$config"' in producer
+    assert f"JUNIT: {report}" in guard
+    assert 'scripts/card_tests.py --junit "$JUNIT"' in guard
+    assert f"path: {report}" in upload
+
+
 def pr_job_coverage(all_tests: set[str]) -> dict[str, set[str]]:
     ci_jobs = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())
     coverage: dict[str, set[str]] = {}

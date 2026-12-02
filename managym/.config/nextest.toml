@@ -1,5 +1,5 @@
-# cargo-nextest configuration for the managym workspace. CI runs
-# `cargo nextest run --profile ci`; `cargo test` remains equivalent locally.
+# cargo-nextest configuration for the managym workspace. GitHub Actions
+# inherits `ci` and sets an absolute JUnit path for the job.
 
 [profile.ci]
 # Report every failure in one run rather than stopping at the first.
