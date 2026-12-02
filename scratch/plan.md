@@ -69,6 +69,16 @@ effect), CR 603.4 (intervening if), CR 704.4.
   on the stack. Debug: engine lib 590/590, rules_tests 278/278, card filter
   (discard/search/reveal/Sozin) passes.
 
+- Pass 8 (e579e30a9, test fixes 90c0f67bb): DistributeCounters grouped
+  (`placed`); look-and-select rest deferred via `FrameCompletion::LibraryBottom`
+  (projected as return "library order" + `placement`, reusing registered
+  names); per-modification grant slots; graveyard state-trigger sources
+  indexed. Findings: `scenario_refresh_priority` detects but never places a
+  pending trigger, so state-trigger fixtures must change state through a real
+  action; Clone's copy choice comes before entry (CR 614.12), so Clone is
+  still on top of the library at that choice. Debug: rules_tests 282/282
+  (2 ignored), engine lib 599/599, touched card tests and learn_setup pass.
+
 ## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
 
 Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
@@ -90,43 +100,8 @@ all three (questions.md MTG-611 #3):
 
 ## Remaining passes
 
-### Pass 8 status (e579e30a9, partly built)
+### Pass 8b — the decision view (Q3) and the Python checks
 
-Built: DistributeCounters grouped (`placed`), look-and-select rest deferred
-via `FrameCompletion::LibraryBottom`, per-modification grant slots
-(`push_granted_trigger`), graveyard state-trigger sources in the index.
-First focused debug run (fail-fast) stopped at
-`cr_113_6k_a_graveyard_state_trigger_triggers_once`: the occurrence is
-detected from the graveyard Ogre, but life stays 20 after `settle` (it should
-be 21). Find out why the occurrence doesn't resolve as gain-life + draw (does
-`settle` decline it, or does resolution read the graveyard source's ability
-wrongly?). Then rerun the filter with `--no-fail-fast`; the other new tests
-and `revealing_two_copies_…` (engine lib) have not run. Projection (Q3)
-and the Python rebuild checks below are still to do.
-
-### Pass 8 — leftovers of pass 7, occurrence identity, functioning zone, and the decision view
-
-- **Carried from pass 7:** `finish_look_and_select` still runs
-  `library_order_decision` (random bottom order, knowledge) before the
-  battlefield entry batch and its Clone choice; defer it until the entry
-  batch finishes (needs a frame continuation, not a new decision). Test:
-  Wind Drake above Clone, fork at the copy choice, check zones and library
-  order. `DistributeCounters` still commits one counter per pick; group the
-  picks like Discard. RevealUntil known-hand test with two copies of one
-  printing in a sampled fork. Rebuild the extension once and run
-  `tests/academy/test_named_search_recovery.py`,
-  `tests/model/test_catalog_naming.py` and the SearchNamed case of
-  `tests/semantic/test_text_observation.py`.
-
-- **Grant slot**: `enqueue_fired` writes slot zero for every grant and
-  `state_trigger_waiting` compares effect bytes. Keep a distinct slot per
-  effective ability (each granting modification in one effect) through
-  waiting, stacking and copying. Test: two grants from one effect (zero / one
-  card, both "draw, then scry 1"); at Scry the second waits.
-- **Graveyard sources**: include eligible graveyard sources in state checks
-  via existing zone-function rules (`build_trigger_index`, `graveyard_triggers`).
-  Test: `InGraveyard(State(CardsInHand == 1))` on a graveyard Ogre fires once;
-  leaving and returning is a new appearance.
 - **Projection** (Q3): `append_private_frames` emits the viewer-eligible
   pending occurrence once as kind 7; `StackObjectData`/`project_stack_object`
   and v11 carry the triggered-ability copy flag; `Projection::completion`
@@ -134,6 +109,10 @@ and the Python rebuild checks below are still to do.
   fixture relation parents are `[0, 0, 2, 3]`, expected `[0, 1, 2, 3]`.
   Check native JSON, scalar/vector v11, LLM text and Academy on one fork;
   preserve saved column meanings; `pinned_pilot.py record --reason` if needed.
+- Rebuild the extension once and run
+  `tests/academy/test_named_search_recovery.py`,
+  `tests/model/test_catalog_naming.py` and the SearchNamed case of
+  `tests/semantic/test_text_observation.py` (changed in pass 7, unrun).
 
 ### Pass 9 — recorded Command parity and paired timing
 
