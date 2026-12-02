@@ -33,6 +33,9 @@
 - **Affected printing.** Off-battlefield CDA queries use the same evaluator
   with the affected printing bound. In a layer pass the evaluator reads the
   actual affected object from the intermediate board.
+- **Value witnesses.** Engine unit tests pair tokens with text through the
+  private formatter. Card observability tests check the registered programs
+  and the description exposed on Station's stack object.
 
 ## Sync onto MTG-543 at `4a40b83a8`
 

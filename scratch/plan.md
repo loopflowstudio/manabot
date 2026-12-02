@@ -38,7 +38,7 @@ After syncing onto `MTG-543` and completing all passes:
 ```bash
 cargo test --manifest-path managym/Cargo.toml --lib --tests
 cargo test --manifest-path managym/cards/Cargo.toml --tests
-uv run maturin develop --manifest-path managym/Cargo.toml
+# Rebuild and install the matching extension as described in AGENTS.md.
 uv run pytest tests/model/test_pinned_pilot.py
 uv run python scripts/public_api.py check
 ```
@@ -46,10 +46,12 @@ uv run python scripts/public_api.py check
 And Engine Budget against the merge base:
 
 ```bash
-cargo build --release --examples --manifest-path managym/Cargo.toml
+cargo build --release --locked --manifest-path managym/Cargo.toml \
+  --example bench_steps --example bench_search
 uv run --no-project --python 3.13 python scripts/engine_budget.py sample \
-  --candidate-steps managym/target/release/examples/bench_steps \
-  --candidate-search managym/target/release/examples/bench_search
+  --candidate managym/target/release/examples \
+  --reference path/to/merge-base-examples
+uv run --no-project --python 3.13 python scripts/engine_budget.py compare
 ```
 
 Expected result:
@@ -392,22 +394,7 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 - Pass 2b is committed as `b10a3a05f`. Comparisons, spell discounts, and continuous P/T use the shared evaluator. Off-battlefield CDAs bind the affected printing and same-layer conditions follow their dependency on earlier type changes. The pass classified retired program tokens, including the former layer fields and aliases. Thirty-three focused debug tests passed with an unoptimized test build. The final entry-copy ownership filter passed the library check.
 
-### Pass 3 — Token renames, observability guards, and pinned pilot verification
-
-- Audit the combined retirement table in `managym/src/cards/token_renames.rs`
-  after sync. Passes 2 and 2b classified the removed variants, closing
-  structures, and orphaned fields, including historical aliases.
-- Verify the migrated card-level token assertions in
-  `managym/cards/tests/cards/observability.rs` (`Lunar Insight`, `Giada`,
-  `Prime Speaker Zegana`, `Station` / `PowerTappedToPay`, etc.) and add
-  exhaustive witness tests covering every `EffectValue`, `ArithmeticOp`,
-  `ObjectProperty`, `Aggregate`, and `PlayerQuantity` variant (tokens +
-  compositional `ability_description` output).
-- Run `cargo test --manifest-path managym/Cargo.toml token_renames`,
-  `cargo test --manifest-path managym/cards/Cargo.toml --test cards observability`,
-  `uv run maturin develop --manifest-path managym/Cargo.toml`,
-  `uv run pytest tests/model/test_pinned_pilot.py`, and
-  `uv run python scripts/public_api.py check`.
+- Pass 3 is committed as `8c71ac6b6`. Exhaustive witnesses pair serialized values with their descriptions, which preserve nesting and explain the set aggregates. The audit found dispositions for 54 removed variants and closing tokens across three stack revisions, plus five orphaned fields. The six new witnesses, four retirement tests, nine description tests and 97 card observability tests passed in an unoptimized debug build. Maze’s End witnesses its dedicated ten-name threshold, and the attack-description assertion follows the inherited wording. The rebuilt CPython 3.13 extension passed the pinned pilot and public API checks against the existing fixtures.
 
 ### Pass 4 — Engine Budget and full debug CI validation
 

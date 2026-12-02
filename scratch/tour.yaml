@@ -1,4 +1,4 @@
-at: b10a3a05f8aa3049f3beae26914f56e722b0a28d
+at: 8c71ac6b6336749da9c8ee8542d610b699e87e0d
 first:
   - path: docs/engine.md
     why: Card author examples for composing numeric expressions
@@ -15,10 +15,12 @@ first:
   - path: managym/cards/src/tla.rs
     why: Affected creature types and filtered spell discounts
   - path: managym/src/agent/ability_description.rs
-    why: Numeric expressions describe themselves
+    why: Numeric expressions preserve grouping and describe aggregates
   - path: managym/src/cards/token_renames.rs
     why: Dispositions for the retired program tokens
+  - path: managym/src/agent/ability_description/value_tests.rs
+    why: Every numeric value form has a token and description
   - path: managym/tests/rules/cr_613_continuous_effects.rs
     why: A count condition depends on a type change
   - path: managym/cards/tests/cards/observability.rs
-    why: Card program and selector token witnesses
+    why: Printed program tokens and Station stack text
