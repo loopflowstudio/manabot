@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What lets me see this name here?</title>
+<title>What gives this card name a place on the board?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,119 +848,154 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>What lets me see this name here?</h1>
-<p>I reviewed a token’s identity from creation through copying, policy input, and inspection at a particular game or replay position. A player can see the same words on a permanent, a spell targeting it, and a line of history. Each has a different reason for showing the name.</p>
-<p><strong>All 64 catalog tokens have the expected rules name.</strong> The remaining mismatch is in Academy. Rewinding Watch before a token was created leaves “Beast Token” pinned beside the earlier board. Rewinding before an opposing card was revealed can likewise leave its name in the dock. A second issue lets a late policy response put controls for one line of play beside the board of another.</p>
-<p>MTG-612 at <code>3239879fa</code>, compared with <code>4433cd324</code>, its merge base and the verified remote main.</p>
+<h1>What gives this card name a place on the board?</h1>
+<p>I reviewed a token’s name from the creating effect through copies, policy input, and inspection of a recorded position. Players need the same rules name wherever the object appears. They also need to know whether a preview describes that object, a recorded mention, or a card they can currently choose.</p>
+<p><strong>CR 111.4 holds across the catalog. The largest remaining mismatch is a decision preview that survives the disappearance of the decision.</strong> In Replay, pinning either of two Lessons and pressing Previous removes every offer while leaving the Lesson in the dock. The same round trip now works correctly for a pinned reveal in Watch.</p>
+<p>Reviewed <code>70afcc43c</code> against <code>4433cd324</code>, the merge base and verified remote main.</p>
 
-<h2>Follow the Beast through the stack</h2>
-<p>Cityscape Leveler’s cast trigger targets a Beast Token. Pin the trigger, then counter the spell. The dock initially shows the Leveler’s 8/8. After Counterspell resolves, the trigger still targets Beast Token and the dock shows the ability’s own instructions. Resolving the trigger destroys the Beast and gives its controller a tapped Powerstone Token. The dock goes blank. Revisiting the earlier stop restores the spell and target names. I repeated the native sequence from the seed-23 journal and checked the viewer projection after a fresh replay restore at every step.</p>
-<table><thead><tr><th>Player concept</th><th>Code owner</th><th>Match</th></tr></thead><tbody>
-<tr><td>Create something with its rules name</td><td><code>default_token_name</code>, <code>face</code>, <code>named_face</code>, copiable characteristics</td><td>Yes. Dwarven Reinforcements makes two Dwarf Berserker Tokens. Minsc makes Boo. Rite of Replication copies Cadet with its name intact. A later subtype change has no reason to rename the object.</td></tr>
-<tr><td>Read what a pending creation will do</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, <code>token_noun</code></td><td>Yes. Suki’s pending Ally carries the attack instruction. The pending copy of Cadet keeps the copied name through replacement ordering.</td></tr>
-<tr><td>Read older games and pilots</td><td><code>name_match</code>, <code>record_renames</code>, <code>rebind_program_tokens</code></td><td>Yes for names. An old “Ally” label can resolve its face. Old weights seed the renamed text when needed. A name shared by several Beast Token definitions warrants only the printed fields they share.</td></tr>
-<tr><td>Inspect an object the board shows</td><td><code>StackEntryView</code>, <code>StackItem</code>, <code>inspected</code></td><td>Yes on a single line. Leveler and Reassembling Skeleton exercise spell and graveyard sources. Closing Open hands removed the opposing Counterspell from the mounted dock while seven card backs returned. Zombify’s target read “Gray Ogre”.</td></tr>
-<tr><td>Inspect a name in the selected viewer’s history</td><td><code>HistoryLine</code>, <code>Segment</code>, <code>InspectChoice</code>, <code>inspectScope</code></td><td>No. The pin retains a label and its subjects. It loses the line and track that supplied them. Its seat is the one drawn at the bottom.</td></tr>
-<tr><td>Explore one continuation and return</td><td><code>studyFrame</code>, <code>lineFrame</code>, <code>branch</code> and the controls in the Replay route</td><td>No when reads overlap. The board, pin scope and controls each select their line separately. Ordinary switches with distinct branch keys did clear the pin, even when both spells had entry 86.</td></tr>
+<h2>What each name identifies</h2>
+<table><thead><tr><th>What a player does</th><th>Record or API</th><th>Do they line up?</th></tr></thead><tbody>
+<tr><td>Create two Dwarf Berserkers, create Boo, or copy Cadet</td><td><code>face</code>, <code>named_face</code>, copiable characteristics</td><td>Yes. Dwarven Reinforcements creates two permanents named Dwarf Berserker Token. Minsc supplies Boo’s name, and Rite of Replication takes Cadet’s copiable name. Later subtype changes leave the name alone.</td></tr>
+<tr><td>Read what will enter, then find it on the board</td><td><code>ProposedEvent::CreateTokens</code>, <code>token_noun</code>, event bindings, and the created object</td><td>Yes. Suki’s pending creation retains its attack instruction. Cityscape Leveler gives the destroyed permanent’s controller a tapped Powerstone Token. The instruction and object label each use the appropriate form of the name.</td></tr>
+<tr><td>Inspect the stack before and after its source leaves</td><td><code>StackEntryView.object_id</code>, <code>source_object</code>, <code>StackItem</code></td><td>Yes on a single line of play. A Leveler trigger can show its source spell. Reassembling Skeleton’s ability can show its graveyard source. Once the source moves, the ability still owns its targets and instructions. Optional joins let older frames remain readable.</td></tr>
+<tr><td>Read an older recording or load a trained pilot</td><td><code>name_match</code>, <code>record_renames</code>, <code>rebind_program_tokens</code></td><td>Yes for the rename. A recorded Ally retains its label and can find its current printing. Distinct Beast Token definitions share only the printed fields they agree on. Checkpoint binding can seed the new text row from the old one while preserving what stored programs read.</td></tr>
+<tr><td>Revisit a name revealed on the viewer’s track</td><td><code>HistoryLine.id</code>, segment index, <code>inspected</code></td><td>Yes for Watch. In a mounted Replay with the Watch history path selected, advancing to the Accumulate Wisdom reveal restored its pinned name. Rewinding one stop removed both the line and its preview.</td></tr>
+<tr><td>Inspect a Lesson while deciding what to take</td><td><code>TrayItem</code>, <code>InspectChoice.offered</code>, <code>shownDecision</code></td><td>No. The choice retains a label and revision. A consecutive board can share the revision while offering nothing. The visible sideboard candidate also carries rules text the tray drops.</td></tr>
+<tr><td>Inspect a card mentioned in a history row using the keyboard</td><td><code>Rail.svelte::lineSegments</code> and the row’s jump button</td><td>No on jump rows. A pointer can choose the name. Keyboard focus reaches the jump button and skips the name.</td></tr>
+<tr><td>Keep reading a line that is still on the rail</td><td><code>history</code> in the Replay route and <code>historyScope</code> in Board</td><td>No for whole-game history when the recorded viewer changes. The rail can still show the identical line while its inspection scope changes.</td></tr>
 </tbody></table>
 
-<h2>The dock outlives the history line</h2>
+<h2>Rewind one step from “Take Accumulate Wisdom”</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What Watch displayed</h3>
-<p>With the dock open and the acting view selected, hover “Counterspell” in the opponent’s reveal line. Press Left to rewind past the reveal. The line disappears. The dock still reads “Counterspell”. A token-creation line gives the same result with “Beast Token”. These were two-position browser fixtures on the real Replay route. The earlier API response contained neither event.</p>
-<p>At the later position, rotate the board to put the other seat at the bottom. The same history line stays visible, yet the pin goes blank. Rotate back and it reappears. The recording’s viewer and cursor stayed fixed for both rotations.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/inspect.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/inspect.ts:213-225</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -121,3 +122,104 @@ export function permissionTerms(card: Pick&lt;CardState, &#39;cast_permission&#39; | &#39;cast_</td></tr>
-<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    case &#39;permanent&#39;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>      const permanent = board.permanents.get(selection.id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>      return permanent ? { name: permanent.name ?? &#39;Permanent&#39;, text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>    case &#39;card&#39;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>      const card = board.cards.get(selection.id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>      return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;</td></tr>
-<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>    case &#39;name&#39;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>      return subjectInspection(selection.name, selection.subjects, board.permanents, board.cards);</td></tr>
-<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>  }</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>}</td></tr>
+    <h3>What the player sees today</h3>
+<p>I ran the retained Learn prefix through GameSession, took Accumulate Wisdom, and read the saved recording through Academy’s index and position endpoints. On the mounted Replay route, I hovered the offered Lesson and used the transport buttons. Firebending Lesson gave the same result.</p>
+<table><thead><tr><th>Position</th><th>Lesson tray</th><th>Dock</th></tr></thead><tbody>
+<tr><td>Learn choice, revision 60</td><td>Three candidates</td><td>Accumulate Wisdom, no rules text</td></tr>
+<tr><td>Previous, <code>after:59</code></td><td>Absent</td><td>Accumulate Wisdom</td></tr>
+<tr><td>Next, Learn choice again</td><td>Three candidates</td><td>Accumulate Wisdom</td></tr>
+<tr><td>Next, <code>after:60</code></td><td>Absent</td><td>Empty</td></tr>
+</tbody></table>
+<p>The preceding consequence and the Learn choice both draw revision 60. The consequence has no prompt and zero offers. The mounted result demonstrates a stale selection for this viewer. Its own sideboard is also present in that viewer’s projection.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/replay.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/replay.ts:125-144</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>export function recordedFrame(position: RecordedPosition, index: Pick&lt;RecordingIndex, &#39;id&#39; | &#39;revision&#39; | &#39;winner&#39;&gt;, seat: 0 | 1): ExperienceFrame {</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>  const decision = position.kind === &#39;choice&#39; ? position.decision : null;</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>  const observation = orientBoard(position.observation, seat, index.winner);</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>  if (decision) return { ...decision.frame, projection: observation };</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>  return {</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    protocol: PROTOCOL_VERSION,</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    match_id: index.id,</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    // The board after a transition is one revision past the decision it follows.</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    revision: position.kind === &#39;state&#39; ? index.revision ?? 0 : (position.revision ?? 0) + 1,</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>    frame_hash: &#39;&#39;,</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>    content_hash: &#39;&#39;,</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>    asset_manifest_hash: &#39;&#39;,</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    status: observation.game_over ? &#39;game_over&#39; : &#39;ready&#39;,</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    prompt: null,</td></tr>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>    projection: observation,</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>    offers: [],</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>    winner: index.winner,</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>    action_space: &#39;&#39;,</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>    stops: { my: [], opponent: [], stop_on_stack: false, auto_pass: false },</td></tr>
+<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>  };</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1153-1163</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1121,33 +1133,41 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="1153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1153</td><td class="lf-sign">+</td><td>  const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1154</td><td class="lf-sign">+</td><td>  // A history name belongs to the recorded track and line of play, not the drawn seat: rotating keeps it.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1155</td><td class="lf-sign">+</td><td>  const historyScope = $derived(`${presentation.scope}|${branch}`);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1156</td><td class="lf-sign">+</td><td>  // The decision whose cards a panel shows; a past board shows none.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1157</td><td class="lf-sign">+</td><td>  const shownDecision = $derived(activeCursor === null ? frame.revision : null);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1140" data-line="1158"><td class="lf-ln lf-ln-old">1140</td><td class="lf-ln lf-ln-new">1158</td><td class="lf-sign"> </td><td>  const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent =&gt; [permanent.id, permanent])));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1141" data-line="1159"><td class="lf-ln lf-ln-old">1141</td><td class="lf-ln lf-ln-new">1159</td><td class="lf-sign"> </td><td>  const boardNames = $derived(new Map([...permanents].map(([id, permanent]) =&gt; [id, permanent.name ?? &#39;permanent&#39;])));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1142" data-line="1160"><td class="lf-ln lf-ln-old">1142</td><td class="lf-ln lf-ln-new">1160</td><td class="lf-sign"> </td><td>  const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item =&gt; item.card)].map(card =&gt; [card.id, card])));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1161</td><td class="lf-sign">+</td><td>  const shown = $derived(inspected(inspectMode === &#39;dock&#39; ? docked : hovered?.selection ?? null, {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1162</td><td class="lf-sign">+</td><td>    scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, decision: shownDecision,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1163</td><td class="lf-sign">+</td><td>  }));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1153" data-line="1173"><td class="lf-ln lf-ln-old">1153</td><td class="lf-ln lf-ln-new">1173</td><td class="lf-sign"> </td><td>  const playerName = (id: number): string =&gt; (id === boardProjection.agent.id ? you.name : opponent.name);</td></tr>
 </tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>What the pin should follow</h3>
-<p>Resolve a history selection against the line and segment in the history available to the selected viewer. That supplies the current label and subjects. If the containing line or selected segment is absent, leave the dock empty. Keep an old name-only recording inspectable while its line is present. A private offer label likewise gets its authority from the current decision.</p>
-<p>The Replay route already loads a prefix under the recorded viewer’s seat. Carry that viewer through inspection independently of board orientation. This also preserves the pin when the same evidence moves to the other side of the screen.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/routes/replay/+page.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/routes/replay/+page.svelte:385-401</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>  // The presentation track up to this position: the acting viewer&#39;s recorded history.</td></tr>
-<tr class="lf-code-row" data-line="386"><td class="lf-ln lf-ln-single">386</td><td>  $effect(() =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="387"><td class="lf-ln lf-ln-single">387</td><td>    if (!current || !index || inStudy) return;</td></tr>
-<tr class="lf-code-row" data-line="388"><td class="lf-ln lf-ln-single">388</td><td>    untrack(() =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="389"><td class="lf-ln lf-ln-single">389</td><td>      if (current.key === lastHistoryKey) return;</td></tr>
-<tr class="lf-code-row" data-line="390"><td class="lf-ln lf-ln-single">390</td><td>      lastHistoryKey = current.key;</td></tr>
-<tr class="lf-code-row" data-line="391"><td class="lf-ln lf-ln-single">391</td><td>      if (current.kind === &#39;consequences&#39; &amp;&amp; pendingSubCursor !== null) {</td></tr>
-<tr class="lf-code-row" data-line="392"><td class="lf-ln lf-ln-single">392</td><td>        subCursor = pendingSubCursor;</td></tr>
-<tr class="lf-code-row" data-line="393"><td class="lf-ln lf-ln-single">393</td><td>        pendingSubCursor = null;</td></tr>
-<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>      } else {</td></tr>
-<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>        subCursor = null;</td></tr>
-<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>        pendingSubCursor = null;</td></tr>
-<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>      }</td></tr>
-<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>      const batches = current.history.map((event, i) =&gt; ({ events: [event], labels: current.history_labels[i] }));</td></tr>
-<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>      presentation.loadPrefix(batches, `replay:${index.id}:viewer:${current.viewer}`);</td></tr>
-<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>    });</td></tr>
-<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>  });</td></tr>
+    <h3>Let the current decision supply the preview</h3>
+<p>Pin the candidate the player pointed at. Resolve it against the tray or grouped panel actually shown for that decision. An empty panel gives an empty dock. Returning to the same decision restores the candidate, including its recorded text when supplied. A private arrangement label remains usable while its group supplies it.</p>
+<p>The history fix already demonstrates the interaction. It retains a reference, then asks the displayed history for its subject. The offered branch still supplies an old name after checking a number. Reuse the offer or group-item identity already bound to the frame. Keep the existing scope for the game and branch.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/inspect.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/inspect.ts:228-254</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -121,3 +123,133 @@ export function permissionTerms(card: Pick&lt;CardState, &#39;cast_permission&#39; | &#39;cast_</td></tr>
+<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td> * closed optional reveal (Open hands) or before it left must not keep its</td></tr>
+<tr class="lf-add lf-code-row" data-line="229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign">+</td><td> * name in the dock, nor a history name once the shown history lacks its line.</td></tr>
+<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td> */</td></tr>
+<tr class="lf-add lf-code-row" data-line="231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign">+</td><td>export function inspected(selection: InspectSelection | null, board: InspectBoard): InspectSubject | null {</td></tr>
+<tr class="lf-add lf-code-row" data-line="232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign">+</td><td>  if (!selection) return null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign">+</td><td>  if (selection.kind === &#39;line&#39;) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign">+</td><td>    if (selection.scope !== board.historyScope) return null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign">+</td><td>    const segment = historyLine(board.history, selection.line)?.segments[selection.segment];</td></tr>
+<tr class="lf-add lf-code-row" data-line="236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign">+</td><td>    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards) : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>  }</td></tr>
+<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>  if (selection.scope !== board.scope) return null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>  switch (selection.kind) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>    case &#39;stack&#39;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td>      const item = board.stack.find(row =&gt; row.entry.id === selection.entry);</td></tr>
+<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td>      return item ? stackInspection(item) : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>    case &#39;permanent&#39;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>      const permanent = board.permanents.get(selection.id);</td></tr>
+<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>      return permanent ? { name: permanent.name ?? &#39;Permanent&#39;, text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>    case &#39;card&#39;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>      const card = board.cards.get(selection.id);</td></tr>
+<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>      return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>    case &#39;offered&#39;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>      return selection.decision === board.decision ? { name: selection.name, text: null, permanent: null, card: null } : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>  }</td></tr>
 </tbody></table></div></div>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts:189-197</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>function trayItem(frame: ExperienceFrame, placed: PlacedOffer): TrayItem {</td></tr>
+<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>  const id = placed.anchor.kind === &#39;tray&#39; ? placed.anchor.id : null;</td></tr>
+<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>  if (id === null) return { placed, name: null, card: null };</td></tr>
+<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>  const players = [frame.projection.agent, frame.projection.opponent];</td></tr>
+<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>  const card = inspectableCards(players).find(candidate =&gt; candidate.id === id) ?? null;</td></tr>
+<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>  if (card) return { placed, name: card.name, card };</td></tr>
+<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>  const candidate = players.flatMap(player =&gt; player.sideboard ?? []).find(entry =&gt; entry.candidate_id === id);</td></tr>
+<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>  return { placed, name: candidate?.name ?? null, card: null };</td></tr>
+<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>}</td></tr>
+</tbody></table></div></div>
+<p>Checking for a prompt as well as a matching revision would clear this particular stale pin. Looking up the displayed candidate also handles two Lessons in the same decision, restores its text, and avoids caching what the decision showed. This can be done entirely in the mounted view.</p>
 
   </div>
 </div>
 
 
-<h2>Two requests can select different continuations</h2>
-<p>At a recorded decision with both actions available, choose <em>See its line</em>. Hold that response and choose <em>Try another line</em>. Study opens. Release a policy response whose first step has Hill Giant on the stack. The controls now say “Reader’s line from here” and list that step. The board still shows the restored Study position with an empty stack. Clicking <em>Return to the game</em> brings back Study controls. The probe used the checked-in canonical Study decision and delayed only the policy-line response.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/routes/replay/+page.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/routes/replay/+page.svelte:121-130</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -121,6 +121,12 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="121" data-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign"> </td><td>    return line &amp;&amp; step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="122" data-line="122"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign"> </td><td>  });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="123" data-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>  const frame = $derived(studyFrame ?? lineFrame ?? recorded);</td></tr>
-<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>  // Which line the board draws: each Study attempt, plan preview and policy line is its own.</td></tr>
-<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>  let linesRead = $state(0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>  const branch = $derived(</td></tr>
-<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>    lineFrame !== null ? `line:${linesRead}`</td></tr>
-<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>      : studyFrame !== null ? `study:${studyStore.restored?.address ?? &#39;&#39;}:${studyStore.attemptId ?? &#39;&#39;}:${studyStore.preview?.plan ?? &#39;&#39;}`</td></tr>
-<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>        : &#39;recorded&#39;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="130"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>  const studying = $derived(studyFrame !== null);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="131"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td>  const branched = $derived(studying || lineFrame !== null);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="126" data-line="132"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign"> </td><td>  const viewerSeat = $derived&lt;0 | 1&gt;(branched ? (frame!.projection.agent.player_index === 1 ? 1 : 0) : bottom);</td></tr>
-</tbody></table></div></div>
-<p>The board gives precedence to Study. The branch key, keyboard handling and controls give precedence to the policy line. A single current continuation can supply the frame, branch identity, controls and return destination. Let the first selection own the pending read, check its trace and decision on completion, and release it on failure so either choice can be retried. Reordering the two frame expressions alone would still allow the controls to act on a different line.</p>
-
-<h2>Rules precedent and cost</h2>
-<p>XMage exercises the default name, an explicit name and a copied name by resolving the creating spell. The corresponding Rust fixtures here assert Dwarf Berserker Token, Boo and Cadet. Phase’s Leveler fixture checks the recipient of the tapped Powerstone. Forge identifies a token script separately from its display name, the same distinction served here by the catalog key. These examples work with the existing catalog and sequential offers. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4, 400.7 and 707.2</a> · <a href="https://github.com/magefree/mage/blob/4ea706f1752c914a186ee0b54335c27a21c52822/Mage.Tests/src/test/java/org/mage/test/serverside/TokenNamesTest.java">XMage token names</a> · <a href="https://github.com/phase-rs/phase/blob/4103872ee4945a7143501aaefdf7ec4dc42b5978/crates/engine/tests/integration/cityscape_leveler_powerstone.rs">Phase Leveler</a> · <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-game/src/main/java/forge/game/ability/effects/TokenEffect.java">Forge TokenEffect</a>.</p>
-<p>Catalog construction owns name derivation. Checkpoint loading owns text rebinding. The browser builds its source and target lookups lazily for one drawn position. History and continuation fixes belong to the mounted view and require no new persisted viewer data or policy columns. Release throughput on <code>duplicate-tokens</code> and <code>collector-food</code> remains unmeasured.</p>
-<p>I checked the independent subtype/name equality across all catalog rows and ran affected debug card, rules, scenario and conformance tests, native state-edit checks, the pinned pilot, checkpoint binding, LLM text, input scales, Academy fixtures and protocol checks, TypeScript diagnostics and the public API snapshot. The browser failures used controlled responses on the production route. The native replay and mounted stack checks used engine positions.</p>
+<h2>Rules precedent and verification</h2>
+<p>I compared the native catalog with an independent join of each subtype list and the explicit-name fixture. All 55 derived names and all nine exceptions matched. XMage’s resolution tests cover a multi-subtype token, a named token and a copy. The corresponding managym tests exercise Dwarven Reinforcements, Minsc and Rite of Replication through ordinary actions. Phase checks who receives Leveler’s Powerstone and how it enters. Forge keeps a token’s script key separate from its label. The existing catalog key and copiable characteristics already provide those distinctions here. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4 and 707.2</a> · <a href="https://github.com/magefree/mage/blob/4ea706f1752c914a186ee0b54335c27a21c52822/Mage.Tests/src/test/java/org/mage/test/serverside/TokenNamesTest.java">XMage token names</a> · <a href="https://github.com/phase-rs/phase/blob/4103872ee4945a7143501aaefdf7ec4dc42b5978/crates/engine/tests/integration/cityscape_leveler_powerstone.rs">Phase Leveler test</a> · <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-game/src/main/java/forge/game/ability/effects/TokenEffect.java">Forge TokenEffect</a>.</p>
+<p>Derivation runs when the shared catalog is built. Checkpoint rebinding runs at load. Board source and target indexes belong to the drawn position. A selected history segment incurs a scan of the displayed history on reevaluation. The proposed decision lookup is bounded by the entries already drawn and needs no persisted cache, simulation state, policy columns, or change to Commands. The release-mode throughput comparison for <code>duplicate-tokens</code> and <code>collector-food</code> remains unmeasured.</p>
+<p>Checks passed for affected debug card, rules, conformance and scenario tests, generated Rust schemas, the pinned pilot, checkpoint binding, LLM text, native observations, Academy fixtures, protocol and public API parity, and the affected UI tests and Svelte diagnostics. Browser evidence for Learn used the native recording responses. The Watch-prefix and changed-viewer controls used explicitly selected transport data on the production Replay route.</p>
 
 <h2>Findings for this work</h2>
 <ol>
-<li><strong>Bind a pin to the evidence that can still be displayed.</strong> In <code>Rail.svelte::lineSegments</code> the line identity is available to its caller. <code>Board.svelte::previewName</code> currently receives just a name and subjects. Replace the copied history label in <code>InspectChoice</code> with a reference to the displayed segment, scoped to the recording’s viewer and branch. Keep the object and stack lookups that already follow their projections. Apply the same lifetime to the offer-label fallback in <code>previewDecisionCard</code> using the decision that supplied it. Verify forward, rewind, rotate, and a private viewer-track switch. A missing source should also stop face and art requests for that selection.</li>
-<li><strong>Give one line of play ownership of the board and its controls.</strong> In <code>replay/+page.svelte</code> the two buttons have independent busy checks, and <code>seeLine</code> accepts a response for the original index while Study is active. Use the delayed Hill Giant response above as the regression. Exercise either request completing first, a failed read followed by retry, and the return to the recorded position. Keep ordinary pin continuity within a single line.</li>
+<li><strong>Resolve the offered card from the decision on screen.</strong> <code>Board.svelte::previewTray</code> and <code>previewDecisionCard</code> feed <code>inspect.ts::inspected</code>. Replace the copied name and revision check with a lookup of the supplied candidate. <code>view.ts::trayItem</code> already finds the exact sideboard row with its <code>text_box</code>. Use both Lessons at revision 60 and the preceding consequence as the regression. The existing <code>view.test.ts</code> witness injects <code>decision: null</code> for a past board, bypassing the production calculation that fails.</li>
+<li><strong>Give keyboard users access to each inspectable name on jump rows.</strong> Focus “Play Island” in the Learn recording’s history. The dock stays empty, the name’s <code>tabIndex</code> is −1, and Tab leaves the row. Hovering Island fills the dock immediately. <code>Rail.svelte::lineSegments(line, false)</code> binds inspection to spans inside the jump button. Give names a keyboard-reachable inspection action alongside the jump action. Preserve Enter to jump and cover a cast row with both a spell and a target. Automatically inspecting the first name on focus would miss the second one. Remove the obsolete duplicated prop comment when updating this callback.</li>
+<li><strong>Take history scope from the history the rail displays.</strong> In a controlled non-Watch replay response I changed the recorded viewer while retaining <code>index.history</code>. “Play Island” stayed on the rail, its pin went blank, and it returned on switching back. <code>replay/+page.svelte</code> selects between whole-recording history and a viewer prefix, while <code>Board.svelte::historyScope</code> always uses the presentation viewer. Supply the identity together with that history. Keep Watch scoped to its actual viewer and retain branch isolation. This is the visible cost of the current pass-13 assumption.</li>
 </ol>
 
-<h2>Separate outcomes</h2>
+<h2>Separate outcomes retained from earlier reviews</h2>
 <ul>
-<li><strong>Correct cast-trigger wording.</strong> Leveler’s surviving cast trigger still reads “delayed ability”. Distinguish an inline cast trigger from a delayed trigger at <code>cast_triggers</code> and <code>trigger_description</code>. Compare Leveler, cascade and a genuine delayed trigger in LLM and recorded text.</li>
-<li><strong>Count the physical card observed in a closed deck.</strong> A Clone copying Beast Token or Ajani’s Pridemate feeds its effective name to <code>buildOpponentTracker</code>. Use viewer-authorized evidence of the physical card at the selected stop.</li>
-<li><strong>Retry transient face requests.</strong> Fail the first face request for Ally Token, reconnect, then inspect it again. <code>card-faces.svelte.ts::load</code> needs to distinguish a definitive miss from a transport failure and retry the latter with a bounded delay.</li>
-<li><strong>Record an exact historical face when the viewer knows it.</strong> Three Beast Token definitions share a label. A future optional face reference needs a viewer-safe origin, including for copies and face-down objects. A hidden backing identity written into a shared export cannot be recalled. Older tracks can keep the shared-fields fallback.</li>
+<li><strong>One active continuation.</strong> Hold the policy response from <em>See its line</em>, enter Study, then release the Hill Giant response. <code>replay/+page.svelte::seeLine</code> and <code>openStudyDecision</code> can supply controls and a board for different lines. Give the pending selection one owner, bind completion to its original decision, and release it on failure so either path can retry.</li>
+<li><strong>Describe an ordinary cast trigger accurately.</strong> Counter Cityscape Leveler with its trigger still on the stack. <code>cast_triggers</code> and <code>ability_description.rs::trigger_description</code> can call it a delayed ability. Use the retained triggering event or neutral effect wording and check cascade alongside a genuine delayed trigger.</li>
+<li><strong>Count physical cards in the closed deck.</strong> A visible Clone copying Beast Token or Ajani’s Pridemate contributes the copied name to <code>deck-tracker.ts::buildOpponentTracker</code>. Use physical-card evidence authorized for that viewer at that stop.</li>
+<li><strong>Retry a failed face request.</strong> Interrupt a face fetch for Ally Token, reconnect, and inspect it again. <code>card-faces.svelte.ts::load</code> caches a transport error as a miss. Distinguish definitive misses and retry transient failures with bounded delay.</li>
+<li><strong>Record an exact face when the viewer knows it.</strong> Three Beast Token definitions share a label. A future exact lookup needs a stable viewer-authorized reference that accounts for copies and face-down objects. <code>card_faces.py::name_match</code> supplies the shared fields for older name-only records. Writing a hidden backing identity to an exported track would disclose it permanently.</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. History selection"><p>1. Should advancing back to a previously selected history segment restore its pin? I recommend restoring it when the same viewer, branch, line and segment are available again. Clearing it permanently at the first missing stop would also prevent stale display, but would lose the selection on a round trip.</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Pending continuation"><p>2. Which request should win if the player tries to open Study while a policy line is loading? I recommend keeping the first selection and making both entry controls reflect the pending read. Allowing the second selection to supersede it would require explicit cancellation or invalidation and a visible change of destination.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Offered card lifetime"><p>1. Should a Lesson pin return with its original decision? I recommend restoring it from the exact displayed candidate, as a history pin returns with its line. Clearing it permanently on the first rewind loses the round trip.</p><textarea></textarea></div>
+<div data-question="q2" data-label="2. History inspection"><p>2. Should a history jump and its card names be separately reachable by keyboard? I recommend keeping the jump and making each mentioned name reachable. A cast and its target can both need inspection before moving the replay.</p><textarea></textarea></div>
+<div data-question="q3" data-label="3. Whole-game history"><p>3. Should a pin on an unchanged whole-game history line survive a recorded viewer change? I recommend following the history source the rail actually selected. Clearing on every viewer change is more conservative but hides the preview while the same evidence remains visible.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"3239879fa","path":"scratch/concept-review.html","build_id":"c4397666d05d9631","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"70afcc43c","path":"scratch/concept-review.html","build_id":"c704352f6e91708a","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
