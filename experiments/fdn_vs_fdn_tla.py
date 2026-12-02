@@ -357,7 +357,7 @@ def pairing_spec(match: Match[Deal]) -> PairingSpec:
     deal = Deal.model_validate(match.config)
     pools = playable(deal.population, "held_out")
     source = corpus_input(deal.population)
-    return trophies.held_out_pairing(
+    return trophies.filtered_pool_pairing(
         trophies.Deal(
             first=deal.first,
             second=deal.second,
