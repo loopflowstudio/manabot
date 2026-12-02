@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::{
     flow::{
         game::Game,
+        statics::Asker,
         trigger::{PendingTrigger, TriggerId},
     },
     state::{
@@ -1201,8 +1202,8 @@ fn retained_departure_recorded_card_and_spell_predicates_ignore_later_copy() {
         PlayerId(1),
         Some(&frame)
     ));
-    assert!(game.recorded_object_matches_predicate(bolt, &predicate, bolt));
-    assert!(!game.object_matches_rules_predicate(later, &predicate));
+    assert!(game.recorded_object_matches_predicate(bolt, &predicate, Asker::Source(bolt)));
+    assert!(!game.object_matches_predicate(later, &predicate, Asker::Rules));
 }
 
 /// "That share a creature type" holds for every clause target: a trigger

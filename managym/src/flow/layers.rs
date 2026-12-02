@@ -6,7 +6,7 @@ use crate::{
     flow::{
         game::Game,
         mana::BoardArithmeticProfile,
-        statics::{CharacteristicDetails, Characteristics, LayerBoard},
+        statics::{Asker, CharacteristicDetails, Characteristics, LayerBoard},
     },
     state::{
         ability::{
@@ -1880,7 +1880,7 @@ impl Eval<'_, '_, '_> {
                 n,
                 || self.game.live_permanent(target).object,
                 controller,
-                source.permanent,
+                Some(source),
                 Some(target),
             )
         };
@@ -2046,7 +2046,7 @@ impl Eval<'_, '_, '_> {
         value: &LayerValue,
         object: impl FnOnce() -> ObjectId,
         controller: PlayerId,
-        source: Option<PermanentId>,
+        source: Option<NodeSource>,
         affected: Option<PermanentId>,
     ) -> i32 {
         match value {
@@ -2061,14 +2061,12 @@ impl Eval<'_, '_, '_> {
         &self,
         count: &LayerCount,
         controller: PlayerId,
-        source: Option<PermanentId>,
+        source: Option<NodeSource>,
         affected: Option<PermanentId>,
     ) -> i32 {
-        let source_node =
-            source.map(|s| NodeSource::permanent(self.game.live_permanent(s).object, s));
         let controlled = |p| {
             self.controlled(controller)
-                .filter(move |&id| self.matches(id, p, source_node))
+                .filter(move |&id| self.matches(id, p, source))
         };
         match count {
             LayerCount::CreatureTypes { max } => {
@@ -2089,12 +2087,14 @@ impl Eval<'_, '_, '_> {
             LayerCount::Graveyard { who, predicate } => (0..self.game.state.players.len())
                 .map(PlayerId)
                 .filter(|player| who.includes(controller, *player))
-                .map(|player| self.graveyard_count(player, predicate, source_node))
+                .map(|player| self.graveyard_count(player, predicate, source))
                 .sum(),
             LayerCount::YouControl(p) => controlled(p).count() as i32,
-            LayerCount::SourceCounters(kind) => source.map_or(0, |source| {
-                self.game.live_permanent(source).counter_count(*kind)
-            }),
+            LayerCount::SourceCounters(kind) => source
+                .and_then(|source| source.permanent)
+                .map_or(0, |source| {
+                    self.game.live_permanent(source).counter_count(*kind)
+                }),
             LayerCount::CountersOn { kind, predicate } => controlled(predicate)
                 .map(|id| self.game.live_permanent(id).counter_count(*kind))
                 .sum(),
@@ -2359,13 +2359,9 @@ impl Eval<'_, '_, '_> {
         predicate: &CardPredicate,
         source: Option<NodeSource>,
     ) -> Option<PredicateSource<'_>> {
-        source.filter(|_| predicate.reads_source()).map(|s| {
-            self.game.object_predicate_source(
-                s.object,
-                s.permanent.map(|id| self.view(id).name.as_str()),
-                None,
-            )
-        })
+        let asker = source.map_or(Asker::SourceNotKept, |source| Asker::Source(source.object));
+        self.game
+            .object_predicate_source(asker, predicate, |id| self.get(id).map(|_| self.view(id)))
     }
 
     fn matches(
@@ -3098,10 +3094,11 @@ pub(super) fn matches_view_after_tap(
     id: PermanentId,
     p: &CardPredicate,
     view: &Characteristics,
+    source: Option<PredicateSource<'_>>,
 ) -> bool {
     live_predicate_view(game, id, view).is_some_and(|mut view| {
         view.tapped = true;
-        view.matches(p, None)
+        view.matches(p, source)
     })
 }
 

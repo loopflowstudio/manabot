@@ -285,10 +285,14 @@ impl CardPredicate {
             || self.children().any(Self::reads_graveyard_arrival)
     }
 
+    fn needs_missing_source(&self, source: Option<PredicateSource<'_>>) -> bool {
+        source.is_none() && self.reads_source()
+    }
+
     /// Check once before branching, so a missing source never becomes a match
     /// under a negation or a disjunction.
     pub fn source_available(&self, source: Option<PredicateSource<'_>>) -> bool {
-        let available = source.is_some() || !self.reads_source();
+        let available = !self.needs_missing_source(source);
         debug_assert!(
             available,
             "source-relative predicate needs a source: {self:?}"
@@ -315,12 +319,8 @@ impl CardPredicate {
             .is_none_or(|named| !named.is_empty() && named == name)
     }
 
-    /// Match the selected spell's printed characteristics before it goes on the stack.
-    pub fn matches_printed_spell_rules_predicate(
-        &self,
-        spell: &PrintedCharacteristics,
-        kind: ObjectKind,
-    ) -> bool {
+    /// Match the selected spell for a mana rider whose source was not retained.
+    pub fn matches_printed_spell(&self, spell: &PrintedCharacteristics, kind: ObjectKind) -> bool {
         self.matches_printing_with_source(
             spell,
             kind,
@@ -408,7 +408,7 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell_rules_predicate(&creature, kind)
+        predicate.matches_printed_spell(&creature, kind)
     }
 
     #[test]
@@ -536,14 +536,17 @@ mod tests {
         );
     }
 
-    #[cfg(not(debug_assertions))]
     #[test]
-    fn rules_predicate_rejects_missing_source_under_negation() {
+    fn predicate_rejects_missing_source_under_negation() {
         let excluded = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
-        assert!(!matches(
-            &CardPredicate::not(excluded),
-            ObjectKind::Card,
-            false
-        ));
+        let predicate = CardPredicate::not(excluded);
+        assert!(predicate.needs_missing_source(None));
+        assert!(!predicate.needs_missing_source(Some(PredicateSource {
+            name: "",
+            chosen: None,
+        })));
+        if !cfg!(debug_assertions) {
+            assert!(!matches(&predicate, ObjectKind::Card, false));
+        }
     }
 }

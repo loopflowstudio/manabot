@@ -9,6 +9,7 @@ use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         game::Game,
+        statics::Asker,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
         },
@@ -1590,8 +1591,14 @@ impl Game {
         self.for_each_functioning_static(Some(source.controller), |grantor, ability| {
             if let crate::state::card::StaticAbility::TriggersAdditionalTime(predicate) = ability {
                 let matches = source.lki.as_ref().map_or_else(
-                    || self.object_matches_predicate(source.object, predicate, grantor.object),
-                    |lki| self.lki_matches_predicate(lki, predicate, grantor.object),
+                    || {
+                        self.object_matches_predicate(
+                            source.object,
+                            predicate,
+                            Asker::Source(grantor.object),
+                        )
+                    },
+                    |lki| self.lki_matches_predicate(lki, predicate, Asker::Source(grantor.object)),
                 );
                 if matches {
                     extra += 1;
@@ -1675,7 +1682,7 @@ impl Game {
                     && self.object_matches_predicate(
                         *object,
                         predicate,
-                        trigger.source_object(),
+                        Asker::Source(trigger.source_object()),
                     ) =>
                 {
                     fired.push(FiredDelayedTrigger::simple(
@@ -2323,7 +2330,7 @@ impl Game {
                     ..
                 },
             ) => {
-                self.object_matches_predicate(*object, predicate, source_object)
+                self.object_matches_predicate(*object, predicate, Asker::Source(source_object))
                     && self.state.permanent_of(source_object).is_some_and(|id| {
                         !targets.is_empty() && targets.iter().all(|t| *t == Target::Permanent(id))
                     })
@@ -2478,7 +2485,11 @@ impl Game {
                 put == kind
                     && who.includes(source_controller, *by)
                     && self.state.permanents[*permanent].is_some()
-                    && self.permanent_matches_predicate(*permanent, on, source_object)
+                    && self.permanent_matches_predicate(
+                        *permanent,
+                        on,
+                        Asker::Source(source_object),
+                    )
             }
             (
                 TriggerCondition::PutsCountersOn { who, kind, subject },
@@ -2515,7 +2526,11 @@ impl Game {
             ) => {
                 let caster = *caster;
                 who.includes(source_controller, caster)
-                    && self.object_matches_predicate(*object, predicate, source_object)
+                    && self.object_matches_predicate(
+                        *object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
                     && match filter {
                         SpellTargetFilter::Any => true,
                         SpellTargetFilter::TargetsThis => {
@@ -2531,7 +2546,7 @@ impl Game {
                                     self.recorded_cast_matches_predicate(
                                         cast,
                                         predicate,
-                                        source_object,
+                                        Asker::Source(source_object),
                                     )
                                 })
                                 .count()
@@ -2625,7 +2640,11 @@ impl Game {
                 let moved = &self.state[*object];
                 moved.is_card()
                     && whose.includes(source_controller, moved.owner)
-                    && self.object_matches_predicate(*object, predicate, source_object)
+                    && self.object_matches_predicate(
+                        *object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
             }
             _ => false,
         }
@@ -2739,8 +2758,16 @@ impl Game {
                     && controlled_by.includes(source_controller, moved_controller)
                     && !(*another && is_source)
                     && lki.map_or_else(
-                        || self.object_matches_predicate(moved_object, predicate, source_object),
-                        |lki| self.lki_matches_predicate(lki, predicate, source_object),
+                        || {
+                            self.object_matches_predicate(
+                                moved_object,
+                                predicate,
+                                Asker::Source(source_object),
+                            )
+                        },
+                        |lki| {
+                            self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
+                        },
                     )
             }
             // The Aura is still attached to the departed object as the
@@ -2792,11 +2819,19 @@ impl Game {
                             controlled_by.includes(source_controller, controller)
                         })
                     && if let Some(permanent) = self.state.permanent_of(damage_source) {
-                        self.permanent_matches_predicate(permanent, predicate, source_object)
+                        self.permanent_matches_predicate(
+                            permanent,
+                            predicate,
+                            Asker::Source(source_object),
+                        )
                     } else if let Some(lki) = self.object_lki(damage_source) {
-                        self.lki_matches_predicate(lki, predicate, source_object)
+                        self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
                     } else {
-                        self.spell_matches_predicate(damage_source, predicate, source_object)
+                        self.spell_matches_predicate(
+                            damage_source,
+                            predicate,
+                            Asker::Source(source_object),
+                        )
                     }
             }
             TriggerSubject::Attached | TriggerSubject::CreatureDamagedByThis => self
@@ -2854,7 +2889,11 @@ impl Game {
             } => {
                 controlled_by.includes(source_controller, permanent.controller)
                     && !(*another && permanent.object == source_object)
-                    && self.permanent_matches_predicate(permanent_id, predicate, source_object)
+                    && self.permanent_matches_predicate(
+                        permanent_id,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
             }
         }
     }

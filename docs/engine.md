@@ -1373,36 +1373,29 @@ let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype
 let same_name = CardPredicate::namesake();
 ```
 
-In the engine ([`managym/src/flow/statics.rs`](../managym/src/flow/statics.rs)),
-ability-facing evaluators require the source `ObjectId`, while sourceless rules
-checks use the named `*_rules_predicate` exceptions:
+Every engine matching verb takes an `Asker`. Choose the variant that
+describes where the predicate gets its source.
 
 ```rust
-// Ability evaluation: omitting `source: ObjectId` does not compile.
-game.object_matches_predicate(candidate, predicate, source);
-game.permanent_matches_predicate(permanent, predicate, source);
-game.lki_matches_predicate(lki, predicate, source);
-game.recorded_object_matches_predicate(object, predicate, source);
-
-// Rules checks with no ability source:
-game.object_matches_rules_predicate(candidate, predicate);
-game.permanent_matches_rules_predicate(permanent, predicate);
+game.object_matches_predicate(candidate, predicate, Asker::Source(source));
+game.permanent_matches_predicate(permanent, predicate, Asker::Frame(frame));
+game.object_matches_predicate(candidate, predicate, Asker::Rules);
 ```
 
-- When a source exists (`Some(PredicateSource)`), a missing entry choice (such
-  as a copy that did not run `AsEntersChoose`) or an empty name (a face-down
-  permanent, CR 708.2a) legitimately evaluates `source_relation` to `false`.
-- In a resolution frame, pass `frame.source()` so a departed source can
-  supply its last known name. A suspended choice uses the same source for
-  its offers and its submission.
-- Sourceless `*_rules_predicate` verbs assert `!predicate.reads_source()` in
-  debug builds before any short-circuiting, including inside `any_of` and
-  `none_of`. In release builds, a source-relative predicate evaluated without a
-  source fails as a whole so `none_of` cannot invert a missing source into a
-  match.
-- [`managym/cards/tests/cards/definitions.rs`](../managym/cards/tests/cards/definitions.rs)
-  rejects any authored card that places `source_relation` in a slot evaluated
-  through a `*_rules_predicate` verb.
+- `Source` names the exact source appearance. `Entering` also supplies its
+  prospective entry choice. `Frame` reads the exact source of a resolving
+  ability and keeps that identity across offers and submission.
+- The source's effective name comes from the current layer context or its last
+  known information. A live or prospective source can supply an entry choice.
+  A source with no choice fails the chosen-value check. An unnamed source fails
+  the namesake check.
+- `Rules` identifies a source-independent rules check. `SourceNotKept`
+  identifies a predicate stored or replayed without its asking ability's source.
+  The catalog audit rejects source relations in those authored slots.
+  [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+- `CardPredicate::source_available` checks the whole predicate, including
+  `any_of` and `none_of`, before matching. A missing required source triggers a
+  debug assertion and fails the entire predicate in release builds.
 
 ### Loyalty abilities
 

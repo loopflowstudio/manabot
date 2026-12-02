@@ -11,7 +11,7 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         play::CastAuthority,
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -1488,7 +1488,7 @@ impl Observation {
             graveyard_lessons: game.count_graveyard_matching(
                 player,
                 &crate::state::predicate::CardPredicate::subtype("Lesson"),
-                None,
+                Asker::Rules,
             ) as i32,
             combat_mana: pool.expiry_total(crate::state::mana::ManaExpiry::EndOfCombat) as i32,
             mana,

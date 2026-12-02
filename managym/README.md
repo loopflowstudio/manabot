@@ -935,11 +935,12 @@ control or phases out and leaves combat.
 `Game::object_pt` reads contextual power and toughness in every zone: the layered view on
 the battlefield, and characteristic-defining abilities with the spell's
 controller or card's owner elsewhere (including outside the game). Zone
-filters evaluate `CardPredicate` through `object_matches_predicate` with the
-asking ability's source `ObjectId` (sourceless rules checks use
-`*_rules_predicate`; see [predicates](../docs/engine.md#predicates));
-printed-only matching belongs to structural definition checks and private layer
-stages. `LookAndSelect` names
+filters evaluate `CardPredicate` through `object_matches_predicate` with an
+`Asker` that identifies the ability source, resolution frame, or source-free
+rules operation. Printed-only matching belongs to structural definition
+checks and private layer stages. [Predicates](../docs/engine.md#predicates)
+
+`LookAndSelect` names
 whether the remainder is random; chosen order suspends on native
 `OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
 Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses

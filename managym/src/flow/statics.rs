@@ -21,7 +21,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         mana::Color,
-        permanent::CounterKind,
+        permanent::{CounterKind, EntryChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -32,6 +32,26 @@ use std::{
     ops::Deref,
     sync::{Arc, OnceLock},
 };
+/// The ability or rules operation asking whether a candidate matches.
+#[derive(Clone, Copy)]
+pub(crate) enum Asker<'a> {
+    Source(ObjectId),
+    Entering(ObjectId, &'a EntryChoice),
+    Frame(&'a EffectFrame),
+    SourceNotKept,
+    Rules,
+}
+
+impl Asker<'_> {
+    fn object(self) -> Option<ObjectId> {
+        match self {
+            Self::Source(object) | Self::Entering(object, _) => Some(object),
+            Self::Frame(frame) => frame.source(),
+            Self::SourceNotKept | Self::Rules => None,
+        }
+    }
+}
+
 /// Stop as soon as the threshold is met. Ordinary counts never read a name.
 pub(super) fn controlled_threshold<T, N: AsRef<str> + Ord>(
     matching: impl Iterator<Item = T>,
@@ -826,11 +846,17 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> u8 {
         let scan = || {
-            self.layer_views(self.iter_battlefield_permanents(player))
-                .filter(|(id, view)| matches_view(self, *id, predicate, view, None))
-                .fold(0, |colors, (_, view)| colors | Color::bits(&view.colors))
+            self.with_layer_board(|board| {
+                let source =
+                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+                self.iter_battlefield_permanents(player)
+                    .filter_map(|id| board.get(id).map(|view| (id, view)))
+                    .filter(|(id, view)| matches_view(self, *id, predicate, view, source))
+                    .fold(0, |colors, (_, view)| colors | Color::bits(&view.colors))
+            })
         };
         // A predicate can read live status (e.g. tapped) even when that
         // status doesn't invalidate the board's layered characteristics.
@@ -1012,6 +1038,7 @@ impl Game {
                     &ability.effects[0],
                     permanent.controller,
                     permanent.chosen.as_deref(),
+                    Asker::Source(permanent.object),
                 ) {
                     ability.effects[0] = output;
                 }
@@ -1057,7 +1084,12 @@ impl Game {
                     if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } =
                         ability
                     {
-                        if matches_view(self, id, predicate, view, None) {
+                        let source = self.object_predicate_source(
+                            Asker::Source(self.live_permanent(source_id).object),
+                            predicate,
+                            |id| Some(board.view(id)),
+                        );
+                        if matches_view(self, id, predicate, view, source) {
                             total = total.saturating_add(*generic);
                         }
                     }
@@ -1068,7 +1100,11 @@ impl Game {
                     if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } =
                         ability
                     {
-                        if matches_view(self, id, predicate, view, None) {
+                        let source =
+                            self.object_predicate_source(Asker::Source(object), predicate, |id| {
+                                board.get(id)
+                            });
+                        if matches_view(self, id, predicate, view, source) {
                             total = total.saturating_add(*generic);
                         }
                     }
@@ -1136,95 +1172,56 @@ impl Game {
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
-        source: ObjectId,
-    ) -> bool {
-        self.object_matches_in_context(object, predicate, Some(source), None)
-    }
-
-    pub(crate) fn object_matches_rules_predicate(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-    ) -> bool {
-        self.object_matches_in_context(object, predicate, None, None)
-    }
-
-    pub(super) fn object_matches_in_context(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-        source: Option<ObjectId>,
-        chosen: Option<&crate::state::permanent::EntryChoice>,
+        asker: Asker<'_>,
     ) -> bool {
         if let Some(id) = self.state.permanent_of(object) {
-            return self.with_layer_board(|board| {
-                let source = self.board_predicate_source(board, source, predicate, chosen);
-                matches_view(self, id, predicate, board.view(id), source)
-            });
+            return self.permanent_matches_predicate(id, predicate, asker);
         }
-        self.with_predicate_source(source, predicate, chosen, |source| {
-            self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
-        })
+        let view = self.predicate_source_view(asker, predicate);
+        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
+        self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)
     }
 
     /// Supply the source's effective name and entry choice for this appearance.
-    /// A layer computation passes its own current view of the source's name.
+    /// Layer computation supplies its current view instead of reading the final board.
     pub(super) fn object_predicate_source<'a>(
         &'a self,
-        source: ObjectId,
-        layered_name: Option<&'a str>,
-        chosen: Option<&'a crate::state::permanent::EntryChoice>,
-    ) -> PredicateSource<'a> {
-        PredicateSource {
-            name: layered_name
-                .or_else(|| {
-                    self.object_lki(source)
-                        .map(|lki| lki.battlefield.name.as_str())
-                })
-                .unwrap_or_else(|| self.state.source_base(source).1.name.as_str()),
-            chosen: chosen.or_else(|| {
-                self.state
-                    .permanent_of(source)
-                    .and_then(|id| self.live_permanent(id).chosen.as_deref())
-            }),
-        }
-    }
-
-    fn board_predicate_source<'a>(
-        &'a self,
-        board: &'a LayerBoard,
-        source: Option<ObjectId>,
+        asker: Asker<'a>,
         predicate: &CardPredicate,
-        chosen: Option<&'a crate::state::permanent::EntryChoice>,
+        view: impl FnOnce(PermanentId) -> Option<&'a Characteristics>,
     ) -> Option<PredicateSource<'a>> {
-        source.filter(|_| predicate.reads_source()).map(|source| {
-            let name = self
-                .state
-                .permanent_of(source)
-                .map(|id| board.view(id).name.as_str());
-            self.object_predicate_source(source, name, chosen)
-        })
+        let object = asker.object()?;
+        if !predicate.reads_source() {
+            return None;
+        }
+        let permanent = self.state.permanent_of(object);
+        let name = permanent
+            .and_then(view)
+            .map(|view| view.name.as_str())
+            .or_else(|| {
+                self.object_lki(object)
+                    .map(|lki| lki.battlefield.name.as_str())
+            })
+            .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());
+        let chosen = match asker {
+            Asker::Entering(_, chosen) => Some(chosen),
+            _ => permanent.and_then(|id| self.live_permanent(id).chosen.as_deref()),
+        };
+        Some(PredicateSource { name, chosen })
     }
 
-    pub(super) fn with_predicate_source<R>(
+    /// Off-board candidates only need to load the layer board for a live asker
+    /// whose characteristics the predicate reads.
+    pub(super) fn predicate_source_view(
         &self,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
         predicate: &CardPredicate,
-        chosen: Option<&crate::state::permanent::EntryChoice>,
-        evaluate: impl FnOnce(Option<PredicateSource<'_>>) -> R,
-    ) -> R {
-        let Some(source) = source.filter(|_| predicate.reads_source()) else {
-            return evaluate(None);
-        };
-        if let Some(id) = self.state.permanent_of(source) {
-            let board = self.layer_board();
-            return evaluate(Some(self.object_predicate_source(
-                source,
-                Some(&board.view(id).name),
-                chosen,
-            )));
-        }
-        evaluate(Some(self.object_predicate_source(source, None, chosen)))
+    ) -> Option<Arc<Characteristics>> {
+        asker
+            .object()
+            .filter(|_| predicate.reads_source())
+            .and_then(|object| self.state.permanent_of(object))
+            .map(|id| self.layer_view(id))
     }
 
     fn graveyard_arrival(&self, object: ObjectId, predicate: &CardPredicate) -> GraveyardArrival {
@@ -1263,11 +1260,11 @@ impl Game {
         &self,
         lki: &crate::state::game_object::ObjectLki,
         predicate: &CardPredicate,
-        source: ObjectId,
+        asker: Asker<'_>,
     ) -> bool {
-        self.with_predicate_source(Some(source), predicate, None, |source| {
-            super::layers::matches_departure(lki, predicate, source)
-        })
+        let view = self.predicate_source_view(asker, predicate);
+        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
+        super::layers::matches_departure(lki, predicate, source)
     }
 
     /// A recorded event can still ask what its departed card was. Read the
@@ -1276,54 +1273,25 @@ impl Game {
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
-        source: ObjectId,
-    ) -> bool {
-        self.recorded_object_matches_in_context(object, predicate, Some(source))
-    }
-
-    fn recorded_object_matches_in_context(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
     ) -> bool {
         if self.state.live(object).is_some() {
-            return self.object_matches_in_context(object, predicate, source, None);
+            return self.object_matches_predicate(object, predicate, asker);
         }
-        self.with_predicate_source(source, predicate, None, |source| {
-            if let Some(lki) = self.object_lki(object) {
-                return super::layers::matches_departure(lki, predicate, source);
-            }
-            self.printing_matches_with_source(object, predicate, source)
-        })
+        if let Some(lki) = self.object_lki(object) {
+            return self.lki_matches_predicate(lki, predicate, asker);
+        }
+        self.printing_matches_predicate(object, predicate, asker)
     }
 
-    /// Sampling checks a retained printing without an asking ability.
-    pub(crate) fn printing_matches_rules_predicate(
+    pub(crate) fn printing_matches_predicate(
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> bool {
-        self.printing_matches_with_source(object, predicate, None)
-    }
-
-    pub(super) fn printing_matches_predicate(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-        source: ObjectId,
-    ) -> bool {
-        self.with_predicate_source(Some(source), predicate, None, |source| {
-            self.printing_matches_with_source(object, predicate, source)
-        })
-    }
-
-    fn printing_matches_with_source(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-        source: Option<PredicateSource<'_>>,
-    ) -> bool {
+        let view = self.predicate_source_view(asker, predicate);
+        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
         let (_, printing) = self
             .state
             .objects
@@ -1358,18 +1326,9 @@ impl Game {
         &self,
         cast: RecordedCast,
         predicate: &CardPredicate,
-        source: ObjectId,
+        asker: Asker<'_>,
     ) -> bool {
-        self.recorded_cast_matches_in_context(cast, predicate, Some(source))
-    }
-
-    pub(super) fn recorded_cast_matches_in_context(
-        &self,
-        cast: RecordedCast,
-        predicate: &CardPredicate,
-        source: Option<ObjectId>,
-    ) -> bool {
-        self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, source)
+        self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
     }
 
     /// A departed spell uses the profile of that exact stack incarnation.
@@ -1377,23 +1336,14 @@ impl Game {
         &self,
         object: ObjectId,
         predicate: &CardPredicate,
-        source: ObjectId,
-    ) -> bool {
-        self.spell_matches_in_context(object, predicate, Some(source))
-    }
-
-    fn spell_matches_in_context(
-        &self,
-        object: ObjectId,
-        predicate: &CardPredicate,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
     ) -> bool {
         let profile = self
             .state
             .spell_lki
             .get(&object)
             .map_or(SpellProfile::Front, |spell| spell.profile);
-        self.recorded_spell_matches_predicate(object, profile, predicate, source)
+        self.recorded_spell_matches_predicate(object, profile, predicate, asker)
     }
 
     /// The printed spell `object` was cast as (front face, inset Adventure or
@@ -1413,10 +1363,10 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         predicate: &CardPredicate,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
     ) -> bool {
         if profile.is_front() || self.state.live(object).is_some() {
-            return self.recorded_object_matches_in_context(object, predicate, source);
+            return self.recorded_object_matches_predicate(object, predicate, asker);
         }
         let (_, _, kind) = self
             .state
@@ -1424,16 +1374,16 @@ impl Game {
             .provenance(object)
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
-        self.with_predicate_source(source, predicate, None, |source| {
-            predicate.matches_printing_with_source(
-                spell,
-                kind,
-                spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
-                spell.power.unwrap_or(0),
-                GraveyardArrival::default(),
-                source,
-            )
-        })
+        let view = self.predicate_source_view(asker, predicate);
+        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
+        predicate.matches_printing_with_source(
+            spell,
+            kind,
+            spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+            spell.power.unwrap_or(0),
+            GraveyardArrival::default(),
+            source,
+        )
     }
 
     /// Match the face entering under its prospective controller (CR 614.12).
@@ -1443,7 +1393,7 @@ impl Game {
         object: ObjectId,
         entry: &ZoneEntry,
         predicate: &CardPredicate,
-        source: ObjectId,
+        asker: Asker<'_>,
     ) -> bool {
         let Some(face) = self.battlefield_entry_face(object, entry) else {
             return false;
@@ -1477,16 +1427,16 @@ impl Game {
         } else {
             row.kind()
         };
-        self.with_predicate_source(Some(source), predicate, None, |source| {
-            predicate.matches_printing_with_source(
-                face,
-                kind,
-                mana_value,
-                power,
-                self.graveyard_arrival(object, predicate),
-                source,
-            )
-        })
+        let view = self.predicate_source_view(asker, predicate);
+        let source = self.object_predicate_source(asker, predicate, |_| view.as_deref());
+        predicate.matches_printing_with_source(
+            face,
+            kind,
+            mana_value,
+            power,
+            self.graveyard_arrival(object, predicate),
+            source,
+        )
     }
 
     fn creature_count(&self, controller: PlayerId) -> usize {
@@ -1521,9 +1471,14 @@ impl Game {
         printing: &PrintedCharacteristics,
         controller: PlayerId,
     ) -> i32 {
+        // A retained printing has no bound asking appearance.
         let controlled = |predicate| {
             self.layer_views(self.iter_battlefield_permanents(controller))
-                .filter(move |(id, view)| matches_view(self, *id, predicate, view, None))
+                .filter({
+                    let source =
+                        self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
+                    move |(id, view)| matches_view(self, *id, predicate, view, source)
+                })
         };
         match value {
             LayerValue::Fixed(n) => *n,
@@ -1539,7 +1494,10 @@ impl Game {
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
                     .filter(|player| who.includes(controller, *player))
-                    .map(|player| self.count_graveyard_matching(player, predicate, None) as i32)
+                    .map(|player| {
+                        self.count_graveyard_matching(player, predicate, Asker::SourceNotKept)
+                            as i32
+                    })
                     .sum(),
                 LayerCount::ColorsAmong(predicate) => controlled(predicate)
                     .fold(BTreeSet::new(), |mut colors, (_, view)| {
@@ -1565,11 +1523,14 @@ impl Game {
         self.for_each_functioning_static(Some(controller), |source, ability| {
             if let StaticAbility::KeywordGrant(grant) = ability {
                 if let StaticScope::SpellsYouControl(predicate) = &grant.scope {
-                    if self.object_matches_predicate(object, predicate, source.object)
-                        && grant
-                            .condition
-                            .as_ref()
-                            .is_none_or(|c| self.check_static_condition(c, controller))
+                    if self.object_matches_predicate(
+                        object,
+                        predicate,
+                        Asker::Source(source.object),
+                    ) && grant
+                        .condition
+                        .as_ref()
+                        .is_none_or(|c| self.check_static_condition(c, controller))
                     {
                         keywords = keywords.union(grant.keywords);
                     }
@@ -1599,7 +1560,7 @@ impl Game {
                 self.permanent_matches_predicate(
                     target,
                     predicate,
-                    self.live_permanent(source).object,
+                    Asker::Source(self.live_permanent(source).object),
                 )
             },
         )
@@ -1723,7 +1684,7 @@ impl Game {
         self.layer_board().restrictions.iter().any(|(source, controller, rule)| {
             rule.kind == Restriction::CantActivateNonmanaAbilities &&
             rule.unless.as_ref().is_none_or(|c| !self.check_static_condition(c, *controller)) &&
-            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_predicate(object, p, self.live_permanent(*source).object))
+            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_predicate(object, p, Asker::Source(self.live_permanent(*source).object)))
         })
     }
 
@@ -1770,7 +1731,7 @@ impl Game {
                     .flash_spells
                     .iter()
                     .any(|(source, predicate)| {
-                        cast.matches_spell(self, object, predicate, Some(*source))
+                        cast.matches_spell(self, object, predicate, Asker::Source(*source))
                     }))
             || (spell.types.is_creature() && self.has_next_creature_cast_flash(player))
             || spell.flash_if().is_some_and(|condition| {
@@ -1844,7 +1805,9 @@ impl Game {
     ) -> bool {
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
-        let predicate_source = || frame.and_then(EffectFrame::source).or(source);
+        let asker = frame
+            .filter(|frame| frame.source().is_some())
+            .map_or_else(|| source.map_or(Asker::Rules, Asker::Source), Asker::Frame);
         match condition {
             Condition::OwnsMeldPair { partner } => source.is_some_and(|object| {
                 self.meld_partners(controller, object, partner)
@@ -1881,7 +1844,7 @@ impl Game {
                 self.state.turn.history[controller.0].cards_drawn >= *count
             }
             Condition::GraveyardAtLeast { count, predicate } => {
-                self.count_graveyard_matching(controller, predicate, source) >= *count
+                self.count_graveyard_matching(controller, predicate, asker) >= *count
             }
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
@@ -1891,7 +1854,8 @@ impl Game {
                 predicate,
                 distinct_names,
             } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source, predicate, None);
+                let predicate_source =
+                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
                 let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
                     matches_view(self, id, predicate, board.view(id), predicate_source)
                 });
@@ -1903,7 +1867,8 @@ impl Game {
                 self.creature_count(PlayerId(1 - controller.0)) > self.creature_count(controller)
             }
             Condition::BattlefieldAtLeast { count, predicate } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source, predicate, None);
+                let predicate_source =
+                    self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
                 [PlayerId(0), PlayerId(1)]
                     .into_iter()
                     .flat_map(|player| self.iter_battlefield_permanents(player))
@@ -1941,7 +1906,7 @@ impl Game {
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
             Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
                 .iter()
-                .any(|&cast| self.recorded_cast_matches_in_context(cast, predicate, source)),
+                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state.turn.any_history(*who, controller, |history| {
@@ -2000,7 +1965,7 @@ impl Game {
                 .and_then(|frame| self.present_primary_target(frame))
                 .is_some_and(|target| {
                     matches!(target, Target::Permanent(id)
-                        if self.permanent_matches_in_context(id, predicate, predicate_source()))
+                        if self.permanent_matches_predicate(id, predicate, asker))
                 }),
             // A departed source answers from its last known information
             // (CR 603.10a; Nine-Lives Familiar's intervening-if).
@@ -2012,8 +1977,8 @@ impl Game {
                         .map(|lki| lki.counters.get(*kind))
                 })
                 .is_some_and(|n| n >= *count),
-            Condition::SourceMatches(predicate) => predicate_source().is_some_and(|object| {
-                self.recorded_object_matches_predicate(object, predicate, object)
+            Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
+                self.recorded_object_matches_predicate(object, predicate, asker)
             }),
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
@@ -2032,10 +1997,8 @@ impl Game {
                 matches!(triggering, Some(Target::Permanent(id))
                 if self.with_permanent_or_lki(
                     id,
-                    |_| self.permanent_matches_in_context(id, predicate, predicate_source()),
-                    |lki| self.with_predicate_source(predicate_source(), predicate, None, |source| {
-                        super::layers::matches_departure(lki, predicate, source)
-                    }),
+                    |_| self.permanent_matches_predicate(id, predicate, asker),
+                    |lki| self.lki_matches_predicate(lki, predicate, asker),
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
@@ -2052,9 +2015,10 @@ impl Game {
                 self.last_known_controller(permanent_id) == Some(controller)
             }
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
-                frame.this_way.iter().any(|object| {
-                    self.recorded_object_matches_in_context(*object, predicate, predicate_source())
-                })
+                frame
+                    .this_way
+                    .iter()
+                    .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
             }),
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
                 // Multiple target clauses can name the same object.
@@ -2071,7 +2035,7 @@ impl Game {
             }),
             Condition::TriggeringSpellMatches(predicate) => matches!(
                 triggering,
-                Some(Target::StackSpell(object_id)) if self.spell_matches_in_context(object_id, predicate, source)
+                Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate, asker)
             ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
@@ -2082,12 +2046,7 @@ impl Game {
                 // CR 400.7j: the exiled object the targeted card became.
                 self.state.zones.successor(object).is_some_and(|exiled| {
                     self.state.zones.zone_of(exiled) == Some(ZoneType::Exile)
-                        && self.object_matches_in_context(
-                            exiled,
-                            predicate,
-                            predicate_source(),
-                            None,
-                        )
+                        && self.object_matches_predicate(exiled, predicate, asker)
                 })
             }
             Condition::TargetDealtDamageThisTurn => {
@@ -2110,23 +2069,6 @@ impl Game {
     pub(crate) fn permanent_is_battlefield_creature(&self, id: PermanentId) -> bool {
         self.with_layer_view(id, Characteristics::is_creature)
     }
-    pub(crate) fn permanent_matches_predicate(
-        &self,
-        id: PermanentId,
-        predicate: &CardPredicate,
-        source: ObjectId,
-    ) -> bool {
-        self.permanent_matches_in_context(id, predicate, Some(source))
-    }
-
-    pub(crate) fn permanent_matches_rules_predicate(
-        &self,
-        id: PermanentId,
-        predicate: &CardPredicate,
-    ) -> bool {
-        self.permanent_matches_in_context(id, predicate, None)
-    }
-
     pub(super) fn cast_from_matches(
         &self,
         object: ObjectId,
@@ -2140,15 +2082,15 @@ impl Game {
                 .is_none_or(|who| who.includes(controller, self.state.entry_object(object).owner))
     }
 
-    pub(super) fn permanent_matches_in_context(
+    pub(crate) fn permanent_matches_predicate(
         &self,
         id: PermanentId,
         predicate: &CardPredicate,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
     ) -> bool {
         self.with_layer_board(|board| {
-            let predicate_source = self.board_predicate_source(board, source, predicate, None);
-            matches_view(self, id, predicate, board.view(id), predicate_source)
+            let source = self.object_predicate_source(asker, predicate, |id| Some(board.view(id)));
+            matches_view(self, id, predicate, board.view(id), source)
         })
     }
 
@@ -2315,6 +2257,63 @@ mod cache_tests {
     }
 
     #[test]
+    fn activation_discount_reads_the_grantors_chosen_subtype() {
+        use crate::state::{mana::ManaCost, predicate::SourceRelation};
+
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Forest".into(), 38), ("Gray Ogre".into(), 2)].into()),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            true,
+        );
+        game.keep_opening_hands();
+        let grantor = game
+            .scenario_force_battlefield(player, "Forest", true)
+            .unwrap();
+        let wizard = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let other = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let grantor_object = game.live_permanent(grantor).object;
+        let wizard_object = game.live_permanent(wizard).object;
+        let other_object = game.live_permanent(other).object;
+        game.state.permanents[grantor].as_mut().unwrap().chosen =
+            Some(Arc::new(EntryChoice::CreatureType("Wizard".into())));
+        game.state[grantor_object]
+            .statics
+            .push(StaticAbility::ActivatedAbilitiesCostLess {
+                predicate: CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                generic: 1,
+            });
+        game.state[wizard_object].subtypes.push("Wizard".into());
+        for object in [wizard_object, other_object] {
+            game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("2R"),
+                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                ..Default::default()
+            }];
+        }
+
+        assert_eq!(
+            game.characteristics(wizard).activated_abilities[0]
+                .mana_cost
+                .cost,
+            ManaCost::parse("1R").cost,
+        );
+        assert_eq!(
+            game.characteristics(other).activated_abilities[0]
+                .mana_cost
+                .cost,
+            ManaCost::parse("2R").cost,
+        );
+    }
+
+    #[test]
     fn permanent_colors_follow_control_and_phasing_in_each_fork() {
         let first = PlayerId(0);
         let second = PlayerId(1);
@@ -2337,11 +2336,17 @@ mod cache_tests {
             ..Default::default()
         };
         let red = Color::Red.bit();
-        assert_eq!(game.colors_among_permanents(first, &any), red);
-        assert_eq!(game.colors_among_permanents(second, &any), 0);
-        assert_eq!(game.colors_among_permanents(first, &tapped), 0);
+        assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
+        assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
+        assert_eq!(
+            game.colors_among_permanents(first, &tapped, Asker::Rules),
+            0
+        );
         game.tap_permanent(ogre, false);
-        assert_eq!(game.colors_among_permanents(first, &tapped), red);
+        assert_eq!(
+            game.colors_among_permanents(first, &tapped, Asker::Rules),
+            red
+        );
 
         let mut fork = game.clone();
         let affected = fork.affected_permanent(ogre).unwrap();
@@ -2352,8 +2357,11 @@ mod cache_tests {
             Modification::Control,
             EffectDuration::Indefinite,
         );
-        assert_eq!(fork.colors_among_permanents(first, &any), 0);
-        assert_eq!(fork.colors_among_permanents(second, &any), red);
+        assert_eq!(fork.colors_among_permanents(first, &any, Asker::Rules), 0);
+        assert_eq!(
+            fork.colors_among_permanents(second, &any, Asker::Rules),
+            red
+        );
         fork.apply_continuous(
             None,
             second,
@@ -2361,9 +2369,9 @@ mod cache_tests {
             Modification::PhasedOut,
             EffectDuration::Indefinite,
         );
-        assert_eq!(fork.colors_among_permanents(second, &any), 0);
-        assert_eq!(game.colors_among_permanents(first, &any), red);
-        assert_eq!(game.colors_among_permanents(second, &any), 0);
+        assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
+        assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
+        assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
     }
 
     #[test]

@@ -17,6 +17,7 @@ use crate::{
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
+        statics::Asker,
         turn::OnceEachTurnKey,
     },
     state::{
@@ -608,7 +609,10 @@ impl Game {
         operation: &Operation<A>,
         cost: &SacrificeCost,
     ) -> Vec<PermanentId> {
-        self.sacrifice_candidates(player, &cost.predicate, self.payment_source_object(operation))
+        let asker = self
+            .payment_source_object(operation)
+            .map_or(Asker::SourceNotKept, Asker::Source);
+        self.sacrifice_candidates(player, &cost.predicate, asker)
             .into_iter()
             .filter(|id| {
                 !cost.another
@@ -640,7 +644,7 @@ impl Game {
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
-                self.sacrifice_candidates(player, &food(), None)
+                self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
                     .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
@@ -698,7 +702,7 @@ impl Game {
         self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
             && self.can_pay_mana_and_life(player, cost, None, life)
             || self
-                .sacrifice_candidates(player, &food(), None)
+                .sacrifice_candidates(player, &food(), Asker::Rules)
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
@@ -708,7 +712,9 @@ impl Game {
     pub(crate) fn counter_removal_candidates(&self, player: PlayerId) -> Vec<ObjectId> {
         self.battlefield_permanents(player)
             .into_iter()
-            .filter(|id| self.permanent_matches_rules_predicate(*id, &CardPredicate::creature()))
+            .filter(|id| {
+                self.permanent_matches_predicate(*id, &CardPredicate::creature(), Asker::Rules)
+            })
             .filter_map(|id| {
                 let permanent = self.state.permanents[id].as_ref()?;
                 (!permanent.counters.is_empty()).then_some(permanent.object)
@@ -1042,7 +1048,7 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
-        source: Option<ObjectId>,
+        asker: Asker<'_>,
     ) -> Vec<PermanentId> {
         self.battlefield_permanents(player)
             .into_iter()
@@ -1050,7 +1056,7 @@ impl Game {
                 self.state.permanents[*id]
                     .as_ref()
                     .is_some_and(|permanent| !permanent.tapped)
-                    && self.permanent_matches_in_context(*id, predicate, source)
+                    && self.permanent_matches_predicate(*id, predicate, asker)
             })
             .collect()
     }
@@ -1065,11 +1071,10 @@ impl Game {
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
-        let mut candidates = self.tap_candidates(
-            player,
-            &cost.predicate,
-            self.payment_source_object(operation),
-        );
+        let asker = self
+            .payment_source_object(operation)
+            .map_or(Asker::SourceNotKept, Asker::Source);
+        let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
         if let (
             Toward::Station,
             Operation::Activation {

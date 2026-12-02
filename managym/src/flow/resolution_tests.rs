@@ -9,7 +9,7 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     decision::Command,
-    flow::{event::GameEvent, game::Game, turn::StepKind},
+    flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
     state::{
         ability::{
             DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, LibraryEnd,
@@ -7263,8 +7263,8 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
         max_mana_value: Some(max),
         ..CardPredicate::creature()
     };
-    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3), lki.object));
-    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4), lki.object));
+    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3), Asker::Source(lki.object)));
+    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4), Asker::Source(lki.object)));
 }
 
 #[test]
@@ -7846,7 +7846,7 @@ fn namesake_predicate_uses_source_across_zones_and_in_effect_values() {
     let moved = game.move_object(other, ZoneType::Graveyard);
     let predicate = CardPredicate::namesake();
 
-    assert!(game.object_matches_predicate(moved, &predicate, source));
+    assert!(game.object_matches_predicate(moved, &predicate, Asker::Source(source)));
     assert!(game.condition_holds(
         &Condition::SourceMatches(predicate.clone()),
         player,

@@ -9,7 +9,7 @@ use crate::{
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         game::{CombatDamagePass, Game},
         proposed_event::{EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
     },
     state::{
         card::{BlockRestriction, Restriction, StaticAbility},
@@ -33,7 +33,7 @@ impl Game {
                             && self.permanent_matches_predicate(
                                 other,
                                 predicate,
-                                self.live_permanent(id).object,
+                                Asker::Source(self.live_permanent(id).object),
                             )
                     })
                 }
@@ -460,7 +460,7 @@ impl Game {
                 .combat_attackers
                 .as_ref()
                 .is_none_or(|attackers| {
-                    self.permanent_matches_rules_predicate(permanent_id, attackers)
+                    self.permanent_matches_predicate(permanent_id, attackers, Asker::SourceNotKept)
                 })
     }
 
@@ -503,7 +503,7 @@ impl Game {
             matches!(
                 ability,
                 StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))
-                    if self.permanent_matches_predicate(attacker_id, predicate, self.live_permanent(blocker_id).object)
+                    if self.permanent_matches_predicate(attacker_id, predicate, Asker::Source(self.live_permanent(blocker_id).object))
             )
         }) {
             return false;
@@ -513,7 +513,11 @@ impl Game {
             .iter()
             .any(|ability| match ability {
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(predicate)) => {
-                    self.permanent_matches_predicate(blocker_id, predicate, attacker.object)
+                    self.permanent_matches_predicate(
+                        blocker_id,
+                        predicate,
+                        Asker::Source(attacker.object),
+                    )
                 }
                 _ => ability.protects_from(|quality| {
                     quality.matches(&blocker_view.colors, &blocker_view.types)

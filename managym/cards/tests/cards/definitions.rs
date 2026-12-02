@@ -9,12 +9,18 @@
 //! condition or an `ActiveIf`.
 
 use managym::state::{
-    ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition, TurnStep},
-    card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
+    ability::{
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+    },
+    card::{
+        CardType, LayerCount, LayerValue, PrintedCharacteristics, StaticAbility, StaticScope,
+        StaticTypeGrant,
+    },
     effect::Modification,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
+    zone::ZoneType,
 };
 use managym_cards::{catalog, emblem_catalog, token_catalog};
 use serde_json::Value;
@@ -123,54 +129,87 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
     }
 }
 
-/// These predicate slots also run after their asking ability's source has
-/// been discarded: pending rules choices, stored restrictions and permissions,
-/// and the sampling constraints kept for private selections.
+/// Authored slots evaluated without the ability's source. Keep these aligned
+/// with the pending choices, derived effects and sampling constraints.
 fn sourceless_predicate_slot(path: &[String]) -> bool {
-    let [.., kind, field] = path else {
-        return false;
-    };
-    matches!(
-        (kind.as_str(), field.as_str()),
-        (
-            "EachPlayerChoosesToExile"
-                | "EachPlayerSacrifices"
-                | "CastFromHandFree"
-                | "CastFromGraveyard"
-                | "CastExiledWithSource"
-                | "RevealHandDiscardChosen"
-                | "SearchDistinctNames"
-                | "SelectCards"
-                | "Graveyard",
-            "predicate"
-        ) | ("AdditionalCombatPhase", "attackers")
-            | ("SpellGainsKeyword" | "CopySpell", "spell")
-    )
+    match path {
+        [.., field]
+            if matches!(
+                field.as_str(),
+                "triggered_mana_abilities" | "LoyaltyAtInstantSpeed" | "tap_cost" | "sacrifice"
+            ) =>
+        {
+            // mana::tapped_for_mana, play::check_permanent_activation_terms, and
+            // the pending activation costs read by payment.rs and mana.rs.
+            true
+        }
+        [.., kind, field] => match (kind.as_str(), field.as_str()) {
+            // decision::exile_choice_candidates and SacrificeRequirement::matches.
+            ("EachPlayerChoosesToExile" | "EachPlayerSacrifices", "predicate") => true,
+            // decision::resolution_cast_candidates.
+            ("CastFromHandFree" | "CastFromGraveyard" | "CastExiledWithSource", "predicate") => {
+                true
+            }
+            // decision::revealed_hand_objects, submission and distinct_name_search_objects.
+            ("RevealHandDiscardChosen" | "SearchDistinctNames", "predicate") => true,
+            // combat_actions applies the stored restriction to additional combat.
+            ("AdditionalCombatPhase", "attackers") => true,
+            // ManaRider::applies has a spell snapshot and no mana source.
+            ("SpellGainsKeyword" | "CopySpell", "spell") => true,
+            // complete_mana_output can resume after the source is lost during payment.
+            ("AddManaPerColor", "predicate") => path.iter().any(|part| {
+                matches!(
+                    part.as_str(),
+                    "activated_abilities" | "AttachedHas" | "GrantActivated"
+                )
+            }),
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String> {
-    fn visit(value: &Value, path: &mut Vec<String>, sourceless: bool, found: &mut Vec<String>) {
+    fn visit(
+        value: &Value,
+        path: &mut Vec<String>,
+        sourceless: bool,
+        cda: bool,
+        found: &mut Vec<String>,
+    ) {
         let sourceless = sourceless || sourceless_predicate_slot(path);
         match value {
             Value::Array(items) => {
                 for (index, child) in items.iter().enumerate() {
                     path.push(index.to_string());
-                    visit(child, path, sourceless, found);
+                    visit(child, path, sourceless, cda, found);
                     path.pop();
                 }
             }
             Value::Object(fields) => {
+                // Only zone selectors leave a ZoneSelection for selection_sampling.
+                let stores_selection = path.last().is_some_and(|kind| kind == "SelectCards")
+                    && fields.get("from").is_some_and(|from| {
+                        from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
+                    });
                 for (key, child) in fields {
                     path.push(key.clone());
+                    let cda = if key == "Continuous" {
+                        child
+                            .get("characteristic_defining")
+                            .and_then(Value::as_bool)
+                            == Some(true)
+                    } else {
+                        cda
+                    };
+                    // off_battlefield_layer_value evaluates a CDA from a printing.
                     let sourceless = sourceless
-                        || matches!(
-                            key.as_str(),
-                            "triggered_mana_abilities" | "LoyaltyAtInstantSpeed"
-                        );
+                        || (cda && key == "SetBasePt")
+                        || (stores_selection && key == "predicate");
                     if sourceless && key == "source_relation" {
                         found.push(format!("/{}", path.join("/")));
                     } else {
-                        visit(child, path, sourceless, found);
+                        visit(child, path, sourceless, cda, found);
                     }
                     path.pop();
                 }
@@ -180,7 +219,7 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
     }
     let value = serde_json::to_value(definition).expect("definitions serialize");
     let mut found = Vec::new();
-    visit(&value, &mut Vec::new(), false, &mut found);
+    visit(&value, &mut Vec::new(), false, false, &mut found);
     found
 }
 
@@ -225,6 +264,55 @@ fn rejects_source_relation_in_stored_loyalty_permission() {
     assert_eq!(
         misplaced_source_relations(&definition),
         ["/spell_effects/0/ApplyContinuous/modification/LoyaltyAtInstantSpeed/source_relation"]
+    );
+}
+
+#[test]
+fn only_zone_selections_store_the_predicate_without_its_source() {
+    let select = |from| Effect::SelectCards {
+        from,
+        predicate: CardPredicate::namesake(),
+        min: 0,
+        max: EffectValue::Fixed(1),
+        max_mana_value: None,
+        effects: Vec::new(),
+        if_declined: Vec::new(),
+    };
+    let definition = PrintedCharacteristics {
+        spell_effects: vec![
+            select(ObjectSelector::Zone(ZoneType::Library)),
+            select(ObjectSelector::CardsThisWay),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/spell_effects/0/SelectCards/predicate/source_relation"]
+    );
+}
+
+#[test]
+fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
+    let mut definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
+            predicate: CardPredicate::namesake(),
+            generic: 1,
+        }],
+        ..Default::default()
+    };
+    assert!(misplaced_source_relations(&definition).is_empty());
+
+    definition
+        .statics
+        .push(StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(LayerValue::Count(Box::new(LayerCount::ColorsAmong(
+                CardPredicate::namesake(),
+            )))),
+            toughness: None,
+        }]));
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Count/ColorsAmong/source_relation"]
     );
 }
 

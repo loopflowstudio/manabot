@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use super::decision::Decision;
+use super::{decision::Decision, statics::Asker};
 use crate::state::{
     ability::{Actor, EffectValue},
     card::{
@@ -1354,7 +1354,9 @@ impl Game {
                     .scope_players(&scope, player, Some(object), None)
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|id| self.permanent_matches_predicate(*id, predicate, object))
+                    .filter(|id| {
+                        self.permanent_matches_predicate(*id, predicate, Asker::Source(object))
+                    })
                     .collect();
                 if !candidates.is_empty() {
                     return Some(MemberQuestion {
@@ -1506,7 +1508,7 @@ impl Game {
                 .land_type_overwrites
                 .iter()
                 .any(|(source, predicate)| {
-                    self.entry_matches_predicate(object, entry, predicate, *source)
+                    self.entry_matches_predicate(object, entry, predicate, Asker::Source(*source))
                 })
             {
                 return &[];
@@ -1831,9 +1833,9 @@ impl Game {
             } => {
                 face.is_card()
                     && if in_hand {
-                        self.printing_matches_predicate(object, predicate, source)
+                        self.printing_matches_predicate(object, predicate, Asker::Source(source))
                     } else {
-                        self.object_matches_predicate(object, predicate, source)
+                        self.object_matches_predicate(object, predicate, Asker::Source(source))
                     }
             }
             _ => false,
@@ -1890,7 +1892,11 @@ impl Game {
                     provenance.is_effect(),
                     |source, affected, predicate| {
                         affected.is_none_or(|k| k == *kind)
-                            && self.permanent_matches_predicate(id, predicate, source)
+                            && self.permanent_matches_predicate(
+                                id,
+                                predicate,
+                                Asker::Source(source),
+                            )
                     },
                 )
                 .collect()
@@ -1917,7 +1923,7 @@ impl Game {
                 self.matching_replacements(None, |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate }
                         if controlled_by.includes(controller, permanent.controller)
-                            && self.permanent_matches_predicate(id, predicate, source))
+                            && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 })
                 .collect()
             }
@@ -1938,7 +1944,12 @@ impl Game {
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && self.entry_matches_predicate(object, entry, predicate, source)
+                        && self.entry_matches_predicate(
+                            object,
+                            entry,
+                            predicate,
+                            Asker::Source(source),
+                        )
                 },
             ));
         }
@@ -2069,7 +2080,13 @@ impl Game {
                     ReplacementEffect::EntersTappedUnlessControls { predicate }
                         if !self
                             .iter_battlefield_permanents(entering_controller)
-                            .any(|id| self.permanent_matches_predicate(id, predicate, object)) =>
+                            .any(|id| {
+                                self.permanent_matches_predicate(
+                                    id,
+                                    predicate,
+                                    Asker::Source(object),
+                                )
+                            }) =>
                     {
                         ReplacementEffect::EntersTapped
                     }
@@ -2112,7 +2129,7 @@ impl Game {
                         condition,
                         ..
                     } if source != object
-                        && self.entry_matches_predicate(object, entry, predicate, source)
+                        && self.entry_matches_predicate(object, entry, predicate, Asker::Source(source))
                         && self.entry_condition(condition.as_ref(), object, entry, entering_controller)
                 )
             },
@@ -2127,7 +2144,8 @@ impl Game {
                 }
                 _ => return,
             };
-            if self.entry_matches_predicate(object, entry, predicate, source.object) {
+            if self.entry_matches_predicate(object, entry, predicate, Asker::Source(source.object))
+            {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
@@ -2188,7 +2206,7 @@ impl Game {
             || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
             && filter.predicate.as_ref().is_none_or(|predicate| {
                 damage_source.is_some_and(|dmg| {
-                    self.spell_matches_predicate(dmg, predicate, replacement_source)
+                    self.spell_matches_predicate(dmg, predicate, Asker::Source(replacement_source))
                 })
             })
     }
@@ -2210,7 +2228,11 @@ impl Game {
                 ProposedDamageTarget::Object(object) => {
                     (!recipient.except_source || object != replacement_source)
                         && recipient.permanents.as_ref().is_some_and(|predicate| {
-                            self.object_matches_predicate(object, predicate, replacement_source)
+                            self.object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(replacement_source),
+                            )
                         })
                 }
             }

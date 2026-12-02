@@ -7,7 +7,7 @@ use crate::{
         decision::{EffectFrame, FrameCompletion},
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
     },
     state::{
         ability::{Ability, TriggerCondition},
@@ -464,7 +464,7 @@ impl Game {
                     object,
                     enchant,
                     permanent.controller,
-                    Some(permanent.object),
+                    Asker::Source(permanent.object),
                 )
         })
     }
