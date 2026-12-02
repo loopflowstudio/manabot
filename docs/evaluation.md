@@ -1353,6 +1353,26 @@ prediction. A constant series has an undefined correlation. A technical failure
 on even one position makes the checkpoint's group incomplete. The command
 writes the failure details and exits non-zero.
 
+### Policy × category heat matrix
+
+Compare multiple policies side by side across every category on one worker pool:
+
+```sh
+uv run python -m manabot.tactics matrix \
+  --solver random --solver heuristic \
+  --checkpoints checkpoints.json \
+  --subset all \
+  --out .runs/tactics-matrix
+```
+
+Pass any mix of repeatable `--solver <spec>` entries (`random`, `heuristic`,
+`flat_mc`, `checkpoint:<path>`, or `<label>=<solver>`) and an optional
+`--checkpoints <cohort.json>` file. The command writes `report.md` (policies as
+rows, overall and every category as columns), `results.json`, and a
+self-contained `matrix.html` heat map with a rows/columns transpose toggle and
+per-cell position drill-down (including `Lost hand` on `playing_around`
+positions).
+
 ## Frozen-policy attacks
 
 Bounded adversarial evaluation, not exact exploitability: train fresh

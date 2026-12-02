@@ -16,6 +16,13 @@ from manabot.tactics.admission import (
     require_position_path,
 )
 from manabot.tactics.calibration import calibrate, write_calibration
+from manabot.tactics.matrix import (
+    MatrixEntry,
+    cohort_entries,
+    parse_matrix_entry,
+    score_matrix,
+    write_matrix,
+)
 from manabot.tactics.position import Category, read_position
 from manabot.tactics.run import SolverSpec, score_suites, write_results
 from manabot.tactics.validation import Validation, review, validate, validation_error
@@ -152,7 +159,30 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     calibrate_parser.add_argument("--out", type=Path, required=True)
     calibrate_parser.add_argument("--workers", type=positive_int, default=4)
 
-    for command in (score_parser, calibrate_parser):
+    matrix_parser = commands.add_parser(
+        "matrix",
+        help="Score multiple policies and emit a policy × category heat matrix",
+    )
+    matrix_parser.add_argument(
+        "--solver",
+        dest="solvers",
+        action="append",
+        default=[],
+        help=(
+            "Repeatable solver entry: random, heuristic, flat_mc, checkpoint:<path>, "
+            "or <label>=<solver>"
+        ),
+    )
+    matrix_parser.add_argument(
+        "--checkpoints",
+        type=Path,
+        default=None,
+        help="Optional calibration cohort JSON whose checkpoints are appended as rows",
+    )
+    matrix_parser.add_argument("--out", type=Path, required=True)
+    matrix_parser.add_argument("--workers", type=positive_int, default=4)
+
+    for command in (score_parser, calibrate_parser, matrix_parser):
         command.add_argument(
             "--backend",
             choices=("torch", "mlx"),
@@ -187,14 +217,31 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             )
             report = write_calibration(args.out, calibration)
             incomplete = calibration.verdict == "incomplete"
+            written = f"{args.out / 'results.json'} and {args.out / 'report.md'}"
+        elif args.command == "matrix":
+            entries: list[MatrixEntry] = [
+                parse_matrix_entry(spec) for spec in args.solvers
+            ]
+            if args.checkpoints is not None:
+                entries.extend(cohort_entries(args.checkpoints))
+            matrix = score_matrix(
+                suite, entries, workers=args.workers, backend=args.backend
+            )
+            report = write_matrix(args.out, matrix)
+            incomplete = matrix.has_failures
+            written = (
+                f"{args.out / 'results.json'}, {args.out / 'report.md'}, "
+                f"and {args.out / 'matrix.html'}"
+            )
         else:
             (result,) = score_suites(
                 suite, (args.solver,), workers=args.workers, backend=args.backend
             )
             report = write_results(args.out, result)
             incomplete = bool(result.failures)
+            written = f"{args.out / 'results.json'} and {args.out / 'report.md'}"
         print(report, end="")
-        print(f"Wrote {args.out / 'results.json'} and {args.out / 'report.md'}")
+        print(f"Wrote {written}")
         return int(incomplete)
     except (OSError, ValueError, RuntimeError) as error:
         print(str(error), file=sys.stderr)
