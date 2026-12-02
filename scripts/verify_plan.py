@@ -36,9 +36,9 @@ class RustCheck:
     filterset: str
     required_tests: tuple[str, ...] = ()
 
-    def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
+    def command(self, *, profile: str = "ci") -> tuple[str, ...]:
         return card_tests.nextest_command(
-            action, self.package, self.target, self.filterset
+            "run", self.package, self.target, self.filterset, profile=profile
         )
 
 
@@ -46,8 +46,8 @@ class RustCheck:
 class CardCheck:
     selections: tuple[card_tests.CardTestSelection, ...]
 
-    def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
-        return card_tests.card_command(action, self.selections)
+    def command(self, *, profile: str = "ci") -> tuple[str, ...]:
+        return card_tests.card_command("run", self.selections, profile=profile)
 
 
 @dataclass(frozen=True)
@@ -120,6 +120,9 @@ VECTOR = engine_tests(
     "test(~agent::vector_env::tests::)",
     required_tests=VECTOR_SLOT_TESTS,
 )
+OBSERVATION = engine_tests(
+    "test(/^agent::(observation_|observation::|effect_execution::|record_vocabulary::)/)"
+)
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
 NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
@@ -137,6 +140,7 @@ CARD_TEST_CONFIG = {
     "managym/.cargo/config.toml",
     "managym/.cargo/config",
 }
+NEXTEST_PROFILE = "verify-plan"
 
 
 def card_check(
@@ -241,8 +245,12 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
         elif path == "managym/src/python/bindings.rs":
             python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
-        elif path.startswith("managym/src/agent/observation_"):
-            rust.add(engine_tests("test(~agent::observation_)"))
+        elif path.startswith("managym/src/agent/observation_") or path in {
+            "managym/src/agent/observation.rs",
+            "managym/src/agent/effect_execution.rs",
+            "managym/src/agent/record_vocabulary.rs",
+        }:
+            rust.add(OBSERVATION)
             card_binaries.add("observability")
             python.update(
                 ("tests/env/test_named_observation_layout.py", NATIVE_CAPACITIES)
@@ -265,7 +273,14 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(rust_binary("rules_tests"))
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
-        elif path in {"scripts/verify_plan.py", "scripts/card_tests.py"}:
+        elif path == "scripts/card_tests.py":
+            python.update(
+                (
+                    "tests/infra/test_verify_plan.py",
+                    "tests/infra/test_bench_card_rebuild.py",
+                )
+            )
+        elif path == "scripts/verify_plan.py":
             python.add("tests/infra/test_verify_plan.py")
         elif path == "scripts/bench_card_rebuild.py":
             python.add("tests/infra/test_bench_card_rebuild.py")
@@ -413,14 +428,23 @@ def execute_plan(
 ) -> ExecutedChecks:
     commands = []
     for check in plan.rust:
-        if isinstance(check, CardCheck) or check.required_tests:
-            inventory_command = check.command("list")
-            print(f"(cd managym && {shlex.join(inventory_command)})", flush=True)
-            tests = card_tests.nextest_tests(
-                subprocess.check_output(
-                    inventory_command, cwd=root / "managym", env=env
-                )
+        with TemporaryDirectory(prefix="verify-plan-nextest-") as temp:
+            report = Path(temp) / "junit.xml"
+            config = report.with_name("nextest.toml")
+            config.write_text(
+                (root / "managym/.config/nextest.toml").read_text()
+                + f'\n\n[profile.{NEXTEST_PROFILE}]\ninherits = "ci"\n'
+                + f"[profile.{NEXTEST_PROFILE}.junit]\n"
+                + f"path = {json.dumps(str(report), ensure_ascii=False)}\n"
             )
+            command = (
+                *check.command(profile=NEXTEST_PROFILE),
+                "--config-file",
+                str(config),
+            )
+            print(f"(cd managym && {shlex.join(command)})", flush=True)
+            subprocess.run(command, cwd=root / "managym", env=env, check=True)
+            tests = card_tests.junit_passes(report)
             if isinstance(check, CardCheck):
                 card_tests.require_card_tests(tests, check.selections)
             elif missing := sorted(
@@ -429,10 +453,6 @@ def execute_plan(
                 raise ValueError(
                     f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
                 )
-            commands.append(inventory_command)
-        command = check.command()
-        print(f"(cd managym && {shlex.join(command)})", flush=True)
-        subprocess.run(command, cwd=root / "managym", env=env, check=True)
         commands.append(command)
     python_files: dict[str, PythonOutcome] = {}
     if extension_command := plan.extension_command():
@@ -518,12 +538,7 @@ def main() -> int:
                         "build_extension": plan.extension_command(),
                         "rust": [
                             {
-                                "commands": (
-                                    [check.command("list"), check.command()]
-                                    if isinstance(check, CardCheck)
-                                    or check.required_tests
-                                    else [check.command()]
-                                ),
+                                "commands": [check.command()],
                                 **(
                                     {
                                         "card_targets": [
@@ -546,7 +561,7 @@ def main() -> int:
             run(root, args.base)
     except subprocess.CalledProcessError as error:
         return error.returncode if error.returncode > 0 else 128 - error.returncode
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, ElementTree.ParseError) as error:
         print(error, file=sys.stderr)
         return 1
     except KeyboardInterrupt:

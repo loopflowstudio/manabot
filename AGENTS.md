@@ -648,6 +648,7 @@ admission. Admission-rejection fixtures must mark the config as submitted
   `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
+  The diff verifier uses nextest 0.9.115 or newer for profile inheritance.
   While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
   managym-cards`. Run the affected card test roots together with
   `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state

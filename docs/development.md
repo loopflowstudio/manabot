@@ -136,7 +136,8 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 ### Verify a diff locally
 
 From the repository root, preview or run the focused checks for the current
-diff. Use the prepared development environment and install `cargo-nextest`.
+diff. Use the prepared development environment and install `cargo-nextest`
+0.9.115 or newer for profile inheritance.
 Include `--extra play` when syncing the environment to install Maturin.
 
 ```bash
@@ -155,18 +156,20 @@ test target. A test-root, set registration or bucket manifest edit selects the
 owning binary. Engine rules, game state, shared card code, token code, the
 `managym/tests/support/` crate and shared Cargo or nextest configuration
 select all card test targets. Rules, state and test-support edits also select
-the representative rules and cross-layer checks. Binding, policy input and
-agent edits follow their own routes.
+the representative rules and cross-layer checks. Shared observation
+construction, encoding, effect projection and runtime vocabulary edits
+select the observability card target and the focused observation Rust and
+Python checks. Binding, policy input and other agent edits follow their own routes.
 Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
 actual behavior file under its canonical module name. The definitions, Scryfall
 and observability witnesses each require an active target and a mounted file.
 A missing or conditional mount fails before execution. The verifier
-batches the affected card targets into one nextest inventory and one run.
-Each target must supply runnable tests for its own required modules. The JSON
-preview shows the commands and requirements by target. Card-only plans run
-Rust checks.
+batches the affected card targets into one nextest run. Each target must
+report a passing test for each required module it owns. The JSON preview
+shows commands you can run directly and the requirements by target.
+Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including the required slot-load
@@ -180,9 +183,10 @@ the native build's inputs, including
 embedded data, even when the diff contains only Python changes. The runner
 atomically replaces the local extension with the one from the wheel. It runs
 one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
-threads. The selected nextest inventory must include each required Rust test
-and at least one runnable test per affected card module in its owning binary.
-This applies to whole-binary and shared filters.
+threads. The verifier inherits the `ci` profile and supplies a temporary
+configuration for each run's JUnit report. It checks the report for each
+required Rust test and at least one pass per affected card module in its
+owning binary. This applies to whole-binary and shared filters.
 
 Each invocation of `run` executes the selected checks and can benefit from
 warm builds. `.cache/verify-plan.json` records the resolved base commit, HEAD,
@@ -191,8 +195,8 @@ each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
 with any passing test counts as passed. The runner prints the skipped and
 no-tests paths alongside a passing run. Failed or interrupted runs, empty plans
 and detected Git-visible edits during verification leave no passing receipt.
-You can run individual failing commands while debugging. Rerun the original
-`run` scope with the same `--base` to get a receipt after a fix.
+Use the commands from `plan` to debug individual Rust checks. Rerun the
+original `run` scope with the same `--base` to get a receipt after a fix.
 
 ### Targeted checks
 

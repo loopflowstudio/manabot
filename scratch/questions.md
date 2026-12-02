@@ -151,3 +151,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
    `observability` card target beside selected set checks (1a, not the whole batch);
    local required-test proof reads the run's own JUnit report (2a, not a separate
    inventory); the verifier fixture must run, not skip, where CI selects it. Pass 19.
+
+39. **Pass 19 choices.** Use a fresh report for every Rust check and keep
+    directly runnable `ci` commands in the plan preview. Install nextest in
+    Python Unit, which already owns the verifier fixture. Missing nextest
+    fails the fixture in GitHub Actions and skips it on local machines.

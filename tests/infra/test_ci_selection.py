@@ -310,6 +310,17 @@ def test_rust_job_produces_checks_and_uploads_the_same_junit_report() -> None:
     assert f"path: {report}" in upload
 
 
+def test_python_unit_provisions_nextest_for_the_verifier_fixture() -> None:
+    unit = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())[
+        "python-unit"
+    ]
+    setup, tests = unit.split("      - name: Run unit tests\n")
+    assert "uses: dtolnay/rust-toolchain@" in setup
+    assert "uses: taiki-e/install-action@" in setup
+    assert "tool: nextest" in setup
+    assert "pytest tests/infra/" in tests
+
+
 def pr_job_coverage(all_tests: set[str]) -> dict[str, set[str]]:
     ci_jobs = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())
     coverage: dict[str, set[str]] = {}

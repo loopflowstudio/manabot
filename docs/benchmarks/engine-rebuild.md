@@ -168,3 +168,22 @@ run --base HEAD` from that checkout. The sample uses a prepared CPython 3.13 uv
 environment. Wall time includes checkout, edits, and receipt publication, and
 CPU time sums the checkout and verifier commands. The earlier paired table
 measures one directed card test per sample.
+
+## Warm card verification with JUnit proof
+
+Three alternating pairs on the M4 Max used the same warm target and selected
+the 11 LEA card tests in `h_l`. The old verifier at `66c377c33` listed the
+selection before running it. The new verifier proves the required module
+from the run's JUnit report. All six runs passed the same 11 tests with two
+build jobs and two test threads. One-minute load held at 4.73.
+
+| Pair | List and run (wall s) | Run with report (wall s) | List and run (CPU-s) | Run with report (CPU-s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 0.297 | 0.184 | 0.342 | 0.245 |
+| 2 | 0.293 | 0.198 | 0.354 | 0.261 |
+| 3 | 0.297 | 0.187 | 0.364 | 0.248 |
+| Median | **0.297** | **0.187** | **0.354** | **0.248** |
+
+The sample times the verifier's Rust execution, including the temporary
+configuration and report check. It excludes checkout, planning, and receipt
+publication.

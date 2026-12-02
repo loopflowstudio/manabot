@@ -208,6 +208,8 @@ def nextest_command(
     package: str,
     target: tuple[str, ...],
     filterset: str,
+    *,
+    profile: str = "ci",
 ) -> tuple[str, ...]:
     options = (
         ("--message-format", "json")
@@ -220,7 +222,7 @@ def nextest_command(
         action,
         "--locked",
         "--profile",
-        "ci",
+        profile,
         "--cargo-profile",
         "test",
         *options,
@@ -235,11 +237,18 @@ def nextest_command(
 
 
 def card_command(
-    action: Literal["list", "run"], selections: tuple[CardTestSelection, ...]
+    action: Literal["list", "run"],
+    selections: tuple[CardTestSelection, ...],
+    *,
+    profile: str = "ci",
 ) -> tuple[str, ...]:
     targets = tuple(arg for select in selections for arg in ("--test", select.target))
     return nextest_command(
-        action, CARD_PACKAGE, targets, " | ".join(s.filterset() for s in selections)
+        action,
+        CARD_PACKAGE,
+        targets,
+        " | ".join(s.filterset() for s in selections),
+        profile=profile,
     )
 
 
