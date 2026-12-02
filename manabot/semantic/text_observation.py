@@ -1407,8 +1407,11 @@ class _Renderer:
             lines.extend(("", "SHARED CONTINUOUS EFFECTS"))
             lines.extend(self._shared_effect_lines())
         lines += ["", "Stack (native order, top to bottom):"]
+        frame_indexes = capture.stack_frame_indexes
         for index, item in enumerate(state.stack_objects):
-            stack_frame = capture.frames[index]
+            stack_frame = capture.frames[
+                index if frame_indexes is None else frame_indexes[index]
+            ]
             if stack_frame.kind != int(item.kind) + 1:
                 raise TextEncodingError("stack/continuation order mismatch")
             # Shared native frames own exact target incarnations and clauses.

@@ -301,6 +301,9 @@ impl Batch<'_> {
             .plan
             .explicit_joins()
             .then(|| (schema.field("parent"), schema.field("asks")));
+        let target_stack = frame_links
+            .map(|_| schema.field("stack"))
+            .filter(|field| field.offset < table.stride);
         let ability = schema.field("ability");
         let [mode, active_clause, clause] =
             ["mode", "active_clause", "clause"].map(|name| schema.field(name).offset);
@@ -393,11 +396,19 @@ impl Batch<'_> {
                 out.floats[valid + i] = validity.number(record);
                 out.indexes[indexes + i] = start as i64 + (i64::from(frame_id) - 1).max(0);
                 for pos in 0..2 {
-                    let id = links[pos].integer(record);
+                    let stack = if pos == 1 && relation_kind == 2 {
+                        target_stack.map_or(0, |field| field.integer(record))
+                    } else {
+                        0
+                    };
+                    let (id, definition) = if stack != 0 {
+                        (self.stack_target(row, stack)?, 0)
+                    } else {
+                        (links[pos].integer(record), defs[pos].integer(record))
+                    };
                     out.indexes[targets[pos] + i] = self.target(row, id, 1)?;
                     out.floats[masks[pos] + i] = f32::from(id > 0);
-                    out.indexes[definitions + i * 2 + pos] =
-                        self.definition(defs[pos].integer(record))?;
+                    out.indexes[definitions + i * 2 + pos] = self.definition(definition)?;
                 }
             }
             if frame_links.is_some() {

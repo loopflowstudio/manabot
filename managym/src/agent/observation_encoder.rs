@@ -501,7 +501,8 @@ pub fn encode_rows(
     super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
-        &super::continuation::stack_rows(obs).map_err(ObservationEncodeError::Unrepresentable)?,
+        &super::continuation::stack_associations(obs)
+            .map_err(ObservationEncodeError::Unrepresentable)?,
         obs.agent.player_index as usize,
         &objects,
         limits.relations,

@@ -14,12 +14,15 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     SkipValidation,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 import managym
+from managym import _managym
 from managym.decision import Observation
 
 
@@ -196,6 +199,19 @@ class DecisionInput(CaptureModel):
     objects: dict[str, ObjectLink]
     history: PublicHistory
     digest: str
+    _stack_frame_indexes: tuple[int, ...] | None = PrivateAttr(default=None)
+
+    @model_validator(mode="after")
+    def bind_stack_frames(self) -> "DecisionInput":
+        indexes = _managym._stack_frame_indexes(
+            json.dumps(self.observation.viewer_state), self.frames
+        )
+        self._stack_frame_indexes = None if indexes is None else tuple(indexes)
+        return self
+
+    @property
+    def stack_frame_indexes(self) -> tuple[int, ...] | None:
+        return self._stack_frame_indexes
 
     @field_validator("observation", mode="before")
     @classmethod

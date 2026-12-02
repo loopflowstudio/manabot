@@ -3000,7 +3000,8 @@ impl PyObservation {
             .map_err(PyValueError::new_err)?;
         if let Some(frames) = continuation_json {
             observation.continuation = parse_continuation_frames_json(frames)?;
-            crate::agent::continuation::stack_rows(&observation).map_err(PyValueError::new_err)?;
+            crate::agent::continuation::stack_associations(&observation)
+                .map_err(PyValueError::new_err)?;
         }
         Ok(Self::from(observation))
     }
@@ -5235,6 +5236,44 @@ fn pool_rows<'py>(
 
 #[cfg(feature = "python")]
 #[pyfunction]
+fn _stack_frame_indexes(
+    viewer_state: &str,
+    frames: Vec<crate::agent::continuation::ContinuationFrame>,
+) -> PyResult<Option<Vec<usize>>> {
+    if frames.iter().all(|frame| {
+        frame.stack_object_id.is_none()
+            && frame
+                .targets
+                .iter()
+                .all(|target| target.stack_object_id.is_none())
+    }) {
+        return Ok(None);
+    }
+    let mut observation = crate::agent::observation_json::parse_with_history(viewer_state)
+        .map_err(PyValueError::new_err)?;
+    observation.continuation = frames;
+    let stack = crate::agent::continuation::stack_associations(&observation)
+        .map_err(PyValueError::new_err)?;
+    if stack.frame_rows.is_empty() {
+        return Ok(None);
+    }
+    let mut indexes = vec![None; observation.stack_objects.len()];
+    for (frame, slot) in stack.frame_rows.into_iter().enumerate() {
+        if let Some(slot) = slot {
+            indexes[slot] = Some(frame);
+        }
+    }
+    indexes
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .map(Some)
+        .ok_or_else(|| {
+            PyValueError::new_err("invalid continuation stack association: missing stack frame")
+        })
+}
+
+#[cfg(feature = "python")]
+#[pyfunction]
 fn parse_continuation_frames_json(
     text: &str,
 ) -> PyResult<Vec<crate::agent::continuation::ContinuationFrame>> {
@@ -5443,6 +5482,10 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(validate_observation_json, m)?)?;
     m.add_function(wrap_pyfunction!(policy_action_count, m)?)?;
     m.add_function(wrap_pyfunction!(unrepresentable_state, m)?)?;
+    m.setattr(
+        "_stack_frame_indexes",
+        wrap_pyfunction!(_stack_frame_indexes, m)?,
+    )?;
     m.add_function(wrap_pyfunction!(parse_continuation_frames_json, m)?)?;
     m.add_class::<PyObservation>()?;
     m.add_class::<crate::agent::continuation::VisibleReference>()?;

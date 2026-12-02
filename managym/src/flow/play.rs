@@ -2351,7 +2351,15 @@ impl Game {
         let source_transforms = permanent.transforms;
         let source_definition_id = self.state[source_object].definition_id;
         let inherited_from = self.inherited_definition_id(permanent_id);
-        let program = !self.activation_catalog_program(source_object, ability_index, &ability);
+        let program = !self.legacy_activation_catalog_program(
+            source_object,
+            source_definition_id,
+            inherited_from,
+            ability_index,
+            &ability,
+        );
+        let program_requires_joins =
+            !program && !self.activation_catalog_program(source_object, ability_index, &ability);
         if tap {
             if !self.permanent_can_tap(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
@@ -2371,6 +2379,7 @@ impl Game {
             target_divisions: Vec::new(),
             effects: ability.effects,
             program,
+            program_requires_joins,
             source_transforms,
             inherited_from,
             id,
@@ -2413,13 +2422,15 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
-        let program = !self.activation_catalog_program(source_object, ability_index, &ability);
+        let program_requires_joins =
+            !self.activation_catalog_program(source_object, ability_index, &ability);
         let id = self.state.id_gen_mut().next_id();
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             effects: ability.effects,
-            program,
+            program: false,
+            program_requires_joins,
             source_transforms: 0,
             inherited_from: None,
             id,

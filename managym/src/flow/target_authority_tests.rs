@@ -407,6 +407,207 @@ fn trigger_target_distinctness_is_enforced_per_clause_at_submission() {
 }
 
 #[test]
+fn conditional_trigger_retains_the_placed_clauses_through_suspension() {
+    use crate::{
+        agent::observation::Observation,
+        cards::{
+            content_pack::default_content_pack,
+            tokens::{rules_tokens, TokenKind},
+        },
+        state::ability::{Condition, TriggerRule},
+    };
+    let (mut game, source, _, permanent, _) = fixture();
+    let player = PlayerId(0);
+    let opponent = Target::Player(PlayerId(1));
+    let effects = vec![
+        Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::Opponent),
+            effects: vec![],
+        },
+        Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::Permanent {
+                predicate: CardPredicate::default(),
+            }),
+            effects: vec![Effect::DealDamageToPlayer {
+                player: PlayerSelector::TargetClause(0),
+                amount: 1.into(),
+            }],
+        },
+        Effect::Scry { count: 1 },
+    ];
+    let rule = TriggerRule {
+        event: None,
+        effects: &effects,
+        intervening_if: Some(&Condition::Always),
+    };
+    let expected = rules_tokens(&rule.shown(None), default_content_pack()).unwrap();
+    let verify_program = |frame: &crate::agent::continuation::ContinuationFrame| {
+        assert_eq!(frame.program, expected);
+        let [first, second] = frame.program_clause_positions[..] else {
+            panic!("expected both targeting clauses")
+        };
+        let [player] = frame.program_clause_reference_positions[..] else {
+            panic!("expected one player clause operand")
+        };
+        assert!(first < second && second < player);
+        assert_eq!(frame.program[first], frame.program[second]);
+        assert_eq!(frame.program[player], (TokenKind::Integer as u16, 0));
+    };
+    game.state.pending_triggers.push(PendingTrigger {
+        program: true,
+        intervening_if: Some(Box::new(Condition::Always)),
+        ..trigger(source, effects, 0)
+    });
+    let choosing = game.flush_triggers().unwrap();
+    game.publish_action_space(choosing);
+    let placing = Observation::for_player(&game, player);
+    let trigger = placing
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 8)
+        .unwrap();
+    verify_program(trigger);
+    game.choose_trigger_target(player, opponent).unwrap();
+    game.choose_trigger_target(player, permanent).unwrap();
+    assert!(game.flush_triggers().is_none());
+    let stacked = Observation::for_player(&game, player);
+    let frame = &stacked.continuation[0];
+    verify_program(frame);
+    assert_eq!(
+        frame
+            .targets
+            .iter()
+            .map(|target| target.clause)
+            .collect::<Vec<_>>(),
+        [0, 1]
+    );
+    game.resolve_top_of_stack();
+    let scry = game.suspended_decision_action_space().unwrap();
+    game.publish_action_space(scry);
+    let suspended = Observation::for_player(&game, player);
+    let frame = suspended
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 5)
+        .unwrap();
+    verify_program(frame);
+    assert_eq!(game.state.players[1].life, 19);
+}
+
+#[test]
+fn granted_activation_retains_its_program_during_suspended_resolution() {
+    use crate::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::relation, observation_rows::InputRows,
+        },
+        state::{card::StaticAbility, stack_object::StackObject},
+    };
+    let deck = BTreeMap::from([
+        ("Gray Ogre".to_string(), 8),
+        ("Trusty Boomerang".to_string(), 2),
+        ("Bolt Bend".to_string(), 2),
+        ("Mountain".to_string(), 28),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        23,
+        false,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let equipment = game
+        .scenario_force_battlefield(player, "Trusty Boomerang", true)
+        .unwrap();
+    let source = game.permanent_object(ogre).unwrap();
+    let grantor = game.permanent_object(equipment).unwrap();
+    // Give the printed grant a suspension point after its normal effects.
+    let [StaticAbility::AttachedHas(grant)] = &mut game.state[grantor].statics[..] else {
+        panic!("expected the equipment's activated ability grant")
+    };
+    grant.effects.push(Effect::Scry { count: 1 });
+    game.state.permanents[equipment]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(source);
+    let view = game.layer_view(ogre);
+    let [ability] = view.activated_abilities.as_slice() else {
+        panic!("expected one granted ability");
+    };
+    let mut activation = game
+        .prepare_activated_ability(player, ogre, 0, ability.clone(), 0, false)
+        .unwrap();
+    assert!(activation.program_requires_joins && !activation.program);
+    activation.targets = vec![Target::Permanent(ogre)];
+    let original = Target::StackAbility(activation.id);
+    game.push_to_stack(StackObject::ActivatedAbility(activation));
+    let mut config = ObservationEncoderConfig::default();
+    let mut branch = game.clone();
+    let copy = branch.copy_stack_object(original, player).unwrap();
+    let bolt = branch
+        .state
+        .latest_objects()
+        .find(|(_, card)| card.owner == player && card.name == "Bolt Bend")
+        .unwrap()
+        .0;
+    for (target, stack_slot) in [(original, 3.0), (copy, 2.0)] {
+        let mut targeted = branch.clone();
+        targeted.push_spell_to_stack(bolt, player, vec![target], vec![], Default::default());
+        let obs = Observation::for_player(&targeted, player);
+        let rows = InputRows::read(&obs, &config).unwrap();
+        assert_eq!(rows.row("relations", 1)[relation::STACK], stack_slot);
+    }
+    let stacked = Observation::for_player(&game, player);
+    let program = stacked.continuation[0].program.clone();
+    assert!(!program.is_empty());
+    assert!(stacked.continuation[0].program_requires_joins);
+    game.resolve_top_of_stack();
+    let scry = game.suspended_decision_action_space().unwrap();
+    game.publish_action_space(scry);
+    let mut obs = Observation::for_player(&game, player);
+    let frame = obs
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 5)
+        .unwrap();
+    assert!(frame.program_requires_joins);
+    assert_eq!(frame.program, program);
+    assert!(game
+        .state
+        .suspended_decision
+        .as_ref()
+        .unwrap()
+        .frame
+        .program
+        .is_empty());
+    let rows = InputRows::read(&obs, &config).unwrap();
+    config.layout.limits.facts = rows.rows("facts").len().max(1);
+    let constrained = InputRows::read(&obs, &config).unwrap();
+    let mut count = 0;
+    for frame in obs
+        .continuation
+        .iter_mut()
+        .filter(|frame| frame.program_requires_joins)
+    {
+        count += frame.program.len();
+        frame.program.clear();
+        frame.program_clause_positions.clear();
+        frame.program_clause_reference_positions.clear();
+        frame.program_requires_joins = false;
+        frame.reads_own_program = false;
+    }
+    assert_eq!(constrained.rows("retained_programs").len(), count);
+    let legacy = InputRows::read(&obs, &config).unwrap();
+    assert_eq!(legacy.rows("facts"), constrained.rows("facts"));
+}
+
+#[test]
 fn audit_same_controller_triggers_require_an_order_choice() {
     let (mut game, bolt, _, _, _) = fixture();
     game.state.pending_triggers = vec![

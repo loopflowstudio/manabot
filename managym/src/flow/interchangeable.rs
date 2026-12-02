@@ -711,6 +711,7 @@ impl<'a> ReferenceCensus<'a> {
         let ActivatedAbilityOnStack {
             effects: _,
             program: _,
+            program_requires_joins: _,
             source_transforms: _,
             inherited_from: _,
             id: _,
@@ -1150,6 +1151,8 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            retained_activation_program: _,
+            program_has_intervening_if: _,
             batch,
             iteration,
             remembered,

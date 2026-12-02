@@ -102,6 +102,7 @@ fn stack(
                     .effects
                     .clone(),
                 program: false,
+                program_requires_joins: false,
                 source_transforms: 0,
                 inherited_from: None,
                 id,

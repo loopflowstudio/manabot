@@ -770,7 +770,7 @@ columns! { relation {
     51: DIVISION => ("division", ValueLayout::COUNT),
     52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 2 }, "0 inactive, 1 asking, 2 asking for a printed mode of this frame", "0..2")),
     53: READS_OWN_PROGRAM => ("reads_own_program", ValueLayout::FLAG),
-    54: STACK => ("stack", ValueLayout::new(ValueKind::Selector, "Stack row + 1 for this frame's stack object", "nonnegative integers; 0 absent")),
+    54: STACK => ("stack", ValueLayout::new(ValueKind::Selector, "Stack row + 1 for the frame's stack object or targeted ability", "nonnegative integers; 0 absent")),
 } }
 
 #[derive(Clone, Debug)]

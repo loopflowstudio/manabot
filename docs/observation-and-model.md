@@ -299,7 +299,8 @@ this decision.**
   gradients back to objects and definitions. Plain numeric tokens (`kept on
   top: 2`, `X: 1`, `frame.program` amounts) remain numeric. Source-program
   clause references receive the mean embedding of the clause's eligible
-  targets, with a zero contribution for an empty clause.
+  targets for an object selector and the first eligible player for a player
+  selector. An empty selection contributes zero.
 - **Top-down parent propagation and the asking frame.** `frame_context`
   propagates from parent to child along host-indexed `relation::PARENT` edges
   through a residual MLP per nesting depth (zero device work when frames are
@@ -320,8 +321,11 @@ this decision.**
   printed cost tokens. The payment frame carries the actual price. Stack
   frames join packed stack rows through the stack object's public identity.
   Restoring separately captured frames checks that identity, the kind, source
-  definition and selectors. Historical frames without an identity keep the
-  stack row's numeric selectors.
+  definition and selectors. Text capture recovery uses the same association
+  in public stack order. Historical frames without identities keep positional
+  text recovery and the stack row's numeric selectors. Target relations for
+  abilities gather the particular stack entry, including copies or repeated
+  activations on the same source. Legacy policies gather the ability's source.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.
@@ -332,8 +336,10 @@ this decision.**
   so restored activation and cast offers read slice zero. Missed activation
   offers keep their ability number, and missed stack rows keep their ability
   and mode numbers. A numeric choice such as X or a damage amount has no
-  printed mode slice. The additional spell and inline-trigger programs live
-  in the packed `retained_programs` table. Explicit-join readers count them
+  printed mode slice. A retained trigger's targeting clauses keep their
+  placement order inside any intervening condition. The additional spell,
+  activation and inline-trigger programs live in the packed
+  `retained_programs` table. Explicit-join readers count them
   together with the ordinary facts against `max_facts`. Legacy readers use
   the ordinary fact stream and its existing budget.
 
@@ -1129,7 +1135,9 @@ A warm start keeps the policy's readings but builds the requested
 ### Relations and facts
 
 The 55-column relation table has validity at column 31, `asks` at column 52,
-`reads_own_program` at column 53 and the one-based `stack` join at column 54. Each row in the asking continuation
+`reads_own_program` at column 53 and the one-based `stack` join at column 54.
+On a frame header, `stack` names the frame's stack object. On a target row,
+it names the targeted ability on the stack. Each row in the asking continuation
 frame carries 1 for a general decision or 2 for a printed mode of that frame.
 Zero means the frame is inactive. `reads_own_program` marks a printed join
 miss, including an "up to" trigger that chose zero modes and has an empty

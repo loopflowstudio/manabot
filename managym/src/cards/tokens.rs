@@ -351,6 +351,34 @@ impl<'p> TokenWriter<'p> {
         Ok(positions)
     }
 
+    /// Write the condition that a trigger displays around its placed effects.
+    /// Its clauses still belong to the effects inside the synthetic branch.
+    pub(crate) fn append_intervening_program(
+        &mut self,
+        effects: &[Effect],
+    ) -> Result<Vec<usize>, ContentError> {
+        let [Effect::If {
+            condition,
+            then,
+            otherwise,
+        }] = effects
+        else {
+            unreachable!("intervening trigger condition wraps its displayed effects");
+        };
+        self.open("[");
+        let mut branch =
+            ser::Serializer::serialize_struct_variant(&mut *self, "Effect", 0, "If", 3)?;
+        branch.field("condition", condition)?;
+        branch.writer.push(TokenKind::Field, name_value("then"));
+        let positions = branch.writer.append_effect_program(then)?;
+        if !otherwise.is_empty() {
+            branch.field("otherwise", otherwise)?;
+        }
+        branch.end_struct()?;
+        self.close("[", None);
+        Ok(positions)
+    }
+
     fn field_value<T: ?Sized + Serialize>(
         &mut self,
         field: StringField,
@@ -611,7 +639,10 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         } else {
             let position = self.tokens.len();
             value.serialize(&mut *self)?;
-            if (name, variant) == ("ObjectSelector", "ClauseTarget") {
+            if matches!(
+                (name, variant),
+                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
+            ) {
                 debug_assert_eq!(self.tokens.len(), position + 1);
                 debug_assert_eq!(self.tokens[position].0, TokenKind::Integer as u16);
                 self.clause_references.push(position);

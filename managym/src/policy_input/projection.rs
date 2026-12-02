@@ -358,6 +358,14 @@ impl<'a> Batch<'a> {
         Ok(batch as i64 * self.objects as i64 + slot)
     }
 
+    fn stack_target(&self, row: usize, slot: i32) -> Result<i32, String> {
+        let stack = self.tables["stack"];
+        if slot < 1 || slot as usize > stack.count(row) {
+            return Err("invalid continuation target stack row".into());
+        }
+        Ok((self.original_objects - stack.capacity) as i32 + slot)
+    }
+
     fn groups(&self, key: &str, groups: usize, capacity: usize) -> Result<Table<'a>, String> {
         let table = self.tables[key];
         if (0..groups).any(|i| table.count(i) > capacity) {

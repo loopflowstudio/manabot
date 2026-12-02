@@ -3,7 +3,7 @@ use crate::agent::{
     continuation::EXECUTION_REFERENCE, observation_encoder::FactKind,
     observation_layout::fact_program_role,
 };
-use crate::cards::tokens::TokenKind;
+use crate::cards::tokens::{name_value, TokenKind};
 use crate::policy_input::readings::FactReading;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +21,12 @@ struct ReferenceSlot {
     object: i32,
     definition: i32,
     marked: bool,
+}
+
+struct ClauseReference {
+    object: i32,
+    definition: i32,
+    player: bool,
 }
 
 impl ExecutionReferences {
@@ -102,27 +108,47 @@ impl Batch<'_> {
             .map_err(|_| "policy received a program token outside the vocabulary".into())
     }
 
-    fn clause_targets(&self, row: usize) -> BTreeMap<(i32, i32), Vec<(i32, i32)>> {
+    fn clause_targets(
+        &self,
+        row: usize,
+    ) -> Result<BTreeMap<(i32, i32), Vec<ClauseReference>>, String> {
         let schema = &self.plan.schema["relations"];
-        let [kind, frame, clause, legal, object, definition] = [
+        let [kind, frame, clause, legal, object, definition, player, stack] = [
             "kind",
             "frame",
             "clause",
             "legal_at_resolution_start",
             "reference",
             "reference_definition",
+            "reference_player",
+            "stack",
         ]
         .map(|name| schema.field(name));
         let mut targets = BTreeMap::<_, Vec<_>>::new();
-        for record in self.tables["relations"].group(row) {
+        let table = self.tables["relations"];
+        for record in table.group(row) {
             if kind.integer(record) == 2 && legal.integer(record) != 2 {
+                let slot = if stack.offset < table.stride {
+                    stack.integer(record)
+                } else {
+                    0
+                };
+                let (object, definition) = if slot != 0 {
+                    (self.stack_target(row, slot)?, 0)
+                } else {
+                    (object.integer(record), definition.integer(record))
+                };
                 targets
                     .entry((frame.integer(record), clause.integer(record)))
                     .or_default()
-                    .push((object.integer(record), definition.integer(record)));
+                    .push(ClauseReference {
+                        object,
+                        definition,
+                        player: player.integer(record) != 0,
+                    });
             }
         }
-        targets
+        Ok(targets)
     }
 
     fn program_reference(
@@ -213,9 +239,13 @@ impl Batch<'_> {
         let mut frame_tokens = Vec::new();
         let mut reference_tokens = Vec::new();
         let mut length = 0;
+        let player_selector = config
+            .explicit_joins
+            .then(|| name_value("PlayerSelector::TargetClause"));
         for row in 0..self.rows {
             let base_count = rows.count(row);
             let mut previous_occurrence = None;
+            let mut previous_token = None;
             let mut clause_targets = None;
             let mut execution = config
                 .explicit_joins
@@ -231,6 +261,7 @@ impl Batch<'_> {
             {
                 if slot == base_count {
                     previous_occurrence = None;
+                    previous_token = None;
                 }
                 let k = kind.integer(record);
                 let word = ident.integer(record);
@@ -368,13 +399,33 @@ impl Batch<'_> {
                                 .checked_add(1)
                                 .filter(|&clause| clause > 0)
                                 .ok_or("invalid program clause reference")?;
-                            let clauses =
-                                clause_targets.get_or_insert_with(|| self.clause_targets(row));
-                            if let Some(targets) = clauses.get(&(word, clause)) {
+                            if clause_targets.is_none() {
+                                clause_targets = Some(self.clause_targets(row)?);
+                            }
+                            if let Some(targets) =
+                                clause_targets.as_ref().unwrap().get(&(word, clause))
+                            {
+                                // Player selectors use the first eligible player in the clause.
+                                // Object selectors pool the clause's eligible targets.
+                                let targets: &[_] = if occurrence == previous_occurrence
+                                    && previous_token
+                                        == player_selector
+                                            .map(|word| (TokenKind::Variant as i32, word))
+                                {
+                                    targets
+                                        .iter()
+                                        .find(|target| target.player)
+                                        .map_or(&[], std::slice::from_ref)
+                                } else {
+                                    targets
+                                };
                                 let count = targets.len() as i64;
-                                for &(object, definition) in targets {
-                                    let (object, live, definition) =
-                                        self.program_reference(row, object, definition)?;
+                                for target in targets {
+                                    let (object, live, definition) = self.program_reference(
+                                        row,
+                                        target.object,
+                                        target.definition,
+                                    )?;
                                     reference_tokens.push((token, object, live, definition, count));
                                 }
                             }
@@ -407,6 +458,7 @@ impl Batch<'_> {
                     ));
                 }
                 previous_occurrence = occurrence;
+                previous_token = program.then_some((token_kind, detail));
             }
             if execution.is_some_and(|execution| execution.slots.values().any(|slot| !slot.marked))
             {

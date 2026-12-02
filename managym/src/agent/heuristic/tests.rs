@@ -658,6 +658,7 @@ fn heuristic_combines_two_creatures_to_kill_with_allies_at_last() {
         active_clause: Some(0),
         targets: vec![crate::agent::continuation::ClauseTarget {
             reference: reference(101),
+            stack_object_id: None,
             clause: 0,
             legal_at_resolution_start: None,
             division: 0,

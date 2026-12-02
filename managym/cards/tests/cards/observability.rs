@@ -3943,6 +3943,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     }));
     fields.extend(encoding!(ClauseTarget {
         reference => [Rows("VisibleReference below")],
+        stack_object_id => [Join(Relation, relation::STACK)],
         clause => [column(Relation, relation::CLAUSE)],
         legal_at_resolution_start => [column(Relation, relation::LEGAL_AT_RESOLUTION_START)],
         division => [column(Relation, relation::DIVISION)],

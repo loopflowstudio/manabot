@@ -123,12 +123,16 @@ def _model(*, bucketed_shapes: bool = False) -> ActorCritic:
 
 
 def _step_offer(
-    env: managym.Env, obs: managym.Observation, kind: managym.ActionEnum
+    env: managym.Env,
+    obs: managym.Observation,
+    kind: managym.ActionEnum,
+    *,
+    focus: int | None = None,
 ) -> managym.Observation:
     index = next(
         i
         for i, offer in enumerate(obs.action_space.actions)
-        if offer.action_type == kind
+        if offer.action_type == kind and (focus is None or offer.focus == [focus])
     )
     return env.step(index)[0]
 
@@ -336,6 +340,114 @@ def test_legacy_fact_budget_excludes_retained_spell_programs() -> None:
         joined.prepare(archive)
 
 
+def test_granted_activation_preserves_the_legacy_fact_budget() -> None:
+    actions = managym.ActionEnum
+    env = priority_root(
+        (),
+        ("Trusty Boomerang", "Gray Ogre", "Mountain", "Mountain"),
+        opponent=("Gray Ogre",),
+    )
+    obs = env.scenario_refresh()
+    ogre = next(
+        row.id for row in obs.agent_permanents if row.characteristics.name == "Gray Ogre"
+    )
+    for action in (
+        actions.PRIORITY_ACTIVATE_ABILITY,
+        actions.CHOOSE_TARGET,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+    ):
+        obs = _step_offer(env, obs, action)
+    launch = _step_offer(env, obs, actions.PRIORITY_ACTIVATE_ABILITY, focus=ogre)
+    stacked = _step_offer(env, launch, actions.CHOOSE_TARGET)
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2, explicit_joins=False)
+    for obs, kind in ((launch, 4), (stacked, 2)):
+        frames = json.loads(obs.continuation_json())
+        frame = next(frame for frame in frames if frame["kind"] == kind)
+        assert frame["program_requires_joins"] and len(frame["program"]) == 14
+        unconstrained = encode_policy_batch(ObservationSpace(), [obs])
+        facts = unconstrained.tables()["facts"]
+        count = int(np.frombuffer(facts[1], np.int32)[-1])
+        space = ObservationSpace(ObservationConfig(max_facts=max(1, count)))
+        batch = encode_policy_batch(space, [obs])
+        archive = managym.ObservationBatch.from_bytes(batch.to_bytes())
+        for key in (
+            "program",
+            "program_description",
+            "program_clause_positions",
+            "program_clause_reference_positions",
+            "program_requires_joins",
+            "reads_own_program",
+        ):
+            frame.pop(key, None)
+        old = managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
+        old_batch = encode_policy_batch(space, [old])
+        assert archive.tables()["facts"] == old_batch.tables()["facts"] == facts
+        legacy = ActorCritic(space, config).eval()
+        with torch.no_grad():
+            legacy.facts.output.weight.copy_(0.1 * torch.eye(8))
+            for actual, expected in zip(
+                legacy(device_input(legacy, archive)),
+                legacy(device_input(legacy, old_batch)),
+                strict=True,
+            ):
+                torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        joined = ActorCritic(space, config.model_copy(update={"explicit_joins": True}))
+        with pytest.raises(managym.ObservationCapacity, match="facts"):
+            joined.prepare(archive)
+
+
+@pytest.mark.parametrize("stack_slot", [0, 1])
+def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
+    stack_slot: int,
+) -> None:
+    actions = managym.ActionEnum
+    env = priority_root(
+        ("Bolt Bend",), ("Wildheart Invoker", "Mountain", *("Forest",) * 16)
+    )
+    obs = env.scenario_refresh()
+    for _ in range(2):
+        obs = _step_offer(env, obs, actions.PRIORITY_ACTIVATE_ABILITY)
+        obs = _step_offer(env, obs, actions.CHOOSE_TARGET)
+        obs = _step_offer(env, obs, actions.PAY_COST)
+    obs = _step_offer(env, obs, actions.PRIORITY_CAST_SPELL)
+    selected = obs.stack_objects[stack_slot].stack_object_id
+    offer = next(
+        i
+        for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == actions.CHOOSE_TARGET and action.focus == [selected]
+    )
+    model = _model()
+    space = model.observation_space
+    focus = model.prepare(encode_policy_batch(space, [obs])).focus[offer, 0]
+    stacked = env.step(offer)[0]
+    target = stacked.continuation[0].targets[0]
+    assert target.stack_object_id == selected
+    assert target.reference.object == next(
+        permanent.id
+        for permanent in stacked.agent_permanents
+        if permanent.characteristics.name == "Wildheart Invoker"
+    )
+    # Bolt Bend is now on top of both abilities.
+    assert stacked.stack_objects[stack_slot + 1].stack_object_id == selected
+    target_row = focus + 1
+    batch = encode_policy_batch(space, [stacked])
+    archived = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    assert model.prepare(batch).relation_objects[1][1] == target_row
+    assert model.prepare(archived).relation_objects[1][1] == target_row
+    restored = managym.Observation.from_json(
+        stacked.toJSON(), continuation_json=stacked.continuation_json()
+    )
+    assert (
+        model.prepare(encode_policy_batch(space, [restored])).relation_objects[1][1]
+        == target_row
+    )
+    legacy = ActorCritic(space, ModelConfig(explicit_joins=False))
+    assert legacy.prepare(archived).relation_objects[1][1] < focus
+
+
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
     env = priority_root(
         ("Earth Rumble",), ("Forest",) * 4 + ("Craw Wurm",), opponent=("Gray Ogre",)
@@ -490,6 +602,58 @@ def test_retained_clause_reference_reads_mean_and_ignores_operand_numbers() -> N
 
         torch.testing.assert_close(encode(swapped_batch), encode(base))
         assert not torch.allclose(encode(several_batch), encode(base))
+
+
+def test_retained_player_selector_reads_first_eligible_player_in_its_clause() -> None:
+    obs = _stacked_earth_rumble()
+    frames = json.loads(obs.continuation_json())
+    frame = next(frame for frame in frames if frame["kind"] == 3)
+    first, _ = frame["program_clause_reference_positions"]
+    assert frame["program"][first - 1] == [
+        TOKEN_KINDS["variant"],
+        managym.catalog_token_value("ObjectSelector::ClauseTarget"),
+    ]
+    frame["program"][first - 1][1] = managym.catalog_token_value(
+        "PlayerSelector::TargetClause"
+    )
+    creature = frame["targets"][0]
+    # Only a resolution frame can report resolution-time eligibility.
+    resolution = dict(frame, kind=5, targets=list(frame["targets"]))
+    resolution.pop("stack_object_id")
+    for player, eligible in (
+        (obs.agent.player_index, False),
+        (obs.opponent.player_index, True),
+        (obs.agent.player_index, True),
+    ):
+        resolution["targets"].append(
+            {
+                "reference": {"object": None, "definition": None, "player": player},
+                "clause": creature["clause"],
+                "legal_at_resolution_start": eligible,
+            }
+        )
+    for key in (
+        "program",
+        "program_description",
+        "program_clause_positions",
+        "program_clause_reference_positions",
+        "program_requires_joins",
+        "reads_own_program",
+    ):
+        frame.pop(key, None)
+    frames.append(resolution)
+    source = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    model = _model()
+    batch = encode_policy_batch(model.observation_space, [source])
+    archived = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    programs = model.prepare(archived).facts.programs
+    assert programs is not None and programs.joins is not None
+    joins = programs.joins
+    assert joins.reference_counts.tolist() == [1, 1]
+    assert joins.reference_objects[0] == 1
+    assert programs.numbers[joins.reference_tokens[0]] == 0
 
 
 def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> None:

@@ -493,6 +493,59 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_text_stack_uses_captured_frame_identity() -> None:
+    env = priority_root(
+        ("Abrade", "Lightning Bolt"), ("Mountain",) * 3, opponent=("Gray Ogre",)
+    )
+    actions = managym.ActionEnum
+    obs = env.scenario_refresh()
+    for kind, focus in (
+        (actions.PRIORITY_CAST_SPELL, "Abrade"),
+        (actions.CHOOSE_MODE, None),
+        (actions.CHOOSE_TARGET, "Gray Ogre"),
+        (actions.PRIORITY_CAST_SPELL, "Lightning Bolt"),
+        (actions.CHOOSE_TARGET, "Opponent"),
+    ):
+        names = {
+            row.id: row.characteristics.name
+            for row in obs.agent_cards + obs.opponent_permanents
+        }
+        names[obs.opponent.id] = "Opponent"
+        offer = next(
+            index
+            for index, action in enumerate(obs.action_space.actions)
+            if action.action_type == kind
+            and (focus is None or any(names.get(id) == focus for id in action.focus))
+        )
+        obs = env.step(offer)[0]
+    live = capture_text_decision(env)
+    payload = json.loads(live.capture_json)
+    frames = payload["frames"]
+    assert len(frames) == 2
+    assert "targets clause 1: Opponent" in live.text
+    assert "targets clause 1: P" in live.text
+
+    for frame in frames:
+        frame.pop("stack_object_id")
+    assert render_decision(_redigest(payload)).text == live.text
+
+    payload = json.loads(live.capture_json)
+    payload["frames"].reverse()
+    stack = "Stack (native order, top to bottom):\n"
+    recovered = render_decision(_redigest(payload))
+    assert (
+        recovered.text.split(stack)[1].split("\n\n")[0]
+        == (live.text.split(stack)[1].split("\n\n")[0])
+    )
+    frames = payload["frames"]
+    frames[0]["stack_object_id"], frames[1]["stack_object_id"] = (
+        frames[1]["stack_object_id"],
+        frames[0]["stack_object_id"],
+    )
+    with pytest.raises(ValueError, match="continuation stack association"):
+        DecisionInput.model_validate_json(_redigest(payload))
+
+
 def test_effect_derived_characteristics_appear_only_when_present() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
     decision = capture_text_decision(env)

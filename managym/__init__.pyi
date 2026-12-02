@@ -1477,6 +1477,7 @@ class VisibleReference:
 class ClauseTarget:
     legal_at_resolution_start: bool | None
     reference: VisibleReference
+    stack_object_id: int | None
     clause: int
     division: int
 

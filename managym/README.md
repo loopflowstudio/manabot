@@ -832,7 +832,9 @@ is evidence, not execution authority; clones need their own live capture.
 Frozen viewer JSON omits continuation frames. To reconstruct a complete
 stateless policy observation, use
 `Observation.from_json(viewer_json, continuation_json=frames_json)`; the frames
-pass through the same canonical validator as retained decision captures.
+pass through the same canonical validator as retained decision captures. When
+stack identities are present, text recovery uses the validated association
+and keeps the frame order for parent references.
 Neither input creates an executable decision binding.
 
 
@@ -904,7 +906,8 @@ For offline parity captures and probes, `batch.to_bytes()` serializes an
 validating the layout, CSR offsets, capacities and native joins once in Rust
 (raising `ValueError` on corrupt, truncated, out-of-bounds or non-v11 bytes).
 The packed `retained_programs` table carries additional source programs for
-explicit-join policies. Its records use the fact columns. A join reader counts
+explicit-join policies, including activation programs that legacy policies
+recover from a grantor. Its records use the fact columns. A join reader counts
 both tables against the fact budget, while a legacy reader uses the original
 fact stream. Use packed captures to recover policy-only offer fields and
 action focus exactly.

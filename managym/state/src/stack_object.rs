@@ -81,9 +81,12 @@ pub struct SpellLki {
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
-    /// No catalog identity describes this dynamically granted program.
+    /// The pre-join policy cannot recover the effects from its source or grantor.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// The printed source index misses, but the pre-join policy omits these effects.
+    #[serde(skip)]
+    pub program_requires_joins: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub source_transforms: u32,
     /// The definition lending the activated ability, fixed at activation.

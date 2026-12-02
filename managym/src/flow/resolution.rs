@@ -148,7 +148,7 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
 /// ability and selected mode cannot recover the rules it runs.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
-) -> Option<std::borrow::Cow<'_, [Effect]>> {
+) -> Option<TriggerRule<'_>> {
     let chosen_modes = Some(trigger.chosen_modes.as_slice());
     let show_program = trigger.inline_effects.is_some()
         || catalog_join_misses(
@@ -157,7 +157,7 @@ pub(crate) fn stacked_trigger_program(
             trigger.ability_index,
             chosen_modes,
         );
-    show_program.then(|| stacked_trigger_rule(trigger).shown(chosen_modes))
+    show_program.then(|| stacked_trigger_rule(trigger))
 }
 
 /// Whether a viewer joining `definition`'s catalog row at `index` (and the
@@ -804,6 +804,7 @@ impl Game {
         // independent effects (such as drawing) resolve after that object leaves.
         let frame = EffectFrame {
             program,
+            retained_activation_program: ability.program_requires_joins.then(|| effects.clone()),
             source_identity: Some(source),
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
@@ -822,10 +823,13 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let program = (triggered.inline_effects.is_none() || triggered.program)
+        let program_rule = (triggered.inline_effects.is_none() || triggered.program)
             .then(|| stacked_trigger_program(&triggered))
-            .flatten()
-            .map(std::borrow::Cow::into_owned)
+            .flatten();
+        let program_has_intervening_if =
+            program_rule.is_some_and(|rule| rule.intervening_if.is_some());
+        let program = program_rule
+            .map(|rule| rule.shown(Some(&triggered.chosen_modes)).into_owned())
             .unwrap_or_default();
         let source_controller = triggered
             .source_lki
@@ -845,6 +849,7 @@ impl Game {
 
         let mut frame = EffectFrame {
             program,
+            program_has_intervening_if,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
             inherited_from: triggered

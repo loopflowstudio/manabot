@@ -322,7 +322,7 @@ impl Game {
     pub(crate) fn pending_trigger_program<'a>(
         &'a self,
         trigger: &'a PendingTrigger,
-    ) -> Option<std::borrow::Cow<'a, [Effect]>> {
+    ) -> Option<TriggerRule<'a>> {
         let chosen_modes = trigger.final_modes();
         let show_program = trigger.inline_effects.is_some()
             || crate::flow::resolution::catalog_join_misses(
@@ -332,7 +332,7 @@ impl Game {
                 chosen_modes,
             );
         if show_program {
-            Some(self.pending_trigger_rule(trigger)?.shown(chosen_modes))
+            self.pending_trigger_rule(trigger)
         } else {
             None
         }

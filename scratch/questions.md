@@ -117,3 +117,13 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 27. Pass 11 (review `051c622a3`): continuation targets that are abilities
     write the stack identity on the join route only; the legacy projection keeps
     the source permanent. Alternative: change both (moves saved predictions).
+
+28. Use the existing `relations.stack` column on target rows and add optional
+    `ClauseTarget.stack_object_id` to preserve that association in viewer
+    captures. Header rows still bind the stack entry represented by the frame.
+    Keep the legacy source reference on the target row. The optional capture
+    field is a published contract to review with the other join fields.
+
+29. Object clause operands pool eligible targets. A player clause operand
+    uses the first eligible player, in resolution order. The operand keeps
+    role 5 and its selector token identifies which rule it follows.

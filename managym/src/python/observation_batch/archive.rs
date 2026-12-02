@@ -7,7 +7,7 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout,
+        detail, effect, fact, history, member, name, relation, stack, ArrayLayout,
         ObservationLayoutConfig, Storage,
     },
     observation_limits::ObservationLimits,
@@ -492,20 +492,30 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     // Frame headers are numbered consecutively from one in relation order.
     let mut last_frame = 0_i32;
     let mut stack_frames = std::collections::BTreeSet::new();
-    let stack_rows = tables["stack"].rows(game).len();
+    let stack = &tables["stack"];
+    let stack_count = stack.rows(game).len();
 
     for row in relations.rows(game) {
         let frame = relations.integer(row, relation::FRAME);
         let kind = relations.integer(row, relation::KIND);
         if relations.columns.len() > relation::STACK {
-            let stack = relations.integer(row, relation::STACK);
+            let slot = relations.integer(row, relation::STACK);
             require(
-                stack == 0
-                    || (kind == 1
-                        && (1..=3).contains(&relations.integer(row, relation::FRAME_KIND))
-                        && stack > 0
-                        && stack as usize <= stack_rows
-                        && stack_frames.insert(stack)),
+                slot == 0
+                    || (slot > 0
+                        && slot as usize <= stack_count
+                        && match kind {
+                            1 => {
+                                (1..=3).contains(&relations.integer(row, relation::FRAME_KIND))
+                                    && stack_frames.insert(slot)
+                            }
+                            2 => {
+                                let object = stack.rows(game).nth(slot as usize - 1).unwrap();
+                                object[stack.columns[stack::ACTIVATED_ABILITY]] == 1
+                                    || object[stack.columns[stack::TRIGGERED_ABILITY]] == 1
+                            }
+                            _ => false,
+                        }),
                 "invalid packed continuation stack association",
             )?;
         }

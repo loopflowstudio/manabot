@@ -116,6 +116,10 @@ impl VisibleReference {
 #[serde(deny_unknown_fields)]
 pub struct ClauseTarget {
     pub reference: VisibleReference,
+    /// A targeted ability's public stack identity. The reference preserves the
+    /// source projection read by pre-join policies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_object_id: Option<i32>,
     pub clause: usize,
     /// Retained CR 608.2b result, not current presence. Missing historical data is unknown.
     #[serde(default)]
@@ -299,6 +303,10 @@ pub(crate) struct ProgramProjection {
 
 impl ProgramProjection {
     pub(crate) fn of(effects: &[crate::state::ability::Effect]) -> Self {
+        Self::with_clause_layout(effects, false)
+    }
+
+    fn with_clause_layout(effects: &[crate::state::ability::Effect], intervening_if: bool) -> Self {
         if effects.is_empty() {
             return Self {
                 tokens: Vec::new(),
@@ -310,9 +318,12 @@ impl ProgramProjection {
         let mut writer = crate::cards::tokens::TokenWriter::new(
             crate::cards::content_pack::default_content_pack(),
         );
-        let clause_positions = writer
-            .append_effect_program(effects)
-            .expect("rules program tokens");
+        let clause_positions = if intervening_if {
+            writer.append_intervening_program(effects)
+        } else {
+            writer.append_effect_program(effects)
+        }
+        .expect("rules program tokens");
         let (tokens, clause_references) = writer.into_program_tokens();
         Self {
             tokens,
@@ -326,6 +337,17 @@ impl ProgramProjection {
 impl ContinuationFrame {
     fn own_program(&mut self, effects: &[crate::state::ability::Effect]) {
         self.set_program(ProgramProjection::of(effects));
+    }
+
+    fn own_trigger_program(
+        &mut self,
+        rule: crate::state::ability::TriggerRule<'_>,
+        chosen_modes: Option<&[usize]>,
+    ) {
+        self.set_program(ProgramProjection::with_clause_layout(
+            &rule.shown(chosen_modes),
+            rule.intervening_if.is_some(),
+        ));
     }
 
     fn own_spell_program(
@@ -439,6 +461,34 @@ impl Game {
         &printed == ability
     }
 
+    // 0.4.0 compatibility: recover the program as the legacy fact writer did
+    // at activation, before payment can change its source or grantor.
+    pub(crate) fn legacy_activation_catalog_program(
+        &self,
+        object: ObjectId,
+        face: crate::state::card::CardDefId,
+        inherited: Option<crate::state::card::CardDefId>,
+        index: usize,
+        ability: &crate::state::card::ActivatedAbilityDefinition,
+    ) -> bool {
+        let definition = if let Some(grant) = ability.granted_by {
+            self.state
+                .object(grant.grantor)
+                .ok()
+                .and_then(|source| source.attached_grants().nth(grant.index))
+        } else {
+            self.source_face(object, face).and_then(|source| {
+                source.activated_abilities.get(index).or_else(|| {
+                    crate::cards::content_pack::default_content_pack()
+                        .definition(inherited?)?
+                        .activated_abilities
+                        .get(index.checked_sub(source.activated_abilities.len())?)
+                })
+            })
+        };
+        definition.is_some_and(|definition| definition.effects == ability.effects)
+    }
+
     fn activation_program(
         &self,
         source: ActivationSource,
@@ -452,6 +502,7 @@ impl Game {
         };
         if object.is_none_or(|object| !self.activation_catalog_program(object, index, ability)) {
             frame.own_program(&ability.effects);
+            frame.program_requires_joins = true;
         }
     }
 
@@ -617,11 +668,19 @@ impl Game {
             .enumerate()
             .map(|(index, target)| ClauseTarget {
                 reference: self.target_reference(*target, viewer),
+                stack_object_id: self.targeted_stack_ability(*target),
                 clause: clauses.get(index).copied().unwrap_or(0),
                 legal_at_resolution_start: None,
                 division: divisions.get(index).copied().unwrap_or(0),
             })
             .collect()
+    }
+
+    fn targeted_stack_ability(&self, target: Target) -> Option<i32> {
+        let Target::StackAbility(id) = target else {
+            return None;
+        };
+        self.stack_index_of(target).map(|_| id.0 as i32)
     }
 
     /// The native observation owns the result. Nonacting viewers receive only
@@ -885,8 +944,8 @@ impl Game {
                     context: trigger.context.map(|t| self.target_reference(t, viewer)),
                     ..ContinuationFrame::default()
                 };
-                if let Some(program) = self.pending_trigger_program(trigger) {
-                    frame.own_program(&program);
+                if let Some(rule) = self.pending_trigger_program(trigger) {
+                    frame.own_trigger_program(rule, trigger.final_modes());
                     frame.program_requires_joins =
                         trigger.inline_effects.is_some() && !trigger.program;
                 }
@@ -956,8 +1015,9 @@ impl Game {
             }
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
-                if ability.program {
+                if ability.program || ability.program_requires_joins {
                     frame.own_program(&ability.effects);
+                    frame.program_requires_joins = ability.program_requires_joins;
                 }
                 frame.source = self.visible_reference(ability.source_object(), viewer);
                 frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
@@ -968,8 +1028,8 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                if let Some(program) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    frame.own_program(&program);
+                if let Some(rule) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    frame.own_trigger_program(rule, Some(&ability.chosen_modes));
                     frame.program_requires_joins =
                         ability.inline_effects.is_some() && !ability.program;
                 }
@@ -1226,6 +1286,7 @@ impl Game {
                 .iter()
                 .map(|slot| ClauseTarget {
                     reference: self.target_reference(slot.target, viewer),
+                    stack_object_id: self.targeted_stack_ability(slot.target),
                     clause: slot.requirement,
                     legal_at_resolution_start: Some(slot.legal),
                     division: slot.division,
@@ -1235,8 +1296,14 @@ impl Game {
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
         };
-        if !effect.program.is_empty() {
-            frame.own_program(&effect.program);
+        if let Some(program) = &effect.retained_activation_program {
+            frame.own_program(program);
+            frame.program_requires_joins = true;
+        } else if !effect.program.is_empty() {
+            frame.set_program(ProgramProjection::with_clause_layout(
+                &effect.program,
+                effect.program_has_intervening_if,
+            ));
         }
         super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
@@ -1500,16 +1567,22 @@ pub fn encode_rows(
     objects: &std::collections::HashMap<i32, i32>,
 ) -> Result<Vec<[i64; RELATION_DIM]>, ObservationEncodeError> {
     let mut rows = Vec::new();
-    relation_rows(frames, viewer, objects, &[], |row| {
-        rows.push(*row);
-        Ok(())
-    })?;
+    relation_rows(
+        frames,
+        viewer,
+        objects,
+        &StackAssociations::default(),
+        |row| {
+            rows.push(*row);
+            Ok(())
+        },
+    )?;
     Ok(rows)
 }
 
 pub(super) fn write_rows(
     frames: &[ContinuationFrame],
-    stack_rows: &[Option<usize>],
+    stack: &StackAssociations,
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
     capacity: usize,
@@ -1517,7 +1590,7 @@ pub(super) fn write_rows(
 ) -> Result<usize, ObservationEncodeError> {
     check_capacity("continuation relations", relation_count(frames), capacity)?;
     let mut slot = 0;
-    relation_rows(frames, viewer, objects, stack_rows, |row| {
+    relation_rows(frames, viewer, objects, stack, |row| {
         out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
         slot += 1;
         Ok(())
@@ -1525,21 +1598,43 @@ pub(super) fn write_rows(
     Ok(slot)
 }
 
+#[derive(Default)]
+pub(crate) struct StackAssociations {
+    pub(crate) frame_rows: Vec<Option<usize>>,
+    ability_rows: std::collections::HashMap<i32, usize>,
+}
+
 /// Check that separately captured frames describe the same public stack.
-pub(crate) fn stack_rows(
+pub(crate) fn stack_associations(
     obs: &super::observation::Observation,
-) -> Result<Vec<Option<usize>>, String> {
+) -> Result<StackAssociations, String> {
     use super::observation::StackObjectKindData;
+    let mut associations = StackAssociations::default();
+    for target in obs.continuation.iter().flat_map(|frame| &frame.targets) {
+        if let Some(id) = target.stack_object_id {
+            let slot = obs
+                .stack_objects
+                .iter()
+                .position(|object| {
+                    object.stack_object_id == id && object.kind != StackObjectKindData::Spell
+                })
+                .ok_or_else(|| {
+                    format!("invalid continuation stack association for targeted ability {id}")
+                })?;
+            associations.ability_rows.insert(id, slot);
+        }
+    }
     // Historical continuations have no association witness.
     if obs
         .continuation
         .iter()
         .all(|frame| frame.stack_object_id.is_none())
     {
-        return Ok(Vec::new());
+        return Ok(associations);
     }
     let mut seen = std::collections::HashSet::new();
-    obs.continuation
+    associations.frame_rows = obs
+        .continuation
         .iter()
         .map(|frame| {
             let Some(id) = frame.stack_object_id else {
@@ -1569,7 +1664,8 @@ pub(crate) fn stack_rows(
             }
             Ok(Some(slot))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(associations)
 }
 
 fn relation_count(frames: &[ContinuationFrame]) -> usize {
@@ -1593,7 +1689,7 @@ fn relation_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
-    stack_rows: &[Option<usize>],
+    stack: &StackAssociations,
     mut emit: impl FnMut(&[i64; RELATION_DIM]) -> Result<(), ObservationEncodeError>,
 ) -> Result<(), ObservationEncodeError> {
     let link = |reference: VisibleReference| {
@@ -1639,7 +1735,8 @@ fn relation_rows(
         header[relation::DIVISION] = i64::from(frame.division_remaining);
         header[relation::ASKS] = i64::from(frame.asks);
         header[relation::READS_OWN_PROGRAM] = i64::from(frame.reads_own_program);
-        header[relation::STACK] = stack_rows
+        header[relation::STACK] = stack
+            .frame_rows
             .get(index)
             .copied()
             .flatten()
@@ -1650,10 +1747,11 @@ fn relation_rows(
                                  clause: usize,
                                  ordinal: usize,
                                  legal: Option<bool>,
-                                 division: i32| {
+                                 division: i32,
+                                 stack: i64| {
             let mut row = header;
             row[relation::KIND] = kind;
-            row[relation::STACK] = 0;
+            row[relation::STACK] = stack;
             row[relation::LEGAL_AT_RESOLUTION_START] =
                 legal.map_or(0, |value| if value { 1 } else { 2 });
             row[relation::CLAUSE] = clause as i64 + 1;
@@ -1678,13 +1776,17 @@ fn relation_rows(
                 ordinal,
                 target.legal_at_resolution_start,
                 target.division,
+                target
+                    .stack_object_id
+                    .and_then(|id| stack.ability_rows.get(&id))
+                    .map_or(0, |&slot| slot as i64 + 1),
             )?;
         }
         if let Some(target) = frame.context {
-            reference_row(3, target, 0, 0, None, 0)?;
+            reference_row(3, target, 0, 0, None, 0, 0)?;
         }
         if let Some(target) = frame.sacrifice {
-            reference_row(4, target, 0, 0, None, 0)?;
+            reference_row(4, target, 0, 0, None, 0, 0)?;
         }
         for (ordinal, reference) in frame.effect_execution_references.iter().enumerate() {
             reference_row(
@@ -1694,13 +1796,14 @@ fn relation_rows(
                 ordinal,
                 None,
                 0,
+                0,
             )?;
         }
         if let Some(definition) = frame.inherited_from {
-            reference_row(7, definition, 0, 0, None, 0)?;
+            reference_row(7, definition, 0, 0, None, 0, 0)?;
         }
         for (ordinal, reference) in frame.remembered.iter().enumerate() {
-            reference_row(8, *reference, 0, ordinal, None, 0)?;
+            reference_row(8, *reference, 0, ordinal, None, 0, 0)?;
         }
         if let Some(frequency) = frame.delayed_frequency {
             let mut row = header;
@@ -2086,7 +2189,14 @@ mod tests {
         let frames = vec![ContinuationFrame::default(); 66];
         let mut out = super::super::observation_rows::InputRows::default();
         assert!(matches!(
-            write_rows(&frames, 0, &HashMap::new(), 64, &mut out),
+            write_rows(
+                &frames,
+                &StackAssociations::default(),
+                0,
+                &HashMap::new(),
+                64,
+                &mut out
+            ),
             Err(super::super::observation_encoder::ObservationEncodeError::Capacity { .. })
         ));
     }
@@ -2105,6 +2215,7 @@ mod tests {
                         ..VisibleReference::default()
                     },
                     clause: 0,
+                    stack_object_id: None,
                     legal_at_resolution_start: None,
                     division: 0,
                 },
@@ -2114,6 +2225,7 @@ mod tests {
                         ..VisibleReference::default()
                     },
                     clause: 1,
+                    stack_object_id: None,
                     legal_at_resolution_start: None,
                     division: 0,
                 },
@@ -2121,10 +2233,11 @@ mod tests {
             ..ContinuationFrame::default()
         }];
         let mut left = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), 64, &mut left).unwrap();
+        let stack = StackAssociations::default();
+        write_rows(&frames, &stack, 0, &HashMap::new(), 64, &mut left).unwrap();
         frames[0].targets.reverse();
         let mut right = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), 64, &mut right).unwrap();
+        write_rows(&frames, &stack, 0, &HashMap::new(), 64, &mut right).unwrap();
         assert_ne!(left.rows("relations"), right.rows("relations"));
         assert_eq!(
             &left.row("relations", 0)[12..19],
@@ -2133,7 +2246,7 @@ mod tests {
         assert_eq!(left.row("relations", 0)[19], 1.);
         assert_eq!(&left.row("relations", 3)[26..28], &[1., 3.]);
         let mut empty = super::super::observation_rows::InputRows::default();
-        write_rows(&[], 0, &HashMap::new(), 64, &mut empty).unwrap();
+        write_rows(&[], &stack, 0, &HashMap::new(), 64, &mut empty).unwrap();
         assert_eq!(empty.count("relations"), 0);
     }
 }
