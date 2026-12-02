@@ -3,7 +3,7 @@ use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
     ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
@@ -1352,7 +1352,10 @@ fn midnight_snack() -> CardDefinition {
                 sacrifice_source: true,
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
-                    amount: EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                    amount: EffectValue::TurnHistory {
+                        who: PlayerSelector::You,
+                        count: TurnCount::LifeGained,
+                    },
                 }],
                 ..Default::default()
             }],

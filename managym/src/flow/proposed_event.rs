@@ -1129,7 +1129,9 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    self.state.turn.history[controller.0].permanents_sacrificed += 1;
+                    self.state
+                        .turn_history_mut(controller)
+                        .permanents_sacrificed += 1;
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,

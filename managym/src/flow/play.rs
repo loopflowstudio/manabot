@@ -1664,7 +1664,7 @@ impl Game {
         spell.mode = mode;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;
-        let total = &mut self.state.turn.history[player.0].mana_spent_casting;
+        let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
         let spend_after = *total;

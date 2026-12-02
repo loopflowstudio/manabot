@@ -3477,14 +3477,16 @@ impl Game {
         fork.run_frame(frame);
         let before = self.state.revisions();
         let after = fork.state.revisions();
-        // A replacement choice or a write beyond the payer's life needs a
-        // game transition before it can be included in the payment witness.
+        // A replacement choice or a write beyond the payer's life and its
+        // turn history needs a game transition before it can be included in
+        // the payment witness.
         if fork.state.suspended_decision.is_some()
             || fork.is_game_over()
             || self.state.players[1 - player.0].life != fork.state.players[1 - player.0].life
             || before
                 != (crate::flow::game::Revisions {
                     life: before.life,
+                    history: before.history,
                     ..after
                 })
         {

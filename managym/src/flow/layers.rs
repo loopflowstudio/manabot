@@ -479,13 +479,10 @@ impl ReadSet {
                 self.selector(of);
             }
             EffectValue::DistinctManaValues { of } => self.selector(of),
-            EffectValue::LifeTotal(_)
-            | EffectValue::LifeAboveStarting(_)
-            | EffectValue::LifeGainedThisTurn(_)
-            | EffectValue::LifeLostThisTurn(_) => self.state.life = true,
-            EffectValue::CardsDiscardedThisTurn(_)
-            | EffectValue::CardsFromLibraryToGraveyardThisTurn(_)
-            | EffectValue::CreaturesDiedThisTurn => self.state.history = true,
+            EffectValue::LifeTotal(_) | EffectValue::LifeAboveStarting(_) => self.state.life = true,
+            EffectValue::TurnHistory { .. }
+            | EffectValue::CardsDrawnMinus { .. }
+            | EffectValue::PermanentsSacrificedThisTurn => self.state.history = true,
             _ => {}
         }
     }
@@ -538,14 +535,22 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
-            Condition::PerformedThisTurn { .. }
+            Condition::AttackedThisTurn
+            | Condition::LandEnteredThisTurn
+            | Condition::CardsDrawnAtLeast { .. }
+            | Condition::BentAllFourThisTurn
+            | Condition::SacrificedThisTurnAtLeast { .. }
+            | Condition::PermanentLeftThisTurn { .. }
+            | Condition::WarpedThisTurn { .. }
+            | Condition::OpponentLostLifeThisTurnAtLeast { .. }
+            | Condition::DealtNoncombatDamage { .. }
+            | Condition::PerformedThisTurn { .. }
             | Condition::SourceDealtCombatDamage
             | Condition::CreatureDiedThisTurn => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::LifeAtLeast { .. }
-            | Condition::AtMostHalfStartingLife
-            | Condition::DealtNoncombatDamage { .. }
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. } => self.state.life = true,
+            Condition::LifeAtLeast { .. } | Condition::AtMostHalfStartingLife => {
+                self.state.life = true
+            }
             Condition::SourceCountersAtLeast { .. } | Condition::AttachedCountersAtLeast { .. } => {
                 self.state.counters = true
             }

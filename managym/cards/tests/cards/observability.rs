@@ -76,7 +76,7 @@ use managym::{
             DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
             KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
             Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
@@ -2219,7 +2219,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CostsLess {
             amount: EffectValue::Fixed(3),
             condition: Some(Condition::compare(
-                EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::LifeGained,
+                },
                 managym::state::ability::CompareOp::Ge,
                 3,
             )),

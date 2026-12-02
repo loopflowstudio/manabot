@@ -342,10 +342,14 @@ impl Game {
             }
             let drawn = self.put_library_top_in_hand(object);
             self.capture_drawing = None;
-            self.state.turn.history[player.0].cards_drawn += 1;
+            let nth_this_turn = {
+                let history = self.state.turn_history_mut(player);
+                history.cards_drawn += 1;
+                history.cards_drawn
+            };
             self.emit(GameEvent::CardDrawn {
                 player,
-                nth_this_turn: self.state.turn.history[player.0].cards_drawn,
+                nth_this_turn,
             });
             self.presentation_drawn(player, drawn, draw_step);
         }
@@ -602,7 +606,9 @@ impl Game {
         }
         match &event {
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
-                self.state.turn.history[player.0].loyalty_abilities_activated += 1;
+                self.state
+                    .turn_history_mut(*player)
+                    .loyalty_abilities_activated += 1;
             }
             GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
             GameEvent::Surveilled { player } => {
@@ -1134,7 +1140,7 @@ impl Game {
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
             if self.state[object_id].types.is_land() {
-                self.state.turn.history[holder.0].land_entered = true;
+                self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
                 self.prepare_inset(object_id);

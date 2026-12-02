@@ -397,42 +397,21 @@ impl Game {
                 .map(|id| self.permanent_mana_value(id))
                 .collect::<std::collections::BTreeSet<_>>()
                 .len() as i32,
-            EffectValue::LifeTotal(who)
-            | EffectValue::LifeGainedThisTurn(who)
-            | EffectValue::LifeLostThisTurn(who)
-            | EffectValue::CardsDiscardedThisTurn(who)
-            | EffectValue::CardsFromLibraryToGraveyardThisTurn(who)
-            | EffectValue::LoyaltyActivationsThisTurn(who)
-            | EffectValue::LifeAboveStarting(who) => self
+            EffectValue::LifeTotal(who) | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
                 .into_iter()
-                .map(|player| match value {
-                    EffectValue::LifeTotal(_) => self.state.players[player.0].life,
-                    EffectValue::LifeAboveStarting(_) => {
-                        let player = &self.state.players[player.0];
-                        player.life.saturating_sub(player.starting_life)
+                .map(|player| {
+                    let player = &self.state.players[player.0];
+                    match value {
+                        EffectValue::LifeTotal(_) => player.life,
+                        _ => player.life.saturating_sub(player.starting_life),
                     }
-                    EffectValue::LifeGainedThisTurn(_) => {
-                        self.state.turn.history[player.0].life_gained as i32
-                    }
-                    EffectValue::CardsDiscardedThisTurn(_) => {
-                        self.state.turn.history[player.0].cards_discarded as i32
-                    }
-                    EffectValue::CardsFromLibraryToGraveyardThisTurn(_) => {
-                        self.state.turn.history[player.0].cards_from_library_to_graveyard as i32
-                    }
-                    EffectValue::LoyaltyActivationsThisTurn(_) => {
-                        self.state.turn.history[player.0].loyalty_abilities_activated as i32
-                    }
-                    _ => self.state.turn.history[player.0].life_lost as i32,
                 })
                 .sum(),
-            EffectValue::CreaturesDiedThisTurn => self
-                .state
-                .turn
-                .history
-                .iter()
-                .map(|history| history.creatures_died as i32)
+            EffectValue::TurnHistory { who, count } => self
+                .selected_players(who, frame)
+                .into_iter()
+                .map(|player| self.state.turn.history[player.0].count(*count) as i32)
                 .sum(),
             EffectValue::SpellManaSpent(of) | EffectValue::SpellManaValue(of) => {
                 // A chosen or triggering spell keeps its exact identity after a counter.

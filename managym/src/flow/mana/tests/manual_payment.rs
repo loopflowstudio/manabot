@@ -15,6 +15,7 @@ use crate::{
     state::{
         ability::{
             Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+            TurnCount,
         },
         card::{
             ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform,
@@ -546,7 +547,10 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         source: DamageSource::any(Actor::You),
         recipient: DamageRecipient::any(Actor::You),
         combat: Some(false),
-        transform: DamageTransform::add(EffectValue::LifeGainedThisTurn(PlayerSelector::You)),
+        transform: DamageTransform::add(EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::LifeGained,
+        }),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("GGR"),

@@ -677,11 +677,12 @@ impl PendingChoice {
 ///   stun counter advances `counters`.
 /// - `triggers`: the trigger-source index (`TriggerIndex`): which battlefield
 ///   permanents have triggered abilities, printed or granted.
-/// - `life`: life totals, this turn's life gain/loss totals, and noncombat
-///   damage to players, which a static condition may read ("as long as you have 25 or more life");
-///   compared like `mana_pools`.
-/// - `history`: committed turn facts and combat damage dealt by a
-///   battlefield incarnation, checked by history-dependent layers.
+/// - `life`: life totals, which a static condition may read ("as long as
+///   you have 25 or more life"); compared like `mana_pools`.
+/// - `history`: committed turn facts (`PlayerTurnHistory`, written only
+///   through `turn_history_mut`, life gained and lost and noncombat damage
+///   taken included) and combat damage dealt by a battlefield incarnation,
+///   checked by history-dependent layers.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
 ///   inspects counters; `+1/+1`, `-1/-1`, and keyword counters advance
@@ -836,8 +837,8 @@ impl TrackedState {
             .map(|player| &mut player.life)
     }
 
-    /// Record a committed life change in turn history, advancing `life` only.
-    /// Returns the turn's 1-based gain ordinal when life increased.
+    /// Record a committed life change in turn history. Returns the turn's
+    /// 1-based gain ordinal when life increased.
     pub(crate) fn record_life_change(
         &mut self,
         player: PlayerId,
@@ -847,8 +848,7 @@ impl TrackedState {
         if new == old {
             return None;
         }
-        self.revisions.life += 1;
-        let history = &mut self.state.turn.history[player.0];
+        let history = self.turn_history_mut(player);
         if new > old {
             history.life_gained += old.abs_diff(new);
             history.life_gains += 1;
@@ -880,6 +880,7 @@ impl TrackedState {
         if self.state.turn.turn_number != turn_number {
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
+            self.revisions.history += 1;
         }
     }
 
@@ -937,17 +938,14 @@ impl TrackedState {
         }
     }
 
+    /// The one write path for this turn's `PlayerTurnHistory`, advancing
+    /// `history` only. Every reader of these facts declares `history`.
     pub(crate) fn turn_history_mut(
         &mut self,
         player: PlayerId,
     ) -> &mut super::turn::PlayerTurnHistory {
         self.revisions.history += 1;
         &mut self.state.turn.history[player.0]
-    }
-
-    pub(crate) fn record_noncombat_damage_taken(&mut self, player: PlayerId, amount: u32) {
-        self.revisions.life += 1;
-        self.state.turn.history[player.0].noncombat_damage_taken += amount;
     }
 
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {

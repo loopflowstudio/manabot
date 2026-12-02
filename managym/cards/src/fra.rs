@@ -6,7 +6,7 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
@@ -1997,7 +1997,10 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     Per::Batch,
                 ),
                 intervening_if: Some(Condition::compare(
-                    EffectValue::LoyaltyActivationsThisTurn(PlayerSelector::You),
+                    EffectValue::TurnHistory {
+                        who: PlayerSelector::You,
+                        count: TurnCount::LoyaltyActivations,
+                    },
                     CompareOp::Ge,
                     1,
                 )),
@@ -2125,7 +2128,7 @@ fn jiang_yanggu_alone() -> CardDefinition {
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::CardsDiscardedThisTurn(PlayerSelector::You),
+                        EffectValue::TurnHistory { who: PlayerSelector::You, count: TurnCount::CardsDiscarded },
                     ),
                 ],
             }],
@@ -3526,7 +3529,7 @@ fn cruel_calculations() -> CardDefinition {
             spell_effects: vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::Player),
                 effects: vec![Effect::DrawCards {
-                    count: EffectValue::CardsFromLibraryToGraveyardThisTurn(PlayerSelector::TargetClause(0)),
+                    count: EffectValue::TurnHistory { who: PlayerSelector::TargetClause(0), count: TurnCount::CardsFromLibraryToGraveyard },
                 }],
             }],
             text_box: "Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn.".into(),
@@ -3662,7 +3665,7 @@ fn darklight_phoenix() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::beginning_of(TurnStep::Combat, Actor::You)),
                 },
-                intervening_if: Some(Condition::compare(EffectValue::CreaturesDiedThisTurn, CompareOp::Ge, 2)),
+                intervening_if: Some(Condition::compare(EffectValue::TurnHistory { who: PlayerSelector::EachPlayer, count: TurnCount::CreaturesDied }, CompareOp::Ge, 2)),
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
             }],
             text_box: "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.".into(),
@@ -4108,7 +4111,10 @@ fn germinate_recruits() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens(
                 "token.cadet",
-                EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::LifeGained,
+                },
             )],
             text_box: text_box.into(),
             ..Default::default()

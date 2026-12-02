@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
-    ability::{Actor, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration},
+    ability::{Actor, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount},
     game_object::{ObjectId, PlayerId},
     predicate::CardPredicate,
 };
@@ -194,6 +194,17 @@ pub struct PlayerTurnHistory {
 }
 
 impl PlayerTurnHistory {
+    pub fn count(&self, count: TurnCount) -> u32 {
+        match count {
+            TurnCount::LifeGained => self.life_gained,
+            TurnCount::LifeLost => self.life_lost,
+            TurnCount::LoyaltyActivations => self.loyalty_abilities_activated,
+            TurnCount::CardsDiscarded => self.cards_discarded,
+            TurnCount::CardsFromLibraryToGraveyard => self.cards_from_library_to_graveyard,
+            TurnCount::CreaturesDied => self.creatures_died,
+        }
+    }
+
     pub fn performed(&self, action: KeywordAction) -> bool {
         match action {
             KeywordAction::Search => self.searched_library,
@@ -742,5 +753,34 @@ mod schedule_tests {
         turn.current_step = 4;
         turn.advance_step();
         assert!(turn.public_schedule().current_combat.is_none());
+    }
+
+    fn finish_turn(turn: &mut TurnState) {
+        let number = turn.turn_number;
+        while turn.turn_number == number {
+            turn.advance_step();
+        }
+    }
+
+    /// "Last turn" is the immediately preceding turn, an extra turn included,
+    /// and a turn two turns back reads nothing.
+    #[test]
+    fn last_turn_history_is_the_immediately_preceding_turn_across_an_extra_turn() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.history[1].noncombat_damage_taken = 3;
+        turn.history[0].cards_discarded = 2;
+        turn.extra_turns.push(PlayerId(0));
+
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(0), "extra turn");
+        assert_eq!(turn.noncombat_damage_taken_last_turn(PlayerId(1)), 3);
+        let last = turn.histories(HistoryTurn::LastTurn).unwrap();
+        assert_eq!(last[0].count(TurnCount::CardsDiscarded), 2);
+        assert_eq!(turn.history, [PlayerTurnHistory::default(); 2]);
+
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(1));
+        assert_eq!(turn.noncombat_damage_taken_last_turn(PlayerId(1)), 0);
+        assert!(turn.histories(HistoryTurn::LastTurn).is_none());
     }
 }

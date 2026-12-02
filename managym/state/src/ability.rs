@@ -866,6 +866,23 @@ pub enum TurnStep {
     End,
 }
 
+/// A per-player count of this turn's committed events, as
+/// `PlayerTurnHistory` records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TurnCount {
+    /// Total life gained (CR 119.3).
+    LifeGained,
+    /// Total life lost (CR 119.3), from damage, payment or a lower set total.
+    LifeLost,
+    /// Loyalty abilities activated (CR 606), wherever their sources are now.
+    LoyaltyActivations,
+    CardsDiscarded,
+    /// Actual moves from the player's library to their graveyard.
+    CardsFromLibraryToGraveyard,
+    /// Creatures that died under the player's control (CR 700.4).
+    CreaturesDied,
+}
+
 /// The turn whose completed events a condition reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum HistoryTurn {
@@ -1054,11 +1071,13 @@ impl Aggregate {
 /// A resolution-time quantity relative to the effect controller.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
-    CardsDiscardedThisTurn(PlayerSelector),
-    /// Actual moves from the selected players' libraries to their graveyards.
-    CardsFromLibraryToGraveyardThisTurn(PlayerSelector),
-    /// Creatures that died under any player's control this turn (CR 700.4).
-    CreaturesDiedThisTurn,
+    /// A count from this turn's history, summed over the selected players
+    /// ("life you gained this turn"; "creatures that died this turn" sums
+    /// every player's).
+    TurnHistory {
+        who: PlayerSelector,
+        count: TurnCount,
+    },
     /// The amount assigned to this target as the spell was cast.
     TargetShare,
     Property {
@@ -1067,11 +1086,6 @@ pub enum EffectValue {
         aggregate: Aggregate,
     },
     LifeTotal(PlayerSelector),
-    LifeGainedThisTurn(PlayerSelector),
-    LifeLostThisTurn(PlayerSelector),
-    /// Loyalty abilities the players activated this turn (CR 606,
-    /// `PlayerTurnHistory::loyalty_abilities_activated`).
-    LoyaltyActivationsThisTurn(PlayerSelector),
     /// How much more life the players have than their starting life totals
     /// (CR 103.4): "at least 10 life more than your starting life total";
     /// negative when below it.
@@ -3518,15 +3532,13 @@ impl EffectValue {
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
-            Self::LifeTotal(who)
-            | Self::LifeLostThisTurn(who)
-            | Self::LifeGainedThisTurn(who)
-            | Self::CardsDiscardedThisTurn(who)
-            | Self::CardsFromLibraryToGraveyardThisTurn(who)
-            | Self::LoyaltyActivationsThisTurn(who)
-            | Self::LifeAboveStarting(who) => {
+            Self::LifeTotal(who) | Self::LifeAboveStarting(who) => {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
             }
+            Self::TurnHistory { who, .. } => !matches!(
+                who,
+                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
+            ),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctManaValues { of } => match of.as_ref() {

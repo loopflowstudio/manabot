@@ -9,7 +9,7 @@ use crate::state::{
         DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
         Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1443,28 +1443,30 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "how much more life {} has than their starting life total",
             player_description(who)
         ),
-        EffectValue::LifeGainedThisTurn(who) => {
-            format!("life gained this turn by {}", player_description(who))
-        }
-        EffectValue::CreaturesDiedThisTurn => "the number of creatures that died this turn".into(),
-        EffectValue::CardsFromLibraryToGraveyardThisTurn(who) => format!(
-            "the number of cards put into the graveyard from the library of {} this turn",
-            player_description(who)
-        ),
-        EffectValue::CardsDiscardedThisTurn(who) => {
-            format!(
-                "the number of cards discarded this turn by {}",
-                player_description(who)
-            )
-        }
-        EffectValue::LoyaltyActivationsThisTurn(who) => {
-            format!(
-                "loyalty abilities activated this turn by {}",
-                player_description(who)
-            )
-        }
-        EffectValue::LifeLostThisTurn(who) => {
-            format!("life lost this turn by {}", player_description(who))
+        EffectValue::TurnHistory {
+            who: PlayerSelector::EachPlayer,
+            count: TurnCount::CreaturesDied,
+        } => "the number of creatures that died this turn".into(),
+        EffectValue::TurnHistory { who, count } => {
+            let who = player_description(who);
+            match count {
+                TurnCount::LifeGained => format!("life gained this turn by {who}"),
+                TurnCount::LifeLost => format!("life lost this turn by {who}"),
+                TurnCount::LoyaltyActivations => {
+                    format!("loyalty abilities activated this turn by {who}")
+                }
+                TurnCount::CardsDiscarded => {
+                    format!("the number of cards discarded this turn by {who}")
+                }
+                TurnCount::CardsFromLibraryToGraveyard => format!(
+                    "the number of cards put into the graveyard from the library of {who} this turn"
+                ),
+                TurnCount::CreaturesDied => {
+                    format!(
+                        "the number of creatures that died under the control of {who} this turn"
+                    )
+                }
+            }
         }
         EffectValue::SpellManaValue(of) => {
             format!("mana value of {}", selector_description(triggering, of))

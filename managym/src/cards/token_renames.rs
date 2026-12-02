@@ -216,6 +216,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // One `EffectValue::TurnHistory { who, count: TurnCount }` reads every
+    // per-player turn count.
+    (Variant, "EffectValue::LifeGainedThisTurn", None),
+    (Structure, "/EffectValue::LifeGainedThisTurn", None),
+    (Variant, "EffectValue::LifeLostThisTurn", None),
+    (Structure, "/EffectValue::LifeLostThisTurn", None),
+    (Variant, "EffectValue::LoyaltyActivationsThisTurn", None),
+    (Structure, "/EffectValue::LoyaltyActivationsThisTurn", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] =

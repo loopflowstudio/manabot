@@ -134,8 +134,7 @@ impl Game {
                 }
                 let new_life = *life;
                 if !combat {
-                    self.state
-                        .record_noncombat_damage_taken(player, amount as u32);
+                    self.state.turn_history_mut(player).noncombat_damage_taken += amount as u32;
                 }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
