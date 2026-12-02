@@ -343,3 +343,56 @@ fn genesis_wave_simultaneous_entry_and_graveyard_rest() {
     assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, top[4]), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn cr_111_12_mimic_vat_needs_an_imprint_to_create_a_token() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, zone_of},
+        play::{activate, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Mimic Vat", "Bear Cub", "Gray Ogre"]);
+    let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let mut empty = s.clone();
+    activate(&mut empty, vat, 0);
+    spend_colorless(&mut empty);
+    settle(&mut empty);
+    assert_eq!(empty.zone_size(0, ZoneType::Battlefield), 1);
+    assert!(empty.game().state.delayed_triggers.is_empty());
+
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let cub_card = card_of(&s, cub);
+    move_card(&mut s, cub_card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.advance_until(
+        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
+        "expected Mimic Vat's imprint choice".into(),
+    );
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Exile));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.advance_until(
+        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
+        "expected Mimic Vat's imprint choice".into(),
+    );
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    assert_eq!(zone_of(&decline, cub_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&decline, ogre_card), Some(ZoneType::Graveyard));
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    activate(&mut s, vat, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(s.game().characteristics(copy).keywords.has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}

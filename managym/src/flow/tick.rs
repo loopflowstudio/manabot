@@ -101,7 +101,6 @@ impl Game {
         mut action_space: ActionSpace,
         aliases: crate::flow::interchangeable::ActionAliases,
     ) {
-        self.refresh_visible_library_tops();
         self.assert_library_knowledge();
         self.decision_epoch = self
             .decision_epoch
@@ -178,6 +177,7 @@ impl Game {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
+            self.refresh_visible_library_tops();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -459,35 +459,30 @@ impl Game {
                 let Some(blocker) = combat.blockers_to_declare.pop() else {
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let by_attacker = &self.state.combat.as_ref().unwrap().attacker_to_blockers;
-                    // CR 509.3a: a creature blocking several attackers still
-                    // blocks once.
-                    let mut blockers = Vec::new();
-                    for &blocker in by_attacker.values().flatten() {
-                        if !blockers.contains(&blocker) {
-                            blockers.push(blocker);
-                        }
-                    }
-                    let assignments = by_attacker
+                    let assignments: Vec<_> = combat
+                        .attacker_to_blockers
                         .iter()
-                        .filter_map(|(&attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(attacker)?;
+                        .filter(|(_, blockers)| !blockers.is_empty())
+                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
+                        .collect();
+                    let visible_assignments = assignments
+                        .iter()
+                        .filter_map(|(attacker, blockers)| {
+                            let attacker = self.permanent_event_ref(*attacker)?;
                             let blockers = blockers
                                 .iter()
-                                .copied()
-                                .filter_map(|blocker| self.permanent_event_ref(blocker))
+                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
                                 .collect::<Vec<_>>();
                             (!blockers.is_empty()).then_some((attacker, blockers))
                         })
                         .collect::<Vec<_>>();
-                    if !blockers.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlockersCommitted {
-                            player: defending,
-                            blockers,
-                        });
-                    }
                     if !assignments.is_empty() {
-                        self.emit_observation_event(GameEvent::BlockersDeclared { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                    }
+                    if !visible_assignments.is_empty() {
+                        self.emit_observation_event(GameEvent::BlockersDeclared {
+                            assignments: visible_assignments,
+                        });
                     }
                     return None;
                 };
@@ -501,7 +496,7 @@ impl Game {
             StepKind::Cleanup => {
                 let player = self.active_player();
                 let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |ability| {
+                    || self.has_functioning_static(Some(player), |_, ability| {
                         matches!(ability, StaticAbility::NoMaximumHandSize)
                     });
                 let hand_size = self.state.zones.size(ZoneType::Hand, player);
@@ -614,6 +609,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
+                    self.refresh_visible_library_tops();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.

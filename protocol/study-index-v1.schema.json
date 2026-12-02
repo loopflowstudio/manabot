@@ -2713,6 +2713,24 @@
           "format": "uint32",
           "minimum": 0
         },
+        "object_id": {
+          "description": "A spell's object id: the `id` of its card in the owner's `stack` list.\nOmitted for abilities and in frames recorded before it was carried.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "source_object": {
+          "description": "The `id` the board draws for an ability's source while that exact\nappearance is in a public zone, a spell on the stack included. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "source_permanent": {
           "type": [
             "integer",

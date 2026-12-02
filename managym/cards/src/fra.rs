@@ -643,13 +643,7 @@ fn pompous_battlemage() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -1371,10 +1365,7 @@ fn overwrite_the_multiverse() -> CardDefinition {
 fn plan_for_all_outcomes() -> CardDefinition {
     let text_box = "When this enchantment enters, the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library.\nWhenever you cast your first noncreature spell each turn, empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let spec = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     CardDefinition {
         key: "fra.plan_for_all_outcomes",
@@ -1490,7 +1481,11 @@ fn solve_for_disappointment() -> CardDefinition {
     let mut effects = vec![Effect::RevealHandDiscardChosen {
         target: TargetSpec::Opponent,
         predicate: CardPredicate {
-            not_card_types: vec![CardType::Land, CardType::Instant, CardType::Sorcery],
+            none_of: vec![
+                CardPredicate::card_type(CardType::Land),
+                CardPredicate::card_type(CardType::Instant),
+                CardPredicate::card_type(CardType::Sorcery),
+            ],
             ..Default::default()
         },
     }];
@@ -2301,7 +2296,7 @@ fn ajani_unrelenting() -> CardDefinition {
                             except: Some(Except::Matching {
                                 controlled_by: Actor::You,
                                 predicate: Box::new(CardPredicate {
-                                    token: Some(true),
+                                    token: true,
                                     ..Default::default()
                                 }),
                             }),
@@ -3689,7 +3684,7 @@ fn command_the_stage() -> CardDefinition {
                     ObjectSelector::Each {
                         of: Scope::YouControl,
                         predicate: CardPredicate {
-                            token: Some(true),
+                            token: true,
                             ..CardPredicate::subtype("Wizard")
                         },
                         except: Some(Except::CreatedThisWay),
@@ -3881,7 +3876,7 @@ fn tetsuko_umezawa_pursuer() -> CardDefinition {
                             },
                             false,
                         ),
-                        per: Per::Object,
+                        attacker: None,
                     },
                     intervening_if: None,
                     effects: vec![Effect::DealDamageToPlayer {
@@ -5091,10 +5086,7 @@ fn sphinx_of_false_conclusions() -> CardDefinition {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
                     },
-                    intervening_if: Some(Condition::TriggeringMatches(CardPredicate {
-                        token: Some(false),
-                        ..Default::default()
-                    })),
+                    intervening_if: Some(Condition::TriggeringMatches(CardPredicate::nontoken())),
                     effects: vec![Effect::CreateTokenCopy {
                         count: 1.into(),
                         of: ObjectSelector::Triggering,
@@ -5327,6 +5319,7 @@ fn basic_landcycling_two() -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
         discard_source: true,
+        cycling: true,
         mana_cost: ManaCost::parse("{2}"),
         effects: vec![Effect::search_library(
             CardPredicate::basic_land(),
@@ -6168,10 +6161,8 @@ fn archive_arbiter() -> CardDefinition {
                 modes: vec![
                     vec![Effect::destroy(ObjectSelector::Target(
                         TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                not_card_types: vec![CardType::Creature, CardType::Land],
-                                ..Default::default()
-                            },
+                            predicate: CardPredicate::noncreature()
+                                .and_not(CardPredicate::card_type(CardType::Land)),
                         },
                     ))],
                     vec![Effect::gain_life(4)],
@@ -6279,10 +6270,9 @@ fn arni_humble_scribe() -> CardDefinition {
         scryfall_id: "8e3a2239-9348-4639-9318-e9e35b2cf86b",
         printed: PrintedCharacteristics {
             abilities: vec![Ability::when_enters(
-                TriggerSubject::another_you_control(CardPredicate {
-                    token: Some(false),
-                    ..CardPredicate::creature()
-                }),
+                TriggerSubject::another_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                ),
                 vec![Effect::untap(ObjectSelector::This)],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -6510,7 +6500,7 @@ fn jiang_yanggu_never_alone() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::untap(ObjectSelector::each_you_control(
                         CardPredicate {
-                            token: Some(true),
+                            token: true,
                             ..Default::default()
                         },
                     ))],
@@ -6582,10 +6572,8 @@ fn yoshimaru_scrappy_stray() -> CardDefinition {
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            nonlegendary: true,
-                            ..CardPredicate::creature()
-                        },
+                        predicate: CardPredicate::creature()
+                            .and_not(CardPredicate::supertype("legendary")),
                     }),
                     CounterKind::PlusOnePlusOne,
                     1,

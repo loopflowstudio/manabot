@@ -12,7 +12,6 @@ from manabot.infra.config import ModelConfig
 from manabot.infra.run_settings import RunSettings
 from manabot.training.loops.minimal import MinimalConfig, train
 import managym
-from managym.academy.card_art import printings
 from managym.academy.launch import serve
 from scripts.release.academy_replay_smoke import write_example_trace
 
@@ -54,7 +53,8 @@ def main() -> None:
     jpeg = base64.b64decode(
         "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k="
     )
-    for printing in printings().values():
+    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    for printing in {row["scryfall_id"] for row in rows if row["scryfall_id"]}:
         (art_dir / f"{printing}-art.jpg").write_bytes(jpeg)
         (art_dir / f"{printing}-full.jpg").write_bytes(jpeg)
         (art_dir / f"{printing}.json").write_text(

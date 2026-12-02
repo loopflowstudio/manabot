@@ -579,6 +579,27 @@ benchmarks or demos, on local, CI or remote hosts. No CPU burners (`yes`),
 busy loops, stress tools or artificial resource pressure. Use controlled
 fixtures and injected measurements; see [TESTING.md](TESTING.md).
 
+**Keep full-size workloads off the development host.** The laptop runs many
+Tasks, builds and a person's applications at once, and one process that
+exhausts memory resets all of them. On 2026-12-01 a single local MLX
+self-play update (256 streams, w384l8 student with a w160l8 teacher) reached
+102.8 GiB on the 128 GiB M4 Max and reset the machine; Loopflow then restarted
+every interrupted run, including the one that caused it.
+
+- Run training updates, throughput benchmarks and learner probes at recipe
+  size (hundreds of streams, wide models) on a rented GPU. Locally run the
+  small fixtures in `tests/` and reduced shapes that preserve the comparison.
+- Before a local run larger than a test fixture, measure its peak RSS at a
+  small size (a few streams, one update) and scale only if the projected peak,
+  added to what the host is already using, leaves one eighth of its RAM free.
+  MLX and MPS allocations count: unified memory is host memory.
+- Start one such process at a time and never in a retry loop. After a kill,
+  hang or reset, read `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips`
+  before starting anything again, and move the workload off the host rather
+  than repeat it.
+- A plan that names the laptop as a measurement host states the expected peak
+  memory beside it.
+
 **No test runs for five minutes.** Keep learning tests bounded under CI's
 parallel workers. Use bucketed shapes for small boards when they preserve the
 comparison, and restore any Torch thread limit changed by the test.
@@ -764,7 +785,9 @@ Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
 or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
 not block previously playable cards from play; track those defects as bug
-Tasks. Playable does not mean bug-free. A test about one card goes in
+Tasks. Test a Comprehensive Rules example with the catalog cards it names.
+Define a missing card alongside the test. If it needs a whole new keyword
+mechanic, record that mechanic against the example in the ledger. A test about one card goes in
 `managym/cards/tests/cards/<set>.rs`, the set file of that card; engine rules
 stay in `managym/tests/rules/`, and shared scenario helpers live in
 `managym/tests/support/`. Keep decklists separate from behavior. Constructed

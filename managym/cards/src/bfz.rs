@@ -16,6 +16,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hedron_archive(),
         vampiric_rites(),
         stasis_snare(),
+        void_winnower(),
     ]
 }
 
@@ -145,6 +146,47 @@ fn stasis_snare() -> CardDefinition {
                 TargetSpec::CreatureOpponentControls,
                 1,
             )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn void_winnower() -> CardDefinition {
+    use managym_state::{
+        ability::Actor,
+        card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+    };
+    let even = CardPredicate {
+        even_mana_value: true,
+        ..Default::default()
+    };
+    let text_box = "Your opponents can't cast spells with even mana values. (Zero is even.)\nYour opponents can't block with creatures with even mana values.";
+    CardDefinition {
+        key: "bfz.void_winnower",
+        scryfall_id: "8cbedb0a-34ca-4d42-bb43-cbea0f3c6d02",
+        printed: PrintedCharacteristics {
+            name: "Void Winnower".into(),
+            mana_cost: Some(ManaCost::parse("{9}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Eldrazi".into()],
+            power: Some(11),
+            toughness: Some(9),
+            statics: vec![
+                StaticAbility::CantCast {
+                    who: Actor::Opponent,
+                    spells: even.clone(),
+                },
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::OpponentsControl(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..even
+                    }),
+                    kind: Restriction::CantBlock,
+                    unless: None,
+                }),
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

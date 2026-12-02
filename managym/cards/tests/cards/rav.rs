@@ -36,7 +36,7 @@ fn doubling_season_doubles_entry_lore_and_tokens_but_not_precombat_lore() {
     );
     s.game_mut().scenario_refresh_priority().unwrap();
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     // Use a second Saga with enough chapters remaining after its doubled entry.
     // Removing Doubling Season while placing then returning it isolates the
     // actual next precombat turn action from entry replacement.

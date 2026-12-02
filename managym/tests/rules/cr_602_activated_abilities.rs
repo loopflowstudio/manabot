@@ -303,3 +303,97 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     settle(&mut s);
     assert_eq!(s.game().state.turn.history[0].cards_drawn, 1);
 }
+
+#[test]
+fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
+    use crate::support::{
+        inspect::{card_of, tapped},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition, mana::ManaCost};
+
+    let mut s = five_color_unfunded_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let object = card_of(&s, artifact);
+    let object = &mut s.game_mut().state[object];
+    object.mana_abilities.clear();
+    object.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        tap_source: true,
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    s.set_player_mana_pool(0, "U");
+    assert!(!offers_ability(&mut s, artifact, 0));
+    s.set_player_mana_pool(0, "UU");
+    assert!(offers_ability(&mut s, artifact, 0));
+    activate(&mut s, artifact, 0);
+    assert!(tapped(&s, artifact));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.assert_life(0, 20);
+
+    s.set_player_mana_pool(0, "CC");
+    assert!(!offers_ability(&mut s, artifact, 0));
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{top_spell, zone_of},
+        play::{activate_card, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            card::{ActivatedAbilityDefinition, ActivationZone},
+            effect::Modification,
+            game_object::Target,
+            mana::ManaCost,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Bear Cub"]);
+    let sorcery = move_to_hand(&mut s, "Day of Judgment");
+    let definition = &mut s.game_mut().state[sorcery];
+    definition.spell_effects = vec![Effect::DrawCards { count: 2.into() }];
+    definition
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            discard_source: true,
+            cycling: true,
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![Effect::DrawCards { count: 1.into() }],
+            ..Default::default()
+        });
+    definition.abilities.push(Ability::Triggered {
+        condition: TriggerCondition::YouCycleThis,
+        intervening_if: None,
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::Creature),
+            Modification::pump(-1, -1),
+        )],
+    });
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let mut cast = s.clone();
+    cast_card(&mut cast, sorcery);
+    spend_colorless(&mut cast);
+    assert!(top_spell(&cast).targets.is_empty());
+
+    activate_card(&mut s, sorcery, 0);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, sorcery), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(bear).pt(), (1, 1));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+}

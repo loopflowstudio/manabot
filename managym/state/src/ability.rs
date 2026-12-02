@@ -220,6 +220,8 @@ pub enum TriggerCondition {
     /// "When you cast this spell" (CR 603.2): functions while the source is
     /// a spell on the stack, and its caster controls the trigger.
     YouCastThis,
+    /// "When you cycle this card" (CR 702.29c).
+    YouCycleThis,
     /// Spend the threshold mana on spells during one turn.
     Expend(u32),
     /// The inner condition only while the source permanent is attacking
@@ -263,10 +265,19 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// When a creature is declared as a blocker (CR 509.3a).
+    /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
+    /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
     Blocks {
         subject: TriggerSubject,
-        per: Per,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attacker: Option<CardPredicate>,
+    },
+    /// "Whenever [subject] becomes blocked" binds the attacker once. With a
+    /// `by` predicate, "becomes blocked by a creature" binds each matching blocker (CR 509.3c–d).
+    BecomesBlocked {
+        subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<CardPredicate>,
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
@@ -388,11 +399,14 @@ pub enum TriggerCondition {
         any_of: Vec<KeywordAction>,
     },
     /// "Whenever a [predicate] card is put into [whose] graveyard from
-    /// anywhere" (Bloodchief Ascension): once per card, never a token
+    /// anywhere" (Bloodchief Ascension) or except from a specific zone
+    /// (Disa the Restless): once per card, never a token
     /// (tokens are not cards); the graveyard's owner is "that player".
     PutIntoGraveyard {
         whose: Actor,
         predicate: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_from: Option<ZoneType>,
     },
     /// One or more physical cards leave the controller’s graveyard in one event.
     CardsLeaveYourGraveyard,
@@ -908,6 +922,7 @@ pub enum TurnStep {
     FirstMain,
     Combat,
     End,
+    EndOfCombat,
 }
 
 /// A per-player count of this turn's committed events, as
@@ -1227,6 +1242,8 @@ pub enum EffectValue {
     },
     /// Cards in `controller`'s hand.
     CardsInHand,
+    /// `controller`'s distinct declared attackers this turn (CR 508.1, 508.4).
+    CreaturesAttackedThisTurn,
     /// Number of objects named by a resolution result or selector.
     Objects {
         of: Box<ObjectSelector>,
@@ -2229,6 +2246,8 @@ pub enum Effect {
     /// (CR 115.7): to another legal target, if there is one.
     ChangeTarget {
         target: TargetSpec,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        may_keep: bool,
     },
     /// Learn, without a sideboard (1v1 constructed): "You may discard a
     /// card. If you do, draw a card."
@@ -2986,7 +3005,7 @@ impl Effect {
             }
             | Effect::MillUntil { player, .. } => player.target_spec(),
             Effect::ExileLinked { target, .. } => Some(target),
-            Effect::ChangeTarget { target }
+            Effect::ChangeTarget { target, .. }
             | Effect::OwnerPutsIntoLibrary { target, .. }
             | Effect::RevealHandDiscardChosen { target, .. } => Some(target),
             Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
@@ -3306,7 +3325,7 @@ impl Effect {
         let jace = CardPredicate {
             card_type: Some(super::card::CardType::Planeswalker),
             subtype: Some("Jace".into()),
-            token: Some(true),
+            token: true,
             ..Default::default()
         };
         vec![
@@ -3446,8 +3465,28 @@ impl Effect {
 
     /// Capture exact objects for one occurrence at the next end step.
     pub fn at_next_end_step(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
+        Self::when_next(
+            DelayedEvent::EndStep { your_turn: false },
+            remember,
+            effects,
+        )
+    }
+
+    pub fn at_end_of_combat(remember: ObjectSelector, effects: Vec<Effect>) -> Self {
+        Self::when_next(
+            DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::EndOfCombat,
+                Actor::AnyPlayer,
+            ))),
+            remember,
+            effects,
+        )
+    }
+
+    /// Bind the objects now for the first subsequent occurrence (CR 603.7).
+    pub fn when_next(event: DelayedEvent, remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::CreateDelayedTrigger {
-            event: DelayedEvent::EndStep { your_turn: false },
+            event,
             remember: Some(remember),
             effects,
             frequency: DelayedFrequency::Once,
@@ -3792,6 +3831,7 @@ impl TriggerCondition {
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
+            | Self::YouCycleThis
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
@@ -3799,6 +3839,7 @@ impl TriggerCondition {
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
             | Self::Blocks { .. }
+            | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

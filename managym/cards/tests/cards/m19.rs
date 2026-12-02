@@ -61,7 +61,7 @@ fn token_producer_heroic_reinforcements() {
         .keywords
         .has(managym::state::card::Keyword::Haste));
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
-    for id in s.battlefield_permanents_named(0, "Soldier") {
+    for id in s.battlefield_permanents_named(0, "Soldier Token") {
         let face = s.game().characteristics(id);
         assert_eq!(face.pt(), (1, 1));
         assert!(!face.keywords.has(managym::state::card::Keyword::Haste));
@@ -86,7 +86,7 @@ fn token_producer_lathliss_dragon_queen() {
     crate::support::play::activate(&mut s, queen, 0);
     crate::support::play::settle(&mut s);
     assert_eq!(s.game().characteristics(queen).pt(), (7, 6));
-    for name in ["Shivan Dragon", "Dragon"] {
+    for name in ["Shivan Dragon", "Dragon Token"] {
         let dragon = crate::support::inspect::permanent_named(&s, name);
         assert_eq!(s.game().characteristics(dragon).pt(), (6, 5));
     }

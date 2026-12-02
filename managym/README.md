@@ -398,8 +398,11 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
-Private moves discard uncertain locations; both world samplers preserve the
-remaining facts. Search forks by full clone: clone the
+Private moves discard uncertain locations and both world samplers preserve the
+remaining facts. Under CR 401.5, a top card that changes during a cast,
+activation or special action stays concealed through costs and nested mana
+abilities. The engine reveals it when the enclosing operation commits if a
+rule grants that access. Search forks by full clone: clone the
 `Game` before a normal Command `apply` and compare `search_state::witness` to
 check that the source is unchanged. Exercise nested choices through Commands,
 not by direct calls to resolution helpers.
@@ -462,6 +465,53 @@ failure remains historical evidence; this bounded pass does not certify all
 payment rules. See the audit's
 [ownership review](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/unification.md)
 before using its historical Task attribution.
+
+### Comprehensive Rules example ledger
+
+The ledger tracks all 278 worked examples in the Comprehensive Rules effective
+2026-11-06. Each JSON line records the rule, its one-based example number
+`n`, a one-line paraphrase and a status. Rows follow rules order.
+[Example ledger](tests/fixtures/cr_examples.jsonl) · [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+```json
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+```
+
+| Status | Required fields and meaning |
+| --- | --- |
+| `tested` | `test` names an active, unconditional Rust test. Several examples may share one test. |
+| `bug` | `test` names a faithful reproduction with `#[ignore = "MTG-<number>: <reason>"]`. Record the issue ID on the test. Change the row to `tested` when the fix removes the ignore. |
+| `needs` | `needs` lists the missing mechanic or subsystem slugs, such as `["multi-kicker", "regeneration"]`. |
+| `out-of-scope` | `reason` explains why the example falls outside modeled two-player play. Current reasons are `multiplayer`, `table procedure` and `unmodeled casual variant`. |
+| `unreviewed` | The example awaits review. This status is valid only outside the guard’s reviewed sections. |
+
+Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs`
+with references of the form `rules::<module>::<function>`. Single-card
+scenarios go in `cards/tests/cards/<set>.rs` as `cards::<set>::<function>`.
+Define a missing card in its first-printing set when existing mechanics or
+a small shared primitive support the full card. Otherwise record what it needs.
+Keep the scenario faithful when it fails. Fix a small general engine bug
+in the same change, or file the bug and mark its row.
+
+Run the guard from the repository root. It checks the edition count, row order,
+ordinals, summaries, status fields and referenced tests. When a section is
+fully reviewed, add its number to the guard. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_examples)' --test-threads 2
+```
+
+To run one example, filter by function in the rules target or by set and
+function in its card test target. Use `--run-ignored all` to reproduce a
+tracked bug. [Card test roots](cards/tests/cards/README.md#test-roots)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_510_1c_elvish_regrower_damage_split)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2
+```
 
 ### Native allocator
 
@@ -955,8 +1005,12 @@ control or phases out and leaves combat.
 `Game::object_pt` reads contextual power and toughness in every zone: the layered view on
 the battlefield, and characteristic-defining abilities with the spell's
 controller or card's owner elsewhere (including outside the game). Zone
-filters use `object_matches_predicate`; printed-only matching belongs to
-structural definition checks and private layer stages. `LookAndSelect` names
+filters evaluate `CardPredicate` through `object_matches_predicate` with an
+`Asker` that identifies the ability source, resolution frame, or source-free
+rules operation. Printed-only matching belongs to structural definition
+checks and private layer stages. [Predicates](../docs/engine.md#predicates)
+
+`LookAndSelect` names
 whether the remainder is random; chosen order suspends on native
 `OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
 Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
@@ -1510,6 +1564,8 @@ Supported `Decision` kinds and grouped activation thresholds:
 - **Scry bottom order:** `ScryChoice.bottom` uses top-to-bottom reading order
   (`bottom[0]` is drawn first among bottomed cards and `bottom[-1]` sits on the
   very bottom of the library), matching `OrderLibraryChoice` with `end="bottom"`.
+- Each `OrderLibrary` choice records the next card in the order. The engine
+  places all the ordered cards after the final choice.
 - **Purity boundary:** A grouped choice covers consecutive steps of one decision
   by one player. Between step `i` and step `i+1` (while the group is still
   active), the compiler verifies that no `CardDrawn` or `CardRevealed` event

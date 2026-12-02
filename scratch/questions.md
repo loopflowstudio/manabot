@@ -107,3 +107,11 @@ generic offset value; fold `OpponentLostLifeThisTurnAtLeast` into
 Slice 13 (concept review `c74befa6d`, headless choice): threshold text uses
 digits ("2 or more creatures died this turn"), matching other generated
 descriptions, rather than Oracle words ("two or more").
+
+Sync onto `08818c023`: use the shared `BlocksAssigned` event and bind the
+FRA block trigger to the matching blocker's controller. Keep filtered discard
+costs and discard-batch bindings while adopting source-aware predicate
+matching and cycling. The shared basic landcycling helper marks every
+activation it builds as cycling. Thopter, Sculpture Treasure and Angel use the
+catalog's default token naming. Mowu and Lotus keep the names their creators give
+them. Replay main's Academy Commands to derive the merged fixture values.

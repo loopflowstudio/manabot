@@ -3,7 +3,7 @@
 //! `check_scryfall.py` beside these tests confirms names and sets online. The
 //! offline checks validate ids, definition keys, reprints and booster pools.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use managym_cards::{cards_in_booster, cards_printed_in, catalog, token_catalog};
 
@@ -188,4 +188,34 @@ fn every_token_key_is_a_unique_token_key() {
         assert!(!name.is_empty(), "{}", token.key);
         assert!(keys.insert(token.key), "duplicate key {}", token.key);
     }
+}
+
+/// CR 111.4: a token keeps the name its creating effect gives it; any other
+/// token is named for its subtypes followed by "Token". The tokens with a
+/// given name are listed in `explicit_token_names.json`, which
+/// `check_scryfall.py` reads too.
+#[test]
+fn unnamed_tokens_are_named_for_their_subtypes() {
+    use managym::state::card::default_token_name;
+
+    let named: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../fixtures/explicit_token_names.json"))
+            .expect("explicit token names");
+    let mut seen = BTreeSet::new();
+    for token in token_catalog() {
+        let expected = match named.get(token.key) {
+            Some(name) => {
+                seen.insert(token.key);
+                name.clone()
+            }
+            None => default_token_name(&token.subtypes),
+        };
+        assert_eq!(token.name, expected, "{}", token.key);
+    }
+    assert_eq!(
+        seen.len(),
+        named.len(),
+        "every named token is in the catalog"
+    );
+    assert_eq!(default_token_name(&[]), "Token");
 }

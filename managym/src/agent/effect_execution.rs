@@ -13,7 +13,9 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description},
+        ability_description::{
+            counter_description, effects_description, mana_description, token_copies_description,
+        },
         continuation::{ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -553,7 +555,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue => self.field("return", &"turn action"),
+            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+                self.field("return", &"turn action")
+            }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
@@ -630,9 +634,13 @@ impl<'a> Projection<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                cycling,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
+                if *cycling {
+                    self.field("cycling", cycling);
+                }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
                 self.field("ability", &ability.ability_index);
@@ -1102,6 +1110,12 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
+                    // CR 508.4: the defender is chosen as each token enters, so
+                    // before then only the creation binding says it will attack.
+                    let attacking = entry.attack_target.is_some()
+                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
+                            && self.game.state.combat.is_some()
+                            && *controller == self.game.active_player());
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();
@@ -1112,8 +1126,17 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let name = content.token_name(key);
-                            self.summary(|| format!("Pending: create {count} {name} tokens."));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    pending_tokens_description(
+                                        *count,
+                                        &content.token_noun(key),
+                                        entry,
+                                        attacking,
+                                    )
+                                )
+                            });
                         }
                         TokenSource::Copy { values, exceptions } => {
                             let CopiableValues {
@@ -1146,6 +1169,12 @@ impl<'a> Projection<'a> {
                                 );
                             }
                             self.field("copy exceptions", &(copy, exceptions));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    token_copies_description(*count, &definition.name, exceptions)
+                                )
+                            });
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",
@@ -2029,6 +2058,48 @@ pub(crate) fn project_decision(
         | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
+}
+
+/// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
+/// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
+/// 614.1c), so the sentence matches what will enter.
+fn pending_tokens_description(
+    count: i32,
+    noun: &str,
+    entry: &ZoneEntry,
+    attacking: bool,
+) -> String {
+    let plural = count != 1;
+    let mut text = format!(
+        "create {count} {}{noun}{}",
+        if entry.tapped { "tapped " } else { "" },
+        if plural { "s" } else { "" },
+    );
+    if attacking {
+        text.push_str(" attacking");
+    }
+    let counters: Vec<String> = entry
+        .counters
+        .iter()
+        .map(|(kind, amount)| {
+            let name = counter_description(kind);
+            if amount == 1 {
+                let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                format!("{article} {name} counter")
+            } else {
+                format!("{amount} {name} counters")
+            }
+        })
+        .collect();
+    if !counters.is_empty() {
+        let each = if plural { "each" } else { "it" };
+        text.push_str(&format!(" with {} on {each}", counters.join(" and ")));
+    }
+    text
 }
 
 #[cfg(test)]

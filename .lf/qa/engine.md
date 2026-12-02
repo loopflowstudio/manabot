@@ -85,7 +85,20 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `/tmp/<x>/managym/`, and run one seeded script against each tree
   (`sys.path.insert(0, root)` before `import managym`). Per decision, write a
   hash of both seats' `toJSON()` plus `env.state_digest()`; `cmp` the files.
+  `state_digest()` folds in the content digest, so when card definitions
+  serialize differently (a `CardPredicate` field change) every game differs
+  from the first decision; hash `toJSON()` alone there and compare step counts.
   Use `random.Random(seed).randrange(env.action_count())` for actions.
+  To reach the cards a branch edited, list their printed names from the
+  `git diff -U0 main...HEAD -- managym/cards/src` hunks (enclosing
+  `fn … -> CardDefinition`, first `name: "…".into()`), keep those in
+  `content_pool("world")` (back faces and tokens drop out; `PlayerConfig`
+  admits lazily, so a bad name only fails at `reset`), and build decks of
+  5 of each basic plus 3 copies of 12 sampled cards. To compare what a viewer
+  sees per card, step `env.step(0)` until `action_space_type` is `Priority`
+  (edits refuse the opening), then `edit_game_state([GameStateEdit.
+  move_to_battlefield(0, name)])` and dump `permanent_details_json(0)`;
+  instants and sorceries refuse the move.
   `managym.authored_deck_keys(pack)` / `authored_deck_setup(pack, key)` give
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33
@@ -360,6 +373,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   (the higher bucket adds a draw step). To check the registration guard,
   add an empty `src/<new>.rs` and an unmounted `tests/cards/vow.rs`, run
   `--test catalog` after each, and follow its message.
+- Comprehensive Rules example ledger (`managym/tests/fixtures/cr_examples.jsonl`,
+  guard `rules::cr_examples_ledger`): the guard `include_str!`s the ledger, so
+  each mutation relinks `rules_tests` (about a minute after the first build).
+  Back the ledger up to `/tmp`, then check one realistic mistake at a time with
+  `-E 'test(cr_examples)'`: a typo in a `test` path, `unreviewed` in a reviewed
+  section, a `bug` row relabelled `tested`, and deleting a `bug` test's
+  `#[ignore = "MTG-…"]` (expects "change this row to `tested`"). Confirm `bug`
+  rows still fail with `--run-ignored only`. New cards: build a debug wheel to
+  `.runs/<dir>/wheels`, unzip to `site`, and play biased random games
+  (85 % land/cast/activate) between two decks of the new cards, tracking each
+  name's zones from both viewers and walking `semantic_decision_frame_json()`
+  strings for labels that name them; this caught doubled type words in trigger
+  text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
+  change and compare after the rebuild.
+- Local `rustfmt` 1.9.0 reformats files this branch never touched; after
+  `cargo fmt --all`, restore every file outside the change with `git checkout`.
 - Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,
   `state_edit.rs`): read `content_pool(WORLD_SETUP)["definitions"]` `kind` /
   `fixture` / `reason`, admit one-name decklists with `admit_decklists` (Ragnarok

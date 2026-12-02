@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::{
     flow::{
         game::Game,
+        statics::Asker,
         trigger::{PendingTrigger, TriggerId},
     },
     state::{
@@ -1203,8 +1204,8 @@ fn retained_departure_recorded_card_and_spell_predicates_ignore_later_copy() {
         PlayerId(1),
         Some(&frame)
     ));
-    assert!(game.recorded_object_matches_predicate(bolt, &predicate));
-    assert!(!game.object_matches_predicate(later, &predicate));
+    assert!(game.recorded_object_matches_predicate(bolt, &predicate, Asker::Source(bolt)));
+    assert!(!game.object_matches_predicate(later, &predicate, Asker::Rules));
 }
 
 /// "That share a creature type" holds for every clause target: a trigger
@@ -1736,4 +1737,49 @@ fn fixed_deal_damage_in_divided_clause_does_not_redeal_divided_shares() {
         2,
         "b2 takes divided 1 + fixed 1 = 2"
     );
+}
+
+#[test]
+fn nth_cast_predicate_with_source_counts_departed_casts() {
+    use crate::{
+        flow::{event::GameEvent, turn::RecordedCast},
+        state::{
+            ability::{Actor, SpellTargetFilter, TriggerCondition},
+            card::SpellProfile,
+        },
+    };
+
+    let (mut game, bolt, first, Target::Permanent(source), _) = fixture() else {
+        unreachable!("fixture supplies a creature");
+    };
+    let caster = PlayerId(1);
+    let source = game.permanent_object(source).unwrap();
+    let second = game
+        .state
+        .latest_objects()
+        .find(|(id, object)| *id != first && object.owner == caster && object.name == "Gray Ogre")
+        .unwrap()
+        .0;
+    game.move_object(first, ZoneType::Graveyard);
+    let second = game.push_spell_to_stack(second, caster, vec![], vec![], Default::default());
+    game.state.turn.spells_cast[caster.0] = [first, bolt, second]
+        .map(|object| RecordedCast {
+            object,
+            profile: SpellProfile::Front,
+        })
+        .into();
+    let condition = TriggerCondition::Casts {
+        who: Actor::AnyPlayer,
+        predicate: CardPredicate::namesake(),
+        nth: Some(2),
+        targets: SpellTargetFilter::Any,
+    };
+    let event = GameEvent::SpellCast {
+        object_id: second,
+        targets: vec![],
+        caster,
+        spend_before: 0,
+        spend_after: 0,
+    };
+    assert!(game.trigger_condition_fires(&condition, source, PlayerId(0), true, &event));
 }

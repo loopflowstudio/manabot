@@ -366,6 +366,8 @@ pub enum StaticScope {
     /// "creatures you control with flying", Badgermole's "with +1/+1
     /// counters on them").
     YouControl(CardPredicate),
+    /// Matching permanents controlled by an opponent of the source's controller (CR 109.5).
+    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -474,6 +476,10 @@ pub enum Restriction {
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
     /// attack declaration, obeyed whenever the creature can attack.
     AttacksEachCombat,
+    /// Use for "[scope] can't block" without an attacker predicate (CR 509.1b).
+    CantBlock,
+    /// "Blocks each combat if able" (CR 509.1c).
+    BlocksEachCombat,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1088,6 +1094,9 @@ pub struct ActivatedAbilityDefinition {
     /// hand abilities carry it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub discard_source: bool,
+    /// This activation is cycling or a typecycling variant (CR 702.29).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cycling: bool,
     /// "Discard a [predicate] card" as an activation cost: a chosen card
     /// from hand matching it (the default predicate is any card).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1220,6 +1229,8 @@ fn fixed_as_number<S: serde::Serializer>(
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LayerCount {
+    /// Cards in the hand of the source's controller (CR 109.5).
+    CardsInHand,
     YouControl(CardPredicate),
     Graveyard {
         who: crate::ability::Actor,
@@ -1454,6 +1465,15 @@ pub enum StaticAbility {
     Ward(PaymentCost),
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// Both players see the top card of this permanent's controller's library.
+    RevealLibraryTop,
+    /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
+    CantCast {
+        who: crate::ability::Actor,
+        spells: CardPredicate,
+    },
+    /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
+    LoyaltyAbilitiesCostAdditional(i32),
     /// "You may cast [predicate] spells from the top of your library."
     CastFromLibraryTop(CardPredicate),
     SpendAnyManaToCast(CardPredicate),
@@ -1581,7 +1601,7 @@ impl StaticAbility {
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum BlockRestriction {
-    /// "This creature can't block [predicate] creatures."
+    /// "This creature can't block [predicate] creatures" with a nonempty attacker predicate (CR 509.1b).
     CantBlock(CardPredicate),
     /// "This creature can't be blocked by [predicate] creatures."
     CantBeBlockedBy(CardPredicate),
@@ -1777,6 +1797,18 @@ pub struct TokenDefinition {
     pub scryfall_id: Option<&'static str>,
     /// What every token created from this definition starts with.
     pub printed: PrintedCharacteristics,
+}
+
+/// The name of a token whose creating effect gives it none: its subtypes
+/// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
+/// "Token" when it has no subtypes. A token the effect names, or one copying
+/// an object (CR 707.2), keeps that name instead.
+pub fn default_token_name(subtypes: &[String]) -> String {
+    if subtypes.is_empty() {
+        "Token".into()
+    } else {
+        format!("{} Token", subtypes.join(" "))
+    }
 }
 
 /// An emblem's catalog identity and its abilities (CR 114).
@@ -2323,6 +2355,42 @@ impl PrintedCharacteristics {
             .as_ref()
             .map(|m| m.colors())
             .unwrap_or_default()
+    }
+
+    pub fn has_abilities(&self) -> bool {
+        let Self {
+            loyalty: _,
+            modal_back: _,
+            inset: _,
+            name: _,
+            mana_cost: _,
+            types: _,
+            supertypes: _,
+            subtypes: _,
+            abilities,
+            statics,
+            mana_abilities,
+            triggered_mana_abilities,
+            activated_abilities,
+            spell_effects,
+            division: _,
+            targeting: _,
+            additional_costs: _,
+            keywords,
+            color_override: _,
+            replacement_effects,
+            text_box: _,
+            power: _,
+            toughness: _,
+        } = self;
+        *keywords != Keywords::default()
+            || !abilities.is_empty()
+            || !statics.is_empty()
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || !spell_effects.is_empty()
+            || !replacement_effects.is_empty()
     }
 }
 

@@ -211,6 +211,7 @@ impl Game {
                 colors: characteristics.colors.clone(),
                 name: characteristics.name.clone(),
                 mana_value: self.object_mana_value(object),
+                has_no_abilities: !characteristics.has_abilities(None, definition),
                 is_legendary: characteristics.is_legendary,
                 token: !definition.is_card(),
                 attacking: permanent.attacking,

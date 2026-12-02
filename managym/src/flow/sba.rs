@@ -7,7 +7,7 @@ use crate::{
         decision::{EffectFrame, FrameCompletion},
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
     },
     state::{
         ability::{Ability, TriggerCondition},
@@ -56,7 +56,7 @@ impl Game {
     }
 
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
-        self.has_functioning_static(Some(player), |ability| {
+        self.has_functioning_static(Some(player), |_, ability| {
             matches!(ability, StaticAbility::CantLoseAndOpponentsCantWin)
         })
     }
@@ -362,6 +362,7 @@ impl Game {
             let from = self.state.zones.zone_of(object_id);
             match from {
                 Some(ZoneType::Library) => {
+                    self.state.forget_library_appearance(owner, object_id);
                     self.state.library_order_pins_mut(owner).remove(&object_id);
                     // A token's departure is public. Shift known positions at
                     // that position without forgetting unrelated identities.
@@ -460,7 +461,12 @@ impl Game {
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)
-                && self.permanent_matches_spec(object, enchant, permanent.controller)
+                && self.permanent_matches_spec(
+                    object,
+                    enchant,
+                    permanent.controller,
+                    Asker::Source(permanent.object),
+                )
         })
     }
 }
