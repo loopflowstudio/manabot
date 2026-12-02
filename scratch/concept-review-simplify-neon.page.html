@@ -1,0 +1,325 @@
+<h1>Represent the Arena screen, not Rust’s call stack</h1>
+
+<p><strong>Area reviewed:</strong> how pending Magic state — the stack, targets, triggers, delayed triggers, casting announcements, and mid-resolution choices — moves from <code>managym</code> into the policy network (and back through captures, Academy, and LLM text). This reviews MTG-609 (<a href="https://github.com/loopflowstudio/manabot/pull/701">PR #701</a>, head <code>8a61926c6</code>, 90 files, +7,114 / &minus;464) against <code>origin/main</code>, widened to the v11 <code>relations</code> / <code>facts</code> / <code>effect_execution</code> design it builds on.</p>
+
+<p><strong>Use this serves:</strong> training and evaluating Torch (CUDA) and MLX policies on real Magic sets (TLA, Elemental, FRA), plus inspecting those exact decisions in Academy and replays. The policy needs to know what is on the stack, what each spell or ability targets, what the current prompt asks, and what each legal option does — without learning Rust memory layout.</p>
+
+<p><strong>Why MTG-609 became 7,114 lines and 16 passes:</strong> v11 splits pending state across two duplicate representations — a <code>stack</code> object table inside self-attention (with no targets and no ability text) and a 59-column <code>relations</code> + 14-column <code>facts</code> dump of Rust’s <code>ContinuationFrame</code> tree outside self-attention — and then crushes the entire side table into one global <code>shared_context</code> vector broadcast identically to every object. MTG-609 tried to repair that representation <em>in place</em> inside v11’s append-only ABI. That choice forced 14+ permanent wire fields, a shadow <code>retained_programs</code> table, six passes of cross-record stack validation, and still left a dead end where non-asking stack and delayed-trigger programs vanish at Priority.</p>
+
+<h2>Do the player’s concepts and the code’s concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a player sees on Arena</th><th>What v11 + MTG-609 encodes</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>A stack card/tile</strong> with its text and arrows pointing to its targets</td>
+  <td>Split across <code>stack[32&times;48]</code> (in attention), <code>relations</code> kinds 1–2 (outside attention), <code>facts</code> kind 14, and <code>retained_programs</code></td>
+  <td><strong>No</strong></td>
+  <td>One thing has two owners. <code>stack</code> rows attend to the board but have <em>no targets</em>; target rows live in <code>relations</code> and get averaged into one global <code>shared_context</code> vector. Bolt’s stack tile never gets an edge to Elves. Passes 10–16 (and open finding f2) exist solely to verify the two copies agree.</td>
+</tr>
+<tr>
+  <td><strong>An active spell or delayed trigger’s text</strong> while deciding whether to respond (Priority)</td>
+  <td><code>FactKind::ContinuationProgram</code> routed off the player into <code>frame_context[frame]</code></td>
+  <td><strong>No</strong></td>
+  <td><strong>Dead-end bug in PR #701:</strong> <code>records.rs:359</code> sets <code>linked = 0</code> on continuation programs so they leave the player row, and <code>policy.py:1222–1231</code> adds <code>frame_context</code> to <code>shared_context</code> <em>only</em> for <code>decision_frames</code> (the asking frame). At Priority (<code>asking = -1</code>), an untargeted prepared spell, inline trigger, or waiting delayed trigger’s program is run through the GRU and never read by <code>objects</code>, <code>shared_context</code>, or <code>actions</code>.</td>
+</tr>
+<tr>
+  <td><strong>The prompt banner</strong> (“Pay {1}{U} for Shock”, “Choose a target”, “Scry 2”)</td>
+  <td><code>relations[256&times;59]</code> with 15 <code>frame_kind</code>s, 11 <code>relation_kind</code>s, <code>asks</code> 0–2, and <code>parent_projection</code></td>
+  <td><strong>No</strong></td>
+  <td>One 59-column union table repeats all 59 header columns on every child row (<code>continuation.rs:1721</code>). <code>DECISION</code> holds five unrelated enums (obligation 1–39, trigger class, placement group, delayed event, delayed frequency); <code>MODE</code> holds six meanings. All of it collapses into one mean vector plus one asking frame.</td>
+</tr>
+<tr>
+  <td><strong>Mid-resolution progress</strong> (card kept on top in scry, lands already tapped/sacrificed)</td>
+  <td><code>effect_execution.rs</code> (2,242 lines, 185 <code>EXECUTION_TEXT</code> labels) serialized as Rust AST tokens with integer <code>ReferenceSlot</code>s</td>
+  <td><strong>No</strong></td>
+  <td>Engine RAM (<code>"finish state-based actions"</code>, <code>"commit completion event"</code>, <code>"execution holder"</code>, <code>"caller frame"</code>) is fed to a GRU. Because references are buried as integers inside that stream, MTG-609 needed kind-10 relation rows, <code>program_role</code> 0–5, <code>reference_stack</code>, and four position vectors on <code>ContinuationFrame</code> just to point back to cards already on screen.</td>
+</tr>
+<tr>
+  <td><strong>Choice buttons</strong> (mode 1 vs 2, ability 0 vs 1, replacement A vs B, Omen vs creature)</td>
+  <td><code>actions[512&times;32]</code> + <code>slices.rs</code> (330 lines) + <code>asks == 2</code> + <code>actions.reads_own_program</code></td>
+  <td><strong>No</strong></td>
+  <td>Actions carry bare <code>mode</code>/<code>ability</code> ints; <code>slices.rs</code> reconstructs printed slices by cross-referencing <code>actions</code>, <code>action_focus</code>, <code>relations</code>, and <code>stack</code>. Mid-resolution <code>Decision::Modal</code> and <code>OrderReplacement</code> buttons still get slice 0 while their option texts sit serialized inside the frame’s <code>effect_execution</code> stream.</td>
+</tr>
+<tr>
+  <td><strong>Waiting triggers to order</strong> (<code>OrderTriggers</code>)</td>
+  <td><code>relations</code> frames (kind 7/8/9) linked only via <code>action.continuation_index</code> &rarr; <code>action_frames</code></td>
+  <td><strong>No</strong></td>
+  <td>Waiting triggers are the <em>only</em> user of <code>action.continuation_index</code> / <code>action_frames</code> in the entire codebase. On Arena they are ghost tiles beside the stack; if they live in the object table, <code>action_focus[0]</code> points straight at them.</td>
+</tr>
+<tr>
+  <td><strong>Per-object tags</strong> (counters, extra keywords, subtypes, colors, chosen names)</td>
+  <td><code>facts[2048&times;14]</code> shared with <code>EffectProgram</code> and <code>ContinuationProgram</code></td>
+  <td><strong>No</strong></td>
+  <td>One table mixes tiny flat tags (<code>+1/+1</code> counter, <code>changeling</code>) with 30-token programs expanded into 30 rows of 14 columns each, forcing a 2,048-row budget and a GRU over the whole fact table.</td>
+</tr>
+<tr>
+  <td><strong>Board, hands, permanents, links, shared effects, knowledge</strong></td>
+  <td><code>player</code>, <code>cards</code>, <code>permanents</code>, permanent links, <code>effects</code> CSR, <code>known_hand</code>/<code>known_library</code>/<code>decklists</code></td>
+  <td><strong>Yes</strong></td>
+  <td>Already clean and Arena-shaped: one row per visible object, explicit links, and CSR shared effects. Keep these.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>1. The biggest mismatch &mdash; and the Arena representation</h2>
+
+<p>The core mistake is treating the stack, triggers, and current prompt as a <strong>side-channel database outside self-attention</strong> instead of <strong>visible tiles and arrows inside the object graph</strong>. Academy already renders the Arena view (<code>academy/ui/src/lib/board/view.ts</code> puts an in-flight cast/activation right on top of the stack; <code>prompt.ts</code> renders one prompt line with source and committed payments). Meanwhile, the policy encoder dumps Rust’s call stack into <code>facts</code> and <code>relations</code>, runs a GRU and a depth-by-depth parent MLP, and crushes the result into one vector added identically to every object:</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<h3>Today (v11 + MTG-609): Rust call-stack side channel</h3>
+<p><code>ContinuationProgram</code> rows are detached from objects (<code>linked = 0</code>), added into <code>frame_context</code>, propagated by depth, and then only the single asking frame reaches <code>shared_context</code>. Stack targets stay in <code>relations</code> and never reach the stack item or targeted permanent directly.</p>
+<lf-diff path="manabot/backends/torch/policy.py" lines="1196-1232">
+  <lf-note line="1222"><code>shared_context</code> averages <code>encoded_relations</code> (before <code>frame_programs</code>). At Priority (<code>decision_frames is None</code>), any non-clause retained program on the stack or a delayed trigger is computed and discarded.</lf-note>
+  <lf-note line="1226">Even when a frame is asking, its context is broadcast uniformly onto every object on the board instead of linking the asking tile to its source and targets.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/backends/torch/continuation.py" lines="44-69">
+  <lf-note line="62">Programs land in a separate <code>frame_context</code> table that only <code>decision_frames</code> and <code>ChooseTrigger</code> ever read.</lf-note>
+  <lf-note line="64">A custom depth-by-depth parent MLP exists only because frames are outside object self-attention.</lf-note>
+</lf-diff>
+</slot>
+<slot name="after">
+<h3>Arena framing (proposed v12): Tiles, arrows, and one prompt</h3>
+<p>Every visible pending thing is a token in the object table; every relationship is an arrow in one CSR edge table; every non-printed rule or button option is one inline program. Self-attention does the mixing.</p>
+<pre>
+OBJECTS in self-attention [B, N, D]:
+  players[2]           life, mana, turn/phase/step, knowledge
+  cards[2, C]          hand, gy, exile, revealed/scried library
+  permanents[2, P]     effective stats, keywords, state
+  pending[Q]           REPLACES stack + all relations frame headers:
+                         • stack items (top first; includes
+                           in-flight cast/activation announcement)
+                         • waiting triggers (OrderTriggers)
+                         • active delayed triggers ("at end step...")
+                         • active prompt (0..1 row; up to 3 if nested)
+                         Each row carries ONE program reference:
+                           catalog slice key OR inline_program_id
+
+ARROWS (CSR edges) [M]:
+  (from_obj, to_obj, to_def_if_departed, role, amount, slice_key)
+  Roles:
+    attached_to, blocking, attacking, source,
+    targets (clause slice + divided damage share),
+    damaged_this_turn, remembers (delayed trigger / linked exile),
+    paid_with, kept_on_top, selected_so_far, about, resumes
+  Encoder: ~25-line bidirectional ArrowEncoder (generalizes
+  _join_permanent_links + _join_stack_sources) before attention.
+
+OBJECT_TAGS (CSR, flat — no GRU) [T]:
+  (object, tag_kind, token_id, value)
+  Counters, non-evergreen keywords, added subtypes, colors,
+  chosen names/types, used abilities, transforms.
+
+INLINE_PROGRAMS (CSR, one GRU) [U]:
+  (owner_kind, owner_index, token_kind, token_word)
+  Owners: pending tile | legal action | permanent/player/card
+  Carries: non-printed stack/trigger/delayed rules, remaining
+  resolution instructions, Modal/OrderReplacement button text,
+  ward price, pooled-mana rider, copy-exception payload.
+
+ACTIONS [K]:
+  Existing action features + focus[2] + name_candidates
+  + ONE optional (slice_key OR inline_program_id) per offer:
+    Cast profile, Activate ability, ChooseMode, mid-res Modal,
+    OrderReplacement — all uniform, zero asks==2 coupling.
+</pre>
+<p><strong>Deleted from the model:</strong> <code>ContinuationEncoder</code>, <code>frame_context</code>, <code>parent_projection</code>, <code>decision_frames</code>, <code>action_frames</code>, <code>shared_context</code> (from relations), <code>ProgramJoins</code>, <code>relations</code>, <code>retained_programs</code>, and <code>FactEncoder</code>’s GRU.</p>
+</slot>
+</lf-component>
+
+<h3>Concrete trace on the hardest MTG-609 fixtures</h3>
+
+<ul>
+  <li><strong>Lightning Bolt targeting Elves + Giant Growth targeting Ogre (Priority):</strong> Two <code>pending</code> tiles (<code>kind = spell</code>, each carrying its printed spell slice) sit in self-attention. Two <code>arrows</code> (<code>role = targets</code>, carrying clause 1 slice) connect <code>Bolt &harr; Elves</code> and <code>Growth &harr; Ogre</code>. Both endpoints exchange embeddings before attention; Bolt knows its target and Elves knows it is targeted.</li>
+  <li><strong>Bolt Bend over two activations of Wildheart Invoker:</strong> Both activations are distinct <code>pending</code> rows (<code>S0</code>, <code>S1</code>) with <code>source</code> arrows to Invoker and printed activation slices. Bolt Bend’s <code>targets</code> arrow points directly to <code>S1</code>’s object row. On retarget, the <code>prompt</code> tile has an <code>about</code> arrow to Bolt Bend and legal offers focus <code>S0</code> / <code>S1</code> directly. There is no second stack record that can disagree.</li>
+  <li><strong>Bumi, King of Three Trials (two chosen modes, different targeting clauses):</strong> The placing trigger is a <code>pending</code> tile whose <code>inline_program</code> holds the composed two-mode effects. The active <code>prompt</code> tile (<code>decision = choose_target</code>) carries the active clause’s <code>inline_program</code> directly (the exact requirement being targeted right now) — no <code>program_clause_positions</code> or <code>relation_clause_tokens</code> indirection.</li>
+  <li><strong>Prepared Soul Tether + Codie copy:</strong> Both are <code>pending</code> tiles. Because Soul Tether’s effective program differs from the printed card, the engine emits <code>slice_key = 0</code> and attaches one <code>inline_program</code> to each tile. Even at Priority, both tiles sit in self-attention with their programs attached — fixing PR #701’s Priority dead end automatically.</li>
+  <li><strong>Scry 2 after keeping one card on top:</strong> Both looked-at cards are already rows in <code>cards</code> (<code>zone = library</code>). The <code>prompt</code> tile (<code>decision = scry</code>) has one arrow <code>prompt &rarr; kept_card (role = kept_on_top, amount = 1)</code>. Zero <code>effect_execution</code> AST tokens.</li>
+  <li><strong>OrderReplacement / mid-resolution <code>Decision::Modal</code>:</strong> Each legal action row carries its own <code>inline_program</code> (the replacement effect or mode text), and the <code>prompt</code> tile carries an <code>about</code> arrow to the affected object/event. The policy reads each button directly instead of matching button <code>mode = 2</code> against a serialized Rust vector.</li>
+</ul>
+
+<h3>Honest stress-test: what Arena framing covers and what it loses</h3>
+
+<table>
+<thead><tr><th>Edge case</th><th>Does Arena show it?</th><th>How the proposed schema handles it</th><th>What is genuinely lost (if anything)</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>Nested choices</strong> (<code>ManaChoice</code> inside <code>Payment</code> inside <code>CastDuringResolution</code>)</td>
+  <td>Partially (Arena shows the spell on the stack + active mana modal, not the paused outer spell’s remaining steps)</td>
+  <td>Allow up to 2–3 active <code>prompt</code> / <code>resolving</code> tiles in <code>pending</code>, linked by <code>arrows (role = resumes)</code>. Outer resolving tile keeps its <code>remaining_program</code> (the rules effects left after the pause).</td>
+  <td>Nothing playable. Drops Rust <code>FrameCompletion</code> bookkeeping (<code>StateBased</code>, <code>CommitEvent</code>, <code>Continue</code>).</td>
+</tr>
+<tr>
+  <td><strong>Replacement effect ordering</strong> (<code>OrderReplacement</code>)</td>
+  <td>Yes — side-by-side option cards</td>
+  <td>Each legal action owns an <code>inline_program</code> for its replacement option; the <code>prompt</code> has <code>about</code> arrows to the proposed event’s subject/source and amount (e.g. damage 3, entering permanent).</td>
+  <td>Drops the list of <em>already-applied</em> replacements and remaining unstarted events in an <code>EventBatch</code>. Rarely affects optimal play once the remaining candidates and current proposed event are visible.</td>
+</tr>
+<tr>
+  <td><strong>Departed objects &amp; LKI</strong> (sacrificed creature’s power, countered spell)</td>
+  <td>Mostly (ability tile shows card art + snapshotted number)</td>
+  <td><code>pending</code> tiles keep <code>source_power</code>, <code>paid_amount</code>, <code>mana_spent</code>, <code>source_transforms</code>; arrows carry <code>to_definition</code> when <code>to_obj == 0</code>.</td>
+  <td>Drops obscure <code>ObjectLki</code>/<code>SpellLki</code> flags (<code>last known in combat</code>, <code>last known tapped</code>) unless promoted to a tag/scalar. Rare corner case.</td>
+</tr>
+<tr>
+  <td><strong>Hidden information</strong> (known hand, top of library, foretold exile, closed lists)</td>
+  <td>Yes — Arena is viewer-safe</td>
+  <td>Unchanged. <code>known_hand</code>, <code>known_library</code>, <code>decklists</code>, and face-down exile rules stay identical to v11.</td>
+  <td>Nothing lost.</td>
+</tr>
+<tr>
+  <td><strong>Exhaustiveness safety net</strong> (never silently blind to a new <code>Decision</code> variant)</td>
+  <td>N/A (engineering invariant)</td>
+  <td>Keep an exhaustive Rust <code>match</code> over <code>Decision</code> that produces <code>(prompt_kind, arrows, prompt_program, action_programs)</code>. New variants still fail to compile until projected.</td>
+  <td>Trades away automatic “dump every Rust struct field via Serde” in exchange for deliberate viewer-level projection per decision kind.</td>
+</tr>
+<tr>
+  <td><strong>Checkpoint compatibility across card additions</strong></td>
+  <td>N/A (infra invariant)</td>
+  <td>Printed slices still bind by semantic key <code>(definition_key, slice_kind, selector, mode, clause)</code> — the same clean idea in <code>printed_programs.rs</code>.</td>
+  <td>Requires a clean <code>policy_input_version = 12</code> (see constraint collision below); v11 checkpoints keep loading on v11 until 0.4.0.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>2. How much of MTG-609 disappears under the Arena representation?</h2>
+
+<p>Roughly <strong>85–90% of PR #701’s +7,114 lines</strong> exist to patch around v11’s split between <code>stack</code>, <code>relations</code>, and <code>facts</code>:</p>
+
+<table>
+<thead><tr><th>MTG-609 mechanism</th><th>Surface added in PR #701</th><th>Under Arena framing</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>Cross-record stack ownership &amp; validation</strong> (Passes 10–16, finding f2, Q1a exact-capture field)</td>
+  <td><code>continuation/stack.rs</code> (208 lines), <code>slices.rs</code> checks, <code>archive.rs</code> checks, <code>relations.stack</code>, <code>ContinuationFrame.stack_object_id</code>, <code>ClauseTarget.stack_object_id</code></td>
+  <td><strong>Disappears completely.</strong> Stack items and their targets have one owner. Two copies cannot disagree.</td>
+</tr>
+<tr>
+  <td><strong><code>ReferenceSlot</code> &amp; execution token joins</strong></td>
+  <td>4 new <code>ContinuationFrame</code> position/target vecs, <code>facts.program_role</code> (0–5), <code>facts.reference_stack</code>, kind-10 relation rows, <code>ProgramJoins</code> (7 arrays), <code>ExecutionReferences</code> + <code>ClauseReference</code> resolvers</td>
+  <td><strong>Disappears completely.</strong> Object references are first-class <code>arrows</code>, not integer slots patched back into a serialized Rust AST stream.</td>
+</tr>
+<tr>
+  <td><strong>Frame-owned programs &amp; shadow <code>retained_programs</code> table</strong></td>
+  <td><code>retained_programs</code> CSR table, <code>program_requires_joins</code> flag, <code>linked = 0</code> detour in <code>facts.py</code>/<code>records.rs</code></td>
+  <td><strong>Collapses to one <code>inline_programs</code> CSR table</strong> shared by pending tiles, action options, and permanent/player rules. Also eliminates the Priority dead-end bug.</td>
+</tr>
+<tr>
+  <td><strong>Parent propagation &amp; asking frame</strong></td>
+  <td><code>schedule_parents</code>, <code>FrameParents</code>, <code>parent_projection</code> MLP (Torch + MLX), <code>SpellParent</code>, 4 <code>relations.resolution_*</code> columns, <code>relations.asks</code> (0–2), <code>decision_frames</code>, MLX bf16 float32 workaround</td>
+  <td><strong>Disappears completely.</strong> Pending tiles and the active prompt attend directly to each other and to the board through self-attention and <code>arrows</code>.</td>
+</tr>
+<tr>
+  <td><strong>Hold-or-miss slice reconstruction</strong></td>
+  <td><code>slices.rs</code> (330 lines), <code>relations.reads_own_program</code>, <code>actions.reads_own_program</code>, legacy <code>spell_profile</code> masking</td>
+  <td><strong>Shrinks by ~80%.</strong> Keep <code>printed_programs.rs</code> (100 lines — genuinely clean!). The engine writes <em>either</em> a slice key <em>or</em> an inline program directly on each pending tile and action; no multi-table reconciliation needed.</td>
+</tr>
+<tr>
+  <td><strong>Archive per-table column widths</strong></td>
+  <td><code>observation_batch/archive.rs</code> header widths</td>
+  <td><strong>Keep (~100 lines).</strong> Independently useful for any batch archive evolution.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>3. Beyond MTG-609: the four gnarliest parts of v11 on <code>origin/main</code></h2>
+
+<p>MTG-609 didn’t invent this complexity — it collided with four structural flaws already baked into v11:</p>
+
+<ol>
+  <li><strong><code>relations[256&times;59]</code> is a 15-way union table that copies headers onto every child row and crushes everything into one mean vector.</strong> Even on <code>origin/main</code>, every target, sacrifice, hybrid pip, mana output, and execution reference duplicates all 59 header columns (<code>continuation.rs:1721</code>), overloads <code>DECISION</code> and <code>MODE</code> across half a dozen unrelated enums, and ends up averaged into one global <code>shared_context</code> vector. <em>Simpler shape:</em> promote stack, waiting triggers, delayed triggers, and the active prompt into the object attention table (<code>pending</code>), and replace all child relation rows (plus kind-11 damage and permanent links) with one <code>arrows</code> edge table.</li>
+  <li><strong><code>facts[2048&times;14]</code> is a junk drawer mixing 1-cell tags with multi-row token streams.</strong> Simple counters/keywords/subtypes share a 2,048-row table and a GRU with <code>EffectProgram</code> and <code>ContinuationProgram</code> (each token costing a full 14-column fact row, with continuation tokens pretending <code>object = controller</code>). <em>Simpler shape:</em> split into tiny flat <code>object_tags</code> (no GRU) + compact 3-column CSR <code>inline_programs</code> (same pattern <code>SharedEffectEncoder</code> already proved with <code>effect_details</code>).</li>
+  <li><strong><code>effect_execution.rs</code> (2,242 lines) feeds serialized Rust RAM to the policy GRU.</strong> Look at <code>EXECUTION_TEXT</code> (<code>effect_execution.rs:108–295</code>): 185 labels including <code>"finish state-based actions"</code>, <code>"commit completion event"</code>, <code>"execution holder"</code>, <code>"caller frame"</code>, <code>"saved decision"</code>, and <code>"end batch"</code>. That conflates two jobs: <em>exhaustive engine audit</em> and <em>learnable policy features</em>. <em>Simpler shape:</em> keep an exhaustive Rust <code>match</code> over <code>Decision</code> that emits structured prompt arrows + remaining/option rules programs, and stop serializing Rust call-stack internals into policy tokens.</li>
+  <li><strong><code>Observation</code> duplicates the stack across <code>stack_objects</code> and <code>continuation</code>.</strong> Because both Academy/viewer JSON and the policy encoder read <code>Observation</code>, having <code>StackObjectData</code> beside <code>ContinuationFrame</code> kinds 1–3 guarantees cross-record drift and forces <code>Observation</code> to carry policy-join metadata (7 new fields in PR #701). <em>Simpler shape:</em> make <code>Observation</code>’s viewer structs (<code>stack_objects</code> with clause targets and effective program, <code>pending_triggers</code>, <code>delayed_triggers</code>, <code>prompt</code>) the single source of truth shared by Academy, LLM text, and the policy encoder.</li>
+</ol>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="175-205"></lf-file>
+<lf-file path="managym/src/agent/continuation.rs" lines="222-244"></lf-file>
+
+<h3>Prior constraint collision: v11 append-only ABI vs. a clean v12</h3>
+
+<p><code>AGENTS.md</code> says: <em>“Do not bump the input version for a layout change.”</em> That rule is right for appending a column to an existing table — old checkpoints read their saved prefix. But MTG-609 proves what happens when you obey that rule for a <strong>structural graph change</strong>: you end up adding a shadow <code>retained_programs</code> table, <code>program_requires_joins</code>, <code>explicit_joins</code>, 14+ append-only fields, and legacy masking rules inside the hot path — just to avoid bumping v11 to v12.</p>
+
+<p>Jack already stated the lifecycle preference (<code>scratch/plan.md</code>): keep loading old v11 policies for a transition window, then delete the old format in 0.4.0. A clean <code>policy_input_version = 12</code> (keeping v11 completely untouched and frozen for existing checkpoints until 0.4.0 removes it) honors that lifecycle with <strong>zero legacy entanglement inside the new encoder</strong> and <strong>zero permanent pollution of v11’s wire schema</strong>.</p>
+
+<h2>4. Recommendation and sized redesign plan</h2>
+
+<p><strong>Recommendation: Hold PR #701 and do not ship its v11 ABI.</strong> Do not try to ship a “smaller MTG-609” on v11 either — even cutting <code>parent_projection</code> and <code>asks</code> still freezes irreversible v11 fields (<code>program_role</code>, <code>reads_own_program</code>, <code>retained_programs</code>, duplicate stack validation) while keeping the broken side-channel architecture. The only independently reusable piece worth extracting now (if needed before v12) is the ~100-line archive column-width header.</p>
+
+<p><strong>Why shipping PR #701 as-is is a bad trade right now:</strong></p>
+<ul>
+  <li>CI currently has <strong>25 failing tests + 1 wheel packaging failure</strong> (<code>scratch/ship-review.page.html</code>).</li>
+  <li>Landing it still requires <strong>2–3 more passes</strong>: CI fixes, finding f2 (Pass 17), Q1a’s new exact-capture field (Pass 18), <em>plus</em> fixing the newly found Priority dead end where non-asking <code>frame_programs</code> never reach <code>objects</code> or <code>shared_context</code>.</li>
+  <li>Once merged, <strong>14+ published wire fields/codes become append-only commitments</strong> on 0.3.x, with unmeasured playing strength and +4–14% measured prep/forward overhead (L4 speed run still pending).</li>
+  <li><strong>Re-evaluating ship-review choices 1a and 4a:</strong> Under the Arena redesign, <strong>1a disappears</strong> (single-owner stack + arrows need no cross-record provenance witness) and <strong>4a flips from one +7k PR to three focused, independently testable Tasks</strong>.</li>
+</ul>
+
+<h3>Sized redesign roadmap (replacing MTG-609)</h3>
+
+<table>
+<thead><tr><th>Task</th><th>Scope</th><th>Estimated size</th><th>What it delivers &amp; verifies</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>Task A: Unified viewer state for stack, triggers &amp; prompt</strong></td>
+  <td><code>managym/src/agent/</code> (<code>observation.rs</code>, <code>continuation.rs</code>, <code>effect_execution.rs</code>), Academy &amp; LLM text adapters</td>
+  <td><strong>Medium</strong> (~1,000–1,400 LOC; net negative once old <code>ContinuationFrame</code> kinds retire)</td>
+  <td>Single owner for stack items (with clause targets, spell profile, and effective program), <code>PendingTriggerData</code>, <code>DelayedTriggerData</code>, and <code>ActivePromptData</code> (with typed arrows and exhaustive <code>Decision</code> match). No duplicate stack record; Academy and LLM text get simpler too.</td>
+</tr>
+<tr>
+  <td><strong>Task B: Arena policy input (v12) &amp; encoder</strong></td>
+  <td><code>observation_layout.rs</code>, <code>observation_encoder.rs</code>, <code>policy_input/projection/</code>, Torch &amp; MLX backends</td>
+  <td><strong>Medium–Large</strong> (~1,400–1,800 LOC; reuses <code>printed_programs.rs</code> + archive widths from MTG-609)</td>
+  <td><code>pending</code> segment inside object attention, unified <code>arrows</code> CSR table + 25-line bidirectional <code>ArrowEncoder</code>, split <code>object_tags</code> + <code>inline_programs</code>, per-action <code>slice_key</code>/<code>inline_program</code>. Keeps v11 untouched for old checkpoints. Zero <code>ContinuationEncoder</code> / <code>frame_context</code> / <code>parent_projection</code> / <code>retained_programs</code>.</td>
+</tr>
+<tr>
+  <td><strong>Task C: Parity, speed &amp; learnability gate + v11 retirement</strong></td>
+  <td>Tests + one short L4 TLA speed &amp; probe experiment</td>
+  <td><strong>Small</strong> (~300–500 LOC)</td>
+  <td>Torch&harr;MLX parity (f32/bf16, <code>bucketed_shapes</code>, <code>live_tokens</code>), L4 update speed vs v11, supervised probes on Bolt Bend / Bumi / targeting / trigger ordering / delayed triggers at Priority, and a clean 0.4.0 cutover removing v11.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Hold MTG-609 instead of freezing 14+ v11 continuation-join fields" recommendation="File Task">
+<p><strong>Separate redesign outcome (Tasks A–C above); supersedes PR #701.</strong> Shipping PR #701 locks in <code>explicit_joins</code>, <code>program_role</code> 0–5, <code>asks</code> 0–2, <code>reads_own_program</code> (relations &amp; actions), <code>relations.stack</code>, <code>relations.resolution_*</code>, <code>facts.reference_stack</code>, <code>retained_programs</code>, seven <code>ContinuationFrame</code> fields, <code>ClauseTarget.stack_object_id</code>, and Q1a’s provenance field — all to patch a side-channel representation that should be replaced by Arena-shaped <code>pending</code> tiles + <code>arrows</code> in v12. Needs a person to decide whether to declare a v12 policy input (revisiting the “no version bump” rule for a structural redesign) and close/hold PR #701.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Non-asking frame_programs vanish at Priority (and on non-asking stack frames)" recommendation="Fix here">
+<p><strong>If PR #701 still ships on v11, fix here before merging.</strong> In <code>managym/src/policy_input/projection/records.rs:359</code>, <code>ContinuationProgram</code> rows set <code>linked = 0</code> so they leave the player row and route solely into <code>frame_context</code>. In <code>manabot/backends/torch/policy.py:1221–1231</code> (and <code>manabot/backends/mlx/policy.py:1172–1209</code>), <code>shared_context</code> averages <code>encoded_relations</code> (pre-program) and only adds <code>frame_context[decision_frames]</code>. At Priority (<code>decision_frames is None</code>), any non-clause retained program — a waiting delayed trigger, an untargeted prepared spell, or an inline trigger — produces zero gradient and zero effect on logits or value. Under the Arena redesign (Task B), this bug cannot exist because every stack/delayed tile carries its program directly inside object self-attention.</p>
+<lf-diff path="managym/src/policy_input/projection/records.rs" lines="355-364"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Stack targets still bypass objects and collapse into a global mean" recommendation="File Task">
+<p><strong>Solved by Task B (Arena <code>arrows</code> table).</strong> Even with MTG-609’s +7k lines, target relations (<code>relations</code> kind 2) are pooled into <code>shared_context</code> rather than routed as edges between the stack tile and the targeted object. With two targeted spells on the stack, neither stack tile nor targeted permanent receives its own targeting edge. Generalizing <code>_join_permanent_links</code> into one bidirectional <code>ArrowEncoder</code> fixes targets, attachments, blocking, stack sources, damage-this-turn, and delayed-trigger watches in one ~25-line mechanism.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Extract printed_programs.rs and archive column widths as the only v11-neutral salvage" recommendation="File Task">
+<p><strong>Reuse in Task B (or land archive widths alone if needed on v11 now).</strong> <code>managym/src/cards/tokens/printed_programs.rs</code> (100 lines) cleanly enumerates catalog ability/mode/clause/spell slices keyed by semantic coordinates, and <code>observation_batch/archive.rs</code> per-table column widths cleanly protect archive reopening. Neither depends on <code>ContinuationFrame</code>, <code>program_role</code>, or <code>retained_programs</code>.</p>
+<lf-file path="managym/src/cards/tokens/printed_programs.rs" lines="1-44"></lf-file>
+</lf-component>
+
+<p><strong>Notes (speculative / non-blocking):</strong> (a) Whether <code>arrows</code> should inject via pre-attention bidirectional edge message passing (simplest, matches <code>_join_permanent_links</code>, zero changes to <code>live_tokens</code> CUDA/MLX SDPA kernels) or attention pair-bias (higher expressivity, touches jagged SDPA kernels) is an empirical question for Task B — start with pre-attention message passing. (b) Obscure <code>ObjectLki</code>/<code>SpellLki</code> booleans (<code>last known in combat</code>, <code>last known tapped</code>) and already-applied replacement lists in <code>EventBatch</code> are omitted from v12 unless a concrete card in the pool proves the policy needs them.</p>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Path for MTG-609 (PR #701)">
+<p>What should happen to PR #701 now that its v11 ABI scope and the Priority dead end are visible?</p>
+<button data-value="1a">1a. Hold/close PR #701 and pivot to the Arena redesign (Tasks A–C, Recommended)</button>
+<button data-value="1b">1b. Finish PR #701 on v11 (fix 25 CI failures + Priority dead end + f2 + Q1a, freezing 14+ v11 fields)</button>
+<button data-value="1c">1c. Extract only archive column widths now, hold everything else for Tasks A–C</button>
+</div>
+
+<div data-choice="q2" data-label="2. Policy input version for the Arena redesign">
+<p>May the Arena redesign introduce a clean <code>policy_input_version = 12</code> (keeping v11 untouched for loading old checkpoints until 0.4.0 removes v11), revisiting the “do not bump input version” rule for this structural graph change?</p>
+<button data-value="2a">2a. Yes — clean v12 alongside frozen v11 until 0.4.0 (Recommended)</button>
+<button data-value="2b">2b. No — stay on v11 (means keeping legacy relations/facts compatibility inside the same tables)</button>
+</div>
+
+<div data-choice="q3" data-label="3. Effect-execution completeness boundary">
+<p>Should v12 replace <code>effect_execution</code>’s 185-string Rust-RAM token dump with a compiler-checked viewer projection per <code>Decision</code> variant (prompt arrows + remaining/option rules programs), accepting that engine-internal fields like <code>FrameCompletion::StateBased</code> and already-applied replacements are omitted from the policy tensor?</p>
+<button data-value="3a">3a. Yes — compiler-checked viewer projection, drop Rust call-stack internals (Recommended)</button>
+<button data-value="3b">3b. No — keep full serialized execution state for every suspended frame</button>
+</div>
