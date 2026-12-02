@@ -1002,8 +1002,11 @@ impl Game {
         }
     }
 
-    /// Mana charged by a legal cast at the given choices, or None when modes,
-    /// targets or resources prevent it. Timing and zone permission are the caller's.
+    /// Mana charged by a legal cast at the given choices, or None when
+    /// prohibitions, modes, targets or resources prevent it. Prohibitions are
+    /// checked before the card moves, as `begin_cast` does (CR 601.3); the
+    /// rest is read on the cast's proposal with the card on the stack
+    /// (CR 601.2a, 601.2f). Timing and zone permission are the caller's.
     pub(crate) fn castable_mana_value(
         &self,
         player: PlayerId,
@@ -1011,16 +1014,29 @@ impl Game {
         cast: CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
+        if !prohibitions.is_empty() {
+            self.check_cast_prohibitions(player, object, cast, prohibitions)
+                .ok()?;
+        }
+        let (proposal, spell) = self.propose_cast(player, object, cast);
+        proposal.announced_mana_value(player, spell, cast)
+    }
+
+    /// [`Game::castable_mana_value`] for a spell already on the stack being
+    /// announced.
+    fn announced_mana_value(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<u8> {
+        let _payments = self.payment_scan();
         let spell = cast.spell(self, object);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
         {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        if !prohibitions.is_empty() {
-            self.check_cast_prohibitions(player, object, cast, prohibitions)
-                .ok()?;
-        }
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
         let cost = self.effective_spell_cost(player, object, cast, None)?;

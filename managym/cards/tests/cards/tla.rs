@@ -7908,7 +7908,6 @@ fn iroh_casts_lessons_for_one_and_exiles_on_resolution_or_bounce() {
 /// Gran-Gran counts. With exactly three, its {1} flashback is not reduced
 /// and no mana pays it; with four, it is reduced to {0}.
 #[test]
-#[ignore = "MTG-611 pass 18b: priority offers price a cast before the card moves to the stack"]
 fn gran_gran_does_not_count_the_lesson_being_cast() {
     use crate::support::game::five_color_unfunded_setup;
 

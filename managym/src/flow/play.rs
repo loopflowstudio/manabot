@@ -837,13 +837,7 @@ impl Game {
             )?;
         }
         self.announce(Announcement::Spell, |game| {
-            // CR 601.2a: the card becomes the spell on the stack before any
-            // choice is announced; the grant it is cast with names the spell
-            // until its costs are paid.
-            let grant = cast.grant(game, object).cloned();
-            let object = game.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
-            game.state.cast_permissions.announcing =
-                grant.map(|grant| PlayGrant { object, ..grant });
+            let object = game.announce_spell(player, object, cast);
             if game.cast_needs_x_announcement(object, cast) {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -854,6 +848,34 @@ impl Game {
             }
             game.begin_kicker_choice(player, object, cast)
         })
+    }
+
+    /// CR 601.2a: the card becomes the spell on the stack before any choice
+    /// is announced; the grant it is cast with names the spell until its
+    /// costs are paid. Returns the spell's stack appearance.
+    fn announce_spell(&mut self, player: PlayerId, object: ObjectId, cast: CastChoices) -> ObjectId {
+        let grant = cast.grant(self, object).cloned();
+        let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
+        self.state.cast_permissions.announcing =
+            grant.map(|grant| PlayGrant { object: spell, ..grant });
+        spell
+    }
+
+    /// The position a proposed cast would reach at CR 601.2a: a fork of this
+    /// game with `object` moved to the stack under `cast`, and the spell's
+    /// stack appearance. Offers, resolution casts and payment previews price
+    /// a cast here (CR 601.2f fixes its total cost after the move), so what
+    /// is offered is what announcement can finish. The parent is unchanged.
+    pub(crate) fn propose_cast(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> (Game, ObjectId) {
+        let mut proposal = self.clone();
+        proposal.begin_announcement(Announcement::Spell);
+        let spell = proposal.announce_spell(player, object, cast);
+        (proposal, spell)
     }
 
     /// Announcement and read-only explanation use the selected casting cost,

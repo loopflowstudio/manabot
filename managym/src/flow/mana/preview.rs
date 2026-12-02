@@ -207,20 +207,25 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let card = cast.spell(self, *object);
-                if self.cast_needs_x_announcement(*object, cast) {
+                // Price the cast where announcement would: with the card on
+                // the stack (CR 601.2a, 601.2f).
+                let (proposal, object) = self.propose_cast(player, *object, cast);
+                let position = position.to_mut();
+                *position = proposal;
+                let card = cast.spell(position, object);
+                if position.cast_needs_x_announcement(object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast) else {
+                let Some(cast) = position.fixed_cast_cost_choices(player, object, cast) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
-                let owed = self.spell_owed(player, *object, cast);
+                let owed = position.spell_owed(player, object, cast);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
@@ -231,7 +236,7 @@ impl Game {
                         "Choose targets before previewing this target-dependent cost.",
                     ));
                 }
-                self.effective_spell_cost(player, *object, cast, None)
+                position.effective_spell_cost(player, object, cast, None)
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
