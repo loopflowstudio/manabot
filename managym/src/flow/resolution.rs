@@ -35,8 +35,8 @@ use crate::{
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CopiableValues, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId,
-            Target,
+            AbilitySource, CopiableValues, Object, ObjectId, ObjectLki, PermanentId, PlayerId,
+            PublicId, Target,
         },
         mana::{Color, Colors, ManaCost},
         payment::{How, Toward},
@@ -894,11 +894,12 @@ impl Game {
     pub(super) fn stack_target_requirements(
         &self,
         stacked: &StackObject,
+        copy_face: Option<&Object>,
     ) -> Vec<TargetRequirement> {
         match stacked {
-            StackObject::Spell(spell) => {
-                self.state[spell.object].target_requirements_for_mode(spell.mode)
-            }
+            StackObject::Spell(spell) => copy_face
+                .unwrap_or_else(|| &self.state[spell.object])
+                .target_requirements_for_mode(spell.mode),
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
@@ -918,8 +919,7 @@ impl Game {
         if stacked.targets().is_empty() {
             return Some(Vec::new());
         }
-        let requirements = self.stack_target_requirements(stacked);
-        let indices = stacked.target_req_indices();
+        let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
         let targeting = self.targeting_source(stacked.controller(), source.object());
         let mut slots: Vec<_> = stacked
@@ -927,7 +927,7 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(index, target)| {
-                let requirement = indices.get(index).copied().unwrap_or(0);
+                let requirement = stacked.target_clause(index);
                 ResolutionTarget {
                     target: *target,
                     share: match stacked {

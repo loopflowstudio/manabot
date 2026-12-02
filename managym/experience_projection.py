@@ -574,17 +574,14 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     if context is not None:
         data["decision_context"] = context
     names = definition_names(env)
-    data["definition_names"] = {
-        str(definition): name for definition, name in names.items()
-    }
     data["stack_objects"] = stack_entries(env, observation, names)
     # The manifest covers both decklists, so a closed opponent narrows it.
-    if observation.opponent.main_counts is None:
-        data["definition_names"] = {
-            str(definition): names[definition]
-            for definition in _definitions_known_to_viewer(observation)
-            if definition in names
-        }
+    visible = (
+        names.keys()
+        if observation.opponent.main_counts is not None
+        else _definitions_known_to_viewer(observation)
+    )
+    data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
 

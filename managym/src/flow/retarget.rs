@@ -62,12 +62,9 @@ fn serialize_copy_face<S: serde::Serializer>(
 }
 
 /// A stack object's targets as a change of targets sees them.
-struct TargetChange {
-    original: Vec<Target>,
-    /// The targeting clause of each slot.
-    clauses: Vec<usize>,
+struct TargetChange<'a> {
+    stacked: &'a StackObject,
     requirements: Vec<TargetRequirement>,
-    x: i32,
     /// The legal objects each slot could change to, other than its own
     /// target and the stack object itself.
     candidates: Vec<Vec<Target>>,
@@ -92,24 +89,13 @@ impl Game {
             .copied()
     }
 
-    fn target_change(&self, object: &Retargeted) -> Option<TargetChange> {
+    fn target_change<'a>(&'a self, object: &'a Retargeted) -> Option<TargetChange<'a>> {
         let stacked = self.retargeted_stack_object(object)?;
         let (face, live) = match object {
             Retargeted::Stack(target) => (None, Some(*target)),
             Retargeted::Copy(copy) => (copy.face.as_ref(), None),
         };
-        let original = stacked.targets().to_vec();
-        let indices = stacked.target_req_indices();
-        // Single-clause activations store no indices.
-        let clauses: Vec<usize> = (0..original.len())
-            .map(|slot| indices.get(slot).copied().unwrap_or(0))
-            .collect();
-        let requirements = match (face, stacked) {
-            (Some(face), StackObject::Spell(spell)) => {
-                face.target_requirements_for_mode(spell.mode)
-            }
-            _ => self.stack_target_requirements(stacked),
-        };
+        let requirements = self.stack_target_requirements(stacked, face);
         let controller = stacked.controller();
         let source = stacked.effect_source();
         let targeting = face.map_or_else(
@@ -122,12 +108,13 @@ impl Game {
             }
             None => self.target_fits_clause(target, requirement, &targeting, source),
         };
+        let original = stacked.targets();
         let candidates = original
             .iter()
-            .zip(&clauses)
-            .map(|(current, clause)| {
+            .enumerate()
+            .map(|(slot, current)| {
                 requirements
-                    .get(*clause)
+                    .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
                         self.target_candidates(&requirement.spec, controller)
                             .into_iter()
@@ -140,56 +127,68 @@ impl Game {
                     })
             })
             .collect();
-        let mut change = TargetChange {
-            original,
-            clauses,
-            requirements,
-            x: stacked.x(),
-            candidates,
-            originally_legal: Vec::new(),
-        };
-        change.originally_legal = (0..change.original.len())
-            .map(|slot| {
-                change
-                    .requirements
-                    .get(change.clauses[slot])
-                    .is_some_and(|requirement| fits(change.original[slot], requirement))
-                    && self.slot_rules_hold(&change, &change.original, slot)
+        let originally_legal = original
+            .iter()
+            .enumerate()
+            .map(|(slot, &target)| {
+                requirements
+                    .get(stacked.target_clause(slot))
+                    .is_some_and(|requirement| {
+                        fits(target, requirement)
+                            && self.slot_rules_hold(stacked, requirement, original, slot)
+                    })
             })
             .collect();
-        Some(change)
+        Some(TargetChange {
+            stacked,
+            requirements,
+            candidates,
+            originally_legal,
+        })
     }
 
-    /// The clause rules and relation of `slot` against the other slots
-    /// `assignment` already holds.
-    fn slot_rules_hold(&self, change: &TargetChange, assignment: &[Target], slot: usize) -> bool {
-        let clause = change.clauses[slot];
-        let Some(requirement) = change.requirements.get(clause) else {
-            return false;
-        };
+    /// Check a slot against the targets already assigned to this and the other clauses.
+    fn slot_rules_hold(
+        &self,
+        stacked: &StackObject,
+        requirement: &TargetRequirement,
+        assignment: &[Target],
+        slot: usize,
+    ) -> bool {
+        let clause = stacked.target_clause(slot);
         let target = assignment[slot];
         let others = || {
             assignment
                 .iter()
                 .enumerate()
                 .filter(move |(other, _)| *other != slot)
-                .map(|(other, target)| (change.clauses[other], *target))
+                .map(|(other, target)| (stacked.target_clause(other), *target))
         };
         let mates = others()
             .filter(|(other, _)| *other == clause)
             .map(|(_, target)| target);
-        self.can_add_clause_target(requirement, change.x, mates, target)
+        self.can_add_clause_target(requirement, stacked.x(), mates, target)
             && self.relation_admits(requirement, clause, target, others())
     }
 
     /// Whether `slot` of `assignment` is acceptable: a change obeys every
     /// rule, and an unchanged target that was legal stays legal.
-    fn slot_acceptable(&self, change: &TargetChange, assignment: &[Target], slot: usize) -> bool {
-        (assignment[slot] == change.original[slot] && !change.originally_legal[slot])
-            || self.slot_rules_hold(change, assignment, slot)
+    fn slot_acceptable(
+        &self,
+        change: &TargetChange<'_>,
+        assignment: &[Target],
+        slot: usize,
+    ) -> bool {
+        (assignment[slot] == change.stacked.targets()[slot] && !change.originally_legal[slot])
+            || change
+                .requirements
+                .get(change.stacked.target_clause(slot))
+                .is_some_and(|requirement| {
+                    self.slot_rules_hold(change.stacked, requirement, assignment, slot)
+                })
     }
 
-    fn assignment_acceptable(&self, change: &TargetChange, assignment: &[Target]) -> bool {
+    fn assignment_acceptable(&self, change: &TargetChange<'_>, assignment: &[Target]) -> bool {
         (0..assignment.len()).all(|slot| self.slot_acceptable(change, assignment, slot))
     }
 
@@ -197,13 +196,13 @@ impl Game {
     /// Keeping is tried first, so the usual answer is found at once; each
     /// prefix is pruned by its last slot, as every rule is pairwise or
     /// grows with the clause.
-    fn completes(&self, change: &TargetChange, assignment: &mut Vec<Target>) -> bool {
+    fn completes(&self, change: &TargetChange<'_>, assignment: &mut Vec<Target>) -> bool {
         let slot = assignment.len();
-        if slot == change.original.len() {
+        if slot == change.stacked.targets().len() {
             return self.assignment_acceptable(change, assignment);
         }
-        for option in
-            std::iter::once(change.original[slot]).chain(change.candidates[slot].iter().copied())
+        for option in std::iter::once(change.stacked.targets()[slot])
+            .chain(change.candidates[slot].iter().copied())
         {
             assignment.push(option);
             let found = self.slot_acceptable(change, assignment, slot)
@@ -218,7 +217,7 @@ impl Game {
 
     fn candidate_admits_completion(
         &self,
-        change: &TargetChange,
+        change: &TargetChange<'_>,
         chosen: &[Target],
         candidate: Target,
         may_keep: bool,
@@ -229,7 +228,7 @@ impl Game {
             self.slot_acceptable(change, &assignment, slot)
                 && self.completes(change, &mut assignment)
         } else {
-            assignment.extend_from_slice(&change.original[slot + 1..]);
+            assignment.extend_from_slice(&change.stacked.targets()[slot + 1..]);
             self.assignment_acceptable(change, &assignment)
         }
     }
@@ -237,40 +236,18 @@ impl Game {
     /// The changes slot `chosen.len()` admits after `chosen`. With
     /// `may_keep` ("choose new targets") the later slots may change too;
     /// otherwise ("change the target") they keep their targets.
-    fn retarget_changes(
-        &self,
-        change: &TargetChange,
-        chosen: &[Target],
+    fn retarget_changes<'a>(
+        &'a self,
+        change: &'a TargetChange<'a>,
+        chosen: &'a [Target],
         may_keep: bool,
-    ) -> Vec<Target> {
-        let slot = chosen.len();
-        let Some(candidates) = change.candidates.get(slot) else {
-            return Vec::new();
-        };
-        candidates
+    ) -> impl Iterator<Item = Target> + 'a {
+        change.candidates[chosen.len()]
             .iter()
             .copied()
-            .filter(|&candidate| {
+            .filter(move |&candidate| {
                 self.candidate_admits_completion(change, chosen, candidate, may_keep)
             })
-            .collect()
-    }
-
-    fn keep_admits_completion(&self, change: &TargetChange, chosen: &[Target]) -> bool {
-        self.candidate_admits_completion(change, chosen, change.original[chosen.len()], true)
-    }
-
-    /// The targets slot `slot` of the stack object could change to while
-    /// the earlier slots keep theirs and the later ones may change.
-    #[cfg(test)]
-    pub(crate) fn retarget_candidates(&self, object: Target, slot: usize) -> Vec<Target> {
-        let Some(change) = self.target_change(&Retargeted::Stack(object)) else {
-            return Vec::new();
-        };
-        if slot >= change.original.len() {
-            return Vec::new();
-        }
-        self.retarget_changes(&change, &change.original[..slot], true)
     }
 
     /// The actions of `Decision::Retarget` after `chosen`: the changes the
@@ -284,11 +261,14 @@ impl Game {
         let Some(change) = self.target_change(object) else {
             return (Vec::new(), false);
         };
-        if chosen.len() >= change.original.len() {
+        let Some(&inherited) = change.stacked.targets().get(chosen.len()) else {
             return (Vec::new(), false);
-        }
-        let keep = may_keep && self.keep_admits_completion(&change, chosen);
-        (self.retarget_changes(&change, chosen, may_keep), keep)
+        };
+        let keep = may_keep && self.candidate_admits_completion(&change, chosen, inherited, true);
+        (
+            self.retarget_changes(&change, chosen, may_keep).collect(),
+            keep,
+        )
     }
 
     /// Whether `target` is a legal change for slot `chosen.len()`.
@@ -312,8 +292,8 @@ impl Game {
     /// The inherited target at the next slot, if keeping it admits a legal completion.
     pub(super) fn retarget_keep(&self, object: &Retargeted, chosen: &[Target]) -> Option<Target> {
         let change = self.target_change(object)?;
-        let &target = change.original.get(chosen.len())?;
-        self.keep_admits_completion(&change, chosen)
+        let &target = change.stacked.targets().get(chosen.len())?;
+        self.candidate_admits_completion(&change, chosen, target, true)
             .then_some(target)
     }
 
@@ -329,9 +309,12 @@ impl Game {
         // "Change the target" ends after the first change. Every other
         // slot keeps its target, which was checked when this change was offered.
         let finishing_single_change = !may_keep && !chosen.is_empty();
-        while chosen.len() < change.original.len() {
+        while chosen.len() < change.stacked.targets().len() {
             if !finishing_single_change
-                && !self.retarget_changes(&change, &chosen, may_keep).is_empty()
+                && self
+                    .retarget_changes(&change, &chosen, may_keep)
+                    .next()
+                    .is_some()
             {
                 return Some(Decision::Retarget {
                     player,
@@ -340,7 +323,7 @@ impl Game {
                     may_keep,
                 });
             }
-            chosen.push(change.original[chosen.len()]);
+            chosen.push(change.stacked.targets()[chosen.len()]);
         }
         match object {
             Retargeted::Copy(copy) => {
@@ -397,8 +380,13 @@ impl Game {
         Some(self.publish_copy(copy, targets))
     }
 
-    fn copiable_stack_object(&self, object: Target) -> Option<(StackObject, Option<Object>)> {
-        Some(match self.stack_index_of(object) {
+    fn prepare_copy(
+        &self,
+        original: Target,
+        controller: PlayerId,
+        exceptions: &[CopyException],
+    ) -> Option<PendingCopy> {
+        let (mut stacked, mut face) = match self.stack_index_of(original) {
             Some(index) => {
                 let stacked = &self.state.stack_objects[index];
                 let source = match stacked {
@@ -408,7 +396,7 @@ impl Game {
                 (stacked.clone(), source)
             }
             None => {
-                let Target::StackSpell(object) = object else {
+                let Target::StackSpell(object) = original else {
                     return None;
                 };
                 let lki = self.state.spell_lki.get(&object)?;
@@ -420,16 +408,7 @@ impl Game {
                 );
                 (StackObject::Spell(saved.spell.clone()), Some(source))
             }
-        })
-    }
-
-    fn prepare_copy(
-        &self,
-        original: Target,
-        controller: PlayerId,
-        exceptions: &[CopyException],
-    ) -> Option<PendingCopy> {
-        let (mut stacked, mut face) = self.copiable_stack_object(original)?;
+        };
         match &mut stacked {
             StackObject::Spell(spell) => {
                 if !exceptions.is_empty() {
@@ -499,47 +478,33 @@ impl Game {
         exceptions: &[CopyException],
         candidates: impl IntoIterator<Item = Target>,
     ) -> Vec<Target> {
-        let Some((stacked @ StackObject::Spell(_), Some(mut face))) =
-            self.copiable_stack_object(spell)
+        let Some(PendingCopy {
+            stacked,
+            face: Some(face),
+        }) = self.prepare_copy(spell, controller, exceptions)
         else {
             return Vec::new();
         };
-        for exception in exceptions {
-            exception.apply(&mut face);
-        }
-        let original = stacked.targets().to_vec();
-        if original.is_empty() {
+        let slots = stacked.targets().len();
+        if slots == 0 {
             return Vec::new();
         }
-        let StackObject::Spell(spell) = &stacked else {
-            unreachable!()
-        };
-        let change = TargetChange {
-            clauses: (0..original.len())
-                .map(|slot| spell.target_req_indices.get(slot).copied().unwrap_or(0))
-                .collect(),
-            requirements: face.target_requirements_for_mode(spell.mode),
-            x: stacked.x(),
-            original,
-            candidates: Vec::new(),
-            originally_legal: Vec::new(),
-        };
+        let requirements = self.stack_target_requirements(&stacked, Some(&face));
         let targeting = TargetingSource::printed(controller, &face);
         candidates
             .into_iter()
-            .filter(|target| {
-                let assignment = vec![*target; change.original.len()];
-                assignment.iter().enumerate().all(|(slot, target)| {
-                    change
-                        .requirements
-                        .get(change.clauses[slot])
+            .filter(|&target| {
+                let assignment = vec![target; slots];
+                (0..slots).all(|slot| {
+                    requirements
+                        .get(stacked.target_clause(slot))
                         .is_some_and(|requirement| {
                             self.target_fits_pending_spell_clause(
-                                *target,
+                                target,
                                 requirement,
                                 &targeting,
                                 &face,
-                            ) && self.slot_rules_hold(&change, &assignment, slot)
+                            ) && self.slot_rules_hold(&stacked, requirement, &assignment, slot)
                         })
                 })
             })

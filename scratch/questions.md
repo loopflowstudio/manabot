@@ -240,3 +240,10 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 ## Decision pass 7 (2026-12-02)
 
 - Advanced instead of iterating on the `f85e4a4d1` review's three findings (decision-memory retarget timing, stack-ability identity in memory, Academy Keep inspection). Alternative: an eleventh pass. Passed over because none breaks promised behavior or leaks private information, passes 5–10 each surfaced new identity findings beyond the CR-example scope, and the plan already deferred identity findings outside the verified projections. Ship-review should propose one follow-on Task for them.
+
+## Compression choices (2026-12-02)
+
+- Give each CR 613.4d ledger row its own test name so a failing case identifies
+  the affected example. The three tests share the same starting position.
+- Use the stack as it stands before a target choice as the witness for when
+  a copy appears. The shared fixture already contains two unrelated spells.

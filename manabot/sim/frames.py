@@ -46,65 +46,37 @@ def recorded_viewer_frame(
     version = game.get("viewer_frame_version")
     if version not in (None, _VIEWER_FRAME_V1, VIEWER_FRAME_VERSION):
         raise ValueError(f"unsupported viewer frame version: {version!r}")
-    return build_viewer_frame(
-        raw,
-        match_id=game["match_id"],
-        revision=revision,
-        content_hash=UNVERSIONED_CONTENT_HASH,
-        asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-        engine=engine if version is not None else None,
-        viewer_frame_version=version,
-    )
-
-
-def _action_space_name(raw: Any) -> str:
-    return ActionSpaceEnum(int(raw.action_space.action_space_type)).name
-
-
-def build_viewer_frame(
-    raw: Any,
-    *,
-    match_id: str,
-    revision: int,
-    content_hash: str,
-    asset_manifest_hash: str,
-    engine: managym.Env | None = None,
-    viewer_frame_version: str | None = VIEWER_FRAME_VERSION,
-) -> dict[str, Any]:
-    """Build the protocol frame for exactly the acting player's observation."""
 
     projection = serialize_observation(raw)
     actor = int(raw.agent.player_index)
-    action_space = _action_space_name(raw)
-    context = None
+    action_space = ActionSpaceEnum(int(raw.action_space.action_space_type)).name
+    context = json.loads(engine.decision_context_json(actor)) if version else None
     subjects = []
-    if engine is not None:
-        context = json.loads(engine.decision_context_json(actor))
-        if context is not None:
-            if viewer_frame_version == _VIEWER_FRAME_V1:
-                context.pop("retarget", None)
-            else:
-                retarget = context.get("retarget") is not None
-                if retarget or (action_space == "CHOOSE_TARGET" and raw.stack_objects):
-                    candidates = json.loads(engine.decision_offer_subjects_json(actor))
-                    if retarget or any(
-                        subject["object"]["subject"]["kind"] == "stack"
-                        for offer in candidates
-                        for subject in offer
-                    ):
-                        subjects = candidates
-                if (
-                    retarget
-                    or subjects
-                    or any(
-                        target["object"]["subject"]["kind"] == "stack"
-                        for target in context["targets"]
-                    )
+    if context is not None:
+        projection["decision_context"] = context
+        if version == _VIEWER_FRAME_V1:
+            context.pop("retarget", None)
+        else:
+            retarget = context.get("retarget") is not None
+            if retarget or (action_space == "CHOOSE_TARGET" and raw.stack_objects):
+                candidates = json.loads(engine.decision_offer_subjects_json(actor))
+                if retarget or any(
+                    subject["object"]["subject"]["kind"] == "stack"
+                    for offer in candidates
+                    for subject in offer
                 ):
-                    projection["stack_objects"] = stack_entries(
-                        engine, raw, definition_names(engine)
-                    )
-            projection["decision_context"] = context
+                    subjects = candidates
+            if (
+                retarget
+                or subjects
+                or any(
+                    target["object"]["subject"]["kind"] == "stack"
+                    for target in context["targets"]
+                )
+            ):
+                projection["stack_objects"] = stack_entries(
+                    engine, raw, definition_names(engine)
+                )
     redact_observation(projection)
     actions = describe_actions(raw)
     offers = [
@@ -137,10 +109,10 @@ def build_viewer_frame(
     }
     core = {
         "protocol": PROTOCOL_VERSION,
-        "match_id": match_id,
+        "match_id": game["match_id"],
         "revision": revision,
-        "content_hash": content_hash,
-        "asset_manifest_hash": asset_manifest_hash,
+        "content_hash": UNVERSIONED_CONTENT_HASH,
+        "asset_manifest_hash": RECORDED_ASSET_MANIFEST_HASH,
         "status": "ready",
         "prompt": prompt,
         "projection": projection,

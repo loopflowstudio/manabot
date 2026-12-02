@@ -112,9 +112,9 @@
 {"rule":"611.2e","n":1,"status":"tested","test":"cards::bng::cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry","summary":"An Arbiter of the Ideal entrant is already an enchantment for entry triggers."}
 {"rule":"611.3b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3b_static_boost_tracks_creature_color","summary":"A static bonus follows changes in which creatures are white."}
 {"rule":"611.3c","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3c_entry_triggers_see_the_static_boost_immediately","summary":"The white creature's entry already reflects its static bonus."}
-{"rule":"613.4d","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_modifiers_expiry_and_second_switch","summary":"Power and toughness modifications are applied before the final switch."}
-{"rule":"613.4d","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_modifiers_expiry_and_second_switch","summary":"Ending a toughness modifier changes the switched power."}
-{"rule":"613.4d","n":3,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_modifiers_expiry_and_second_switch","summary":"Two power-toughness switches cancel."}
+{"rule":"613.4d","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_power_modifier_applies_before_switch","summary":"Power and toughness modifications are applied before the final switch."}
+{"rule":"613.4d","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_expiring_toughness_modifier_changes_switched_power","summary":"Ending a toughness modifier changes the switched power."}
+{"rule":"613.4d","n":3,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_two_switches_restore_modified_stats","summary":"Two power-toughness switches cancel."}
 {"rule":"613.5","n":1,"status":"tested","test":"cards::m10::cr_613_5_honor_of_the_pure_reads_the_layer_five_color","summary":"A static white-creature boost sees the result of color changes from an earlier layer."}
 {"rule":"613.5","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_5_gray_ogre_combines_counters_and_stat_modifiers","summary":"Counters and both other stat bonuses combine in the same sublayer."}
 {"rule":"613.6","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_6_color_and_power_parts_apply_in_their_layers","summary":"A combined color and stat effect applies its parts in their respective layers."}

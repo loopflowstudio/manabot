@@ -684,6 +684,20 @@ to submit Commands through the server. The first counter-share assertion
 read the damage-division column. The final witness resolves the copy and
 checks the counters on the actual targets.
 
+## Compression checks
+
+The copy-target witness expected one stack entry while drafting, but its
+fixture had already stacked Lightning Bolt and Gray Ogre before the trigger.
+It now compares the whole stack before publication and checks that the final
+choice appends one copy with the swapped targets.
+
+The 15 focused Rust checks passed across the initial run and the four-test
+engine retry. They cover the ledger guard, five layer examples, Fork,
+Mirrorwing Dragon, Frontline Heroism and target legality. Seven Python checks
+passed against the existing CPython 3.13 extension, including the frozen Arena
+v1 frame hash. Four Academy board checks passed for hand visibility and
+offer placement.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

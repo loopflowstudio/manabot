@@ -115,7 +115,6 @@ const DECLINE_TYPES = new Set(['DECLINE_CHOICE', 'NO_ATTACK', 'NO_BLOCK']);
 const COMBAT_VERBS = new Set(['declare_attackers', 'declare_blockers']);
 const ROLE_ORDER = ['target', 'source', 'choice'];
 
-/** Ids of every card the board draws, by the zone it is drawn in. */
 /** Hand cards the rules let this viewer identify, including an inspected hand. */
 function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
   const hand = new Map(player.hand.map(card => [card.id, card]));
@@ -125,15 +124,6 @@ function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
     }
   }
   return [...hand.values()];
-}
-
-function drawnObjects(frame: ExperienceFrame): Set<number> {
-  const { agent, opponent } = frame.projection;
-  const players = [agent, opponent];
-  return new Set([
-    ...players.flatMap(player => visibleHand(player, players)), ...agent.stack, ...opponent.stack,
-    ...agent.battlefield, ...opponent.battlefield,
-  ].map(card => card.id));
 }
 
 function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>): Anchor {
@@ -238,8 +228,11 @@ function attachedItems(players: readonly PlayerState[], offersAt: (anchor: Ancho
   return items;
 }
 
-/** One player's rows; its hand is filled in once the stack is known. An Aura or Equipment sits with its host, on the host's side (an opponent's Aura on your creature is drawn with your creature). */
-function side(player: PlayerState, items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[]): SideView {
+/** Auras and Equipment are drawn with their host, even across the table. */
+function side(
+  player: PlayerState, hand: CardState[], onStack: ReadonlySet<number | undefined>,
+  items: ReadonlyMap<number, PermanentItem>, offersAt: (anchor: Anchor) => PlacedOffer[],
+): SideView {
   const hosts = player.battlefield.map(permanent => items.get(permanent.id)!).filter(item => {
     const host = item.permanent.attached_to === undefined ? undefined : items.get(item.permanent.attached_to);
     return !host || host === item;
@@ -252,8 +245,9 @@ function side(player: PlayerState, items: ReadonlyMap<number, PermanentItem>, of
     creatures: piles(creatures),
     support: piles(support),
     offers: offersAt({ kind: 'player', index: player.player_index }),
-    hand: [],
-    hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - player.hand.length),
+    hand: hand.filter(card => !onStack.has(card.id))
+      .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) })),
+    hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - hand.length),
   };
 }
 
@@ -393,7 +387,12 @@ export function namedOffer(offer: InteractionOffer, frame: ExperienceFrame, play
 }
 
 export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardView {
-  const drawn = drawnObjects(frame);
+  const { agent, opponent } = frame.projection;
+  const seats = [agent, opponent];
+  const [yourHand, theirHand] = seats.map(player => visibleHand(player, seats));
+  const drawn = new Set([
+    ...yourHand, ...theirHand, ...agent.stack, ...opponent.stack, ...agent.battlefield, ...opponent.battlefield,
+  ].map(card => card.id));
   const list: PlacedOffer[] = frame.offers.map((offer, index) =>
     ({ offer: namedOffer(offer, frame, players), number: index + 1, anchor: anchorOf(offer, frame, drawn) }));
   const at = new Map<string, PlacedOffer[]>();
@@ -427,22 +426,15 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
     return found;
   };
 
-  const { agent, opponent } = frame.projection;
   // What the pending cost has already taken, by the object as it is now.
   const paid = new Map((frame.projection.decision_context?.paid ?? [])
     .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
-  const items = attachedItems([agent, opponent], offersAt, paid);
-  const you = side(agent, items, offersAt);
-  const them = side(opponent, items, offersAt);
-  alignCombatRows(you, them);
+  const items = attachedItems(seats, offersAt, paid);
   const stack = stackItems(frame, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
-  for (const drawn of [you, them]) {
-    const hand = visibleHand(drawn.player, [agent, opponent]);
-    drawn.hiddenHand = Math.max(0, drawn.hiddenHand - (hand.length - drawn.player.hand.length));
-    drawn.hand = hand.filter(card => !onStack.has(card.id))
-      .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) }));
-  }
+  const you = side(agent, yourHand, onStack, items, offersAt);
+  const them = side(opponent, theirHand, onStack, items, offersAt);
+  alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });
   // Anything anchored to something not drawn falls back to the tray.

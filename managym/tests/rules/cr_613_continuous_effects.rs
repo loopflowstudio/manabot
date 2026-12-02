@@ -1393,12 +1393,31 @@ fn cr_613_continuous_static_without_a_layer_is_refused() {
     game.characteristics(ogre);
 }
 
-#[test]
-fn cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes() {
+fn animate_as_one_one(s: &mut Scenario, card_type: managym::state::card::CardType, name: &str) {
     use managym::state::{
         card::{CardType, StaticScope},
         predicate::CardPredicate,
     };
+    let animation = continuous(
+        StaticScope::All(CardPredicate::card_type(card_type)),
+        vec![
+            Modification::BecomeCreature,
+            Modification::SetBasePt {
+                power: Some(1.into()),
+                toughness: Some(1.into()),
+            },
+        ],
+    );
+    layer_fixture(
+        s,
+        "Gray Ogre",
+        witness(name, &[CardType::Enchantment], "{3}", vec![animation]),
+    );
+}
+
+#[test]
+fn cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes() {
+    use managym::state::card::CardType;
 
     let (mut s, _) = ogre_scenario();
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
@@ -1415,26 +1434,7 @@ fn cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes() {
     let mut legendary = witness("Legendary Land", &[CardType::Land], "{0}", vec![]);
     legendary.supertypes.push("Legendary".into());
     let legendary = layer_fixture(&mut s, "Mountain", legendary);
-    let animation = continuous(
-        StaticScope::All(CardPredicate::card_type(CardType::Land)),
-        vec![
-            Modification::BecomeCreature,
-            Modification::SetBasePt {
-                power: Some(1.into()),
-                toughness: Some(1.into()),
-            },
-        ],
-    );
-    layer_fixture(
-        &mut s,
-        "Gray Ogre",
-        witness(
-            "Animate Lands",
-            &[CardType::Enchantment],
-            "{3}",
-            vec![animation],
-        ),
-    );
+    animate_as_one_one(&mut s, CardType::Land, "Animate Lands");
     for land in [mountain, artifact_land, legendary] {
         let view = s.game().characteristics(land);
         assert!(view.is_land() && view.is_creature());
@@ -1454,10 +1454,8 @@ fn cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes() {
 
 #[test]
 fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
-    use managym::state::{
-        card::{CardType, StaticScope},
-        predicate::CardPredicate,
-    };
+    use managym::state::card::CardType;
+
     let (mut s, _) = ogre_scenario();
     let subject = layer_fixture(
         &mut s,
@@ -1469,26 +1467,7 @@ fn cr_205_1b_artifact_animation_preserves_enchantment_type() {
             vec![],
         ),
     );
-    let animation = continuous(
-        StaticScope::All(CardPredicate::card_type(CardType::Artifact)),
-        vec![
-            Modification::BecomeCreature,
-            Modification::SetBasePt {
-                power: Some(1.into()),
-                toughness: Some(1.into()),
-            },
-        ],
-    );
-    layer_fixture(
-        &mut s,
-        "Gray Ogre",
-        witness(
-            "Animate Artifacts",
-            &[CardType::Enchantment],
-            "{3}",
-            vec![animation],
-        ),
-    );
+    animate_as_one_one(&mut s, CardType::Artifact, "Animate Artifacts");
     let view = s.game().characteristics(subject);
     assert!(view.types.is_artifact() && view.types.is_enchantment() && view.is_creature());
     assert_eq!(view.pt(), (1, 1));
@@ -1624,36 +1603,41 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
     s.assert_life(0, 21);
 }
 
+fn switched_creature() -> (Scenario, PermanentId) {
+    let (mut s, creature) = ogre_scenario();
+    indefinitely(
+        &mut s,
+        creature,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: Some(3),
+        },
+    );
+    until_end_of_turn(&mut s, creature, Modification::pump(0, 1));
+    indefinitely(&mut s, creature, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(creature).pt(), (4, 1));
+    (s, creature)
+}
+
 #[test]
-fn cr_613_4d_modifiers_expiry_and_second_switch() {
-    for (extra_power, expire_toughness, second_switch, expected) in [
-        (true, false, false, (4, 6)),
-        (false, true, false, (3, 1)),
-        (false, false, true, (1, 4)),
-    ] {
-        let (mut s, creature) = ogre_scenario();
-        indefinitely(
-            &mut s,
-            creature,
-            Modification::SetBasePt {
-                power: Some(1),
-                toughness: Some(3),
-            },
-        );
-        until_end_of_turn(&mut s, creature, Modification::pump(0, 1));
-        indefinitely(&mut s, creature, Modification::SwitchPt);
-        assert_eq!(s.game().characteristics(creature).pt(), (4, 1));
-        if extra_power {
-            until_end_of_turn(&mut s, creature, Modification::pump(5, 0));
-        }
-        if expire_toughness {
-            s.advance_to_active_step(1, StepKind::Upkeep);
-        }
-        if second_switch {
-            indefinitely(&mut s, creature, Modification::SwitchPt);
-        }
-        assert_eq!(s.game().characteristics(creature).pt(), expected);
-    }
+fn cr_613_4d_power_modifier_applies_before_switch() {
+    let (mut s, creature) = switched_creature();
+    until_end_of_turn(&mut s, creature, Modification::pump(5, 0));
+    assert_eq!(s.game().characteristics(creature).pt(), (4, 6));
+}
+
+#[test]
+fn cr_613_4d_expiring_toughness_modifier_changes_switched_power() {
+    let (mut s, creature) = switched_creature();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(creature).pt(), (3, 1));
+}
+
+#[test]
+fn cr_613_4d_two_switches_restore_modified_stats() {
+    let (mut s, creature) = switched_creature();
+    indefinitely(&mut s, creature, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(creature).pt(), (1, 4));
 }
 
 #[test]

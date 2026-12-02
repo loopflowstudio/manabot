@@ -305,6 +305,11 @@ impl StackObject {
         }
     }
 
+    /// Single-clause activations omit the per-slot indices.
+    pub fn target_clause(&self, slot: usize) -> usize {
+        self.target_req_indices().get(slot).copied().unwrap_or(0)
+    }
+
     pub fn target_divisions(&self) -> &[i32] {
         match self {
             Self::Spell(spell) => &spell.target_divisions,
