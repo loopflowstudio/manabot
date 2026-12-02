@@ -31,7 +31,7 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{DistinctSearchEnd, Effect, LibraryEnd, LinkedGrant},
+        ability::{Effect, LibraryEnd, LinkedGrant},
         card::{ActivatedAbilityDefinition, TapCost},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
@@ -916,17 +916,6 @@ pub enum Decision {
         next: usize,
         end: LibraryEnd,
     },
-    /// Search for up to `remaining` more [predicate] cards with names
-    /// different from every one already `selected`, revealing each. The
-    /// revealed cards stay in the library until `end` places them; an
-    /// opponent's split is `OpponentSplitsRevealed`.
-    SearchDistinctNames {
-        player: PlayerId,
-        predicate: CardPredicate,
-        remaining: usize,
-        selected: Vec<ObjectId>,
-        end: DistinctSearchEnd,
-    },
     /// `player` chooses a card matching `predicate` from `owner`'s revealed
     /// hand; `owner` discards it. Candidates are read from the current hand;
     /// indistinguishable copies fold through the shared action-space folder.
@@ -949,15 +938,16 @@ pub enum Decision {
         looked: Vec<ObjectId>,
         face_up: Vec<ObjectId>,
     },
-    /// An opponent chooses `remaining` more of `owner`'s `revealed` library
-    /// cards for the graveyard; the rest enter tapped, then `owner` shuffles.
+    /// An opponent chooses `remaining` more of `owner`'s `revealed` cards
+    /// (library or outside the game) not yet `chosen`. Then `effects` run
+    /// with `Selected` naming `chosen` and `Unselected` the rest of `revealed`.
     OpponentSplitsRevealed {
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        to_hand: bool,
         player: PlayerId,
         owner: PlayerId,
         revealed: Vec<ObjectId>,
+        chosen: Vec<ObjectId>,
         remaining: usize,
+        effects: Vec<Effect>,
     },
     /// "You may cast [a spell] (without paying its mana cost)" while an
     /// effect resolves (CR 608.2g): choose a candidate from `offer`, or
@@ -1060,7 +1050,6 @@ impl Decision {
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
             Decision::SelectCards { player, .. }
-            | Decision::SearchDistinctNames { player, .. }
             | Decision::DiscardFromRevealedHand { player, .. }
             | Decision::CastDuringResolution { player, .. }
             | Decision::ExileLinked { player, .. }
@@ -1127,7 +1116,6 @@ impl Decision {
             | Self::ChooseToExile { .. }
             | Self::Retarget { .. }
             | Self::DistributeCounters { .. }
-            | Self::SearchDistinctNames { .. }
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
             | Self::AssignCombatDamage { .. }
@@ -1158,7 +1146,6 @@ impl Decision {
                 end: LibraryEnd::Bottom,
                 ..
             } => &object_ids[*next..],
-            Self::SearchDistinctNames { selected, .. } => selected,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
             _ => self
                 .library_inspection()
@@ -2357,16 +2344,6 @@ impl Game {
                     .collect(),
                 focus: source_focus,
             },
-            Decision::SearchDistinctNames { player, .. } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(
-                    *player,
-                    self.card_objects(self.distinct_name_search_candidates(&suspended.decision)),
-                    true,
-                ),
-                focus: source_focus,
-            },
             Decision::DiscardFromRevealedHand { player, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Discard,
@@ -2421,14 +2398,22 @@ impl Game {
             }
             Decision::OpponentSplitsRevealed {
                 player,
-                revealed: object_ids,
+                revealed,
+                chosen,
                 ..
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(*player, object_ids.iter().copied(), false),
-                focus: self.object_focus(object_ids),
-            },
+            } => {
+                let open: Vec<ObjectId> = revealed
+                    .iter()
+                    .copied()
+                    .filter(|object| !chosen.contains(object))
+                    .collect();
+                ActionSpace {
+                    player: Some(*player),
+                    kind: ActionSpaceKind::LookAndSelect,
+                    focus: self.object_focus(&open),
+                    actions: select_objects(*player, open, false),
+                }
+            }
             Decision::OrderLibrary {
                 player,
                 object_ids,
@@ -3694,37 +3679,6 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::SearchDistinctNames { .. },
-                Action::SelectCard {
-                    object: object_id, ..
-                },
-            ) => {
-                if !self
-                    .distinct_name_search_candidates(&suspended.decision)
-                    .iter()
-                    .any(|card| self.state.object_of(*card) == *object_id)
-                {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("not a distinct-name search candidate".into()));
-                }
-                let Decision::SearchDistinctNames {
-                    remaining,
-                    selected,
-                    ..
-                } = &mut suspended.decision
-                else {
-                    unreachable!()
-                };
-                selected.push(*object_id);
-                *remaining -= 1;
-                if *remaining > 0 {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                } else {
-                    self.finish_distinct_name_search(suspended);
-                }
-                Ok(())
-            }
-            (
                 Decision::DiscardFromRevealedHand {
                     owner, predicate, ..
                 },
@@ -3923,57 +3877,39 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::SearchDistinctNames { .. }, Action::Decline { .. }) => {
-                self.finish_distinct_name_search(suspended);
-                Ok(())
-            }
             (
                 Decision::OpponentSplitsRevealed {
-                    owner,
-                    to_hand,
                     revealed,
+                    chosen,
                     remaining,
                     ..
                 },
                 Action::SelectCard {
                     object: object_id, ..
                 },
-            ) => {
-                let Some(index) = revealed.iter().position(|c| c == object_id) else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("not a revealed card".into()));
-                };
-                revealed.remove(index);
-                if *to_hand {
-                    self.revealed_sideboard_to_hand(*object_id, *owner);
-                    self.run_frame(suspended.frame);
-                    return Ok(());
-                }
-                let chosen = self.graveyard_batch(EventBinding::None, [*object_id]);
+            ) if revealed.contains(object_id) && !chosen.contains(object_id) => {
+                chosen.push(*object_id);
                 *remaining -= 1;
-                if *remaining > 0 && !revealed.is_empty() {
-                    suspended.frame.batch = Some(chosen);
-                    self.continue_resolution(suspended.frame, Some(suspended.decision));
+                if *remaining > 0 {
+                    *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
                 }
-                let owner = *owner;
-                let events = std::mem::take(revealed).into_iter().map(|object_id| {
-                    self.zone_move_proposal(
-                        object_id,
-                        ZoneType::Battlefield,
-                        crate::flow::proposed_event::ZoneEntry {
-                            tapped: true,
-                            ..Default::default()
-                        },
-                    )
-                });
-                suspended.frame.batch =
-                    Some(self.event_batch(EventBinding::Shuffle { player: owner }, events));
-                self.run_frame(EffectFrame {
-                    batch: Some(chosen),
-                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
-                    ..EffectFrame::new(owner, Vec::new())
-                });
+                let Decision::OpponentSplitsRevealed {
+                    revealed,
+                    chosen,
+                    effects,
+                    ..
+                } = suspended.decision
+                else {
+                    unreachable!()
+                };
+                let rest = revealed
+                    .into_iter()
+                    .filter(|object| !chosen.contains(object))
+                    .collect();
+                let mut frame = suspended.frame;
+                frame.select_scope(chosen, rest, None, effects);
+                self.run_frame(frame);
                 Ok(())
             }
             (
@@ -4234,11 +4170,7 @@ impl Game {
             .as_ref()
             .map(|suspended| &suspended.decision)
         {
-            Some(Decision::OpponentSplitsRevealed {
-                to_hand: true,
-                revealed,
-                ..
-            }) => revealed,
+            Some(Decision::OpponentSplitsRevealed { revealed, .. }) => revealed,
             _ => &[],
         }
     }
@@ -4277,19 +4209,6 @@ impl Game {
                         || !names.contains(self.state.entry_object(object).name.as_str()))
             })
             .collect()
-    }
-
-    fn revealed_sideboard_to_hand(&mut self, object: ObjectId, player: PlayerId) {
-        let definition = self.state.entry_object(object).definition_id;
-        let before = self.state.players[player.0]
-            .known_hand
-            .get(&definition)
-            .copied()
-            .unwrap_or(0);
-        let moved = self.move_object_with_entry(object, ZoneType::Hand, ZoneEntry::default());
-        if self.state.zones.contains(moved, ZoneType::Hand, player) {
-            self.set_known_hand_count(player, definition, before + 1);
-        }
     }
 
     /// The top `count` objects of `player`'s library, including transient visitors.
@@ -4454,77 +4373,6 @@ impl Game {
             .into_iter()
             .filter_map(|object| self.state.card_of(object))
             .collect()
-    }
-
-    /// Library cards matching a `SearchDistinctNames` predicate whose names
-    /// differ from every card it already selected.
-    pub(crate) fn distinct_name_search_objects(&self, decision: &Decision) -> Vec<ObjectId> {
-        let Decision::SearchDistinctNames {
-            player,
-            predicate,
-            selected,
-            ..
-        } = decision
-        else {
-            return Vec::new();
-        };
-        let mut candidates: Vec<ObjectId> = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, *player)
-            .iter()
-            .copied()
-            .filter(|object| {
-                let card_ref = &self.state[*object];
-                self.object_matches_predicate(*object, predicate, Asker::SourceNotKept)
-                    && !selected
-                        .iter()
-                        .any(|chosen| self.state[*chosen].name == card_ref.name)
-            })
-            .collect();
-        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        candidates
-    }
-
-    pub(crate) fn distinct_name_search_candidates(&self, decision: &Decision) -> Vec<CardId> {
-        self.distinct_name_search_objects(decision)
-            .into_iter()
-            .filter_map(|object| self.state.card_of(object))
-            .collect()
-    }
-
-    /// The revealed cards go to `end`: into hand, or to an opponent's split.
-    /// With none revealed, or once in hand, the library is shuffled.
-    fn finish_distinct_name_search(&mut self, mut suspended: SuspendedResolution) {
-        let Decision::SearchDistinctNames {
-            player,
-            selected,
-            end,
-            ..
-        } = &mut suspended.decision
-        else {
-            unreachable!()
-        };
-        let player = *player;
-        match *end {
-            DistinctSearchEnd::OpponentSplits { picks } if !selected.is_empty() => {
-                suspended.decision = Decision::OpponentSplitsRevealed {
-                    to_hand: false,
-                    player: PlayerId(1 - player.0),
-                    owner: player,
-                    revealed: std::mem::take(selected),
-                    remaining: picks,
-                };
-                *self.state.suspended_decision_mut() = Some(suspended);
-            }
-            _ => {
-                for object in std::mem::take(selected) {
-                    self.reveal_object_to_hand(object, player, ZoneEntry::default());
-                }
-                self.shuffle_library(player);
-                self.run_frame(suspended.frame);
-            }
-        }
     }
 
     /// Random placement and owner-chosen placement share the same library

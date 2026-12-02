@@ -1005,7 +1005,7 @@ items in the group.
 | Surveil (2+ cards) | graveyard subset | graveyard picks commit; OrderLibrary follows as its own group | Supported |
 | OrderLibrary top / bottom (2+ cards) | ordered list | last card placed | Supported |
 | PartitionPiles (2+ cards) | face-up subset (remaining go face-down) | split finishes (opponent chooses pile next) | Supported |
-| Multi-card subset picks (SelectCards max > 1, SearchDistinctNames, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
+| Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
 | Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |

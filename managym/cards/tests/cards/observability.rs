@@ -74,10 +74,10 @@ use managym::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
             DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-            PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement,
-            TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+            ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope,
+            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -918,7 +918,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
-        Effect::SearchDistinctNames { .. } => "Effect::SearchDistinctNames",
         Effect::PlaceTargetInLibrary { .. } => "Effect::PlaceTargetInLibrary",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
@@ -1071,6 +1070,8 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OpponentChoosesRevealed {
             from: ObjectSelector::Selected,
+            count: 1,
+            effects: draw(),
         },
         Effect::LoseLife {
             player: PlayerSelector::TriggeringPlayer,
@@ -1227,11 +1228,6 @@ fn effect_witnesses() -> Vec<Effect> {
                 ],
                 ..Default::default()
             },
-        },
-        Effect::SearchDistinctNames {
-            predicate: CardPredicate::subtype("Aura"),
-            count: Box::new(EffectValue::Fixed(3)),
-            end: DistinctSearchEnd::Hand,
         },
         Effect::PlaceTargetInLibrary {
             second_from_top: true,

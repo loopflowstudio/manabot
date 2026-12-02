@@ -1767,11 +1767,6 @@ impl Observation {
                     decision @ Decision::DiscardFromRevealedHand { .. } => {
                         game.revealed_hand_objects(decision)
                     }
-                    decision @ Decision::SearchDistinctNames { selected, .. } => {
-                        let mut objects = selected.clone();
-                        objects.extend(game.distinct_name_search_objects(decision));
-                        objects
-                    }
                     decision => decision.revealed_objects().to_vec(),
                 };
                 for object_id in objects {

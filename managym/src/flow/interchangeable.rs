@@ -1742,25 +1742,15 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
-            Decision::SearchDistinctNames {
-                player: _,
-                predicate: _,
-                remaining: _,
-                selected,
-                end: _,
-            } => {
-                for &object in selected {
-                    self.mark_object(object);
-                }
-            }
             Decision::OpponentSplitsRevealed {
-                to_hand: _,
                 player: _,
                 owner: _,
                 revealed,
+                chosen,
                 remaining: _,
+                effects: _,
             } => {
-                for &object in revealed {
+                for &object in revealed.iter().chain(chosen) {
                     self.mark_object(object);
                 }
             }
@@ -2639,7 +2629,6 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
-            | Decision::SearchDistinctNames { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
             | Decision::OpponentSplitsRevealed { .. }

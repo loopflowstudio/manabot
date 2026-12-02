@@ -1883,16 +1883,6 @@ pub(crate) fn project_decision(
                 )
             });
         }
-        Decision::SearchDistinctNames {
-            predicate,
-            remaining,
-            selected,
-            end,
-            ..
-        } => {
-            out.object_ids("selected distinct names", selected);
-            out.field("distinct name search", &(predicate, remaining, end));
-        }
         Decision::PartitionPiles {
             player,
             looked,
@@ -1914,26 +1904,13 @@ pub(crate) fn project_decision(
         Decision::OpponentSplitsRevealed {
             owner,
             revealed,
+            chosen,
             remaining,
-            to_hand,
             ..
         } => {
-            out.object_ids(
-                if *to_hand {
-                    "revealed cards"
-                } else {
-                    "revealed lands"
-                },
-                revealed,
-            );
-            out.field(
-                if *to_hand {
-                    "hand choices remaining"
-                } else {
-                    "graveyard choices remaining"
-                },
-                &(owner, remaining),
-            );
+            out.object_ids("revealed cards", revealed);
+            out.object_ids("chosen revealed cards", chosen);
+            out.field("revealed choices remaining", &(owner, remaining));
         }
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..

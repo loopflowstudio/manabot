@@ -107,8 +107,7 @@ impl Game {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
-                            Decision::SearchNamed { owner, .. }
-                            | Decision::SearchDistinctNames { player: owner, .. } => Some(*owner),
+                            Decision::SearchNamed { owner, .. } => Some(*owner),
                             Decision::SelectCards {
                                 from,
                                 candidates,
@@ -294,7 +293,6 @@ impl Game {
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }
-                                | Decision::SearchDistinctNames { .. }
                                 | Decision::SearchNamed { .. }
                                 | Decision::CastDuringResolution { .. }
                         )
@@ -391,14 +389,6 @@ impl Game {
                     }
                     _ => {}
                 },
-                ResolutionRef::Decision(Decision::SearchDistinctNames {
-                    player, selected, ..
-                }) if private_choices && *player == opponent && !selected.is_empty() => {
-                    return Err(AgentError(
-                        "cannot sample after the opponent has selected distinct names in a private search"
-                            .into(),
-                    ));
-                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {

@@ -119,3 +119,17 @@
   `budget`, `remaining`, `free`, graveyard replacement, `if_none_cast`,
   `Leftover`); `ResolutionCastOffer` is gone. A cascade's bound now projects
   as "spell mana value limit" (old text token renamed to it).
+- Pass 12c (distinct search): `Effect::SearchDistinctNames` and
+  `DistinctSearchEnd` are gone. Three Dreams and the FRA basic-land search are
+  `Effect::search_distinct_names(pred, max, [move_to(Selected, Hand)])`;
+  Elemental Teachings nests `OpponentChoosesRevealed { from: Selected, count:
+  2, effects: [Selected → graveyard, Unselected → battlefield tapped] }`.
+  `OpponentChoosesRevealed` now carries `count` and a child program, scoped
+  like `SelectCards` (`Selected` = the opponent's picks, `Unselected` = the
+  rest), and `Decision::OpponentSplitsRevealed` keeps its name (no `to_hand`;
+  `chosen` + `effects`). Chosen cards now move after the whole choice, not
+  one at a time. Outside-game cards reach the hand through the ordinary
+  revealed `Move` (known-hand bookkeeping extended to `from: None`).
+  Distinct-name selections are no longer revealed one at a time during the
+  search; they are revealed when they move to hand or when the opponent
+  chooses. Obligation code 14 is retired.

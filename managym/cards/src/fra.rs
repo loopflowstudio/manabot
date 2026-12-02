@@ -4,10 +4,10 @@ use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
-        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
-        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -4422,7 +4422,11 @@ fn extrapolate_the_impossible() -> CardDefinition {
                 max: 2.into(),
                 may: true,
                 distinct_names: true,
-                effects: vec![Effect::OpponentChoosesRevealed { from: ObjectSelector::Selected }],
+                effects: vec![Effect::OpponentChoosesRevealed {
+                    from: ObjectSelector::Selected,
+                    count: 1,
+                    effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+                }],
                 if_declined: Vec::new(),
             }],
             ..Default::default()
@@ -4733,11 +4737,11 @@ fn fblthp_knows_the_way() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             subtypes: vec!["Homunculus".into(), "Scout".into()],
             toughness: Some(2),
-            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::basic_land(),
-                count: Box::new(EffectValue::X),
-                end: DistinctSearchEnd::Hand,
-            }])],
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::search_distinct_names(
+                CardPredicate::basic_land(),
+                EffectValue::X,
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )])],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
                 condition: None,

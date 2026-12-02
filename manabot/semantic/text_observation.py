@@ -143,7 +143,7 @@ _STAGES = frozenset(
         "trigger_targets",
         "trigger_mode",
         "revealed_hand",
-        "split_revealed",
+        "choose_revealed",
         "partition_piles",
         "choose_pile",
         "free_cast",

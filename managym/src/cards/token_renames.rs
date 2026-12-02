@@ -8,6 +8,13 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // A distinct-name search is `SelectCards { distinct_names }`; an
+    // opponent's split of revealed cards is `OpponentChoosesRevealed`.
+    (Variant, "Effect::SearchDistinctNames", None),
+    (Structure, "/Effect::SearchDistinctNames", None),
+    (Variant, "DistinctSearchEnd::OpponentSplits", None),
+    (Structure, "/DistinctSearchEnd::OpponentSplits", None),
+    (Variant, "DistinctSearchEnd::Hand", None),
     // Resolution casts are one `MayCast` window; a cascade's bound is an
     // ordinary spell mana value limit.
     (Variant, "Effect::CopyAndCast", None),

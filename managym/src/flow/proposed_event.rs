@@ -1280,16 +1280,17 @@ impl Game {
                     EventBinding::Moved { reveal: true, .. },
                     ProposedEvent::ZoneMove {
                         object_id,
-                        from: Some(from @ (ZoneType::Library | ZoneType::Graveyard)),
+                        from: from @ (Some(ZoneType::Library | ZoneType::Graveyard) | None),
                         to: ZoneType::Hand,
                         ..
                     },
                 ) => {
                     let card = self.state.entry_object(*object_id);
                     let (owner, definition) = (card.owner, card.definition_id);
-                    // The graveyard card is already public. A library card
-                    // must be revealed before its move into the hand.
-                    if *from == ZoneType::Library {
+                    // Graveyard cards and revealed outside-game cards are
+                    // already public. A library card must be revealed before
+                    // its move into the hand.
+                    if *from == Some(ZoneType::Library) {
                         self.remember_decklist(owner, &[*object_id]);
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }

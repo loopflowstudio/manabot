@@ -1350,7 +1350,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
-        Decision::SearchDistinctNames { .. } => 14,
         Decision::OpponentSplitsRevealed { .. } => 15,
         Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
         Decision::CastDuringResolution { .. } => 17,
@@ -1549,7 +1548,6 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
-    use crate::state::ability::DistinctSearchEnd;
     use std::collections::HashMap;
 
     #[test]
@@ -1815,13 +1813,6 @@ mod tests {
                 min_select: 0,
                 max_select: 1,
             },
-            Decision::SearchDistinctNames {
-                player,
-                predicate: predicate.clone(),
-                remaining: 1,
-                selected: vec![],
-                end: DistinctSearchEnd::OpponentSplits { picks: 1 },
-            },
             Decision::DiscardFromRevealedHand {
                 player,
                 owner: player,
@@ -1840,11 +1831,12 @@ mod tests {
                 face_up: vec![],
             },
             Decision::OpponentSplitsRevealed {
-                to_hand: false,
                 player,
                 owner: player,
                 revealed: vec![],
+                chosen: vec![],
                 remaining: 1,
+                effects: vec![],
             },
             Decision::CastDuringResolution {
                 player,

@@ -2269,27 +2269,6 @@ impl Game {
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
             }
-            Effect::SearchDistinctNames {
-                predicate,
-                count,
-                end,
-            } => {
-                let remaining = self.effect_value(count, frame).max(0) as usize;
-                self.emit(GameEvent::LibrarySearched {
-                    player: frame.controller,
-                });
-                if remaining == 0 {
-                    self.shuffle_library(frame.controller);
-                    return None;
-                }
-                Some(Decision::SearchDistinctNames {
-                    player: frame.controller,
-                    predicate: predicate.clone(),
-                    remaining,
-                    selected: Vec::new(),
-                    end: *end,
-                })
-            }
             Effect::OwnerPutsIntoLibrary {
                 target,
                 top,
@@ -2850,7 +2829,11 @@ impl Game {
                     .decision(frame.controller),
                 )
             }
-            Effect::OpponentChoosesRevealed { from } => {
+            Effect::OpponentChoosesRevealed {
+                from,
+                count,
+                effects,
+            } => {
                 let owner = frame.controller;
                 let revealed = self.select(from, frame);
                 if revealed.is_empty() {
@@ -2858,15 +2841,30 @@ impl Game {
                 }
                 for &object in &revealed {
                     let definition = self.state.entry_object(object).definition_id;
-                    self.remember_sideboard_card(owner, definition);
+                    if self.state.zones.zone_of(object).is_none() {
+                        self.remember_sideboard_card(owner, definition);
+                    } else {
+                        self.remember_decklist(owner, &[object]);
+                    }
                     self.emit(GameEvent::CardRevealed { owner, definition });
+                }
+                // Choosing every revealed card (or none) leaves nothing to decide.
+                if *count == 0 || *count >= revealed.len() {
+                    let (selected, unselected) = if *count == 0 {
+                        (Vec::new(), revealed)
+                    } else {
+                        (revealed, Vec::new())
+                    };
+                    frame.select_scope(selected, unselected, None, effects.clone());
+                    return None;
                 }
                 Some(Decision::OpponentSplitsRevealed {
                     player: self.next_player(owner),
                     owner,
                     revealed,
-                    remaining: 1,
-                    to_hand: true,
+                    chosen: Vec::new(),
+                    remaining: *count,
+                    effects: effects.clone(),
                 })
             }
             Effect::EachPlayerChoosesToExile { predicate } => self.choose_to_exile(

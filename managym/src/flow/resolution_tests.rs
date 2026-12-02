@@ -5430,7 +5430,6 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
 fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
     use crate::flow::decision::EffectFrame;
     use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
-    use crate::state::ability::DistinctSearchEnd;
     for owner in [PlayerId(0), PlayerId(1)] {
         let viewer = PlayerId(1 - owner.0);
         let (mut game, _, _) = fixture(owner);
@@ -5442,11 +5441,11 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             .insert(0, definition);
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::default(),
-                count: Box::new(EffectValue::Fixed(2)),
-                end: DistinctSearchEnd::Hand,
-            }],
+            vec![Effect::search_distinct_names(
+                CardPredicate::default(),
+                EffectValue::Fixed(2),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         for seed in 0..8 {
@@ -5831,7 +5830,7 @@ fn snapshot_shuffle_keeps_inspections_and_random_bottom_placements_until_a_rules
 
 #[test]
 fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_new_deal() {
-    use crate::{flow::decision::EffectFrame, state::ability::DistinctSearchEnd};
+    use crate::flow::decision::EffectFrame;
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut game, _, _) = fixture(owner);
@@ -5844,11 +5843,11 @@ fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_n
     game.remember_library_objects(owner, &order(&game, owner));
     game.run_frame(EffectFrame::new(
         viewer,
-        vec![Effect::SearchDistinctNames {
-            predicate: CardPredicate::default(),
-            count: Box::new(EffectValue::Fixed(2)),
-            end: DistinctSearchEnd::Hand,
-        }],
+        vec![Effect::search_distinct_names(
+            CardPredicate::default(),
+            EffectValue::Fixed(2),
+            vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+        )],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let searched = order(&game, viewer);

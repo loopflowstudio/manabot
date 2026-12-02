@@ -5,10 +5,10 @@ use managym_state::subtype::SubtypeCategory;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction,
-        LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile,
+        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
+        Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -3383,14 +3383,18 @@ fn elemental_teachings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{G}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-                count: Box::new(EffectValue::Fixed(4)),
-                end: DistinctSearchEnd::OpponentSplits { picks: 2 },
-            }],
+            spell_effects: vec![Effect::search_distinct_names(
+                CardPredicate::card_type(CardType::Land),
+                EffectValue::Fixed(4),
+                vec![Effect::OpponentChoosesRevealed {
+                    from: ObjectSelector::Selected,
+                    count: 2,
+                    effects: vec![
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
+                        Effect::put_onto_battlefield(ObjectSelector::Unselected, true),
+                    ],
+                }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -141,8 +141,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
             "EachPlayerChoosesToExile"
             | "EachPlayerSacrifices"
             | "MayCast"
-            | "RevealHandDiscardChosen"
-            | "SearchDistinctNames",
+            | "RevealHandDiscardChosen",
             "predicate",
         ) => true,
         ("AdditionalCombatPhase", "attackers") => true,

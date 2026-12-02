@@ -1488,7 +1488,8 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
         assert!(s.game().state.permanents[id].as_ref().unwrap().tapped);
     }
 
-    // Stopping after one land: the opponent's choice bins it.
+    // Stopping after one land: the opponent must choose it, so it is binned
+    // without a decision.
     let mut s = five_color_setup(&["Elemental Teachings"]);
     cast(&mut s, "Elemental Teachings");
     spend_colorless(&mut s);
@@ -1499,10 +1500,6 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
         |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
     );
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
-    );
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
 }

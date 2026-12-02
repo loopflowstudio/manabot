@@ -452,9 +452,6 @@ impl Game {
             for decision in suspended.decisions() {
                 if self.shares_information(viewer, decision.player()) {
                     exposed.extend(decision.revealed_objects());
-                    if matches!(decision, Decision::SearchDistinctNames { .. }) {
-                        exposed.extend(self.distinct_name_search_objects(decision));
-                    }
                 }
                 if let Some((inspector, objects)) = decision.library_inspection() {
                     if self.shares_information(viewer, inspector) {

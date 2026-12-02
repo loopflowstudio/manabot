@@ -381,9 +381,7 @@ impl Game {
                         )),
 
                         Decision::SelectCards { .. } => Some(format!("Select {name}")),
-                        Decision::OpponentSplitsRevealed { to_hand: true, .. } => {
-                            Some(format!("Put {name} into its owner's hand"))
-                        }
+                        Decision::OpponentSplitsRevealed { .. } => Some(format!("Choose {name}")),
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
                             self.state[*object_id].name,
