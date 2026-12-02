@@ -107,3 +107,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     generation in the same slot and allocates a viewer ID. Retained
     printing facts and the physical card stay attached to their existing
     position. Announcement choices defer access to each changed top.
+24. **Fifth concept review questions (2026-12-01, at `25de8be31`)** were
+    unanswered; recommended answers taken: cast exposure boundary on the
+    in-flight rules operation; Academy shows the scoped block prohibition
+    with its source, folding MTG-649 only if the pinned pilot holds; share
+    only the hand-size read. See plan Pass 10.
