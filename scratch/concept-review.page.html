@@ -1,98 +1,92 @@
 <h1>MTG-589 rules concept review</h1>
 
-<p>I reviewed how a Comprehensive Rules example becomes an executable card interaction, from the ledger through native decisions, viewer projections, and saved records. This review covers <code>95946145c</code> against the incorporated MTG-588 base <code>143d6edb6</code>, including the shared engine changes behind all six passes.</p>
+<p>I reviewed how a Comprehensive Rules example becomes a playable card interaction, from the ledger and native rules through the choices a player can resume and the evidence a replay can verify. The review covers all seven passes at <code>2d742fa1a</code> against the incorporated MTG-588 base <code>dffe296b8</code>.</p>
 
-<p>Pass 6 carries Telepathy's hand access through capture and sampling, lets crew and saddle tap their selected creatures together, and shows Mirrorwing Dragon's chosen order in Academy and text. The largest remaining mismatch is when a copy becomes a stack object. Mirrorwing finishes its order before publishing. Fork publishes its copy while its new targets are still being chosen.</p>
+<p>Pass 7 puts a copy on the stack after its targets are settled. It also carries Mirrorwing Dragon's ordered recipients into current Arena frames and gives Academy an exact reference for each reserved crew contributor. The remaining mismatch is within the same boundary. When two targets share a name, the new pending-copy decision can restore two different assignments with identical Academy decision context and Arena viewer evidence.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>A published example, its witness, or the mechanic it needs</td><td>Edition and citation in the ledger, <code>Status</code>, registered Rust test</td><td>Yes</td><td>The ledger classifies every example. The executable test owns its ignore reason and bug reference. The mechanics query derives the rows each missing rule would unlock.</td></tr>
-    <tr><td>A permanent entering with a replacement or transforming in play</td><td><code>ZoneEntry</code>, the proposed event batch, copiable values, and physical faces</td><td>Yes</td><td>Entry replacements read the proposed appearance at their turn to apply. The physical orientation of a permanent remains meaningful while a copy effect governs its characteristics.</td></tr>
-    <tr><td>What applies to an object, and for how long</td><td>Layer evaluation, effect duration, and the source and affected objects</td><td>Yes</td><td>The current appearance and effective controller drive the layers. The effect record owns its lifetime across decisions.</td></tr>
-    <tr><td>Which spells each player cast during the last turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, and seat-relative counts</td><td>Yes</td><td>The turn boundary advances the actual record. Werewolf conditions derive their counts from it, including across extra turns.</td></tr>
-    <tr><td>Choose a name, search the right zones, or split revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code>, <code>PartitionPiles</code></td><td>Yes</td><td>Each selector owns its legal scope. The naming policy pools the same artifact names the engine offers. The public split reveals before the shared pile choices begin.</td></tr>
-    <tr><td>See a revealed hand now and retain deck evidence later</td><td><code>exposed_opponent_hand</code>, capture v7, viewer hand ribbon, and <code>SeenLedger</code></td><td>Yes</td><td>Exact visible objects survive a sample or exact-world materialization. When Telepathy leaves, the hand conceals and learned printing minimums survive the restore. The other viewer's hand authority is independent.</td></tr>
-    <tr><td>Pick a crew or saddle set and tap it as one cost</td><td><code>CostComponent::TapPower</code> and <code>PaymentReceipt</code></td><td>Yes</td><td>The continuation reserves exact contributors and calculates their signed power before any taps. Finishing writes the receipt and the tap events.</td></tr>
-    <tr><td>Identify the creatures reserved for the cost</td><td><code>PaidView</code>, continuation object references, and renderer labels</td><td>No</td><td>The native objects and the board markers distinguish same-named contributors. The decision summary renders the same phrase for either creature, even though the capture already carries the object alias.</td></tr>
-    <tr><td>Copy a spell with its choices and stated exceptions</td><td><code>CopySpell</code>, copiable stack state, and <code>PaymentReceipt</code></td><td>Yes</td><td>Fork keeps the mode and sets the copy's color. Fling keeps the sacrificed object. Dawnglow Infusion's copy reads zero mana spent.</td></tr>
-    <tr><td>Choose targets before the new copy goes on the stack</td><td><code>CopyTargets::MayChooseNew</code>, <code>Decision::Retarget</code>, and stack publication</td><td>No</td><td>Retargeting finds its subject in the live stack even when that subject is a copy still being created. Native state, presentation, and restore all show the copy before the choice ends.</td></tr>
-    <tr><td>Resume the chosen order of spell copies</td><td><code>OrderSpellCopies</code>, native references, Academy and text, and Arena's frame builder</td><td>No</td><td>The native continuation owns the order and Academy and text distinguish it. The Arena frame captures the remaining offers and leaves the prefix out of its evidence hash.</td></tr>
-    <tr><td>Know whether an exhaust activation is still available</td><td>Ability-use history, layered permissions, and turn history</td><td>Yes</td><td>Announcement updates the shared turn count. The continuation, history, and v11 observation can observe the spent permission during payment.</td></tr>
-    <tr><td>Open a saved v11 batch with its original meaning</td><td>Schema digest, validation against the saved layout, and expansion to the live layout</td><td>Yes</td><td>The reader preserves the saved tables and joins and fills appended columns with documented defaults. Replay is the source for values the archive never recorded.</td></tr>
+    <tr><td>A rules example and evidence that it works</td><td>Citation, three ledger statuses, and a registered Rust witness</td><td>Yes</td><td>The ledger links the witness or names the missing mechanic. An ignored witness owns its bug reference in one place. The same rows drive the follow-on mechanics inventory.</td></tr>
+    <tr><td>A real card and the instructions it prints</td><td>Registered set definitions and shared effects, costs, and predicates</td><td>Yes</td><td>Debut set definitions are playable and used in the examples. The shell and observability checks bind the new definitions and their rules primitives to directed card tests.</td></tr>
+    <tr><td>A permanent entering with a replacement</td><td>The proposed event batch, <code>ZoneEntry</code>, and replacement continuations</td><td>Yes</td><td>The proposed appearance is the subject of the choice. Chained copies reevaluate applicable replacements on the new face before entry. The Altered Ego witness checks that a superseded copy does not contribute its counters.</td></tr>
+    <tr><td>What an effect changes and how long it lasts</td><td>Layered characteristics, the affected objects, and the effect's duration</td><td>Yes</td><td>The existing continuous effects still apply when an object becomes a copy. Physical orientation survives separate from the copied characteristics. Temporary copy effects remain a ledger dependency.</td></tr>
+    <tr><td>What each player cast during the last turn taken</td><td><code>TurnCasts</code> and <code>SpellsCastLastTurn</code></td><td>Yes</td><td>The turn boundary advances the spell records. The Werewolf conditions, policy column, and text rendering read from the same record.</td></tr>
+    <tr><td>Choose a name, search a zone, or divide revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code>, and <code>PartitionPiles</code></td><td>Yes</td><td>Narrowing a card-name group leaves the name uncommitted. Matching public cards are required when the effect says so. Public piles reveal before the shared split and selection.</td></tr>
+    <tr><td>See an exposed hand or a revealed library card</td><td>Native viewer visibility, <code>SeenLedger</code>, and zone appearances</td><td>Yes</td><td>Telepathy grants an exact hand view to its controller and contributes printing evidence. The completed shuffle retires the prior revealed appearance and preserves the Zombie placed on top. Both operations have restore witnesses.</td></tr>
+    <tr><td>Choose crew or saddle contributors and tap them together</td><td><code>TapPower</code>, reserved contributor references, and <code>PaymentReceipt</code></td><td>Yes</td><td>Power is evaluated on the pre-payment board. Finish commits the taps. Academy identifies the reserved creature by the same board reference used to choose it.</td></tr>
+    <tr><td>Know whether an exhaust activation remains available</td><td>Shared announcement, turn ability-use history, and effective permissions</td><td>Yes</td><td>The use is recorded at announcement and is visible during payment. The permission to reuse it is a separate rule on the shared turn record.</td></tr>
+    <tr><td>Copy a spell with its choices and stated exceptions</td><td><code>PendingCopy</code>, the retained spell choices, and <code>publish_copy</code></td><td>Yes</td><td>Fork carries the mode and the color exception. Fling retains the sacrificed object. Dawnglow Infusion's copy reads zero mana spent. Identity is allocated when the final assignment reaches the stack.</td></tr>
+    <tr><td>Resume the order in which spell copies will resolve</td><td><code>OrderSpellCopies</code>, viewer-scoped recipient references, and the scalar frame version</td><td>Yes</td><td>Mirrorwing's committed order survives restore. The current frame binds both references in order. The historical frame reader keeps its original projection.</td></tr>
+    <tr><td>Resume assigning targets to one copy</td><td><code>Decision::Retarget</code>, native execution references, and <code>DecisionContextView</code></td><td>No</td><td>The engine retains the exact assignment. Academy and Arena receive a name-only summary of the chosen prefix. The current slot's keep offer also lacks its inherited target in the decision context.</td></tr>
+    <tr><td>Open a saved v11 batch and read the facts it contains</td><td>Saved layout digest, archive validation, and appended-column defaults</td><td>Yes</td><td>The older packed layout is admitted through its recorded schema. Saved rows and joins survive. Appended columns default to zero, and replay can reconstruct the position when the missing facts matter.</td></tr>
   </tbody>
 </table>
 
-<h2>Choose targets before publishing the copy</h2>
+<h2>Show the target assignment as it is being chosen</h2>
 
-<p>When Fork resolves, the caster can keep Lightning Bolt's target or choose a new one. While that choice is pending, the original and the resolving Fork remain on the stack. Once the choice is complete, the red copy appears with its final targets. The same sequence applies to copied abilities that allow new targets. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 707.10c</a></p>
+<p>A player choosing new targets needs to know which spell or ability the choices are for, which target each completed slot holds, and what the current Keep offer retains. The continuation already owns those answers. Project the slot order and viewer-safe references from that continuation at each pause. The copy receives its stack identity only once the final assignment is ready. A live spell's retarget uses the same assignment view and commits to its existing stack entry.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>Fork publishes before target selection</h3>
-    <lf-diff path="managym/src/flow/resolution.rs" lines="1803-1822"></lf-diff>
-    <lf-file path="managym/src/flow/retarget.rs" lines="357-394"></lf-file>
-    <pre>After both players pass on Fork
-  Stack, top first: Lightning Bolt copy, Fork, Lightning Bolt original
-  Decision: retarget
-After snapshot restore
-  Stack: the same three entries</pre>
+    <h3>The restored frame carries names</h3>
+    <lf-file path="managym/src/agent/effect_execution.rs" lines="1983-2009"></lf-file>
+    <lf-file path="managym/src/decision_context.rs" lines="350-359"></lf-file>
+    <pre>Both restored branches
+  New targets chosen so far: Wind Drake, Wind Drake.
+  Offers: Target Gray Ogre, Target Hill Giant, Decline
+  Arena frame hash: 8ea5e35544c41e242c8ee582caf33a9bae5805504b94941dbb9137d496e3c130</pre>
   </slot>
   <slot name="after">
-    <h3>Keep the pending copy in the resolution</h3>
-    <p>Proposed. Keep the copied spell or ability, its controller, resolved exceptions, and chosen targets in the pending resolution. The shared target-assignment calculation can take those characteristics and the original target slots directly. The last choice creates the stack object with its final assignment and publishes its targeting events.</p>
-    <p>Mirrorwing already holds its unpublished copies' order until the final choice. Its completion provides the existing example of the stack boundary.</p>
-    <lf-file path="managym/src/flow/decision.rs" lines="3530-3557"></lf-file>
+    <h3>The restored frame carries the assignment</h3>
+    <p>Proposed display. Use the existing object references from native execution, carry them in target-slot order, and give the current slot an inherited target. The same references let Academy inspect the selected cards and let the Arena frame hash bind the choice.</p>
+    <pre>Restored branch A
+  Biogenic Upgrade copy
+  1. Wind Drake #373
+  2. Wind Drake #374
+  3. Keep Llanowar Elves #372, or choose a new target
+
+Restored branch B
+  Biogenic Upgrade copy
+  1. Wind Drake #374
+  2. Wind Drake #373
+  3. Keep Llanowar Elves #372, or choose a new target</pre>
+    <p>The native commit boundary already distinguishes publishing a copy from applying the assignment to a live stack object.</p>
+    <lf-diff path="managym/src/flow/retarget.rs" lines="307-341"></lf-diff>
   </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> Cast Lightning Bolt targeting Hill Giant, then Fork the Bolt. Choose Gray Ogre for the new target. The original still points to Hill Giant. Exactly one copy appears, points to Gray Ogre, and resolves first. Copy exceptions and the original's mode, X, and object-based costs are available when the pending copy's targets are calculated.</p>
+<p><strong>Normal path.</strong> Start with one Wind Drake on each side of the board. Cast Teach by Example, then cast Biogenic Upgrade targeting Gray Ogre, Hill Giant, and Llanowar Elves. Both Drakes are distinct legal offers during the copy decision. Choose them for the first two slots. The original Biogenic Upgrade retains its three targets, and the copy is still pending.</p>
 
-<p><strong>Failure and recovery.</strong> Save during target selection, restore, and submit the same native choice on each branch. Both branches should offer the same keep and change actions and publish the same copy exactly once. Try an earlier Command or stale object reference before completing the copy. The rejected action should leave the saved prefix and live stack intact. The resolving spell and its pending copy each need a distinct role in the viewer projection.</p>
+<p><strong>Failure and recovery.</strong> Reverse the two Wind Drakes on a second branch and restore both snapshots at slot three. Native state digests differ. Text capture resolves the selected slots to opposite P12 and P13 aliases. The full Arena frames compare equal, and both Academy decision contexts contain the same name-only summary. Submitting the existing Decline offer keeps Llanowar Elves and publishes a single copy with targets <code>[373, 374, 372]</code> or <code>[374, 373, 372]</code>, respectively. The other viewer receives neither pending assignment.</p>
 
-<p><strong>Counterexample.</strong> The original target can have become illegal. Keeping it is still a legal choice under 707.10c. A changed target must pass the existing coupled-slot checks, using the copy's characteristics and controller. An effect that changes a live stack object's target still needs to edit that object in place. Share the assignment calculation across the two subjects and let each commit its own result.</p>
+<p><strong>Counterexample.</strong> In the Fork and Arc Trail witness, a target left the battlefield before the copy was chosen. An inherited illegal target can still be kept. If its prior appearance is unavailable to the viewer, preserve its slot and indicate that the existing target can be kept without issuing a live object reference. Coupled slots and divided amounts still obey the same native offer calculation. A stale Command must leave both the pending assignment and the original stack intact.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="publish-copy" title="1. Publish an optionally retargeted copy after its choices" recommendation="Fix here">
-  <p>This work. The Fork example verifies the completed copy's color, mode, and effects. The test skips the stack assertion during the target decision. In the reproduced Lightning Bolt line, the copy was already on the live stack and in the fixed-viewer projection before choosing Gray Ogre. Restore reproduced the premature entry. <code>CopyTriggeringObject</code> enters through the same helper and has the same timing. Give both callers the pending-copy path, including copied abilities, and keep existing live-object retargets on the shared assignment calculation.</p>
-  <lf-file path="managym/cards/tests/cards/lea.rs" lines="528-558"></lf-file>
-  <lf-file path="managym/src/flow/retarget.rs" lines="253-280"></lf-file>
-  <p>Project the pending copy through the native continuation. Hiding the live copy in Academy would leave the object on the native stack and in its saved or policy projections. This changes recorded pending states. Verify issuance, stale rejection, restore, and replay before publishing new evidence. Keep previously issued records bound to their original authority.</p>
-</lf-component>
-
-<lf-component name="decision" id="copy-order-frame" title="2. Bind the committed copy order in current Arena decision evidence" recommendation="Fix here">
-  <p>This work. On two restored Mirrorwing branches, ordering Gray Ogre <code>203</code> then <code>204</code>, or the reverse, leaves the same original stack and one Hill Giant offer. Native and Academy contexts carry the different ordered references. The current Arena builder produced equal complete frames and equal frame hashes. The replay row separately binds the native state digest, so this reproduces loss of context in the viewer frame rather than loss of the game state.</p>
-  <lf-diff path="managym/src/decision_context.rs" lines="560-565"></lf-diff>
-  <lf-file path="manabot/sim/frames.py" lines="30-49"></lf-file>
-  <lf-file path="manabot/sim/frames.py" lines="113-137"></lf-file>
-  <p>Have current recording and verification use the native viewer continuation for these decisions. Use the same object references as the offers and expose them only to the authorized viewer. The hash of a new frame can then bind what that frame shows. The historical frame builder is part of retained hash verification, so preserve its binding for existing records and select the current projection through explicit record provenance. Inferring the order from the suffix would fail on these two branches.</p>
-</lf-component>
-
-<lf-component name="decision" id="crew-contributor-reference" title="3. Identify each reserved contributor in the cost summary" recommendation="Fix here">
-  <p>This work. In a crew-3 fixture with two Hill Giants and a Gray Ogre, the native offers distinguish a ready Giant and one with summoning sickness. After choosing either Giant and restoring, each prompt says “Hill Giant will tap when you finish.” The native continuation distinguishes the two objects, and the text relation later in the prompt preserves their separate aliases. Bring the alias into the summary and give Academy's cost rail the same exact-object inspection it has for copy order. Keep the existing object reference on the paid entry and derive the display from it.</p>
-  <lf-diff path="managym/src/decision_context.rs" lines="449-476"></lf-diff>
-  <lf-file path="manabot/semantic/text_observation.py" lines="1512-1538"></lf-file>
-  <lf-file path="academy/ui/src/lib/board/Rail.svelte" lines="400-424"></lf-file>
+<lf-component name="decision" id="retarget-assignment" title="1. Bind the exact pending target assignment through restore" recommendation="Fix here">
+  <p>This work. Project the selected slots and the inherited slot from <code>Decision::Retarget</code> for the acting viewer, including both copy and live subjects. Reuse the native target identities in Academy, Arena, and text. Give Keep its specific subject when visible. Carry the slot even when the subject has no current visible reference. Keep the existing action admission and final publication path.</p>
+  <lf-file path="managym/src/flow/decision.rs" lines="2230-2249"></lf-file>
+  <lf-file path="managym/src/decision_context.rs" lines="572-577"></lf-file>
+  <lf-diff path="manabot/sim/frames.py" lines="32-52"></lf-diff>
+  <p>Appending IDs to the summary would distinguish this pair of frames. It would leave inspection and recorded consumers reading identity from prose. Reuse the typed references that already work for copy order and cost contributors. Keep the reader selected by saved frame provenance for any retained records whose hashes used the previous projection.</p>
+  <p>Extend the existing retarget witness with two same-named alternatives and an identical suffix. Require restored Academy and Arena contexts to carry the reversed references, require different current frame hashes, verify the other viewer's redaction, and finish both choices. Exercise the illegal inherited target and live-target swap alongside this case.</p>
 </lf-component>
 
 <h2>Stacked base</h2>
 
-<p><code>origin/main</code> was <code>8a44f87b9</code> at review. The MTG-588 tracking branch advanced to <code>dffe296b8</code>. Its library reorder changes overlap <code>knowledge.rs</code>, <code>selection_sampling.rs</code>, and the decision and zone code that this branch changes. Sync the stack before changing the shared resolution path again and exercise both the new hand evidence and the predecessor's revealed-library identity through restore.</p>
+<p><code>origin/main</code> is at <code>8a44f87b9</code>. The MTG-588 remote branch is at <code>5cbf69c3c</code>, two commits ahead of the incorporated base. Its library inspection, placement, and payment consolidation overlaps the current decision, knowledge, zone, and payment paths. Sync MTG-588 before implementing the projection change and check both the pending assignment witness and the combined library shuffle witness after the sync.</p>
 
 <h2>Questions for the next review</h2>
 
-<div data-question="q1" data-label="1. Copy commit">
-  <p>1. Can the Fork witness assert both the pending and published positions, including a keep of an illegal inherited target and restore between target choices?</p>
+<div data-question="q1" data-label="1. Target assignment">
+  <p>1. Does the restored frame identify each chosen slot and the target kept by the current offer, even after the inherited target becomes illegal?</p>
   <textarea></textarea>
 </div>
+
 <div data-question="q2" data-label="2. Frame provenance">
-  <p>2. Which saved record discriminator selects the Arena frame reader so the two new copy orders hash differently and an existing receipt verifies with its original frame?</p>
-  <textarea></textarea>
-</div>
-<div data-question="q3" data-label="3. Crew identity">
-  <p>3. Do the restored cost summary and the board identify the same reserved Hill Giant when both Giants share a printed name?</p>
+  <p>2. Which frame projection has already been retained, and which reader will reproduce its recorded hash after the target references are added?</p>
   <textarea></textarea>
 </div>
