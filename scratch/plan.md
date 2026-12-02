@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–10 are built. Next is the release check.
+Status 2026-12-01: Passes 1–10 are built. The seventh concept review (`8edf6aa8a`)
+found reused receipts can report a pass the tools would fail; Pass 11 fixes that, then the release check.
 Choices are marked **[review]**.
 
 ## Done when
@@ -153,6 +154,28 @@ Choices are marked **[review]**.
 - The verifier passed 46 Python tests in 7.973 s (8.02 wall s, 7.29 CPU-s, one-minute load 20.01). Changing the ignored companion's value from 1 to 200 reran pytest and failed as expected. Removing only the LEA mount failed with `tests/cards/lea.rs must be mounted by tests/h_l.rs` and left no receipt (1.73 wall s, 1.34 CPU-s). Restoring the mount passed the catalog guard and 72 `h_l` tests (2.18 wall s, 2.44 CPU-s, one-minute load 14.74–15.50).
 - Workflow validation passed. The full Pass 10 preview selected three Rust checks and five Python files because the skill edit widens the plan. The whole-branch preview selected five Rust checks and eleven Python files. The implementation-only run and workflow validator supplied the focused evidence.
 
+### Pass 11 — Next: run what is selected, prove each affected module runs
+From review `8edf6aa8a` (findings 1–2, choices 1a, 2a):
+- `scripts/verify_plan.py`: delete the prior-receipt execution gate
+  (`previous_key`, reuse branch in `run`) and the probes that only feed its key
+  (`tree_digest`, `outside_python_sources`/`editable_source`, `rust_toolchain`,
+  `native_extension`, `receipt_inputs` as a reuse key). Keep `plan` preview,
+  the worktree lock, extension build with atomic publication, stale-receipt
+  clearing on start, the source-drift check if still meaningful, and a receipt
+  recording commands, results and elapsed time.
+- Card mounts: keep the exact catalog guard for registration edits; check from
+  the selected nextest inventory (status match, not ignored) that each affected
+  mounted module has ≥1 runnable test in its owning binary, also under a
+  whole-binary selection and shared filters; one run per binary; name the
+  missing module and leave no passing receipt.
+- Delete reuse tests in `tests/infra/test_verify_plan.py`; add: a changed
+  ignored fixture fails on rerun and clears the receipt, restoring passes; a
+  `#[cfg(any())]`-gated `mod lea` fails naming `lea` (the review's reproduction).
+- Update `.lf/skills/implement.md:13` and `docs/development.md:166-182` to
+  describe elapsed verification, not reuse. Update `scratch/tour.yaml`.
+- Evidence: same selection, warm, run twice (cost of a warm rerun vs. Pass 7's
+  1.027 s reuse); the cfg-gated mount reproduction on the real `h_l` root.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -177,6 +200,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
+- **Release check** after Pass 11: acceptance check below, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k

@@ -80,3 +80,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     Generated `__pycache__` descendants of a covered root follow its source. An
     explicit root inside an ignored directory still disables reuse. After restoring
     the LEA mount, a temporary comment kept the same root selected for the repair run.
+23. **Seventh concept review** (`8edf6aa8a`): the verifier runs its selected checks
+    every time and keeps a receipt as evidence of that run (1a, not reuse with wider
+    input scans), which drops MTG-264's "reuse of a passing result" ask; affected
+    card modules must have runnable tests in the nextest inventory (2a). Pass 11.
