@@ -342,3 +342,25 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     the continuation carries only remaining division work (alternative,
     keeping `AnnouncedSpell`'s copy, leaves ward/viewers reading late).
     Serialized field meanings and receipts preserved. Reversible before ship.
+
+28. **Pass 24 payment shape (2026-12-02).** Taken headless, reversible:
+    (a) the spend-first `PayCost` is offered only while a state trigger is
+    on the battlefield (`Game::has_state_triggers`); otherwise the order is
+    unobservable and the chosen components are paid first, unasked, which
+    keeps decision counts for ordinary sacrifice/discard costs. (b) "Forage
+    or pay" and "sacrifice or pay" are decided before the window as
+    `PayCost` (pay) / `Decline` (keep), taken unasked when one branch is
+    payable; a fork now asks one more question when both are. (c) The
+    window keeps one witness per component (first sacrifice candidate when
+    every one could leave by its own mana ability; counter-holding
+    creatures, most counters first): a line needing a different witness is
+    not offered, and mana abilities that sacrifice other permanents or
+    remove counters as their cost are not counted. (d) Mana made by a
+    deliberate tap in the window still pays as it is made; only floating or
+    automatically produced mana stays unspent until the spend step. (e)
+    Several chosen components keep their announced order among themselves;
+    only the mana's place is free. (f) The continuation frame's `sacrifice`
+    relation and the decision context's `reserved_sacrifice` are no longer
+    set by announced payments, since sacrifices happen when chosen;
+    retiring them touches policy input and Academy consumers (pass 25).
+

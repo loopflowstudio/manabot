@@ -105,19 +105,29 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (Gray Ogre control, fork at Food), vitest identity case. Card roots
   1658/1658 debug; engine filters 345/345; vitest view 331/331.
 
-- Pass 23a (`1866b3e7c`): R5. `PayCost` in an unstarted counter,
-  discard or exile-from-hand step spends the mana first
-  (`Payment::pay_mana_first`/`mana_spent`, questions.md #26). Tests:
-  `fdn::quilled_greatwurm_removes_its_six_counters_at_once` (counters
-  first 21, mana first 20), `cast_discarding_a_chosen_card` both orders.
-  Card roots all pass debug; engine payment filters pass.
-
-- Pass 23b (`cdd9c7fc6`): R9. Compared with `2214d91e6` (last revision
-  where every saved consumer matched): pilot, Academy fixtures, 14 kernel
-  cases and the authored match diverge only through the CR 601.2a stack
-  move (details in the commit). Rerecorded pilot, fixtures,
-  `evidence-stack-announcement.json` and the `stack-announcement`
-  authority/parity receipts; public API unchanged.
+- Pass 23a (`1866b3e7c`): R5 (PayCost reorder; replaced by pass 24).
+- Pass 23b (`cdd9c7fc6`): R9, saved consumers rerecorded against `2214d91e6`.
+- Pass 24 (`11760108d`): S1, S2, S3, S5. `Payment` = before-window choices
+  (taps, PayCost/Decline "or pay"), one mana-ability window (closing
+  produces and sets `locked`), then components chosen after it with the
+  mana spent as its own step; `window_holds` keeps sacrifice/forage/counter
+  witnesses through the window and prices the Greatwurm cast; sacrifices
+  happen at selection (`FrameCompletion::SacrificePayment`); state triggers
+  checked at spend completion; spend-first `PayCost` only when
+  `has_state_triggers`; preview follows the order. Tests:
+  `fdn::quilled_greatwurm_pays_its_mana_or_its_counters_first` (21/20,
+  exact preview), `fdn::quilled_greatwurm_keeps_the_creature_whose_counters_it_needs`
+  (no Forest: not offered; Forest: Treasure filtered),
+  `blb::feed_the_cycle_sacrifices_its_food_when_chosen` (21/20); eight
+  card tests and one engine test moved to the window-first order. Card roots
+  1660/1660 debug; engine + rules 1110/1110 (frozen excluded). Release
+  `bench_steps` 4 interleaved pairs vs `6020296e2`: base 2.22–2.30 s,
+  branch 2.17–2.18 s (first 2.63 s cold), digest 573919418363629315 unchanged.
+  Choices in questions.md #28. Not written: Command-path, restore-at-source
+  and Forest replay checks for S1. Findings for pass 25: the continuation
+  `sacrifice` relation and decision-context "reserved sacrifice" are never
+  set now (policy input/Academy fixtures move); payment instruction texts
+  changed.
 
 ## Concept review 11 (`scratch/concept-review.html`, reviewed `66a6b50f6`)
 
@@ -183,13 +193,10 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 24 (payment):** S1, S2, S3, S5 together — one window-then-components
-  `Payment` shape replaces the #26 reorder; feasibility over outstanding
-  components; per-component completion checks state triggers and applies
-  sacrifices. Teaches whether the joint feasibility check stays within the
-  engine budget (time `bench_steps` against `6020296e2` as in pass 20).
-- **Pass 25 (announcement + consumers):** S4, S6; rerecord any saved
-  consumer moved by S1–S4 after a first-divergence check (as pass 23b).
+- **Pass 25 (announcement + consumers):** S4, S6; retire or keep the
+  now-unset continuation `sacrifice` relation (questions.md #28); rerecord
+  any saved consumer moved by S1–S4 after a first-divergence check (as
+  pass 23b).
 - Then release check.
 
 ## Deferred findings
