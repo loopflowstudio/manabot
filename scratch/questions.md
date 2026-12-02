@@ -249,3 +249,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 which benchmark examples run as tests → 1a: Cargo metadata's tested example targets, keeping exact allocation/footprint witnesses. Passed over 1b (fixed list plus states and layers): every future example needs three hand edits. Reversible. Pass 34.
 - Pass 34 routes `managym/examples/bench_*.rs` to Rust Tests in the shell selector. This keeps Detect Changes independent of Cargo and routes an edit to a measurement-only benchmark to Rust Tests as well. Cargo controls which examples the two Rust suites run.
 - Finding 2 (released hook) stays with LOO-1142; finding 3 (Academy resume, fails on main) stays Deferred, File Task.
+
+## Review 31 (c4fae15fc), taken headless
+- Q1 curated-only diff → 1a: curated inputs recorded on `bench_search` and `bench_layers` targets; CI routes the directory to Rust Tests and Engine Budget. Passed over 1b (all tested examples): unrelated local checks. Reversible. Pass 35.
+- Q2 ordinary example proof → 2a: per-binary passes in the existing ordinary JUnit. Passed over 2b (extra nextest run): duplicate builds. Reversible. Pass 35.
+- Finding 3 (job timing) → Pass 35 measurement; finding 4 (released hook) stays with LOO-1142; finding 5 (Academy resume, fails on main) stays Deferred, File Task.

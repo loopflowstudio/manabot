@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–34 are built. Ubuntu Rust Tests passed on the
-Pass 34 code head in 574 s, exceeding its 480 s budget. The released hook
-check stays with LOO-1142.
+Status 2026-12-02. Passes 1–34 are built; Pass 35 (review 31) is next.
+Ubuntu Rust Tests passed on the Pass 34 code head in 574 s, exceeding its
+480 s budget. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -175,6 +175,32 @@ Choices are marked **[review]**.
   step and a 68 s feature step. The ordinary step accounts for 94 s of the
   113 s measured job difference. Python Unit Tests passed.
   [Pass 34 job](https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614)
+
+### Pass 35 — Next (review 31, `c4fae15fc`)
+Review 31 findings, all Fix here (answers taken headless, reversible):
+- **Curated inputs (Q1 → 1a [review])**: `managym/examples/curated/{mod,search}.rs`
+  are mounted by `bench_search` and `bench_layers`, but a curated-only diff
+  falls back to rules/conformance/vector/Python locally and to Engine Budget
+  alone in `.github/ci/select-tests.sh`. Attach the curated directory as shared
+  inputs on the two Cargo-discovered targets in `scripts/verify_plan.py`
+  (the same record that carries footprint/allocation inputs), keep their feature
+  configurations, and route the directory to Rust Tests and Engine Budget in CI.
+  Passed over 1b (every tested example on any curated edit): unrelated checks on
+  each local edit. Prove: break a shared curated function → both focused checks
+  exit 100, no receipt; repair → receipt. Keep the release workload and baseline.
+- **Ordinary example proof (Q2 → 2a [review])**: the full gate's rust-suite
+  entry point exits 0 when every case of an ordinary example is ignored. Apply
+  the existing per-binary `required_tests` check to Cargo's tested ordinary
+  examples in the existing ordinary JUnit. Passed over 2b (a second nextest
+  invocation): repeats builds for evidence the report already holds. Prove with
+  a fixture: ignored search test + passing unrelated test fails the gate; restore → pass.
+- **Rust job budget**: push the code head once, then time the complete job and
+  record ordinary build, ordinary execution and feature step durations with the
+  cache outcome. If it again exceeds 480 s, compare against a same-base main
+  job on the same runner class before changing coverage or profiles; record the
+  result rather than iterating on it.
+Teaches: whether the verifier's routing is complete for shared benchmark code,
+and whether 574 s was runner variance (Pass 32 attempts spread 180 s at one key).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
