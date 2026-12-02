@@ -167,16 +167,10 @@ class CandidateRoster:
     competing_lines: dict[int, tuple[str, ...]]
 
 
-def candidate_roster[C: BaseModel](
-    state: ExperimentState,
-    lines: Sequence[Line],
-    *,
-    training: TrainingJob[C],
-    preset: Preset,
-    controls: Sequence[ControlRun],
-    endpoint: EndpointFamily | None,
-) -> CandidateRoster:
-    """Select checkpoints from a single compatible launch per declared seed."""
+def training_roots[C: BaseModel](
+    state: ExperimentState, training: TrainingJob[C]
+) -> dict[int, set[str]]:
+    """Match the declared config, falling back to smoke only in a smoke store."""
     config = training.config.model_dump(mode="json")
     smoke = (
         training.smoke.model_dump(mode="json") if training.smoke is not None else None
@@ -205,11 +199,22 @@ def candidate_roster[C: BaseModel](
         elif smoke is not None and recorded == smoke:
             smoke_roots[seed].add(run.line)
 
-    # Etude also calls eval_jobs with a smoke store and uses the same launch name.
-    by_seed = full_roots or smoke_roots
+    return full_roots or smoke_roots
+
+
+def candidate_roster[C: BaseModel](
+    state: ExperimentState,
+    lines: Sequence[Line],
+    *,
+    training: TrainingJob[C],
+    preset: Preset,
+    controls: Sequence[ControlRun],
+    endpoint: EndpointFamily | None,
+) -> CandidateRoster:
+    """Select checkpoints from a single compatible launch per declared seed."""
     competing_lines: dict[int, tuple[str, ...]] = {}
     admitted: set[str] = set()
-    for seed, roots in by_seed.items():
+    for seed, roots in training_roots(state, training).items():
         if len(roots) > 1:
             competing_lines[seed] = tuple(sorted(roots))
         else:
@@ -347,19 +352,19 @@ def comparison_jobs(
     base_deals = range(DEALS)
     full_deals = range(ENDPOINT_DEALS)
     extra_deals = range(DEALS, ENDPOINT_DEALS)
-    heuristic = trophy_heuristic(HEURISTIC_VERSION)
-    heuristic_checkpoints = [
-        c
-        for c in checkpoints
-        if (updates := c.at.get("updates")) is not None
-        and updates >= 0
-        and updates % preset.checkpoint_every == 0
-    ]
     jobs = []
-    if endpoint is None and heuristic_checkpoints:
-        jobs.append(job("heuristic", heuristic, heuristic_checkpoints, base_deals))
-    if endpoint is None and endpoints:
-        jobs.append(job("heuristic", heuristic, endpoints, extra_deals))
+    if endpoint is None:
+        heuristic = trophy_heuristic(HEURISTIC_VERSION)
+        progress = [
+            c
+            for c in checkpoints
+            if (updates := c.at.get("updates", -1)) >= 0
+            and updates % preset.checkpoint_every == 0
+        ]
+        if progress:
+            jobs.append(job("heuristic", heuristic, progress, base_deals))
+        if endpoints:
+            jobs.append(job("heuristic", heuristic, endpoints, extra_deals))
 
     # Etude assigns shared matches to the first tournament that requests them.
     for index, control in enumerate(controls):
@@ -375,22 +380,20 @@ def comparison_jobs(
                 jobs.append(job("equal-time", opponent, ending, extra_deals))
 
     if endpoint != "equal-time":
+        by_update: dict[float, list[CheckpointRecord]] = defaultdict(list)
+        if endpoint is None:
+            for c in checkpoints:
+                update = c.at.get("updates")
+                if update is not None and update % stride == 0:
+                    by_update[update].append(c)
+        # Only the last save per candidate plays the full final-update grid.
+        by_update[preset.updates] = endpoints
         for control in controls:
             for pin in control.checkpoints:
-                update = pin.updates
-                if update != preset.updates and (
-                    endpoint is not None or update % stride
-                ):
-                    continue
-                held = (
-                    endpoints
-                    if update == preset.updates
-                    else [c for c in checkpoints if c.at.get("updates") == update]
-                )
-                if held:
-                    deals = full_deals if update == preset.updates else base_deals
+                if held := by_update.get(pin.updates):
+                    deals = full_deals if pin.updates == preset.updates else base_deals
                     jobs.append(
-                        job("equal-updates", control.player(update), held, deals)
+                        job("equal-updates", control.player(pin.updates), held, deals)
                     )
 
     if endpoint is None and endpoints:
@@ -439,15 +442,17 @@ class EndpointResult:
         return fmean(scores) if scores else None
 
 
-def endpoint_deliveries(
-    matches: dict[str, Match],
+def read_endpoint_deals(
+    matches: Sequence[Match],
     *,
     experiment: str,
     environment: Environment,
     source: Storage | Path | str | None,
-) -> dict[str, EndpointDeal]:
+) -> list[EndpointDeal]:
+    """Attach the supplying delivery to each match, preserving schedule order."""
     if not matches:
-        return {}
+        return []
+    keys = [match.key for match in matches]
     with statsdb(experiment, source) as db:
         # A store with no published play rows can still have delivered matches.
         columns = db.execute("""
@@ -474,19 +479,23 @@ def endpoint_deliveries(
               and m.match in (select unnest(?::varchar[]))
             group by m.match, m.run, m.execution
         """,
-            [environment.identity, sorted(matches)],
+            [environment.identity, keys],
         ).fetchall()
 
     config = TypeAdapter(Config)
-    return {
-        key: EndpointDeal(
-            matches[key],
-            run,
-            score,
-            config.validate_json(execution) if score is not None else None,
+    deliveries = {key: (run, score, execution) for key, run, execution, score in rows}
+    deals = []
+    for key, match in zip(keys, matches, strict=True):
+        run, score, execution = deliveries.get(key, (None, None, None))
+        deals.append(
+            EndpointDeal(
+                match,
+                run,
+                score,
+                config.validate_json(execution) if score is not None else None,
+            )
         )
-        for key, run, execution, score in rows
-    }
+    return deals
 
 
 def seed_endpoint(
@@ -548,17 +557,21 @@ def endpoint_results[C: BaseModel](
         else trophy_environment(corpus_input().sha256)
     )
     by_seed = {c.line.seed: c for c in roster.candidates}
-    pairs: dict[tuple[str, str], list[Match]] = defaultdict(list)
+    matches: list[Match] = []
     for job in jobs:
         resolved, _ = assemble([job.recorded()]).resolve(
             lines, experiment=state.experiment
         )
-        for scheduled in resolved.schedule():
-            candidate, control = scheduled.match.players
-            assert isinstance(candidate, CheckpointPlayer) and isinstance(
-                control, CheckpointPlayer
-            )
-            pairs[candidate.checkpoint.key, control.key].append(scheduled.match)
+        matches.extend(scheduled.match for scheduled in resolved.schedule())
+    by_pair: dict[tuple[str, str], list[EndpointDeal]] = defaultdict(list)
+    for deal in read_endpoint_deals(
+        matches, experiment=state.experiment, environment=environment, source=source
+    ):
+        candidate, control = deal.match.players
+        assert isinstance(candidate, CheckpointPlayer) and isinstance(
+            control, CheckpointPlayer
+        )
+        by_pair[candidate.checkpoint.key, control.key].append(deal)
 
     results = []
     for seed in training.seeds:
@@ -582,12 +595,11 @@ def endpoint_results[C: BaseModel](
             updates = (preset.updates,) * len(controls)
         for control, update in zip(controls, updates, strict=True):
             pin = control.player(update) if update is not None else None
-            matches = (
-                pairs.get((checkpoint.key, pin.key), ())
+            deals = (
+                tuple(by_pair[checkpoint.key, pin.key])
                 if checkpoint is not None and pin is not None
                 else ()
             )
-            deals = tuple(EndpointDeal(match, None, None, None) for match in matches)
             results.append(
                 EndpointResult(
                     seed=seed,
@@ -601,24 +613,14 @@ def endpoint_results[C: BaseModel](
                 )
             )
 
-    deliveries = endpoint_deliveries(
-        {deal.match.key: deal.match for row in results for deal in row.deals},
-        experiment=state.experiment,
-        environment=environment,
-        source=source,
-    )
-    return [
-        replace(row, deals=tuple(deliveries.get(d.match.key, d) for d in row.deals))
-        for row in results
-    ]
+    return results
 
 
-def control_report(name: str, preset: Preset, *, version: str) -> Report:
-    from manabot.training.panels import ML, PERF
-    from manabot.training.report import head_to_head
-
-    selected = cohort(version)
-    controls = selected.controls(preset)
+def heuristic_panel(
+    controls: Sequence[ControlRun],
+    heuristic_tag: str,
+) -> tuple[Curve, tuple[Include, ...]]:
+    """Select archived jobs and build the curve from the tournaments they can supply."""
     jobs_by_experiment: dict[str, set[str]] = defaultdict(set)
     archive: dict[str, dict[str, HeuristicEvaluation]] = defaultdict(dict)
     omitted: list[str] = []
@@ -636,7 +638,6 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
             omitted.append(f"{run.experiment}/{run.run}")
 
     # Etude resolves tournaments by name, with the trial's own names first.
-    heuristic_tag = family_tag(version, preset, name, "heuristic")
     selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}
     include: list[Include] = []
     collisions: list[str] = []
@@ -684,6 +685,17 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         ),
     )
 
+    return Curve(title=heuristic_title, matches=heuristic), tuple(include)
+
+
+def control_report(name: str, preset: Preset, *, version: str) -> Report:
+    from manabot.training.panels import ML, PERF
+    from manabot.training.report import head_to_head
+
+    heuristic, include = heuristic_panel(
+        cohort(version).controls(preset), family_tag(version, preset, name, "heuristic")
+    )
+
     def comparison_seatings(family: Family) -> tuple[str, ...]:
         tag = family_tag(version, preset, name, family)
         return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))
@@ -692,7 +704,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
-            Curve(title=heuristic_title, matches=heuristic),
+            heuristic,
             head_to_head(
                 "Score at equal updates",
                 comparison_seatings("equal-updates"),
@@ -706,7 +718,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
                 matches=Matches(tag=family_tag(version, preset, name, "anchors")),
             ),
         ),
-        include=tuple(include),
+        include=include,
         perf=PERF,
         ml=ML,
     )

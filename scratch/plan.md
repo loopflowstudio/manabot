@@ -31,7 +31,7 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 ## Choices made for review
 
-1. **`DEFAULT_EPOCHS = 1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (a `−10.9 ± 6.5 pp` difference between epoch arms on the same teacher deals); PRs #691/#693 ran `w384l8` at `epochs=1`.
+1. **`epochs=1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (a `−10.9 ± 6.5 pp` difference between epoch arms on the same teacher deals); PRs #691/#693 ran `w384l8` at `epochs=1`.
 2. **`RECIPE_VERSION = "tla-v3"`; trials compare against the retained `tla-v2` comparison by explicit name** (pass 3 replaces the pass-1 `tla-v3` alias cohort). `COHORTS` registers each `Cohort` once keyed by `Cohort.version`; once a report uses a comparison version its pins never change; future `w384l8` controls get a new comparison version (see Deferred).
 3. **Delete the superseded gatekeeping trial files** (`experiments/tla_w384l8_promotion.py`, its report, its 3 lines in `tests/eval/test_experiment_files.py`). Its declaration stays at commit `688105579`; the ledger's `tla-v3` notes and the PR body name that commit and the queued Etude runs `tla_w384l8_promotion/w384l8-qk@4090{1,2}` for later recovery.
 4. **Template demonstrates the retained-control comparison, not an isolated epoch effect** (passed over: adding a matched one-epoch `w384l8` arm to the template). Keeps the first launch runnable on existing pins; the docstring and docs say what the report actually compares and how to isolate one factor. Mark for `ship-review`.
@@ -56,7 +56,7 @@ Further evaluation infrastructure findings default to File Task unless they brea
 
 ## Source of truth
 
-- `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
+- `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`epochs=1`, `logit_z_loss=1e-4`, `w384l8` model with `attention_qk_norm=True`).
 - `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and the `HEURISTIC_ARCHIVE` registry.
 - `manabot/eval/tla_control.py` — checkpoint scheduling and report declarations.
 - `manabot/eval/tla_trophy_deals.py` — evaluation callback, crossed deals, and scoring source digest.
@@ -84,7 +84,7 @@ PR #697 title and body describe the promotion and MEDIUM chart. At publication, 
 
 ```sh
 uv run python -m pytest tests/training/test_tla_trophy_recipe.py tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py tests/eval/test_experiment_files.py tests/test_package_boundaries.py \
+  tests/eval/test_tla_{control,endpoints,report,trophy_deals}.py tests/eval/test_experiment_files.py tests/test_package_boundaries.py \
   tests/model/test_pinned_pilot.py tests/test_public_api_contract.py -q \
 && uv run python scripts/public_api.py check \
 && uv run etude check experiments/tla_trial_template.py \
@@ -108,6 +108,8 @@ Pass 17 (`10112a79d`): eight endpoint readout tests passed, including complete d
 Pass 18 (`d4af90325`): 49 focused tests passed. The roster fixture preserves admitted match keys in all four families. The competing-root fixture retains a stored score and verifies the other seed's linked continuation in both endpoint families. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The populated CLI check listed nine tournaments with one eligible checkpoint each. Standing environment `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Full acceptance goes to CI.
 
 Pass 19 (`d2897fc71`): 57 focused tests passed across the evaluator and cohort fixtures. An incompatible same-name root leaves the intended launch's match keys and delivered score readable. Separate fixtures exercise the declared smoke config, compatible retries, a linked continuation with a changed target, and repeated final saves. Ruff lint and format checks, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. A populated CLI check with two configs listed nine tournaments with one eligible checkpoint each. Standing scorer digest `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` and environment identity `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501` matched pass 18. Full acceptance goes to CI.
+
+Compress: 58 focused recipe, schedule, endpoint, deal and report tests passed. All 38 evaluator test functions were retained across the split.
 
 ## Done when
 

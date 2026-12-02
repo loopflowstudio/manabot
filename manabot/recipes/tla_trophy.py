@@ -18,11 +18,12 @@ from manabot.infra.config import (
     ObservationConfig,
     validate_training_model,
 )
-from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
+from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
+    DampedPolicyLearning,
     IterationSchedule,
     Kickstart,
     recommended_training_precision,
@@ -33,10 +34,6 @@ from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
 RECIPE_VERSION = "tla-v3"
-DEFAULT_MINIBATCH_ROWS = 256
-DEFAULT_EPOCHS = 1
-DEFAULT_LOGIT_Z_LOSS = 1e-4
-DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
 TEACHER = LARGE_40902.player(2000)
 
 
@@ -53,7 +50,7 @@ class Config(SelfPlayRecipe):
 def kickstart(
     fade_updates: int,
     *,
-    policy_weight: float = DEFAULT_KICKSTART_POLICY_WEIGHT,
+    policy_weight: float = 0.2,
     value_weight: float = 0.0,
     schedule: Literal["linear", "cosine"] = "linear",
 ) -> Kickstart:
@@ -102,17 +99,17 @@ def settings(config: Config) -> SelfPlay:
             attention_qk_norm=True,
         )
     )
-    learning = move_learning(
-        IterationSchedule(steps=2000, reference_steps=REFERENCE_UPDATES)
-    ).model_copy(
-        update={
-            "tau_scale": 0.1,
-            "advantage_quantile": 0.75,
-            "min_advantage": 0.01,
-            "minibatch_rows": DEFAULT_MINIBATCH_ROWS,
-            "epochs": DEFAULT_EPOCHS,
-            "logit_z_loss": DEFAULT_LOGIT_Z_LOSS,
-        }
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        iteration_schedule=IterationSchedule(
+            steps=2000, reference_steps=REFERENCE_UPDATES
+        ),
+        tau_scale=0.1,
+        advantage_quantile=0.75,
+        min_advantage=0.01,
+        minibatch_rows=256,
+        epochs=1,
+        logit_z_loss=1e-4,
     )
     precision = recommended_training_precision(
         config.device, model, backend=config.backend

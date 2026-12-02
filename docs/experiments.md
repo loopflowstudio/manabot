@@ -259,20 +259,17 @@ attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,
 and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
 on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 
-The cohort module defines launch presets and the frozen controls and anchors
-for each comparison version. The ledger's recipe table records promotion
-evidence and names the comparison available at promotion. Its comparison
-table lists the pinned runs with their source revisions and heuristic versions,
-the anchors, and the `MEDIUM`-derived combat saturation ceilings.
+The cohort module defines the presets, frozen controls and anchors. The
+promotion ledger links each recipe to its evidence and comparison version.
+Look up that version for the pinned runs, source revisions, heuristic
+versions and combat saturation ceilings.
 [Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
 
 The trial chooses its comparison. The template selects `tla-v2`, which has
 `MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled)
 and the retained `tla-v1` `LARGE` baseline (`w160l8`). A candidate-only trial
-measures its full recipe against those controls. An isolated comparison needs
-a baseline that matches the candidate's other settings and workload. The
-`tla-v2` recipe raised `max_facts` from 512 to 2,048 after its frozen controls
-trained.
+compares its full recipe with those controls. They trained before `tla-v2`
+raised `max_facts` from 512 to 2,048.
 
 The evaluation environment fingerprints the deal worker, vector arena,
 scoring code, native rules sources, policy catalog binding and its learning
@@ -283,19 +280,16 @@ recorded revision.
 
 ### Running a trial
 
-Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
-to `experiments/<name>.py`. Set `NAME` and `PRESET` and keep `COMPARISON` a
-literal. The template derives from `tla_trophy.settings` (`tla-v3`, one epoch),
-overrides `epochs=2`, and uses `COMPARISON = "tla-v2"` to select the frozen
-cohort in both `eval_jobs` and `control_report`. Replace the `epochs` field
-and its override in `settings()` with the change you want to test. For an
-isolated comparison, include the matched baseline in `training_jobs()` and
-declare a head-to-head evaluation between the two jobs.
+Copy the template to `experiments/<name>.py` and set `NAME` and `PRESET`.
+Keep `COMPARISON = "tla-v2"` as a literal to pin the opponents used by
+`eval_jobs` and `control_report` across recipe promotions. Replace the
+template's `epochs=2` field and its `settings()` override with the change you
+want to test. To isolate one factor, add a baseline with the same workload
+and other settings to `training_jobs()` and compare the jobs head to head.
+[Trial template](../experiments/tla_trial_template.py)
 
-The comparison literal keeps the report's opponent pairings fixed across
-recipe promotions. Fresh runs use `manabot.recipes.tla_trophy` from the
-current checkout. To rerun an earlier recipe, launch from its recorded git
-revision or continue its recorded Etude run.
+Fresh runs use the standing recipe from the launch revision. To rerun an
+earlier recipe, launch from its recorded revision or continue its Etude run.
 
 Check the copied file offline. The template shows two candidate runs.
 
@@ -344,8 +338,8 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |
 | --- | ---: | ---: | --- | --- | ---: | --- |
 | `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
-| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |
-| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (equal-time reading is diagnostic while 1 solo seed meets a packed control) |
+| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens |
+| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification |
 
 Every equal-time chart qualifies the comparison as valid only under matching
 training conditions, including machine class and process packing. For example,

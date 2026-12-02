@@ -30,3 +30,5 @@
 - Pass 19 (realign after `2a177bbcb`): bind candidates by recorded launch config equal to the declared (or smoke) config before counting roots (passed over: a new persisted binding record, and latest-save/best-score selection). One final-update checkpoint per candidate drives scheduling and readout. Mark for ship-review.
 - Etude passes the same state shape to smoke and full evaluation. Use the declared smoke config when the source has no compatible full root. If both forms are present, select the full config across the trial so smoke cannot displace a scored seed.
 - Realign 20 (after `f6d89fc4c`): advanced to ship-review with both Fix-here findings (source-revision binding, history labels) deferred, per the pass-15 rule and nineteen non-converging infra passes (passed over: a pass 20 for the title change, which would restart review). Mark for ship-review.
+
+- Compress grouped the existing evaluator tests by scheduling, endpoint readout, deal execution and report rendering. The standing scorer and its fingerprinted sources were outside these cuts.
