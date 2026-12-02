@@ -137,14 +137,35 @@ done. They are listed under Deferred findings.
 
 ## Next
 
-- **Pass 19 — exact cast proposals and honest test drivers (findings 1, 5).**
-  Proposal fork for priority/resolution-cast offers and payment preview;
-  un-ignore Gran-Gran (3/4 Lesson pair); vector_env root test passes;
-  retire old-zone exclusions and `announcing` in the live iterator; fix
-  `pay_rest`/`tap_for_mana_spent`/nested-mana drivers and the 20 listed
-  tests. Teaches what an exact proposal costs per priority decision (quick
-  release tome/ogre-style timing with several castable candidates). Debug:
-  rules_tests, all card roots with `CARGO_BUILD_JOBS=2`, engine lib.
+- Pass 19 (`2758c2c8c`..`b097c25a2`): `Game::propose_cast` (fork, card on
+  the stack, grant as `announcing`) prices priority offers, resolution-cast
+  candidates and the CastSpell payment preview; old-zone exclusions and the
+  autotapper's paying-copy skip retired; `announcing` read only by
+  `grant_by_key`; `pay_rest`/`tap_for_mana_spent`/nested-mana finish at
+  `SpellCast` (`spell_cast_count`). Gran-Gran 3/4 un-ignored (parent witness
+  unchanged, positional + Command), vector_env roots passes, card roots
+  1655/1655, engine lib + rules green except the frozen conformance digests.
+  **Findings:** (1) the exact proposal costs ~1.6× `bench_steps` (interleaved
+  release pairs on this Machine: before 2.32–2.68 s, after 3.84–5.13 s,
+  4 pairs; CI gate is 10%). `sample`: `propose_cast` ≈26% of step samples;
+  ~60% of it is the move's trigger detection (`drain_pending_events` →
+  `trigger_index` → `layer_board`), and the fork re-evaluates the whole layer
+  board after a hand/graveyard→stack move. (2) all 14
+  `semantic_conformance_tests::frozen_*` digests already differed at
+  `6020296e2` (pass 18b); rerecord with the release check.
+- **Pass 19b — proposal cost under the Engine Budget.** Keep the proposal
+  as the reference; make it cheap. Candidates, measured with interleaved
+  paired release `bench_steps` (copy each binary to /tmp, alternate):
+  (a) the proposal's move skips trigger detection (pending triggers wait
+  for priority and never price a cast) — remove that work, not add a flag
+  if a quieter existing move primitive fits; (b) keep the parent's layer
+  board across a non-battlefield→stack move when no static/condition/value
+  reads hand, graveyard, library or stack contents (as layers already do for
+  tap state), so the fork only adds the spell's own view; (c) a lighter
+  proposal clone (no decision memory, policy history, published decision).
+  Target: within 10% of `6020296e2`, with a debug test that the cheap path
+  and the full proposal agree on the Gran-Gran pair and a delve/discard
+  self-payment case. If no option gets there, stop and replan.
 - **Pass 20 — public announcement (findings 2, 3).** Stack entry owns
   committed choices; target event and ward at declaration; Academy single
   row by identity. Tests: Burst Lightning kicked/declined, Prowler/Ogre ward

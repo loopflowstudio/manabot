@@ -263,3 +263,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     option a. Scoped out to separate Tasks: activation stack appearance at
     announcement and activation admission over complete target sets
     (pre-existing; recurring placement/announcement findings). Reversible.
+
+20. **Pass 19 choices (2026-12-02).** Cast prohibitions are checked on the
+    parent before the proposal moves the card, as `begin_cast` does; with an
+    X spell under a prohibition, `legal_x_values` therefore prices X with the
+    card in its origin zone in both places. Alternative: check prohibitions
+    on the proposal (and move `begin_cast`'s check after the move, which then
+    needs an abort that undoes the move). `pay_rest` returns at a priority
+    action space, so callers no longer guess from stack size whether an
+    automatic payment already finished. Reversible.
