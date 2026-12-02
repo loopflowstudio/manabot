@@ -28,11 +28,8 @@ Keep shared Python source compatible with 3.12. Free-threaded builds and newer
 interpreters are outside the supported contract.
 
 Every Python command runs through uv (`uv run ...`). `uv sync` builds the local
-engine extension; CI and existing scripts
-also use `uv run --extra play maturin develop --manifest-path managym/Cargo.toml`
-(add `--features python`, and `--release` for timing-sensitive use). After
-changing Rust, rebuild as described in AGENTS.md and replace the `.so`
-atomically.
+engine extension. After changing Rust, rebuild the wheel from `managym/` and
+replace the `.so` atomically. [Extension rebuild instructions](../AGENTS.md#commands)
 
 - `./scripts/play` installs the locked play runtime and starts backend and
   frontend; it is the only clean-machine-certified play command.
@@ -181,11 +178,12 @@ Vector changes select the vector test module, including the required slot-load
 regressions, and Python snapshot and capacity tests. Snapshot restore, replay
 and binding edits select the native replay divergence test and the Python game
 snapshot tests, including forced-action rejection and signed-record validation.
-Local verification and the Rust CI job both run the exact content-pack clone
-allocation regression with Cargo's `benchmark` feature. Each invocation requires
-the named pass in its own fresh JUnit report. The preview and passing receipt
-show the features for each named Rust check. Lockfiles, shared types and paths
-outside the focused mappings add representative rules,
+Edits to `managym/src/flow/game.rs`, `managym/state/src/game_object.rs` or the
+content-pack clone allocation test select the exact allocation regression with
+Cargo's `benchmark` feature. The Rust CI job runs the same check. Each
+invocation requires the named pass in its own fresh JUnit report. The preview
+and passing receipt show the features for each named Rust check. Lockfiles,
+shared types and paths outside the focused mappings add representative rules,
 conformance and Python checks. The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
@@ -452,19 +450,24 @@ engine and a warm launch cannot expose serialized startup.
 
 ### Card-batch handoff checks
 
-Run these checks from the repository root on the final card slice. Together
-they cover registered cards against the Scryfall fixture, printings and set
-tables, native state edits, decision and field labels in LLM text, and policy
-input readings. Add new checks here when they enumerate a whole vocabulary.
+Run these checks on the final card slice. Together they cover registered cards
+against the Scryfall fixture, printings and set tables, native state edits,
+decision and field labels in LLM text, and policy input readings. Add new checks
+here when they enumerate a whole vocabulary.
 
-Before the Python checks, [rebuild the native extension and atomically install
-the matching library](../AGENTS.md#commands). A stale extension can pass the
-checks against an earlier catalog.
+Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml --test conformance_tests
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog scryfall::
-cargo test --manifest-path managym/Cargo.toml --lib state_edit
+(cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test -p managym-engine --lib state_edit)
+```
+
+Rebuild and atomically install the native extension to check the current
+catalog, then run the Python commands from the repository root.
+[Extension rebuild instructions](../AGENTS.md#commands)
+
+```bash
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```

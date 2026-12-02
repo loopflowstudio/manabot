@@ -140,6 +140,8 @@ EFFECT_PYTHON_CHECKS = (
 SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
 TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
 RULES_SOURCE = "managym/src/flow/decision.rs"
+GAME_SOURCE = "managym/src/flow/game.rs"
+GAME_OBJECT_SOURCE = "managym/state/src/game_object.rs"
 CONTINUATION_SOURCE = "managym/src/agent/continuation.rs"
 ALL_CARD_SELECTIONS = (
     card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
@@ -268,25 +270,32 @@ def require_nextest() -> None:
 
 @pytest.mark.usefixtures("require_nextest")
 def test_allocation_check_requires_the_regression_locally_and_in_ci(
-    checkout: Path,
+    card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    checkout = card_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
-    write_source(
-        checkout,
-        "managym/Cargo.toml",
-        '[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+    manifest = checkout / "managym/Cargo.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
         "[features]\nbenchmark = []\n",
     )
     path = "managym/tests/content_pack_clone_allocations.rs"
-    source = checkout / path
+    target = checkout / path
+    harness = 'include!("../src/flow/game.rs");\n'
+    write_source(checkout, path, harness)
+    # The fixture has card targets and the allocation binary.
+    monkeypatch.setattr(verify_plan, "BROAD_RUST", ())
+    monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
+    source = checkout / GAME_SOURCE
     witness = verify_plan.ALLOCATION_TEST
     test = (
         '#[test]\n#[cfg_attr(not(feature = "benchmark"), ignore)]\n'
         f"fn {witness}() {{ assert_eq!(1, 1); }}\n"
     )
-    write_source(checkout, path, test)
+    write_source(checkout, GAME_SOURCE, test)
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"),
         cwd=checkout / "managym",
@@ -314,7 +323,9 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     )
     monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", base])
     assert verify_plan.main() == 0
-    (preview,) = json.loads(capsys.readouterr().out)["rust"]
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["changed"] == [GAME_SOURCE]
+    (preview,) = (check for check in plan["rust"] if check.get("required_tests"))
     assert preview["features"] == ["benchmark"]
     assert preview["required_tests"] == [witness]
     (planned,) = preview["commands"]
@@ -336,20 +347,29 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
         assert not receipt.exists()
         assert subprocess.run(gate, cwd=checkout, check=False).returncode == status
 
-    source.unlink()
+    target.unlink()
     with pytest.raises(subprocess.CalledProcessError):
         verify_plan.run(checkout, base)
     assert not receipt.exists()
     assert subprocess.run(gate, cwd=checkout, check=False).returncode != 0
 
-    source.write_text(test + "// repaired allocation test\n")
+    target.write_text(harness)
+    source.write_text(test + "// repaired clone implementation\n")
     verify_plan.run(checkout, base)
     ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
     passed = json.loads(receipt.read_text())
     assert passed["base"] == base
     assert passed["result"] == "passed"
-    assert passed["plan"]["rust"][0]["features"] == ["benchmark"]
-    (executed,) = passed["commands"]
+    assert passed["plan"]["changed"] == [GAME_SOURCE]
+    (allocation,) = (
+        check for check in passed["plan"]["rust"] if check.get("required_tests")
+    )
+    assert allocation["features"] == ["benchmark"]
+    (executed,) = (
+        invocation
+        for invocation in passed["commands"]
+        if f"test(={witness})" in invocation["argv"]
+    )
     assert executed["cwd"] == planned["cwd"]
     assert executed["argv"][-2] == "--config-file"
     assert shlex.join(executed["argv"][:-1]) + " " in ci.stdout
@@ -915,6 +935,23 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
     assert plan.wider == (paths[-1],)
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
+    assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+
+
+@pytest.mark.parametrize("path", (GAME_SOURCE, GAME_OBJECT_SOURCE))
+def test_clone_owners_add_the_named_allocation_check(
+    card_checkout: Path, path: str
+) -> None:
+    plan = verify_plan.build_plan(card_checkout, (path,))
+
+    assert plan.wider == (path,)
+    assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
+    assert set(plan.rust) == {
+        selected_cards(plan),
+        *verify_plan.BROAD_RUST,
+        verify_plan.ALLOCATION,
+    }
+    assert verify_plan.ALLOCATION.features == ("benchmark",)
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
 
 

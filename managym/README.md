@@ -438,17 +438,10 @@ if the default `python3` is newer than PyO3 supports):
 cargo check -p managym --features python
 ```
 
-After changing Rust, rebuild the Python extension into the uv-managed venv:
-
-```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
-```
-
-Run this from the repository root with its CPython 3.13 development environment.
-For a 3.12 compatibility check, use a separate environment and rebuild for that
-interpreter; a `cp313` extension cannot be reused by `cp312`. Follow
-[AGENTS.md](../AGENTS.md#commands) when replacing an already loaded extension.
+After changing Rust, build the Python wheel from `managym/` with the root uv
+project and install the matching extension atomically. For a 3.12 compatibility
+check, build for that interpreter in a separate environment.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -470,20 +463,19 @@ before using its historical Task attribution.
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
-`--no-default-features` to Cargo to select the system allocator instead. For a
-Python build, run the following commands from the repository root to build and
-measure native four-thread collection.
+`--no-default-features` to Cargo to select the system allocator. Build and
+install the matching extension from `managym/`, then measure native four-thread
+collection from the repository root.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 ```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
 ```
 
-For the system comparison, pass `--no-default-features --features python` and
-`--expect-allocator system`. `--no-sync` preserves the local build. The
-benchmark checks the loaded extension's `managym.NATIVE_ALLOCATOR` before
-timing. The separate Cargo feature `benchmark` counts Rust allocation requests
+For the system comparison, pass `--no-default-features --features python` to
+Maturin and `--expect-allocator system` to the benchmark. `--no-sync` preserves
+the local build. The benchmark checks `managym.NATIVE_ALLOCATOR` before timing.
+The separate Cargo feature `benchmark` counts Rust allocation requests
 on either allocator and sets `managym.ALLOCATION_COUNTING` to true. Use it for
 footprint diagnostics. Collection timings require counting to be disabled.
 

@@ -311,6 +311,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
+        if path in {"managym/src/flow/game.rs", "managym/state/src/game_object.rs"}:
+            rust.add(ALLOCATION)
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
