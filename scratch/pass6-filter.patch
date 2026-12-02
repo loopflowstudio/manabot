@@ -1,0 +1,104 @@
+diff --git a/managym/src/flow/triggers.rs b/managym/src/flow/triggers.rs
+index 38e977eca..73e2312ac 100644
+--- a/managym/src/flow/triggers.rs
++++ b/managym/src/flow/triggers.rs
+@@ -1972,14 +1972,59 @@ impl Game {
+     /// Checked whenever a player would receive priority and after each
+     /// completed rules action, including inside a resolution.
+     pub(crate) fn check_state_triggers(&mut self) {
+-        if !self.trigger_index().has_state_triggers {
++        let index = self.trigger_index();
++        if !index.has_state_triggers {
++            return;
++        }
++        // Snapshot only the permanents whose state could hold: most checks
++        // follow a draw or a batch that left every watched state false.
++        let sources: Vec<TriggerSourceSnapshot> = index
++            .sources
++            .iter()
++            .filter(|entry| {
++                entry.kinds.intersects(EventKinds::STATE_TRIGGER)
++                    && (entry.command_controller.is_some()
++                        || self.state_trigger_may_hold(entry.object))
++            })
++            .map(|entry| self.source_snapshot(entry))
++            .collect();
++        if sources.is_empty() {
+             return;
+         }
+-        let sources = self.indexed_sources(EventKinds::STATE_TRIGGER);
+         let fired = self.firing_state_triggers(&sources);
+         self.enqueue_fired(fired, None);
+     }
+ 
++    /// Whether any active state trigger of this permanent has a leaf state
++    /// that holds now. A necessary condition for `firing_state_triggers`
++    /// (wrappers, waiting occurrences and intervening ifs only narrow it),
++    /// read from the live permanent without building its snapshot.
++    fn state_trigger_may_hold(&self, object: ObjectId) -> bool {
++        let Ok(permanent_id) = self.lookup_current_permanent(object) else {
++            return false;
++        };
++        let permanent = self.state.permanents[permanent_id]
++            .as_ref()
++            .expect("current permanent");
++        self.characteristics(permanent_id)
++            .triggered_abilities
++            .iter()
++            .any(|trigger| {
++                let Ability::Triggered { condition, .. } = &trigger.ability;
++                match condition.leaf() {
++                    TriggerCondition::NoCounters { kind } => permanent.counters.get(*kind) == 0,
++                    TriggerCondition::State(condition) => self.condition_holds(
++                        condition,
++                        permanent.controller,
++                        None,
++                        Some(object),
++                        None,
++                    ),
++                    _ => false,
++                }
++            })
++    }
++
+     /// All occurrences waiting to join the stack, including the group being ordered.
+     pub(crate) fn unplaced_triggers(&self) -> impl Iterator<Item = &PendingTrigger> {
+         let placing = self
+@@ -2226,21 +2271,25 @@ impl Game {
+             .sources
+             .iter()
+             .filter(|entry| entry.kinds.intersects(kinds))
+-            .map(|entry| match entry.command_controller {
+-                Some(controller) => TriggerSourceSnapshot {
+-                    object: entry.object,
+-                    controller,
+-                    definition: self.state[entry.object].definition_id,
+-                    lki: None,
+-                },
+-                None => self
+-                    .snapshot_current_permanent(entry.object)
+-                    .expect("indexed permanent")
+-                    .into(),
+-            })
++            .map(|entry| self.source_snapshot(entry))
+             .collect()
+     }
+ 
++    fn source_snapshot(&self, entry: &TriggerSourceEntry) -> TriggerSourceSnapshot {
++        match entry.command_controller {
++            Some(controller) => TriggerSourceSnapshot {
++                object: entry.object,
++                controller,
++                definition: self.state[entry.object].definition_id,
++                lki: None,
++            },
++            None => self
++                .snapshot_current_permanent(entry.object)
++                .expect("indexed permanent")
++                .into(),
++        }
++    }
++
+     /// Trigger candidates at the current source and characteristic revisions.
+     /// Layered grants/conditions can change the event kinds without a zone move.
+     fn trigger_index(&self) -> Arc<TriggerIndex> {

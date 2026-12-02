@@ -97,6 +97,8 @@ const STATES: &[(&str, &str)] = &[
     ("paradise-druid-control", "N Bender's Waterskins paying for Grim Tutor, matching the Druid's mana output without a tap-dependent static"),
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
+    ("tome-draws", "Ancestral Recall draws three beside N Mazemind Tomes, whose state triggers are checked after each card drawn (CR 603.8, 121.2)"),
+    ("ogre-draws", "tome-draws' control: Ancestral Recall draws three beside N Gray Ogres, no state trigger on the board"),
 ];
 const LAYERS: &[&str] = &[
     "actions",
@@ -259,6 +261,16 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seats[1].add("Gray Ogre", size);
             seats[1].add("Plains", 1);
             seats[1].hand.push("Condemn".into());
+        }
+        "tome-draws" | "ogre-draws" => {
+            let watcher = if name == "tome-draws" {
+                "Mazemind Tome"
+            } else {
+                "Gray Ogre"
+            };
+            seats[0].add(watcher, size);
+            seats[0].add("Island", 1);
+            seats[0].hand.push("Ancestral Recall".into());
         }
         "tutelage-mill-chain" => {
             seats[0].add("Sphinx's Tutelage", 1);
@@ -856,6 +868,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "militant-mill"
             | "fiend-artisan-search"
             | "tutelage-mill-chain"
+            | "tome-draws"
+            | "ogre-draws"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -1498,6 +1512,11 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 ("resolution".into(), resolution),
                 ("after-resolution".into(), milled),
             ]);
+            return result;
+        }
+        "tome-draws" | "ogre-draws" => {
+            let resolution = before_resolution(follow(root, &[("cast", 0)]), false);
+            result.push(("resolution".into(), resolution));
             return result;
         }
         "joraga-blocks" => {

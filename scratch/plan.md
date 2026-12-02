@@ -107,7 +107,23 @@ with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
 
 ### Pass 5 — built (see Done)
 
-### Pass 6 — state-check cost
+### Pass 6 — state-check cost (in progress)
+
+Started: `bench_states` gains `tome-draws` (Ancestral Recall draws three
+beside N Mazemind Tomes) and its `ogre-draws` control, checkpoint
+`resolution`. Not yet compiled or run. The candidate filter is in
+`scratch/pass6-filter.patch` (not applied, so the baseline can be timed
+first): `check_state_triggers` snapshots only command sources and permanents
+whose state-trigger leaf holds on the live permanent (`state_trigger_may_hold`),
+via a shared `source_snapshot`. Next: run
+`cargo run --release --features benchmark --example bench_states -- tome-draws ogre-draws --layers step:resolve,triggers`
+at baseline, `git apply scratch/pass6-filter.patch`, rerun, record both in
+`scratch/report.md`, run the focused debug `cr_603_trigger_examples` filter,
+commit, then delete the patch. The empty-library early exit in
+`zones.rs::draw` is intact (`break`). The cold board rebuild per drawn card
+is legitimate: the draw's `turn.history` write bumps `characteristics`, and
+`statics.rs` conditions read `cards_drawn`. Avoiding it needs a tracked read
+for turn history; judge from the timings whether that is worth it.
 
 - Filter state candidates before snapshot and avoid the cold trigger-index
   board build when no candidate can exist (each drawn card and each completed
