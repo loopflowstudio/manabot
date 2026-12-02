@@ -98,3 +98,8 @@ watchers and `BlocksAllTriggeredAbilityTest`):
 - Open check: `CardMoved.visible` is set for a discard shuffled into a
   library (`zones.rs` ~1106); CR 701.9c says such a card's characteristics
   are undefined unless revealed. No FRA card does it today.
+
+Slice 12 (concept review `bfc53721b`, headless choices): keep
+`CardsDrawnMinus { subtract }` as the one arithmetic special instead of a
+generic offset value; fold `OpponentLostLifeThisTurnAtLeast` into
+`TurnHistory { EachOpponent, LifeLost }` (summed; equal under two players).

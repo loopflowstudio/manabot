@@ -65,11 +65,24 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 11b — Built in `dff6e1f25` (fixtures `65519e365`). `EffectValue::TurnHistory { who, count: TurnCount }` replaces six per-field values (three main-era tokens retired); every `PlayerTurnHistory` write goes through `turn_history_mut` and every history reader declares the `history` revision. Debug checks passed: `fra::`+`observability::` (260), `tla::`+`fdn::` (690), engine `rules_tests`/`match_state_hash_tests` trigger/history/turn/hash filters, `public_api.py check`; on a dev-profile extension the pinned pilot passed unchanged (no break recorded), record vocabulary (13), effect vocabulary (15), text observation history/turn (11). Academy fixtures moved digests only. `test_record_coverage` random sweep exceeded 5 min only from host load (~160 on 16 cores; a 4-game sweep ran 4.2 s CPU in 54 s wall, every id covered); left to CI.
 
-## Status (reopening for Slice 11 after ship-review)
+## Slice 12 — next: finish `TurnCount` (concept review `bfc53721b`, F9 + F10)
 
-All 103 cards are built (existing composition 93/93, event history 40/40). Slice 11 is built. Remaining: `card-review` (with `phase-rs/phase`, Forge, and XMage prior-art check), `realign`, `card-perf`, `compress`, `pr-publish`, and `ship-review`.
+Slice 11b's rule ("one value reads every per-player turn count") stopped at six counts; cards in this branch (Lyra, `fra.rs:4520`) still use the old forms, so the next "N creatures died / cards drawn / permanents sacrificed" card has two spellings.
 
-## Review findings settled (concept review `c354d6dc2`)
+- **F9:** add `TurnCount::{CardsDrawn, PermanentsSacrificed}` (`managym/state/src/ability.rs:872`, `PlayerTurnHistory::count` in `managym/src/flow/turn.rs:197`). Delete `Condition::{CreatureDiedThisTurn, CardsDrawnAtLeast, SacrificedThisTurnAtLeast, OpponentLostLifeThisTurnAtLeast}` and `EffectValue::PermanentsSacrificedThisTurn` with their arms in `flow/statics.rs`, `flow/resolution.rs`, `flow/layers.rs`, `agent/ability_description.rs`; rewrite each as `Condition::compare(EffectValue::TurnHistory { who, count }, Ge, N)` at the ~15 card sites (fdn ×5, tla ×5, mkm, zen, mid, fra). Retired names get `token_renames.rs` entries, as in `dff6e1f25`. Keep `TurnState::creature_died_this_turn` (it feeds the observation flag).
+- **F10:** one arm in `EffectValue::is_resolution_only` (`ability.rs:3535`) for `LifeTotal`, `LifeAboveStarting` and `TurnHistory`, all accepting `EachPlayer`.
+- Review choices taken (headless; marked for ship-review): keep `CardsDrawnMinus { subtract }` as the one arithmetic special rather than add a generic `Offset` value (no second card needs it). Fold `OpponentLostLifeThisTurnAtLeast` into the summed `EachOpponent` comparison with a two-player note; the alternative (keep "any one opponent" as its own variant) only matters for multiplayer, which the engine does not play.
+- **Done when:** directed tests for Lyra, Darklight Phoenix, the FDN morbid cards, Bloodchief Ascension (zen) and the TLA sacrifice cards pass unchanged in debug with identical descriptions; `fra::`/`fdn::`/`tla::`/`observability::` filters; pinned pilot unchanged (or break recorded); record/effect vocabulary; `public_api.py check`; Academy fixtures refreshed if digests move. Teaches whether the fold is observation- and game-neutral, as the review predicts.
+
+## Status
+
+All 103 cards are built (existing composition 93/93, event history 40/40); Slices 1–11 are built. Remaining: Slice 12, then `card-perf` (if the fold touches hot paths), `compress`, `pr-publish`, `ship-review`.
+
+## Review findings settled
+
+Concept review `bfc53721b` (after Slice 11): F9, F10 → Slice 12. F11 (a discard replaced into a library is marked `CardMoved.visible`; CR 701.9c) dropped: no card both discards into a library and triggers on the discarded card's characteristics. Open for a later card: a turn axis on `TurnHistory` when a second card reads last turn (expose whole previous history vs only read fields).
+
+Concept review `c354d6dc2`:
 
 - F1 (granted/copied self-discard), F2 (two discard cost fields): fixed in Slice 9.
 - F6: fixed in Slice 10.
@@ -79,7 +92,6 @@ All 103 cards are built (existing composition 93/93, event history 40/40). Slice
 
 ## Deferred findings
 
-- **F3, turn-history readers:** promoted into **Slice 11** above.
 - **Engine-wide `StaticSourceIndex` (from `phase-rs` comparison):** candidate separate `engine-performance` Task (index continuous-effect generators at the top of `evaluate_layers` so layer evaluation scales with generators instead of `|battlefield|`).
 - Nit kept: `min_toughness: Option<u8>` beside `max_toughness: Option<i32>` is defensible (negative toughness); revisit only if F3's comparison form lands.
 
