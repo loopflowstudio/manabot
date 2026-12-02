@@ -137,10 +137,11 @@ its controller. `EffectFrame.removing` needs no commitment: counters are on
 public permanents. Debug: engine lib 602/602, rules_tests 290/290, state hash
 12/12; new sampling tests fail without the fix.
 
-**Pass 12 — final release check.** One extension rebuild, then the Python
-checks that read the stop-mode tokens and `is_copy` (effect-execution input,
-pinned pilot, observation coverage); the tome/ogre release bench with the
-pass-10 mana check, recorded in report.md.
+**Pass 12** (this commit): one extension rebuild; pinned pilot (zero
+drift), effect-execution input, text observation, named-search recovery,
+catalog naming and authored parity 143/143; release tome/ogre bench
+1.5–2.2×, unchanged from pass 9 ([report](report.md)). All planned passes
+are built.
 
 ## Deferred findings
 

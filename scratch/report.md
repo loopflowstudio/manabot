@@ -351,3 +351,27 @@ from pass 6 (1.9–2.2×): both states report seven board evaluations per
 resolve, so deferring checks to the end of each draw did not reduce the
 trigger-index rebuilds that dominate. Trigger-index invalidation is left as
 it is; Engine Budget's CI run gates the general cost.
+
+## MTG-611 pass 12 state-check cost and release checks
+
+Same bench as pass 9 (`bench_states tome-draws ogre-draws --sizes 1,4,8,16
+--layers step:resolve`, release `--features benchmark`, three runs of one
+binary at `6394529b0`, shared laptop at load ~14). This build includes pass
+10's mana-production state check, but this workload resolves Ancestral Recall
+and produces no mana, so the check is not exercised here. Engine Budget's run
+covers mana. Milliseconds per resolve, range over the three runs:
+
+| board | Tome | Ogre (control) | ratio |
+| --- | --- | --- | --- |
+| 1 | 0.0124–0.0135 | 0.0083–0.0091 | 1.5× |
+| 4 | 0.0133–0.0139 | 0.0090–0.0091 | 1.5× |
+| 8 | 0.0161–0.0166 | 0.0100–0.0101 | 1.6× |
+| 16 | 0.0263–0.0271 | 0.0120–0.0122 | 2.2× |
+
+The ratios match pass 9's (1.5–2.2×), and each state still reports seven
+board evaluations per resolve. Digest `b1ece02a…` was the same in every run.
+
+After one extension rebuild (`.so` replaced atomically), pinned pilot (zero
+drift), effect-execution input, text observation (`is_copy`, stop-mode
+labels), named-search recovery, catalog naming and authored-match parity
+pass: 143/143.
