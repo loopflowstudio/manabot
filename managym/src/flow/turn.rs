@@ -179,6 +179,15 @@ pub struct PlayerTurnHistory {
     pub loyalty_abilities_activated: u32,
 }
 
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl PlayerTurnHistory {
+    #[new]
+    fn py_new() -> Self {
+        Self::default()
+    }
+}
+
 /// A kind of bending (CR 701.65–701.67 and firebending, CR 702.189); its
 /// value is its bit in [`PlayerTurnHistory::bent`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -689,14 +698,5 @@ mod schedule_tests {
         turn.current_step = 4;
         turn.advance_step();
         assert!(turn.public_schedule().current_combat.is_none());
-    }
-}
-
-#[cfg(feature = "python")]
-#[pyo3::pymethods]
-impl PlayerTurnHistory {
-    #[new]
-    fn py_new() -> Self {
-        Self::default()
     }
 }

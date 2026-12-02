@@ -72,6 +72,17 @@ pub struct SlotLoadResult {
     pub source_digest: Option<String>,
 }
 
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl SlotLoadResult {
+    fn with_slot(&self, slot: usize) -> Self {
+        Self {
+            slot,
+            ..self.clone()
+        }
+    }
+}
+
 pub(super) struct SlotReplacement {
     setup: Option<GameSetup>,
     result: SlotLoadResult,
@@ -410,16 +421,5 @@ impl SlotLoadContext<'_> {
             next_seed,
             recording,
         })
-    }
-}
-
-#[cfg(feature = "python")]
-#[pyo3::pymethods]
-impl SlotLoadResult {
-    fn with_slot(&self, slot: usize) -> Self {
-        Self {
-            slot,
-            ..self.clone()
-        }
     }
 }

@@ -226,12 +226,12 @@ are in the [README](../README.md#contracts-the-code-enforces).
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
-   `rlib`), binaries, examples and integration tests that re-export `managym-engine`,
-   link `managym-cards`, and under `--features python` compile **`src/python/`**
-   (PyO3 bindings and Rust→Python conversions) and **`src/policy_input/`** in place
-   so installed wheel source paths under `managym/src/` stay unchanged. Engine-owned
-   types that expose `#[pyclass]` or `#[pymethods]` keep those attributes in
-   `managym-engine` behind `feature = "python"`
+   `rlib`), binaries, examples and integration tests that re-export `managym-engine`
+   and link `managym-cards`. The `python` feature builds the extension and
+   private policy input in place from **`src/python/`** and **`src/policy_input/`**.
+   This preserves wheel source paths under `managym/src/`. PyO3 classes and
+   methods on engine-owned types stay in the engine behind its `python`
+   feature, including **`src/python/deck_bindings.rs`**.
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -263,9 +263,8 @@ tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow inside `managym-engine`: agent → flow → state/infra.
-Across crates, `managym` (including `src/python/` and `src/policy_input/` under
-`--features python`) depends on both `managym-engine` (`src/`) and
+Dependencies flow inside `managym-engine` from agent to flow to state/infra.
+Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
 Editing `src/python/bindings.rs` therefore recompiles `managym` without
 rebuilding `managym-engine` or `managym-cards`.

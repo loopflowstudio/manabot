@@ -421,10 +421,7 @@ impl VectorEnv {
         self.selected_exposure(None)
     }
 
-    pub fn selected_exposure(
-        &self,
-        active: Option<&[bool]>,
-    ) -> Result<Vec<String>, AgentError> {
+    pub fn selected_exposure(&self, active: Option<&[bool]>) -> Result<Vec<String>, AgentError> {
         if let Some(mask) = active {
             self.validate_actions_len(mask.len())?;
         }

@@ -57,6 +57,17 @@ pub struct HandSnapshot {
     pub cards: BTreeMap<String, usize>,
 }
 
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl HandSnapshot {
+    fn __repr__(&self) -> String {
+        format!(
+            "HandSnapshot(player={}, game_id={}, seed={}, revision={}, cards={:?})",
+            self.player, self.game_id, self.seed, self.revision, self.cards
+        )
+    }
+}
+
 // A live game's lifetime token never enters replay or world hashes.
 // Process-wide allocation distinguishes resets, vector replacements and branches.
 static GAME_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -2537,14 +2548,3 @@ mod content_pack_contract_tests {
 #[cfg(test)]
 #[path = "../../tests/rules/hypothesize_decklist.rs"]
 mod hypothesize_decklist_tests;
-
-#[cfg(feature = "python")]
-#[pyo3::pymethods]
-impl HandSnapshot {
-    fn __repr__(&self) -> String {
-        format!(
-            "HandSnapshot(player={}, game_id={}, seed={}, revision={}, cards={:?})",
-            self.player, self.game_id, self.seed, self.revision, self.cards
-        )
-    }
-}

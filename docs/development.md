@@ -165,7 +165,7 @@ ordinary builds reuse `sccache` entries across worktrees. The
 `managym-cards` catalog crate enables incremental compilation for tests.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Card rebuild measurements](benchmarks/card-rebuild.md) ·
-[Test-profile measurements](benchmarks/engine-rebuild.md)
+[Test-profile and Python binding rebuild measurements](benchmarks/engine-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
