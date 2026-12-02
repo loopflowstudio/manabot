@@ -113,3 +113,7 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     so a writer-wide layout option cannot satisfy both readers. The frame's
     `program_requires_joins` marker preserves routing through a JSON restore.
     The packed table and marker are additional shipping choices.
+
+27. Pass 11 (review `051c622a3`): continuation targets that are abilities
+    write the stack identity on the join route only; the legacy projection keeps
+    the source permanent. Alternative: change both (moves saved predictions).
