@@ -1,0 +1,37 @@
+<h1>QA: Wave MEMORY.md files removed in favour of the memory store</h1>
+<p>Who uses this: an agent or person starting work in a Wave, who now reads history with <code>lf memory list --wave …</code> instead of a committed <code>MEMORY.md</code>. Nothing needed fixing.</p>
+
+<h2>1. Nothing was lost</h2>
+<p>Read each Wave's stored notes as a Task does and compared them with the file deleted from <code>main</code>: every non-heading line, whitespace-normalized, must appear in some entry.</p>
+<pre>academy   9 entries; src lines 153 missing 0
+coverage 17 entries; src lines 951 missing 0
+infra     8 entries; src lines 249 missing 0
+self-play 7 entries; src lines 916 missing 0</pre>
+<p>The engine, experiments and belief-and-search files held only a title line (<code># engine-performance wave memory</code>), so there was nothing to move.</p>
+
+<h2>2. Shared beyond this laptop</h2>
+<p>After <code>lf memory sync</code> I fetched <code>refs/loopflow/plan/home_…</code> from origin. All 41 entry ids are in its tree as <code>memories/&lt;xx&gt;/&lt;id&gt;.json</code> (0 missing), so another Machine or teammate reads the same notes.</p>
+
+<h2>3. GOAL pointers work</h2>
+<lf-diff path=".lf/wave/academy/GOAL.md"></lf-diff>
+<p>The command each GOAL names, <code>lf memory list --wave academy</code>, lists the 9 notes (North star, Decisions, Evidence, …). <code>lf wave show</code> succeeds for all seven touched Waves. The Loopflow graph validator exits 0.</p>
+
+<h2>4. Roadmap verifier</h2>
+<lf-diff path=".lf/wave/coverage/research/coverage-2026-12/tools/verify_roadmap.py"></lf-diff>
+<pre>$ verify_links(roadmap)            # on this branch
+Local links, follow-up Task references and scope exclusions checked.
+
+$ # mirrored root, GOAL.md given back "[memory](MEMORY.md)"
+AssertionError: (…/.lf/wave/coverage/GOAL.md, 'MEMORY.md')</pre>
+<p>So the link check passes now and would still catch a dead pointer to the deleted file. I didn't rerun the full verifier because it needs the downloaded Scryfall and CubeCobra inputs, and this change touches no data.</p>
+
+<h2>5. Remaining references</h2>
+<p>The only remaining <code>MEMORY.md</code> mentions are in chapter archives, frozen protocol bundles, the migration receipt and a <code>&lt;commit&gt;:path</code> reference in <code>docs/workflows.md</code>. All are pinned history and stay as they are.</p>
+
+<h2>Result</h2>
+<ul>
+<li>Works: the store holds every line, it is shared through origin, the pointers resolve, and the verifier passes with a working negative control.</li>
+<li>Not covered: the full roadmap verifier on downloaded inputs, which this change doesn't touch.</li>
+<li>Still wrong: nothing found.</li>
+</ul>
+<p>New QA notes: <code>.lf/qa/wave-memory.md</code>, plus a link-only section in <code>.lf/qa/coverage-research.md</code>.</p>
