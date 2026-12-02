@@ -1,0 +1,45 @@
+# MTG-609: Redesign the policy observation format around an Arena-rich view
+
+## Jack Heart's direction (2026-12-02, verbatim)
+
+"yes. i think we want to take these ideas and then start a new design task of just redesiging the whole observation format it's fine to keep anything that's already working but we should rebuild from scratch and just take the parts that we like and build around the idea. The core idea here is: how are we building a representation that is as rich as Arena shows you, it is clearly more than enough to train a super agent, a superhuman agent. It gets across that it is all equally rich as tabletop plus language maybe.
+
+Uses the infrastructure of program tokens as sort of a core idea and card embeddings that can be where maybe learning can be shared across different parts of the system. Aims to have a relatively simple observation, as simple as we can get it, by trading off some amount (1% of a complete full explanation of the rules) to make the overall system way more learnable.
+
+Questions, especially things like facts representations: I think pushing towards sort of having one shared attention layer rather than many streams is generally good. I think this is something where I want to have: let's start it with, let's say, Neon does the kickoff. Let's have Astra review the kickoff and then have Fable integrate the feedback into one updated plan and then we'll build from there. We can use this task to do it. We don't need to land anything from this. We can just throw away the old branch and start a new"
+
+Earlier, same review:
+- "im wondering how things might be different if we tried to imagine more like representing how it would appear on arena visually to a player and less like how it exists in rust RAM"
+- "and to be clear i suspect this would have implications somewhat beyond this narrow raskX this task just points st some of the gnarliest aspects of thwbcurrent design for facts and the staci andntriggers and stuff"
+- "one test isnjust like thebsublime epiphany test - can the agent tell which mode correspnds to which target"
+- "this is the kind of thing where i still want to be able to load old policies for some time but eventually i likely want to delete the old format"
+
+## Process
+
+1. Neon (agy:gemini-4-neon-high) runs kickoff → scratch/plan.md.
+2. Astra (codex:gpt-6.2-astra) reviews the kickoff (concept review).
+3. Fable (claude:fable) integrates the review into one updated plan.
+4. Jack reads the plan; build starts from there.
+
+## Starting material (scratch/prior/)
+
+- concept-review-simplify-fable.html, concept-review-simplify-neon.html: the two reviews that led here (items/arrows/prompt/texts; pending segment inside attention, arrows CSR, object tags + inline programs, per-action slice keys).
+- v11-joins-plan.md, v11-joins-questions.md, ship-review.html, qa.html: the abandoned v11 joins attempt (16 passes). Its branch is archived as `jack/mtg-609-v11-joins-archive` (PR #701 closed). Reusable pieces: printed program catalog (`managym/src/cards/tokens/printed_programs.rs`), archive per-table column widths, counterexample regression positions (Bumi, prepared-spell copy, Omen, Bolt Bend over two Invokers, Earth Rumble).
+- Known defect of that attempt (Neon, confirmed): frame programs are dropped at priority when no frame asks — the new design must make every pending item reach the decision.
+
+## Fixed points
+
+- Old v11 checkpoints keep loading for a while through a deletable compatibility graph; the new format is a new `policy_input_version`, v11 removed in a later minor release.
+- Done-when tests include the mode-to-target swap (Bumi / Sublime Epiphany shape: same targets swapped between modes must differ on the target's own row and be learnable) and every pending item reaching the decision at priority.
+- Nothing from the old branch has to land; keep what already works on main.
+
+## Format management (Jack Heart, 2026-12-02, verbatim)
+
+"At this point I think we'll also... I do want to make it so that this is a totally new observation format. I'm not even sure I want to call it V13. It might be worth rethinking the way that we do observation format management.
+
+I think we're going to want to have this in para, at least for now. We're going to have the old one and we're going to be able to run an experiment against both.
+
+I also suspect that this is either going to be something that we throw away or that we throw away the old one. We're definitely going to want to reuse a lot of the pieces of the old observation encoder. But we might want to fork at sort of a high level so it's easier to just throw away the old one when we get there, rather than having like a million nested ifs."
+
+So: a totally new format living in parallel with v11 (not a numbered successor by default — propose how formats are named and managed), both runnable in one experiment, forked at a high level (separate encoder/preparation/model modules sharing reusable pieces) so either side can be deleted whole without untangling conditionals.
+Jack Heart: "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it"

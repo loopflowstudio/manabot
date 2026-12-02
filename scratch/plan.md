@@ -61,12 +61,7 @@ condition. They are back in (finding 4).
    method. Alternative (kickoff): a public `observation_format` literal now;
    passed over because it sets a compatibility obligation even if Scene loses
    and changes what published callers must handle.
-3. **The swap test uses a legal Sublime Epiphany-shaped pair; Bumi stays for
-   composition.** (Astra, taken.) Real Bumi targets a player for scry and a
-   controlled land for earthbend, so its targets cannot be swapped legally. The
-   brief names both; this narrows which card carries the swap. Define the card
-   beside the test if the catalog lacks one where two creatures qualify for
-   both modes.
+3. **Decided (Jack Heart, 2026-12-02): implement the real Sublime Epiphany.** "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it". Define it in `managym/cards/src/m21.rs` (first printing, Core Set 2021) as an ordinary card with its directed behavior test in `managym/cards/tests/cards/m21.rs`, using existing rules types (counter target spell, counter target activated or triggered ability, return target nonland permanent, `CreateTokenCopy` of target creature you control, target player draws). The swap pair: two creatures you control, bounce one and copy the other, then exchange. Bumi stays as a composition case. This is the first step of Pass 1.
 4. **Exact Scene re-scoring needs a packed batch or a replay, not viewer
    JSON.** (Astra, taken.) Alternative: serialize the new public evidence into
    `Observation` JSON and carry it through the Academy provider; passed over as
