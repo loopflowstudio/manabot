@@ -214,12 +214,25 @@ come from Slice 16's separate graveyard-mana enumeration.
   assertion in `test_interning_freezes_rows_once_and_shares_them` to shared
   storage; keep the legacy-width digest check before padding.
 
-### Slice 18 — one payer for graveyard-exile mana (F1–F4): next
-Riskiest first: put the graveyard cost on the existing activation candidate
-so admission, offers and execution ask one payer, deleting Slice 16's
-parallel enumeration; then forage's witness through the real cost moves.
-Teaches whether the coupled payer carries a chosen-card cost without a
-second path. Rebuild extension; vow, blb, rules roots and engine lib in debug.
+### Slice 18 — one payer for graveyard-exile mana (F1–F3): built (`0b0415cb4`)
+`ManaActivation` carries the exile count and unreserved cards;
+`Obligation::Exile` in pure search (resources track exiled cards) and in
+the coupled fork (`PaymentCandidate::Exile`); an activation's own exile
+cost competes at admission and at its card choice. Slice 16's rescan and
+flag deleted. Engine lib 608 pass (debug).
+
+### Slice 18b — F4 forage Food feeding delve: next, needs the sacrifice timing
+Finding: payment records forage's (and every) sacrifice in the receipt and
+moves it in the final cost batch (`pay_with_object`: "so no departure
+trigger sees a half-paid cost"), so the Food card is never in the graveyard
+while delve chooses. Fixing admission alone would offer casts with no
+completion. Assumed (questions.md): pay sacrifice costs when chosen through
+the event path, as discard costs already are (`pay_discard_cost`,
+`FrameCompletion::DiscardPayment`), so a redirected sacrifice or a token
+simply leaves no graveyard card; then replace `payable_after_forage`'s
+pre-sacrifice count with a fork witness that performs the sacrifice.
+Covers Bone Splinters-style sacrifice + Teval delve too. Touches forage,
+bargain and `CostComponent::Sacrifice`; refresh fixtures after.
 
 ### Slice 19 — entry face, bound restriction, reconnect, memory (F5–F8): next
 Same pass if time allows. Then refresh Academy fixtures and rerun the

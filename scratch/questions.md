@@ -143,3 +143,20 @@
 - Only the unsupported-cost exclusion for graveyard exile was lifted from
   `mana_parts`; sacrifice-another, discard, waterbend etc. still make an
   ability non-mana (pre-existing; no installed card hits them).
+
+## Slice 18 — graveyard-exile mana in the payer
+- Delve still pre-reduces its cost by the whole graveyard
+  (`cost_after_delve`) while graveyard-exile mana abilities count the same
+  cards, so a board with both can be judged payable when the cards cannot
+  cover both. No installed card has a graveyard-exile mana ability (only
+  test fixtures); left as is.
+- `graveyard_exile_choice_payable` falls back to the whole-cost check on
+  coupled boards: the native fork reserves graveyard cards only once
+  chosen. Pure boards reserve the chosen card exactly.
+- Exiling graveyard cards for a mana ability is not an `ActivationFacts`
+  mutation, so a mana source whose output reads graveyard size is planned
+  on the pure path. None installed.
+- F4 (Slice 18b): assumed sacrifice costs will be paid when chosen, like
+  discard costs, reversing the deferred sacrifice batch. Reversible: the
+  alternative is letting delve name the reserved Food and exiling its
+  successor after the sacrifice event.
