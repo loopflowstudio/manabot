@@ -352,6 +352,7 @@ impl Game {
             StackObject::ActivatedAbility(mut ability) => {
                 ability.id = id;
                 ability.controller = controller;
+                ability.copy = true;
                 StackObject::ActivatedAbility(ability)
             }
             StackObject::TriggeredAbility(mut triggered) => {

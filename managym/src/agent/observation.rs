@@ -549,8 +549,9 @@ pub struct StackObjectData {
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
-    /// A copied triggered ability (CR 707.10). Countering it never rearms a
-    /// state trigger (CR 603.8); a spell's copy status is `SpellData::is_copy`.
+    /// A copied activated or triggered ability (CR 707.10). Countering a
+    /// copied trigger never rearms a state trigger (CR 603.8); a spell's copy
+    /// status is `SpellData::is_copy`.
     pub is_copy: bool,
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
@@ -2271,7 +2272,11 @@ impl Observation {
 
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
             flashback: matches!(stack_object, StackObject::Spell(spell) if spell.flashback),
-            is_copy: matches!(stack_object, StackObject::TriggeredAbility(ability) if ability.copy),
+            is_copy: match stack_object {
+                StackObject::ActivatedAbility(ability) => ability.copy,
+                StackObject::TriggeredAbility(ability) => ability.copy,
+                StackObject::Spell(_) => false,
+            },
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
                 _ => None,

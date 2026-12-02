@@ -2568,6 +2568,7 @@ impl Game {
             granted_by: ability.granted_by,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
+            copy: false,
         })
     }
 
@@ -2614,6 +2615,7 @@ impl Game {
             granted_by: None,
             acquired: None,
             paid: PaymentReceipt::default(),
+            copy: false,
         })
     }
 

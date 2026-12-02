@@ -129,6 +129,9 @@ pub struct ActivatedAbilityOnStack {
     /// tapped, sacrificed, discarded or exiled for its cost.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub paid: PaymentReceipt,
+    /// A copy of an activated ability (CR 707.10), which was never activated.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copy: bool,
 }
 
 fn serialize_activation_source<S: serde::Serializer>(

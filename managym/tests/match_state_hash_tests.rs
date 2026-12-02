@@ -366,6 +366,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         granted_by: None,
         acquired: None,
         paid: Default::default(),
+        copy: false,
     };
     let printed_act = serde_json::to_value(&activated).unwrap();
     assert!(printed_act.get("acquired").is_none());

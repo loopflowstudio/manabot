@@ -736,6 +736,7 @@ impl<'a> ReferenceCensus<'a> {
             granted_by,
             acquired,
             paid,
+            copy: _,
         } = ability;
         self.mark_object(*source_object);
         for &target in targets {

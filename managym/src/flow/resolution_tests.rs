@@ -118,6 +118,7 @@ fn stack(
                 granted_by: None,
                 acquired: None,
                 paid: Default::default(),
+                copy: false,
             })
         }
         Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
@@ -4201,6 +4202,38 @@ fn hidden_selection_named_search_picks_survive_sampling() {
             assert_eq!(branch.state[exiled].name, "Gray Ogre");
         }
     }
+}
+
+/// A copied activated ability is a copy (CR 707.10) in every projection
+/// that reads the stack, like a copied trigger.
+#[test]
+fn copied_activated_ability_is_marked_a_copy() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    stack(
+        &mut game,
+        Entry::Activated,
+        PlayerId(0),
+        vec![Effect::gain_life(1)],
+        vec![],
+        vec![],
+    );
+    let original = game.state.stack_objects[0].as_target();
+    let Target::StackAbility(copy) = game.copy_stack_object(original, PlayerId(0)).unwrap() else {
+        panic!("a copied ability");
+    };
+    let Target::StackAbility(original) = original else {
+        panic!("an ability");
+    };
+    let view = crate::agent::observation::Observation::for_player(&game, PlayerId(1));
+    let rows: Vec<_> = view
+        .stack_objects
+        .iter()
+        .map(|object| (object.stack_object_id, object.is_copy))
+        .collect();
+    assert_eq!(rows, [(copy.0 as i32, true), (original.0 as i32, false)]);
+    let json = serde_json::to_value(&game.state.stack_objects).unwrap();
+    assert_eq!(json[1]["ActivatedAbility"]["copy"], true);
+    assert!(json[0]["ActivatedAbility"].get("copy").is_none());
 }
 
 #[test]
