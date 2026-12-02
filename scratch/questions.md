@@ -114,3 +114,11 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    gives the sampler its source zone, eligibility and viewer knowledge (no
    pinning of unknown copies); Academy describes the waiting kind-7
    occurrence in its existing pending text, not a parallel queue.
+
+7. **Concept review 4 questions 1–2 (2026-12-02, at `483457af4`)**
+   unanswered; recommended "yes" taken for both: the native instruction owns
+   a simultaneous move or tap across all its subjects (Elemental Teachings,
+   Crashing Wave); the entry batch and library-bottom completion share one
+   description of the inspected positions and eligibility. Alternative
+   passed over: defer all detection until the spell leaves, which would hide
+   the real empty hand between a discard and a draw.
