@@ -4,13 +4,31 @@ Does naming the top stack item at priority let the Scene policy identify a print
 
 Keep the original eight training creatures and evaluate all ten pairs of Erudite Wizard, Goblin Boarders, Icewind Elemental, Vampire Nighthawk and Elvish Regrower. Each creature can attack, tap and receive either mode. Train a fresh actor for each seed and report its training, held-out and blanked held-out decisions separately. Use the same held-out row and offer permutations for all five actors.
 
+## Five-seed results
+
+Only seeds 609 and 611 cleared the threshold in all four cells. Every seed identified the Unsummon target on all 40 held-out decisions for each spell. At priority, seeds 612 and 613 fit every training choice for both spells but missed on new creatures. Seed 614 also had a training failure. Its Azula priority accuracy was 50% on both splits.
+
+Each entry counts correct native actions in the order **training / held-out / blanked held-out**. The corresponding totals are **112 / 40 / 40**. Priority asks whether to counter or pass. Target asks which creature received the first chosen mode.
+
+| Seed | Azula priority | Azula target | Epiphany priority | Epiphany target |
+| ---: | ---: | ---: | ---: | ---: |
+| 609 | 112 / 39 / 20 | 112 / 40 / 20 | 112 / 40 / 20 | 112 / 40 / 20 |
+| 611 | 112 / 40 / 20 | 112 / 40 / 20 | 112 / 40 / 20 | 112 / 40 / 20 |
+| 612 | 112 / 37 / 20 | 112 / 40 / 20 | 112 / 29 / 20 | 112 / 40 / 20 |
+| 613 | 112 / 36 / 20 | 112 / 40 / 20 | 112 / 36 / 20 | 112 / 40 / 20 |
+| 614 | 56 / 20 / 20 | 112 / 40 / 20 | 103 / 40 / 20 | 112 / 40 / 20 |
+
+The original seed 609 scored 20/40 on each spell at priority. A subsequent four-seed diagnostic reused those held-out printings and found that naming the top stack item let 609 fit its training boards. Here, 609 again fit training and transferred to fresh printings. The five-seed result leaves two distinct problems for priority choices. A model that fits the eight training creatures can still miss on new ones, and the top-item join does not guarantee a fit within 600 updates.
+
+The prediction was committed in `0229fe3ba`. Run `uv run python -m experiments.scene_mode_binding` at `f1161ecb0` to reproduce the five-seed probe. Each seed controls initialization, training permutations and minibatch order. Held-out permutations use seed 610 throughout. All 3,000 updates ran locally on one CPU thread for USD 0 in rental charges.
+
 ## Original single-seed probe
 
 Can the scalar Scene policy learn a printed mode’s target on unseen creature printings? On balanced legal swaps for Azula Always Lies and Sublime Epiphany, we predict over 95% correct for each spell on each of two supervised decisions, and 50% when only the arrow instructions are blanked at evaluation. Any cell at or below 95%, or a blanked result above chance on the matched pairs, refutes the prediction for this run. The cap is 600 optimizer steps on one local CPU thread with zero rental spend.
 
 One of two creatures attacks. After both printed modes have targets, the priority label is Counterspell if the first chosen mode targets the tapped attacker, otherwise pass. In a branch that casts Unsummon, the target label is the first mode’s recipient. These labels test identification of the binding. Both creatures take each role on each board. Training and evaluation use disjoint creature printings, and both shuffle object rows and offers. Score the native action selected from the full legal list. Use one initialization (609), one shared actor, frontier-small width 64 and four heads with Scene’s existing single attention block. Read the held-out split only at the end.
 
-## Held-out decisions
+### Held-out decisions
 
 | Spell | Decision | Full Scene | Arrow instructions blanked |
 | --- | --- | ---: | ---: |

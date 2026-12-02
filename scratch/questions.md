@@ -69,3 +69,10 @@ scoring in `6e513fa8b`.
 Q1a priority `about` = top stack item (not Pass focus); Q2a every one of five
 seeds for done-when 2 and 3; Q3a Role split and typed columns after the probe,
 in Pass 2b, before any Scene checkpoint. See `plan.md`.
+
+## Pass 2a probe choices
+
+Kept the eight training creatures and selected five fresh holdout printings
+that tap to attack and accept both modes. Each seed controls initialization,
+training permutations and minibatch order. The holdout permutations use 610
+for every seed. Prediction and printings were frozen in `0229fe3ba`.
