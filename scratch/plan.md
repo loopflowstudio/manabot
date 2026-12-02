@@ -105,7 +105,7 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (Gray Ogre control, fork at Food), vitest identity case. Card roots
   1658/1658 debug; engine filters 345/345; vitest view 331/331.
 
-- Pass 23a (this commit): R5. `PayCost` in an unstarted counter,
+- Pass 23a (`1866b3e7c`): R5. `PayCost` in an unstarted counter,
   discard or exile-from-hand step spends the mana first
   (`Payment::pay_mana_first`/`mana_spent`, questions.md #26). Tests:
   `fdn::quilled_greatwurm_removes_its_six_counters_at_once` (counters
