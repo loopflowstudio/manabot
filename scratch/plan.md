@@ -133,10 +133,8 @@ NOTE: Into the Night's discard is `Move(Selected, Graveyard)` from hand, which t
 ### Slice 6 — Transform cause, DayNightChanged, steer tests: built (abecb1131, 40888f434)
 `TransformCause` + `Game::can_transform`; `GameEvent::DayNightChanged { from, to }` with `TriggerCondition::DayNightChanges`; Academy `day_night` tell; the five steer tests in vow.rs/engine_events.rs.
 
-### Slice 7 — Catalog freeze (remaining)
-- `uv sync --locked --python 3.13 --extra dev --extra artifacts` (this checkout has no .venv yet; the build was interrupted at step end under load ~250).
-- `tests/model/test_pinned_pilot.py`, `tests/model/test_record_vocabulary.py`, `tests/model/test_record_coverage.py`, `tests/env/test_named_observation_layout.py`, `tests/test_public_api_contract.py`, `tests/semantic/test_text_observation.py` (token_renames if needed).
-- `uv run --extra dev python scripts/refresh_academy_fixtures.py`; write `scratch/tour.yaml` at the final HEAD.
+### Slice 7 — Catalog freeze: done (registered `damaged` execution field, public API record, fixtures b80f7a48d)
+Python checks pass (pinned pilot, record vocabulary/coverage, named layout, public API, text observation); tour written.
 
 ---
 
