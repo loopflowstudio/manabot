@@ -191,3 +191,12 @@
   ability, F2 a synthetic daybound copy-entrant, F4 is pre-existing on main
   (bargain branch identical there). Reversible; flagged for ship-review.
   Alternative: one more spot-fix pass for F2/F4 (small) here.
+
+## Card-perf measurement choices
+
+- Used the last merged local main (`1549f0bed`) as the branch base. Its
+  engine tree is identical to the remote merge base (`8a44f87b9`).
+- Held the damage listener count at one while varying recipients or blockers.
+  Used separate daybound and ordinary-creature boards for the same dusk spell.
+  Kept the three differently restricted mana producers in a temporary fixture
+  because the catalog has no mana ability with a graveyard-exile cost.
