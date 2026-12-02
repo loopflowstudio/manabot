@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–8 are implemented. The report records the focused checks, search measurements, and follow-on mechanics. The Linux Engine Budget gate runs on the published head. [Report](report.md)
+**Status (2026-12-01).** Passes 1–8 are implemented. Pass 9 (below) carries the fourth concept review (`scratch/concept-review.page.html`, at `ae6893e5a`): library-top appearance identity, the sync onto main's `none_of` predicates, and the unfinished CR 601.3e cast assertions. PR #684 reported no CI checks at decision pass 4. [Report](report.md)
 
 ## User-visible outcome
 
@@ -237,6 +237,16 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 8 — Reuse cast choices, spell costs, the layered blocker board, and library reveal bookkeeping (`921686cfe`)
 
+### Pass 9 — Fourth concept review fixes (next)
+
+Sync first: `origin/main` adds `8a44f87b9` ("Compose card filter exclusions and require a source for source-relative filters"); the review's dry merge conflicts in predicate, layering, combat, observation and receipt paths. Recommended answers taken headless ([question 21](questions.md)).
+
+1. **Predicates on main's model.** Express CR 608.2j with `none_of` over the existing color check; delete `CardPredicate.not_colors`, its hand-registered token and its observability row. Keep `no_abilities` and `even_mana_value` as positive facts. Dependency and matching scans recurse through both `any_of` and `none_of`; the white-black resolution test stays the witness.
+2. **CantCast keeps its source.** The per-seat index in `PlayerPlayRules.cast_prohibitions` retains the static's exact source beside the predicate, and the offer path, resolution and submission match with `Asker` against the same cast characteristics (selected face, X). *Passed over*: forbidding source-relative predicates in cast/library rules (drops expressiveness main now has).
+3. **Library-top reveal lifetime (CR 401.5–6).** Repro: Melek reveals Bear Cub; Melek to hand (concealed); Melek returns — observation id 3 and slot 1/gen 0 return, expected a fresh appearance. Give the transition one owner in rules execution, applied before offers are computed or bound: continuous public exposure keeps the appearance; a reveal resuming after concealment mints the successor (keeping card, rank and remembered printing, rebinding library pins). State survives rollback and branch clones; the no-grant path stays on the fast path. Tests: the failing sequence, two overlapping grants where one ends (no new id), controller-only look stays private, distinct copies of one printing stay distinct, a multi-card draw still exposes each departing top.
+4. **Finish the CR 601.3e oracle.** Horde half: pay for Giant Killer and assert the front face reaches the stack from the library, then assert the next public top. Melek half: add the same source-zone and face assertions beside the copy-trigger check.
+5. After the sync and fixes: regenerate fixtures and `cr-examples` receipts if ids move, run `test_pinned_pilot.py`, `public_api.py check`, the ledger guard and the touched card/rules roots in debug; leave Engine Budget to the published Linux gate (Pass 8's local run: 96.593 s total, 4.682 s worst reply against the 4.730 s limit).
+
 ## Deferred findings
 
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
@@ -244,7 +254,7 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.
 - **Carry the loyalty delta on the payment** (as-built review note A): `payment.rs` recovers it by subtraction; needs a check of the payment record cost.
 - **`colors_any` onto `ColorMask`** (note B): no token rename (serializes as names); needs a check that no definition relies on color order or repeats.
-- **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked`, `Restriction::BlocksEachCombat` and `not_colors` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
+- **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked` and `Restriction::BlocksEachCombat` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
 - **One spelling for plain "can't block"** (third review finding 1, second part): move the three empty-predicate `BlockRestriction::CantBlock` definitions (`isd.rs:176` Vampire Interloper, `fdn.rs:4284`, `tokens.rs:351`) to `Restriction::CantBlock` with `scope: This`, and drop the empty-predicate comparison in `cant_block_unconditionally` (`managym/src/flow/combat_actions.rs:46`). Changes shipped cards' tokens: needs `token_renames.rs` review and the pinned-pilot check before and after.
-- **Remaining third-review notes**: a bound block member carries one id, so "the blocker deals damage to it" needs a second when a card needs it; `even_mana_value` cannot say odd; CR 509.3c–d triggers from effects that make a creature blocked are unmodeled (revisit the `!blockers.is_empty()` filter where `tick.rs` builds `BlocksAssigned`).
+- **Remaining third-review notes**: a bound block member carries one id, so "the blocker deals damage to it" needs a second when a card needs it; `even_mana_value` cannot say odd; CR 509.3a–d triggers from effects that force a creature to block or put it onto the battlefield blocking are unmodeled (they must also distinguish blocked-by-a-creature from blocked-by-an-effect) (revisit the `!blockers.is_empty()` filter where `tick.rs` builds `BlocksAssigned`).
 - **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.

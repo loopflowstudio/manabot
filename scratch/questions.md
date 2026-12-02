@@ -92,3 +92,9 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     host heavily descheduled both runs. Stop the remaining samples of that
     pair after collecting a full run from each revision. The published Linux
     gate remains the timing authority.
+21. **Fourth concept review questions (2026-12-01, at `ae6893e5a`)** were
+    unanswered; recommended answers taken: reveal lifetime owned by a
+    rules-state transition shared by zone moves and operation completion
+    (not publication-only); CantCast carries its static source in the
+    per-seat index and matches with `Asker` on every cast path. See plan
+    Pass 9. Reversible until the new vocabulary ships.
