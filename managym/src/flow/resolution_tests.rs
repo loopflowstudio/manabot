@@ -144,6 +144,7 @@ fn stack(
             inline_effects: Some(effects),
             intervening_if: None,
             acquired: None,
+            copy: false,
             x: 0,
             spent: Default::default(),
         }),
@@ -727,6 +728,7 @@ fn counter_spell_cannot_affect_an_ability() {
             exile: false,
         }]),
         acquired: None,
+        copy: false,
         x: 0,
         spent: Default::default(),
     }));
@@ -2527,6 +2529,7 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
                 owner: opponent,
                 name: "Mountain".into(),
                 remaining: 1,
+                picked: Vec::new(),
             },
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);
@@ -7838,4 +7841,45 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
         }
     }
+}
+
+/// CR 603.8, 707.10: a copy of a state trigger's occurrence is not that
+/// occurrence. Once the original leaves the stack the ability triggers again,
+/// though the copy is still waiting.
+#[test]
+fn state_trigger_copy_does_not_hold_back_its_ability() {
+    use crate::state::ability::{Ability, CompareOp, Condition, PlayerSelector, TriggerCondition};
+
+    let (mut game, first, _) = fixture(PlayerId(0));
+    let object = game.state.permanents[first].as_ref().unwrap().object;
+    game.state[object].abilities.push(Ability::Triggered {
+        condition: TriggerCondition::State(Condition::compare(
+            EffectValue::LifeTotal(PlayerSelector::You),
+            CompareOp::Eq,
+            20,
+        )),
+        intervening_if: None,
+        effects: vec![Effect::gain_life(1)],
+    });
+    game.check_state_triggers();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    assert!(game.flush_triggers().is_none());
+    let [StackObject::TriggeredAbility(original)] = game.state.stack_objects.as_slice() else {
+        panic!("the occurrence is on the stack");
+    };
+    let original = original.id;
+    let copy = game
+        .copy_stack_object(Target::StackAbility(original), PlayerId(0))
+        .unwrap();
+    game.check_state_triggers();
+    assert!(game.state.pending_triggers.is_empty(), "the original waits");
+
+    game.remove_stack_ability(original).unwrap();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.state.stack_objects[0].as_target(), copy);
+    assert_eq!(
+        game.state.pending_triggers.len(),
+        1,
+        "the countered original rearms the ability beside its copy"
+    );
 }

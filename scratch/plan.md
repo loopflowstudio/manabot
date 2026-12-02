@@ -38,6 +38,18 @@ effect), CR 603.4 (intervening if), CR 704.4.
   setups that move a card to hand after injecting a watcher now see that state
   (immediate batches are checked), so watchers are injected after setup moves.
 
+- Pass 5 (PASS5_COMMIT): state triggers match through the shared
+  `source_triggers` walk (granted origin, wrappers with no event,
+  once-per-turn, intervening if, CR 603.2d additional times) and commit
+  through `enqueue_fired`. Waiting identity is the source plus the printed
+  ability of that face or the acquired grant; `TriggeredAbilityOnStack.copy`
+  marks CR 707.10 copies, which never hold an ability back. SearchNamed
+  (`picked`) and LookAndSelect (`selected: Vec<ObjectId>`) keep picks in
+  place and move them together when choosing ends (battlefield picks in one
+  batch); picks are projected in the decision record. Tests: Sozin-style
+  split search, three cards to hand, granted, false intervening if, Katara,
+  copy (`resolution_tests.rs`).
+
 ## Concept review (`scratch/concept-review.html`, reviewed `c68e70a7a`)
 
 The checkpoint is wrong: revision sampling and UI-sized picks don't match
@@ -93,19 +105,16 @@ with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
 
 ### Pass 4 — built (see Done)
 
-### Pass 5 — simultaneous selections, effective abilities, copies, cost
+### Pass 5 — built (see Done)
 
-- SearchNamed and LookAndSelect collect picks (persisted with remaining
-  candidates in the selection record so a restore offers the same next pick)
-  and move once; battlefield destination and early stop included. Check
-  multi-card discard with per-card selection. Sozin fork is acceptance.
-- Route state triggers through `firing_triggers`' path: printed and granted
-  origin, intervening-if, wrappers, once-per-turn, multiplicity (Katara).
-- Occurrence identity: copies don't suppress the original; a face change
-  with a different state ability at the same index is a different ability.
-- Filter candidates before snapshot; avoid cold board build when no candidate
-  exists; release bench of empty board and 4/8/16 waiting Tomes
-  (`bench_states`).
+### Pass 6 — state-check cost
+
+- Filter state candidates before snapshot and avoid the cold trigger-index
+  board build when no candidate can exist (each drawn card and each completed
+  batch now bump revisions and rebuild the index); keep the empty-library
+  early exit in `zones.rs::draw`.
+- Release bench in `bench_states`: empty board and 4/8/16 waiting Tomes,
+  before/after timings in `scratch/report.md`.
 
 ## Deferred findings
 

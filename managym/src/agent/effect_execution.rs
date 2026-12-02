@@ -1764,7 +1764,11 @@ pub(crate) fn project_decision(
             ..
         } => {
             out.object_ids("inspected", looked);
-            out.field("selection", &(predicate, selected, min_select, max_select));
+            out.object_ids("selected", selected);
+            out.field(
+                "selection",
+                &(predicate, selected.len(), min_select, max_select),
+            );
             out.field("placement", &(random_order, reveal, to_battlefield));
         }
         Decision::Payment(progress) => {
@@ -1801,8 +1805,10 @@ pub(crate) fn project_decision(
             owner,
             name,
             remaining,
+            picked,
             ..
         } => {
+            out.object_ids("picked", picked);
             let known = default_content_pack().catalog_name(name);
             out.field_tokens("named search", &(owner, known, remaining));
             out.note(|| {

@@ -692,13 +692,18 @@ pub enum Decision {
         if_paid: Vec<Effect>,
     },
     /// Privately search the owner's graveyard, hand and library for up to
-    /// `remaining` cards of a named identity. Every pick is an exact card;
-    /// stopping or reaching the bound shuffles the searched library.
+    /// `remaining` more cards of a named identity. Every pick is an exact
+    /// card; stopping or reaching the bound exiles the picks and shuffles
+    /// the searched library.
     SearchNamed {
         player: PlayerId,
         owner: PlayerId,
         name: String,
         remaining: usize,
+        /// Chosen so far; they stay where they are until the search ends
+        /// and are then exiled together.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        picked: Vec<ObjectId>,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -804,10 +809,12 @@ pub enum Decision {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         to_battlefield: bool,
         player: PlayerId,
-        /// Looked-at cards still in the library, top first.
+        /// Looked-at cards still in the library, top first, selected ones included.
         looked: Vec<ObjectId>,
         predicate: CardPredicate,
-        selected: usize,
+        /// Chosen so far; they stay in the library until the selection ends
+        /// and then move together.
+        selected: Vec<ObjectId>,
         min_select: usize,
         max_select: usize,
     },
@@ -2029,13 +2036,17 @@ impl Game {
                 owner,
                 name,
                 remaining,
+                picked,
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
                     self.card_objects(self.named_search_cards(*owner).filter(|card| {
-                        self.state[self.state.object_of(*card)].name == *name && *remaining > 0
+                        let object = self.state.object_of(*card);
+                        self.state[object].name == *name
+                            && *remaining > 0
+                            && !picked.contains(&object)
                     })),
                     true,
                 ),
@@ -2408,15 +2419,14 @@ impl Game {
                 min_select,
                 ..
             } => {
-                let mut actions: Vec<Action> = looked
-                    .iter()
-                    .filter(|object_id| self.object_matches_predicate(**object_id, predicate))
+                let mut actions: Vec<Action> = self
+                    .look_and_select_candidates(looked, selected, predicate)
                     .map(|object_id| Action::SelectCard {
                         player: *player,
-                        object: *object_id,
+                        object: object_id,
                     })
                     .collect();
-                if *selected >= *min_select || actions.is_empty() {
+                if selected.len() >= *min_select || actions.is_empty() {
                     actions.push(Action::Decline { player: *player });
                 }
                 ActionSpace {
@@ -2844,6 +2854,7 @@ impl Game {
                     owner,
                     name,
                     remaining,
+                    picked,
                     ..
                 },
                 Action::SelectCard {
@@ -2851,6 +2862,7 @@ impl Game {
                 },
             ) => {
                 if *remaining == 0
+                    || picked.contains(object_id)
                     || self.state[*object_id].owner != *owner
                     || self.state[*object_id].name != *name
                     || !matches!(
@@ -2861,20 +2873,19 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal named-search card".into()));
                 }
-                self.move_object(*object_id, ZoneType::Exile);
-                self.check_state_triggers();
+                picked.push(*object_id);
                 *remaining -= 1;
                 if *remaining == 0 {
-                    self.shuffle_library(*owner);
-                    self.run_frame(suspended.frame);
+                    let (owner, picked) = (*owner, std::mem::take(picked));
+                    self.finish_named_search(owner, &picked, suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
                 Ok(())
             }
-            (Decision::SearchNamed { owner, .. }, Action::Decline { .. }) => {
-                self.shuffle_library(*owner);
-                self.run_frame(suspended.frame);
+            (Decision::SearchNamed { owner, picked, .. }, Action::Decline { .. }) => {
+                let (owner, picked) = (*owner, std::mem::take(picked));
+                self.finish_named_search(owner, &picked, suspended.frame);
                 Ok(())
             }
             (Decision::Payment(payment), Action::SelectCard { object, .. })
@@ -3278,13 +3289,9 @@ impl Game {
             }
             (
                 Decision::LookAndSelect {
-                    player,
                     looked,
                     predicate,
                     selected,
-                    reveal,
-                    to_battlefield,
-                    random_order,
                     max_select,
                     ..
                 },
@@ -3292,58 +3299,27 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                let selectable = looked.contains(object_id)
-                    && self.object_matches_predicate(*object_id, predicate);
-                if !selectable {
-                    let err = AgentError("card is not selectable".to_string());
+                if !self
+                    .look_and_select_candidates(looked, selected, predicate)
+                    .any(|candidate| candidate == *object_id)
+                {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(err);
+                    return Err(AgentError("card is not selectable".to_string()));
                 }
-                let player = *player;
-                looked.retain(|c| c != object_id);
-                *selected += 1;
-                suspended.frame.batch = if *to_battlefield {
-                    Some(self.event_batch(
-                        EventBinding::None,
-                        [self.zone_move_proposal(
-                            *object_id,
-                            ZoneType::Battlefield,
-                            Default::default(),
-                        )],
-                    ))
+                selected.push(*object_id);
+                let more = self
+                    .look_and_select_candidates(looked, selected, predicate)
+                    .next()
+                    .is_some();
+                if selected.len() >= *max_select || !more {
+                    self.finish_look_and_select(suspended);
                 } else {
-                    if *reveal {
-                        self.reveal_object_to_hand(*object_id, player, ZoneEntry::default());
-                    } else {
-                        self.move_object(*object_id, ZoneType::Hand);
-                    }
-                    None
-                };
-                if suspended.frame.batch.is_none() {
-                    // CR 603.8: each card reaches the hand before the next pick.
-                    self.check_state_triggers();
+                    *self.state.suspended_decision_mut() = Some(suspended);
                 }
-
-                let more_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
-                let next = if *selected >= *max_select || !more_selectable {
-                    self.library_order_decision(
-                        player,
-                        std::mem::take(looked),
-                        LibraryEnd::Bottom,
-                        *random_order,
-                    )
-                } else {
-                    Some(suspended.decision)
-                };
-                self.continue_resolution(suspended.frame, next);
                 Ok(())
             }
             (
                 Decision::LookAndSelect {
-                    player,
-                    random_order,
                     looked,
                     selected,
                     min_select,
@@ -3352,18 +3328,16 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) => {
-                let any_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
-                if *selected < *min_select && any_selectable {
-                    let err = AgentError("selection is not optional yet".to_string());
+                if selected.len() < *min_select
+                    && self
+                        .look_and_select_candidates(looked, selected, predicate)
+                        .next()
+                        .is_some()
+                {
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(err);
+                    return Err(AgentError("selection is not optional yet".to_string()));
                 }
-                let rest = std::mem::take(looked);
-                let decision =
-                    self.library_order_decision(*player, rest, LibraryEnd::Bottom, *random_order);
-                self.continue_resolution(suspended.frame, decision);
+                self.finish_look_and_select(suspended);
                 Ok(())
             }
             (
@@ -4167,6 +4141,76 @@ impl Game {
                 self.run_frame(suspended.frame);
             }
         }
+    }
+
+    /// Looked-at cards still selectable: unselected and matching.
+    fn look_and_select_candidates<'a>(
+        &'a self,
+        looked: &'a [ObjectId],
+        selected: &'a [ObjectId],
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        looked.iter().copied().filter(move |object| {
+            !selected.contains(object) && self.object_matches_predicate(*object, predicate)
+        })
+    }
+
+    /// Put every selected card into the hand or onto the battlefield at once,
+    /// so a state trigger (CR 603.8) sees only the finished selection, then
+    /// the rest on the bottom of the library.
+    fn finish_look_and_select(&mut self, mut suspended: SuspendedResolution) {
+        let Decision::LookAndSelect {
+            player,
+            looked,
+            selected,
+            reveal,
+            to_battlefield,
+            random_order,
+            ..
+        } = &mut suspended.decision
+        else {
+            unreachable!("finishing a look-and-select");
+        };
+        let (player, reveal, to_battlefield, random_order) =
+            (*player, *reveal, *to_battlefield, *random_order);
+        let selected = std::mem::take(selected);
+        let rest: Vec<ObjectId> = std::mem::take(looked)
+            .into_iter()
+            .filter(|object| !selected.contains(object))
+            .collect();
+        if to_battlefield {
+            let moves: Vec<_> = selected
+                .iter()
+                .map(|&object| {
+                    self.zone_move_proposal(object, ZoneType::Battlefield, Default::default())
+                })
+                .collect();
+            if !moves.is_empty() {
+                suspended.frame.batch = Some(self.event_batch(EventBinding::None, moves));
+            }
+        } else {
+            for object in selected {
+                if reveal {
+                    self.reveal_object_to_hand(object, player, ZoneEntry::default());
+                } else {
+                    self.move_object(object, ZoneType::Hand);
+                }
+            }
+            self.check_state_triggers();
+        }
+        let next = self.library_order_decision(player, rest, LibraryEnd::Bottom, random_order);
+        self.continue_resolution(suspended.frame, next);
+    }
+
+    /// Exile the named search's picks together, shuffle the searched library
+    /// and continue the resolving instruction.
+    fn finish_named_search(&mut self, owner: PlayerId, picked: &[ObjectId], frame: EffectFrame) {
+        for &object in picked {
+            self.move_object(object, ZoneType::Exile);
+        }
+        self.check_state_triggers();
+        self.shuffle_library(owner);
+        self.run_frame(frame);
     }
 
     /// Random placement and owner-chosen placement share the same library

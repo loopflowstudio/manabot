@@ -1502,9 +1502,14 @@ impl Game {
                 rebind(looked.iter_mut(), &rebinding.objects);
                 rebind(face_up.iter_mut(), &rebinding.objects);
             }
-            Decision::ManifestDread { looked, .. } | Decision::LookAndSelect { looked, .. } => {
-                rebind(looked.iter_mut(), &rebinding.objects)
+            Decision::ManifestDread { looked, .. } => rebind(looked.iter_mut(), &rebinding.objects),
+            Decision::LookAndSelect {
+                looked, selected, ..
+            } => {
+                rebind(looked.iter_mut(), &rebinding.objects);
+                rebind(selected.iter_mut(), &rebinding.objects);
             }
+            Decision::SearchNamed { picked, .. } => rebind(picked.iter_mut(), &rebinding.objects),
             Decision::CastDuringResolution {
                 offer: ResolutionCastOffer::LibraryTop { object },
                 ..

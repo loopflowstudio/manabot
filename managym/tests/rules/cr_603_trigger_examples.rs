@@ -725,3 +725,187 @@ fn cr_603_8_the_board_before_a_linked_return_is_seen() {
     settle(&mut s);
     s.assert_life(0, 21);
 }
+
+/// Cast a spell from seat 0 whose only instruction is `effect`.
+fn cast_effect(s: &mut Scenario, effect: Effect, targeting: Vec<TargetRequirement>) {
+    use crate::support::game::force_new_card_in_hand;
+
+    let spell = force_new_card_in_hand(s, 0, "Day of Judgment");
+    s.game_mut().state[spell].targeting = targeting;
+    s.game_mut().state[spell].spell_effects = vec![effect];
+    cast_card(s, spell);
+}
+
+#[test]
+fn cr_603_8_a_named_search_exiles_its_picks_together() {
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Sol Ring", "Gray Ogre", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogres = [
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre"),
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre"),
+    ];
+    watch_hand_size(&mut s, artifact, 1, vec![Effect::gain_life(1)]);
+    cast_effect(
+        &mut s,
+        Effect::ExileNamed {
+            name: "Gray Ogre".into(),
+            count: 2,
+        },
+        vec![TargetRequirement::one(TargetSpec::Player)],
+    );
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    }
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let picks = |s: &Scenario| -> Vec<ObjectId> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect()
+    };
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == ogres[0]),
+    );
+    // The first pick waits in hand for the second and is not offered again.
+    assert_eq!(zone_of(&s, ogres[0]), Some(ZoneType::Hand));
+    assert!(!picks(&s).contains(&ogres[0]));
+    assert!(picks(&s).contains(&ogres[1]));
+    let restored = s.clone();
+    assert_eq!(picks(&restored), picks(&s));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == ogres[1]),
+    );
+    settle(&mut s);
+    // Both left the hand at once: it never held exactly one card.
+    for ogre in ogres {
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_603_8_cards_selected_together_reach_the_hand_together() {
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(&mut s, artifact, 2, vec![Effect::gain_life(1)]);
+    cast_effect(
+        &mut s,
+        Effect::LookAndSelect {
+            random_order: true,
+            reveal: false,
+            to_battlefield: false,
+            look: 3.into(),
+            min_select: 0,
+            max_select: 3,
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for _ in 0..3 {
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    // The hand went from none to three; it never held exactly two.
+    s.assert_zone_size(0, ZoneType::Hand, 3);
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn cr_603_8_a_granted_state_ability_triggers() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    s.game_mut().state[source]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::GrantTriggered(Box::new(Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::State(Condition::compare(
+                    EffectValue::CardsInHand,
+                    CompareOp::Eq,
+                    0,
+                )),
+                effects: vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+            }))],
+        ));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    let [(_, from)] = stacked_triggers(&s)[..] else {
+        panic!("one granted occurrence");
+    };
+    assert_eq!(from, Some(source));
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn cr_603_4_a_false_intervening_if_stops_a_state_trigger() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: Some(Condition::compare(
+                EffectValue::LifeTotal(PlayerSelector::You),
+                CompareOp::Eq,
+                5,
+            )),
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                0,
+            )),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+#[test]
+fn cr_603_2d_an_additional_time_doubles_a_state_trigger() {
+    let mut s = five_color_setup(&["Katara, the Fearless"]);
+    // Katara is an Ally, so her own state ability triggers an additional time.
+    let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
+    let forest = move_to_hand(&mut s, "Forest");
+    watch_hand_size(&mut s, katara, 0, vec![Effect::gain_life(1)]);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    let stacked = stacked_triggers(&s);
+    assert_eq!(stacked.len(), 2);
+    assert!(stacked
+        .iter()
+        .all(|(_, from)| *from == Some(card_of(&s, katara))));
+}

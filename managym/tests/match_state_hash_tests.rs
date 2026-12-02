@@ -399,6 +399,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         inline_effects: None,
         intervening_if: None,
         acquired: None,
+        copy: false,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());

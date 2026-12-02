@@ -2679,6 +2679,7 @@ impl Game {
                     owner: player,
                     name: name.clone(),
                     remaining: *count,
+                    picked: Vec::new(),
                 })
             }
             Effect::OptionalManaPaymentX { if_paid } => Some(Decision::ChoosePaymentX {
@@ -2899,7 +2900,7 @@ impl Game {
                     player: frame.controller,
                     looked,
                     predicate,
-                    selected: 0,
+                    selected: Vec::new(),
                     min_select: *min_select,
                     max_select: *max_select,
                 })

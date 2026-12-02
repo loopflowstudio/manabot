@@ -1625,6 +1625,7 @@ mod tests {
                 owner: player,
                 name: "Gray Ogre".into(),
                 remaining: 4,
+                picked: Vec::new(),
             },
             Decision::Payment(PaymentProgress::new(
                 player,
@@ -1722,7 +1723,7 @@ mod tests {
                 player,
                 looked: vec![],
                 predicate: predicate.clone(),
-                selected: 0,
+                selected: Vec::new(),
                 min_select: 0,
                 max_select: 1,
             },

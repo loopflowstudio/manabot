@@ -689,6 +689,7 @@ impl<'a> ReferenceCensus<'a> {
                     inline_effects: _,
                     intervening_if: _,
                     acquired,
+                    copy: _,
                 } = trigger;
                 for binding in remembered {
                     self.walk_object_binding(binding);
@@ -1523,8 +1524,12 @@ impl<'a> ReferenceCensus<'a> {
                     question: EntryQuestion { object, kind: _ },
                 } => self.mark_object(*object),
             },
+            Decision::SearchNamed { picked, .. } => {
+                for &object in picked {
+                    self.mark_object(object);
+                }
+            }
             Decision::ChoosePaymentX { .. }
-            | Decision::SearchNamed { .. }
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::Modal { .. }
@@ -1653,11 +1658,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 looked,
                 predicate: _,
-                selected: _,
+                selected,
                 min_select: _,
                 max_select: _,
             } => {
-                for &object in looked {
+                for &object in looked.iter().chain(selected) {
                     self.mark_object(object);
                 }
             }

@@ -896,6 +896,7 @@ impl Game {
             inline_effects: trigger.inline_effects,
             intervening_if: trigger.intervening_if,
             acquired: trigger.acquired,
+            copy: false,
         }));
         self.presentation_placing(trigger.id);
         self.emit(GameEvent::AbilityTriggered {
@@ -1150,6 +1151,46 @@ impl Game {
         }
     }
 
+    /// A source's active triggered abilities: its face's printed abilities,
+    /// unless they were lost, then those granted to it.
+    fn source_triggers<'s, 'a: 's>(
+        &'s self,
+        source: &'a TriggerSourceSnapshot,
+    ) -> impl Iterator<Item = (TriggerAbility<'a>, &'s Ability)> {
+        let face = self
+            .source_face(source.object, source.definition)
+            .expect("source face");
+        let lost = source.lki.as_ref().is_some_and(|lki| lki.abilities_lost);
+        let printed = face
+            .abilities
+            .iter()
+            .enumerate()
+            .filter(move |_| !lost)
+            .map(|(index, ability)| (TriggerAbility::Printed(index), ability));
+        let granted = source
+            .lki
+            .iter()
+            .flat_map(|lki| &lki.granted_abilities)
+            .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
+        printed.chain(granted)
+    }
+
+    /// Whether a once-each-turn ability already triggered this turn.
+    fn once_spent(&self, source: &TriggerSourceSnapshot, origin: TriggerAbility) -> bool {
+        match origin {
+            TriggerAbility::Printed(index) => self
+                .state
+                .turn
+                .ability_triggers_this_turn
+                .contains_key(&(source.object, source.definition, index)),
+            TriggerAbility::Granted(grant) => self
+                .state
+                .turn
+                .used_trigger_grants
+                .contains(source.object, grant.clock().expect("limited grant clock")),
+        }
+    }
+
     /// Resolve printed and granted trigger matches before committing the event.
     fn firing_triggers<'a>(
         &self,
@@ -1158,43 +1199,18 @@ impl Game {
     ) -> Vec<FiredTrigger<'a>> {
         let mut fired = Vec::new();
         for source in sources {
-            let face = self
-                .source_face(source.object, source.definition)
-                .expect("source face");
-            let printed = face
-                .abilities
-                .iter()
-                .enumerate()
-                .filter(|_| !source.lki.as_ref().is_some_and(|lki| lki.abilities_lost))
-                .map(|(index, ability)| (TriggerAbility::Printed(index), ability));
-            let granted = source
-                .lki
-                .iter()
-                .flat_map(|lki| &lki.granted_abilities)
-                .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
-            for (origin, ability) in printed.chain(granted) {
+            for (origin, ability) in self.source_triggers(source) {
                 let Ability::Triggered { condition, .. } = ability;
-                let Some((leaf, once)) =
-                    self.match_trigger_wrappers(condition, event, source.object, source.controller)
-                else {
+                let Some((leaf, once)) = self.match_trigger_wrappers(
+                    condition,
+                    Some(event),
+                    source.object,
+                    source.controller,
+                ) else {
                     continue;
                 };
-                if once {
-                    let used = match origin {
-                        TriggerAbility::Printed(index) => self
-                            .state
-                            .turn
-                            .ability_triggers_this_turn
-                            .contains_key(&(source.object, source.definition, index)),
-                        TriggerAbility::Granted(grant) => self
-                            .state
-                            .turn
-                            .used_trigger_grants
-                            .contains(source.object, grant.clock().expect("limited grant clock")),
-                    };
-                    if used {
-                        continue;
-                    }
+                if once && self.once_spent(source, origin) {
+                    continue;
                 }
                 let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
@@ -1257,7 +1273,92 @@ impl Game {
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event);
         let fired = self.firing_triggers(event, sources);
+        self.enqueue_fired(fired, Some(event));
+    }
 
+    /// CR 603.8: the state triggers among `sources` whose state holds, each
+    /// matched like an event trigger (wrappers, once each turn, intervening
+    /// if, additional occurrences) unless that ability's occurrence from the
+    /// same source is still waiting or on the stack.
+    fn firing_state_triggers<'a>(
+        &self,
+        sources: &'a [TriggerSourceSnapshot],
+    ) -> Vec<FiredTrigger<'a>> {
+        let mut fired = Vec::new();
+        for source in sources {
+            for (origin, ability) in self.source_triggers(source) {
+                let Ability::Triggered { condition, .. } = ability;
+                if !matches!(
+                    condition.leaf(),
+                    TriggerCondition::NoCounters { .. } | TriggerCondition::State(_)
+                ) {
+                    continue;
+                }
+                let Some((leaf, once)) =
+                    self.match_trigger_wrappers(condition, None, source.object, source.controller)
+                else {
+                    continue;
+                };
+                let holds = match leaf {
+                    TriggerCondition::NoCounters { kind } => source
+                        .lki
+                        .as_ref()
+                        .is_none_or(|lki| lki.counters.get(*kind) == 0),
+                    TriggerCondition::State(condition) => self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    ),
+                    _ => unreachable!("state trigger leaf"),
+                };
+                if !holds
+                    || (once && self.once_spent(source, origin))
+                    || self.state_trigger_waiting(source, origin)
+                {
+                    continue;
+                }
+                if ability
+                    .trigger_rule()
+                    .intervening_if
+                    .is_some_and(|condition| {
+                        !self.check_intervening_if(
+                            condition,
+                            source.controller,
+                            Some(source.object),
+                            None,
+                        )
+                    })
+                {
+                    continue;
+                }
+                // CR 603.2d doubles the occurrence; a once-per-turn limit caps it at one.
+                let count = if once {
+                    1
+                } else {
+                    1 + self.additional_trigger_times(source)
+                };
+                fired.extend(std::iter::repeat_n(
+                    FiredTrigger {
+                        source,
+                        ability: origin,
+                        context: None,
+                        remembered: Vec::new(),
+                        player: None,
+                        amount: 0,
+                        once,
+                    },
+                    count,
+                ));
+            }
+        }
+        fired
+    }
+
+    /// Put fired occurrences in the waiting list, binding what their event
+    /// (none for a state trigger) supplies.
+    fn enqueue_fired(&mut self, fired: Vec<FiredTrigger<'_>>, event: Option<&GameEvent>) {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.triggers_found += fired.len() as u64);
         for FiredTrigger {
@@ -1273,7 +1374,7 @@ impl Game {
             let controller = source.controller;
             let source_object = source.object;
             let attacker = match event {
-                GameEvent::AttackersDeclared { attackers, .. } => attackers
+                Some(GameEvent::AttackersDeclared { attackers, .. }) => attackers
                     .iter()
                     .copied()
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
@@ -1316,16 +1417,16 @@ impl Game {
             };
             match event {
                 // A counters trigger's "that much" is the number just put.
-                GameEvent::CountersPut { count, .. } => {
+                Some(GameEvent::CountersPut { count, .. }) => {
                     trigger.x = i32::from(u8::try_from(*count).unwrap_or(u8::MAX));
                 }
                 // CR 107.3m, 400.7d: an entering permanent's own trigger
                 // remembers the choices and payment from its spell.
-                GameEvent::CardMoved {
+                Some(GameEvent::CardMoved {
                     object_id,
                     to: ZoneType::Battlefield,
                     ..
-                } if *object_id == source_object => {
+                }) if *object_id == source_object => {
                     if let Some(spell) = self.state.spell_entry(source_object) {
                         trigger.kicked = spell.kicked;
                         trigger.x = i32::from(spell.x);
@@ -1752,7 +1853,7 @@ impl Game {
                     let source_object = trigger.source_object();
                     let Some((leaf, _once)) = self.match_trigger_wrappers(
                         condition,
-                        event,
+                        Some(event),
                         source_object,
                         trigger.controller,
                     ) else {
@@ -1874,46 +1975,9 @@ impl Game {
         if !self.trigger_index().has_state_triggers {
             return;
         }
-        let mut fired = Vec::new();
-        for source in self.indexed_sources(EventKinds::STATE_TRIGGER) {
-            if source.lki.as_ref().is_some_and(|lki| lki.abilities_lost) {
-                continue;
-            }
-            let face = self
-                .source_face(source.object, source.definition)
-                .expect("source face");
-            let object = Some(source.object);
-            for (ability_index, ability) in face.abilities.iter().enumerate() {
-                let Ability::Triggered { condition, .. } = ability;
-                let holds = match condition {
-                    TriggerCondition::NoCounters { kind } => source
-                        .lki
-                        .as_ref()
-                        .is_none_or(|lki| lki.counters.get(*kind) == 0),
-                    TriggerCondition::State(condition) => {
-                        self.condition_holds(condition, source.controller, None, object, None)
-                    }
-                    _ => continue,
-                };
-                if holds && !self.state_trigger_waiting(object, ability_index) {
-                    fired.push((source.clone(), ability_index));
-                }
-            }
-        }
-        for (source, ability_index) in fired {
-            let id = self.next_trigger_id();
-            let object = source.object;
-            let controller = source.controller;
-            self.state.pending_triggers_mut().push(PendingTrigger {
-                source_lki: source.lki,
-                ..PendingTrigger::new(
-                    id,
-                    controller,
-                    AbilitySource::new(object, Some(object)),
-                    ability_index,
-                )
-            });
-        }
+        let sources = self.indexed_sources(EventKinds::STATE_TRIGGER);
+        let fired = self.firing_state_triggers(&sources);
+        self.enqueue_fired(fired, None);
     }
 
     /// All occurrences waiting to join the stack, including the group being ordered.
@@ -1927,23 +1991,53 @@ impl Game {
         self.state.pending_triggers.iter().chain(placing)
     }
 
-    /// CR 603.8: a state trigger doesn't trigger again while that exact
-    /// source's occurrence waits to be put on the stack or is on it.
-    fn state_trigger_waiting(&self, source: Option<ObjectId>, ability_index: usize) -> bool {
-        // A granted or delayed trigger carries its own effects and may share
-        // the printed ability's index; it is never the state trigger.
-        let same = |trigger: &PendingTrigger| {
-            trigger.source_ref() == source
-                && trigger.ability_index == ability_index
-                && trigger.inline_effects.is_none()
+    /// CR 603.8: a state trigger doesn't trigger again while its occurrence
+    /// from that exact source waits to be put on the stack or is on it. The
+    /// ability is the printed one of that face (another face's ability at
+    /// the same index is a different ability) or the one acquired through
+    /// that grant; a copy of the occurrence (CR 707.10) is not it.
+    fn state_trigger_waiting(
+        &self,
+        source: &TriggerSourceSnapshot,
+        origin: TriggerAbility,
+    ) -> bool {
+        let same = |object: Option<ObjectId>,
+                    definition: CardDefId,
+                    index: usize,
+                    inline: Option<&Vec<Effect>>,
+                    acquired: Option<crate::state::ability::GrantKey>| {
+            object == Some(source.object)
+                && match origin {
+                    TriggerAbility::Printed(printed) => {
+                        inline.is_none() && index == printed && definition == source.definition
+                    }
+                    TriggerAbility::Granted(grant) => {
+                        acquired == grant.acquired
+                            && inline.is_some_and(|effects| {
+                                effects.as_slice() == grant.ability.trigger_rule().effects
+                            })
+                    }
+                }
         };
-        self.unplaced_triggers().any(same)
-            || self.state.stack_objects.iter().any(|item| {
-                matches!(item, StackObject::TriggeredAbility(trigger)
-                    if trigger.source_ref() == source
-                        && trigger.ability_index == ability_index
-                        && trigger.inline_effects.is_none())
-            })
+        self.unplaced_triggers().any(|trigger| {
+            same(
+                trigger.source_ref(),
+                self.pending_trigger_definition(trigger),
+                trigger.ability_index,
+                trigger.inline_effects.as_ref(),
+                trigger.acquired,
+            )
+        }) || self.state.stack_objects.iter().any(|item| {
+            matches!(item, StackObject::TriggeredAbility(trigger)
+            if !trigger.copy
+                && same(
+                    trigger.source_ref(),
+                    trigger.source_definition_id,
+                    trigger.ability_index,
+                    trigger.inline_effects.as_ref(),
+                    trigger.acquired,
+                ))
+        })
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell
@@ -2032,7 +2126,7 @@ impl Game {
                         continue;
                     }
                     let Some((leaf, once)) =
-                        self.match_trigger_wrappers(condition, event, object, owner)
+                        self.match_trigger_wrappers(condition, Some(event), object, owner)
                     else {
                         continue;
                     };
@@ -2271,11 +2365,12 @@ impl Game {
         sources
     }
 
-    /// Peel and test wrappers at event time, retaining the leaf's cardinality and bindings.
+    /// Peel and test wrappers at event time, retaining the leaf's cardinality
+    /// and bindings. A state trigger has no `event`, so event wrappers fail.
     fn match_trigger_wrappers<'a>(
         &self,
         mut condition: &'a TriggerCondition,
-        event: &GameEvent,
+        event: Option<&GameEvent>,
         object: ObjectId,
         controller: PlayerId,
     ) -> Option<(&'a TriggerCondition, bool)> {
@@ -2293,12 +2388,13 @@ impl Game {
                         .spell_entry(object)
                         .is_some_and(|entry| entry.payment.is_some()),
                 ),
-                TriggerCondition::FromZone { zone, condition } => {
-                    (condition, self.event_origin(event) == Some(*zone))
-                }
+                TriggerCondition::FromZone { zone, condition } => (
+                    condition,
+                    event.is_some_and(|event| self.event_origin(event) == Some(*zone)),
+                ),
                 TriggerCondition::Prepared { condition } => (
                     condition,
-                    matches!(event, GameEvent::SpellCast { object_id, .. }
+                    matches!(event, Some(GameEvent::SpellCast { object_id, .. })
                         if self.spell_on_stack(*object_id).is_some_and(|spell| spell.from_prepared)),
                 ),
                 TriggerCondition::WhileSourceAttacking { condition } => {

@@ -196,6 +196,10 @@ pub struct TriggeredAbilityOnStack {
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acquired: Option<super::ability::GrantKey>,
+    /// A copy of a triggered ability (CR 707.10), not the occurrence that
+    /// triggered: it never holds back that ability's state trigger (CR 603.8).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copy: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

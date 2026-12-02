@@ -1301,9 +1301,16 @@ graveyard restores Monica Rambeau.
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   A state trigger (CR 603.8) is `State(Condition)` ("when there are four or
-  more page counters on this artifact"): it is asked of its source whenever a
-  player would receive priority, never of an event, and doesn't trigger again
-  while its occurrence waits or is on the stack. The ability
+  more page counters on this artifact"): it is asked of its source, never of
+  an event, whenever a player would receive priority and after each completed
+  rules action, a resolution's included (each drawn card, each finished
+  batch, each mana ability). Choices that move cards together, such as a
+  named search's picks or a look-and-select's selections, move only when the
+  choosing ends. It matches like any trigger (granted abilities, wrappers,
+  intervening if, additional occurrences) and doesn't trigger again while
+  its occurrence from that source waits or is on the stack, where a
+  resolving ability stays until it finishes (CR 608.2n); a copy of the
+  occurrence doesn't count. The ability
   description ("Whenever an opponent draws their second card each turn, ...")
   and the learning tokens come from one template per event, so a card that
   needs a new actor or count needs no new variant.
