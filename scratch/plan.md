@@ -18,18 +18,12 @@ Review questions taken (recommended answers, reversible, marked for ship-review 
 1. A name-only history link omits disputed rules text rather than borrowing a namesake's.
 2. Name-based art URLs carry the request kind and revalidate; the server keeps images by Scryfall ID. Alternative passed over: a public printing-ID immutable route (needs a caller that knows the authorized printing).
 
-## Pass 7 (next): Academy inspection by subject, catalog join by id
+## Pass 7 (done)
 
-All six are this work; one pass.
-
-1. **History subject.** `tell.ts::tokenNoun`, `Rail.svelte::hover`, `Board.svelte::previewName` keep the event's viewer-safe subject and read its text at that stop; name-only, departed or mixed plural segments show the name and omit text. Regression: seed 23, create `token.beast_4_4_g_trample` (83) then `token.beast_3_3_g` (85); hover/focus the later creation with both present, after 83 leaves, and in a restored track; plus a coalesced creation of unlike equal-named tokens.
-2. **Art URL cache.** Both browser art/credit URLs include `of=card|object`; name-to-printing responses require revalidation (no one-year immutable). Keep a warm-cache upgrade regression (old `/api/card-art/art/ajani-s-pridemate.jpg` cached immutable) beside the fresh-cache server test.
-3. **Known hand card.** Carry `of=card` from a known hand `CardState` through face batching, client cache, image loading and credits (BoardCard, Inspect); permanents and label-only stay `object`; stack copies are not deck cards. Test hand Pridemate (seed 23, 20 Plains + 20 Ajani's Pridemate, ids 10/11/13; token 83) and permanent together in both lookup orders and after replay: expect {1}{W}, Creature — Cat Soldier, M11 art in hand. Tarmogoyf likewise.
-4. **Shared colors.** `frameColors` returns known nonempty colors when the type line is unknown; the type line only derives basic-land colors. Cover Ajani's Pridemate (white), Disa's Tarmogoyf (green), basic Forest.
-5. **Catalog join by definition index.** `card_definitions_json()` is in `CardDefId` order and every pool row carries that index (all 1,250 checked). Pair rows by index, group by registry label for public lookups, use pool kind/eligibility for `of=card`; compute the common object answer after pairing. Removes `definitions_by_name`'s parallel name tables and first-match. Cover the Beast group (rows 102–104), an emblem's registry label (4 emblems have empty rules names), and `name_match("Avatar Kuruk", "card")` (back face) failing.
-6. **Pending entry terms.** Render the pending create sentence from the resolved count and entry terms (`Projection::entry` currently goes to notes). Revenge of the Rats + one Gray Ogre in graveyard + 2 Doubling Season: expect "Pending: create 1 tapped Rat token."; second witness Cityscape Leveler's tapped Powerstone. Keep Cadet copy wording and singular Soldier control.
-
-Pass 7 teaches whether Academy inspection now settles; if review 5 finds only exact-printing questions, advance.
+- `65d6e1ad1` catalog join by `card_def_id`, grouped by registry label (`definitions_by_label`); `of=card` only for non-fixture cards; art URLs always `?of=`; name-based images `no-cache` with printing-file ETag/304 (back stays immutable); hand cards look up `of=card` (`nameRequest`); `frameColors` uses shared colours without a type line.
+- `8d251c9bc` pending create sentence names tapped/attacking/entry counters (`pending_tokens_description`); Revenge of the Rats test.
+- `5e0b8d49b` history segments carry `subjects`; `subjectInspection` (inspect.ts) reads them at the shown stop, name-only otherwise; stack hover uses card or source permanent.
+- Checked: card_faces/card_art pytest, vitest (board, card-faces), svelte-check 0 errors, cargo card roots fdn/s_z/a_c filters. Not run: e2e (installed-wheel route glob now `*.jpg?of=*`), Cityscape Leveler pending witness, extension rebuild (Rust change touches only summaries).
 
 Final check (deferred to review/CI; release build): card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after; expected no change since names derive once at catalog load. Known from earlier runs: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load; leave to CI.
 
