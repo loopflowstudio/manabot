@@ -1,11 +1,15 @@
-# Open Questions & Headless Assumptions (MTG-539, Replanned 2026-12-02)
+# Open questions & headless assumptions (MTG-539)
 
-Prior questions from the rejected 17Lands lethal-cut prototype are archived in git history (`110d520f9`). Active decisions and assumptions for the replanned 10-player pro-game catalog, transcription, and Arena-log track:
+Concept-review questions (`scratch/concept-review.html`), answered headless with the recommended option; ship-review can reverse:
 
-- **Corpus storage path (`content/pro_games/`):** Chosen over `experiments/data/` (gitignored) and `manabot/pro_games/data/` (would inflate the PyPI wheel). Reversible before publication.
-- **Canonical `GameTranscript` JSON -> deterministic Arena GRE `.log` & `.md` compilers:** Chosen over direct LLM emission of raw GRE JSON lines so instance IDs, zone bookkeeping, `mtga_follower.py` compliance, and any `MTG-666` Academy Watch schema refinements stay 100% deterministic and cheap to recompile without re-transcribing VODs.
-- **50+ distinct games (`>= 5` per player):** Head-to-head marquee matches between two roster players (e.g., Reid Duke vs. Nathan Steuer, Seth Manfield vs. Javier Domínguez) are prioritized and credited to both players in the index, while still targeting `>= 50` distinct transcribed games overall.
-- **Decklist sourcing:** `mtgtop8.com` returns HTTP 200 plain-text 75-card Pro-level decklists; `magic.gg` decklist pages are client-rendered Nuxt shells (kept as official citation URLs); `melee.gg` and `mtggoldfish.com/deck/download/` return HTTP 403 / Cloudflare challenges (cited only, never scraped).
-- **Internet chatter sourcing:** Direct `reddit.com/.../search.json` returns HTTP 403; use Arctic Shift (`arctic-shift.photon-reddit.com`) for `r/spikes` & `r/magicTCG`, `yt-dlp --write-comments` for YouTube viewer discussion/engagement, and curated MTG coverage/strategy citations.
-- **Paper-only cards (`arena_id: null`) in Arena GRE logs:** Emit `grpId: 0, overlayGrpId: 0` (matching `managym/export_arena.py`) plus `name` on `gameObjects` and full offline Scryfall metadata in `content/pro_games/cards.json` so Academy (`MTG-666`) can render card names, text, and art without requiring an MTGA printing or `managym` card implementation. Verify exact field expectations with `MTG-666` once its plan lands.
-- **Stack relationship with `MTG-535`:** Pass 1 reverts all PR #669 edits to `manabot/tactics/` cleanly back to `MTG-535`. Deciding whether to also run `lf sync main` to unstack PR #669 from PR #672 is deferred until Pass 1 or ship-review so PR base management stays explicit.
+1. Transcript record: observed states authoritative, plays as narration (not events + required checkpoints).
+2. Known card without Arena id: corpus-local negative id in one card table (not `grpId: 0` + `name`). Hard to change once MTG-665/666 read logs.
+3. Arena-log writer: this Task lands the state record + writer in managym and routes `export_arena.py` through it; MTG-666 adds the reader (not three writers).
+4. Fifty-game transcription waits until Pass 1's game is watched in Academy.
+5. Target ~5 per player, shared head-to-head games count for both; no separate ≥ 50 distinct target.
+
+Earlier assumptions still standing:
+
+- Corpus at `content/pro_games/`; compiled Arena logs are build output under `.runs/pro-games/`, not committed.
+- Decklists from MTGTop8; `magic.gg`, `melee.gg`, `mtggoldfish.com` cited only. Chatter from Arctic Shift + `yt-dlp` comments; no commenter usernames committed.
+- Unstacking PR #669 from MTG-535 (`lf sync main`) is left to ship-review.
