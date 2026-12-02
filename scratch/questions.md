@@ -46,3 +46,11 @@ For v16, keep the existing `mode` field for zero or one choice. Write
 `chosen_modes` in printed order when several bullets are chosen. Keep the
 existing learning tokens for a modal rule's delimiters so extracting the
 shared Rust type changes only Epiphany and Azula in the printed catalog.
+
+## Pass 1c fixture choices
+
+The priority pair uses Bumi choosing zero or one untargeted bullet, followed by
+Opt. Only the lower trigger’s program changes. Both branches offer Counterspell
+and pass. The private pile pair starts from the same priority decision before
+Curator inspects the library. Both worlds reveal one Curator and conceal four
+different cards. These fixtures use the private scalar Scene entry point.
