@@ -170,6 +170,43 @@ impl Game {
         }
     }
 
+    pub(crate) fn visible_step(&self) -> StepKind {
+        let step = self.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.in_first_strike_damage_step())
+        {
+            StepKind::FirstStrikeCombatDamage
+        } else {
+            step
+        }
+    }
+
+    /// The step the players enter if everyone passes on an empty stack.
+    #[cfg(feature = "python")]
+    pub(crate) fn step_after_passes(&self) -> StepKind {
+        let turn = &self.state.turn;
+        if turn.cleanup_priority {
+            return StepKind::Cleanup;
+        }
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
+            return StepKind::CombatDamage;
+        }
+        let (phase, step) = turn.next_step_position();
+        match PHASE_STEPS[phase][step] {
+            StepKind::BeginningOfCombat if self.skips_combat_phases(self.active_player()) => {
+                StepKind::PostcombatMain
+            }
+            StepKind::CombatDamage if self.first_strikers().next().is_some() => {
+                StepKind::FirstStrikeCombatDamage
+            }
+            next => next,
+        }
+    }
+
     fn turn_tick(&mut self) -> Option<ActionSpace> {
         let step = self.state.turn.current_step_kind();
 
@@ -206,13 +243,7 @@ impl Game {
         self.on_step_end(step);
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
-        if step == StepKind::CombatDamage
-            && self
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.in_first_strike_damage_step())
-        {
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             self.state.combat.as_mut().unwrap().regular_damage_step = true;
             self.state.turn.step_initialized = false;
             self.state.turn.turn_based_actions_complete = false;

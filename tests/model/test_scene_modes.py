@@ -19,7 +19,8 @@ from manabot.verify.scene_modes import (
 )
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
+from tests.fixtures.scene_rows import columns, word
 
 
 @pytest.fixture(scope="module")
@@ -45,8 +46,8 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         branch = env.clone_env()
         for i, name in enumerate(order):
             scene = observe(branch)
-            assert scene.prompt.program == bullets[i]
-            assert scene.prompt_operand == 0
+            assert scene.rows[-1].program == bullets[i]
+            assert columns(scene, -1)["operand"] == 0
             if i:
                 (arrow,) = scene.arrows
                 assert arrow.instruction == bullets[0] and arrow.source == scene.about
@@ -109,11 +110,16 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             ]
             torch.testing.assert_close(focus, e.scene.arrow_target[:1])
         for e in (left, right):
-            tapped = e.scene.row_values[e.scene.arrow_target, 4].tolist()
-            assert sorted(tapped) == [0, 1]
+            kinds = list(policy.vocabulary.columns)
+            kind = word("RowKind", "Permanent")
+            group = kinds.index(kind)
+            fields = [field[0] for field in dict(_Scene.columns())[kind]]
+            attacking = e.scene.row_values[group][:, fields.index("attacking")]
+            attackers = e.scene.value_rows[group][attacking.bool()]
+            assert len(attackers) == 1
             # Counterspell focuses its card. Pass has no focus.
             assert (e.scene.actions.index(e.action) in e.scene.focus_offer) == bool(
-                tapped[0]
+                attackers[0] == e.scene.arrow_target[0]
             )
 
 
@@ -131,9 +137,8 @@ def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
         scene = observe(env)
         assert scene.about is not None
         assert scene.rows[scene.about].definition == definition
-        assert scene.rows[scene.about].text.role[1] == managym.catalog_token_value(
-            "Scene::Spell"
-        )
+        assert scene.rows[scene.about].kind == word("RowKind", "Spell")
+        assert columns(scene, -1)["step_after_passes"] == 0
 
 
 def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
@@ -184,7 +189,14 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         )
         assert any("Counterspell" in label for label in choices(branch))
         assert "Pass priority" in choices(branch)
-        games.append(policy.prepare(observe(branch)))
+        scene = observe(branch)
+        lower = next(
+            i
+            for i, row in enumerate(scene.rows)
+            if row.kind == word("RowKind", "Ability")
+        )
+        assert columns(scene, lower)["stack_depth"] == 2
+        games.append(policy.prepare(scene))
     left, right = games
     a, b = policy.encode_programs(left), policy.encode_programs(right)
     # Exactly one row changed: Bumi's pending trigger under Opt. Its
@@ -197,7 +209,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     )
     assert len(changed) == 1
     occurrence = int(changed.item())
-    assert left.row_values[occurrence, 9] == 2 / 128  # one spell above Bumi
+    assert occurrence == lower
     logits, value = policy(left)
     other_logits, other_value = policy(right)
     assert not torch.isclose(
@@ -284,10 +296,12 @@ def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> N
         )
         assert len(faces) == 4
         after = observe(branch)
-        graveyard = managym.catalog_token_value("Scene::Graveyard")
         assert (
             sorted(
-                row.definition for row in after.rows if row.text.role[1] == graveyard
+                row.definition
+                for i, row in enumerate(after.rows)
+                if row.kind == word("RowKind", "Card")
+                and columns(after, i)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
             )
             == faces
         )

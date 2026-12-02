@@ -200,6 +200,21 @@ impl Game {
         Ok(())
     }
 
+    pub(super) fn first_strikers(&self) -> impl Iterator<Item = PermanentId> + '_ {
+        self.state
+            .combat
+            .iter()
+            .flat_map(|combat| {
+                combat
+                    .attackers()
+                    .chain(combat.attacker_to_blockers.values().flatten().copied())
+            })
+            .filter(|id| {
+                self.still_in_combat(*id)
+                    && self.creature_deals_damage_in_pass(*id, CombatDamagePass::FirstStrike)
+            })
+    }
+
     pub(crate) fn resolve_combat_damage(&mut self) {
         let Some(combat) = &self.state.combat else {
             return;
@@ -207,14 +222,7 @@ impl Game {
         let pass = if combat.regular_damage_step {
             CombatDamagePass::NormalWithFirstStrike
         } else {
-            let first_strikers: Vec<_> = combat
-                .attackers()
-                .chain(combat.attacker_to_blockers.values().flatten().copied())
-                .filter(|id| {
-                    self.still_in_combat(*id)
-                        && self.creature_deals_damage_in_pass(*id, CombatDamagePass::FirstStrike)
-                })
-                .collect();
+            let first_strikers: Vec<_> = self.first_strikers().collect();
             if first_strikers.is_empty() {
                 CombatDamagePass::Normal
             } else {

@@ -1,8 +1,12 @@
 //! Resolve each published action against the decision that offered it.
-use super::{program, Instructions, Offer, Operand, Program, Projection, Role};
+use super::{
+    program, Instructions, Offer, OfferRole, Operand, Pending, Program, Projection, PromptKind,
+    RowData,
+};
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
     flow::{
+        combat::AttackTarget,
         decision::{Decision, SpendCompletion},
         game::PendingChoice,
         payment::Operation,
@@ -36,6 +40,22 @@ fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
 }
 
 impl Projection<'_> {
+    fn announced_ability(
+        &mut self,
+        player: PlayerId,
+        definition: Option<crate::state::card::CardDefId>,
+        program: Program,
+    ) -> usize {
+        self.row(
+            RowData::Ability(Pending {
+                viewer_controls: (player == self.viewer).into(),
+                stack_depth: 0,
+            }),
+            definition,
+            program,
+        )
+    }
+
     fn announce(
         &mut self,
         object: ObjectId,
@@ -43,11 +63,13 @@ impl Projection<'_> {
         face: &PrintedCharacteristics,
         chosen: &[usize],
     ) -> Result<usize, AgentError> {
-        let row = self.pending(
-            Role::Spell,
+        let row = self.row(
+            RowData::Spell(Pending {
+                viewer_controls: (player == self.viewer).into(),
+                stack_depth: 0,
+            }),
+            Some(self.game.state[object].definition_id),
             program(&face.spell_effects_for_modes(chosen))?,
-            self.game.state[object].definition_id.catalog_id(),
-            player,
         );
         self.scene.about = Some(row);
         Ok(row)
@@ -70,14 +92,14 @@ impl Projection<'_> {
     }
 
     fn modes(&mut self, actions: &[Action], modes: &Modes) -> Result<(), AgentError> {
-        self.scene.prompt = Role::Modes.bare();
+        self.scene.prompt_kind = PromptKind::Modes.word();
         self.offers(actions, |_, action| {
             Ok((
                 vec![match action {
                     Action::ChooseMode { mode, .. } => {
-                        Role::Bullet.text(program(&modes.modes[*mode])?)
+                        OfferRole::Bullet.text(program(&modes.modes[*mode])?)
                     }
-                    Action::Decline { .. } => Role::Finish.bare(),
+                    Action::Decline { .. } => OfferRole::Finish.bare(),
                     _ => return Err(unsupported(action)),
                 }],
                 vec![],
@@ -92,13 +114,14 @@ impl Projection<'_> {
         requirement: usize,
     ) -> Result<(), AgentError> {
         let (instruction, operand) = text.binding(requirement)?;
-        self.scene.prompt_operand = operand;
-        self.scene.prompt = Role::Target.text(instruction);
+        self.prompt_operand = operand;
+        self.scene.prompt_kind = PromptKind::Target.word();
+        self.prompt_program = instruction;
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget { target, .. } => {
-                Ok((vec![Role::Target.bare()], vec![view.target(*target)]))
+                Ok((vec![OfferRole::Target.bare()], vec![view.target(*target)]))
             }
-            Action::Decline { .. } => Ok((vec![Role::Finish.bare()], vec![])),
+            Action::Decline { .. } => Ok((vec![OfferRole::Finish.bare()], vec![])),
             _ => Err(unsupported(action)),
         })
     }
@@ -117,8 +140,8 @@ impl Projection<'_> {
                     completion,
                     ..
                 } => {
-                    self.scene.prompt = Role::Spend.text(pips(cost)?);
-                    self.scene.rows[self.targets[&Target::Player(*player)]].values[8] = 1;
+                    self.scene.prompt_kind = PromptKind::Spend.word();
+                    self.prompt_program = pips(cost)?;
                     if let SpendCompletion::Announced(payment) = completion.as_ref() {
                         match &payment.operation {
                             Operation::Spell(s) => {
@@ -138,11 +161,10 @@ impl Projection<'_> {
                                 target_req_indices,
                                 ..
                             } => {
-                                let row = self.pending(
-                                    Role::Ability,
-                                    program(&ability.effects)?,
-                                    None,
+                                let row = self.announced_ability(
                                     *player,
+                                    None,
+                                    program(&ability.effects)?,
                                 );
                                 self.scene.about = Some(row);
                                 self.bind(
@@ -169,8 +191,8 @@ impl Projection<'_> {
                             .ok_or_else(|| unsupported(a))?;
                         Ok((
                             vec![
-                                Role::Unit.text(program(&choice.unit)?),
-                                Role::Remaining.text(pips(&choice.remaining)?),
+                                OfferRole::Unit.text(program(&choice.unit)?),
+                                OfferRole::Remaining.text(pips(&choice.remaining)?),
                             ],
                             vec![],
                         ))
@@ -182,23 +204,23 @@ impl Projection<'_> {
                     next,
                     ..
                 } => {
-                    self.scene.prompt = Role::Partition.bare();
-                    self.scene.about = Some(self.card(looked[*next]));
-                    let remaining = &looked[*next + 1..];
-                    for id in remaining {
-                        self.card(*id);
-                    }
+                    self.scene.prompt_kind = PromptKind::Partition.word();
+                    self.scene.about = Some(self.card(looked[*next])?);
                     return self.offers(actions, |view, a| {
                         let Action::ChooseMode { mode, .. } = a else {
                             return Err(unsupported(a));
                         };
                         let up = *mode == 0;
-                        let side = if up { Role::FaceUp } else { Role::FaceDown };
+                        let side = if up {
+                            OfferRole::FaceUp
+                        } else {
+                            OfferRole::FaceDown
+                        };
                         let focus = looked[..*next]
                             .iter()
                             .filter(|id| face_up.contains(id) == up)
                             .map(|id| view.card(*id))
-                            .collect();
+                            .collect::<Result<_, _>>()?;
                         Ok((vec![side.bare()], focus))
                     });
                 }
@@ -208,25 +230,28 @@ impl Projection<'_> {
                     owner,
                     ..
                 } => {
-                    self.scene.prompt = Role::ChoosePile.bare();
+                    self.scene.prompt_kind = PromptKind::ChoosePile.word();
                     let entitled = game.shares_information(self.viewer, *owner);
                     return self.offers(actions, |view, a| {
                         let Action::ChooseMode { mode, .. } = a else {
                             return Err(unsupported(a));
                         };
                         let (side, count) = if *mode == 0 {
-                            (Role::FaceUp, face_up.len())
+                            (OfferRole::FaceUp, face_up.len())
                         } else {
-                            (Role::FaceDown, looked.len() - face_up.len())
+                            (OfferRole::FaceDown, looked.len() - face_up.len())
                         };
                         let focus = if *mode == 0 {
-                            face_up.iter().map(|id| view.card(*id)).collect()
+                            face_up
+                                .iter()
+                                .map(|id| view.card(*id))
+                                .collect::<Result<_, _>>()?
                         } else if entitled {
                             looked
                                 .iter()
                                 .filter(|id| !face_up.contains(id))
                                 .map(|id| view.card(*id))
-                                .collect()
+                                .collect::<Result<_, _>>()?
                         } else {
                             vec![]
                         };
@@ -266,11 +291,10 @@ impl Projection<'_> {
                 let rule = game
                     .pending_trigger_rule(t)
                     .ok_or_else(|| AgentError("missing Scene trigger rule".into()))?;
-                let source = self.pending(
-                    Role::Ability,
-                    program(&rule.shown(t.final_modes()))?,
-                    Some(game.pending_trigger_definition(t)),
+                let source = self.announced_ability(
                     t.controller,
+                    Some(game.pending_trigger_definition(t)),
+                    program(&rule.shown(t.final_modes()))?,
                 );
                 self.scene.about = Some(source);
                 if kind == ActionSpaceKind::Modal {
@@ -284,8 +308,47 @@ impl Projection<'_> {
                 self.bind(source, &text, &t.targets, &t.target_req_indices)?;
                 self.choose_target(actions, &text, t.requirement_index)
             }
+            (None, None)
+                if matches!(
+                    kind,
+                    ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
+                ) =>
+            {
+                let Some((_, _, creature)) = game.action_space().and_then(|space| space.declarer())
+                else {
+                    return Err(AgentError("Scene combat prompt has no declarer".into()));
+                };
+                self.scene.about = Some(self.target(Target::Permanent(creature)));
+                self.scene.prompt_kind = if kind == ActionSpaceKind::DeclareAttacker {
+                    PromptKind::DeclareAttacker
+                } else {
+                    PromptKind::DeclareBlocker
+                }
+                .word();
+                self.offers(actions, |view, a| {
+                    let (role, target) = match a {
+                        Action::DeclareAttacker {
+                            attack: Some(AttackTarget::Player(seat)),
+                            ..
+                        } => (OfferRole::Attack, Some(view.target(Target::Player(*seat)))),
+                        Action::DeclareAttacker {
+                            attack: Some(AttackTarget::Permanent(object)),
+                            ..
+                        } => (OfferRole::Attack, Some(view.card(*object)?)),
+                        Action::DeclareBlocker {
+                            attacker: Some(id), ..
+                        } => (OfferRole::Block, Some(view.target(Target::Permanent(*id)))),
+                        Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. } => {
+                            (OfferRole::Decline, None)
+                        }
+                        _ => return Err(unsupported(a)),
+                    };
+                    Ok((vec![role.bare()], target.into_iter().collect()))
+                })
+            }
             (None, None) if kind == ActionSpaceKind::Priority => {
-                self.scene.prompt = Role::Priority.bare();
+                self.scene.prompt_kind = PromptKind::Priority.word();
                 self.scene.about = game
                     .state
                     .stack_objects
@@ -293,7 +356,7 @@ impl Projection<'_> {
                     .map(|item| self.targets[&item.as_target()]);
                 self.offers(actions, |view, a| {
                     let (role, body, focus) = match a {
-                        Action::PassPriority { .. } => (Role::Pass, vec![], vec![]),
+                        Action::PassPriority { .. } => (OfferRole::Pass, vec![], vec![]),
                         Action::CastSpell {
                             object,
                             profile,
@@ -312,18 +375,18 @@ impl Projection<'_> {
                             )
                             .ok_or_else(|| unsupported(a))?;
                             let role = if matches!(a, Action::CastSpell { .. }) {
-                                Role::Cast
+                                OfferRole::Cast
                             } else {
-                                Role::Land
+                                OfferRole::Land
                             };
                             (
                                 role,
                                 program(&face.spell_effects)?,
-                                vec![view.card(*object)],
+                                vec![view.card(*object)?],
                             )
                         }
                         Action::TapForMana { permanent, .. } => (
-                            Role::Tap,
+                            OfferRole::Tap,
                             vec![],
                             vec![view.target(Target::Permanent(*permanent))],
                         ),
@@ -334,7 +397,7 @@ impl Projection<'_> {
                         } => {
                             let chars = game.characteristics(*permanent);
                             (
-                                Role::Activate,
+                                OfferRole::Activate,
                                 program(&chars.activated_abilities[*ability_index])?,
                                 vec![view.target(Target::Permanent(*permanent))],
                             )

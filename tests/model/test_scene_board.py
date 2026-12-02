@@ -1,0 +1,146 @@
+from dataclasses import fields
+
+import torch
+
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.input import SceneInput
+from manabot.verify.scene_modes import choices, choose
+from manabot.verify.text_observation import priority_root
+import managym
+from managym._managym import _scene as observe
+from tests.fixtures.scene_rows import columns, word
+
+
+def test_hand_rows_include_unplayable_cards_and_conceal_opponent_printings() -> None:
+    env = priority_root(("Gray Ogre", "Island"), ("Forest",))
+    viewer = env.current_agent_index()
+    assert viewer is not None
+    policy = ScenePolicy(32, 4)
+    positions = []
+    for hidden in ("Forest", "Gray Ogre"):
+        branch = env.clone_env()
+        branch.scenario_clear_hand(1 - viewer)
+        branch.scenario_force_card_in_hand(1 - viewer, hidden)
+        branch.scenario_refresh()
+        scene = observe(branch)
+        offers = choices(branch)
+        assert not any("Gray Ogre" in offer for offer in offers)
+        (land,) = scene.offers[
+            next(i for i, label in enumerate(offers) if "Island" in label)
+        ].focus
+        hand = [
+            i
+            for i, row in enumerate(scene.rows)
+            if row.kind == word("RowKind", "Card")
+            and columns(scene, i)["zone"] == int(managym.ZoneEnum.HAND) + 1
+        ]
+        own = [i for i in hand if columns(scene, i)["viewer_owns"]]
+        (back,) = set(hand) - set(own)
+        assert land in own and len(own) == 2 and scene.rows[back].definition is None
+        expected = branch.observation_for_player(viewer).agent_cards
+        assert sorted(scene.rows[i].definition for i in own) == sorted(
+            c.registry_key for c in expected if c.zone == managym.ZoneEnum.HAND
+        )
+        positions.append(policy.prepare(scene))
+    for field in fields(SceneInput):
+        torch.testing.assert_close(
+            getattr(positions[0], field.name), getattr(positions[1], field.name)
+        )
+
+
+def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
+    env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
+    policy = ScenePolicy(32, 4)
+    scene = observe(env)
+    prompt = columns(scene, -1)
+    assert prompt["phase"] == int(managym.PhaseEnum.PRECOMBAT_MAIN) + 1
+    assert prompt["step"] == int(managym.StepEnum.PRECOMBAT_MAIN_STEP) + 1
+    assert prompt["step_after_passes"] == int(managym.StepEnum.COMBAT_BEGIN) + 1
+    for _ in range(2):
+        choose(env, "Pass priority")
+    assert columns(observe(env), -1)["step"] == prompt["step_after_passes"]
+
+    for declaring, acting, role, target in [
+        ("DeclareAttacker", "Armasaur Guide", "Attack", "Player"),
+        ("DeclareBlocker", "Youthful Knight", "Block", "Permanent"),
+    ]:
+        while "Pass priority" in choices(env):
+            choose(env, "Pass priority")
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", declaring)
+        assert scene.about is not None and scene.rows[scene.about].kind == word(
+            "RowKind", "Permanent"
+        )
+        (act,) = [
+            offer
+            for offer in scene.offers
+            if offer.operands[0].role == word("OfferRole", role)
+        ]
+        assert acting in choices(env)[act.action]
+        (focus,) = act.focus
+        assert scene.rows[focus].kind == word("RowKind", target)
+        if role == "Block":
+            assert (
+                columns(scene, focus)["attacking"] == 1
+                and columns(scene, focus)["tapped"] == 0
+            )
+        (decline,) = [
+            offer
+            for offer in scene.offers
+            if offer.operands[0].role == word("OfferRole", "Decline")
+        ]
+        assert not decline.focus
+        prepared = policy.prepare(scene)
+        scores, _ = policy(prepared)
+        assert torch.isfinite(scores).all()
+        env.step(prepared.actions[act.action])
+
+    scene = observe(env)
+    combatants = [
+        columns(scene, i)
+        for i, row in enumerate(scene.rows)
+        if row.kind == word("RowKind", "Permanent")
+    ]
+    assert sorted(
+        (c["attacking"], c["tapped"], c["blocking"], c["blocked"]) for c in combatants
+    ) == [(0, 0, 1, 0), (1, 0, 0, 1)]
+    for step in (
+        managym.StepEnum.COMBAT_FIRST_STRIKE_DAMAGE,
+        managym.StepEnum.COMBAT_DAMAGE,
+    ):
+        assert columns(scene, -1)["step_after_passes"] == int(step) + 1
+        for _ in range(2):
+            choose(env, "Pass priority")
+        scene = observe(env)
+        assert columns(scene, -1)["step"] == int(step) + 1
+
+
+def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
+    cards = ("Sozin's Comet", "Dwarven Reinforcements")
+    env = priority_root(cards, ("Mountain",) * 2)
+    policy = ScenePolicy(32, 4)
+    positions = []
+    faces = []
+    for card in cards:
+        branch = env.clone_env()
+        choose(branch, f"Foretell {card}")
+        for owner in (True, False):
+            scene = observe(branch)
+            (exiled,) = [
+                row
+                for i, row in enumerate(scene.rows)
+                if row.kind == word("RowKind", "Card")
+                and columns(scene, i)["zone"] == int(managym.ZoneEnum.EXILE) + 1
+            ]
+            if owner:
+                assert exiled.definition is not None
+                faces.append(exiled.definition)
+                choose(branch, "Pass priority")
+            else:
+                assert exiled.definition is None
+                positions.append(policy.prepare(scene))
+    assert faces[0] != faces[1]
+    for field in fields(SceneInput):
+        torch.testing.assert_close(
+            getattr(positions[0], field.name), getattr(positions[1], field.name)
+        )

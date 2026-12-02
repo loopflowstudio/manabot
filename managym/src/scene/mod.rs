@@ -2,15 +2,17 @@
 //! coordinates are gathers only. Every learned word describes public content.
 mod instructions;
 mod offers;
+mod rows;
+
+use rows::{
+    Card, OfferRole, Operand, Pending, Permanent, Player, Prompt, PromptKind, Row, RowData, RowKind,
+};
 
 use self::instructions::Instructions;
 use crate::{
-    agent::action::AgentError,
-    cards::{
-        content_pack::default_content_pack,
-        tokens::{name_value, rules_tokens, TokenKind},
-    },
-    flow::resolution::stacked_trigger_rule,
+    agent::{action::AgentError, observation::visit_visible_cards},
+    cards::{content_pack::default_content_pack, tokens::rules_tokens},
+    flow::{decision::Decision, resolution::stacked_trigger_rule},
     state::{
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
@@ -21,58 +23,10 @@ use crate::{
 };
 use pyo3::prelude::*;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type Word = (u16, i32);
 type Program = Vec<Word>;
-
-// These private words share the rules encoder, but only Scene admits them.
-macro_rules! roles {
-    ($($name:ident),+ $(,)?) => {
-        #[derive(Clone, Copy)]
-        enum Role { $($name),+ }
-        impl Role {
-            fn word(self) -> Word {
-                let label = match self { $(Self::$name => concat!("Scene::", stringify!($name))),+ };
-                (TokenKind::Variant as u16, name_value(label))
-            }
-            const ALL: &'static [Self] = &[$(Self::$name),+];
-        }
-    };
-}
-roles!(
-    Player, Permanent, Spell, Ability, Card, Graveyard, Priority, Cast, Land, Pass, Activate, Tap,
-    Modes, Bullet, Finish, Target, Spend, Unit, Remaining, Partition, ChoosePile, FaceUp, FaceDown
-);
-
-impl Role {
-    fn text(self, program: Program) -> Operand {
-        Operand {
-            role: self.word(),
-            program,
-        }
-    }
-
-    fn bare(self) -> Operand {
-        self.text(Vec::new())
-    }
-}
-
-#[pyclass(frozen, get_all)]
-#[derive(Clone)]
-struct Operand {
-    role: Word,
-    program: Program,
-}
-
-#[pyclass(frozen, get_all)]
-#[derive(Clone)]
-struct Row {
-    text: Operand,
-    definition: Option<u32>,
-    // life, power, toughness, damage, tapped, viewer owns, viewer controls, active, payer, stack depth
-    values: [i32; 10],
-}
 
 #[pyclass(frozen, get_all)]
 #[derive(Clone)]
@@ -94,8 +48,7 @@ struct Offer {
 #[pyclass(frozen, get_all, name = "_Scene")]
 pub(crate) struct Scene {
     rows: Vec<Row>,
-    prompt: Operand,
-    prompt_operand: usize,
+    prompt_kind: Word,
     about: Option<usize>,
     arrows: Vec<TargetArrow>,
     offers: Vec<Offer>,
@@ -104,8 +57,21 @@ pub(crate) struct Scene {
 #[pymethods]
 impl Scene {
     #[staticmethod]
-    fn role_words() -> Vec<Word> {
-        Role::ALL.iter().map(|role| role.word()).collect()
+    fn words() -> Vec<Word> {
+        RowKind::ALL
+            .iter()
+            .map(|r| r.word())
+            .chain(PromptKind::ALL.iter().map(|r| r.word()))
+            .chain(OfferRole::ALL.iter().map(|r| r.word()))
+            .collect()
+    }
+
+    #[staticmethod]
+    fn columns() -> Vec<(Word, Vec<rows::Column>)> {
+        RowKind::ALL
+            .iter()
+            .map(|kind| (kind.word(), kind.columns()))
+            .collect()
     }
 }
 
@@ -119,15 +85,17 @@ struct Projection<'a> {
     targets: HashMap<Target, usize>,
     cards: HashMap<ObjectId, usize>,
     scene: Scene,
+    prompt_program: Program,
+    prompt_operand: usize,
 }
 
 impl Projection<'_> {
-    fn row(&mut self, text: Operand, definition: Option<CardDefId>, values: [i32; 10]) -> usize {
+    fn row(&mut self, data: RowData, definition: Option<CardDefId>, program: Program) -> usize {
         let index = self.scene.rows.len();
         self.scene.rows.push(Row {
-            text,
+            data,
+            program,
             definition: definition.and_then(CardDefId::catalog_id).map(|d| d.0),
-            values,
         });
         index
     }
@@ -135,83 +103,97 @@ impl Projection<'_> {
     fn board(&mut self) -> Result<(), AgentError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
+        let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
         for seat in seats {
             let player = &game.state.players[seat.0];
-            let row = self.row(
-                Role::Player.text(program(player.mana_pool.mana())?),
-                None,
-                [
-                    player.life,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    (seat == self.viewer).into(),
-                    (seat == game.active_player()).into(),
-                    0,
-                    0,
-                ],
-            );
+            let row = self.row(RowData::Player(Player {
+                life: player.life, is_viewer: (seat == self.viewer).into(),
+                active: (seat == game.active_player()).into(),
+                payer: matches!(decision, Some(Decision::ManaSpend {player, ..}) if *player == seat).into(),
+                library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
+            }), None, program(player.mana_pool.mana())?);
             self.targets.insert(Target::Player(seat), row);
         }
+        let combat = game.state.combat.as_ref();
+        let blockers: HashSet<_> = combat
+            .into_iter()
+            .flat_map(|c| c.attacker_to_blockers.values().flatten().copied())
+            .collect();
+        let blocked: HashSet<_> = combat
+            .into_iter()
+            .flat_map(|c| c.blocked.iter().copied())
+            .collect();
         let permanents = seats
             .into_iter()
             .flat_map(|seat| game.iter_battlefield_including_phased_out(seat));
         for (id, view) in game.characteristics_many(permanents) {
             let perm = game.state.permanents[id].as_ref().unwrap();
             let row = self.row(
-                Role::Permanent.bare(),
+                RowData::Permanent(Permanent {
+                    power: view.power,
+                    toughness: view.toughness,
+                    damage: perm.damage,
+                    tapped: perm.tapped.into(),
+                    attacking: perm.attacking.into(),
+                    blocking: blockers.contains(&id).into(),
+                    blocked: blocked.contains(&id).into(),
+                    viewer_owns: (game.state[perm.object].owner == self.viewer).into(),
+                    viewer_controls: (perm.controller == self.viewer).into(),
+                }),
                 game.observed_permanent_definition(self.viewer, perm),
-                [
-                    0,
-                    view.power,
-                    view.toughness,
-                    perm.damage,
-                    perm.tapped.into(),
-                    (game.state[perm.object].owner == self.viewer).into(),
-                    (perm.controller == self.viewer).into(),
-                    0,
-                    0,
-                    0,
-                ],
+                vec![],
             );
             self.targets.insert(Target::Permanent(id), row);
             self.cards.insert(perm.object, row);
         }
-        for seat in seats {
-            for card in game.state.zone_cards(ZoneType::Graveyard, seat) {
-                let id = game.state.object_of(card);
-                let mut values = [0; 10];
-                values[5] = (seat == self.viewer).into();
-                let row = self.row(
-                    Role::Graveyard.bare(),
-                    Some(game.state[id].definition_id),
-                    values,
-                );
-                self.cards.insert(id, row);
+        // Concealed cards have public multiplicity but no object or printing join.
+        let mut concealed = seats.map(|seat| {
+            [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
+        });
+        visit_visible_cards(game, self.viewer, |object, zone| {
+            if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
+                return;
+            }
+            let record = &game.state[object];
+            let other = usize::from(record.owner != self.viewer);
+            match zone {
+                ZoneType::Hand => concealed[other][0] -= 1,
+                ZoneType::Exile => concealed[other][1] -= 1,
+                _ => {}
+            }
+            let row = self.zone_card(zone, record.owner, Some(record.definition_id));
+            self.cards.insert(object, row);
+        });
+        for (seat, counts) in seats.into_iter().zip(concealed) {
+            for (zone, count) in [ZoneType::Hand, ZoneType::Exile].into_iter().zip(counts) {
+                for _ in 0..count {
+                    self.zone_card(zone, seat, None);
+                }
             }
         }
         // Allocate all occurrences first: a target may itself be a stack row.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
-            let (role, body) = match item {
+            let pending = Pending {
+                viewer_controls: (item.controller() == self.viewer).into(),
+                stack_depth: (depth + 1) as i32,
+            };
+            let (data, body) = match item {
                 StackObject::Spell(s) => (
-                    Role::Spell,
+                    RowData::Spell(pending),
                     program(&game.state[s.object].spell_effects_for_modes(&s.chosen_modes))?,
                 ),
                 StackObject::TriggeredAbility(t) => (
-                    Role::Ability,
+                    RowData::Ability(pending),
                     program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
                 ),
-                StackObject::ActivatedAbility(a) => (Role::Ability, program(&a.effects)?),
+                StackObject::ActivatedAbility(a) => {
+                    (RowData::Ability(pending), program(&a.effects)?)
+                }
             };
-            let row = self.pending(
-                role,
-                body,
-                Some(item.source_definition_id()),
-                item.controller(),
-            );
-            self.scene.rows[row].values[9] = (depth + 1) as i32;
+            let row = self.row(data, Some(item.source_definition_id()), body);
+            if let StackObject::Spell(spell) = item {
+                self.cards.insert(spell.object, row);
+            }
             self.targets.insert(item.as_target(), row);
         }
         for item in game.state.stack_objects.iter() {
@@ -237,48 +219,48 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn pending(
+    fn zone_card(
         &mut self,
-        role: Role,
-        body: Program,
-        def: Option<CardDefId>,
-        controller: PlayerId,
+        zone: ZoneType,
+        owner: PlayerId,
+        definition: Option<CardDefId>,
     ) -> usize {
-        let mut values = [0; 10];
-        values[6] = (controller == self.viewer).into();
-        self.row(role.text(body), def, values)
+        self.row(
+            RowData::Card(Card {
+                zone: zone as i32 + 1,
+                viewer_owns: (owner == self.viewer).into(),
+            }),
+            definition,
+            vec![],
+        )
     }
 
-    fn card(&mut self, object: ObjectId) -> usize {
-        if let Some(&row) = self.cards.get(&object) {
-            return row;
-        }
-        let visible = self.game.visible_reference(object, self.viewer);
-        let row = self.row(
-            Role::Card.bare(),
-            visible.definition.map(CardDefId),
-            [0; 10],
-        );
-        self.cards.insert(object, row);
-        row
+    fn card(&self, object: ObjectId) -> Result<usize, AgentError> {
+        self.cards
+            .get(&object)
+            .copied()
+            .ok_or_else(|| AgentError("Scene offer names a card outside the viewer's board".into()))
     }
 
     fn target(&mut self, target: Target) -> usize {
         if let Some(&row) = self.targets.get(&target) {
             return row;
         }
-        // A graveyard card or a departed target's public last-known face.
-        let row = match target {
-            Target::GraveyardCard(id) => self.card(id),
-            _ => {
-                let reference = self.game.target_reference(target, self.viewer);
-                self.row(
-                    Role::Card.bare(),
-                    reference.definition.map(CardDefId),
-                    [0; 10],
-                )
+        if let Target::GraveyardCard(object) = target {
+            if let Some(&row) = self.cards.get(&object) {
+                return row;
             }
-        };
+        }
+        // Only departed targets are materialized while binding an instruction.
+        let reference = self.game.target_reference(target, self.viewer);
+        let row = self.row(
+            RowData::Card(Card {
+                zone: 0,
+                viewer_owns: 0,
+            }),
+            reference.definition.map(CardDefId),
+            vec![],
+        );
         self.targets.insert(target, row);
         row
     }
@@ -317,16 +299,33 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         viewer,
         targets: HashMap::new(),
         cards: HashMap::new(),
+        prompt_program: vec![],
+        prompt_operand: 0,
         scene: Scene {
             rows: vec![],
             about: None,
-            prompt: Role::Priority.bare(),
-            prompt_operand: 0,
+            prompt_kind: PromptKind::Priority.word(),
             arrows: vec![],
             offers: vec![],
         },
     };
     view.board()?;
     view.decision(space.kind, &space.actions)?;
+    let turn = &game.state.turn;
+    let prompt = Prompt {
+        turn: turn.turn_number as i32,
+        phase: turn.current_phase_kind() as i32 + 1,
+        step: game.visible_step() as i32 + 1,
+        step_after_passes: if view.scene.prompt_kind == PromptKind::Priority.word()
+            && view.scene.about.is_none()
+        {
+            game.step_after_passes() as i32 + 1
+        } else {
+            0
+        },
+        operand: view.prompt_operand as i32,
+    };
+    let program = std::mem::take(&mut view.prompt_program);
+    view.row(RowData::Prompt(prompt), None, program);
     Ok(view.scene)
 }

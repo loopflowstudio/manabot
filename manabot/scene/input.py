@@ -10,7 +10,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from manabot.policy.prepare import pack
-from manabot.policy.readings import signed_log
+from manabot.policy.readings import (
+    ColumnKind,
+    ColumnReading,
+    input_width,
+    kind_reading,
+    read_numeric,
+    signed_log,
+)
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
 from managym._managym import _Scene
@@ -26,13 +33,14 @@ class Vocabulary:
     words: dict[Word, int]
     # Current catalog row -> learned row keyed by definition identity. Zero is absent.
     cards: tuple[int, ...]
+    columns: dict[Word, tuple[ColumnReading, ...]]
 
 
 def program_vocabulary() -> Vocabulary:
     catalog = managym.catalog_tokens()
     words = set(zip(catalog["token_kind"], catalog["token_value"], strict=True))
     words.update((kind, value) for kind, _, value in managym.runtime_tokens())
-    words.update(_Scene.role_words())
+    words.update(_Scene.words())
     categories = {
         word for word in words if word[0] not in (*_NUMBER_KINDS, _DEFINITION)
     }
@@ -45,6 +53,10 @@ def program_vocabulary() -> Vocabulary:
     return Vocabulary(
         {word: row for row, word in enumerate(sorted(categories))},
         tuple(by_identity[key] for key in identities),
+        {
+            kind: tuple(kind_reading(ColumnKind(*field)) for field in fields)
+            for kind, fields in _Scene.columns()
+        },
     )
 
 
@@ -55,9 +67,12 @@ class SceneInput[A]:
     word_cards: A
     sizes: tuple[int, ...]
     row_text: A
-    row_role: A
+    row_kind: A
+    prompt_kind: A
     row_cards: A
-    row_values: A
+    # One matrix per native column set, with its destinations in the shared sequence.
+    value_rows: tuple[A, ...]
+    row_values: tuple[A, ...]
     about: int | None
     arrow_source: A
     arrow_target: A
@@ -83,8 +98,11 @@ def prepare[A](
         return array(np.asarray(values, dtype=np.int64))
 
     rows, arrows, offers = scene.rows, scene.arrows, scene.offers
-    row_operands = [row.text for row in rows] + [scene.prompt]
-    row_text = [intern(operand.program) for operand in row_operands]
+    row_text = [intern(row.program) for row in rows]
+    row_kinds = [row.kind for row in rows]
+    by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
+    for i, kind in enumerate(row_kinds):
+        by_kind[kind].append(i)
     arrow_text = [intern(arrow.instruction) for arrow in arrows]
     offer_text: list[int] = []
     operand_role: list[int] = []
@@ -112,27 +130,31 @@ def prepare[A](
             numbers.append(value if numeric else 0)
             cards.append(vocabulary.cards[value] if kind == _DEFINITION else 0)
 
-    values = np.asarray([row.values for row in rows], dtype=np.float32)
-    values[:, :4] = signed_log(values[:, :4])
-    values[:, 9] /= 128  # stack depth from the top
-    values = np.pad(values, ((0, 1), (0, 1)))
-    values[-1, -1] = scene.prompt_operand / 128
-    # The prompt is the final row. Its text is the decision's own program.
+    values = []
+    for kind, readings in vocabulary.columns.items():
+        selected = by_kind[kind]
+        if selected:
+            raw = np.asarray([rows[i].values for i in selected], dtype=np.float32)
+            features = read_numeric(raw, readings)
+        else:
+            features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
+        values.append(array(features))
     return SceneInput(
         words=array(np.asarray(words, dtype=np.int64)[schedule.gather]),
         numbers=array(signed_log(np.asarray(numbers))[schedule.gather]),
         word_cards=array(np.asarray(cards, dtype=np.int64)[schedule.gather]),
         sizes=schedule.sizes,
         row_text=array(schedule.restore[row_text]),
-        row_role=indices([vocabulary.words[operand.role] for operand in row_operands]),
+        row_kind=indices([vocabulary.words[kind] for kind in row_kinds]),
+        prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
         row_cards=indices(
             [
                 0 if row.definition is None else vocabulary.cards[row.definition]
                 for row in rows
             ]
-            + [0]
         ),
-        row_values=array(values),
+        value_rows=tuple(indices(selected) for selected in by_kind.values()),
+        row_values=tuple(values),
         about=scene.about,
         arrow_source=indices([a.source for a in arrows]),
         arrow_target=indices([a.target for a in arrows]),

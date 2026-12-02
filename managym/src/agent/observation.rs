@@ -1167,22 +1167,11 @@ impl Observation {
             .winner_index()
             .is_some_and(|winner| winner == agent_player.0);
 
-        let step = if game.state.turn.current_step_kind() == StepKind::CombatDamage
-            && game
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|c| c.in_first_strike_damage_step())
-        {
-            StepKind::FirstStrikeCombatDamage
-        } else {
-            game.state.turn.current_step_kind()
-        };
         let turn = TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
             turn_number: game.state.turn.turn_number,
             phase: game.state.turn.current_phase_kind(),
-            step,
+            step: game.visible_step(),
             active_player_id: game.state.players[game.active_player().0].id.0 as i32,
             agent_player_id: game.state.players[agent_player.0].id.0 as i32,
         };
@@ -1608,11 +1597,6 @@ impl Observation {
         }
 
         let other = PlayerId(1 - agent_player.0);
-        let perspectives = [agent_player, other];
-        let top_access = game.library_top_access();
-        let public_entries = game.pending_public_entries();
-        let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
-
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
@@ -1625,131 +1609,12 @@ impl Observation {
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
-        // Only pending entries and decisions can repeat an object from a visible zone.
-        let mut seen = needs_dedup.then(HashSet::new);
-        let mut add_object = |object_id: ObjectId, zone: ZoneType| {
-            if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
-                self.push_card(
-                    Self::card_data(game, object_id, zone),
-                    game.state[object_id].owner,
-                );
-            }
-        };
-
-        // A replacement question identifies prospective battlefield entrants
-        // publicly before their retained zone moves commit.
-        for object in public_entries {
-            if let Some(zone) = game.state.zones.zone_of(object) {
-                add_object(object, zone);
-            }
-        }
-
-        for perspective in perspectives {
-            let access = top_access[perspective.0];
-            let top = || game.state.zones.top(ZoneType::Library, perspective);
-            // Public reveals precede hand cards. Private looks follow them.
-            if access == LibraryTopAccess::Public {
-                if let Some(object) = top() {
-                    add_object(object, ZoneType::Library);
-                }
-            }
-            if !game.shares_information(agent_player, perspective) {
-                continue;
-            }
-            for object_id in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, perspective)
-                .iter()
-            {
-                add_object(*object_id, ZoneType::Hand);
-            }
-            if access == LibraryTopAccess::Controller {
-                if let Some(object) = top() {
-                    add_object(object, ZoneType::Library);
-                }
-            }
-
-            // Library objects revealed to the agent by a pending mid-resolution
-            // decision. Search candidates are derived from the current library;
-            // scry/look choices retain their exact objects. Native information
-            // sharing admits the deciding player and their controller.
-            let Some(suspended) = game.state.suspended_decision.as_ref() else {
-                continue;
-            };
-            for decision in suspended.decisions() {
-                if let Decision::ChoosePile { owner, looked, .. } = decision {
-                    if *owner == perspective {
-                        for object in looked {
-                            add_object(*object, ZoneType::Library);
-                        }
-                    }
-                }
-            }
-            for decision in suspended.decisions().filter(|d| d.player() == perspective) {
-                let objects = match decision {
-                    Decision::SearchNamed { owner, .. } => game
-                        .named_search_objects(*owner)
-                        .filter(|object_id| {
-                            game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
-                                || (game.state.zones.zone_of(*object_id) == Some(ZoneType::Hand)
-                                    && game.state[*object_id].owner != perspective)
-                        })
-                        .collect(),
-                    Decision::SelectCards {
-                        from: Some(source), ..
-                    } => game.selection_zone_objects(source.owner, source.zone),
-                    Decision::SelectCards {
-                        pool,
-                        inspected: true,
-                        ..
-                    } => pool.clone(),
-                    decision @ Decision::DiscardFromRevealedHand { .. } => {
-                        game.revealed_hand_objects(decision)
-                    }
-                    decision @ Decision::SearchDistinctNames { selected, .. } => {
-                        let mut objects = selected.clone();
-                        objects.extend(game.distinct_name_search_objects(decision));
-                        objects
-                    }
-                    decision => decision.revealed_objects().to_vec(),
-                };
-                for object_id in objects {
-                    let zone = game
-                        .state
-                        .zones
-                        .zone_of(object_id)
-                        .unwrap_or(ZoneType::Library);
-                    add_object(object_id, zone);
-                }
-            }
-        }
-
-        for (_, object) in game.emblems() {
-            add_object(object, ZoneType::Command);
-        }
-
-        for player in perspectives {
-            for object_id in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Graveyard, player)
-                .iter()
-            {
-                add_object(*object_id, ZoneType::Graveyard);
-            }
-            for object_id in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Exile, player)
-                .iter()
-            {
-                // A face-down card shows only to whoever may look at it.
-                if !game.hides_face_down_exile(*object_id, agent_player) {
-                    add_object(*object_id, ZoneType::Exile);
-                }
-            }
-        }
+        visit_visible_cards(game, agent_player, |object_id, zone| {
+            self.push_card(
+                Self::card_data(game, object_id, zone),
+                game.state[object_id].owner,
+            );
+        });
     }
 
     /// A spell owns characteristics and identity; a copy is never a card.
@@ -3277,5 +3142,142 @@ mod characteristics_tests {
         assert!(!json.contains("\"is_mana_ability\""));
         let parsed = crate::agent::observation_json::parse(&json).unwrap();
         assert_eq!(parsed.to_json(), json);
+    }
+}
+
+/// Walk the viewer's face-up card objects in observation order. Kept separate
+/// from card data so other policy views can use the same reveal permissions.
+pub(crate) fn visit_visible_cards(
+    game: &Game,
+    agent_player: PlayerId,
+    mut visit: impl FnMut(ObjectId, ZoneType),
+) {
+    let other = PlayerId(1 - agent_player.0);
+    let perspectives = [agent_player, other];
+    let top_access = game.library_top_access();
+    let public_entries = game.pending_public_entries();
+    let needs_dedup = !public_entries.is_empty() || game.state.suspended_decision.is_some();
+
+    // Only pending entries and decisions can repeat an object from a visible zone.
+    let mut seen = needs_dedup.then(HashSet::new);
+    let mut add_object = |object_id: ObjectId, zone: ZoneType| {
+        if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
+            visit(object_id, zone);
+        }
+    };
+
+    // A replacement question identifies prospective battlefield entrants
+    // publicly before their retained zone moves commit.
+    for object in public_entries {
+        if let Some(zone) = game.state.zones.zone_of(object) {
+            add_object(object, zone);
+        }
+    }
+
+    for perspective in perspectives {
+        let access = top_access[perspective.0];
+        let top = || game.state.zones.top(ZoneType::Library, perspective);
+        // Public reveals precede hand cards. Private looks follow them.
+        if access == LibraryTopAccess::Public {
+            if let Some(object) = top() {
+                add_object(object, ZoneType::Library);
+            }
+        }
+        if !game.shares_information(agent_player, perspective) {
+            continue;
+        }
+        for object_id in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, perspective)
+            .iter()
+        {
+            add_object(*object_id, ZoneType::Hand);
+        }
+        if access == LibraryTopAccess::Controller {
+            if let Some(object) = top() {
+                add_object(object, ZoneType::Library);
+            }
+        }
+
+        // Library objects revealed to the agent by a pending mid-resolution
+        // decision. Search candidates are derived from the current library;
+        // scry/look choices retain their exact objects. Native information
+        // sharing admits the deciding player and their controller.
+        let Some(suspended) = game.state.suspended_decision.as_ref() else {
+            continue;
+        };
+        for decision in suspended.decisions() {
+            if let Decision::ChoosePile { owner, looked, .. } = decision {
+                if *owner == perspective {
+                    for object in looked {
+                        add_object(*object, ZoneType::Library);
+                    }
+                }
+            }
+        }
+        for decision in suspended.decisions().filter(|d| d.player() == perspective) {
+            let objects = match decision {
+                Decision::SearchNamed { owner, .. } => game
+                    .named_search_objects(*owner)
+                    .filter(|object_id| {
+                        game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
+                            || (game.state.zones.zone_of(*object_id) == Some(ZoneType::Hand)
+                                && game.state[*object_id].owner != perspective)
+                    })
+                    .collect(),
+                Decision::SelectCards {
+                    from: Some(source), ..
+                } => game.selection_zone_objects(source.owner, source.zone),
+                Decision::SelectCards {
+                    pool,
+                    inspected: true,
+                    ..
+                } => pool.clone(),
+                decision @ Decision::DiscardFromRevealedHand { .. } => {
+                    game.revealed_hand_objects(decision)
+                }
+                decision @ Decision::SearchDistinctNames { selected, .. } => {
+                    let mut objects = selected.clone();
+                    objects.extend(game.distinct_name_search_objects(decision));
+                    objects
+                }
+                decision => decision.revealed_objects().to_vec(),
+            };
+            for object_id in objects {
+                let zone = game
+                    .state
+                    .zones
+                    .zone_of(object_id)
+                    .unwrap_or(ZoneType::Library);
+                add_object(object_id, zone);
+            }
+        }
+    }
+
+    for (_, object) in game.emblems() {
+        add_object(object, ZoneType::Command);
+    }
+
+    for player in perspectives {
+        for object_id in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .iter()
+        {
+            add_object(*object_id, ZoneType::Graveyard);
+        }
+        for object_id in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, player)
+            .iter()
+        {
+            // A face-down card shows only to whoever may look at it.
+            if !game.hides_face_down_exile(*object_id, agent_player) {
+                add_object(*object_id, ZoneType::Exile);
+            }
+        }
     }
 }

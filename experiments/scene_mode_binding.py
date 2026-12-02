@@ -69,8 +69,8 @@ def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
     return replace(
         scene,
         row_text=scene.row_text[rows],
-        row_role=scene.row_role[rows],
-        row_values=scene.row_values[rows],
+        row_kind=scene.row_kind[rows],
+        value_rows=tuple(row_index[group] for group in scene.value_rows),
         row_cards=scene.row_cards[rows],
         about=None if scene.about is None else int(row_index[scene.about]),
         arrow_source=row_index[scene.arrow_source],

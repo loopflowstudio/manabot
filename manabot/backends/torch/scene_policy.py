@@ -11,6 +11,7 @@ from torch import Tensor, nn
 from manabot.backends.torch.arrays import from_numpy
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import GameObjectAttention
+from manabot.policy.readings import input_width
 from manabot.scene.input import SceneInput, prepare, program_vocabulary
 from managym._managym import _Scene
 
@@ -23,7 +24,10 @@ class ScenePolicy(nn.Module):
         self.cards = nn.Embedding(len(self.vocabulary.cards) + 1, width, padding_idx=0)
         self.number = nn.Linear(1, width, bias=False)
         self.program = nn.GRU(width, width, batch_first=True)
-        self.values = nn.Linear(11, width, bias=False)
+        self.values = nn.ModuleList(
+            nn.Linear(sum(map(input_width, readings)), width, bias=False)
+            for readings in self.vocabulary.columns.values()
+        )
         self.to_target = nn.Linear(2 * width + 1, width)
         self.to_source = nn.Linear(2 * width + 1, width)
         self.about = nn.Linear(width, width, bias=False)
@@ -49,11 +53,19 @@ class ScenePolicy(nn.Module):
 
     def encode_rows(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
         rows = (
-            self.words(scene.row_role)
+            self.words(scene.row_kind)
             + programs[scene.row_text]
             + self.cards(scene.row_cards)
-            + self.values(scene.row_values)
         )
+        # Each kind projects only its own columns; attention sees all rows together.
+        projected = torch.cat(
+            [
+                layer(values)
+                for layer, values in zip(self.values, scene.row_values, strict=True)
+            ]
+        )
+        rows = rows.index_add(0, torch.cat(scene.value_rows), projected)
+        rows = torch.cat((rows[:-1], rows[-1:] + self.words(scene.prompt_kind)))
         binding = torch.cat(
             (programs[scene.arrow_text], scene.arrow_operand[:, None]), dim=1
         )

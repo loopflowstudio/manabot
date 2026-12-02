@@ -7,6 +7,7 @@ from manabot.semantic.text_observation import capture_text_decision, submit_resp
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
+from tests.fixtures.scene_rows import columns
 
 
 def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
@@ -25,13 +26,14 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
         raw = step(managym.ActionEnum.TAP_FOR_COST)
     raw = step(managym.ActionEnum.PRIORITY_CAST_SPELL)
     scene = observe(env)
-    assert [row.values[6] for row in scene.rows[:2]] == [1, 0]
+    assert [columns(scene, i)["is_viewer"] for i in range(2)] == [1, 0]
+    assert [columns(scene, i)["payer"] for i in range(2)] == [1, 0]
     assert scene.about is not None
     assert scene.rows[scene.about].definition is not None
     assert all(
         value != managym.catalog_token_value("purpose")
         for program in (
-            scene.prompt.program,
+            scene.rows[-1].program,
             *(offer.operands[1].program for offer in scene.offers),
         )
         for _, value in program
