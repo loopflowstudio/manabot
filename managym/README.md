@@ -626,7 +626,10 @@ holds. `PrintedCharacteristics::cast_option` says which of these a card's
 choice is, so the instruction, the offer label and the text observation say
 "bargained" or "cast for its alternative cost" where the flag says `kicked`. "Forage or pay" (`AdditionalCost::ForageOr`) is one `Forage` component
 whose step offers a Food to sacrifice, the graveyard cards to exile (the first
-commits to three) and the mana instead. "Discard a card" as a spell's
+commits to three) and the mana instead. Chosen forage cards, like Quilled
+Greatwurm's chosen counters and the creatures chosen for a multi-permanent
+tap cost, wait on the component until it is complete; then the whole
+component is paid at once, so no state trigger sees a partly paid cost. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
 cast. Crew and saddle are the same

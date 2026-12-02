@@ -759,7 +759,10 @@ impl Game {
         removing: &'a [(ObjectId, CounterKind)],
     ) -> impl Iterator<Item = (CounterKind, i32)> + 'a {
         self.counters_on(object).filter_map(move |(kind, count)| {
-            let chosen = removing.iter().filter(|pick| **pick == (object, kind)).count();
+            let chosen = removing
+                .iter()
+                .filter(|pick| **pick == (object, kind))
+                .count();
             let left = count - chosen as i32;
             (left > 0).then_some((kind, left))
         })
@@ -768,12 +771,7 @@ impl Game {
     /// Choose one counter of `kind` on `object` toward a counter-removal
     /// cost. Once the stated number is chosen they are all removed together
     /// and state triggers are checked once (CR 601.2h, 603.8).
-    fn choose_cost_counter(
-        &mut self,
-        payment: &mut Payment,
-        object: ObjectId,
-        kind: CounterKind,
-    ) {
+    fn choose_cost_counter(&mut self, payment: &mut Payment, object: ObjectId, kind: CounterKind) {
         let CostComponent::RemoveCounters {
             remaining,
             removing,

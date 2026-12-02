@@ -1313,11 +1313,31 @@ fn inspected_pick_waits(
     names: [&str; 2],
     pick: usize,
 ) -> (Scenario, ObjectId, ObjectId, PermanentId) {
+    inspected_pick_waits_revealing(names, pick, false)
+}
+
+/// [`inspected_pick_waits`], with the top card of the library continuously
+/// revealed by Garruk's Horde when `revealed_top`.
+fn inspected_pick_waits_revealing(
+    names: [&str; 2],
+    pick: usize,
+    revealed_top: bool,
+) -> (Scenario, ObjectId, ObjectId, PermanentId) {
     use crate::support::game::pin_top;
 
-    let mut s = five_color_setup(&["Clone", "Wind Drake", "Gray Ogre", "Day of Judgment"]);
+    let mut deck = vec!["Clone", "Wind Drake", "Gray Ogre", "Day of Judgment"];
+    if revealed_top {
+        deck.push("Garruk's Horde");
+    }
+    let mut s = five_color_setup(&deck);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    if revealed_top {
+        s.force_permanent_on_battlefield(0, "Garruk's Horde");
+    }
     let pinned = pin_top(&mut s, &names);
+    if revealed_top {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
     let (clone, drake) = (pinned[pick], pinned[1 - pick]);
     cast_effect(
         &mut s,
@@ -1468,6 +1488,41 @@ fn cr_603_8_a_known_printing_does_not_say_which_copy_entered() {
             assert!(permanent_of(&sampled, *clone).is_some());
         }
         assert!(entrant_on_top > 0, "pick {pick}");
+    }
+}
+
+/// Two Clones on top, the top one continuously revealed by Garruk's Horde,
+/// and the second one selected and waiting on its copy choice. The
+/// opponent sees which physical Clone is on top (CR 401.5–6), so every
+/// world it samples keeps that card there and its card rows unchanged; the
+/// entrant still enters and the revealed Clone, the rest, goes to the
+/// bottom (CR 614.12).
+#[test]
+fn cr_401_5_a_continuously_revealed_top_keeps_its_card_in_sampled_worlds() {
+    use crate::support::inspect::library;
+    use managym::agent::observation::Observation;
+
+    let (root, entrant, revealed, ogre) =
+        inspected_pick_waits_revealing(["Clone", "Clone"], 1, true);
+    assert_eq!(library(&root, 0).last(), Some(&revealed));
+    let rows = |s: &Scenario| {
+        serde_json::to_value(Observation::for_player(s.game(), PlayerId(1)).opponent_cards).unwrap()
+    };
+    let public = rows(&root);
+    for seed in 0..16 {
+        let mut sampled = root.clone();
+        sampled.game_mut().determinize(PlayerId(1), seed).unwrap();
+        assert_eq!(library(&sampled, 0).last(), Some(&revealed), "seed {seed}");
+        assert_eq!(rows(&sampled), public, "seed {seed}");
+        assert!(sampled.choose_target(Target::Permanent(ogre)));
+        settle(&mut sampled);
+        assert!(permanent_of(&sampled, entrant).is_some());
+        let bottom = library(&sampled, 0)[0];
+        assert_eq!(
+            sampled.game().state.card_of(bottom),
+            root.game().state.card_of(revealed),
+            "seed {seed}: the revealed Clone is the rest"
+        );
     }
 }
 
@@ -1969,6 +2024,7 @@ fn once_each_turn_empty_hand(creatures: &[&str], abilities: &[Vec<Effect>]) -> S
 
     let mut names = vec!["Sol Ring"];
     names.extend(creatures);
+    names.dedup();
     let mut s = five_color_setup(&names);
     let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
     for creature in creatures {
@@ -2080,10 +2136,9 @@ fn cr_603_3d_two_ability_targets_with_one_possible_ability_are_removed() {
 #[test]
 fn cr_603_3d_an_impossible_clause_rejects_many_creature_targets_at_once() {
     let started = std::time::Instant::now();
-    let s = once_each_turn_empty_hand(
-        &["Gray Ogre", "Hill Giant"],
-        &[creatures_then_ability(8, None)],
-    );
+    let mut creatures = ["Gray Ogre"; 8];
+    creatures[4..].fill("Hill Giant");
+    let s = once_each_turn_empty_hand(&creatures, &[creatures_then_ability(8, None)]);
     assert_eq!(s.game().state.stack_objects.len(), 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 4);

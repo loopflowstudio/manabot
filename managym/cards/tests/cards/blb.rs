@@ -211,7 +211,9 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
 #[test]
 fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, inject_ability, plant_in_graveyard},
+        game::{
+            five_color_unfunded_setup, force_new_card_in_hand, inject_ability, plant_in_graveyard,
+        },
         inspect::{card_of, now},
         play::{cast_card, pass_until, pay_rest, select_card, settle},
     };
@@ -258,7 +260,11 @@ fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(victim)));
     for (picked, card) in cards.iter().enumerate() {
-        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3, "after {picked} picks");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            3,
+            "after {picked} picks"
+        );
         select_card(&mut s, *card);
     }
     assert_eq!(s.zone_size(0, ZoneType::Exile), 3);

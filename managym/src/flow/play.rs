@@ -2337,10 +2337,17 @@ impl Game {
             .legal_clause_targets(clause, player, ability_source)
             .filter(|target| {
                 self.can_add_clause_target(clause, x, chosen.iter().copied(), *target)
-                    && self.relations_admit(&requirements, requirement, *target, &pairs, 0, |later| {
-                        self.legal_clause_targets(later, player, ability_source)
-                            .collect()
-                    })
+                    && self.relations_admit(
+                        &requirements,
+                        requirement,
+                        *target,
+                        &pairs,
+                        0,
+                        |later| {
+                            self.legal_clause_targets(later, player, ability_source)
+                                .collect()
+                        },
+                    )
             })
             .collect();
         if !clause.shares_creature_type {

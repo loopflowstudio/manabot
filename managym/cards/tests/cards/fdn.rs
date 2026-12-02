@@ -7124,7 +7124,6 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
     };
     use managym::{
         agent::action::Action,
-        flow::cast_permission::PlayRoute,
         state::ability::{Ability, Condition, Effect, TriggerCondition},
     };
     let mut s = five_color_unfunded_setup(&["Quilled Greatwurm", "Gray Ogre"]);
@@ -7153,9 +7152,10 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
     );
     s.set_player_mana_pool(0, "4GG");
     s.game_mut().scenario_refresh_priority().unwrap();
+    // Its own route is the only one, so it names none.
     choose(
         &mut s,
-        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::PrintedGraveyard), .. } if *object == wurm),
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm),
     );
     let counters = |s: &Scenario| {
         s.game().state.permanents[ogre]
@@ -7173,7 +7173,10 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
     }
     assert_eq!(counters(&s), 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Quilled Greatwurm").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Quilled Greatwurm").len(),
+        1
+    );
     assert_eq!(s.life(0), 21);
 }
 

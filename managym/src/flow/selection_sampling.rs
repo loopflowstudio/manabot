@@ -57,15 +57,18 @@ pub(crate) struct HiddenCommitments {
 /// The top cards a look-and-select inspected while its picks' entry waits
 /// on a replacement choice (a Clone's copy) and the rest wait for the
 /// bottom: the waiting entrants and the rest, top first, as the root holds
-/// them. The viewer knows the printing at some ranks, not which copy lies
-/// there: a dealt world puts the group back on top in a random arrangement
-/// with every known printing at its rank. Seeing a card enter tells the
-/// viewer it was inspected, not where it lay.
+/// them. A dealt world puts the group back on top in a random arrangement
+/// that keeps what the viewer knows of each rank: the exact card on top
+/// while it sees the top continuously (CR 401.5–6), otherwise the printing
+/// it remembers there, not which copy. Seeing a card enter tells the viewer
+/// it was inspected, not where it lay.
 struct InspectedGroup {
     owner: PlayerId,
     objects: Vec<ObjectId>,
     /// The printing the viewer knows at each rank, top first.
     facts: Vec<Option<CardDefId>>,
+    /// The member on top that the viewer sees now, which stays there.
+    revealed_top: Option<ObjectId>,
 }
 
 /// A selection a retained card must still satisfy, with the exact source
@@ -352,10 +355,11 @@ impl HiddenCommitments {
 }
 
 /// `owner`'s library from the top as the viewer's evidence places it, for
-/// every reader of a known rank. Inside an inspected group the viewer knows
-/// the printing at some ranks but not which copy lies there: each public
-/// (`pinned`) member takes a known rank of its printing, hidden members take
-/// the remaining known ranks, and the rest fill the unknown ranks. Roots that
+/// every reader of a known rank. Inside an inspected group a revealed top
+/// stays where it is; at other ranks the viewer knows the printing at most,
+/// not which copy lies there: each other public (`pinned`) member takes a
+/// known rank of its printing, hidden members take the remaining known
+/// ranks, and the rest fill the unknown ranks. Roots that
 /// differ only in which copy lay where therefore read alike; a hidden member
 /// at a known rank stands for a hidden card that must have that printing.
 /// `groups` are read at the root the order describes.
@@ -368,11 +372,13 @@ fn evidence_order(
     let mut order: Vec<ObjectId> = game.library_from_top(owner).collect();
     let printing = |object: &ObjectId| game.state[*object].retained_base().0;
     for group in groups.iter().filter(|group| group.owner == owner) {
+        let mut arranged: Vec<Option<ObjectId>> = vec![None; group.objects.len()];
+        arranged[0] = group.revealed_top;
         let (public, hidden): (Vec<ObjectId>, Vec<ObjectId>) = group
             .objects
             .iter()
+            .filter(|object| Some(**object) != group.revealed_top)
             .partition(|object| pinned.binary_search(object).is_ok());
-        let mut arranged: Vec<Option<ObjectId>> = vec![None; group.objects.len()];
         let mut unfit = Vec::new();
         for member in public {
             match (0..arranged.len()).find(|&rank| {
@@ -853,10 +859,15 @@ impl Game {
                 let facts = (0..objects.len())
                     .map(|rank| facts.get(&rank).copied())
                     .collect();
+                let revealed_top = objects
+                    .first()
+                    .copied()
+                    .filter(|_| self.sees_library_top(viewer, owner));
                 Some(InspectedGroup {
                     owner,
                     objects,
                     facts,
+                    revealed_top,
                 })
             })
             .collect()
@@ -1639,17 +1650,23 @@ impl Game {
         }
         self.repin_library_inspections(commitments.viewer);
         for group in &commitments.inspected_groups {
-            // A random arrangement with each known printing at its rank: the
-            // shuffled members fill the known ranks first, each with the
-            // first member of its printing, then the other ranks.
+            // A random arrangement keeping what the viewer knows of each
+            // rank: a revealed top stays, then the shuffled members fill the
+            // known ranks, each with the first member of its printing, then
+            // the other ranks.
             let mut members: Vec<_> = group
                 .objects
                 .iter()
+                .filter(|object| Some(**object) != group.revealed_top)
                 .map(|object| rebinding.objects.get(object).copied().unwrap_or(*object))
                 .collect();
             members.shuffle(rng);
-            let mut order: Vec<Option<ObjectId>> = vec![None; members.len()];
+            let mut order: Vec<Option<ObjectId>> = vec![None; group.objects.len()];
+            order[0] = group.revealed_top;
             for (rank, fact) in group.facts.iter().enumerate() {
+                if order[rank].is_some() {
+                    continue;
+                }
                 let Some(definition) = fact else {
                     continue;
                 };
