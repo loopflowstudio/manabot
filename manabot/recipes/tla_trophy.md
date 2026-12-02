@@ -52,6 +52,10 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   - In the from-scratch `l4_ceiling_s2` screen, `w384l8` (`6×64`, `ffn=1536`, `bf16`) trained fastest per update and led `w512l12` on the heuristic at comparable active times. At `u800` it scored `46.1% ± 6.5` against `w160l8@u2000` and `67.2% ± 8.4` against its own `u400`. [L4 scaling report (PR #693)](https://github.com/loopflowstudio/manabot/pull/693)
   - In the kickstarted `g4_kickstart_scale` screen, a second epoch on `w384l8` doubled pre-fade time per update (`205.8` vs `101.7 s/update`). At `u400`, the difference between epoch arms on the same teacher deals was `−10.9 ± 6.5` percentage points (two epochs minus one). The two-epoch arm scored `44.5% ± 5.9` directly against the one-epoch arm. [G4 kickstart report (PR #692)](https://github.com/loopflowstudio/manabot/pull/692)
 - **Retained controls.** The trial template selects the `tla-v2` comparison available at `tla-v3` promotion. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`, `native-v3`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
+- **Endpoint coverage.** Each declared candidate seed and frozen control run
+  has a row in both endpoint families. The row keeps its control run identity
+  through continuation and shows the selected checkpoint once an endpoint is
+  eligible. [Read and recover endpoint deals](../../docs/experiments.md#read-and-recover-endpoint-deals)
 - **Extending scored trials.** Use the trial's own Etude declaration for its
   scoring revision and environment. The table records standing scorer digests
   observed at specific revisions with the pinned corpus and catalog. Each

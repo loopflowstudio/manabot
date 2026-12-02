@@ -482,18 +482,21 @@ from one Etude job and policy role.
   differ, mark the equal-time result void in the experiment's written report.
   Etude still plots the scheduled comparisons.
 - **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
-  and execution receipts. It returns one row per seed in `preset.seeds` and
-  control run for the selected family. A row with no endpoint has no
-  `candidate` or deals and names the reason in `missing`. The reasons cover
-  a missing training line, a line with no saved checkpoint, a missing
-  final-update checkpoint, training in progress for equal time, and an ended
-  line with no time-comparable checkpoint. Missing equal-time rows identify
-  the control by its final pin. Continuing a run can fill its existing rows
-  as checkpoints become eligible. If a line saved several checkpoints at the
-  final update, the equal-update row uses the last one on the line. The readout
-  uses Etude's supplying run for each match, including matches reused across
-  tournament families. A delivered match contributes to the score only when all four
-  crossed legs have valid scores. The curves in the Etude page show progress
+  and execution receipts. Pass the trial's declared training job. Its launch
+  name selects learner lines, and its seeds determine which rows appear.
+  The preset supplies the checkpoint grid and final update. Each family has
+  one row per declared seed and frozen control run. A row with no endpoint
+  has empty `candidate`, `control_pin` and `deals` fields and gives the reason
+  in `missing`. The reasons cover a missing training line, a line with no
+  saved checkpoint, a missing final-update checkpoint, training in progress
+  for equal time, and an ended line with no time-comparable checkpoint.
+  Continuing a run can fill its existing rows with eligible candidate and
+  control checkpoints. The row keeps the same control run as its identity.
+  If a line saved several checkpoints at the final update, the equal-update
+  row uses the last one on the line. The readout uses Etude's supplying run
+  for each match, including matches reused across tournament families. A
+  delivered match contributes to the score only when all four crossed legs
+  have valid scores. The curves in the Etude page show progress
   and can include scores from incomplete deals. Record `scheduled`,
   `delivered` and `complete` for each pair. For each scored deal, report the
   backend and device from `deal.execution` and the precision from
@@ -533,21 +536,23 @@ from pathlib import Path
 
 from etude.experiment import observe
 
-from experiments.tla_trial_template import COMPARISON, NAME, PRESET
+from experiments.tla_trial_template import COMPARISON, PRESET, training_jobs
 from manabot.eval.tla_control import endpoint_results
 
 source = Path("path/to/runs")
 state = observe(source, "tla_trial_template")
+(training,) = training_jobs()
 endpoints = {}
 for family in ("equal-time", "equal-updates"):
     endpoints[family] = endpoint_results(
-        state, name=NAME, preset=PRESET, version=COMPARISON,
+        state, training=training, preset=PRESET, version=COMPARISON,
         family=family, source=source,
     )
     for pair in endpoints[family]:
         print(
-            family, pair.seed, pair.control.name,
+            family, pair.seed, f"{pair.control.experiment}/{pair.control.run}",
             pair.candidate.key if pair.candidate else pair.missing,
+            pair.control_pin.name if pair.control_pin else None,
             pair.complete, pair.delivered, pair.scheduled, pair.score,
         )
 ```

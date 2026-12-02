@@ -1197,9 +1197,10 @@ def test_endpoint_readout_keeps_absent_and_checkpointless_seeds(
 ) -> None:
     first, second = cohort(COMPARISON).medium
     state = trial_state(candidate(second, end=0, state="failed"))
+    (training,) = tla_trial_template.training_jobs()
     results = tla_control.endpoint_results(
         state,
-        name=NAME,
+        training=training,
         preset=MEDIUM,
         version=COMPARISON,
         family=family,
@@ -1207,7 +1208,7 @@ def test_endpoint_readout_keeps_absent_and_checkpointless_seeds(
     )
 
     assert [(row.seed, row.control, row.missing) for row in results] == [
-        (seed, control.player(MEDIUM.updates), missing)
+        (seed, control, missing)
         for seed, missing in (
             (first.seed, "no-training-line"),
             (second.seed, "no-saved-checkpoint"),
@@ -1216,11 +1217,82 @@ def test_endpoint_readout_keeps_absent_and_checkpointless_seeds(
     ]
     for row in results:
         assert row.candidate is None
+        assert row.control_pin is None
         assert (row.scheduled, row.delivered, row.complete, row.score) == (
             0,
             0,
             0,
             None,
+        )
+
+
+@pytest.mark.parametrize("family", ["equal-time", "equal-updates"])
+def test_endpoint_readout_scores_the_declared_verification_roster(
+    trial_records: Path, family: tla_control.EndpointFamily
+) -> None:
+    first, second = cohort(COMPARISON).medium
+    training = tla_trophy.training_job(
+        "verification-rc",
+        preset=MEDIUM,
+        train=tla_trial_template.train,
+        config=tla_trophy.preset_config(MEDIUM, tla_trial_template.Config),
+        smoke=tla_trophy.smoke_config(tla_trial_template.Config),
+        seeds=(first.seed, 40903, 40904),
+    )
+    verification = candidate(first, seed=40903, job=training.name)
+    omitted = candidate(second, job=training.name)
+    other_job = candidate(first, seed=40904)
+    state = trial_state(
+        candidate(first, job=training.name), verification, omitted, other_job
+    )
+    jobs = tla_control.control_evaluations(
+        state, name=training.name, preset=MEDIUM, version=COMPARISON, endpoint=family
+    )
+    assert verification.checkpoints.last is not None
+    checkpoint = verification.checkpoints.last.ref
+    matches = [
+        called.match
+        for job in jobs
+        for called in schedule(job, state).schedule()
+        if called.checkpoint == checkpoint.key
+    ]
+    assert len(matches) == 8
+    with evaluating(
+        jobs[0].tournament.environment,
+        experiment=EXPERIMENT,
+        matches=matches,
+        directory=trial_records,
+        run="verification-endpoints",
+    ) as active:
+        for match in matches:
+            active.store(match, endpoint_deal_result((1, 1, 0, 1)))
+
+    rows = tla_control.endpoint_results(
+        state,
+        training=training,
+        preset=MEDIUM,
+        version=COMPARISON,
+        family=family,
+        source=trial_records,
+    )
+    assert [(row.seed, row.control) for row in rows] == [
+        (seed, control) for seed in training.seeds for control in (first, second)
+    ]
+    for row in rows[2:4]:
+        assert row.candidate == checkpoint
+        assert row.control_pin == row.control.player(MEDIUM.updates)
+        assert (row.scheduled, row.delivered, row.complete, row.score) == (
+            4,
+            4,
+            4,
+            0.75,
+        )
+    for row in rows[4:]:
+        assert (row.candidate, row.control_pin, row.deals, row.missing) == (
+            None,
+            None,
+            (),
+            "no-training-line",
         )
 
 
@@ -1233,11 +1305,12 @@ def test_endpoint_readout_keeps_seed_without_equal_time_endpoint(
 ) -> None:
     first, second = cohort(COMPARISON).medium
     trial = trial_state(candidate(first), candidate(second, speed=10, state=state))
+    (training,) = tla_trial_template.training_jobs()
 
     for family in ("equal-time", "equal-updates"):
         results = tla_control.endpoint_results(
             trial,
-            name=NAME,
+            training=training,
             preset=MEDIUM,
             version=COMPARISON,
             family=family,
@@ -1249,14 +1322,14 @@ def test_endpoint_readout_keeps_seed_without_equal_time_endpoint(
             second.seed,
             second.seed,
         ]
-        assert [row.control for row in results[2:]] == [
-            control.player(MEDIUM.updates) for control in (first, second)
-        ]
+        assert [row.control for row in results[2:]] == [first, second]
         for row in results:
             if family == "equal-time" and row.seed == second.seed:
                 assert (row.candidate, row.missing, row.scheduled) == (None, missing, 0)
+                assert row.control_pin is None
             else:
                 assert row.candidate is not None
+                assert row.control_pin == row.control.player(MEDIUM.updates)
                 assert (row.missing, row.scheduled) == (None, 4)
 
 
@@ -1264,8 +1337,10 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     trial_records: Path,
 ) -> None:
     control = cohort(COMPARISON).medium[0]
-    preset = replace(MEDIUM, seeds=(control.seed,))
-    parent = candidate(control, end=200)
+    (training,) = tla_trial_template.training_jobs()
+    training = training.model_copy(update={"seeds": (control.seed,)})
+    preset = MEDIUM
+    parent = candidate(control, end=200, speed=30)
     record_candidate(trial_records, parent, preset, (100, 200))
     records = read_all(trial_records, EXPERIMENT)
     (stored,) = records
@@ -1273,7 +1348,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     parent_state = state_of(records, EXPERIMENT, retained=())
     missing = tla_control.endpoint_results(
         parent_state,
-        name=NAME,
+        training=training,
         preset=preset,
         version=COMPARISON,
         family="equal-updates",
@@ -1283,7 +1358,18 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
         (parent.seed, None, "no-final-update"),
         (parent.seed, None, "no-final-update"),
     ]
-    child = candidate(control, job=f"{NAME}-continued")
+    missing_time = tla_control.endpoint_results(
+        parent_state,
+        training=training,
+        preset=preset,
+        version=COMPARISON,
+        source=trial_records,
+    )
+    assert [(row.control_pin, row.missing) for row in missing_time] == [
+        (None, "no-comparable-time"),
+        (None, "no-comparable-time"),
+    ]
+    child = candidate(control, job=f"{NAME}-continued", speed=1.6)
     record_candidate(
         trial_records,
         child,
@@ -1300,7 +1386,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     equal_time = family_jobs(jobs, "equal-time")
     filled = tla_control.endpoint_results(
         state,
-        name=NAME,
+        training=training,
         preset=preset,
         version=COMPARISON,
         family="equal-updates",
@@ -1311,16 +1397,25 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     ]
     for row in filled:
         assert (row.missing, row.scheduled) == (None, 4)
+        assert row.control_pin == row.control.player(preset.updates)
         assert row.candidate is not None
         assert row.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
     left, right = tla_control.endpoint_results(
-        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
+        state,
+        training=training,
+        preset=preset,
+        version=COMPARISON,
+        source=trial_records,
     )
+    assert [(row.seed, row.control) for row in (left, right)] == [
+        (row.seed, row.control) for row in missing_time
+    ]
     assert all(
         (pair.scheduled, pair.delivered, pair.complete, pair.score) == (4, 0, 0, None)
         for pair in (left, right)
     )
     for pair in (left, right):
+        assert pair.control_pin == pair.control.player(250)
         assert pair.candidate is not None
         assert pair.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
         assert pair.candidate.policy is not None
@@ -1330,7 +1425,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
             for job in equal_time
             for item in schedule(job, state).schedule()
             if item.checkpoint == pair.candidate.key
-            and item.match.players[1] == pair.control
+            and item.match.players[1] == pair.control_pin
         }
         assert {deal.match.key for deal in pair.deals} == exact_keys
 
@@ -1350,7 +1445,11 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
             active.store(match, result)
 
     first, second = tla_control.endpoint_results(
-        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
+        state,
+        training=training,
+        preset=preset,
+        version=COMPARISON,
+        source=trial_records,
     )
     assert (first.scheduled, first.delivered, first.complete, first.score) == (
         4,
@@ -1384,7 +1483,11 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     ) as recovery:
         recovery.store(partial, endpoint_deal_result((1, 1, 0, 0)))
     _, recovered = tla_control.endpoint_results(
-        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
+        state,
+        training=training,
+        preset=preset,
+        version=COMPARISON,
+        source=trial_records,
     )
     assert (recovered.delivered, recovered.complete, recovered.score) == (1, 1, 0.5)
     assert recovered.deals[0].run == "recovered-cpu"
@@ -1396,6 +1499,7 @@ def test_endpoint_readout_uses_deliveries_from_each_target_and_tournament(
 ) -> None:
     control = cohort(COMPARISON).medium[0]
     state = trial_state(candidate(control))
+    (training,) = tla_trial_template.training_jobs()
     jobs = tla_control.control_evaluations(
         state, name=NAME, preset=MEDIUM, version=COMPARISON
     )
@@ -1443,15 +1547,13 @@ def test_endpoint_readout_uses_deliveries_from_each_target_and_tournament(
     for family in ("equal-time", "equal-updates"):
         results = tla_control.endpoint_results(
             state,
-            name=NAME,
+            training=training,
             preset=MEDIUM,
             version=COMPARISON,
             family=family,
             source=trial_records,
         )
-        pair = next(
-            pair for pair in results if pair.control.name == first.players[1].name
-        )
+        pair = next(pair for pair in results if pair.control_pin == first.players[1])
         assert (pair.scheduled, pair.delivered, pair.complete) == (4, 3, 3)
         assert pair.score == pytest.approx(0.75)
         deliveries = {deal.match.key: deal for deal in pair.deals}

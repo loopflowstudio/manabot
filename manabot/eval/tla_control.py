@@ -31,7 +31,7 @@ from etude.eval.records import (
 )
 from etude.report import Curve, Include, Matches, Report, Score
 from etude.storage import Storage
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import (
@@ -54,7 +54,7 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from etude.jobs import EvalJob, ExperimentState
+    from etude.jobs import EvalJob, ExperimentState, TrainingJob
 
 DEALS = 32
 ENDPOINT_DEALS = 160
@@ -360,7 +360,8 @@ class EndpointDeal:
 class EndpointResult:
     seed: int
     candidate: CheckpointRef | None
-    control: CheckpointPlayer
+    control: ControlRun
+    control_pin: CheckpointPlayer | None
     environment: Environment
     deals: tuple[EndpointDeal, ...]
     missing: EndpointMissing | None = None
@@ -450,26 +451,33 @@ def seed_endpoint(
     return "no-comparable-time"
 
 
-def endpoint_results(
+def endpoint_results[C: BaseModel](
     state: ExperimentState,
     *,
-    name: str,
+    training: TrainingJob[C],
     preset: Preset,
     version: str,
     family: EndpointFamily = "equal-time",
     source: Storage | Path | str | None = None,
 ) -> list[EndpointResult]:
-    """Read one row per preset seed and control, including missing endpoints.
+    """Read one row per declared training seed and frozen control run.
 
-    Every scheduled deal keeps its original match and, if delivered, supplying
-    run. A score and its execution receipt require all four valid scored legs.
-    Read from the trial's scoring revision and the same source as its state.
+    Missing endpoints have no candidate checkpoint or control pin. Every
+    scheduled deal keeps its original match and, if delivered, supplying run.
+    A score and its execution receipt require all four valid scored legs. Read
+    from the trial's scoring revision and the same source as its state.
     """
+    name = training.name
     selected = cohort(version)
     controls = selected.controls(preset)
     lines = state.lines
     candidates = candidate_checkpoints(
-        state, lines, name=name, preset=preset, controls=controls, endpoint=family
+        state,
+        [line for line in lines if line.seed in training.seeds],
+        name=name,
+        preset=preset,
+        controls=controls,
+        endpoint=family,
     )
     jobs = comparison_jobs(
         lines, candidates, name=name, preset=preset, selected=selected, endpoint=family
@@ -494,30 +502,38 @@ def endpoint_results(
             pairs[candidate.checkpoint.key, control.key].append(scheduled.match)
 
     results = []
-    for seed in preset.seeds:
+    for seed in training.seeds:
         endpoint = seed_endpoint(by_seed.get(seed), family)
-        missing = endpoint if isinstance(endpoint, str) else None
-        if isinstance(endpoint, TimeComparison):
+        missing: EndpointMissing | None = None
+        updates: tuple[int | None, ...]
+        if isinstance(endpoint, str):
+            missing = endpoint
+            checkpoint = None
+            updates = (None,) * len(controls)
+        elif isinstance(endpoint, TimeComparison):
             checkpoint = endpoint.candidate.ref
-            updates = [pin.updates for pin in endpoint.pins]
+            updates = tuple(pin.updates for pin in endpoint.pins)
         else:
-            checkpoint = (
-                endpoint.ref if isinstance(endpoint, CheckpointRecord) else None
-            )
-            updates = [
-                preset.updates
-                if family == "equal-updates"
-                else control.checkpoints[-1].updates
-                for control in controls
-            ]
+            checkpoint = endpoint.ref
+            updates = (preset.updates,) * len(controls)
         for control, update in zip(controls, updates, strict=True):
-            opponent = control.player(update)
+            pin = control.player(update) if update is not None else None
             matches = (
-                pairs.get((checkpoint.key, opponent.key), ()) if checkpoint else ()
+                pairs.get((checkpoint.key, pin.key), ())
+                if checkpoint is not None and pin is not None
+                else ()
             )
             deals = tuple(EndpointDeal(match, None, None, None) for match in matches)
             results.append(
-                EndpointResult(seed, checkpoint, opponent, environment, deals, missing)
+                EndpointResult(
+                    seed=seed,
+                    candidate=checkpoint,
+                    control=control,
+                    control_pin=pin,
+                    environment=environment,
+                    deals=deals,
+                    missing=missing,
+                )
             )
 
     deliveries = endpoint_deliveries(

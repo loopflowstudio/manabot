@@ -3,6 +3,9 @@
 The two-epoch candidate follows `tla_trophy.RECIPE_VERSION`. Keep the
 comparison version literal in each copy so later recipe changes leave its
 opponents fixed. Include a matched baseline job to measure an isolated change.
+
+Pass the candidate from `training_jobs()` to `endpoint_results()` so the
+readout includes every declared seed, including verification seeds.
 """
 
 from typing import TYPE_CHECKING
