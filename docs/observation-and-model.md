@@ -325,10 +325,13 @@ this decision.**
   frames join packed stack rows through the stack object's public identity.
   A capture with frame identities must associate every stack entry exactly
   once. Viewer JSON recovery checks the identity, kind, source definition and
-  selectors. A spell frame's source must be the spell it names. Packed
-  preparation and archive recovery check the same source join, program
-  coordinates and coverage. Text capture recovery uses the association in
-  public stack order. Target relations and text name the particular stack
+  selectors. A spell frame's source must be the spell it names. An ability
+  frame's source must agree with the stack entry when both have an object
+  join. A departed source keeps its recorded definition. Packed preparation
+  and archive recovery check the same program coordinates, source joins and
+  coverage. Text capture recovery validates supplied links, including each
+  execution operand, and uses frame associations in public stack order.
+  Target relations and text name the particular stack
   entry, including copies or repeated activations on the same source.
   Historical frames without identities keep positional text recovery and the stack row's numeric
   selectors. Historical execution tokens without an exact operand and legacy

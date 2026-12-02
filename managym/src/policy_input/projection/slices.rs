@@ -2,8 +2,8 @@
 
 use super::{Batch, Prepared, OBJECTS};
 use crate::agent::continuation::{
-    is_spell_resolution_link, is_stack_object_source, kind, require_complete_stack_association,
-    stack_frame_kind,
+    is_spell_resolution_link, kind, require_complete_stack_association, stack_frame_kind,
+    stack_header_source_matches,
 };
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
@@ -89,7 +89,7 @@ impl Batch<'_> {
                 r.field("resolution_triggered"),
             ]
         });
-        let [spell_flag, activated_flag, triggered_flag, stack_definition, stack_ability, stack_mode] =
+        let [spell_flag, activated_flag, triggered_flag, stack_definition, stack_ability, stack_mode, stack_source] =
             [
                 "spell",
                 "activated_ability",
@@ -97,6 +97,7 @@ impl Batch<'_> {
                 "definition",
                 "ability",
                 "mode",
+                "source",
             ]
             .map(|name| self.plan.schema["stack"].field(name));
         let [relation_kind, frame_kind, frame, definition, ability, mode, profile, reads_own_program, asks, active_clause, target_clause] =
@@ -230,12 +231,13 @@ impl Batch<'_> {
                                 || stack_definition.integer(object) != source_definition
                                 || stack_ability.integer(object) != ability
                                 || stack_mode.integer(object) != mode
-                                || (stack_kind == i32::from(kind::SPELL)
-                                    && !is_stack_object_source(
-                                        source.integer(relation),
-                                        stack_start,
-                                        stack,
-                                    ))
+                                || !stack_header_source_matches(
+                                    stack_kind,
+                                    source.integer(relation),
+                                    stack_source.integer(object),
+                                    stack_start,
+                                    stack,
+                                )
                                 || stack_frames[index] != 0
                             {
                                 return Err("invalid packed continuation stack association".into());

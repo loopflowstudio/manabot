@@ -5242,6 +5242,7 @@ fn _stack_frame_indexes(
 ) -> PyResult<Option<Vec<usize>>> {
     if frames.iter().all(|frame| {
         frame.stack_object_id.is_none()
+            && frame.effect_execution_stack_targets.is_empty()
             && frame
                 .targets
                 .iter()

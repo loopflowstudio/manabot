@@ -1676,6 +1676,30 @@ pub(crate) fn is_stack_object_source(source: i32, stack_start: usize, slot: i32)
     i64::from(source) == stack_start as i64 + i64::from(slot)
 }
 
+fn ability_sources_match(frame: Option<i32>, stack: Option<i32>) -> bool {
+    // A departed source contributes its definition, checked with the other
+    // program coordinates. Compare object identities when both are available.
+    frame.zip(stack).is_none_or(|(frame, stack)| frame == stack)
+}
+
+#[cfg(feature = "python")]
+pub(crate) fn stack_header_source_matches(
+    stack_kind: i32,
+    frame_source: i32,
+    stack_source: i32,
+    stack_start: usize,
+    slot: i32,
+) -> bool {
+    if stack_kind == i32::from(kind::SPELL) {
+        is_stack_object_source(frame_source, stack_start, slot)
+    } else {
+        ability_sources_match(
+            (frame_source != 0).then_some(frame_source),
+            (stack_source != 0).then_some(stack_source),
+        )
+    }
+}
+
 #[cfg(feature = "python")]
 pub(crate) fn is_spell_resolution_link(
     stack_kind: i32,
@@ -1786,12 +1810,17 @@ pub(crate) fn stack_associations(
                 StackObjectKindData::TriggeredAbility => kind::TRIGGERED_ABILITY,
             };
             let definition = u32::try_from(object.source_card_registry_key).ok();
+            let source_matches = if object.kind == StackObjectKindData::Spell {
+                owns_spell()
+            } else {
+                ability_sources_match(frame.source.object, object.source_permanent_id)
+            };
             if !seen.insert(id)
                 || frame.kind != expected_kind
                 || frame.source.definition != definition
                 || frame.ability != object.ability_index.map(|index| index as usize)
                 || frame.mode != object.chosen_mode
-                || (object.kind == StackObjectKindData::Spell && !owns_spell())
+                || !source_matches
             {
                 return Err(format!(
                     "invalid continuation stack association for object {id}"

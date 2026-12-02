@@ -143,6 +143,24 @@ def _step_offer(
     return env.step(index)[0]
 
 
+def _capture_with_frames(capture: str, frames: list[dict[str, object]]) -> str:
+    payload = json.loads(capture)
+    payload.pop("digest")
+    payload["frames"] = frames
+    payload["digest"] = sha256(
+        json.dumps(
+            payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        ).encode()
+    ).hexdigest()
+    return json.dumps(payload)
+
+
+def _stack_text(text: str) -> str:
+    return text.split("Stack (native order, top to bottom):\n", 1)[1].split("\n\n", 1)[
+        0
+    ]
+
+
 def stacked_spell_positions() -> dict[str, managym.Observation]:
     """A printed Omen and the retained programs of a prepared spell and its copy."""
     actions = managym.ActionEnum
@@ -303,6 +321,108 @@ def test_stack_programs_follow_object_identity() -> None:
         ValueError, match="invalid packed continuation stack association"
     ):
         managym.ObservationBatch.from_bytes(mismatched_batch.to_bytes())
+
+
+@pytest.mark.parametrize("departed", [False, True], ids=["live", "departed"])
+def test_stack_ability_headers_bind_the_recorded_source(departed: bool) -> None:
+    actions = managym.ActionEnum
+    env = priority_root(
+        ("Hero's Downfall",),
+        ("Shivan Dragon", "Shivan Dragon", "Mountain", "Mountain", *("Swamp",) * 3),
+    )
+    obs = env.scenario_refresh()
+    first, second = [
+        p.id for p in obs.agent_permanents if p.characteristics.name == "Shivan Dragon"
+    ]
+    for source in (first, second):
+        obs = _step_offer(env, obs, actions.PRIORITY_ACTIVATE_ABILITY, focus=source)
+    if departed:
+        obs = _step_offer(env, obs, actions.PRIORITY_CAST_SPELL)
+        obs = _step_offer(env, obs, actions.CHOOSE_TARGET, focus=first)
+        for _ in range(2):
+            obs = _step_offer(env, obs, actions.PRIORITY_PASS_PRIORITY)
+
+    top, bottom = obs.stack_objects
+    assert top.source_permanent_id == second and bottom.source_permanent_id == first
+    assert top.source_card_registry_key == bottom.source_card_registry_key
+    assert top.ability_index == bottom.ability_index
+    assert [frame.source.object for frame in obs.continuation] == [
+        second,
+        None if departed else first,
+    ]
+    assert obs.continuation[1].source.definition == bottom.source_card_registry_key
+
+    viewer = json.loads(obs.toJSON())
+    viewer["stack_objects"].reverse()
+    reordered = managym.Observation.from_json(
+        json.dumps(viewer), continuation_json=obs.continuation_json()
+    )
+    capture = capture_text_decision(env)
+    frames = json.loads(capture.capture_json)["frames"]
+    assert render_decision(capture.capture_json).text == capture.text
+    reordered_text = render_decision(
+        _capture_with_frames(capture.capture_json, frames[::-1])
+    ).text
+    assert _stack_text(reordered_text) == _stack_text(capture.text)
+    stack_link, source, source_definition, valid = columns(
+        "relations", "stack", "source", "source_definition", "valid"
+    )
+    space = ObservationSpace()
+    batch = encode_policy_batch(space, [obs])
+    reordered_batch = encode_policy_batch(space, [reordered])
+    archive = managym.ObservationBatch.from_bytes(reordered_batch.to_bytes())
+    arrays = observation_arrays(space, reordered)
+    np.testing.assert_array_equal(arrays["relations"][:2, stack_link], [2, 1])
+    stack_sources = arrays["stack"][:2, columns("stack", "source")[0]]
+    np.testing.assert_array_equal(arrays["relations"][:2, source], stack_sources[::-1])
+    assert (stack_sources[0] == 0) == departed
+    assert stack_sources[1] > 0
+    models = [_model(bucketed_shapes=bucketed) for bucketed in (False, True)]
+    for model in models:
+        before, after = (
+            model.prepare(batch).stack_slices,
+            model.prepare(archive).stack_slices,
+        )
+        assert before is not None and after is not None
+        assert before[0, 0] == before[0, 1] > 0
+        np.testing.assert_array_equal(after, before)
+
+    relations = observation_arrays(space, obs)["relations"][None]
+    if departed:
+        # There is no live object join for the departed Dragon. Its saved
+        # definition must still agree with the stack entry.
+        frames[1]["source"]["definition"] = None
+        relations[0, 1, source_definition] = 0
+    else:
+        frames[0]["stack_object_id"], frames[1]["stack_object_id"] = (
+            frames[1]["stack_object_id"],
+            frames[0]["stack_object_id"],
+        )
+        relations[0, :2, stack_link] = [2, 1]
+
+    with pytest.raises(ValueError, match="continuation stack association"):
+        managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
+    with pytest.raises(TextEncodingError, match="continuation stack association"):
+        render_decision(_capture_with_frames(capture.capture_json, frames))
+    mismatched = packed_batch(
+        batch,
+        {
+            "relations": pack_rows(
+                space, "relations", relations, relations[..., valid] == 1
+            )
+        },
+    )
+    for model in models:
+        with pytest.raises(
+            ValueError, match="invalid packed continuation stack association"
+        ):
+            model.prepare(mismatched)
+    with pytest.raises(
+        ValueError, match="invalid packed continuation stack association"
+    ):
+        managym.ObservationBatch.from_bytes(mismatched.to_bytes())
 
 
 def test_resolving_activation_keeps_its_printed_slice(
@@ -676,29 +796,13 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
     live = capture_text_decision(env)
     alias = f"S{stack_slot + 2}"
 
-    def stack_lines(text: str) -> str:
-        return text.split("Stack (native order, top to bottom):\n", 1)[1].split(
-            "\n\n", 1
-        )[0]
-
-    payload = json.loads(live.capture_json)
-    frames = payload["frames"]
-
-    def capture_with(frames: list[dict[str, object]]) -> str:
-        data = {key: value for key, value in payload.items() if key != "digest"}
-        data["frames"] = frames
-        data["digest"] = sha256(
-            json.dumps(
-                data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-            ).encode()
-        ).hexdigest()
-        return json.dumps(data)
-
-    stack = stack_lines(live.text)
+    frames = json.loads(live.capture_json)["frames"]
+    stack = _stack_text(live.text)
     assert f"targets clause 1: {alias}." in stack
     assert f"target 1, clause 1: {alias};" in live.text
     assert render_decision(live.capture_json).text == live.text
-    assert stack_lines(render_decision(capture_with(frames[::-1])).text) == stack
+    reordered = render_decision(_capture_with_frames(live.capture_json, frames[::-1]))
+    assert _stack_text(reordered.text) == stack
 
     error = "invalid continuation stack association: missing stack frame"
     incomplete = [dict(frame) for frame in frames]
@@ -708,7 +812,7 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
             stacked.toJSON(), continuation_json=json.dumps(incomplete)
         )
     with pytest.raises(TextEncodingError, match=error):
-        render_decision(capture_with(incomplete))
+        render_decision(_capture_with_frames(live.capture_json, incomplete))
 
     # Bypass JSON admission to exercise the packed readers independently.
     kind, stack_column, valid = columns("relations", "kind", "stack", "valid")
@@ -738,8 +842,8 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
             if key != "stack_object_id"
         }
     ]
-    historical = render_decision(capture_with(incomplete))
-    assert "targets clause 1: P1 (Wildheart Invoker)." in stack_lines(historical.text)
+    historical = render_decision(_capture_with_frames(live.capture_json, incomplete))
+    assert "targets clause 1: P1 (Wildheart Invoker)." in _stack_text(historical.text)
 
     retarget = stacked
     for _ in range(8):
@@ -788,6 +892,30 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
         assert legacy_programs.numbers[legacy_programs.positions[fact]] == slot
 
     if stack_slot == 0:
+        execution_only = json.loads(retarget_text.capture_json)["frames"]
+        for frame in execution_only:
+            frame.pop("stack_object_id", None)
+            for target_json in frame.get("targets", []):
+                target_json.pop("stack_object_id", None)
+        rendered = render_decision(
+            _capture_with_frames(retarget_text.capture_json, execution_only)
+        )
+        assert f"E{slot} at execution token {position + 1}: {alias}" in rendered.text
+
+        execution = next(frame for frame in execution_only if frame.get("asks"))
+        execution["effect_execution_stack_targets"] = [
+            [position, target.reference.object]
+        ]
+        error = "invalid continuation stack association for targeted ability"
+        with pytest.raises(ValueError, match=error):
+            managym.Observation.from_json(
+                retarget.toJSON(), continuation_json=json.dumps(execution_only)
+            )
+        with pytest.raises(TextEncodingError, match=error):
+            render_decision(
+                _capture_with_frames(retarget_text.capture_json, execution_only)
+            )
+
         facts = arrays["facts"][None]
         facts[0, fact, stack_column] = 1  # The resolving spell is not an ability.
         invalid = packed_batch(

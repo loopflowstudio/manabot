@@ -4,8 +4,8 @@
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     continuation::{
-        is_spell_resolution_link, is_stack_ability, is_stack_object_source, kind as frame_kind,
-        require_complete_stack_association, stack_frame_kind,
+        is_spell_resolution_link, is_stack_ability, kind as frame_kind,
+        require_complete_stack_association, stack_frame_kind, stack_header_source_matches,
     },
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
@@ -540,12 +540,13 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                                     == relations.integer(row, relation::ABILITY)
                                 && stack.integer(object, stack::MODE)
                                     == relations.integer(row, relation::MODE)
-                                && (kind != i32::from(frame_kind::SPELL)
-                                    || is_stack_object_source(
-                                        relations.integer(row, relation::SOURCE),
-                                        stack_start,
-                                        slot,
-                                    ))
+                                && stack_header_source_matches(
+                                    kind,
+                                    relations.integer(row, relation::SOURCE),
+                                    stack.integer(object, stack::SOURCE),
+                                    stack_start,
+                                    slot,
+                                )
                                 && stack_frames.insert(slot)
                         }
                         2 => is_stack_ability(stack_kind(object)),
