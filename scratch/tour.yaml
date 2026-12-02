@@ -1,73 +1,57 @@
-at: 6c114356b0abcdade9c090216ceaae66d739c58f
+at: 5b362b41235f5b23104441df9e2274e76b0cd3f9
 first:
   - path: docs/observation-and-model.md
-    why: Describes policy reads, capture recovery and legacy budgets
-  - path: managym/README.md
-    why: Documents the stack association required by capture recovery
+    why: Explains frame ownership, program slices and capture recovery
   - path: manabot/infra/config.py
-    why: Selects fresh and saved policy architectures
+    why: Selects architectures for fresh and saved policies
   - path: managym/__init__.pyi
-    why: Declares capture fields for stack operands and resolution
-  - path: managym/src/flow/play.rs
-    why: Binds activation program provenance before payment
-  - path: managym/src/flow/resolution.rs
-    why: Preserves printed and inline programs when abilities resolve
-  - path: managym/src/flow/decision.rs
-    why: Retains the program across suspended resolution
+    why: Declares the native capture and layout fields
   - path: managym/src/agent/continuation.rs
-    why: Checks stack header sources and exact execution operands
+    why: Projects announcements, asking frames and retained programs
+  - path: managym/src/agent/continuation/stack.rs
+    why: Binds public stack entries to their owning frames
+  - path: managym/src/flow/play.rs
+    why: Captures activation provenance before paying costs
+  - path: managym/src/flow/resolution.rs
+    why: Preserves the program when an ability leaves the stack
+  - path: managym/src/flow/decision.rs
+    why: Carries the program through suspended resolution
   - path: managym/src/agent/effect_execution.rs
-    why: Captures exact stack operands by execution token position
-  - path: managym/src/agent/observation_layout.rs
-    why: Defines packed stack operand and resolution fields
-  - path: managym/src/cards/content_pack.rs
-    why: Resolves both public coordinates of printed back faces
+    why: Records exact stack operands by token position
   - path: managym/src/cards/tokens/printed_programs.rs
-    why: Writes catalog programs, modes and targeting clauses
-  - path: managym/src/cards/tokens.rs
-    why: Marks retained operands while preserving token bytes
+    why: Enumerates printed abilities, modes and targeting clauses
+  - path: managym/src/agent/observation_layout.rs
+    why: Defines the packed columns consumed by both backends
   - path: managym/src/agent/observation_encoder.rs
-    why: Writes stack joins and the retained program stream
-  - path: managym/decision_capture.py
-    why: Validates stack associations at text capture admission
-  - path: managym/src/python/bindings.rs
-    why: Validates execution links before selecting text recovery
-  - path: manabot/semantic/text_observation.py
-    why: Renders public stack order and exact ability target aliases
+    why: Writes joined operands and retained programs
   - path: managym/src/python/observation_batch/archive.rs
-    why: Checks stack source joins and restores historical layouts
-  - path: managym/src/python/policy_input_bindings.rs
-    why: Applies the join reader's combined fact budget
+    why: Restores historical widths and checks packed stack ownership
+  - path: managym/src/python/bindings.rs
+    why: Validates viewer and text captures through native stack associations
+  - path: manabot/semantic/text_observation.py
+    why: Renders owning frames in public stack order
+  - path: manabot/policy/catalog.py
+    why: Constructs token and length buffers for definitions and slices
   - path: managym/src/policy_input/projection/records.rs
-    why: Routes execution tokens to exact stack rows
+    why: Joins program tokens to frames and operand embeddings
   - path: managym/src/policy_input/projection/slices.rs
-    why: Validates packed stack sources before binding printed slices
+    why: Binds printed slices and resolves spell parents
   - path: managym/src/policy_input/projection/objects.rs
-    why: Schedules exact spell parents for joined policies
+    why: Schedules parent propagation and gathers object references
   - path: manabot/policy/prepare.py
-    why: Gives both backends the same prepared routes
-  - path: manabot/backends/torch/facts.py
-    why: Adds joined reference embeddings to program tokens
+    why: Defines the prepared input both backends consume
+  - path: manabot/backends/torch/continuation.py
+    why: Pools program context and propagates it to children
   - path: manabot/backends/mlx/policy.py
-    why: Accumulates propagated continuation context in float32
-  - path: manabot/verify/decision_memory.py
-    why: Exercises packed policy recovery and viewer JSON
+    why: Implements the same joins with float32 context accumulation
   - path: tests/model/test_explicit_joins.py
-    why: Covers ability sources, execution links and backend parity
-  - path: tests/model/test_choice_separability.py
-    why: Includes printed slices in the choice ablations
+    why: Exercises native capture, malformed inputs and backend parity
   - path: managym/src/flow/target_authority_tests.rs
-    why: Covers native ability copies and conditional suspension
+    why: Exercises ability copies and conditional suspension
   - path: tests/semantic/test_text_observation.py
-    why: Rejects swapped targets for identical spell printings
-  - path: tests/env/test_observation_batch_archive.py
-    why: Rejects an out-of-bounds packed stack association
-  - path: tests/verify/test_native_observation_contract.py
-    why: Checks exact scalar and vector fact capacities
-  - path: tests/model/test_capacity.py
-    why: Checks fact capacity through checkpoint export and reload
+    why: Tests target aliases and stack order in recovered text
 hide:
   - path: tests/public_api.json
-    why: Generated snapshot of the published fields
+    why: Generated snapshot of published fields
   - path: tests/fixtures/observation-batch-v11-before-joins.bin
     why: Binary fixture from the original archive writer
