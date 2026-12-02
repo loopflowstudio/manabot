@@ -26,10 +26,7 @@ fn stroke_of_midnight() -> CardDefinition {
     let text_box = "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token.";
     let nonland = || {
         ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate {
-                not_card_types: vec![CardType::Land],
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonland(),
         })
     };
     CardDefinition {

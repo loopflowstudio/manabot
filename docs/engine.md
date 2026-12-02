@@ -1283,13 +1283,7 @@ graveyard restores Monica Rambeau.
   with you as the actor:
 
   ```rust
-  condition: TriggerCondition::casts(
-      Actor::You,
-      CardPredicate {
-          not_card_types: vec![CardType::Creature],
-          ..Default::default()
-      },
-  ),
+  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
   ```
 
   `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
@@ -1348,6 +1342,65 @@ graveyard restores Monica Rambeau.
   `PrintedCharacteristics` and whether it is a token. Token status is not a
   printed characteristic, so copy effects copy `printed` and never token
   status; a token copy of a card is a token because it was created as one.
+
+### Predicates
+
+A card predicate filters candidates for triggers, targets, static effects and
+zone queries. All populated fields must match. A nonempty `any_of` requires at
+least one matching child. Each child of `none_of` must fail.
+[CardPredicate](../managym/state/src/predicate.rs)
+
+```rust
+// Valkyrie's Call: "nontoken, non-Angel creature"
+let predicate = CardPredicate::creature()
+    .and_not(CardPredicate::token())
+    .and_not(CardPredicate::subtype("Angel"));
+
+// Compound exclusion: "not a flying creature" -> !(creature && flying)
+let not_flying_creature = CardPredicate::excluding(CardPredicate {
+    keyword: Some(Keyword::Flying),
+    ..CardPredicate::creature()
+});
+```
+
+Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
+`nonbasic()` and `nonlegendary()`. Use `nonbasic_land()` to require a land
+as well. Academy describes simple exclusions using phrases such as
+“nontoken” and “without flying” and renders compound exclusions as “not (…)”.
+
+Use `SourceRelation` to compare a candidate with the asking ability's source.
+
+```rust
+// Banner of Kinship: "creatures you control of the chosen type"
+let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
+
+// Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
+let same_name = CardPredicate::namesake();
+```
+
+Every engine matching verb takes an `Asker` that identifies the source context.
+
+```rust
+game.object_matches_predicate(candidate, predicate, Asker::Source(source));
+game.permanent_matches_predicate(permanent, predicate, Asker::Frame(frame));
+game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rules);
+```
+
+- `Source` names the exact source appearance. `Entering` also supplies its
+  prospective entry choice. `Frame` reads the exact source of a resolving
+  ability and keeps that identity across offers and submission.
+- The source's effective name comes from the current layer context or its last
+  known information. A live or prospective source can supply an entry choice.
+  A source with no choice fails the chosen-value check. An unnamed source fails
+  the namesake check.
+- `Rules` identifies an engine-built predicate. `SourceNotKept` identifies
+  an authored predicate evaluated without a retained source.
+  Use `Asker::if_present` when the source may be unavailable during play.
+  The catalog audit rejects source relations in slots that can run without it.
+  [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+- `CardPredicate::matches` checks the whole predicate, including
+  `any_of` and `none_of`, before matching. A missing required source triggers a
+  debug assertion and fails the entire predicate in release builds.
 
 ### Loyalty abilities
 
