@@ -71,55 +71,9 @@ Findings for slice 3:
 - 4 smoke tests (`elemental_world_tests`, `engine_tests::random_smoke_*`) hit the 300 s nextest timeout at machine load ~108; unverified here, left to CI.
 - Not done from the slice-1 list: dedicated `cr_111` rules tests for copies/type changes/`CardPredicate::named` (items 3–5). Copy and layer behavior read `printed.name` unchanged; add if review asks.
 
-### Slice 3 — Native extension rebuild, checkpoint/pilot verification, Academy UI/fixtures & Python tests (~35 min)
+### Slice 3 — done (pass 2, dcfbc86bf + d0d8afb1c)
 
-- **Steps & files:**
-  - Rebuild the native extension (`uv run --extra play maturin develop --manifest-path managym/Cargo.toml --features python` or atomic `.so` rebuild per `AGENTS.md`).
-  - `academy/ui/src/lib/curated-pack.ts` + `academy/ui/src/lib/curated-pack.test.ts`: add `' Token'` fallback in `resolveTreatment` so live `"Ally Token"` / `"Clue Token"` frames retain curated pack treatments while frozen `v2/manifest.json` stays untouched.
-  - Refresh the 5 live `-opening-v1.json` Academy fixtures:
-    `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
-  - Update Python tests asserting bare old token names:
-    - `tests/env/test_game_state_edits.py`
-    - `tests/env/test_hypothesize_decklist.py`
-    - `tests/training/test_format_legality.py`
-    - `tests/semantic/test_current_content.py`
-    - `tests/semantic/test_learning_projection.py`
-    - `tests/verify/test_native_observation_contract.py`
-    - `tests/academy/test_card_faces.py`
-    - `tests/academy/test_decision_surface.py`
-    - `tests/academy/test_explained_changes.py`
-    - `tests/academy/test_loyalty.py`
-    - `tests/academy/test_merchant_payment_recovery.py`
-    - (And check `tests/model/test_checkpoint_binding.py`: add a regression assertion that a checkpoint with old unnamed token keys `"Ally"` and `"Elf Warrior"` rebinds onto `"Ally Token"` and `"Elf Warrior Token"` with identical weights!)
-- **Focused checks:**
-  ```bash
-  uv run python scripts/public_api.py check
-  uv run --extra dev pytest \
-    tests/model/test_pinned_pilot.py \
-    tests/model/test_checkpoint_binding.py \
-    tests/model/test_record_vocabulary.py \
-    tests/model/test_effect_vocabulary.py \
-    tests/model/test_admission.py \
-    tests/model/test_record_coverage.py \
-    tests/test_public_api_contract.py \
-    tests/env/test_game_state_edits.py \
-    tests/env/test_hypothesize_decklist.py \
-    tests/training/test_format_legality.py \
-    tests/semantic/test_current_content.py \
-    tests/semantic/test_learning_projection.py \
-    tests/verify/test_native_observation_contract.py \
-    tests/academy/test_card_faces.py \
-    tests/academy/test_card_art.py \
-    tests/academy/test_curated_pack.py \
-    tests/academy/test_learn_setup.py \
-    tests/academy/test_choice_navigation.py \
-    tests/academy/test_trigger_order.py \
-    tests/academy/test_decision_surface.py \
-    tests/academy/test_explained_changes.py \
-    tests/academy/test_loyalty.py \
-    tests/academy/test_merchant_payment_recovery.py -q
-  npm --prefix academy/ui test -- --run src/lib/curated-pack.test.ts
-  ```
+Rebuilt the extension; Python tests read `"<X> Token"` names and labels (`"Tap Food Token to pay"`, `"Target Ally Token"`); one definition-id observation digest in `test_decision_surface.py` moved; `test_checkpoint_binding` checks old `"Ally"`/`"Elf Warrior"` name and text records rebind onto the renamed rows; Academy fixtures refreshed; `evidence-cr-examples.json` and both `*-cr-examples.json` authored-match receipts re-recorded in place (parent-branch evidence, questions.md #8), parity constants and event digests updated. Passing: public_api check, the Slice 3 pytest list, authored-match authority/parity, `test_learn_evidence` (277 s alone; hit 300 s under `-n 3` load), all 20 `semantic_conformance_tests`. Deferred: curated-pack vitest (no node_modules), `bench_states` comparison for card-perf.
 
 ## 4. Surface Impact, Invariants & Stress States (`card-perf`)
 
