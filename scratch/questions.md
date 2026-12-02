@@ -257,3 +257,10 @@ Reused the synced-main timing and CPU profiles and the final engine's
 uninstrumented timing. Only scratch files changed after that engine build.
 Sampled the final candidate separately so profiling could not affect the
 retired-instruction comparison.
+
+## Compress scope
+
+Kept the reviewed timing of graveyard costs and night-entry replacements.
+The shared payment change removes reserved cards from an ordered candidate
+list. The cast-sequence and copy-entry findings stay with the follow-up work
+in the plan.

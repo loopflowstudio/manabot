@@ -1632,7 +1632,7 @@ managym_state::for_each_keyword!(py_keywords);
 #[pyfunction]
 fn _keyword_names() -> (Vec<&'static str>, usize) {
     (
-        Keyword::ALL.iter().map(|keyword| keyword.name()).collect(),
+        Keyword::NAMES.to_vec(),
         crate::agent::observation::KEYWORD_COUNT,
     )
 }

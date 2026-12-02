@@ -1857,7 +1857,7 @@ fn flashback_from_graveyard_mana_game(
     (game, ogre, think_twice)
 }
 
-fn casts(game: &Game, spell: crate::state::game_object::ObjectId) -> Option<Action> {
+fn cast_offer(game: &Game, spell: crate::state::game_object::ObjectId) -> Option<Action> {
     game.action_space()
         .unwrap()
         .actions
@@ -1873,7 +1873,7 @@ fn flashback_spell_never_pays_for_itself_with_graveyard_mana() {
         // Think Twice is the only graveyard card: it cannot fund its own
         // flashback (CR 601.2a), so no cast is offered.
         let (game, _, think_twice) = flashback_from_graveyard_mana_game(0, floats);
-        assert_eq!(casts(&game, think_twice), None, "{floats:?}");
+        assert_eq!(cast_offer(&game, think_twice), None, "{floats:?}");
     }
 
     let (mut game, ogre, think_twice) = flashback_from_graveyard_mana_game(1, ManaFloats::Off);
@@ -1884,7 +1884,7 @@ fn flashback_spell_never_pays_for_itself_with_graveyard_mana() {
         .iter()
         .find(|object| **object != think_twice)
         .unwrap();
-    let cast = casts(&game, think_twice).expect("castable");
+    let cast = cast_offer(&game, think_twice).expect("castable");
     step_action(&mut game, cast).unwrap();
     for _ in 0..16 {
         if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
@@ -2118,18 +2118,9 @@ fn graveyard_exile_prices_the_output_after_the_exile() {
             otherwise: vec![Effect::add_mana(Mana::parse(otherwise))],
         }];
         game.scenario_refresh_priority().unwrap();
-        assert_eq!(castable(&game, spell), expected, "{then} if nonempty");
-        if !expected {
-            continue;
-        }
-        let cast = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
-            .cloned()
-            .unwrap();
+        let cast = cast_offer(&game, spell);
+        assert_eq!(cast.is_some(), expected, "{then} if nonempty");
+        let Some(cast) = cast else { continue };
         step_action(&mut game, cast).unwrap();
         for _ in 0..8 {
             if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
@@ -2213,14 +2204,6 @@ fn instant_exile_mana_game(
     (game, ogre, spell, graveyard)
 }
 
-fn castable(game: &Game, spell: crate::state::game_object::ObjectId) -> bool {
-    game.action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .any(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
-}
-
 fn offered_cards(game: &Game) -> Vec<crate::state::game_object::ObjectId> {
     game.action_space()
         .unwrap()
@@ -2245,7 +2228,11 @@ fn delve_leaves_the_card_a_graveyard_mana_ability_needs() {
         (&["Lightning Bolt", "Hill Giant", "Hill Giant"][..], true),
     ] {
         let (game, _, spell, _) = instant_exile_mana_game("R", &teval, "Gray Ogre", graveyard);
-        assert_eq!(castable(&game, spell), expected, "{graveyard:?}");
+        assert_eq!(
+            cast_offer(&game, spell).is_some(),
+            expected,
+            "{graveyard:?}"
+        );
     }
 
     let player = PlayerId(0);
@@ -2255,14 +2242,7 @@ fn delve_leaves_the_card_a_graveyard_mana_ability_needs() {
         "Gray Ogre",
         &["Lightning Bolt", "Hill Giant", "Hill Giant"],
     );
-    let cast = game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
-        .cloned()
-        .unwrap();
+    let cast = cast_offer(&game, spell).unwrap();
     step_action(&mut game, cast).unwrap();
     // The Bolt pays the Ogre's exile; only the (interchangeable) Giants are
     // offered to delve.
@@ -2310,15 +2290,7 @@ fn forage_leaves_the_card_a_graveyard_mana_ability_needs() {
     let graveyard = ["Lightning Bolt", "Hill Giant", "Hill Giant", "Hill Giant"];
     let (mut game, ogre, spell, cards) =
         instant_exile_mana_game("B", &["Forest", "Gray Ogre"], "Feed the Cycle", &graveyard);
-    assert!(castable(&game, spell));
-    let cast = game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
-        .cloned()
-        .unwrap();
+    let cast = cast_offer(&game, spell).expect("Feed the Cycle can be cast");
     step_action(&mut game, cast).unwrap();
     let target = game
         .action_space()

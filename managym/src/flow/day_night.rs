@@ -27,7 +27,7 @@ use crate::{
         ability::DayNight,
         card::{Keyword, Keywords, StaticAbility},
         effect::Modification,
-        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
+        game_object::{Object, ObjectId, ObjectKind, PlayerId},
         zone::ZoneType,
     },
 };
@@ -85,37 +85,36 @@ impl Game {
     /// caller matches the transformations as one batch (CR 603.2).
     pub(crate) fn sync_day_night(&mut self) -> bool {
         let mut changed = false;
+        if self.state.turn.day_night.is_none() {
+            let initial = self.with_layer_board(|board| {
+                // Every indexed permanent has at least one bound keyword.
+                if board.day_night_bound.is_empty() {
+                    None
+                } else if board
+                    .day_night_bound
+                    .iter()
+                    .any(|&id| board.view(id).keywords.has(Keyword::Daybound))
+                {
+                    Some(DayNight::Day)
+                } else {
+                    Some(DayNight::Night)
+                }
+            });
+            let Some(initial) = initial else { return false };
+            self.change_day_night(initial);
+            changed = true;
+        }
         loop {
-            let now = self.state.turn.day_night;
-            let (bound, turning) = self.with_layer_board(|board| {
-                let mut bound = Keywords::default();
-                let turning: Vec<PermanentId> = board
+            let turning: Vec<_> = self.with_layer_board(|board| {
+                board
                     .day_night_bound
                     .iter()
                     .copied()
                     .filter(|&id| {
-                        let keywords = board.view(id).keywords;
-                        for keyword in [Keyword::Daybound, Keyword::Nightbound] {
-                            if keywords.has(keyword) {
-                                bound.insert(keyword);
-                            }
-                        }
-                        self.transforms_for(id, keywords, TransformCause::DayNight)
+                        self.transforms_for(id, board.view(id).keywords, TransformCause::DayNight)
                     })
-                    .collect();
-                (bound, turning)
+                    .collect()
             });
-            if now.is_none() {
-                if bound.has(Keyword::Daybound) {
-                    self.change_day_night(DayNight::Day);
-                } else if bound.has(Keyword::Nightbound) {
-                    self.change_day_night(DayNight::Night);
-                } else {
-                    return changed;
-                }
-                changed = true;
-                continue;
-            }
             if turning.is_empty() {
                 return changed;
             }
@@ -153,19 +152,7 @@ impl Game {
         {
             return entry.face;
         }
-        let daybound = if card.form.is_none()
-            && entry.counters.is_empty()
-            && self.state.effects.is_empty()
-            && card.statics.iter().all(preserves_daybound)
-            && [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
-                self.state.zones.size(ZoneType::Command, seat) == 0
-                    && self
-                        .state
-                        .zones
-                        .battlefield_objects(seat)
-                        .iter()
-                        .all(|&id| self.state[id].statics.iter().all(preserves_daybound))
-            }) {
+        let daybound = if self.printed_daybound_applies(card, entry) {
             let printed = card.keywords.has(Keyword::Daybound);
             debug_assert_eq!(
                 printed,
@@ -180,6 +167,24 @@ impl Game {
         } else {
             entry.face
         }
+    }
+
+    /// Whether the printed front face already answers the entry probe. Inspect
+    /// even suppressed statics because adding the entrant can make them apply.
+    fn printed_daybound_applies(&self, card: &Object, entry: &ZoneEntry) -> bool {
+        card.form.is_none()
+            && entry.counters.is_empty()
+            && self.state.effects.is_empty()
+            && card.statics.iter().all(preserves_daybound)
+            && [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
+                self.state.zones.size(ZoneType::Command, seat) == 0
+                    && self
+                        .state
+                        .zones
+                        .battlefield_objects(seat)
+                        .iter()
+                        .all(|&id| self.state[id].statics.iter().all(preserves_daybound))
+            })
     }
 
     /// The keywords `object` would have on the battlefield as `entry`
@@ -201,8 +206,6 @@ impl Game {
     }
 }
 
-/// Check the printed statics, even ones currently suppressed or conditional:
-/// adding the entrant can change which of them apply on the prospective board.
 fn preserves_daybound(ability: &StaticAbility) -> bool {
     match ability {
         StaticAbility::KeywordGrant(grant) => !grant.keywords.has(Keyword::Daybound),

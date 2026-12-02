@@ -51,16 +51,6 @@ pub enum TransformCause {
     DayNight,
 }
 
-/// A change of the face a battlefield object shows that keeps the object
-/// (CR 701.27a, 708.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FormTransition {
-    /// Turn a transforming object over (CR 701.27a).
-    Transform,
-    /// Turn a face-down object face up (CR 708.8).
-    TurnFaceUp,
-}
-
 impl Game {
     pub(crate) fn set_known_hand_count(
         &mut self,
@@ -917,13 +907,12 @@ impl Game {
         entry = entry.for_zone(to_zone);
         if to_zone == ZoneType::Battlefield {
             entry.face = self.night_entry_face(object_id, &entry);
-        }
-        if to_zone == ZoneType::Battlefield
-            && self
+            if self
                 .battlefield_entry_face(object_id, &entry)
                 .is_some_and(PrintedCharacteristics::is_saga)
-        {
-            entry.counters.change(CounterKind::Lore, 1);
+            {
+                entry.counters.change(CounterKind::Lore, 1);
+            }
         }
         ProposedEvent::ZoneMove {
             object_id,
@@ -933,7 +922,7 @@ impl Game {
         }
     }
 
-    /// The face that would enter (CR 712.14). A missing face or an instant
+    /// The face that would enter. A missing face or an instant
     /// or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
     pub(super) fn battlefield_entry_face(
         &self,
@@ -1182,7 +1171,7 @@ impl Game {
                     }
                 }
                 EntryFace::Transformed => {
-                    self.turn_over(object_id, FormTransition::Transform);
+                    self.turn_over(object_id);
                 }
                 EntryFace::Manifested => {
                     self.state[object_id].turn_face_down(MANIFESTED.clone());
@@ -1356,7 +1345,7 @@ impl Game {
         let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
         permanent_state.transforms += 1;
         let object = permanent_state.object;
-        let turned = self.turn_over(object, FormTransition::Transform);
+        let turned = self.turn_over(object);
         debug_assert!(turned, "transform of a permanent that cannot turn over");
         self.emit(GameEvent::PermanentTransformed { permanent });
     }
@@ -1365,7 +1354,7 @@ impl Game {
     /// other: transformability comes from its physical backing (CR 712.9,
     /// 712.10), and an instant or sorcery face is never turned up on the
     /// battlefield (CR 701.27e).
-    pub(crate) fn turnable_faces(&self, object: ObjectId) -> Option<TransformingFaces> {
+    fn turnable_faces(&self, object: ObjectId) -> Option<TransformingFaces> {
         let faces = default_content_pack().transforming_faces(&self.state[object])?;
         (!faces.turned_over().shown().1.types.is_instant_or_sorcery()).then_some(faces)
     }
@@ -1373,17 +1362,12 @@ impl Game {
     /// Change the face a battlefield object shows without making a new
     /// object; false when it cannot ([`Game::turnable_faces`]). Copy
     /// exceptions apply once to the raw face shown (CR 707.9b).
-    pub(crate) fn turn_over(&mut self, object: ObjectId, transition: FormTransition) -> bool {
-        match transition {
-            FormTransition::Transform => {
-                let Some(faces) = self.turnable_faces(object) else {
-                    return false;
-                };
-                self.state[object].show_transforming_face(faces.turned_over());
-                true
-            }
-            FormTransition::TurnFaceUp => self.state[object].turn_face_up(),
-        }
+    fn turn_over(&mut self, object: ObjectId) -> bool {
+        let Some(faces) = self.turnable_faces(object) else {
+            return false;
+        };
+        self.state[object].show_transforming_face(faces.turned_over());
+        true
     }
 
     /// Give `controller` control of a battlefield permanent (CR 108.4): it

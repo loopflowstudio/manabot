@@ -253,7 +253,8 @@ macro_rules! keyword_enum {
 
         impl Keyword {
             /// Every keyword, in serialization order.
-            pub const ALL: [Keyword; [$(stringify!($name)),+].len()] = [$(Self::$variant),+];
+            pub const ALL: [Keyword; Self::NAMES.len()] = [$(Self::$variant),+];
+            pub const NAMES: &'static [&'static str] = &[$(stringify!($name)),+];
 
             /// The serialized name, as learning tokens and effect facts name it.
             pub const fn name(self) -> &'static str {

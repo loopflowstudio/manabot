@@ -438,14 +438,7 @@ pub(super) fn withdraw_card(obligations: &mut [Obligation], card: ObjectId) {
         if let Obligation::Exile { candidates, .. } | Obligation::Delve { candidates, .. } =
             obligation
         {
-            if candidates.contains(&card) {
-                *candidates = candidates
-                    .iter()
-                    .copied()
-                    .filter(|&other| other != card)
-                    .collect::<Vec<_>>()
-                    .into();
-            }
+            exclude_reserved_cards(candidates, &[card]);
         }
     }
 }

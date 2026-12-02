@@ -879,6 +879,14 @@
   const owners = $derived(turnOwners(frame, presentation.events));
   const turnNumber = $derived(activeCursor !== null ? turnAt(presentation.events, activeCursor.seq) ?? boardProjection.turn.turn_number : boardProjection.turn.turn_number);
   const turnStep = $derived(turnNumber === boardProjection.turn.turn_number ? boardProjection.turn.step : null);
+  const turnNotes = $derived.by(() => {
+    if (turnStep === null) return '';
+    const { day_night, creature_died_this_turn } = boardProjection.turn;
+    const notes: string[] = [];
+    if (day_night) notes.push(day_night === 'day' ? 'Day' : 'Night');
+    if (creature_died_this_turn) notes.push('A creature died this turn');
+    return notes.join(' · ');
+  });
   const yourTurn = $derived(turnStep !== null ? boardProjection.turn.active_player_id === boardProjection.agent.id : owners.get(turnNumber) === 'you');
   const track = $derived(phaseTrack(turnStep, stops, yourTurn, onceStops));
   const lines = $derived(boardLines(drawn, presentation.events, activeCursor !== null ? [] : recent.resolved, activeCursor !== null ? null : sinceRevision, pointedTarget));
@@ -1673,7 +1681,7 @@
         <span class="cursor-text" data-testid="cursor-reading">{activeCursorReading}</span><span class="cursor-sep" aria-hidden="true">&nbsp;·&nbsp;</span><button type="button" class="esc-now" data-testid="cursor-now" onclick={clearActiveCursor}>Esc for now</button>
       </p>
     {:else}
-      <p class="turn">{#if turnStep !== null}{[boardProjection.turn.day_night === 'day' ? 'Day' : boardProjection.turn.day_night === 'night' ? 'Night' : null, boardProjection.turn.creature_died_this_turn ? 'A creature died this turn' : null].filter(Boolean).join(' · ')}{/if}</p>
+      <p class="turn">{turnNotes}</p>
     {/if}
     <div class="right">
       {#if connection}

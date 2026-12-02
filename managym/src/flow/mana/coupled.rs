@@ -1154,18 +1154,11 @@ fn withhold(obligation: &mut Obligation, cards: &[ObjectId]) {
     else {
         return;
     };
-    if !candidates.iter().any(|object| cards.contains(object)) {
-        return;
-    }
-    let kept: Vec<_> = candidates
-        .iter()
-        .copied()
-        .filter(|object| !cards.contains(object))
-        .collect();
-    let left = kept.len();
-    *candidates = kept.into();
-    if let Obligation::Delve { remaining, .. } = obligation {
-        *remaining = (*remaining).min(left);
+    if exclude_reserved_cards(candidates, cards) {
+        let left = candidates.len();
+        if let Obligation::Delve { remaining, .. } = obligation {
+            *remaining = (*remaining).min(left);
+        }
     }
 }
 

@@ -468,20 +468,11 @@ impl<'de> serde::Deserialize<'de> for KeywordData {
                 self,
                 mut map: A,
             ) -> Result<KeywordData, A::Error> {
-                const NAMES: [&str; Keyword::ALL.len()] = {
-                    let mut names = [""; Keyword::ALL.len()];
-                    let mut index = 0;
-                    while index < names.len() {
-                        names[index] = Keyword::ALL[index].name();
-                        index += 1;
-                    }
-                    names
-                };
                 let mut keywords = Keywords::default();
                 let mut seen = Keywords::default();
                 while let Some(name) = map.next_key::<String>()? {
                     let keyword = Keyword::named(&name)
-                        .ok_or_else(|| serde::de::Error::unknown_field(&name, &NAMES))?;
+                        .ok_or_else(|| serde::de::Error::unknown_field(&name, Keyword::NAMES))?;
                     if seen.has(keyword) {
                         return Err(serde::de::Error::duplicate_field(keyword.name()));
                     }

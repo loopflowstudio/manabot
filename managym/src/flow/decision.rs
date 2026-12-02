@@ -1660,7 +1660,7 @@ impl Game {
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
-                            self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                            self.state[object].turn_face_up();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().start_round(frame.controller);

@@ -66,33 +66,33 @@ def memory_capacities(limits: ObservationLimits) -> MemoryCapacities:
     )
 
 
-@dataclass(frozen=True, eq=False, slots=True, weakref_slot=True)
+@dataclass(frozen=True, eq=False, slots=True, weakref_slot=True, init=False)
 class Chunk:
     """One exact-byte record run and all companion rows it introduces."""
 
     key: str
     rows: tuple[np.ndarray, ...]
 
-    def __reduce__(self) -> tuple[type, tuple[str, tuple[np.ndarray, ...]]]:
-        return Chunk, (self.key, self.rows)
-
-    def __post_init__(self) -> None:
-        if len(self.rows) != 4 or not 0 < len(self.rows[0]) <= _CHUNK_ROWS:
+    def __init__(self, key: str | None, rows: tuple[np.ndarray, ...]) -> None:
+        """Derive the key from the frozen rows and verify it when restoring."""
+        if len(rows) != len(MEMORY_FIELDS) or not 0 < len(rows[0]) <= _CHUNK_ROWS:
             raise ValueError("invalid decision-memory chunk shape")
-        for key, rows in zip(MEMORY_FIELDS, self.rows, strict=True):
+        for name, block in zip(MEMORY_FIELDS, rows, strict=True):
             if (
-                rows.ndim != 2
-                or rows.shape[1] != MEMORY_WIDTHS[key]
-                or rows.dtype != np.float32
+                block.ndim != 2
+                or block.shape[1] != MEMORY_WIDTHS[name]
+                or block.dtype != np.float32
             ):
                 raise ValueError("invalid decision-memory chunk shape")
-        # Rows already frozen (as `MemoryStore._intern` passes them) keep
-        # their bytes under new headers; others are copied once into
-        # immutable bytes.
-        immutable = tuple(frozen_rows(rows) for rows in self.rows)
-        if chunk_key(immutable) != self.key:
+        immutable = tuple(frozen_rows(block) for block in rows)
+        digest = chunk_key(immutable)
+        if key is not None and digest != key:
             raise ValueError("corrupt decision-memory chunk")
+        object.__setattr__(self, "key", digest)
         object.__setattr__(self, "rows", immutable)
+
+    def __reduce__(self) -> tuple[type, tuple[str, tuple[np.ndarray, ...]]]:
+        return Chunk, (self.key, self.rows)
 
 
 @dataclass
@@ -443,21 +443,19 @@ class MemoryStore:
         self._live_valid = np.zeros((0, 2), np.bool_)
 
     def _intern(self, rows: tuple[np.ndarray, ...]) -> Chunk:
-        """The one chunk holding `rows`, freezing them at most once: the key,
-        the collision check and a new chunk all read the same frozen blocks."""
-        blocks = tuple(frozen_rows(block) for block in rows)
-        key = chunk_key(blocks)
-        previous = self._chunks.get(key)
+        chunk = Chunk(
+            None, tuple(np.asarray(block, dtype=np.float32) for block in rows)
+        )
+        previous = self._chunks.get(chunk.key)
         if previous is not None:
             if any(
                 a.shape != b.shape
                 or not np.array_equal(a.view(np.uint8), b.view(np.uint8))
-                for a, b in zip(previous.rows, blocks, strict=True)
+                for a, b in zip(previous.rows, chunk.rows, strict=True)
             ):
                 raise ValueError("decision-memory chunk hash collision")
             return previous
-        chunk = Chunk(key, blocks)
-        self._chunks[key] = chunk
+        self._chunks[chunk.key] = chunk
         return chunk
 
     def _append(self, previous: Tail | None, chunk: Chunk) -> Tail:
@@ -755,7 +753,7 @@ def archive_memory(
         tuple(chunks),
         # Independent headers over the chunks' immutable bytes: an archive
         # shares storage with the live store, never array shapes.
-        tuple(tuple(frozen_rows(block) for block in c.rows) for c in chunks.values()),
+        tuple(tuple(block.view() for block in c.rows) for c in chunks.values()),
         np.array(offsets, np.int64),
         np.array(references, np.int64),
     )
@@ -796,11 +794,12 @@ def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
         raise ValueError("missing decision-memory chunks")
     chunks: list[Chunk] = []
     for key, rows in zip(archive.keys, archive.chunks, strict=True):
-        if (
-            len(rows) == 4
+        legacy_width = (
+            len(rows) == len(MEMORY_FIELDS)
             and rows[0].ndim == 2
             and rows[0].shape[1] == _ARCHIVED_RECORD_WIDTH
-        ):
+        )
+        if legacy_width:
             if key != chunk_key(rows):
                 raise ValueError("corrupt decision-memory chunk")
             records = np.zeros(
@@ -808,7 +807,6 @@ def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
             )
             records[:, :_ARCHIVED_RECORD_WIDTH] = rows[0]
             rows = (records, *rows[1:])
-            key = chunk_key(rows)
         if (
             len(rows) != 4
             or any(
@@ -826,7 +824,7 @@ def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
         if any(len(a) != len(b) for a, b in zip(live, rows, strict=True)):
             raise ValueError("invalid decision-memory chunk padding")
         chunk = store._intern(rows)
-        if key != chunk.key:
+        if not legacy_width and key != chunk.key:
             raise ValueError("corrupt decision-memory chunk")
         chunks.append(chunk)
     offsets, refs = archive.offsets, archive.indexes

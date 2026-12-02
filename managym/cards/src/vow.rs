@@ -80,10 +80,9 @@ fn werewolf(
     }
 }
 
-/// A werewolf's back face: a Werewolf creature with a color indicator.
-fn night_face(
+fn creature_face(
     name: &str,
-    colors: &[Color],
+    subtypes: &[&str],
     power: i32,
     toughness: i32,
     text_box: &str,
@@ -91,16 +90,42 @@ fn night_face(
     PrintedCharacteristics {
         name: name.into(),
         types: CardTypes::new([CardType::Creature]),
-        subtypes: vec!["Werewolf".into()],
+        subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
         power: Some(power),
         toughness: Some(toughness),
-        color_override: Some(Colors::from_iter(colors.iter().copied())),
         text_box: text_box.into(),
         ..Default::default()
     }
 }
 
-/// A werewolf's front face: a Human Werewolf creature card.
+fn creature(
+    name: &str,
+    mana_cost: &str,
+    subtypes: &[&str],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        mana_cost: Some(ManaCost::parse(mana_cost)),
+        ..creature_face(name, subtypes, power, toughness, text_box)
+    }
+}
+
+fn back_face(
+    name: &str,
+    colors: &[Color],
+    subtypes: &[&str],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        color_override: Some(Colors::from_iter(colors.iter().copied())),
+        ..creature_face(name, subtypes, power, toughness, text_box)
+    }
+}
+
 fn day_face(
     name: &str,
     mana_cost: &str,
@@ -108,16 +133,24 @@ fn day_face(
     toughness: i32,
     text_box: &str,
 ) -> PrintedCharacteristics {
-    PrintedCharacteristics {
-        name: name.into(),
-        mana_cost: Some(ManaCost::parse(mana_cost)),
-        types: CardTypes::new([CardType::Creature]),
-        subtypes: vec!["Human".into(), "Werewolf".into()],
-        power: Some(power),
-        toughness: Some(toughness),
-        text_box: text_box.into(),
-        ..Default::default()
-    }
+    creature(
+        name,
+        mana_cost,
+        &["Human", "Werewolf"],
+        power,
+        toughness,
+        text_box,
+    )
+}
+
+fn night_face(
+    name: &str,
+    colors: &[Color],
+    power: i32,
+    toughness: i32,
+    text_box: &str,
+) -> PrintedCharacteristics {
+    back_face(name, colors, &["Werewolf"], power, toughness, text_box)
 }
 
 const DAYBOUND: &str =
@@ -486,13 +519,8 @@ fn wolfkin_outcast() -> CardDefinition {
     )
 }
 
-/// "Whenever this creature attacks, it deals N damage to each of up to one
-/// target creature, up to one target player, and/or up to one target
-/// planeswalker": three independent target clauses (CR 601.2c).
-/// "It deals N damage to each of up to one target creature, up to one target
-/// player, and/or up to one target planeswalker": three independent clauses,
-/// then one simultaneous damage event over the targets still legal (CR 608.2c),
-/// so lifelink and damage triggers see one batch.
+/// Choose the three optional targets independently (CR 601.2c), then deal
+/// damage to the remaining legal targets in one batch (CR 608.2b).
 fn arsonist_attack(amount: i32) -> Ability {
     let planeswalker = TargetSpec::Permanent {
         predicate: CardPredicate {
@@ -516,8 +544,6 @@ fn arsonist_attack(amount: i32) -> Ability {
                 requirement: TargetRequirement::up_to(1, planeswalker),
                 effects: vec![],
             },
-            // One damage event to whichever targets were chosen and are
-            // still legal, after all three clauses (CR 120.3, 608.2b).
             Effect::Simultaneously {
                 effects: (0..3)
                     .map(|clause| Effect::deal_damage(amount, ObjectSelector::ClauseTarget(clause)))
@@ -651,17 +677,15 @@ fn howlpack_piper() -> CardDefinition {
         effects: vec![
             Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield),
             Effect::If {
-                condition: Condition::Compare {
-                    left: Box::new(
-                        ObjectSelector::Matching {
-                            of: Box::new(ObjectSelector::Moved),
-                            predicate: wolf_or_werewolf(),
-                        }
-                        .count(),
-                    ),
-                    op: CompareOp::Ge,
-                    right: Box::new(EffectValue::Fixed(1)),
-                },
+                condition: Condition::compare(
+                    ObjectSelector::Matching {
+                        of: Box::new(ObjectSelector::Moved),
+                        predicate: wolf_or_werewolf(),
+                    }
+                    .count(),
+                    CompareOp::Ge,
+                    1,
+                ),
                 then: vec![Effect::untap(ObjectSelector::This)],
                 otherwise: vec![],
             },
@@ -723,12 +747,6 @@ fn concealing_curtains() -> CardDefinition {
         key: "vow.concealing_curtains",
         scryfall_id: "612b2e6e-fe8d-49ad-b845-6fa7fa59ffd1",
         printed: PrintedCharacteristics {
-            name: "Concealing Curtains".into(),
-            mana_cost: Some(ManaCost::parse("{B}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Wall".into()],
-            power: Some(0),
-            toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{B}"),
@@ -736,16 +754,9 @@ fn concealing_curtains() -> CardDefinition {
                 effects: vec![Effect::TransformSource],
                 ..Default::default()
             }],
-            text_box: curtains.into(),
-            ..Default::default()
+            ..creature("Concealing Curtains", "{B}", &["Wall"], 0, 4, curtains)
         },
         back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Revealing Eye".into(),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Eye".into(), "Horror".into()],
-            power: Some(3),
-            toughness: Some(4),
-            color_override: Some(Colors::from_iter([Color::Black])),
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Transforms {
@@ -768,8 +779,14 @@ fn concealing_curtains() -> CardDefinition {
                     }]),
                 ],
             }],
-            text_box: eye.into(),
-            ..Default::default()
+            ..back_face(
+                "Revealing Eye",
+                &[Color::Black],
+                &["Eye", "Horror"],
+                3,
+                4,
+                eye,
+            )
         })),
     }
 }
@@ -963,12 +980,6 @@ fn kessig_wolfrider() -> CardDefinition {
         key: "vow.kessig_wolfrider",
         scryfall_id: "180b1a4f-c071-4742-9c57-9d775be0ed4f",
         printed: PrintedCharacteristics {
-            name: "Kessig Wolfrider".into(),
-            mana_cost: Some(ManaCost::parse("{R}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Human".into(), "Knight".into()],
-            power: Some(1),
-            toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
@@ -980,8 +991,14 @@ fn kessig_wolfrider() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.wolf_3_2_r", 1)],
                 ..Default::default()
             }],
-            text_box: text_box.into(),
-            ..Default::default()
+            ..creature(
+                "Kessig Wolfrider",
+                "{R}",
+                &["Human", "Knight"],
+                1,
+                2,
+                text_box,
+            )
         },
         back_face: None,
     }
@@ -993,12 +1010,6 @@ fn voltaic_visionary() -> CardDefinition {
         key: "vow.voltaic_visionary",
         scryfall_id: "a8b85386-462b-46f8-9412-fd47ed1dc1da",
         printed: PrintedCharacteristics {
-            name: "Voltaic Visionary".into(),
-            mana_cost: Some(ManaCost::parse("{1}{R}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Human".into(), "Wizard".into()],
-            power: Some(3),
-            toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PlaysExiledWithThis { who: Actor::You },
                 intervening_if: None,
@@ -1024,21 +1035,27 @@ fn voltaic_visionary() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            text_box: front.into(),
-            ..Default::default()
+            ..creature(
+                "Voltaic Visionary",
+                "{1}{R}",
+                &["Human", "Wizard"],
+                3,
+                1,
+                front,
+            )
         },
         back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Volt-Charged Berserker".into(),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Human".into(), "Berserker".into()],
-            power: Some(4),
-            toughness: Some(3),
-            color_override: Some(Colors::from_iter([Color::Red])),
             statics: vec![StaticAbility::BlockRestriction(
                 BlockRestriction::CantBlock(CardPredicate::default()),
             )],
-            text_box: "This creature can't block.".into(),
-            ..Default::default()
+            ..back_face(
+                "Volt-Charged Berserker",
+                &[Color::Red],
+                &["Human", "Berserker"],
+                4,
+                3,
+                "This creature can't block.",
+            )
         })),
     }
 }
@@ -1046,49 +1063,6 @@ fn voltaic_visionary() -> CardDefinition {
 // ---------------------------------------------------------------------------
 // Wolves and transforming humans
 // ---------------------------------------------------------------------------
-
-/// A creature card with one face: `name`, `mana_cost`, subtypes and
-/// power/toughness.
-fn creature(
-    name: &str,
-    mana_cost: &str,
-    subtypes: &[&str],
-    power: i32,
-    toughness: i32,
-    text_box: &str,
-) -> PrintedCharacteristics {
-    PrintedCharacteristics {
-        name: name.into(),
-        mana_cost: Some(ManaCost::parse(mana_cost)),
-        types: CardTypes::new([CardType::Creature]),
-        subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
-        power: Some(power),
-        toughness: Some(toughness),
-        text_box: text_box.into(),
-        ..Default::default()
-    }
-}
-
-/// The colored back face of a transforming creature card.
-fn back_face(
-    name: &str,
-    color: Color,
-    subtypes: &[&str],
-    power: i32,
-    toughness: i32,
-    text_box: &str,
-) -> PrintedCharacteristics {
-    PrintedCharacteristics {
-        name: name.into(),
-        types: CardTypes::new([CardType::Creature]),
-        subtypes: subtypes.iter().map(|&subtype| subtype.into()).collect(),
-        power: Some(power),
-        toughness: Some(toughness),
-        color_override: Some(Colors::from_iter([color])),
-        text_box: text_box.into(),
-        ..Default::default()
-    }
-}
 
 /// "At the beginning of your end step, if [condition], transform this creature."
 fn end_step_transform(condition: Condition) -> Ability {
@@ -1156,7 +1130,7 @@ fn ragged_recluse() -> CardDefinition {
             }],
             ..back_face(
                 "Odious Witch",
-                Color::Black,
+                &[Color::Black],
                 &["Human", "Warlock"],
                 3,
                 3,
@@ -1464,7 +1438,7 @@ fn desperate_farmer() -> CardDefinition {
             keywords: lifelink,
             ..back_face(
                 "Depraved Harvester",
-                Color::Black,
+                &[Color::Black],
                 &["Human", "Knight"],
                 4,
                 3,
@@ -1512,7 +1486,7 @@ fn panicked_bystander() -> CardDefinition {
             activated_abilities: vec![gains_until_end_of_turn("{1}{B}", Keyword::Deathtouch)],
             ..back_face(
                 "Cackling Culprit",
-                Color::Black,
+                &[Color::Black],
                 &["Human", "Rogue"],
                 3,
                 5,
@@ -1555,7 +1529,7 @@ fn ulvenwald_oddity() -> CardDefinition {
             )],
             ..back_face(
                 "Ulvenwald Behemoth",
-                Color::Green,
+                &[Color::Green],
                 &["Beast", "Horror"],
                 8,
                 8,

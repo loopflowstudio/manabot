@@ -909,6 +909,16 @@ impl ManaActivationKind {
     }
 }
 
+/// Sibling payment branches share candidates in offer order. Copy a list
+/// only when this branch actually removes a reserved card.
+fn exclude_reserved_cards(candidates: &mut Arc<Vec<ObjectId>>, reserved: &[ObjectId]) -> bool {
+    if !candidates.iter().any(|card| reserved.contains(card)) {
+        return false;
+    }
+    Arc::make_mut(candidates).retain(|card| !reserved.contains(card));
+    true
+}
+
 /// The player chooses `count` graveyard cards on the activation's own step.
 /// The planner shares the ordered candidates across branches to prove payment.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2899,8 +2909,7 @@ impl PaymentModel<'_> {
             .iter()
             .filter(|obligation| matches!(obligation, Obligation::Delve { .. }))
             .count();
-        if delves == 0
-            || delves > 1
+        if delves != 1
             || obligations
                 .iter()
                 .any(|obligation| matches!(obligation, Obligation::Exile { .. }))
@@ -2959,15 +2968,7 @@ impl PaymentModel<'_> {
                 .iter_mut()
                 .filter_map(|ability| ability.exile.as_mut())
             {
-                if taken(exile) {
-                    exile.candidates = exile
-                        .candidates
-                        .iter()
-                        .copied()
-                        .filter(|object| !cards.contains(object))
-                        .collect::<Vec<_>>()
-                        .into();
-                }
+                exclude_reserved_cards(&mut exile.candidates, cards);
             }
         }
     }
