@@ -1,0 +1,62 @@
+<h1>MTG-624 QA: real games on the branch engine and the merge-base engine</h1>
+
+<p>Release wheels were built from this branch (<code>25334d2e7</code>) and from its merge base
+(<code>cbcfcdc92</code>), plus a debug wheel of the branch. One seeded random-action script played
+the same games on each engine and hashed every decision's <code>obs.toJSON()</code>.
+Scripts are in <code>.runs/qa/</code> (<code>diff_games.py</code>, <code>describe.py</code>, <code>trace.py</code>).</p>
+
+<h2>1. Same seeded games, branch vs base (release)</h2>
+<p>1,000 games, 209,099 decisions. Cohorts of 250 games each: authored <code>elemental-world-v2</code>, authored
+<code>ur-lessons-vs-gw-allies</code>, decks built around the 79 playable cards this branch edited
+(5 of each basic plus 3 copies of 12 sampled cards), and random whole-pool decks.</p>
+<pre>
+elemental-world-v2        250/250 identical observations
+ur-lessons-vs-gw-allies   250/250 identical
+touched cards             250/250 identical
+whole pool                241/250 identical; 9 differ, all with identical lengths and outcomes
+</pre>
+<p><code>state_digest()</code> differs from the first decision in every game because it folds in the content
+digest, which this branch changes on purpose. That's why the comparison hashes observations only.</p>
+
+<h3>The 9 differing games</h3>
+<p>8 of them differ only in shared-effect <code>program</code> token arrays. Base always serialized an empty
+<code>not_card_types</code> (no <code>skip_serializing_if</code>), so every active effect carrying a <code>CardPredicate</code>
+had three more tokens. The plan retires that field. Example from pool/54, Jace's Machinations:</p>
+<pre>
+branch: [3,1619839036] [1,1939567988] [2,1244539362] [3,2014472587] [2,1231946292] [1,1884094343] [1,942127386] [2,1154548067] ...  (15 tokens)
+base:   ... [1,1884094343] [1,942127386] [2,1365079271=not_card_types] [1,1884094343] [1,942127386] [2,1154548067] ...  (18 tokens)
+</pre>
+<p>Sources seen: Jace's Machinations, Agent of Treachery, Ba Sing Se, Invasion Tactics, Ashroot Animist, Bofur.
+With <code>program</code> removed, these 8 games are byte-identical at every decision.</p>
+<p>pool/152 also differs in one description. Sakashima of a Thousand Faces' copy exception renders Rust
+<code>Debug</code> output on both engines; only the field names inside it changed:</p>
+<pre>
+This gains a static ability: StateBasedActionDoesntApply { action: LegendRule, scope: YouControl(CardPredicate {
+  source_relation: None, named: None, keyword: None, ... none_of: [], ... }) }
+</pre>
+<p>That leak predates this branch. Base prints the same <code>{ability:?}</code>:</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="1966-1971"></lf-file>
+<p>Once <code>program</code> and that description are excluded, pool/152 matches at all 440 decisions.</p>
+
+<h2>2. What a viewer sees for each edited card</h2>
+<p>Each of the 79 playable edited cards went into a fresh game. The game was stepped to the first priority decision,
+the card was placed on the battlefield with <code>edit_game_state</code>, and <code>toJSON()</code>,
+<code>permanent_details_json(0)</code> and <code>decision_context_json(0)</code> were dumped.
+The 62 permanents are byte-identical between engines. The 17 instants and sorceries refuse the
+battlefield move; their play is covered by the game cohorts.</p>
+
+<h2>3. Debug engine with assertions live</h2>
+<p>120 games, 26,962 decisions on the debug wheel, 30 per cohort (including 30 on touched-card decks).
+Every game finished; no missing-source <code>debug_assert!</code> fired. The 30 elemental games match the release digests.</p>
+
+<h2>4. Released checkpoint</h2>
+<p><code>tests/model/test_pinned_pilot.py</code> and <code>test_checkpoint_binding.py</code> on the rebuilt branch extension:
+10 passed. The pinned pilot replays all 109 decisions without re-recording.</p>
+
+<h2>What works, what wasn't reached, what's wrong</h2>
+<ul>
+  <li><b>Works:</b> play, offers, outcomes and Academy-visible card text are unchanged across 1,000 seeded games and 62 edited permanents, and debug assertions stay quiet in real play.</li>
+  <li><b>Changed by design:</b> stored checkpoints get 3-token-shorter effect programs at positions with an active predicate-bearing effect. The pinned pilot has no such effect, so its identical probabilities do not cover these positions.</li>
+  <li><b>Pre-existing, not fixed here:</b> <code>ability_description.rs:1969</code> shows Rust <code>Debug</code> text for a granted static ability (Sakashima). Recorded in <code>scratch/questions.md</code>.</li>
+  <li><b>Not reached:</b> the Academy browser UI. Its card text comes from the same <code>permanent_details_json</code>, which was compared directly. The TLA pool-corpus builds were not fetched; the touched-card and whole-pool cohorts stand in for them.</li>
+</ul>
