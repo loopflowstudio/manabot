@@ -1,30 +1,25 @@
 from dataclasses import fields, replace
+from random import Random
 
 import pytest
 import torch
 from torch import Tensor
 
+from experiments.scene_mode_binding import examples, shuffle_scene
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import SceneInput
-from manabot.semantic.text_observation import capture_text_decision
+from manabot.verify.scene_modes import (
+    AZULA,
+    EPIPHANY,
+    ModalSpell,
+    announce,
+    choices,
+    choose,
+    pay,
+)
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-
-
-def choices(env: managym.Env) -> list[str]:
-    return [action.description for action in capture_text_decision(env).actions]
-
-
-def choose(env: managym.Env, description: str) -> int:
-    index = next(i for i, label in enumerate(choices(env)) if description in label)
-    env.step(index)
-    return index
-
-
-def pay(env: managym.Env) -> None:
-    if "Pay the offered cost" in choices(env):
-        choose(env, "Pay the offered cost")
 
 
 @pytest.fixture(scope="module")
@@ -34,28 +29,15 @@ def policy() -> ScenePolicy:
         return ScenePolicy(32, 4)
 
 
-@pytest.mark.parametrize(
-    ("spell", "mana", "modes"),
-    [
-        ("Azula Always Lies", ("Swamp",) * 2, (1, 2)),
-        ("Sublime Epiphany", ("Island",) * 6, (3, 4)),
-    ],
-)
+@pytest.mark.parametrize("spell", [AZULA, EPIPHANY], ids=lambda spell: spell.name)
 def test_swapping_targets_exchanges_their_printed_instructions(
-    policy: ScenePolicy, spell: str, mana: tuple[str, ...], modes: tuple[int, int]
+    policy: ScenePolicy, spell: ModalSpell
 ) -> None:
     creatures = ("Gray Ogre", "Hill Giant")
     env = priority_root(
-        (spell, "Counterspell"), mana + creatures + ("Island", "Island")
+        (spell.name, "Counterspell"), spell.lands + creatures + ("Island", "Island")
     )
-    choose(env, spell)
-    bullets = []
-    for mode in modes:
-        offers = observe(env).offers
-        index = choose(env, f"mode {mode}.")
-        bullets.append(offers[index].operands[0].program)
-    if any("Finish choosing modes" in label for label in choices(env)):
-        choose(env, "Finish choosing modes")
+    bullets = announce(env, spell)
     assert bullets[0] != bullets[1]
 
     ends = []
@@ -86,26 +68,10 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     rows = [policy.encode_rows(p, policy.encode_programs(p)) for p in ends]
     for row in [source, *left.arrow_target]:
         assert not torch.allclose(rows[0][row], rows[1][row], atol=1e-7, rtol=0)
-    # Reverse physical object rows and offer order, keeping the prompt last.
-    n = len(left.row_text) - 1
-    order = torch.cat((torch.arange(n - 1, -1, -1), torch.tensor([n])))
-    last = len(left.actions) - 1
-    permuted = replace(
-        left,
-        row_text=left.row_text[order],
-        row_role=left.row_role[order],
-        row_values=left.row_values[order],
-        row_cards=left.row_cards[order],
-        arrow_source=order[left.arrow_source],
-        arrow_target=order[left.arrow_target],
-        focus_row=order[left.focus_row],
-        operand_offer=last - left.operand_offer,
-        focus_offer=last - left.focus_offer,
-        actions=left.actions[::-1],
-    )
+    permuted = shuffle_scene(left, seed=609)
     logits, value = policy(left)
     scores, estimate = policy(permuted)
-    torch.testing.assert_close(scores, logits.flip(0))
+    torch.testing.assert_close(scores, logits[list(permuted.actions)])
     torch.testing.assert_close(estimate, value)
     assert permuted.actions[int(scores.argmax())] == left.actions[int(logits.argmax())]
 
@@ -116,6 +82,39 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         blank = replace(p, arrow_text=torch.full_like(p.arrow_text, len(programs) - 1))
         controls.append(policy.encode_rows(blank, programs))
     torch.testing.assert_close(*controls)
+
+
+def test_probe_labels_follow_the_first_mode_after_permutation(
+    policy: ScenePolicy,
+) -> None:
+    for pair in examples(policy, EPIPHANY, ("Gray Ogre", "Hill Giant"), Random(2)):
+        left, left_target, right, right_target = pair
+        for a, b in ((left, right), (left_target, right_target)):
+            assert a.action != b.action and a.scene.actions == b.scene.actions
+            torch.testing.assert_close(
+                a.scene.arrow_target, b.scene.arrow_target.flip(0)
+            )
+            # Removing the instructions must erase the evidence for opposite labels.
+            blanks = [
+                replace(
+                    e.scene,
+                    arrow_text=torch.full_like(e.scene.arrow_text, e.scene.sizes[0]),
+                )
+                for e in (a, b)
+            ]
+            torch.testing.assert_close(policy(blanks[0]), policy(blanks[1]))
+        for e in (left_target, right_target):
+            focus = e.scene.focus_row[
+                e.scene.focus_offer == e.scene.actions.index(e.action)
+            ]
+            torch.testing.assert_close(focus, e.scene.arrow_target[:1])
+        for e in (left, right):
+            tapped = e.scene.row_values[e.scene.arrow_target, 4].tolist()
+            assert sorted(tapped) == [0, 1]
+            # Counterspell focuses its card. Pass has no focus.
+            assert (e.scene.actions.index(e.action) in e.scene.focus_offer) == bool(
+                tapped[0]
+            )
 
 
 def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
