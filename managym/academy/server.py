@@ -27,6 +27,7 @@ from fastapi import (
     FastAPI,
     HTTPException,
     Query,
+    Request,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -4248,14 +4249,25 @@ def card_art_credits(
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
 
 
-def _art_response(path: Path | None) -> Response:
+IMMUTABLE = "public, max-age=31536000, immutable"
+# Which printing a name shows can change with the catalog (a token renamed, a
+# name gaining a second definition), so the browser asks again each time and
+# gets 304 while the image is unchanged.
+REVALIDATE = "no-cache"
+
+
+def _art_response(
+    path: Path | None, cache_control: str, request: Request | None = None
+) -> Response:
     if path is None:
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
-    return FileResponse(
-        path,
-        media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
-    )
+    # Images are stored by printing (`<scryfall id>-<kind>.jpg`), so the file
+    # name is the content's identity.
+    etag = f'"{path.name}"'
+    headers = {"ETag": etag, "Cache-Control": cache_control}
+    if request is not None and request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type="image/jpeg", headers=headers)
 
 
 @app.get("/api/card-faces")
@@ -4269,14 +4281,17 @@ def get_card_faces(
 
 @app.get("/api/card-art/back.jpg")
 def card_back() -> Response:
-    return _art_response(card_art().back())
+    return _art_response(card_art().back(), IMMUTABLE)
 
 
 @app.get("/api/card-art/{kind}/{slug}.jpg")
 def card_image(
-    kind: Literal["art", "full"], slug: str, of: NameRequest = "object"
+    request: Request,
+    kind: Literal["art", "full"],
+    slug: str,
+    of: NameRequest = "object",
 ) -> Response:
-    return _art_response(card_art().image(slug, kind, of))
+    return _art_response(card_art().image(slug, kind, of), REVALIDATE, request)
 
 
 @app.get("/api/opponents")

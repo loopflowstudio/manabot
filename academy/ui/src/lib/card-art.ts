@@ -13,7 +13,9 @@ export const CARD_BACK_URL = '/api/card-art/back.jpg';
 
 export function artUrl(name: string, kind: 'art' | 'full' = 'art', of: NameRequest = 'object'): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `/api/card-art/${kind}/${slug}.jpg${of === 'card' ? '?of=card' : ''}`;
+  // The request kind is part of the URL, so an image cached for one kind is
+  // never reused for the other (or for a URL from before `of` existed).
+  return `/api/card-art/${kind}/${slug}.jpg?of=${of}`;
 }
 
 export function loadArt(url: string, name?: string, of: NameRequest = 'object'): Promise<boolean> {

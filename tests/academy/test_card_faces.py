@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from managym.academy import server
+from managym.academy import card_faces, server
 
 
 def test_faces_print_cost_type_line_and_keywords_for_requested_names() -> None:
@@ -120,3 +120,26 @@ def test_a_card_request_never_answers_a_token() -> None:
         seen = client.get("/api/card-faces", params={"names": ["Cadet"]}).json()
     assert faces == {}
     assert seen["Cadet"]["type_line"] == "Token Creature — Wizard Soldier"
+
+
+def test_definitions_join_their_printings_by_definition_id() -> None:
+    """Each Beast Token keeps its own printing and face; an emblem is found by
+    the label a viewer sees though its rules name is empty; a back face is no
+    deck entry."""
+    beasts = card_faces.definitions_by_label()["Beast Token"]
+    printed = {
+        (
+            item.match.face["power"],
+            tuple(item.match.face["keywords"] or []),
+        ): item.match.printing
+        for item in beasts
+    }
+    assert printed == {
+        (3, ()): "d02d5670-fff3-4011-8e45-e6843e4e8988",
+        (4, ()): "ce45e037-5efb-4735-afee-12d7dc3127d1",
+        (4, ("trample",)): "859bda9a-fa90-4ad3-b0c1-6fc62e27c12f",
+    }
+    assert card_faces.name_match("Emblem — Vivien Reid", "object") is not None
+    assert card_faces.name_match("", "object") is None
+    assert card_faces.name_match("Avatar Kuruk", "object") is not None
+    assert card_faces.name_match("Avatar Kuruk", "card") is None

@@ -6,7 +6,7 @@
    * The floating preview and the docked pane both render this.
    */
   import { artUrl, loadArt } from '$lib/card-art';
-  import { cardFace } from '$lib/card-faces.svelte';
+  import { cardFace, nameRequest } from '$lib/card-faces.svelte';
   import type { CardState, PermanentState } from '$lib/types';
   import { counterTerms, labelText, ptProvenance, signed } from './inspect';
   import { badgeReading, badgesOf, type Badge } from './badges';
@@ -29,7 +29,9 @@
 
   let { name, text, permanent = null, card = null, castTerms = [], blocks = null, enteredUnder = null, art = 128 }: Props = $props();
 
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name));
+  // A known card in hand is its deck entry; anything else may share its name.
+  const of = $derived(nameRequest(card, permanent));
+  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
   const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :
     (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), printed: true })));
   const abilities = $derived(badges.filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
@@ -37,12 +39,12 @@
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
   const printedLoyalty = $derived(permanent?.printed_loyalty ?? card?.printed_loyalty);
   const plain = $derived(!permanent && card?.types.is_creature ? `${card.power}/${card.toughness}` : face?.power != null && !permanent ? `${face.power}/${face.toughness}` : null);
-  const url = $derived(artUrl(name));
+  const url = $derived(artUrl(name, 'art', of));
   let loaded = $state<string | null>(null);
   $effect(() => {
     const requested = url;
     let active = true;
-    void loadArt(requested, name).then(ok => { if (active && ok) loaded = requested; });
+    void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
     return () => { active = false; };
   });
 </script>

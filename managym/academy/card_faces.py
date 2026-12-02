@@ -15,7 +15,6 @@ means, shared by faces, art images and art credits (`card_art`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from functools import cache
 import json
 from typing import Any, Literal, NamedTuple, TypedDict
@@ -158,64 +157,55 @@ class NameMatch(NamedTuple):
     printing: str | None
 
 
-@dataclass
-class NamedDefinitions:
-    """The definitions sharing one printed name, split by kind."""
+class CatalogDefinition(NamedTuple):
+    """One definition: its pool row's kind and deck eligibility joined to its face."""
 
-    card: NameMatch | None = None
-    tokens: list[NameMatch] = field(default_factory=list)
+    deck_entry: bool
+    match: NameMatch
 
 
 @cache
-def definitions_by_name() -> dict[str, NamedDefinitions]:
-    """Every defined face and its printing by printed name.
+def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
+    """Every definition by the label a viewer sees it under.
 
-    The face table (`card_definitions_json`) and the printing table
-    (`content_pool`) list the same definitions in different orders and share
-    no key, so each is grouped by name and kind. A token printing is kept only
-    for a name one token carries; several are only ever answered together.
-    Back faces and other non-token definitions count with cards; a name's
-    first card wins.
+    The pool (`content_pool`) and the face table (`card_definitions_json`)
+    join on `card_def_id`, the face table's index. Labels are pool registry
+    names, so an emblem keeps "Emblem — Vivien Reid" though its rules name is
+    empty. A deck entry is a non-fixture card (back faces, tokens, emblems and
+    meld results never are).
     """
-    faces: dict[tuple[str, bool], list[CardFace]] = {}
-    for definition in json.loads(managym.card_definitions_json()):
-        faces.setdefault((definition["name"], definition["is_token"]), []).append(
-            face(definition)
-        )
-    printings: dict[tuple[str, bool], list[str | None]] = {}
+    faces = json.loads(managym.card_definitions_json())
+    out: dict[str, list[CatalogDefinition]] = {}
     for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
-        key = (row["registry_name"], row["kind"] == "token")
-        printings.setdefault(key, []).append(row["scryfall_id"])
-    out: dict[str, NamedDefinitions] = {}
-    for (name, is_token), matches in faces.items():
-        ids = printings.get((name, is_token), [])
-        entry = out.setdefault(name, NamedDefinitions())
-        if is_token:
-            printing = ids[0] if len(ids) == 1 else None
-            entry.tokens = [NameMatch(match, printing) for match in matches]
-        else:
-            entry.card = NameMatch(matches[0], next(filter(None, ids), None))
+        definition = CatalogDefinition(
+            deck_entry=row["kind"] == "card" and not row["fixture"],
+            match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
+        )
+        out.setdefault(row["registry_name"], []).append(definition)
     return out
 
 
 def name_match(name: str, request: NameRequest) -> NameMatch | None:
     """The one match decision behind faces, art and credits.
 
-    A `card` request gets the card of that name. An `object` request gets the
-    definition when only one carries the name, and otherwise (Ajani's
-    Pridemate the card and the token, three Beast Tokens) only the fields they
-    all print, with no printing. A retired token name ("Ally") resolves as the
-    name its definitions carry now; the label itself is unchanged.
+    A `card` request gets the deck entry of that name, never a back face or
+    token. An `object` request gets the definition when only one carries the
+    label, and otherwise (Ajani's Pridemate the card and the token, three
+    Beast Tokens) only the fields they all print, with no printing. A retired
+    token name ("Ally") resolves as the name its definitions carry now; the
+    label itself is unchanged.
     """
-    known = definitions_by_name()
-    entry = known.get(name)
-    if entry is None and name in renamed_token_names():
-        entry = known.get(renamed_token_names()[name])
-    if entry is None:
+    known = definitions_by_label()
+    definitions = known.get(name)
+    if definitions is None and name in renamed_token_names():
+        definitions = known.get(renamed_token_names()[name])
+    if definitions is None:
         return None
     if request == "card":
-        return entry.card
-    matches = ([entry.card] if entry.card else []) + entry.tokens
+        definitions = [item for item in definitions if item.deck_entry]
+    matches = [item.match for item in definitions]
+    if not matches:
+        return None
     if len(matches) == 1:
         return matches[0]
     return NameMatch(shared_face([match.face for match in matches]), None)

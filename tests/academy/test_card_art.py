@@ -89,7 +89,13 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.content == JPEG
-        assert "immutable" in response.headers["cache-control"]
+        # A name's printing can change across upgrades: revalidate, never immutable.
+        assert response.headers["cache-control"] == "no-cache"
+        etag = response.headers["etag"]
+        unchanged = client.get(
+            f"/api/card-art/art/{slug}.jpg", headers={"If-None-Match": etag}
+        )
+        assert unchanged.status_code == 304 and not unchanged.content
 
         def offline(url: str, accept: str) -> bytes:
             raise AssertionError("cache hit must not fetch")
@@ -105,7 +111,8 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         )
         art.fetch = _fetch
         assert client.get(f"/api/card-art/full/{slug}.jpg").content == JPEG
-        assert client.get("/api/card-art/back.jpg").content == JPEG
+        back = client.get("/api/card-art/back.jpg")
+        assert back.content == JPEG and "immutable" in back.headers["cache-control"]
         assert client.get("/api/card-art/art/unknown.jpg").status_code == 204
         assert (
             client.get("/api/card-art/art/aang-and-la-ocean-s-fury.jpg").status_code
