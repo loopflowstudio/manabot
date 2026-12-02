@@ -132,10 +132,15 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   Wave files. Keep the Wave on local `main` and omit it from PR 1's diff.
 
 
-# MTG-659 (PR 2) Kickoff Assumptions (2026-12-02, headless)
+# MTG-659 (PR 2) choices taken headless (2026-12-02)
 
-- **Keyframes in `keyframes_plus_log`:** Use strictly viewer's own decision observations `O_1..O_t` (zero extra `ObjectEncoder` calls), paired with O(1) NumPy-extracted `board_scalars` + `lands_played` + role definitions + pairwise `(Blocker, Blocked)` / `(Attacker, Target)` messages from `_public_groups`. Alternative passed over: adding ~15–20 public `TurnEnd` `ObjectEncoder` calls per game.
-- **Shared temporal aggregator:** Use a 2-layer causal Transformer + `K=4` learned readout queries (`full -> K` ceiling) across `own_decisions`, `keyframes_plus_log`, `per_step_boards_query`, and `per_step_boards_factored` so PR 2 compares input representations apples-to-apples before PR 3 tests `SlotGRU`. Alternative passed over: GRU in PR 2.
-- **Strong self-play producer:** Use pinned `LARGE_40902.player(2000)` (`tla_trophies_colab_500k_v2/w160l8@40902` u2000, verified cached locally and loading cleanly via `load_checkpoint` on HEAD). Alternative passed over: `V2_MEDIUM_40901 u400`.
-- **Execution device & MPS constraint:** Probed on M4 Max: `live_tokens=True` crashes on MPS (`NestedTensorImpl` unsupported on `mps:0`), so MPS uses `live_tokens=False, bucketed_shapes=True` while CUDA/CPU use `live_tokens=True`. Full scored benchmark targets an Etude CUDA L4 (`--max-usd 10`, ~$1.50–$2.50 actual) with local CLI (`cpu`/`mps`/`cuda`) for smokes and fallback.
-- **Zero-leakage cursor slicing:** Store one end-of-game `PublicGroupSlice` per seat per game (~1.5 GB RAM across 1,200 games) and truncate the at-most-one boundary group (`first_fact < cursor_d <= last_fact`) at `fact_id < cursor_d`, verified bit-for-bit against live `_public_groups` in unit tests.
+- Concept review of `660786725` answered with its recommendations: 1a per-decision
+  `since=` delta reads (PR 2 measures "everything since the viewer last acted";
+  Q3 stays open for PR 3), 2a factored board writer only without pairwise
+  messages, 3a `heuristic` as smoke only.
+- OPEN for ship review: 2a revisits the 2026-12-01 lock that PR 2 compares the
+  4-query raw-object writer against factored `w64l2`. The plan keeps the
+  comparison conditional (run it if boards beat the log). Alternative 2b: both
+  writers and pairwise messages regardless.
+- Kept from kickoff: shared causal Transformer aggregator (not GRU); producer
+  `LARGE_40902.player(2000)`.
