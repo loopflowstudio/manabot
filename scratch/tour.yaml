@@ -1,31 +1,27 @@
-at: 085a4adc61a85e6477791962d7b3c442ce6ed1a1
+at: c774cb08d6c1faa55b145a28aab0524daa1767ff
 first:
   - path: docs/training.md
-    why: Run records, missing selections, and child recovery
+    why: Inspect a run and reconstruct its inputs
   - path: manabot/infra/config.py
-    why: Explicit model fields and legacy checkpoint defaults
+    why: Explicit model settings and historical checkpoint defaults
   - path: manabot/model/architecture.py
-    why: Historical projection preserves architecture receipts
+    why: Historical omissions preserve architecture identities
   - path: manabot/training/learning.py
-    why: Default z-loss and serialized learning settings
+    why: Default z-loss and saved learning settings
+  - path: manabot/training/state/training_setup.py
+    why: Setup shared by attempt records and saves
+  - path: manabot/training/state/policy_sources.py
+    why: Bytes admitted for warm starts and teachers
   - path: manabot/training/state/run_record.py
-    why: Shared setup, inherited identity, and selection checks
+    why: Attempt history, initial config and inherited saves
   - path: manabot/training/loops/self_play.py
-    why: Collector settings and recovery admission
+    why: Admission and publication in both training loops
   - path: manabot/training/state/continuation.py
-    why: Single policy input contract and legacy save reads
-  - path: manabot/training/state/backend.py
-    why: Lookup-buffer reads across backends
-  - path: manabot/training/rollout/collection.py
-    why: Collector and run record share a deck digest
-  - path: tests/training/test_self_play_loop.py
-    why: Missing pointer, inherited replacement, and collection admission
+    why: Verify the selected save before restoring weights
+  - path: tests/training/test_training_run_record.py
+    why: Interruptions, retries, input retention and child recovery
   - path: tests/training/test_cross_backend_continuation.py
-    why: Saved Adam survives both backend transitions
-  - path: tests/training/test_mlx_continuation.py
-    why: Damaged saves preserve policies and prior records
-  - path: tests/training/test_kickstart.py
-    why: Retained teacher reproduces uninterrupted training
+    why: Saved Adam state survives backend transitions
   - path: tests/model/test_attention_stabilization.py
-    why: New default and historical identity checks
+    why: Fresh defaults and historical identity checks
 hide: []
