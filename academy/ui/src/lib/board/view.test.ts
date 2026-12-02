@@ -559,22 +559,57 @@ describe('the spell being cast', () => {
     expect(boardView(frame, PLAYERS).stack.map(item => item.card?.id)).toEqual([23]);
   });
 
-  it('quotes an ability\'s text and pictures its source while that is on the battlefield', () => {
+  it('quotes an ability\'s whole recorded text and pictures its source while that is on the battlefield', () => {
     const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
     frame.projection.decision_context = undefined;
     const source = frame.projection.agent.battlefield[0];
+    // The native trigger description is "<source> — <event>: <effect>", recorded whole.
+    const trigger = 'Dragon Token — Whenever this attacks: add one {R}';
     frame.projection.stack_objects = [
-      { id: 90, kind: 'triggered_ability', controller: 0, label: 'You gain 3 life', source_permanent: source.id, source_object: source.id },
+      { id: 90, kind: 'triggered_ability', controller: 0, label: trigger, source_permanent: source.id, source_object: source.id },
       { id: 89, kind: 'activated_ability', controller: 0, label: 'You gain 3 life', source_permanent: 9999 },
     ];
     const [present, departed] = boardView(frame, PLAYERS).stack;
-    expect(stackName(present)).toBe('“You gain 3 life”');
-    expect(stackAccessibleName(present)).toBe('Triggered ability “You gain 3 life”');
+    expect(stackName(present)).toBe(`“${trigger}”`);
+    expect(stackAccessibleName(present)).toBe(`Triggered ability “${trigger}”`);
     expect(present.source?.id).toBe(source.id);
     expect(stackSubjectName(present)).toBe(source.name);
     expect(stackName(departed)).toBe('“You gain 3 life”');
+    expect(stackAccessibleName(departed)).toBe('Activated ability “You gain 3 life”');
     expect(departed.source).toBeNull();
     expect(stackSubjectName(departed)).toBeNull();
+  });
+
+  /** Cityscape Leveler (card 8, stack 94) under its cast trigger (stack 95). */
+  function leveler(sourceObject: boolean): ExperienceFrame {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const base = frame.projection.agent.hand[0];
+    frame.projection.agent.stack = [{ ...base, id: 8, name: 'Cityscape Leveler', zone: 'STACK' }];
+    frame.projection.opponent.stack = [];
+    frame.projection.stack_objects = [
+      { id: 95, kind: 'triggered_ability', controller: 0, label: 'Cityscape Leveler — When you cast this spell: destroy up to one target nonland permanent',
+        ...(sourceObject ? { source_object: 8 } : {}) },
+      { id: 94, kind: 'spell', controller: 0, label: 'Cityscape Leveler', object_id: 8 },
+    ];
+    return frame;
+  }
+
+  it('links a cast trigger to its source spell on the stack', () => {
+    const [trigger, spell] = boardView(leveler(true), PLAYERS).stack;
+    expect(trigger.source?.id).toBe(8);
+    expect(trigger.source).toBe(spell.card);
+    expect(stackSubjectName(trigger)).toBe('Cityscape Leveler');
+  });
+
+  it('keeps a cast trigger\'s text but no source once its spell has left the stack', () => {
+    const frame = leveler(false);
+    frame.projection.agent.stack = [];
+    frame.projection.stack_objects = frame.projection.stack_objects!.slice(0, 1);
+    const [trigger] = boardView(frame, PLAYERS).stack;
+    expect(trigger.source).toBeNull();
+    expect(stackSubjectName(trigger)).toBeNull();
+    expect(stackName(trigger)).toContain('destroy up to one target nonland permanent');
   });
 
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */

@@ -306,23 +306,33 @@ function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], ca
   return named.length === 1 && entriesNamed.length === 1 ? named[0] : null;
 }
 
+/** What an ability's source may be, by drawn id; built once per frame. */
+interface SourceIndex {
+  permanents: ReadonlyMap<number, PermanentState>;
+  /** Cards in a graveyard, exile or the command zone, and spells on the stack. */
+  cards: ReadonlyMap<number, CardState>;
+}
+
+function sourceIndex(players: readonly PlayerState[]): SourceIndex {
+  return {
+    permanents: new Map(players.flatMap(player => player.battlefield.map(permanent => [permanent.id, permanent] as const))),
+    cards: new Map(players.flatMap(player => [...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
+      .map(card => [card.id, card] as const))),
+  };
+}
+
 /**
  * An ability's source while the viewer can see that exact appearance: a
- * permanent, or a card in a graveyard, exile or the command zone. New frames
- * name it by `source_object`, which the projection drops once the source has
- * changed zones (CR 400.7); a card keeps its id across zones, so only a
- * permanent is joined by `source_permanent`, the id no later appearance takes.
+ * permanent, a spell on the stack (a cast trigger, cascade), or a card in a
+ * graveyard, exile or the command zone. New frames name it by
+ * `source_object`, which the projection drops once the source has changed
+ * zones (CR 400.7); a card keeps its id across zones, so only a permanent is
+ * joined by `source_permanent`, the id no later appearance takes.
  */
-function abilitySource(entry: StackEntryView, players: readonly PlayerState[]): PermanentState | CardState | null {
+function abilitySource(entry: StackEntryView, { permanents, cards }: SourceIndex): PermanentState | CardState | null {
   if (entry.kind === 'spell') return null;
-  const battlefield = players.flatMap(player => player.battlefield);
-  if (entry.source_object !== undefined) {
-    const id = entry.source_object;
-    return battlefield.find(permanent => permanent.id === id)
-      ?? players.flatMap(player => [...player.graveyard, ...player.exile, ...(player.command ?? [])]).find(card => card.id === id)
-      ?? null;
-  }
-  return entry.source_permanent === undefined ? null : battlefield.find(permanent => permanent.id === entry.source_permanent) ?? null;
+  if (entry.source_object !== undefined) return permanents.get(entry.source_object) ?? cards.get(entry.source_object) ?? null;
+  return entry.source_permanent === undefined ? null : permanents.get(entry.source_permanent) ?? null;
 }
 
 /**
@@ -336,11 +346,12 @@ function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) => Placed
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
+  const sources = sourceIndex(players);
   const items: StackItem[] = entries.length
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      return { entry, card, source: abilitySource(entry, players), offers };
+      return { entry, card, source: abilitySource(entry, sources), offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
@@ -351,7 +362,7 @@ function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) => Placed
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
-    items.unshift({ entry, card, source: abilitySource(entry, players), offers: card ? offersAt({ kind: 'object', id: card.id }) : [], announcing: kind });
+    items.unshift({ entry, card, source: abilitySource(entry, sources), offers: card ? offersAt({ kind: 'object', id: card.id }) : [], announcing: kind });
   }
   return items;
 }
@@ -374,19 +385,17 @@ export function stackProvenance(entry: StackEntryView): string[] {
 }
 
 /**
- * A stack row's short name: a spell's name, or an ability's text quoted
- * ("“You gain 3 life”"). The text is the rules text from its controller's
- * side, so the row names that controller beneath it. An activation being
- * announced has no text yet and reads "X's ability"; frames from before
- * descriptions carried "X — text" and read "X's trigger" / "X's ability".
+ * A stack row's name: a spell's name, or an ability's recorded description
+ * quoted whole ("“Dragon Token — Whenever this attacks: add {R}”"). The text
+ * is the rules text from its controller's side, so the row names that
+ * controller beneath it. An activation being announced has no text yet and
+ * reads "X's ability".
  */
 export function stackName(item: StackItem): string {
   const { entry } = item;
   if (entry.kind === 'spell') return entry.label;
-  const kind = entry.kind.includes('trigger') ? 'trigger' : 'ability';
-  if (item.announcing) return `${possessive(entry.label)} ${kind}`;
-  const [source, text] = entry.label.split(' — ');
-  return text === undefined ? `“${entry.label}”` : `${possessive(source)} ${kind}`;
+  if (item.announcing) return `${possessive(entry.label)} ability`;
+  return `“${entry.label}”`;
 }
 
 /**
@@ -404,8 +413,14 @@ export function stackSubject(item: StackItem, viewer: number): string {
 /** A stack row's accessible name: an ability says its kind before its quoted text. */
 export function stackAccessibleName(item: StackItem): string {
   const name = stackName(item);
-  if (item.entry.kind === 'spell' || !name.startsWith('“')) return name;
-  return `${item.entry.kind.includes('trigger') ? 'Triggered' : 'Activated'} ability ${name}`;
+  if (item.entry.kind === 'spell' || item.announcing) return name;
+  return `${stackKind(item)} ${name}`;
+}
+
+/** "Spell", "Triggered ability" or "Activated ability": what a row stands for. */
+export function stackKind(item: StackItem): string {
+  if (item.entry.kind === 'spell') return 'Spell';
+  return item.entry.kind.includes('trigger') ? 'Triggered ability' : 'Activated ability';
 }
 
 /** The name a stack row previews and pictures: its spell's card or its ability's visible source. */

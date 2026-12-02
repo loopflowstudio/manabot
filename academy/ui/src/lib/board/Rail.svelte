@@ -19,7 +19,7 @@
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
   import Thumb from './Thumb.svelte';
-  import { stackAccessibleName, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
+  import { stackAccessibleName, stackKind, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
 
   interface Props {
     view: BoardView;
@@ -52,6 +52,8 @@
     onstack: (item: StackItem, element: HTMLElement) => void;
     /** Inspect a name in a line: its subjects are the objects it stands for, empty when only the name is known. */
     onpreviewname: (name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null) => void;
+    /** Preview a stack ability whose source is not shown: its kind and recorded text, with no card lookups. */
+    onpreviewability: (title: string, text: string, element: HTMLElement) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -92,7 +94,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewability, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -205,6 +207,14 @@
       onfocus: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
       onblur: () => onpreviewname(null, [], null),
     };
+  }
+
+  /** A row pictures its spell or visible source; an ability with neither previews its own text, never a lookup by row title. */
+  function hoverStack(item: StackItem): ReturnType<typeof hover> {
+    const name = stackSubjectName(item);
+    if (name !== null || item.announcing) return hover(name ?? item.entry.label, stackSubjects(item));
+    const show = (event: Event) => onpreviewability(stackKind(item), item.entry.label, event.currentTarget as HTMLElement);
+    return { onmouseenter: show, onmouseleave: () => onpreviewname(null, [], null), onfocus: show, onblur: () => onpreviewname(null, [], null) };
   }
 </script>
 
@@ -344,11 +354,11 @@
                 data-travel-name={stackSubjectName(item) ?? stackName(item)}
                 aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
-                {...hover(stackSubjectName(item) ?? stackName(item), stackSubjects(item))}>
+                {...hoverStack(item)}>
                 <Thumb name={stackSubjectName(item)} />
                 <span class="entry-text">
                   <span class="entry-title">
-                    <span class="truncate entry-name"><ManaText text={stackName(item)} size={13} /></span>
+                    <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
                   {#if targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {targets.join(', ')}</span>{/if}

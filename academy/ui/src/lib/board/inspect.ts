@@ -128,6 +128,8 @@ export interface InspectSubject {
   text: string | null;
   permanent: number | null;
   card: number | null;
+  /** `name` titles a stack ability with no visible source rather than naming a card. */
+  ability?: boolean;
 }
 
 /**

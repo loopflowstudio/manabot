@@ -25,13 +25,15 @@
     enteredUnder?: string | null;
     /** Art height in px; the docked pane uses a shorter strip. */
     art?: number;
+    /** `name` titles an ability whose source is not shown, not a card: no face or art is looked up. */
+    ability?: boolean;
   }
 
-  let { name, text, permanent = null, card = null, castTerms = [], blocks = null, enteredUnder = null, art = 128 }: Props = $props();
+  let { name, text, permanent = null, card = null, castTerms = [], blocks = null, enteredUnder = null, art = 128, ability = false }: Props = $props();
 
   // A known card in hand is its deck entry; anything else may share its name.
   const of = $derived(nameRequest(card, permanent));
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
+  const face = $derived(ability ? null : cardFace(permanent?.copy_of?.name ?? name, of));
   const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :
     (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), printed: true })));
   const abilities = $derived(badges.filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
@@ -39,10 +41,11 @@
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
   const printedLoyalty = $derived(permanent?.printed_loyalty ?? card?.printed_loyalty);
   const plain = $derived(!permanent && card?.types.is_creature ? `${card.power}/${card.toughness}` : face?.power != null && !permanent ? `${face.power}/${face.toughness}` : null);
-  const url = $derived(artUrl(name, 'art', of));
+  const url = $derived(ability ? null : artUrl(name, 'art', of));
   let loaded = $state<string | null>(null);
   $effect(() => {
     const requested = url;
+    if (requested === null) return;
     let active = true;
     void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
     return () => { active = false; };
@@ -50,7 +53,7 @@
 </script>
 
 <div class="inspect" data-testid="inspect-card">
-  <div class="art" style:height={`${art}px`} style:background-image={loaded === url ? `url('${url}')` : undefined}></div>
+  {#if url !== null}<div class="art" style:height={`${art}px`} style:background-image={loaded === url ? `url('${url}')` : undefined}></div>{/if}
   <p class="name"><span>{name}</span>{#if face?.cost}<Pips cost={face.cost} size={14} />{/if}</p>
   {#if face?.type_line}<p class="type">{face.type_line}</p>{/if}
   {#if abilities.length}

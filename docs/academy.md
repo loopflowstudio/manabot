@@ -773,10 +773,13 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card and who controls it;
-  an ability quotes its text ("“You gain 3 life”", in its controller's words,
-  with that controller beneath it) and shows its source while that exact
-  object is still visible: on the battlefield, or a card in a graveyard, exile
-  or the command zone, which stays there with its own choices. The recorded
+  an ability quotes its whole recorded text ("“Dragon Token — Whenever this
+  attacks: add one {R}”", in its controller's words, with that controller
+  beneath it; hover a cut-off row for all of it) and shows its source while
+  that exact object is still visible: on the battlefield, a spell still on the
+  stack (a cast trigger or cascade), or a card in a graveyard, exile or the
+  command zone, which stays there with its own choices. An ability whose source
+  is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
