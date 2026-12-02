@@ -232,6 +232,29 @@ describe('tell', () => {
       .toBe('Heuristic gained 3 life (now 23)');
   });
 
+  it('links each created token to its own object, so two Beast Tokens never share an inspection', () => {
+    const beast = (seq: number, entity: number): PresentationEvent => event(
+      seq,
+      { kind: 'token_created', player: 0, objects: [{ entity, incarnation: 0 }] },
+      { labels: { objects: { [`${entity}:0`]: 'Beast Token' } } },
+    );
+    const trample = tell(beast(1, 83), EMPTY, PLAYERS).find(segment => segment.card === 'Beast Token');
+    const plain = tell(beast(2, 85), EMPTY, PLAYERS).find(segment => segment.card === 'Beast Token');
+    expect(trample?.subjects).toEqual([{ entity: 83, incarnation: 0 }]);
+    expect(plain?.subjects).toEqual([{ entity: 85, incarnation: 0 }]);
+
+    // One coalesced line of unlike equal-named tokens stands for both.
+    const both = tell(
+      event(3, { kind: 'token_created', player: 0, objects: [{ entity: 83, incarnation: 0 }, { entity: 85, incarnation: 0 }] }, {
+        labels: { objects: { '83:0': 'Beast Token', '85:0': 'Beast Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(both)).toBe('You created 2 Beast Tokens');
+    expect(both.find(segment => segment.card)?.subjects).toHaveLength(2);
+  });
+
   it('words exiled, token_created, pt_changed and control_changed with inspectable card segments', () => {
     const exiled = tell(
       event(1, { kind: 'exiled', objects: [{ entity: 12, incarnation: 0 }] }, {

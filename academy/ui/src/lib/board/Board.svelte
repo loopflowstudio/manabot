@@ -65,7 +65,7 @@
   import Field from './Field.svelte';
   import Inspect from './Inspect.svelte';
   import ManaText from './ManaText.svelte';
-  import { permissionTerms } from './inspect';
+  import { permissionTerms, subjectInspection, type InspectSubject } from './inspect';
   import Lines from './Lines.svelte';
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
@@ -1028,7 +1028,7 @@
   type Menu = { title: string; offers: PlacedOffer[]; x: number; y: number };
   type Zone = { title: string; cards: CardState[]; x: number; y: number };
   /** What is inspected: a name, and the object it names when there is one. */
-  type Subject = { name: string; text: string | null; permanent: number | null; card: number | null };
+  type Subject = InspectSubject;
   let menuAt = $state<Menu | null>(null);
   let zoneAt = $state<Zone | null>(null);
   let menuElement = $state<HTMLElement | null>(null);
@@ -1175,23 +1175,17 @@
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
-    if (!item.card) { previewName(element ? item.name : null, element); return; }
+    if (!item.card) { previewName(element ? item.name : null, [], element); return; }
     point(element ? [item.placed] : null);
     show(element ? { name: item.card.name, text: item.card.text_box ?? null, permanent: null, card: item.card.id } : null, element);
   }
-  function previewName(name: string | null, element: HTMLElement | null): void {
-    show(name ? { name, text: textOf(name), permanent: null, card: null } : null, element);
+  function previewName(name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null): void {
+    show(name ? subjectInspection(name, subjects, permanents, cards) : null, element);
   }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
   }
 
-  /** Rules text for a name in the log, from any card of that name this viewer can see. */
-  function textOf(name: string): string | null {
-    const card = [...cards.values()].find(candidate => candidate.name === name);
-    const permanent = [...permanents.values()].find(candidate => candidate.name === name);
-    return card?.text_box ?? permanent?.text_box ?? null;
-  }
   function openZone(title: string, cards: CardState[], element: HTMLElement): void {
     const rect = element.getBoundingClientRect();
     zoneAt = zoneAt?.title === title ? null : { title, cards, x: rect.right + 8, y: Math.min(rect.top, window.innerHeight - 320) };

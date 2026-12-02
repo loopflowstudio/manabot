@@ -10,7 +10,7 @@
    */
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
-  import type { ExperienceFrame } from '$lib/types';
+  import type { ExperienceFrame, ObjectRenderId } from '$lib/types';
   import type { HistoryLine, HistoryTurn } from './history';
   import type { Segment } from './tell';
   import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
@@ -50,7 +50,8 @@
     stackSources?: Set<number>;
     drop?: number;
     onstack: (item: StackItem, element: HTMLElement) => void;
-    onpreviewname: (name: string | null, element: HTMLElement | null) => void;
+    /** Inspect a name in a line: its subjects are the objects it stands for, empty when only the name is known. */
+    onpreviewname: (name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -191,12 +192,18 @@
     return '';
   }
 
-  function hover(name: string): { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void } {
+  /** A spell is its card on the stack; an ability stands for the permanent it came from. */
+  function stackSubjects(item: StackItem): ObjectRenderId[] {
+    const entity = item.card?.id ?? item.entry.source_permanent;
+    return entity === undefined ? [] : [{ entity, incarnation: 0 }];
+  }
+
+  function hover(name: string, subjects: readonly ObjectRenderId[] = []): { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void } {
     return {
-      onmouseenter: event => onpreviewname(name, event.currentTarget as HTMLElement),
-      onmouseleave: () => onpreviewname(null, null),
-      onfocus: event => onpreviewname(name, event.currentTarget as HTMLElement),
-      onblur: () => onpreviewname(null, null),
+      onmouseenter: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
+      onmouseleave: () => onpreviewname(null, [], null),
+      onfocus: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
+      onblur: () => onpreviewname(null, [], null),
     };
   }
 </script>
@@ -206,9 +213,9 @@
     {#if segment.card}
       {#if focusable}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus shows the card; a button would not wrap inside a line) -->
-        <span class="card-name" tabindex="0" {...hover(segment.card)}>{segment.text}</span>
+        <span class="card-name" tabindex="0" {...hover(segment.card, segment.subjects)}>{segment.text}</span>
       {:else}
-        <span class="card-name" {...hover(segment.card)}>{segment.text}</span>
+        <span class="card-name" {...hover(segment.card, segment.subjects)}>{segment.text}</span>
       {/if}
     {:else}
       <ManaText text={segment.text} size={13} />
@@ -337,7 +344,7 @@
                 data-travel-name={item.card?.name ?? item.entry.label.split(' — ')[0]}
                 aria-label={`${item.entry.label}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
-                {...hover(item.card?.name ?? item.entry.label)}>
+                {...hover(item.card?.name ?? item.entry.label, stackSubjects(item))}>
                 <Thumb name={item.card?.name ?? item.entry.label} />
                 <span class="entry-text">
                   <span class="entry-title">

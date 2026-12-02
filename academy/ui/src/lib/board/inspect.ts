@@ -1,6 +1,6 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
 import type { CardFace } from '$lib/card-faces.svelte';
-import type { CardState, ContinuousEffect, PermanentState } from '$lib/types';
+import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
 
 export interface PtPart {
   label: string;
@@ -120,4 +120,39 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     }
     return terms;
   });
+}
+
+/** What an inspection shows: a name, its rules text, and the object it reads, if one. */
+export interface InspectSubject {
+  name: string;
+  text: string | null;
+  permanent: number | null;
+  card: number | null;
+}
+
+/**
+ * What a name in a line inspects: the objects it stands for, where they are
+ * at the shown stop. Text shows only when every subject is still there under
+ * that name and they agree; a name-only line, a departed object or unlike
+ * objects of one name ("2 Beast Tokens", a 3/3 and a 4/4 trample) show the
+ * name alone, never another object's text. Only incarnation zero is indexed
+ * by the board (see `presentation.ts`).
+ */
+export function subjectInspection(
+  name: string,
+  subjects: readonly ObjectRenderId[],
+  permanents: ReadonlyMap<number, PermanentState>,
+  cards: ReadonlyMap<number, CardState>,
+): InspectSubject {
+  const found = subjects.map(subject => {
+    if (subject.incarnation !== 0) return null;
+    const permanent = permanents.get(subject.entity);
+    if (permanent) return permanent.name === name ? { text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;
+    const card = cards.get(subject.entity);
+    return card?.name === name ? { text: card.text_box ?? null, permanent: null, card: card.id } : null;
+  });
+  const [first] = found;
+  if (found.length === 1 && first) return { name, ...first };
+  const agreed = found.length > 1 && found.every(item => item !== null && item.text === first?.text);
+  return { name, text: agreed ? first?.text ?? null : null, permanent: null, card: null };
 }
