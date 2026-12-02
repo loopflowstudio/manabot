@@ -26,3 +26,7 @@
 - (realign 7, seventh review) One `AdmittedSetup` (deck input fixed-or-sampled, policy input contract, behavior) in first attempt and save header, compared at startup on retry, restore and child admission. Alternative: whole-attempt comparison (rejects target/batch-size changes). Irreversible once saves carry it.
 - (realign 7) A child whose pointer is missing after committing an inherited start refuses and names its archived save; alternative passed over: auto-rewind to archive (could discard later child work).
 - (implement 10) The fixed match lives in `inputs.decks`, where a sampled run records its roster reference. Recreating a fixed run uses that value as `SelfPlay.match`. Portable saves retain the existing counts readings and buffer header for compatibility.
+- (realign 8, eighth review) Missing pointer with surviving save/milestone refuses, naming the save; Etude's pointer stays authority. Alternative passed over: pick newest folder (may select an uncommitted save).
+- (realign 8) Child verifies inherited digest until it writes its own save; saves record their producing run. Alternative: require inherited digest for every save at that update (discards planned-stop recovery).
+- (realign 8) Collection settings join `AdmittedSetup`; quota/target per attempt. Irreversible once saves carry it.
+- (realign 8) New saves carry the policy input contract only in the setup; old Counts.readings/buffers decoded for legacy saves only.
