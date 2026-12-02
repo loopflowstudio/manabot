@@ -2151,10 +2151,19 @@ impl Game {
                         definition: self.state[object].definition_id,
                     });
                 }
-                // A revealed card still in a library makes its position
-                // public in its owner's library (CR 701.20a), whichever
-                // selector named it: the top card, or a looked-at card chosen.
-                for owner in [PlayerId(0), PlayerId(1)] {
+                // Revealing shows identity (CR 701.20a). Its library position
+                // becomes public only where the instruction identifies one:
+                // the top cards, or the single card a selection looked at.
+                // Choosing one of several looked-at cards keeps which offset
+                // it holds private.
+                let positioned = match what {
+                    ObjectSelector::LibraryTop(_) => true,
+                    ObjectSelector::Selected => {
+                        frame.selected.len() == 1 && frame.unselected.is_empty()
+                    }
+                    _ => false,
+                };
+                for owner in [PlayerId(0), PlayerId(1)].into_iter().filter(|_| positioned) {
                     let in_library: Vec<ObjectId> = objects
                         .iter()
                         .copied()

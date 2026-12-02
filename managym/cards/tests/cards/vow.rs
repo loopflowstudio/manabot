@@ -524,6 +524,56 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
     assert!(known.public.is_empty(), "the opponent did not");
 }
 
+/// Runo's look-then-reveal over the top two cards: revealing the second
+/// shows what it is, never which of the two it was (CR 701.20a).
+#[test]
+fn revealing_one_of_two_looked_at_cards_keeps_its_position_private() {
+    use managym::state::{
+        ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Gray Ogre", "Wind Drake", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = object(&s, ogre);
+    crate::support::game::inject_ability(
+        &mut s,
+        ogre,
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![Effect::SelectCards {
+                from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                min: 0,
+                max: EffectValue::Fixed(1),
+                effects: vec![Effect::Reveal {
+                    what: ObjectSelector::Selected,
+                }],
+                if_declined: Vec::new(),
+            }],
+        },
+    );
+    let [_, wurm] = pin_top(&mut s, &["Wind Drake", "Craw Wurm"])[..] else {
+        unreachable!()
+    };
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..10 {
+        if offered_cards(&s).contains(&wurm) {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    let known = &s.game().state.players[0].known_library;
+    assert_eq!(known.own.len(), 2, "its owner looked at both");
+    assert!(known.public.is_empty(), "{:?}", known.public);
+    let opponent = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent.opponent.known_library.is_empty());
+}
+
 #[test]
 fn runo_stromkirk_stays_after_revealing_a_small_creature() {
     let (mut s, ogre) = runo_upkeep(&["Runo Stromkirk", "Gray Ogre"], "Gray Ogre");
