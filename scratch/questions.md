@@ -115,3 +115,13 @@
 Payment roles still require a row on the captured board. The zone predicate
 accepts the command zone, while the public projection visits its emblems.
 Testing membership on the board keeps both checks aligned as costs evolve.
+
+## QA at `9cd1d87a7` (2026-12-02, headless)
+
+- Pre-existing rules bug, not filed: with no attackers declared, the engine
+  still gives priority in the declare blockers and combat damage steps (CR
+  508.8 skips both). Reproduced on the merge base `08818c023`. The public
+  log records those passes faithfully. File it as its own bug Task.
+- Every turn records `DeclareAttackers` and `DeclareBlockers` groups, even
+  when they are empty. In seed 11, combat declaration groups were 56 of 269
+  groups. PR 2's wrapper can drop them or keep them as signal.

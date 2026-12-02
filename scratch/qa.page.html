@@ -1,83 +1,138 @@
-<h1>QA: the public fact stream (MTG-558 PR 1)</h1>
+<h1>QA: the minimal public fact log (MTG-558 PR 1, <code>9cd1d87a7</code>)</h1>
 
-<p>This change has two kinds of users. A belief researcher (PR 2) turns on
-capture and reads viewer-relative groups through the private
-<code>managym._managym._public_groups</code>. Everyone else plays games with
-capture off and should see no difference. I built a debug extension at
-<code>a022c2a8e</code>, extracted it under <code>.runs/qa/head-pkg</code>, and
-drove both surfaces from Python. Drivers live in <code>.runs/qa/</code>
-(ignored).</p>
+<p>The earlier QA covered <code>a022c2a8e</code>. Since then the log has shrunk to
+six group families with named columns. I re-ran QA on the current branch. The change has
+two kinds of users. A belief researcher (PR 2) enables capture and reads
+viewer-relative groups through the private
+<code>managym._managym._public_groups</code>. Everyone else plays with capture
+off and should see no difference. I built debug extensions of HEAD and of the
+merge base <code>08818c023</code> and extracted each under <code>.runs/qa/</code>.
+I drove them from Python with <code>.runs/qa/drive2.py</code>,
+<code>hidden3.py</code>, <code>hidden5.py</code>, <code>parity.py</code> and
+<code>tiny.py</code>.</p>
 
-<h2>1. Researcher: read the delta at every decision</h2>
-<p>I played three TLA frontier matchups (deck pairs 0v1, 4v5 and 6v7) to
-completion with <code>skip_trivial</code> on, as every real runner does. At
-every decision I read the acting viewer's suffix from that viewer's last
-cursor. Each read returned contiguous fact ids from <code>since</code> to
-<code>cursor</code>, and <code>now</code> was the last board row. At the end,
-both viewers' full reads had identical raw facts. <code>game_over</code> and
-<code>won</code> agreed with <code>winner_index()</code> for each seat, and
-every group was closed.</p>
-<pre>researcher 0v1 seed 11  steps=142 reads=142 facts=850  groups=185 boards=178 winner=1 default_since=845
-researcher 4v5 seed 12  steps=105 reads=105 facts=678  groups=149 boards=126 winner=1 default_since=671
-researcher 6v7 seed 13  steps=286 reads=286 facts=1354 groups=313 boards=308 winner=1 default_since=1345</pre>
+<h2>1. Researcher: build a running log one decision at a time</h2>
+<p>I played four TLA frontier matchups to completion with closed decklists and
+<code>skip_trivial</code> on. At every decision I read the acting viewer's
+suffix the way a collector would. When the tail group was open, I re-read
+from that group's <code>first_fact</code> and replaced it. Otherwise I resumed
+at <code>cursor</code>. Each slice satisfied these checks:</p>
+<ul>
+<li>Its fact ids were contiguous.</li>
+<li>Its <code>board</code> indices were dense.</li>
+<li>The last board row was the current board.</li>
+<li>Roles were one-based.</li>
+<li>Its offsets had one entry for each group plus one.</li>
+</ul>
+<p>At game end, the running log
+for each viewer equaled a single full read, apart from board-relative role
+coordinates. <code>game_over</code>, <code>won</code> and
+<code>tail_closed</code> matched the engine. The two viewers' logs had the same kinds, fact ranges and
+roles, with <code>actor</code> flipped and <code>passers</code> bits
+swapped.</p>
+<pre>researcher 0v1 seed 11  steps=246 reads=246 facts=891  groups=269 boards=223 read 0.5 ms
+researcher 4v5 seed 12  steps=105 reads=105 facts=539  groups=149 boards=114 read 0.4 ms
+researcher 6v7 seed 13  steps=319 reads=319 facts=1037 groups=329 boards=277 read 1.1 ms
+researcher 2v3 seed 14  steps=203 reads=203 facts=729  groups=233 boards=201 read 0.8 ms
+(debug build; read time is the mean per incremental read)
+kinds seen: Stack, PlayLand, DeclareAttackers, DeclareBlockers, PassRun,
+Choice: Kept / Mulliganed / Scried / Searched / Revealed / CostPaid (Surveilled not reached)</pre>
 
-<h2>2. The leak this Task names: forced-decision timing</h2>
-<p>I played the same seeded game twice, once with <code>skip_trivial=False</code>
-and once with it on. Without skipping, the driver stepped index 0 on every
-one-action decision and drew from the RNG only on real choices. For each
-viewer, the two runs exported identical facts, headers, positions, roles,
-passes, lands played and all 22 board tables:</p>
-<pre>skip_trivial 0v1 seed 21  same_end=True  trivial decisions=474,  identical export
-skip_trivial 2v3 seed 22  same_end=True  trivial decisions=1059, identical export</pre>
-<p><code>state_digest()</code> differs between those paired games even when
-the play matches, so the driver compared the end state through
-<code>is_game_over()</code> and <code>winner_index()</code>.</p>
+<h2>2. What a reader sees</h2>
+<p>These are the first groups of seed 11 from viewer 0, decoded:</p>
+<pre>[0-0]   t0 Choice           actor=0 Mulliganed amount=1
+[2-2]   t0 Choice           actor=0 Kept amount=1
+[5-8]   t1 PassRun          actor=0 passers=11 steps=1-&gt;2
+[9-13]  t1 PlayLand         actor=0 passers=11 steps=3-&gt;4 roles=[Subject#0@259]
+[14-16] t1 DeclareAttackers actor=0 passers=11 steps=5-&gt;5 roles=[]
+[17-27] t1 DeclareBlockers  actor=1 passers=11 steps=6-&gt;11 roles=[]
+[78-78] t4 PlayLand         actor=1 passers=00 steps=3-&gt;3 roles=[Subject#0@356]
+[79-81] t4 Stack            actor=1 passers=11 mana=1 roles=[Subject#0@451,Paid#0@356]
+[134-136] t6 DeclareAttackers actor=1 roles=[Attacker#0@357,Target#0@1]</pre>
+<p>Passes fold into the preceding commitment on the same board. A land played
+and then tapped to cast a spell gives two groups, with the land as
+<code>Paid</code>. Every turn also records a <code>DeclareAttackers</code>
+group and a <code>DeclareBlockers</code> group, even when no creature could
+attack (turn 1) or nothing attacked. These groups are public and the same in
+both dispatch modes, so they do not leak information. They are noise that the
+predictor must learn to ignore (see the end of this page).</p>
 
-<h2>3. Hidden cards stay out of the export</h2>
-<p>I used closed-decklist games whose second deck differed by one swapped
-card, and replayed one action trace on both. When the replay completed, both
-viewers' exports were byte-identical (seed 53 at 40, 80 and 160 steps; seed 54
-at 40). In the other pairs, the swapped card reached a hand and changed the
-legal-action count, so those games diverged and were not compared.</p>
+<h2>3. The leak this Task names: forced-decision timing</h2>
+<p>I played the same seeded game with <code>skip_trivial=False</code> and
+with it on. Each one-action decision stepped index 0, and the RNG was used
+only for real choices. Both runs reached the same ending. For each viewer, the
+full exports were identical: every scalar, column, offset and packed board
+table.</p>
+<pre>skip_trivial 0v1 seed 21  trivial=474  facts=590   identical
+skip_trivial 2v3 seed 22  trivial=879  facts=1084  identical
+skip_trivial 8v9 seed 23  trivial=682  facts=828   identical</pre>
 
-<h2>4. Capture off: play is unchanged</h2>
-<p>I built the merge base <code>d81596f73</code> as its own debug extension.
-On both engines, I played 48 seeded random games: 20 Elemental, 4 Allies v
-Lessons and 24 frontier games. Each run hashed every decision's
-<code>obs.toJSON()</code> and the final digest. All 48 hashes matched, and
-neither engine raised an error.</p>
+<h2>4. Hidden cards stay out of the export</h2>
+<p>I played pairs of closed-decklist games whose second deck differed by one
+swapped card. Both games replayed one action trace and compared both viewers'
+exports before every decision, while the legal-action counts still
+matched:</p>
+<pre>seed 56 (Solstice Revelations→Rocky Rebuke)  296 decisions, whole game identical
+seed 53 (Price of Freedom→Rebellious Captives) 240 identical, then one game was a strict
+        prefix of the other (it waited on a real choice the other auto-passed)
+seed 51 (Mountain→Bumi)  11 identical, then boards differ: the swapped card was in the
+        opponent's graveyard in both live observations (public), groups unchanged
+seeds 52, 54, 55, 57–62: legal actions diverged first (card reached a hand), not compared</pre>
+<p>The only cases where content differed were a card already in a public
+zone and a game further along in time. I found no hidden card in the
+exports.</p>
 
-<h2>5. Wrong input and lifecycle</h2>
-<pre>enable before reset: PyAgentError: env must be reset
-read without enable: PyAgentError: public facts are not enabled for this game
-double enable: ok
-viewer 2:          ValueError: viewer must be seat 0 or 1
-since past end:    ValueError: public fact cursor is past the end of the stream
-viewer -1:         OverflowError: can't convert negative int to unsigned
-tiny layout:       ObservationCapacity: observation capacity exceeded: decklist definitions 33 &gt; 2
-clone_env:         original unchanged after the clone plays on; clone read -&gt; PyAgentError: public facts are not enabled
-snapshot().restore(): capture dropped; re-enabling starts at cursor 0 on the current board (original at 477)</pre>
-<p>The belief tests (<code>tests/belief/test_public_facts.py</code> and
-<code>test_deck_hypothesis.py</code>, including the pass-regression test)
-passed on the debug build. The two MLX tests were skipped.</p>
+<h2>5. Capture off: play is unchanged</h2>
+<p>This branch refactors <code>Observation</code> construction and routes every
+priority pass through <code>pass_priority</code>. I played 48 seeded
+random games on each engine: 20 Elemental, 4 Allies v Lessons and 24 frontier.
+Each game hashed every decision's <code>obs.toJSON()</code> and the final
+digest. <b>All 48 hashes matched, and neither engine raised an error.</b></p>
+
+<h2>6. Wrong input and lifecycle</h2>
+<pre>enable before reset:      PyAgentError: env must be reset
+read without enable:      PyAgentError: public facts are not enabled for this game
+double enable / re-enable mid-game: ok, log kept
+viewer 2:                 ValueError: viewer must be seat 0 or 1
+viewer -1:                OverflowError: can't convert negative int to unsigned
+since past end:           ValueError: public fact cursor is past the end of the stream
+since == cursor:          ok, one row (the current board)
+tiny layout, fresh game:  ok (empty slice; public board fits)
+tiny layout, turn 5:      ObservationCapacity: opponent_permanents 3 &gt; 2
+clone_env():              capture dropped; original unchanged after the clone plays on
+snapshot().restore():     capture dropped; re-enable starts at cursor 0 mid-game (original at 421)
+env.reset() after enable: capture dropped (re-enable per game)</pre>
 
 <h2>What works, what I couldn't reach, what is still wrong</h2>
 <ul>
-<li><b>Works:</b> incremental and full reads on real decks; viewer-safe
-history under forced-decision timing and hidden-card swaps; capture-off play
-identical to the merge base; clear errors for misuse.</li>
-<li><b>Not reached:</b> no vector-env or search-rollout path exists yet (PR 3).
-I did not repeat the timing census or the release Engine Budget. CI runs
-the budget, and the plan records the census.</li>
-<li><b>Still wrong, worst first:</b> (1) a restored snapshot or clone silently
-loses capture, and re-enabling starts a new stream mid-game with no marker.
-The plan already defers this to the typed reader. A PR 2 collector that
-forks games must re-enable capture and must not treat cursor 0 as the start
-of the game. (2) The legacy decision-memory pass leak is bypassed, not
-fixed, under the patch-clean lock. The PR message must say so. (3)
-<code>viewer=-1</code> raises <code>OverflowError</code> rather than the
-<code>ValueError</code> used for <code>viewer=2</code>. This is cosmetic on a
-private function.</li>
+<li><b>Works:</b> incremental reads with the open-tail re-read reproduce
+the full log exactly. Viewer symmetry holds. Exports are the same under
+both forced-decision dispatch modes. Swapped hidden cards did not leak. Play
+with capture off matches the merge base. Misuse gets clear errors.</li>
+<li><b>Not reached:</b> I did not reach a Surveilled fact in random play.
+Native tests cover it. I did not repeat the release timing census; the
+plan records it at <code>bcf316790</code>, and CI runs the Engine Budget.
+Vector environments and search rollouts are PR 3.</li>
+<li><b>Still wrong or rough, worst first:</b>
+<ol>
+<li>Capture is dropped by <code>clone_env()</code>,
+<code>snapshot().restore()</code> and <code>env.reset()</code>. After
+re-enabling, cursor 0 is the middle of the game, and nothing marks this. A
+PR 2 collector must enable capture after every reset and must not fork
+captured games. This is unchanged and already deferred.</li>
+<li>Every turn records <code>DeclareAttackers</code> and
+<code>DeclareBlockers</code> groups even when no attack happened or none was
+possible. In seed 11, combat declaration groups were 56 of 269 groups. They do not leak information. It
+could be dropped in PR 2's wrapper or kept as signal. Separately, the engine
+gives priority in the declare blockers and combat damage steps when nothing
+attacked (CR 508.8 says to skip them). The merge-base engine does the same: a Mountain-versus-Island game with
+<code>skip_trivial=False</code> still stops in <code>CombatDeclareBlockers</code>
+and <code>CombatDamage</code> on turn 1. This predates the branch. The
+log records those passes faithfully. It belongs in a separate rules bug Task,
+which was not filed in this headless run.</li>
+<li><code>viewer=-1</code> raises <code>OverflowError</code> rather than
+<code>ValueError</code>. This is cosmetic on a private function.</li>
+</ol></li>
 </ul>
-<p>Nothing needed fixing. I added the steps for driving this surface to
+<p>Nothing needed fixing. I updated the drive notes in
 <code>.lf/qa/engine.md</code>.</p>

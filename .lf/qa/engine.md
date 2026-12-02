@@ -365,7 +365,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   fixture exchanges passes with a castable instant and a dead card, keeping
   public play fixed. The public stream must match in both cases. The last
   board row is the current position, and one-based roles join their group's
-  commit board.
+  commit board. `env.reset()` also drops capture. A collector-style
+  incremental read resumes at `cursor` when `tail_closed`. Otherwise it
+  re-reads from the last group's `first_fact` and replaces that group. At game end,
+  its running log must equal one full read, apart from board-relative role
+  coordinates. In random-play swaps of hidden cards in a closed decklist,
+  differences can be legitimate. The swapped card may be in a public zone, such as
+  a discarded card in the graveyard. The game may also be further along: a real
+  choice in one game can be an auto-pass in the other, so one log is a strict
+  prefix. Check these before reporting a leak. A capture-off parity check against
+  the merge base at 24 setups × 2 seeds took about 10 minutes per debug engine.
 - To check a card rebuild, add `-v` to the directed `cargo test` command in
   the [card test guide](../../managym/cards/tests/cards/README.md). Look for
   `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and
