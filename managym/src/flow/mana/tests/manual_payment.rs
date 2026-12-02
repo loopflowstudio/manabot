@@ -1509,6 +1509,40 @@ fn graveyard_mana_game(
 }
 
 #[test]
+fn mana_sources_respect_tap_costs_and_activation_prohibitions() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = graveyard_mana_game(1, 1);
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("G"),
+    }];
+    game.state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            sacrifice_source: true,
+            effects: vec![Effect::add_mana(Mana::parse("B"))],
+            ..Default::default()
+        });
+    // Green uses the fixed tap, red taps and exiles, black only sacrifices.
+    let payable = |game: &Game| {
+        ["G", "R", "B"]
+            .map(|cost| game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None))
+    };
+    assert_eq!(payable(&game), [true, true, true]);
+    game.state.set_tapped(ogre, true);
+    assert_eq!(payable(&game), [false, false, true]);
+    game.state.set_tapped(ogre, false);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(ogre).unwrap()],
+        Modification::CantActivateAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(payable(&game), [false; 3]);
+}
+
+#[test]
 fn graveyard_exile_cost_keeps_a_mana_ability_off_the_stack() {
     let player = PlayerId(0);
     let (mut game, ogre, graveyard) = graveyard_mana_game(1, 2);
