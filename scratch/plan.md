@@ -9,11 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–4 are committed. The post-implementation concept review
-(`scratch/concept-review.page.html`, ab262d9a5, against origin/main `ea3c1fffa`)
-found seven `Fix here` gaps in the run record. Passes 3 and 4 close them.
-Realign (2026-12-01) corrected the stabilizer evidence in `docs/learning.md`
-and `docs/observation-and-model.md` to the interim receipt.
+Passes 1–4 are committed. The second concept review
+(`scratch/concept-review.page.html`, 1d49eabab, 23d8b1419 vs origin/main
+`ea3c1fffa`) found four new `Fix here` gaps, each reproduced locally by the
+reviewer; pass 5 closes them. Its earlier seven findings are closed (passes 3–4).
 
 ## User-visible outcome
 
@@ -181,16 +180,51 @@ a genuinely changed backend still conflicts. Implement checks
 
 ## Passes
 
-- **Pass 1 complete in `47099345f`.** Explicit serialization, stabilizer defaults, historical receipts, learning admission on resume.
-- **Pass 2 complete in `208e60ac7`.** Run records and exact inputs after root admission; targeted tests and local `etude train` resume passed.
-- **Pass 3 complete in `736a319c1`.** One projection for full attempt settings and rewards, implicit and declared clocks, snapshot requirements, and the continued parent's save. Nine targeted tests passed, including the MLX root refusal. Local `etude train` reached update 1 and resumed to 2 with the same `config.json`. The public API snapshot matched.
+- Pass 1 `47099345f`: explicit serialization, stabilizer defaults, historical receipts, learning admission on resume.
+- Pass 2 `208e60ac7`: run records and exact inputs after root admission.
+- Pass 3 `736a319c1`: full attempt settings and reward, implicit/declared clocks, snapshot requirements, continued parent's save.
+- Pass 4 `55b8ed578`: exact raw/EMA policy bytes via verified Etude keys, checksum companions otherwise; fresh deck-belief iteration fits and publishes.
 
-- **Pass 4 complete in `55b8ed578`.** The exact raw and EMA policy bytes fetch from verified Etude run keys when available, with checksum companions otherwise. Restaging preserves learner identity. A real fresh deck-belief iteration ingested games, took one optimizer step, and published its fitted checkpoint.
+### Pass 5 (next): close the second review's four gaps
 
-Seventeen targeted cases passed across run records, resume, kickstart and deck
-belief. The same-size wrong-checksum fallback and the Etude Elemental recipe
-smoke passed in a two-test follow-up. The public API snapshot matched. The
-broader acceptance command remains for CI.
+Delivers a run record whose every reference survives the parent advancing,
+names the bytes actually loaded, and can never show a config without its
+attempt. Teaches whether retained continuation state is affordable in storage.
+
+1. **Admitted policy is what loads** (review: "Bind the receipt to the policy
+   bytes loaded by the worker"; repro: swapping the staged file between load and
+   record recorded the update-1 digest for an update-0 load). Admit each selected
+   policy once (`run_record.py:294-313`, `self_play.py:504-526`): checksum, then
+   load, record the locator/companion, check teacher continuation and compute
+   `learner_digest` from that one admitted input. If the worker path is mutable,
+   load from the immutable companion copy. Worker staging paths leave the
+   portable settings. Test: replace the staged file after admission; the
+   record and the loaded weights agree.
+2. **One commit point for admission** (repro: failure after `config.json`
+   left quota 4 with no attempt; retry ran with quota 8). Write inputs, then
+   `attempts/<start_update>.json`, then `config.json` derived from the earliest
+   committed attempt of this run address; a missing config with attempts
+   present is regenerated from that attempt (`run_record.py:351-370`). Test
+   an injected failure after each write.
+3. **Continued run's starting state is retained** (repro: child named
+   `state/<save>`; parent resumed to 2 and Etude pruned the old directory).
+   At the restore boundary (`self_play.py:1181-1207`), retain the inherited
+   save (tensors, Adam, RNG/host state, replayed roots) once as a content-addressed
+   verified artifact (`out/inputs/state-<sha256>/` with a file-digest manifest)
+   and put that reference in the child's first attempt, keeping parent address
+   and clock as lineage. Ordinary same-run retries record their restored state
+   digest only and follow Etude's rolling retention. Test: extend
+   `test_self_play_loop.py:413-443` so the parent advances and prunes, then the
+   child's reference still fetches and verifies. *For review:* passed over
+   retaining every resumed boundary (replay-any-attempt, multiplies storage)
+   and naming the parent's current save (wrong weights).
+4. **Docs state what snapshot receipts reproduce**: `docs/experiments.md:250-261`
+   and `docs/training.md#run-record` say caller-supplied snapshot components
+   (vector, bank, scorer, capture predicate) are recorded by producer and bank
+   state digest only and must be supplied again.
+
+Checks: the targeted run-record/resume tests touched, `scripts/public_api.py check`,
+then the acceptance command below for CI.
 
 ```bash
 uv run python scripts/public_api.py check && \
@@ -213,9 +247,9 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   (review: File Task). Neither loop is touched here; extending the record to
   them needs each loop's fitted inputs and recovery state identified. A
   separate Task after this record format settles.
-- **Portable description of caller-supplied snapshot inputs** (review Q3).
-  Pass 3 records the requirement and provenance only; a reconstructable format
-  waits for a caller that needs one.
+- **Portable description of caller-supplied snapshot inputs** (review Q3, both
+  reviews). Records requirement and provenance only; serializing Python
+  callables is a new capability. Waits for a caller that needs one.
 
 ## Open choices for ship-review
 
@@ -227,8 +261,12 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
 - `RunSettings`/`SelfPlayRecipe` keep `exclude_if`; explicitness lives in the run record.
 - Each attempt carries complete resolved settings (review Q1); durable Etude
   locator for policies with companion fallback (review Q2).
+- Continued runs retain their exact inherited save; ordinary retries keep
+  rolling retention (second review Q1).
+- `config.json` is a view of the earliest committed attempt (second review Q2).
 - Run record layout: `config.json` + `attempts/<start_update>.json` +
-  `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors`. This is
+  `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors` /
+  `inputs/state-<sha256>/`. This is
   the first version future readers rely on — confirm the path form before ship.
 - **Continued child runs.** When Etude hands the parent output to a child, the
   child writes its own `config.json` after validating roots. Ownership comes

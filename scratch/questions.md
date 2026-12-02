@@ -11,3 +11,5 @@
 - With implicit `track()` clocks, log the initial coordinates once to declare the axes without moving the step. Keep `reward` beside `settings` so the latter can still be read as `SelfPlay`.
 - Etude 0.5.1 workers expose input paths without their launch descriptors. Use the producer's exact raw or EMA key and an `Input` record when the local Etude track can verify its bytes. Use a companion when the source is elsewhere or cannot be verified.
 - Docs cite the interim l4_depth_stabilizers receipt (12d3f9acb); the brief's +9.4/56.3% figures have no receipt in the repo.
+- (realign 2, second review) Retain a continued child's inherited save once under `out/inputs/state-<sha256>/`; ordinary retries keep Etude's rolling retention. Alternative: retain every resumed boundary. Path form joins the irreversible layout choice.
+- `config.json` becomes a view of the earliest committed attempt for the run address, written after it.
