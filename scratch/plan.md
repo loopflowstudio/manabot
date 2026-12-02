@@ -9,10 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–5 are committed. The third concept review
+Passes 1–6 are committed. The third concept review
 (`scratch/concept-review.page.html`, c4ddf679c, reviewing 2e3ff0fca) found
-three in-scope gaps in the run record; pass 6 fixes them. Everything else in
-the review is aligned.
+three run-record gaps. Pass 6 closes them. The path layout is open for
+ship-review.
 
 ## User-visible outcome
 
@@ -31,13 +31,13 @@ the review is aligned.
    no rejected steps, 8L u200 +7.0 ± 8.6 pts vs native-v4. The Task brief's
    later figures (+9.4 ± 8.8, 56.3% pooled) have no receipt on any branch; when
    `evals-b7298b821bdb`'s report lands, cite it instead.
-3. **Reproducible run record.** Every `self_play` / `fresh_iteration` run writes
-   `out/config.json` (the initial admitted configuration) plus, for a sampled
-   roster, a content-addressed `out/inputs/decks-<digest>.json` companion, and per
-   admitted attempt `out/attempts/<start_update>.json` carrying that attempt's
-   complete resolved settings. The record describes how to retrieve and verify
-   policy, deck and inherited-state files. Callers supply their snapshot
-   components again, and same-run retry saves follow Etude's rolling retention.
+3. **Reproducible run record.** `config.json` holds the initial admitted
+   configuration and `attempts/<start_update>.json` holds each attempt's resolved
+   settings. Etude runs write them under `out/runs/<experiment>/<run>/`.
+   Standalone `fresh_iteration` writes them under `out/`. Records reference
+   policy, deck and inherited-state files under `out/inputs/`. Callers supply
+   their snapshot components again. Same-run retry saves follow Etude's
+   rolling retention.
 4. **Old evidence keeps working.** Existing checkpoints load bit-exact and keep
    their `architecture.identity`; old in-flight runs either resume with
    identical semantics or refuse loudly; old recipe declarations still reach
@@ -104,7 +104,7 @@ Etude's `resume_conflicts` compares that declaration field by field, so adding
 `"backend": "torch"` to an old declaration with the same seed reports a conflict
 before the restore callback runs. **Keep `exclude_if` on `SelfPlayRecipe.backend`
 and `RunSettings.combat_probe_*`** (declaration representation unchanged).
-`out/config.json` records the selected backend and resolved device and fills
+`config.json` records the selected backend and resolved device and fills
 omitted `run_settings` fields from `model_fields`. *For review:* passed over making those dumps explicit plus a
 compatibility projection on the owner — a second representation for no reader.
 Test: a real old declaration (omitting `backend`) resumes to the restore callback;
@@ -115,14 +115,14 @@ a genuinely changed backend still conflicts. Implement checks
 ### The run record retains exact inputs (review findings 1 and 2)
 
 - **When written:** after `self_play_games` validates replayed roots and before
-  the first `publish`/update (`self_play.py:1314-1327`), so a refused recovery or
+  the first `publish` or update, so a refused recovery or
   root-replay failure never replaces the previous record. `fresh_iteration`
   writes at the same point in its flow.
-- **`out/config.json`** is the earliest committed attempt of its run address
+- **`config.json`** is the earliest committed attempt of its run address
   with `start_update` presented as `started_at_update`. It includes that
   attempt's effective target and source revision. If config writing is
   interrupted, the loop derives it from the first committed attempt on retry.
-- **`out/attempts/<start_update>.json`** per admitted attempt (review Q1,
+- **`attempts/<start_update>.json`** per admitted attempt (review Q1,
   recommended direction taken): the *same* projection as `config.json`'s
   `settings` — the full resolved `SelfPlay` as admitted by this attempt, plus
   resolved `RewardConfig` — with start update, effective target, producer
@@ -143,15 +143,11 @@ a genuinely changed backend still conflicts. Implement checks
   "sampling"}`. A reader rehydrates with `UniformDecks.model_validate` and checks
   `.digest`. Reuse the digest admission already computed. A fixed `match` is
   inlined in full.
-- **Policies (review Q2, recommended direction taken):** teacher and
-  pretrained record a durable locator for the exact admitted file: the Etude
-  input artifact reference when one resolves to those bytes, otherwise
-  `out/inputs/policy-<sha256>.safetensors`. Writer experiment/run/update stay
-  as provenance only — one update publishes both raw and EMA files, so the
-  coordinates alone are ambiguous (review repro: two update-1 policies, same
-  coordinates, different digests). The loop loads and records a single private
-  snapshot per selected policy. Its checksum feeds `learner_digest` and
-  teacher resume. Workers' input paths are represented by the receipts.
+- **Policies:** teacher and pretrained load a private snapshot which is
+  retained as `out/inputs/policy-<sha256>.safetensors`. The Etude input artifact
+  reference, when verified, and the producer experiment, run and update are
+  provenance. One update publishes distinct raw and EMA files. The snapshot's
+  checksum feeds `learner_digest` and teacher resume.
 - **Reward and caller-supplied inputs:** resolve `RewardConfig` once, use it
   for collection and the record. For `snapshot_vector`/`scorer`/`bank`/
   `capture_predicate`, record that the caller must supply it and any producer
@@ -187,7 +183,9 @@ Decisions (review recommendations, taken for a headless run; *for review*):
 - **Address-scoped record paths.** Write each Etude run's records under
   `out/runs/<experiment>/<run>/config.json` and
   `out/runs/<experiment>/<run>/attempts/<start_update>.json`, where the
-  segments come from `run_address(...)` (`run_record.py:20`). The writer
+  segments come from the Etude declaration's experiment and run name. Using
+  both segments keeps the layout at a fixed depth for compact addresses such
+  as `local`. The writer
   finds the first committed attempt only in its own directory; a missing child
   config means the child has not been admitted. Content-addressed inputs stay
   at `out/inputs/…` (shared, dedup by digest). `fresh_iteration` without an
@@ -203,12 +201,11 @@ Decisions (review recommendations, taken for a headless run; *for review*):
   "locator instead of companion" branch — no durable-locator check exists in
   Etude 0.5.1, and a verified local file is not a retrievable one. Cost: one
   retained copy per selected policy.
-- **Stage the inherited state until admission.** `retain_state`
-  (`self_play.py:1206`) copies into a hidden staging dir under `out/`
-  (dot-prefixed, not published) and restores from that copy; after root
-  validation, install it to `inputs/state-<sha256>/` with `os.replace`
-  immediately before `write_run_record`. A refused admission leaves only the
-  hidden staging dir (remove it on refusal).
+- **Stage the inherited state until admission.** `resume_training` restores
+  from a verified copy in a hidden directory under `out/`. After root
+  validation, `write_run_record` installs it under `inputs/state-<sha256>/`
+  before committing the attempt. The staging context removes its directory
+  on refusal.
 
 ### Unchanged
 
@@ -230,27 +227,16 @@ Decisions (review recommendations, taken for a headless run; *for review*):
 - Pass 3 `736a319c1`: full attempt settings and reward, implicit/declared clocks, snapshot requirements, continued parent's save.
 - Pass 4 `55b8ed578`: exact raw/EMA policy bytes via verified Etude keys, checksum companions otherwise; fresh deck-belief iteration fits and publishes.
 - Pass 5 `209a7cb06` binds policy loading and receipts, commits attempts before config, retains the child's starting save, and documents snapshot dependencies.
-- **Pass 6 (next):** the three third-review fixes above, in
-  `manabot/training/state/run_record.py`, `manabot/training/loops/self_play.py`
-  (and `fresh_iteration`'s writer), plus docs (`docs/training.md`,
-  `docs/experiments.md`, `manabot/README.md`, `AGENTS.md` run-record sentence:
-  "commits `out/attempts/<start_update>.json` … `out/config.json`" →
-  address-scoped paths). Tests to add/change in
-  `tests/training/test_self_play_loop.py`: (a) parent trains to update 1, child
-  with changed horizon is refused, retry succeeds — parent and child
-  addresses each fetch their own config and attempts, child dir has none of the
-  parent's; (b) warm start from a producer whose directory is then removed —
-  the record's companion still loads and matches the checksum; (c) injected
-  root-replay refusal after restore leaves no `inputs/state-*` member. Rerun
-  the targeted Torch tests from pass 5 and the local CLI smoke. Teaches
-  whether the address-scoped layout stays readable for the demo.
+- Pass 6 `aa50df355` scopes Etude records by experiment and run name, retains all input policies, and installs inherited state after root admission.
 
-The targeted Torch run passed 29 tests covering admission, warm starts,
-teacher resume and stop boundaries. The retained-state storage case passed
-with Etude membership verification after parent pruning. Its archived Gray
-Ogre save and manifest total 3,961,378 bytes. The Torch-free MLX
-continuation test, public API check and local CLI smoke also passed. The
-smoke compared config and attempt and verified the saved checkpoint fields.
+Pass 6 passed 29 targeted Torch tests, the Torch-free MLX continuation exercise,
+and the public API check. Etude's output selection refused the child's
+paths after a root-replay refusal, with no new state archive in local or
+published output. The retry published the child's records and a verified
+save that survived parent pruning. Both warm-start inputs loaded from
+their retained copies after deleting the producer directory. The local
+CLI completed two updates and matched the config, attempt and initial
+checkpoint fields under the documented compact-run layout.
 
 The full acceptance command remains for CI.
 
@@ -266,7 +252,7 @@ uv run pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py
 ```
 
 Demo: `uv run etude train manabot/recipes/local.py`, then open
-`out/runs/<experiment>/<run>/config.json` (`"attention_qk_norm": true`,
+`~/.etude/track/local/out/runs/local/local/config.json` (`"attention_qk_norm": true`,
 `"logit_z_loss": 0.0001`, …), `…/attempts/0.json`, and the first policy's header.
 
 ## Deferred findings

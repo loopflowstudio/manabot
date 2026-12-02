@@ -14,4 +14,5 @@
 - (realign 2, second review) Retain a continued child's inherited save once under `out/inputs/state-<sha256>/`; ordinary retries keep Etude's rolling retention. Alternative: retain every resumed boundary. Path form joins the irreversible layout choice.
 - `config.json` becomes a view of the earliest committed attempt for the run address, written after it.
 - (realign 3, third review) Record paths become `out/runs/<experiment>/<run>/{config.json,attempts/}`; inputs stay shared at `out/inputs/`. Alternative: clear inherited files at start or check owners at fetch. Irreversible once readers use it — flagged for ship-review.
+- Pass 6 uses the declaration's experiment and run name even for compact Etude addresses. A variable-depth path such as `runs/local/config.json` would conflict with a run named `local/config.json`.
 - (realign 3) Policies always retain a checksum companion; Etude locator kept as provenance. Alternative: locator-only when "durable" — Etude 0.5.1 cannot tell.
