@@ -5930,6 +5930,9 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
             .iter()
             .any(|reference| reference.definition == Some(ogre_definition)));
         assert_execution_tokens_registered(frame);
+        let description = observation.stack_objects[0].description.as_deref().unwrap();
+        assert!(description.contains("power of the permanent tapped to pay, to a minimum of 0"));
+        assert!(description.contains("from what paid its cost: 2"));
     }
 
     let pack = default_content_pack();
@@ -5940,7 +5943,10 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
     for variant in [
         "PaymentCost::Tap",
         "Toward::Station",
+        "EffectValue::Arithmetic",
+        "ArithmeticOp::Max",
         "EffectValue::Property",
+        "Aggregate::Sum",
         "ObjectSelector::Paid",
         "How::Tapped",
         "ObjectProperty::Power",
@@ -6804,9 +6810,17 @@ fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
 fn mazes_end_exposes_its_distinct_name_threshold_and_win_instruction() {
     let maze = tokens_of(&card_definition("Maze's End"));
     let passage = tokens_of(&card_definition("Fabled Passage"));
-    let field = (TokenKind::Field, name_value("distinct_names"));
-    assert!(maze.contains(&field));
-    assert!(!passage.contains(&field));
+    let condition = (
+        TokenKind::Variant,
+        name_value("Condition::ControlsDistinctNamesAtLeast"),
+    );
+    let threshold = [
+        condition,
+        (TokenKind::Field, name_value("count")),
+        (TokenKind::Integer, 10),
+    ];
+    assert!(maze.windows(threshold.len()).any(|tokens| tokens == threshold));
+    assert!(!passage.contains(&condition));
     assert!(maze.contains(&(TokenKind::Variant, name_value("Effect::WinGame"))));
 }
 
@@ -7045,6 +7059,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "EntryScope::OtherYouControl",
                 "EffectValue::Objects",
                 "ObjectSelector::Each",
+                "Scope::YouControl",
             ][..],
         ),
         (
@@ -7053,6 +7068,8 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "EffectValue::Property",
                 "ObjectProperty::Power",
                 "Aggregate::Max",
+                "ObjectSelector::Each",
+                "Scope::YouControl",
             ][..],
         ),
         (

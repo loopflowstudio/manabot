@@ -1365,9 +1365,12 @@ graveyard restores Monica Rambeau.
     (`EffectValue::Property`) reads a scalar property (`Power`, `Toughness`,
     `ManaValue`, `ManaSpent`, `Counters(kind)`) or set property (`Colors`,
     `BasicLandTypes`, `CardTypes`, `Subtypes(category)`, `Keywords`) and folds
-    the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`
-    (`0` when empty; `MostCommon` counts Changeling toward every creature type
-    per CR 205.3m). Single-object reads (`This`, `Target`, `Triggering`,
+    the selected objects with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`.
+    For a set property, `Sum`, `Max` and `Min` use each object's set size.
+    `Distinct` counts different members and `MostCommon` counts the objects
+    that share the most common member. Both count Changeling toward every
+    creature type per CR 205.3m. An empty selection gives `0`.
+    Single-object reads (`This`, `Target`, `Triggering`,
     `Attached`, `Paid`) use the same `.property(..., Aggregate::Sum)` path.
     Exact source, target, triggering object and payment properties can read
     last known information after departure.

@@ -159,7 +159,7 @@ pub fn definition_tokens_unchecked(
 }
 
 /// Serialize rules for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+#[cfg(any(test, feature = "fixtures"))]
 #[doc(hidden)]
 pub fn rules_tokens_unchecked<T: Serialize>(
     value: &T,

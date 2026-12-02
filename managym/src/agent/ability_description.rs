@@ -1259,8 +1259,16 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
     match value {
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Arithmetic { op, left, right } => {
-            let l = value_description(triggering, left);
-            let r = value_description(triggering, right);
+            let operand = |value: &EffectValue| {
+                let text = value_description(triggering, value);
+                if matches!(value, EffectValue::Arithmetic { .. }) {
+                    format!("({text})")
+                } else {
+                    text
+                }
+            };
+            let l = operand(left);
+            let r = operand(right);
             match op {
                 ArithmeticOp::Add => format!("{l} plus {r}"),
                 ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
@@ -1318,34 +1326,49 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::Keywords => "keywords".into(),
-                ObjectProperty::Colors => "number of colors".into(),
+                ObjectProperty::Colors => "colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
-                ObjectProperty::Subtypes(category) => format!("{category:?} types"),
+                ObjectProperty::Subtypes(category) => format!("{category:?} types").to_lowercase(),
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
                 ObjectProperty::CardTypes => "card types".into(),
             };
             let objects = describe_selector(triggering, of, true);
+            let is_set = matches!(
+                property,
+                ObjectProperty::Colors
+                    | ObjectProperty::BasicLandTypes
+                    | ObjectProperty::CardTypes
+                    | ObjectProperty::Keywords
+                    | ObjectProperty::Subtypes(_)
+            );
+            let count = if is_set { "number of " } else { "" };
             match aggregate {
                 Aggregate::Distinct => {
                     let property = match property {
                         ObjectProperty::Colors => "colors".into(),
-                        ObjectProperty::BasicLandTypes
-                        | ObjectProperty::CardTypes
-                        | ObjectProperty::Keywords
-                        | ObjectProperty::Subtypes(_) => {
-                            format!("different {noun}")
-                        }
+                        ObjectProperty::ManaValue => "different mana values".into(),
+                        _ if is_set => format!("different {noun}"),
                         _ => format!("different {noun} values"),
                     };
                     format!("the number of {property} among {objects}")
                 }
                 Aggregate::MostCommon => {
-                    format!("the largest number of {objects} sharing the same {noun}")
+                    let common = match property {
+                        ObjectProperty::Colors => "a color".into(),
+                        ObjectProperty::BasicLandTypes => "a basic land type".into(),
+                        ObjectProperty::CardTypes => "a card type".into(),
+                        ObjectProperty::Subtypes(category) => {
+                            format!("the same {category:?} type").to_lowercase()
+                        }
+                        ObjectProperty::Keywords => "a keyword".into(),
+                        _ => format!("the same {noun}"),
+                    };
+                    format!("the largest number of {objects} sharing {common}")
                 }
-                Aggregate::Max => format!("the greatest {noun} of {objects}"),
-                Aggregate::Min => format!("the least {noun} among {objects}"),
+                Aggregate::Max => format!("the greatest {count}{noun} of {objects}"),
+                Aggregate::Min => format!("the least {count}{noun} among {objects}"),
                 Aggregate::Sum if *property == ObjectProperty::ManaSpent => {
                     format!("the mana spent to cast {objects}")
                 }
@@ -1359,9 +1382,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                             | ObjectSelector::Attached
                     ) =>
                 {
-                    format!("the {noun} of {objects}")
+                    format!("the {count}{noun} of {objects}")
                 }
-                Aggregate::Sum => format!("the total {noun} of {objects}"),
+                Aggregate::Sum => format!("the total {count}{noun} of {objects}"),
             }
         }
         EffectValue::Objects { of, in_zone } => {
@@ -2323,6 +2346,9 @@ fn roman(chapter: u8) -> &'static str {
 }
 
 #[cfg(test)]
+mod value_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::ability::TargetRequirement;
@@ -2524,7 +2550,7 @@ mod tests {
                     TriggerSubject::you_control(CardPredicate::creature()),
                     Per::Batch,
                 ),
-                "Whenever one or more creature permanents you control attack",
+                "Whenever one or more creatures you control attack",
             ),
             (
                 TriggerCondition::Attacks {
