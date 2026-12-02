@@ -34,8 +34,8 @@ Set the limit before submitting paid work. Submit in available slot pairs on the
 
 ```sh
 uv run etude limit set tla_turn_lambda --max-usd 25
-uv run etude launch experiments/tla_turn_lambda.py --stage screen --arm-group decision --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --quote
-uv run etude launch experiments/tla_turn_lambda.py --stage evaluate --pool mini-r2 --source r2://manabot/jobs
+doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage screen --arm-group decision --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
+doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage evaluate --pool mini-r2 --source r2://manabot/jobs
 ```
 
 Remove `--quote` for the selected training jobs. The evaluate stage declares only evaluation work. For Stage 2, extend the selected parent from its saved end-of-run state. The next two commands illustrate an unchanged continuation and a sibling with a value-clock change. Substitute the measured winner and value λ. Each child restores the parent optimizer, collector and counters, and keeps the absolute kickstart schedule.
@@ -48,7 +48,7 @@ uv run etude continue --run tla_turn_lambda/policy-050@40902 --until updates=300
 For Stage 3, set both lambda values and clocks to the selected combination and use `--winner-advantage-quantile` if the filtered branch advanced. Select `--job control` and `--job finalist` in separate training launches so the mini-r2 pool handles scoring.
 
 ```sh
-uv run etude launch experiments/tla_turn_lambda.py --stage confirm --job finalist --winner-policy-clock own-turn --winner-policy-lambda 0.5 --winner-value-clock own-turn --winner-value-lambda 0.7 --updates 400 --checkpoint-every 50 --rent colab-l4-4x-s2 --quote
+doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage confirm --job finalist --winner-policy-clock own-turn --winner-policy-lambda 0.5 --winner-value-clock own-turn --winner-value-lambda 0.7 --updates 400 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
 ```
 
 Run the existing calibration probe on mini-r2 for each checkpoint at the read, with the same sampling seed. The frozen probe is available from the MTG-566 calibration branch at commit `1a9d996c4`. Its fixed-lambda filtering simulations are separate from the actual actor-retention counts above.
@@ -60,3 +60,5 @@ PYTHONPATH=. uv run --extra mlx python /tmp/tla_value_calibration.py run --check
 ```
 
 On 2026-12-02 a local CPU smoke run with the trophy corpus and u2000 teacher saved u1. A child restored its optimizer and collector, switched the value clock from own turns to decisions, and saved u2. Etude's offline evaluation check selected the parent's u1 and the child's u2 for 32 deals each. These were unscored execution checks.
+
+On 2026-12-02 at 18:05 UTC, Etude quoted USD 2.80 for the first two u100 arms (`control` and `decision-085`, seed 40902) sharing the existing Colab L4. Etude reported zero training and evaluation runs and USD 0.00 committed against the USD 25 experiment limit. The launch awaits the software merge. GitHub rejected the ordinary merge because it still expected `Tests Result`, even though the check passed on head `11f1354b7`. [Software PR #706](https://github.com/loopflowstudio/manabot/pull/706) · [CI run](https://github.com/loopflowstudio/manabot/actions/runs/46933725081)
