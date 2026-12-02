@@ -1,33 +1,29 @@
-at: a48231d2ca2fa958995fefad394e94d81d710c7b
+at: e571a11ad34c744b603d93eb245b01ce5edec06d
 first:
   - path: docs/belief-and-memory.md
-    why: Public history contract and legacy pass disclosure
+    why: Public history contract and planned hand prediction
   - path: managym/src/agent/public_facts.rs
-    why: Immutable facts, checkpoint cuts and payment roles
+    why: Commit boards, public commitments and receipt-based roles
   - path: managym/src/agent/observation.rs
-    why: Allowlisted common-knowledge public board projection
+    why: Allowlisted board projection from public game state
   - path: managym/src/agent/public_facts/groups.rs
-    why: Single Rust read to now, pass grouping and viewer-relative rows
+    why: Cursor slices, pass folding and tail closure
   - path: managym/src/flow/tick.rs
-    why: Both pass paths and complete combat declarations
-  - path: managym/src/flow/payment.rs
-    why: Capture at the first committed payment component
+    why: Shared priority pass and combat commitment hooks
   - path: managym/src/python/observation_batch.rs
-    why: Private Python export of the native slice
+    why: Private Python reader with packed v11 boards
   - path: manabot/belief/deck_gameplay.py
-    why: Dispatch-independent history for the existing deck predictor
+    why: Dispatch-independent evidence for the current deck predictor
   - path: managym/src/agent/public_facts/tests.rs
-    why: Hidden-information invariance, payment roles and cursor boundaries
+    why: Viewer invariance, payment parity and cursor boundaries
   - path: tests/belief/test_public_facts.py
-    why: End-to-end Python export, roles and terminal reads
+    why: Scalar Python export and viewer-relative role joins
   - path: scratch/plan.md
-    why: Twenty-action audit and 64-game frontier census results
+    why: Paired 64-game census and verification results
   - path: scratch/public_fact_census.py
-    why: Replays the census and compares capture modes
+    why: Seeded census and capture-off comparison
 hide:
   - path: scratch/concept-review.html
     why: Generated rendering of the concept review source
   - path: scratch/qa.html
     why: Generated rendering of the QA report source
-  - path: scratch/ship-review.html
-    why: Generated rendering of the ship review source
