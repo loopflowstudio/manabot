@@ -569,7 +569,7 @@ fn zeppelin() -> TokenDefinition {
             color_override: Some(Colors::default()),
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(3),
+                costs: vec![PaymentCost::crew(3)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,

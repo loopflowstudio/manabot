@@ -15,7 +15,7 @@ use managym_state::{
         LayerCount, LayerValue, LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction,
         ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StateBasedAction,
         StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
-        TapCost, TargetCostReduction,
+        TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -2900,13 +2900,13 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
                 effects: vec![Effect::gain_life(1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{2}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: true,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{2}"),
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::until_end_of_turn(
@@ -4669,14 +4669,14 @@ fn loot_the_anomaly() -> CardDefinition {
                 condition: None,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
+ costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1, another: true, or_mana: None,
+                    predicate: CardPredicate::creature_or_planeswalker(),
+                })],
  restrictions: ActivationRestrictions { condition: Some(Condition::GraveyardAtLeast {
                     count: 7,
                     predicate: CardPredicate::default(),
                 }), ..Default::default() },
-                sacrifice: Some(SacrificeCost {
-                    count: 1, another: true, or_mana: None,
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                }),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(-2, 0),
@@ -5127,10 +5127,10 @@ fn tenured_tethermage() -> CardDefinition {
                 }]),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::card_type(CardType::Artifact),
-                    count: 2,
-                }),
+                costs: vec![PaymentCost::tap(
+                    CardPredicate::card_type(CardType::Artifact),
+                    2,
+                )],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::ExactSource,
                     CounterKind::PlusOnePlusOne,
@@ -5217,9 +5217,7 @@ fn marwyn_the_clearcutter() -> CardDefinition {
             toughness: Some(1),
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     predicate: CardPredicate {
                         card_types_any: vec![CardType::Artifact, CardType::Land],
                         ..Default::default()
@@ -5227,7 +5225,9 @@ fn marwyn_the_clearcutter() -> CardDefinition {
                     count: 1,
                     another: false,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{2}"),
+                tap_source: true,
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
@@ -5343,13 +5343,13 @@ fn hungering_puppetbeast() -> CardDefinition {
                 1,
             )])],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     predicate: CardPredicate::card_type(CardType::Artifact),
                     count: 1,
                     another: true,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{1}"),
                 effects: vec![
                     Effect::put_counters(
                         ObjectSelector::ExactSource,

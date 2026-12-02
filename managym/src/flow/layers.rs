@@ -623,7 +623,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
         if let Some(condition) = &ability.restrictions.condition {
             reads.condition(condition);
         }
-        if let Some(tap) = &ability.tap_cost {
+        if let Some(tap) = ability.tap_cost() {
             reads.predicate(&tap.predicate);
         }
         if let Some(reduction) = &ability.cost_reduction_per {

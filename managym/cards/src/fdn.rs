@@ -424,8 +424,7 @@ fn hungry_ghoul() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
@@ -433,7 +432,8 @@ fn hungry_ghoul() -> CardDefinition {
                     },
                     another: true,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
@@ -569,7 +569,7 @@ fn drake_hatcher() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                remove_counters: Some((CounterKind::Incubation, 3)),
+                costs: vec![PaymentCost::remove_counters(CounterKind::Incubation, 3)],
                 effects: vec![Effect::create_tokens("token.drake", 1)],
                 ..Default::default()
             }],
@@ -735,9 +735,7 @@ fn ravenous_amulet() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    mana_cost: ManaCost::parse("{1}"),
-                    tap_source: true,
-                    sacrifice: Some(SacrificeCost {
+                    costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                         count: 1,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
@@ -745,7 +743,9 @@ fn ravenous_amulet() -> CardDefinition {
                         },
                         another: false,
                         or_mana: None,
-                    }),
+                    })],
+                    mana_cost: ManaCost::parse("{1}"),
+                    tap_source: true,
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![
                         Effect::draw_cards(EffectValue::Fixed(1)),

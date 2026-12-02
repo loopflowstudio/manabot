@@ -1,7 +1,7 @@
 //! Kaldheim.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -33,12 +33,12 @@ fn koma_cosmos_serpent() -> CardDefinition {
     // "Choose one" of an activated ability is chosen as it is activated
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
-        sacrifice: Some(SacrificeCost {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
             or_mana: None,
-        }),
+        })],
         effects,
         ..Default::default()
     };
@@ -115,12 +115,12 @@ fn immersturm_predator() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
                     or_mana: None,
-                }),
+                })],
                 effects: vec![
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::This,

@@ -5953,7 +5953,12 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
         .definition(pack.definition_id("Lumen-Class Frigate").unwrap())
         .unwrap();
     let rules = tokens_of(definition);
-    assert!(rules.contains(&(TokenKind::Field, name_value("station"))));
+    for variant in ["PaymentCost::Tap", "Toward::Station"] {
+        assert!(
+            rules.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
     assert!(rules.contains(&(
         TokenKind::Variant,
         name_value("EffectValue::PowerTappedToPay")
@@ -6609,7 +6614,12 @@ fn release_and_lita_tokens_preserve_identity_and_expose_their_rules() {
         .definition(pack.token_id("token.zeppelin").unwrap())
         .unwrap();
     assert!(tokens_of(zeppelin).contains(&(TokenKind::Variant, name_value("Keyword::flying"))));
-    assert!(tokens_of(zeppelin).contains(&(TokenKind::Field, name_value("crew"))));
+    for variant in ["PaymentCost::TapPower", "Toward::Crew"] {
+        assert!(
+            tokens_of(zeppelin).contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
 
     let release = pack
         .definition(pack.definition_id("Release to Memory").unwrap())
@@ -6750,7 +6760,10 @@ fn drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake() {
             "{variant}"
         );
     }
-    assert!(tokens.contains(&(TokenKind::Field, name_value("remove_counters"))));
+    assert!(tokens.contains(&(
+        TokenKind::Variant,
+        name_value("PaymentCost::RemoveCounters")
+    )));
 }
 
 #[test]
@@ -6837,7 +6850,7 @@ fn power_batch_catalog_tokens_distinguish_source_target_and_total() {
 fn counter_costs_state_and_untap_triggers_and_counter_counts_reach_the_tokens() {
     let tome = tokens_of(&card_definition("Mazemind Tome"));
     let amulet = tokens_of(&card_definition("Ravenous Amulet"));
-    assert!(tome.contains(&(TokenKind::Field, name_value("add_counters"))));
+    assert!(tome.contains(&(TokenKind::Variant, name_value("PaymentCost::AddCounters"))));
     assert!(tome.contains(&(TokenKind::Variant, name_value("TriggerCondition::State"))));
     assert!(tome.contains(&(
         TokenKind::Variant,

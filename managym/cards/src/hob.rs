@@ -734,9 +734,9 @@ fn my_precious() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
                 restrictions: managym_state::card::ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
-                life_cost: 2,
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
                 }],

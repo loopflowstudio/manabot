@@ -8916,8 +8916,8 @@ fn phoenix_fleet_airship_copies_itself_as_it_last_existed_after_leaving() {
     assert!(token.kind() == ObjectKind::Token);
     assert!(token.keywords.has(Keyword::Flying));
     assert_eq!(
-        token.activated_abilities[0].crew,
-        Some(1),
+        token.activated_abilities[0].tap_power(),
+        Some((1, managym::state::payment::Toward::Crew)),
         "it keeps crew 1"
     );
 }

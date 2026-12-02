@@ -134,9 +134,8 @@ fn prismatic_vista() -> CardDefinition {
             name: "Prismatic Vista".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                life_cost: 1,
                 tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![PaymentCost::source(How::Sacrificed), PaymentCost::Life(1)],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
@@ -164,8 +163,8 @@ fn sunbaked_canyon() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Life(1)],
                     tap_source: true,
-                    life_cost: 1,
                     effects: vec![Effect::mana_choice(["R", "W"].map(Mana::parse))],
                     ..Default::default()
                 },

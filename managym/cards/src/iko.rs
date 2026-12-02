@@ -1,8 +1,8 @@
 //! Ikoria: Lair of Behemoths.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -51,14 +51,14 @@ fn fiend_artisan() -> CardDefinition {
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{X}{B/G}"),
-                tap_source: true,
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{X}{B/G}"),
+                tap_source: true,
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Library),
@@ -132,7 +132,7 @@ fn weaponize_the_monsters() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
@@ -140,7 +140,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                     },
                     another: false,
                     or_mana: None,
-                }),
+                })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
                     2,

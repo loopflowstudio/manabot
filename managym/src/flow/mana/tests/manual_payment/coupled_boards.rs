@@ -14,7 +14,7 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
-            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope, TapCost,
+            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -358,7 +358,7 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            remove_counters: Some((kind, 1)),
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             effects: vec![Effect::add_mana(Mana::parse("R"))],
             ..Default::default()
         },
@@ -385,18 +385,18 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
     let kind = CounterKind::PlusOnePlusOne;
     game.state.change_counters(payer, kind, 1);
     game.state[counted_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_cost: Some(TapCost {
-            count: 1,
-            predicate: CardPredicate {
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
                 with_counter: true,
                 ..CardPredicate::creature()
             },
-        }),
+            1,
+        )],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
     game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((kind, 1)),
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -462,12 +462,15 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
                 once_only: !tap_source,
                 ..Default::default()
             },
-            life_cost,
+            costs: (life_cost > 0)
+                .then_some(PaymentCost::Life(life_cost))
+                .into_iter()
+                .collect(),
             effects: vec![Effect::add_mana(Mana::parse("GG"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            remove_counters: Some((kind, 1)),
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             effects: vec![Effect::add_mana(Mana::parse("B"))],
             ..Default::default()
         },
@@ -629,14 +632,14 @@ fn coupled_counted_tap_checks_the_post_tap_board() {
         vec![Modification::LoseAllAbilities],
     )];
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("R"),
-        tap_cost: Some(TapCost {
-            predicate: CardPredicate {
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
                 any_of: vec![named("Forest"), named("Island")],
                 ..Default::default()
             },
-            count: 1,
-        }),
+            1,
+        )],
+        mana_cost: ManaCost::parse("R"),
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -696,8 +699,11 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     let mutator = put(&mut game, "Gray Ogre");
     let mutator_object = game.permanent_object(mutator).unwrap();
     game.state[mutator_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::AddCounters {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1,
+        }],
         tap_source: true,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -717,10 +723,15 @@ fn coupled_upfront_spending_checks_life_and_source_presence() {
     let source = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::Life(2),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
         mana_cost: ManaCost::parse("1"),
         tap_source: true,
-        life_cost: 2,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
         effects: vec![Effect::add_mana(Mana::parse("B"))],
         ..Default::default()
     }];
@@ -1111,7 +1122,7 @@ fn coupled_audience_needs_the_counter_until_its_tap() {
     game.state.change_counters(ogre, kind, 2);
     let object = game.permanent_object(ogre).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((kind, 1)),
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];

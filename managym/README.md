@@ -573,10 +573,12 @@ whose step offers a Food to sacrifice, the graveyard cards to exile (the first
 commits to three) and the mana instead. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
-cast. Crew and saddle are the same
-`TapPower` component, toward `Crew` or `Saddle`; a saddled Mount carries a
+cast. An activated ability lists its costs in `costs` as `PaymentCost`
+entries, which become these components in a fixed order. Crew and saddle
+(`PaymentCost::crew`, `saddle`) are the same `TapPower` component, toward
+`Crew` or `Saddle`; a saddled Mount carries a
 `Modification::Saddled` record until end of turn. Station
-(`ActivatedAbilityDefinition.station`) is a one-creature `Tap` component
+(`PaymentCost::station()`) is a one-creature `Tap` component
 toward `Station` that never offers the source; an activated ability's
 resolving frame carries its receipt, and the station effect reads the tapped
 creature's power from it (`EffectValue::PowerTappedToPay`). While the ability

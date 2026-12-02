@@ -2,8 +2,8 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetSpec, TriggerCondition, TurnStep,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
@@ -81,8 +81,8 @@ fn lunar_convocation() -> CardDefinition {
                 end_step(Condition::AllOf(vec![gained(), you_did(EffectValue::LifeLostThisTurn)]), Effect::create_tokens("token.bat", 1)),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
                 mana_cost: ManaCost::parse("{1}{B}"),
-                life_cost: 2,
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],

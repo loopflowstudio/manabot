@@ -125,13 +125,13 @@ fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let ability = ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("{X}{B}"),
-        sacrifice: Some(SacrificeCost {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::creature(),
             another: true,
             or_mana: Some(ManaCost::parse("{R}")),
-        }),
+        })],
+        mana_cost: ManaCost::parse("{X}{B}"),
         ..Default::default()
     };
     game.state
@@ -161,14 +161,14 @@ fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
             .unwrap();
         let object = game.permanent_object(source).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            mana_cost: ManaCost::parse("{1}{B}"),
-            waterbend: true,
-            sacrifice: Some(SacrificeCost {
+            costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: true,
                 or_mana: Some(ManaCost::parse("{R}")),
-            }),
+            })],
+            mana_cost: ManaCost::parse("{1}{B}"),
+            waterbend: true,
             effects: vec![Effect::gain_life(1)],
             ..Default::default()
         }];
@@ -553,8 +553,8 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         transform: DamageTransform::add(EffectValue::LifeGainedThisTurn(PlayerSelector::You)),
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -609,7 +609,7 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
         .predicate
         .keyword = Some(Keyword::Trample);
     game.state[mountain_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((CounterKind::Trample, 1)),
+        costs: vec![PaymentCost::remove_counters(CounterKind::Trample, 1)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -964,12 +964,17 @@ fn repeatable_mana_suffix_uses_the_stack() {
 #[test]
 fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
     let green = || vec![Effect::add_mana(Mana::parse("G"))];
-    let plus = (CounterKind::PlusOnePlusOne, 1);
-    let charge = (CounterKind::Charge, 1);
-    for (remove, add) in [(None, plus), (Some(plus), charge), (Some(charge), plus)] {
+    let plus = CounterKind::PlusOnePlusOne;
+    let charge = CounterKind::Charge;
+    let add = |kind| PaymentCost::AddCounters { kind, count: 1 };
+    let remove = |kind| PaymentCost::remove_counters(kind, 1);
+    for costs in [
+        vec![add(plus)],
+        vec![remove(plus), add(charge)],
+        vec![remove(charge), add(plus)],
+    ] {
         let ability = ActivatedAbilityDefinition {
-            remove_counters: remove,
-            add_counters: Some(add),
+            costs,
             effects: green(),
             ..Default::default()
         };
@@ -977,7 +982,7 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
         assert!(ability.mana_choices().is_none());
     }
     let ability = ActivatedAbilityDefinition {
-        remove_counters: Some(plus),
+        costs: vec![remove(plus)],
         effects: green(),
         ..Default::default()
     };
@@ -1023,8 +1028,11 @@ fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
         .unwrap();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::AddCounters {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1,
+        }],
         tap_source: true,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
         effects: vec![output],
         ..Default::default()
     }];
@@ -1154,8 +1162,13 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let counter = CounterKind::PlusOnePlusOne;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
-            add_counters: Some((counter, 1)),
-            costs: vec![PaymentCost::source(How::Sacrificed)],
+            costs: vec![
+                PaymentCost::source(How::Sacrificed),
+                PaymentCost::AddCounters {
+                    kind: counter,
+                    count: 1,
+                },
+            ],
             effects: vec![output],
             ..Default::default()
         }];
@@ -1212,13 +1225,13 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         game.state.change_counters(outer, counter, 1);
         game.state[source].activated_abilities = vec![
             ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::remove_counters(counter, 1)],
                 mana_cost: ManaCost::parse("G"),
-                remove_counters: Some((counter, 1)),
                 effects: vec![Effect::add_mana(Mana::parse("RRR"))],
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
-                remove_counters: Some((counter, 1)),
+                costs: vec![PaymentCost::remove_counters(counter, 1)],
                 effects: vec![Effect::add_mana(Mana::parse("B"))],
                 ..Default::default()
             },
@@ -1395,16 +1408,16 @@ fn pending_mana_activation_reserves_its_counter() {
     let object = game.permanent_object(permanent).unwrap();
     let kind = CounterKind::Charge;
     let activation = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         mana_cost: ManaCost::parse("U"),
-        remove_counters: Some((kind, 1)),
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     };
     game.state[object].activated_abilities = vec![
         activation.clone(),
         ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             mana_cost: ManaCost::default(),
-            remove_counters: Some((kind, 1)),
             effects: vec![Effect::add_mana(Mana::parse("U"))],
             ..Default::default()
         },

@@ -294,6 +294,13 @@ impl CostComponent {
                 chosen: Vec::new(),
             }],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
+            PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
+            PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
+                power: *power,
+                toward: *toward,
+            }],
+            PaymentCost::TapPower { .. } => Vec::new(),
+            PaymentCost::AddCounters { kind, count } => vec![Self::AddCounters(*kind, *count)],
             PaymentCost::Object {
                 what: ObjectSelector::This,
                 how,
@@ -1259,7 +1266,7 @@ impl Game {
                 if ability.discards_card() {
                     owed.push(CostComponent::Discard);
                 }
-                if let Some(cost) = &ability.sacrifice {
+                if let Some(cost) = ability.sacrifice() {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
                 }
                 let mut cost = if ability.mana_cost.x == 0 {
@@ -1269,13 +1276,10 @@ impl Game {
                         .mana_cost
                         .with_x(u8::try_from(*x).expect("payable mana X"))
                 };
-                let paid_later = |cost: &&PaymentCost| {
-                    matches!(cost, PaymentCost::Discard | PaymentCost::Object { .. })
-                };
                 for component in ability
                     .costs
                     .iter()
-                    .filter(|cost| !paid_later(cost))
+                    .filter(|cost| !ActivatedAbilityDefinition::pays_at_named_step(cost))
                     .flat_map(CostComponent::resolving)
                 {
                     if let CostComponent::Mana { cost: extra, .. } = component {
@@ -1307,14 +1311,14 @@ impl Game {
                         ));
                     }
                 }
-                if let Some((kind, count)) = ability.remove_counters {
+                if let Some((kind, count)) = ability.remove_counters() {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
                 }
-                if let Some((kind, count)) = ability.add_counters {
+                if let Some((kind, count)) = ability.add_counters() {
                     owed.push(CostComponent::AddCounters(kind, count));
                 }
-                if ability.life_cost > 0 {
-                    owed.push(CostComponent::Life(ability.life_cost));
+                if ability.life_cost() > 0 {
+                    owed.push(CostComponent::Life(ability.life_cost()));
                 }
                 let grantor = || ability.granted_by.expect("attached ability grant").grantor;
                 if ability.exiles_grantor() {

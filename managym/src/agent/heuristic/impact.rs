@@ -18,6 +18,7 @@ use crate::{
         ability::{EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         mana::ManaCost,
+        payment::Toward,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -519,7 +520,7 @@ impl EffectContext<'_, '_> {
                 .and_then(|id| board.permanent(id));
             impact -= current.map_or(0.0, |p| self.benefit(attach, p) + 1.0);
         }
-        if let Some(crew) = a.crew {
+        if let Some((crew, Toward::Crew)) = a.tap_power() {
             let Some(vehicle) = self.source.filter(|p| !value::is_creature(p) && !p.tapped) else {
                 return 0.0;
             };
@@ -546,7 +547,7 @@ impl EffectContext<'_, '_> {
                 0.0
             };
         }
-        if a.saddle.is_some() || a.station {
+        if a.tap_power().is_some() || a.stations() {
             return 0.0;
         }
         let draw_sink = self.source.is_some_and(|p| {
@@ -585,11 +586,11 @@ impl EffectContext<'_, '_> {
         if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discards_source() || a.discards_card() || a.sacrifice.is_some() {
+        if a.discards_source() || a.discards_card() || a.sacrifice().is_some() {
             impact -= 1.25;
         }
-        if a.life_cost > 0 {
-            impact -= value::life_loss(board.raw.agent.life, a.life_cost as i32);
+        if a.life_cost() > 0 {
+            impact -= value::life_loss(board.raw.agent.life, a.life_cost() as i32);
         }
         if !self.playable_now(effects) {
             return 0.0;

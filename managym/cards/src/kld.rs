@@ -45,7 +45,7 @@ fn cultivators_caravan() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    crew: Some(3),
+                    costs: vec![PaymentCost::crew(3)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,

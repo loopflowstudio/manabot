@@ -860,7 +860,7 @@ impl ActivatedAbilityDefinition {
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         if self.zone != ActivationZone::Battlefield
             || self.loyalty.is_some()
-            || self.sacrifice.is_some()
+            || self.sacrifice().is_some()
             || self.waterbend
             || self.pays_with(ObjectSelector::This, How::Exiled)
             || self.pays_with(ObjectSelector::This, How::Returned)
@@ -868,16 +868,16 @@ impl ActivatedAbilityDefinition {
             || self.discards_card()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
-            || self.station
+            || self.stations()
         {
             return None;
         }
         let finite = self.sacrifices_source()
             || self.tap_source
             || self.is_use_limited()
-            || self.tap_cost.as_ref().is_some_and(|cost| cost.count > 0)
-            || self.remove_counters.is_some_and(|(_, count)| count > 0)
-                && self.add_counters.is_none();
+            || self.tap_cost().is_some_and(|cost| cost.count > 0)
+            || self.remove_counters().is_some_and(|(_, count)| count > 0)
+                && self.add_counters().is_none();
         let (output, suffix) = self.effects.split_first()?;
         (finite && is_mana_output(output) && suffix.iter().all(is_mana_suffix_effect))
             .then_some((output, suffix))
@@ -937,10 +937,78 @@ impl ActivatedAbilityDefinition {
     /// The total power of other creatures this ability taps as a cost, and
     /// the keyword that asks for it.
     pub fn tap_power(&self) -> Option<(i32, crate::payment::Toward)> {
-        use crate::payment::Toward;
-        self.crew
-            .map(|power| (power, Toward::Crew))
-            .or(self.saddle.map(|power| (power, Toward::Saddle)))
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::TapPower { power, toward } => Some((*power, *toward)),
+            _ => None,
+        })
+    }
+
+    /// "Station" (CR 702.184a): the effects read the tapped creature's power
+    /// from the activation's receipt (`EffectValue::PowerTappedToPay`).
+    pub fn stations(&self) -> bool {
+        self.chosen_tap()
+            .is_some_and(|(_, toward)| toward == crate::payment::Toward::Station)
+    }
+
+    /// "Tap N untapped [predicate] you control", the printed chosen tap cost.
+    pub fn tap_cost(&self) -> Option<&TapCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Tap(tap, crate::payment::Toward::Printed) => Some(tap),
+            _ => None,
+        })
+    }
+
+    /// Counters removed from the source as a cost ("Remove a +1/+1 counter
+    /// from this"), paid without a choice.
+    pub fn remove_counters(&self) -> Option<(CounterKind, u16)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind,
+                count,
+            } => Some((*kind, *count)),
+            _ => None,
+        })
+    }
+
+    /// Counters put on the source as a cost.
+    pub fn add_counters(&self) -> Option<(CounterKind, u16)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::AddCounters { kind, count } => Some((*kind, *count)),
+            _ => None,
+        })
+    }
+
+    /// "Sacrifice a [predicate]": chosen permanents.
+    pub fn sacrifice(&self) -> Option<&SacrificeCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Sacrifice(sacrifice) => Some(sacrifice),
+            _ => None,
+        })
+    }
+
+    /// "Pay N life" (CR 119.4); 0 without a life cost.
+    pub fn life_cost(&self) -> u32 {
+        self.costs.iter().map(PaymentCost::life).sum()
+    }
+
+    /// Whether `cost` is paid at its fixed place by `Game::cost_components`
+    /// rather than in printed order with the other `costs`.
+    pub fn pays_at_named_step(cost: &PaymentCost) -> bool {
+        matches!(
+            cost,
+            PaymentCost::Discard
+                | PaymentCost::Object { .. }
+                | PaymentCost::Tap(..)
+                | PaymentCost::TapPower { .. }
+                | PaymentCost::AddCounters { .. }
+                | PaymentCost::Sacrifice(_)
+                | PaymentCost::Life(_)
+                | PaymentCost::RemoveCounters {
+                    from: ObjectSelector::This,
+                    ..
+                }
+        )
     }
 
     /// The permanents this ability taps as a chosen cost and the part of the
@@ -948,17 +1016,10 @@ impl ActivatedAbilityDefinition {
     /// station creature is another than the source, which the predicate
     /// cannot say; the payment's candidates exclude it.
     pub fn chosen_tap(&self) -> Option<(TapCost, crate::payment::Toward)> {
-        use crate::payment::Toward;
-        if self.station {
-            return Some((
-                TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 1,
-                },
-                Toward::Station,
-            ));
-        }
-        self.tap_cost.clone().map(|cost| (cost, Toward::Printed))
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Tap(tap, toward) => Some((tap.clone(), *toward)),
+            _ => None,
+        })
     }
 
     /// Whether part of the cost is paid by the permanent that granted this
@@ -1026,16 +1087,15 @@ impl ActivatedAbilityDefinition {
     /// For a known mana ability, does activation change anything besides
     /// paying mana, tapping its own source and producing its output?
     pub fn mana_activation_has_side_effects(&self) -> bool {
-        self.life_cost > 0
-            || self.remove_counters.is_some()
-            || self.add_counters.is_some()
+        self.life_cost() > 0
+            || self.remove_counters().is_some()
+            || self.add_counters().is_some()
             || self.source_leaves()
-            || self.sacrifice.is_some()
+            || self.sacrifice().is_some()
             || self.discards_source()
             || self.discards_card()
-            || self.tap_cost.is_some()
+            || self.chosen_tap().is_some()
             || self.tap_power().is_some()
-            || self.station
             || self.has_grantor_cost()
             || self.effects.len() > 1
     }
@@ -1149,9 +1209,11 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
-    /// Activation costs paid together with the mana, tap and counter
-    /// costs below (CR 602.2b). `PaymentCost::Object` names the source or
-    /// grantor; read those through [`Self::pays_with`] and its named forms.
+    /// Activation costs paid together with the mana, {T} and loyalty costs
+    /// below (CR 602.2b). Each kind appears at most once; read them through
+    /// the named accessors ([`Self::pays_with`], [`Self::life_cost`],
+    /// [`Self::sacrifice`], [`Self::chosen_tap`], ...), which also fix the
+    /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1162,26 +1224,11 @@ pub struct ActivatedAbilityDefinition {
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
-    /// "Tap an untapped [predicate] you control" as an activation cost; the
-    /// source itself qualifies, and summoning sickness doesn't matter (not a
-    /// {T} cost, CR 302.6).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tap_cost: Option<TapCost>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub remove_counters: Option<(CounterKind, u16)>,
-    /// "Put N [kind] counters on this" as an activation cost (CR 118.3,
-    /// 602.2b): paid with the other costs, before the ability is on the stack.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub add_counters: Option<(CounterKind, u16)>,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reduce_by_source_power: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sacrifice: Option<SacrificeCost>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub life_cost: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tap_source: bool,
     pub mana_cost: ManaCost,
@@ -1190,18 +1237,6 @@ pub struct ActivatedAbilityDefinition {
     /// activating player controls, {1} per permanent tapped. Taps count as
     /// cost payment rather than a mana ability (CR 701.67).
     pub waterbend: bool,
-    /// "Crew N": tap any number of other untapped creatures you control
-    /// with total power N or greater (CR 702.122a).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub crew: Option<i32>,
-    /// "Saddle N": the same cost as crew (CR 702.171a), toward saddling.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub saddle: Option<i32>,
-    /// "Station": tap another untapped creature you control (CR 702.184a).
-    /// The effects read that creature's power from the activation's receipt
-    /// (`EffectValue::PowerTappedToPay`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub station: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,

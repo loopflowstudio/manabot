@@ -778,8 +778,7 @@ impl Game {
             cost.mana_value > 0
                 || cost.x > 0
                 || ability
-                    .sacrifice
-                    .as_ref()
+                    .sacrifice()
                     .and_then(|sac| sac.or_mana.as_ref())
                     .is_some_and(|cost| cost.mana_value > 0)
         };

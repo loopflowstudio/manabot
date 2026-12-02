@@ -37,7 +37,7 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{Effect, EffectValue, PlayerSelector},
+        ability::{Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
         card::{
             mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
             SacrificeCost, TriggeredManaAbility, TriggeredManaOutput,
@@ -3545,16 +3545,16 @@ impl Game {
                             kind: ManaActivationKind::Activated(index),
                             automatic,
                             tap_source: ability.tap_source,
-                            tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
+                            tap_count: ability.tap_cost().map_or(0, |cost| cost.count),
                             tap_candidates: ability
-                                .tap_cost
-                                .as_ref()
+                                .tap_cost()
                                 .map_or_else(Default::default, |cost| {
                                     self.tap_candidates(player, &cost.predicate).into()
                                 }),
-                            limited: ability.is_use_limited() || ability.remove_counters.is_some(),
+                            limited: ability.is_use_limited()
+                                || ability.remove_counters().is_some(),
                             sacrifice_source: ability.sacrifices_source(),
-                            counter_cost: ability.remove_counters.map(|(kind, amount)| {
+                            counter_cost: ability.remove_counters().map(|(kind, amount)| {
                                 ManaCounterCost {
                                     kind,
                                     amount,
@@ -3563,12 +3563,12 @@ impl Game {
                             }),
                             cost: ability.mana_cost.clone(),
                             outputs: outputs.into(),
-                            life_cost: ability.life_cost,
+                            life_cost: ability.life_cost(),
                             life_delta: life_delta.unwrap_or(0),
                             facts: ActivationFacts {
-                                counters: ability.remove_counters.is_some()
-                                    || ability.add_counters.is_some(),
-                                life: ability.life_cost > 0 || !suffix.is_empty(),
+                                counters: ability.remove_counters().is_some()
+                                    || ability.add_counters().is_some(),
+                                life: ability.life_cost() > 0 || !suffix.is_empty(),
                                 sacrifices: ability.sacrifices_source(),
                                 rule_source: self.supplies_payment_rules(source.object, raw),
                                 unverified_suffix: life_delta.is_none(),
@@ -3653,7 +3653,7 @@ impl Game {
                 ability.exiles_grantor(),
             ));
         }
-        Some((model, ability.life_cost))
+        Some((model, ability.life_cost()))
     }
 
     fn payment_life_owed(&self, player: PlayerId) -> u32 {
@@ -4795,9 +4795,20 @@ impl Game {
         );
         if !ability.announces_x()
             && !ability.waterbend
-            && ability.sacrifice.is_none()
-            && ability.chosen_tap().is_none()
-            && ability.costs.is_empty()
+            && ability.costs.iter().all(|cost| {
+                // The announced model holds life and the source's counters;
+                // crew and saddle feasibility is checked with their offers.
+                matches!(
+                    cost,
+                    PaymentCost::Life(_)
+                        | PaymentCost::AddCounters { .. }
+                        | PaymentCost::TapPower { .. }
+                        | PaymentCost::RemoveCounters {
+                            from: ObjectSelector::This,
+                            ..
+                        }
+                )
+            })
         {
             return self.can_pay_announced_activation(player, &ability.mana_cost, &operation);
         }

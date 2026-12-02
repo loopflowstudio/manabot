@@ -386,7 +386,13 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 loyalty: Some(LoyaltyCost::MinusX),
-                remove_counters: (!take_target).then_some((CounterKind::Loyalty, reserved)),
+                costs: (!take_target)
+                    .then_some(managym::state::ability::PaymentCost::remove_counters(
+                        CounterKind::Loyalty,
+                        reserved,
+                    ))
+                    .into_iter()
+                    .collect(),
                 effects: vec![
                     Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::Creature),

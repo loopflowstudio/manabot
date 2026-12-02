@@ -8,7 +8,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, TapCost,
+        StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -1220,11 +1220,8 @@ fn harmonized_trio() -> CardDefinition {
             toughness: Some(1),
             text_box: text.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::tap(CardPredicate::creature(), 2)],
                 tap_source: true,
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::creature(),
-                    count: 2,
-                }),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],

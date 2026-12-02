@@ -251,6 +251,16 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "discard_card", None),
     (Field, "exile_grantor", None),
     (Field, "tap_grantor", None),
+    // Chosen tap, crew/saddle/station, counter, sacrifice and life
+    // activation costs became `PaymentCost` entries in `costs`.
+    (Field, "tap_cost", None),
+    (Field, "remove_counters", None),
+    (Field, "add_counters", None),
+    (Field, "life_cost", None),
+    (Field, "sacrifice", None),
+    (Field, "crew", None),
+    (Field, "saddle", None),
+    (Field, "station", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] =

@@ -14,7 +14,7 @@ use managym_state::{
         DamageTransform, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
         SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
-        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TapCost, TargetCostReduction,
+        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
         TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
@@ -1917,10 +1917,7 @@ fn boiling_rock_rioter() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Ally"),
-                    count: 1,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Ally"), 1)],
                 effects: vec![Effect::exile_linked(
                     ObjectSelector::Target(TargetSpec::GraveyardCard {
                         predicate: CardPredicate::default(),
@@ -3924,7 +3921,7 @@ fn fire_nation_warship() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.clue", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(2),
+                costs: vec![PaymentCost::crew(2)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -5696,7 +5693,7 @@ fn june_bounty_hunter() -> CardDefinition {
                 Condition::CardsDrawnAtLeast { count: 2 },
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
@@ -5704,7 +5701,7 @@ fn june_bounty_hunter() -> CardDefinition {
                     },
                     another: true,
                     or_mana: None,
-                }),
+                })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
                     ..Default::default()
@@ -5916,7 +5913,7 @@ fn koh_the_face_stealer() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                life_cost: 1,
+                costs: vec![PaymentCost::Life(1)],
                 effects: vec![Effect::ChooseExiledWithSource {
                     predicate: CardPredicate::creature(),
                 }],
@@ -7219,7 +7216,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 }),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(1),
+                costs: vec![PaymentCost::crew(1)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -9245,7 +9242,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    crew: Some(2),
+                    costs: vec![PaymentCost::crew(2)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,
@@ -10256,7 +10253,7 @@ fn tundra_tank() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                crew: Some(1),
+                costs: vec![PaymentCost::crew(1)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::BecomeCreature,
@@ -10774,7 +10771,7 @@ fn war_balloon() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    crew: Some(3),
+                    costs: vec![PaymentCost::crew(3)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,

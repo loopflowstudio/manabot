@@ -2,7 +2,7 @@ use super::card::{Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
 use super::mana::{Mana, ManaCost};
-use super::payment::How;
+use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
 use super::zone::ZoneType;
@@ -1317,6 +1317,24 @@ pub enum PaymentCost {
         what: ObjectSelector,
         how: How,
     },
+    /// "Tap N untapped [predicate] you control" (`Toward::Printed`; the
+    /// source itself qualifies), or station's "tap another untapped creature
+    /// you control" (`Toward::Station`, CR 702.184a). Not a {T} cost, so
+    /// summoning sickness doesn't matter (CR 302.6).
+    Tap(crate::card::TapCost, Toward),
+    /// Tap other untapped creatures with total power `power` or greater:
+    /// crew (`Toward::Crew`, CR 702.122a) or saddle (`Toward::Saddle`,
+    /// CR 702.171a).
+    TapPower {
+        power: i32,
+        toward: Toward,
+    },
+    /// "Put N [kind] counters on this" (CR 118.3, 602.2b): paid with the
+    /// other costs, before the ability is on the stack.
+    AddCounters {
+        kind: CounterKind,
+        count: u16,
+    },
 }
 
 /// Choose permanents you control or reveal cards from your hand (CR 701.64).
@@ -1360,6 +1378,48 @@ impl PaymentCost {
         }
     }
 
+    /// "Crew N" (CR 702.122a).
+    pub const fn crew(power: i32) -> Self {
+        Self::TapPower {
+            power,
+            toward: Toward::Crew,
+        }
+    }
+
+    /// "Saddle N" (CR 702.171a).
+    pub const fn saddle(power: i32) -> Self {
+        Self::TapPower {
+            power,
+            toward: Toward::Saddle,
+        }
+    }
+
+    /// Station's "tap another untapped creature you control" (CR 702.184a).
+    /// "Another" is the payment's: its candidates exclude the source.
+    pub fn station() -> Self {
+        Self::Tap(
+            crate::card::TapCost {
+                predicate: CardPredicate::creature(),
+                count: 1,
+            },
+            Toward::Station,
+        )
+    }
+
+    /// "Tap N untapped [predicate] you control".
+    pub fn tap(predicate: CardPredicate, count: usize) -> Self {
+        Self::Tap(crate::card::TapCost { predicate, count }, Toward::Printed)
+    }
+
+    /// "Remove N [kind] counters from this".
+    pub const fn remove_counters(kind: CounterKind, count: u16) -> Self {
+        Self::RemoveCounters {
+            from: ObjectSelector::This,
+            kind,
+            count,
+        }
+    }
+
     /// The mana this cost states, or `None` for a nonmana payment. For readers of a definition (a ward's price); a
     /// payment being made owes `CostComponent`s.
     pub fn mana(&self) -> Option<ManaCost> {
@@ -1373,7 +1433,10 @@ impl PaymentCost {
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
-            | Self::Object { .. } => None,
+            | Self::Object { .. }
+            | Self::Tap(..)
+            | Self::TapPower { .. }
+            | Self::AddCounters { .. } => None,
             Self::All(parts) => parts
                 .iter()
                 .filter_map(Self::mana)

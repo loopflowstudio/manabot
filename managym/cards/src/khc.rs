@@ -1,9 +1,11 @@
 //! Kaldheim Commander.
 use managym_state::{
-    ability::{Ability, Actor, Effect, EffectValue, Per, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Actor, Effect, EffectValue, PaymentCost, Per, TriggerCondition, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, TapCost,
+        PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -40,11 +42,8 @@ fn lathril_blade_of_the_elves() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Elf"), 10)],
                 tap_source: true,
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Elf"),
-                    count: 10,
-                }),
                 effects: vec![Effect::DrainLife {
                     amount: EffectValue::Fixed(10),
                 }],

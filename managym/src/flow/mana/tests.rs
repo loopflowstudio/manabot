@@ -6,6 +6,7 @@ use super::{
 };
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
+    ability::PaymentCost,
     game_object::{ObjectId, PermanentId},
     mana::{Mana, ManaCost, ManaRestriction, ManaTypeSet, SpendEffect, SpendingContext},
     payment::How,
@@ -95,10 +96,10 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         .unwrap();
     let object = game.state.permanents[source].as_ref().unwrap().object;
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("1"),
         waterbend: true,
         tap_source: true,
-        life_cost: 2,
         ..Default::default()
     }];
     let operation = Operation::Activation {

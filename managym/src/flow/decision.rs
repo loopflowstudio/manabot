@@ -61,11 +61,11 @@ impl ManaUpfrontActivation {
         let (output, suffix) = raw.mana_parts().expect("announced mana ability");
         Self {
             mana_cost,
-            tap_cost: raw.tap_cost.clone(),
+            tap_cost: raw.tap_cost().cloned(),
             tap_source: raw.tap_source,
-            remove_counters: raw.remove_counters,
-            add_counters: raw.add_counters,
-            life_cost: raw.life_cost,
+            remove_counters: raw.remove_counters(),
+            add_counters: raw.add_counters(),
+            life_cost: raw.life_cost(),
             sacrifice_source: raw.sacrifices_source(),
             output: output.clone(),
             suffix: suffix.to_vec(),

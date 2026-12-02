@@ -66,7 +66,7 @@ fn lumen_class_frigate() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                station: true,
+                costs: vec![PaymentCost::station()],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,

@@ -50,6 +50,18 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             "Behold {}",
             crate::agent::ability_description::predicate_description(&cost.predicate, "a card")
         ),
+        PaymentCost::Tap(cost, _) => format!(
+            "Tap {} untapped {}",
+            cost.count,
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::TapPower { power, .. } => {
+            format!("Tap creatures with total power {power}")
+        }
+        PaymentCost::AddCounters { kind, count } => format!(
+            "Put {count} {} counters on this",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
     }
 }
 

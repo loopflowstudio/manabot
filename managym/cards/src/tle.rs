@@ -1,13 +1,12 @@
 //! Avatar: The Last Airbender Eternal.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, Per, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, Scope,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
-        TapCost,
     },
     effect::Modification,
     mana::{Mana, ManaCost, SpendEffect},
@@ -97,10 +96,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Food"),
-                    count: 2,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Food"), 2)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],

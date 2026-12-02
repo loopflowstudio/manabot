@@ -87,13 +87,13 @@ fn vampiric_rites() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}{B}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
                     or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{1}{B}"),
                 effects: vec![
                     Effect::gain_life(1),
                     Effect::draw_cards(EffectValue::Fixed(1)),

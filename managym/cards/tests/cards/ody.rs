@@ -11,7 +11,7 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::ActivatedAbilityDefinition,
         effect::{Affected, EffectDuration, Modification},
         game_object::{PermanentId, PlayerId},
@@ -366,8 +366,8 @@ fn the_great_henge_funds_an_announced_life_fee_after_canyon() {
     let henge = s.force_permanent_on_battlefield(0, "The Great Henge");
     let object = s.game().state.permanents[source].as_ref().unwrap().object;
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("GGR"),
-        life_cost: 2,
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
