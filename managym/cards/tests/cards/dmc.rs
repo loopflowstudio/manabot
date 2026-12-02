@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::five_color_setup,
-    inspect::card_of,
+    inspect::{card_of, observed},
     play::{activate, settle},
 };
 
@@ -21,5 +21,10 @@ fn cr_201_5b_dane_keeps_its_self_reference_as_a_copy() {
         assert_eq!(view.name, name);
         assert_eq!(view.pt(), pt);
         assert_eq!(card_of(&s, dane), original);
+        // The retained ability is printed text: its policy row carries only
+        // catalog tokens, not the activation's spending context.
+        let copy = observed(&s, dane).copy.expect("copy row");
+        assert_eq!(copy.name, name);
+        assert_eq!(copy.exceptions.len(), 1);
     }
 }

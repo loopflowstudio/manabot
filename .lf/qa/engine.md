@@ -386,7 +386,14 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   name's zones from both viewers and walking `semantic_decision_frame_json()`
   strings for labels that name them; this caught doubled type words in trigger
   text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
-  change and compare after the rebuild.
+  change and compare after the rebuild. Build observations from both seats at
+  every step: the debug `TokenWriter` vocabulary check fires only when a row
+  projects (MTG-589 found a copy row carrying an activation's spending context
+  this way). Filter names through `content_pool("world")["definitions"]`
+  (`registry_name`, `eligibility`) to drop back faces; read permanent names
+  from `characteristics.name` (`Permanent.name` is often `None`), and compare
+  `int(action.action_type)` (the enum is unhashable). Sixty-card decks of 16
+  new cards × 3, five of each basic, 80 games took about a minute in debug.
 - Local `rustfmt` 1.9.0 reformats files this branch never touched; after
   `cargo fmt --all`, restore every file outside the change with `git checkout`.
 - Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,

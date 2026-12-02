@@ -62,15 +62,18 @@ fn copy_activation(ability: &ActivatedAbilityDefinition) -> Option<Arc<CopyExcep
         .iter()
         .any(Effect::retains_copy_ability)
         .then(|| {
-            Arc::new(CopyException::GrantActivated(Box::new(
-                ActivatedAbilityDefinition {
-                    // These bind an activation to a Layer-6 grantor, not to the text
-                    // the copy acquires in layer 1.
-                    granted_by: None,
-                    acquired: None,
-                    ..ability.clone()
-                },
-            )))
+            let mut retained = ActivatedAbilityDefinition {
+                // These bind an activation to a Layer-6 grantor, not to the text
+                // the copy acquires in layer 1.
+                granted_by: None,
+                acquired: None,
+                ..ability.clone()
+            };
+            // Layers stamp the live source's spending context on each
+            // activation; the acquired text carries none, and its source's
+            // layers stamp their own.
+            retained.mana_cost.purpose = SpendingContext::Resolving;
+            Arc::new(CopyException::GrantActivated(Box::new(retained)))
         })
 }
 

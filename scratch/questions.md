@@ -247,3 +247,13 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   the affected example. The three tests share the same starting position.
 - Use the stack as it stands before a target choice as the witness for when
   a copy appears. The shared fixture already contains two unrelated spells.
+
+## QA (2026-12-02): retained activated ability keeps its finalized cost
+
+`copy_activation` (`managym/src/flow/play.rs`) now clears the layer-stamped
+spending context (`mana_cost.purpose`) from the ability a copy retains
+("except it has this ability"). It still copies the finalized cost, so a cost
+reduction active at activation time would stay in the copied text. CR 707.9b
+says the copy has the ability as written. This is unverified: no QA case
+reduced the 'Dane's {1}. Assumed out of scope; a follow-up would take the
+retained ability from the source's unfinalized layer view.
