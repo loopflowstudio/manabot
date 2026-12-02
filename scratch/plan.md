@@ -56,6 +56,19 @@ effect), CR 603.4 (intervening if), CR 704.4.
   ([report](report.md#mtg-611-pass-6-state-check-cost)); the per-draw index
   rebuild stays (turn history bumps `characteristics`).
 
+- Pass 7 (d0d2822ee): `Game::as_one_action` defers state checks to the end
+  of one complete rules action (each draw after `CardDrawn`, Accumulate
+  Wisdom, graveyard shuffle, distinct-name search, counter removal);
+  `Decision::Discard` and `OpponentSplitsRevealed` keep `selected` picks and
+  move them in one batch; bulk moves map arrivals by proposal ordinal;
+  `reveal_objects_to_hand` counts from the known hand before the move; one
+  `state_leaf_holds`; SearchNamed projects `selected`, labels
+  "Choose X from Zone" / "Finish searching, exile the chosen cards and
+  shuffle" (Python callers and the recovery oracle updated, unrun: needs an
+  extension rebuild). Sozin's TLA fixture now expects its resolving trigger
+  on the stack. Debug: engine lib 590/590, rules_tests 278/278, card filter
+  (discard/search/reveal/Sozin) passes.
+
 ## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
 
 Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
@@ -77,47 +90,19 @@ all three (questions.md MTG-611 #3):
 
 ## Remaining passes
 
-### Pass 7 — complete rules actions own detection, and fix regressions
+### Pass 8 — leftovers of pass 7, occurrence identity, functioning zone, and the decision view
 
-MTG-588 was synced at `9b92aadc4`, with split card test roots, before this pass.
-
-- **Draw**: drop the check inside `advance_immediate_batch` for draw moves;
-  check once per card after `cards_drawn` and `CardDrawn` (`zones.rs` ~357).
-  Probe: empty hand, zero draws, watch "one card in hand and zero draws";
-  one draw queues nothing.
-- **Discard**: `Decision::Discard` keeps chosen objects in the forkable
-  decision and batches the discard (with replacements) after the last pick;
-  per-card discard events and causes stay. Tests: Seeker's Folly-style
-  discard two with exactly-one watcher ends at 20; Kiora draw-two/discard-two.
-- **Bulk moves in `flow/resolution.rs`**: group members of one instructed
-  action — `PutTopCardsInHand` (Accumulate Wisdom, exactly-two watcher → 20),
-  Feldon's Cane shuffle (exactly-one remaining → 20), `finish_distinct_name_search`,
-  `OpponentSplitsRevealed`, `ExileEachLibraryTopCastFree`, `RemoveAllCounters`,
-  `DistributeCounters`. Keep follow-up instructions and exact source zones.
-- **Look-and-select bottom order**: `finish_look_and_select` defers
-  `library_order_decision` (randomness, knowledge) until the entry batch and
-  its replacement decisions finish. Test: Wind Drake above Clone, Clone to
-  battlefield, fork at the copy choice, check zones and library order.
-- **Bulk move API**: preserve proposal ordinals in `move_objects_with_entry`
-  results (input `[card already in hand, library card]` misattributes), drop
-  the quadratic search, give singletons a direct path over the same commit.
-- **Regressions from pass 5**: `project_decision` sends unregistered field
-  `picked` (debug panic at `continuation_frames` after one Sozin pick) —
-  reuse `selected`. Update `tests/.../test_named_search_recovery.py` oracle
-  (pick stays in source zone, private to searcher; reconnect, stale Command
-  rejected with unchanged digest, one public move) and the Choose/Finish
-  labels in `flow/action.rs`.
-- **Known hand count**: `RevealUntil` to hand of an already-known card
-  double-credits (`reveal_objects_to_hand` after `commit_zone_move`); use the
-  per-arrival reveal handling in `advance_event_batch`. Test with two copies
-  of one printing in a sampled fork.
-- One definition for the leaf predicate shared by `state_trigger_may_hold`
-  and `firing_state_triggers`.
-
-Teaches: whether moving checks to action owners leaves any intermediate state
-visible; whether the parity receipt divergence below is caused by these paths.
-
-### Pass 8 — occurrence identity, functioning zone, and the decision view
+- **Carried from pass 7:** `finish_look_and_select` still runs
+  `library_order_decision` (random bottom order, knowledge) before the
+  battlefield entry batch and its Clone choice; defer it until the entry
+  batch finishes (needs a frame continuation, not a new decision). Test:
+  Wind Drake above Clone, fork at the copy choice, check zones and library
+  order. `DistributeCounters` still commits one counter per pick; group the
+  picks like Discard. RevealUntil known-hand test with two copies of one
+  printing in a sampled fork. Rebuild the extension once and run
+  `tests/academy/test_named_search_recovery.py`,
+  `tests/model/test_catalog_naming.py` and the SearchNamed case of
+  `tests/semantic/test_text_observation.py`.
 
 - **Grant slot**: `enqueue_fired` writes slot zero for every grant and
   `state_trigger_waiting` compares effect bytes. Keep a distinct slot per
