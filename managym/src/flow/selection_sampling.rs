@@ -45,6 +45,10 @@ pub(crate) struct HiddenCommitments {
     /// Active selections over a zone, in continuation order, with the count
     /// their zone must still be able to supply.
     minimums: Vec<SelectionMinimum>,
+    /// Pending library inspections keyed by the root's inspected objects.
+    /// Read at the root: a dealt world puts other objects on top, and the
+    /// retained slots still name the root's objects.
+    inspections: BTreeMap<ObjectId, Vec<InspectionSlot>>,
 }
 
 #[derive(Default)]
@@ -440,7 +444,7 @@ impl Game {
         }
 
         let mut exposed = Vec::new();
-        if self.shares_information(viewer, owner) && self.looks_at_library_top(owner) {
+        if self.sees_library_top(viewer, owner) {
             exposed.extend(library.last().copied());
         }
         if let Some(suspended) = &self.state.suspended_decision {
@@ -452,7 +456,7 @@ impl Game {
                         exposed.extend(self.distinct_name_search_objects(decision));
                     }
                 }
-                if let Some((inspector, objects)) = decision.inspected_library_objects() {
+                if let Some((inspector, objects)) = decision.library_inspection() {
                     if self.shares_information(viewer, inspector) {
                         exposed.extend(objects);
                     }
@@ -641,33 +645,14 @@ impl Game {
             if let Some((owner, objects)) = decision.library_inspection() {
                 if !self.shares_information(viewer, owner) {
                     let facts = self.library_facts(owner, viewer);
-                    for (position, object) in objects.iter().enumerate() {
-                        slots.entry(*object).or_default().push(InspectionSlot {
+                    // OrderLibrary's inspection stays in its original places
+                    // while choices record the new order.
+                    for (position, object) in
+                        self.library_from_top(owner).take(objects.len()).enumerate()
+                    {
+                        slots.entry(object).or_default().push(InspectionSlot {
                             owner,
                             positions: 0..objects.len(),
-                            definition: facts.get(&position).copied(),
-                        });
-                    }
-                }
-            }
-            if let Decision::OrderLibrary {
-                player,
-                object_ids,
-                next,
-                end,
-            } = decision
-            {
-                if !self.shares_information(viewer, *player) {
-                    let size = self.state.zones.size(ZoneType::Library, *player);
-                    let facts = self.library_facts(*player, viewer);
-                    for (rank, object) in object_ids[..*next].iter().enumerate() {
-                        let position = match end {
-                            crate::state::ability::LibraryEnd::Top => rank,
-                            crate::state::ability::LibraryEnd::Bottom => size - next + rank,
-                        };
-                        slots.entry(*object).or_default().push(InspectionSlot {
-                            owner: *player,
-                            positions: position..position + 1,
                             definition: facts.get(&position).copied(),
                         });
                     }
@@ -872,12 +857,6 @@ impl Game {
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
                 retain(&source, &objects);
-                if let Decision::OrderLibrary {
-                    object_ids, next, ..
-                } = decision
-                {
-                    retain(&source, &object_ids[..*next]);
-                }
                 // A private LookAndSelect can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
@@ -911,6 +890,7 @@ impl Game {
             pinned,
             slots,
             minimums,
+            inspections: self.inspection_slots(viewer),
         }
     }
 
@@ -1004,7 +984,7 @@ impl Game {
         else {
             return Vec::new();
         };
-        let inspections = self.inspection_slots(commitments.viewer);
+        let inspections = &commitments.inspections;
         for object in unseen {
             pool.entry(self.state[object].retained_base().1.name.clone())
                 .or_default()
@@ -1273,7 +1253,7 @@ impl Game {
             });
         }
 
-        let inspections = self.inspection_slots(viewer);
+        let inspections = &commitments.inspections;
         let mut requirements: Vec<_> = commitments
             .slots_for(owner)
             .map(|(old, requirement)| {
@@ -1347,7 +1327,7 @@ impl Game {
         }) {
             return false;
         }
-        let inspections = self.inspection_slots(commitments.viewer);
+        let inspections = &commitments.inspections;
         let old: Vec<_> = commitments.slots.keys().copied().collect();
         let mut candidates = Vec::with_capacity(old.len());
         for (old, requirement) in &commitments.slots {

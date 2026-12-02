@@ -170,3 +170,44 @@ fn foundations_5f_vampire_spawn() {
     enter_and_settle(&mut s, "Vampire Spawn");
     assert_eq!((s.life(0), s.life(1)), (22, 18));
 }
+
+#[test]
+fn cr_111_4_minsc_names_the_hamster_boo() {
+    use crate::support::{
+        inspect::{card_of, offered_targets},
+        play::{activate, choose_mode},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{ObjectKind, Target},
+        mana::{Color, Colors},
+    };
+
+    let mut s = five_color_setup(&["Minsc, Beloved Ranger", "Gray Ogre"]);
+    cast(&mut s, "Minsc, Beloved Ranger");
+    settle(&mut s);
+    let minsc = permanent_named(&s, "Minsc, Beloved Ranger");
+    let boo = permanent_named(&s, "Boo");
+    let original = s.game().characteristics(boo);
+    assert_eq!(s.game().state[card_of(&s, boo)].kind(), ObjectKind::Token);
+    assert_eq!(original.name, "Boo");
+    assert_eq!(original.subtypes, ["Hamster"]);
+    assert_eq!(original.pt(), (1, 1));
+    assert_eq!(original.colors, Colors::from_iter([Color::Red]));
+    assert!(original.is_legendary);
+    assert!(original.keywords.has(Keyword::Trample));
+    assert!(original.keywords.has(Keyword::Haste));
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 3);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(boo)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let changed = s.game().characteristics(boo);
+    assert_eq!(changed.name, "Boo");
+    assert!(changed.creature_types.contains("Hamster"));
+    assert!(changed.creature_types.contains("Giant"));
+    assert_eq!(changed.pt(), (3, 3));
+}

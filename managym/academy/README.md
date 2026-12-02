@@ -188,7 +188,9 @@ For evergreen keywords, `keyword_grants` maps each external grant to its
 `source`, `effect_timestamp` or `counter: true`. An empty map means the
 effective keywords come from the permanent itself, including its conditional
 abilities. Each restriction names its `kind` and, for an external static rule,
-the permanent imposing it. Inspect combines these sources with recorded effects.
+the permanent imposing it. For example, a creature that Void Winnower
+prevents from blocking shows a Can't block badge with Void Winnower as its
+source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
 determines the amount on resolution. The details travel with `decision_surface_view` without altering
 `Observation` or default `serialize_observation()`. These read-only projections
