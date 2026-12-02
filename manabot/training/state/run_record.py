@@ -21,7 +21,7 @@ from etude.identity import run_address
 from etude.run import RunFiles
 from etude.spec import Input
 from etude.storage import run_directory
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 
 from manabot.infra.files import atomic_json, atomic_output
@@ -154,7 +154,11 @@ def explicit_fields(config: BaseModel) -> dict[str, object]:
 def retain_decks(out: Path, source: UniformDecks, digest: str) -> DeckReference:
     relative = f"inputs/decks-{digest}.json"
     path = out / relative
-    if not path.exists():
+    try:
+        valid = UniformDecks.model_validate_json(path.read_bytes()).digest == digest
+    except (FileNotFoundError, ValidationError):
+        valid = False
+    if not valid:
         with atomic_output(path) as output:
             output.write(canonical_json(explicit_fields(source)))
     return DeckReference(
@@ -210,14 +214,19 @@ def stored_policy(
         return None
 
 
-def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> AdmittedPolicy:
-    """Bind metadata and weight loading to one private snapshot of the input."""
+def stage_policy(path: Path, staged: Path) -> str:
+    """Hash the exact bytes that the learner will load."""
     checksum = sha256()
     with path.open("rb") as source, staged.open("wb") as output:
         while chunk := source.read(1024 * 1024):
             checksum.update(chunk)
             output.write(chunk)
-    digest = checksum.hexdigest()
+    return checksum.hexdigest()
+
+
+def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> AdmittedPolicy:
+    """Bind metadata and weight loading to one private snapshot of the input."""
+    digest = stage_policy(path, staged)
     record = backend.metadata(staged)
     provenance = record.get("source") or {}
     milestone = record.get("bc") or {}
@@ -234,29 +243,87 @@ def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> Admitted
     return AdmittedPolicy(staged, reference)
 
 
+def resume_policy(
+    path: Path | None,
+    staged: Path,
+    reference: PolicyReference | None,
+    *,
+    out: Path,
+    role: Literal["pretrained", "teacher"],
+) -> AdmittedPolicy | None:
+    """Load the committed input and check any copy still at the recipe path."""
+    if reference is None:
+        if path is not None:
+            raise ValueError(
+                f"cannot add a {role} checkpoint on retry. Start a new run"
+            )
+        return None
+    if path is None:
+        raise ValueError(f"resumed run requires its saved {role} checkpoint setting")
+
+    digest = reference["sha256"]
+    try:
+        retained = stage_policy(out / reference["path"], staged)
+    except OSError as exc:
+        raise ValueError(
+            f"cannot stage retained {role} checkpoint {digest}: {exc}"
+        ) from exc
+    if retained != digest:
+        raise ValueError(f"retained {role} checkpoint {digest} has SHA-256 {retained}")
+
+    try:
+        supplied = file_sha256(path)
+    except FileNotFoundError:
+        supplied = None
+    if supplied is not None and supplied != digest:
+        raise ValueError(
+            f"resumed {role} checkpoint differs from the saved run "
+            f"({digest} -> {supplied}). Start a new run to change it"
+        )
+    return AdmittedPolicy(staged, reference)
+
+
 @contextmanager
 def admit_policies(
-    settings: SelfPlay, backend: SelfPlayBackend, *, out: Path
+    settings: SelfPlay,
+    backend: SelfPlayBackend,
+    *,
+    out: Path,
+    initial_attempt: dict[str, object] | None = None,
 ) -> Iterator[AdmittedPolicies]:
-    if settings.pretrained is None and settings.teacher is None:
+    """Stage fresh policy inputs or recover those bound to an existing run."""
+    inputs = (
+        TypeAdapter(RunInputs).validate_python(initial_attempt["inputs"])
+        if initial_attempt is not None
+        else None
+    )
+    if (
+        settings.pretrained is None
+        and settings.teacher is None
+        and (
+            inputs is None
+            or (inputs["pretrained"] is None and inputs["teacher"] is None)
+        )
+    ):
         yield AdmittedPolicies()
         return
     with TemporaryDirectory(prefix=".policies-", dir=out) as temporary:
         staging = Path(temporary)
-        pretrained = (
-            admit_policy(
-                settings.pretrained, staging / "pretrained.safetensors", backend
-            )
-            if settings.pretrained is not None
-            else None
-        )
+
+        def admit(
+            role: Literal["pretrained", "teacher"], path: Path | None
+        ) -> AdmittedPolicy | None:
+            staged = staging / f"{role}.safetensors"
+            if inputs is not None:
+                return resume_policy(path, staged, inputs[role], out=out, role=role)
+            return admit_policy(path, staged, backend) if path is not None else None
+
+        pretrained = admit("pretrained", settings.pretrained)
         teacher = pretrained
-        if settings.teacher != settings.pretrained:
-            teacher = (
-                admit_policy(settings.teacher, staging / "teacher.safetensors", backend)
-                if settings.teacher is not None
-                else None
-            )
+        if settings.teacher != settings.pretrained or (
+            inputs is not None and inputs["teacher"] != inputs["pretrained"]
+        ):
+            teacher = admit("teacher", settings.teacher)
         yield AdmittedPolicies(pretrained=pretrained, teacher=teacher)
 
 
@@ -397,16 +464,6 @@ def first_attempt(records: Path) -> dict[str, object] | None:
     attempt = json.loads(path.read_bytes())
     history = attempt.pop("prior_attempts", [])
     return history[0] if history else attempt
-
-
-def continued_start(out: Path, declaration: RunRecord | None) -> RunRecord | None:
-    """Identify a child that has yet to commit its starting attempt."""
-    if declaration is None or declaration.continues is None:
-        return None
-    records = record_directory(out, declaration)
-    if (records / "config.json").exists() or first_attempt(records) is not None:
-        return None
-    return declaration
 
 
 def write_run_record(

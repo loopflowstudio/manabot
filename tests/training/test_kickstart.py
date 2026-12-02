@@ -638,7 +638,8 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
         with pytest.raises(ValueError, match="requires its saved teacher checkpoint"):
             self_play(without_teacher, run, updates=3)
 
-    # Resuming with the same teacher matches uninterrupted run bit for bit.
+    # The retained teacher is enough to reproduce the uninterrupted run.
+    teacher_a.unlink()
     with recording(
         experiment="test",
         run="resumed",

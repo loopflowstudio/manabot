@@ -255,10 +255,12 @@ or digest before using it.
   first. Same-run retries follow Etude's rolling save retention.
 - **`out/inputs/`** holds content-addressed companions.
   - **Deck population.** A fixed `match` is inlined in full. A sampled
-    `UniformDecks` roster (17–31 MB for large pools) is written once as
+    `UniformDecks` roster (17–31 MB for large pools) is stored by digest at
     `out/inputs/decks-<digest>.json` before `config.json` names it, with
     `config.json` recording `{"path": "inputs/decks-<digest>.json", "digest",
-    "deck_count", "decklists", "sampling"}`. Rehydrate and verify it directly:
+    "deck_count", "decklists", "sampling"}`. At admission the loop validates
+    an existing companion and replaces it from the admitted roster if it is
+    missing or invalid. Rehydrate and verify it directly:
 
     ```python
     import json
@@ -287,6 +289,10 @@ or digest before using it.
     checksum matches, `artifact` records the exact raw or EMA Etude `Input`
     as provenance. The policy checksums enter `learner_digest`, so staging
     the same inputs under different filenames preserves learner identity.
+    On retry, self-play loads and verifies the retained copies from the first
+    committed attempt, even if the recipe paths have disappeared. If a recipe
+    path supplies different bytes, start a new run to use that policy. A
+    missing or damaged retained copy fails admission with its expected SHA-256.
   - **Inherited state** is retained once by a continued child after game-root
     validation. The child's initial attempt and config record `continuation`
     with Etude's parent source key, clock and value, and the
@@ -1506,7 +1512,7 @@ The target backend must support the saved model and precision.
 | lost its machine, reached its deadline or was asked to stop, under a launch | Nothing to do: the launcher calls `train` again as another attempt, with the same `run.out`, until the run finishes or uses up its hours, dollars or attempts. |
 | ended unfinished: it failed and the bug is fixed, ran out of hours, was cancelled, or was interrupted locally | `uv run etude train RECIPE --resume` here, `uv run etude launch FILE --resume` on machines: another attempt of the same run on the current code. |
 | should go further than its target, finished or not | The same commands with `--until updates=N`: another attempt of the same run to a later target. A finished run is unfinished again until it reaches it. |
-| should branch: changed settings (including `backend` or `device`), or further while the first run stays as it is | `uv run etude continue --run RUN --until updates=N`, with `--config JSON` for changed fields: a new run descended from it ([portable learner continuation](#portable-learner-continuation)). |
+| should branch, switch `backend` or `device`, or train further while preserving the parent | `uv run etude continue --run RUN --until updates=N` creates a child. Use `--config JSON` to change compatible execution settings ([portable learner continuation](#portable-learner-continuation)). |
 
 For a file declaring multiple runs, select one with `--job` and `--seed`
 before a launched resume. `etude continue` operates on launched runs; for an
@@ -1605,8 +1611,10 @@ which must have a worker with the requested device and backend.
 uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx","device":"mps"}'
 ```
 
-The child runs the parent's job and seed, and its config with any `--config JSON`
-overrides applied; `run.steps` counts to the new target. On its first update in
+The child runs the parent's job and seed, and keeps the saved model, learning
+settings and inputs. Use a fresh run warm-started from a published policy to
+change the learning objective. The child applies compatible `--config JSON`
+overrides and `run.steps` counts to the new target. On its first update in
 the new sampling domain, the child logs `run/sampling_reseeded=1` (and
 `run/adam_steps_aligned` on Torch → MLX if any conditional parameter's step
 needed alignment). Use `etude continue` to branch or switch backend/device. A

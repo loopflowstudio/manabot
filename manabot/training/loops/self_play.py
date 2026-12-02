@@ -118,9 +118,10 @@ from manabot.training.state.game_errors import (
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.run_record import (
     admit_policies,
-    continued_start,
+    first_attempt,
     learner_digest,
     policy_path,
+    record_directory,
     snapshot_requirements,
     stage_state,
     write_run_record,
@@ -1280,7 +1281,14 @@ def self_play(
     if updates < 1:
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
-    continued = continued_start(run.out, declaration)
+    initial = first_attempt(record_directory(run.out, declaration))
+    continued = (
+        declaration
+        if initial is None
+        and declaration is not None
+        and declaration.continues is not None
+        else None
+    )
     state_staging = (
         TemporaryDirectory(prefix=".state-", dir=run.out)
         if continued is not None
@@ -1289,7 +1297,9 @@ def self_play(
     with (
         state_staging as staging,
         device_settings(settings, backend=backend),
-        admit_policies(settings, backend, out=run.out) as policies,
+        admit_policies(
+            settings, backend, out=run.out, initial_attempt=initial
+        ) as policies,
     ):
         checksums = policies.checksums()
         settings_digest = learner_digest(settings, policies=checksums)

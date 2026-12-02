@@ -211,6 +211,9 @@ it.
   continuation source key. Ordinary retries follow Etude's rolling retention.
   Remote fetch is eventually consistent. Verify referenced inputs before use.
   Load from the same admitted policy bytes used for the recorded checksums.
+  On retry, verify and load the first committed attempt's policy companions.
+  A recipe path with different bytes needs a new run address. Repair invalid
+  roster companions atomically from the admitted roster.
   Resume compares `Counts.learning` and refuses changed learning settings
   or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture

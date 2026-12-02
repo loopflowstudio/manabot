@@ -64,7 +64,7 @@ from manabot.training.rollout.snapshots import (
     SnapshotConfig,
 )
 from manabot.training.state import run_record
-from manabot.training.state.backend import SelfPlayBackend
+from manabot.training.state.backend import SelfPlayBackend, SelfPlayLearner
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.state.run_record import learner_digest
 from manabot.training.updates.selection import UpdateDiagnostics
@@ -745,6 +745,181 @@ def test_sampled_run_records_rehydrate_exact_populations(
     assert len(set(paths)) == 2
 
 
+@pytest.mark.parametrize("corruption", ["{}", "wrong roster"])
+def test_retry_repairs_the_retained_roster(tmp_path: Path, corruption: str) -> None:
+    source = UniformDecks(
+        decks=(Deck({"Mountain": 8, "Gray Ogre": 8}),),
+        sampling="uniform-independent-v1",
+    )
+    base = gray_ogre_self_play(horizon=2)
+    settings = base.model_copy(
+        update={
+            "match": None,
+            "deck_source": source,
+            "model": base.model.model_copy(update={"world": WORLD_SETUP}),
+            "batch_closure": "exact-quota",
+            "transitions": 4,
+        }
+    )
+    track_dir = tmp_path / "track"
+    with recording(
+        experiment="test", run="sampled", clocks=CLOCKS, directory=track_dir
+    ) as run:
+        self_play(settings, run, updates=1)
+        out = run.out
+    records = out / "runs/test/sampled/_training"
+    initial = json.loads((records / "attempts/0.json").read_bytes())
+    reference = initial["inputs"]["decks"]
+    roster = out / reference["path"]
+    if corruption == "wrong roster":
+        wrong = source.model_copy(update={"entry_ids": ("other",)})
+        corruption = wrong.model_dump_json()
+    roster.write_text(corruption)
+
+    with recording(
+        experiment="test",
+        run="sampled",
+        clocks=CLOCKS,
+        directory=track_dir,
+        resume=True,
+    ) as run:
+        final = self_play(settings, run, updates=2)
+    assert final.name == "00000002-raw.safetensors"
+    attempt = json.loads((records / "attempts/1.json").read_bytes())
+    assert attempt["inputs"]["decks"] == reference
+    restored = UniformDecks.model_validate_json(roster.read_bytes())
+    assert restored == source and restored.digest == reference["digest"]
+
+
+def test_retry_uses_the_first_committed_warm_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = _settings(DampedPolicyLearning(gradient="damped_policy")).model_copy(
+        update={"batch_closure": "exact-quota", "transitions": 4}
+    )
+    policy = tmp_path / "start.safetensors"
+    learner, _ = loop.create(base, seed=SEED)
+    loop.write_policy(learner.agent, base, Counts(), policy, "raw", seed=SEED)
+    settings = base.model_copy(update={"pretrained": policy})
+    track_dir = tmp_path / "track"
+
+    # Interrupt the first update after its initial milestone has been published.
+    with monkeypatch.context() as patch:
+        patch.setattr(loop, "step", Mock(side_effect=RuntimeError("interrupted")))
+        with pytest.raises(RuntimeError, match="interrupted"):
+            with recording(
+                experiment="test", run="warm", clocks=CLOCKS, directory=track_dir
+            ) as run:
+                out = run.out
+                self_play(settings, run, updates=1)
+    assert not (out / "state/current.json").exists()
+    milestone = out / "policies/00000000-raw.safetensors"
+    initial_policy = milestone.read_bytes()
+    records = out / "runs/test/warm/_training"
+    starting_attempt = records / "attempts/0.json"
+    initial = json.loads(starting_attempt.read_bytes())
+    reference = initial["inputs"]["pretrained"]
+    digest = reference["sha256"]
+    assert digest == file_sha256(out / reference["path"]) == file_sha256(policy)
+    config = records / "config.json"
+    original_config = config.read_bytes()
+    config.unlink()
+
+    other, _ = loop.create(base, seed=SEED + 1)
+    replacement = loop.write_policy(
+        other.agent,
+        base,
+        Counts(),
+        tmp_path / "replacement.safetensors",
+        "raw",
+        seed=SEED + 1,
+    )
+    replacement.replace(policy)
+    assert file_sha256(policy) != digest
+    with pytest.raises(
+        ValueError, match=f"resumed pretrained checkpoint differs.*{digest}"
+    ):
+        with recording(
+            experiment="test",
+            run="warm",
+            clocks=CLOCKS,
+            directory=track_dir,
+            resume=True,
+        ) as run:
+            self_play(settings, run, updates=1)
+    assert json.loads(starting_attempt.read_bytes()) == initial
+    assert milestone.read_bytes() == initial_policy
+    assert not (out / "state/current.json").exists()
+    assert not config.exists()
+
+    policy.unlink()
+    published = load_checkpoint(milestone)[0].state_dict()
+    create = loop.create
+
+    def check_initial_weights(
+        settings: SelfPlay,
+        *,
+        seed: int,
+        backend: SelfPlayBackend | None = None,
+        pretrained_path: Path | None = None,
+    ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
+        learner, ema = create(
+            settings, seed=seed, backend=backend, pretrained_path=pretrained_path
+        )
+        assert isinstance(learner.agent, ActorCritic)
+        torch.testing.assert_close(
+            learner.agent.state_dict(), published, rtol=0, atol=0
+        )
+        return learner, ema
+
+    with monkeypatch.context() as patch:
+        patch.setattr(loop, "create", check_initial_weights)
+        with recording(
+            experiment="test",
+            run="warm",
+            clocks=CLOCKS,
+            directory=track_dir,
+            resume=True,
+        ) as run:
+            self_play(settings, run, updates=1)
+    attempt = json.loads(starting_attempt.read_bytes())
+    assert attempt["prior_attempts"] == [initial]
+    assert attempt["inputs"]["pretrained"] == reference
+    assert milestone.read_bytes() == initial_policy
+    assert config.read_bytes() == original_config
+
+    retained = out / reference["path"]
+    admitted = retained.read_bytes()
+    policy.write_bytes(admitted)
+    for damage in (None, b"damaged copy"):
+        if damage is None:
+            retained.unlink()
+        else:
+            retained.write_bytes(damage)
+        with pytest.raises(
+            ValueError, match=f"retained pretrained checkpoint {digest}"
+        ):
+            with recording(
+                experiment="test",
+                run="warm",
+                clocks=CLOCKS,
+                directory=track_dir,
+                resume=True,
+            ) as run:
+                self_play(settings, run, updates=2)
+        assert not (records / "attempts/1.json").exists()
+    retained.write_bytes(admitted)
+    policy.unlink()
+    with recording(
+        experiment="test", run="warm", clocks=CLOCKS, directory=track_dir, resume=True
+    ) as run:
+        final = self_play(settings, run, updates=2)
+    assert final.name == "00000002-ema.safetensors"
+    resumed = json.loads((records / "attempts/1.json").read_bytes())
+    assert resumed["inputs"]["pretrained"] == reference
+    assert resumed["learner_digest"] == initial["learner_digest"]
+
+
 def test_fresh_iteration_retains_local_policy_once_for_both_roles(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -986,6 +1161,8 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
+        parent = run.files.run_file()
+        assert parent is not None
     records = out / "runs/test/policy/_training"
     config_path = records / "config.json"
     config = config_path.read_bytes()
@@ -1004,6 +1181,24 @@ def test_resume_requires_the_saved_learning_settings(
     ) as run:
         with pytest.raises(ValueError, match="resumed learning settings differ"):
             self_play(changed, run, updates=2)
+
+    child_out = tmp_path / "child"
+    copytree(out, child_out)
+    with monkeypatch.context() as patch:
+        patch.setenv("ETUDE_OUT", str(child_out))
+        with pytest.raises(ValueError, match="resumed learning settings differ"):
+            with recording(
+                experiment="test",
+                run="child",
+                clocks=CLOCKS,
+                directory=track,
+                continues=Continuation(
+                    parent=parent.source_key, clock="updates", value=1
+                ),
+            ) as run:
+                self_play(changed, run, updates=2)
+    assert not (child_out / "runs/test/child/_training").exists()
+    assert not (child_out / "inputs").exists()
 
     del saved["extra"]["learning"]
     state.write_text(json.dumps(saved))
