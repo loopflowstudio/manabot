@@ -1023,13 +1023,21 @@ impl Game {
         permanent.tapped = entry.tapped;
         permanent.counters = entry.counters;
         permanent.attached_to = entry.attached_to;
-        if let (Some(target), Some(combat)) = (entry.attack_target, self.state.combat.as_mut()) {
-            permanent.attacking = true;
-            combat.attack_targets.push((id, Some(target)));
-            combat.attacker_to_blockers.entry(id).or_default();
-        }
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
+        // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
+        // copy of an animated permanent stays out of combat.
+        if let Some(target) = entry.attack_target {
+            if self.state.combat.is_some() && self.characteristics(id).types.is_creature() {
+                let combat = self.state.combat.as_mut().expect("combat");
+                combat.attack_targets.push((id, Some(target)));
+                combat.attacker_to_blockers.entry(id).or_default();
+                self.state.permanents[id]
+                    .as_mut()
+                    .expect("installed permanent")
+                    .attacking = true;
+            }
+        }
         id
     }
 

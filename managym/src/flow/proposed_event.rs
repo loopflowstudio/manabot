@@ -1468,6 +1468,16 @@ impl Game {
         if entry.attack_target.is_some() || self.state.combat.is_none() {
             return None;
         }
+        // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
+        // is never asked what it attacks.
+        if !self.entry_matches_predicate(
+            *object_id,
+            entry,
+            &crate::state::predicate::CardPredicate::creature(),
+            Asker::Rules,
+        ) {
+            return None;
+        }
         let player = self.entry_controller(*object_id, entry);
         if player != self.active_player() {
             return None;

@@ -564,6 +564,74 @@ fn krothuss_copies_another_attacker_tapped_and_attacking() {
     s.assert_life(1, 20 - 3 - 2 - 2);
 }
 
+/// Krothuss attacks beside an animated Sanguine Statuette, with an opposing
+/// planeswalker when `walker`; returns the Statuette copy.
+fn krothuss_copies_an_animated_statuette(walker: bool) -> (Scenario, PermanentId) {
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&[
+        "Runo Stromkirk",
+        "Sanguine Statuette",
+        "Ajani, Caller of the Pride",
+    ]);
+    let krothuss = krothuss(&mut s);
+    let statuette = s.force_permanent_on_battlefield(0, "Sanguine Statuette");
+    for modification in [
+        Modification::BecomeCreature,
+        Modification::SetBasePt {
+            power: Some(3),
+            toughness: Some(3),
+        },
+    ] {
+        crate::support::game::until_end_of_turn(&mut s, statuette, modification);
+    }
+    if walker {
+        let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+        crate::support::game::set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    }
+    clear_summoning_sickness(&mut s, krothuss);
+    clear_summoning_sickness(&mut s, statuette);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &[krothuss, statuette]);
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        assert!(
+            !crate::support::inspect::offered_targets(&s)
+                .iter()
+                .any(|target| matches!(target, Target::Permanent(id) if s.game().state.permanents[*id].as_ref().is_some_and(|p| p.controller == PlayerId(1)))),
+            "a noncreature copy is never asked what it attacks"
+        );
+        let pass = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(pass);
+    }
+    let copy = *s
+        .battlefield_permanents_named(0, "Sanguine Statuette")
+        .iter()
+        .find(|id| **id != statuette)
+        .expect("a token copy");
+    (s, copy)
+}
+
+#[test]
+fn krothuss_copy_of_an_animated_artifact_stays_out_of_combat() {
+    for walker in [false, true] {
+        let (s, copy) = krothuss_copies_an_animated_statuette(walker);
+        let entered = s.game().state.permanents[copy].as_ref().unwrap();
+        assert!(!s.game().characteristics(copy).types.is_creature());
+        assert!(entered.tapped, "still created tapped");
+        assert!(!entered.attacking);
+        assert_eq!(attack_target(&s, copy), None);
+    }
+}
+
 #[test]
 fn krothuss_copies_an_octopus_twice() {
     let mut s = five_color_setup(&["Runo Stromkirk", "Cephalid Inkmage"]);
