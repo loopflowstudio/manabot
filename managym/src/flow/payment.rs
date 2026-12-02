@@ -609,9 +609,7 @@ impl Game {
         operation: &Operation<A>,
         cost: &SacrificeCost,
     ) -> Vec<PermanentId> {
-        let asker = self
-            .payment_source_object(operation)
-            .map_or(Asker::SourceNotKept, Asker::Source);
+        let asker = Asker::if_present(self.payment_source_object(operation));
         self.sacrifice_candidates(player, &cost.predicate, asker)
             .into_iter()
             .filter(|id| {
@@ -1071,9 +1069,7 @@ impl Game {
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
-        let asker = self
-            .payment_source_object(operation)
-            .map_or(Asker::SourceNotKept, Asker::Source);
+        let asker = Asker::if_present(self.payment_source_object(operation));
         let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
         if let (
             Toward::Station,

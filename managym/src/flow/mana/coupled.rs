@@ -673,9 +673,7 @@ impl CoupledSearch<'_, '_> {
                 } => {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
-                        let asker = game
-                            .permanent_object(*permanent)
-                            .map_or(Asker::SourceNotKept, Asker::Source);
+                        let asker = Asker::if_present(game.permanent_object(*permanent));
                         return game
                             .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()

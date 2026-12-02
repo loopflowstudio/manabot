@@ -1379,7 +1379,7 @@ describes where the predicate gets its source.
 ```rust
 game.object_matches_predicate(candidate, predicate, Asker::Source(source));
 game.permanent_matches_predicate(permanent, predicate, Asker::Frame(frame));
-game.object_matches_predicate(candidate, predicate, Asker::Rules);
+game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rules);
 ```
 
 - `Source` names the exact source appearance. `Entering` also supplies its
@@ -1389,9 +1389,10 @@ game.object_matches_predicate(candidate, predicate, Asker::Rules);
   known information. A live or prospective source can supply an entry choice.
   A source with no choice fails the chosen-value check. An unnamed source fails
   the namesake check.
-- `Rules` identifies a source-independent rules check. `SourceNotKept`
-  identifies a predicate stored or replayed without its asking ability's source.
-  The catalog audit rejects source relations in those authored slots.
+- `Rules` identifies an engine-built predicate. `SourceNotKept` identifies
+  an authored predicate evaluated without a retained source.
+  Use `Asker::if_present` when the source may be unavailable during play.
+  The catalog audit rejects source relations in slots that can run without it.
   [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 - `CardPredicate::source_available` checks the whole predicate, including
   `any_of` and `none_of`, before matching. A missing required source triggers a

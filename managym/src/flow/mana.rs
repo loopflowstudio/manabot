@@ -3757,9 +3757,7 @@ impl Game {
                                 .tap_candidates(
                                     player,
                                     &tap.predicate,
-                                    source.map_or(Asker::SourceNotKept, |source| {
-                                        Asker::Source(source.object)
-                                    }),
+                                    Asker::if_present(source.map(|source| source.object)),
                                 )
                                 .into(),
                             remaining: *tap_remaining,
@@ -5467,7 +5465,7 @@ impl Game {
                     player,
                     &output,
                     chosen.as_deref(),
-                    source.map_or(Asker::SourceNotKept, Asker::Source),
+                    Asker::if_present(source),
                 ),
                 production: ManaProduction::Output { source, tapped },
                 resume,
@@ -5586,6 +5584,8 @@ impl Game {
     /// The planner's estimate of the outputs of the triggered mana abilities
     /// that `producer` tapping `tapped` for mana would trigger, from the
     /// current board. Play reads them at production (`production_bonuses`).
+    /// Production shares one answer per predicate across trigger sources, so
+    /// the planner also matches without a trigger source.
     fn tap_bonuses(
         &self,
         triggers: &[ManaTrigger],

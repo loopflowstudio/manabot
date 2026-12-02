@@ -2359,7 +2359,7 @@ impl Eval<'_, '_, '_> {
         predicate: &CardPredicate,
         source: Option<NodeSource>,
     ) -> Option<PredicateSource<'_>> {
-        let asker = source.map_or(Asker::SourceNotKept, |source| Asker::Source(source.object));
+        let asker = Asker::if_present(source.map(|source| source.object));
         self.game
             .object_predicate_source(asker, predicate, |id| self.get(id).map(|_| self.view(id)))
     }

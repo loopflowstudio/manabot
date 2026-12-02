@@ -248,6 +248,8 @@ fn sourceless_predicate_slot(path: &[String]) -> bool {
             ("RevealHandDiscardChosen" | "SearchDistinctNames", "predicate") => true,
             // combat_actions applies the stored restriction to additional combat.
             ("AdditionalCombatPhase", "attackers") => true,
+            // play::effective_spell_cost checks this condition without a frame or source.
+            ("CostsLess", "condition") => true,
             // ManaRider::applies has a spell snapshot and no mana source.
             ("SpellGainsKeyword" | "CopySpell", "spell") => true,
             // complete_mana_output can resume after the source is lost during payment.
@@ -358,6 +360,30 @@ fn rejects_source_relation_in_stored_loyalty_permission() {
     assert_eq!(
         misplaced_source_relations(&definition),
         ["/spell_effects/0/ApplyContinuous/modification/LoyaltyAtInstantSpeed/source_relation"]
+    );
+}
+
+#[test]
+fn rejects_source_relation_in_frameless_cost_condition() {
+    let condition = Condition::not(Condition::GraveyardAtLeast {
+        count: 1,
+        predicate: CardPredicate::namesake(),
+    });
+    let definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::CostsLess {
+            amount: EffectValue::Fixed(1),
+            condition: Some(condition.clone()),
+        }],
+        spell_effects: vec![Effect::If {
+            condition,
+            then: Vec::new(),
+            otherwise: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        misplaced_source_relations(&definition),
+        ["/statics/0/CostsLess/condition/Not/GraveyardAtLeast/predicate/source_relation"]
     );
 }
 

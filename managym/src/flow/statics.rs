@@ -35,14 +35,26 @@ use std::{
 /// The ability or rules operation asking whether a candidate matches.
 #[derive(Clone, Copy)]
 pub(crate) enum Asker<'a> {
+    /// An ability of this exact object appearance, live or departed.
     Source(ObjectId),
+    /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a EntryChoice),
+    /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a EffectFrame),
+    /// An ability predicate evaluated without a retained source.
+    /// The catalog audit rejects source relations in this authored slot.
     SourceNotKept,
+    /// An engine-built predicate that never reads an ability source.
     Rules,
 }
 
 impl Asker<'_> {
+    /// Use the ability's exact object when available. The slot is audited
+    /// because the evaluator can run without that object, such as after it leaves.
+    pub(crate) fn if_present(source: Option<ObjectId>) -> Self {
+        source.map_or(Self::SourceNotKept, Self::Source)
+    }
+
     fn object(self) -> Option<ObjectId> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
@@ -1765,14 +1777,14 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        source: Option<ObjectId>,
+        source: ObjectId,
         triggering: Option<Target>,
     ) -> bool {
         debug_assert!(
             !condition.is_resolution_only(),
             "resolution-only condition outside Effect::If: {condition:?}"
         );
-        self.condition_holds(condition, controller, None, source, triggering)
+        self.condition_holds(condition, controller, None, Some(source), triggering)
     }
 
     /// Answer `condition` for `controller`, reading `frame` for the
@@ -1807,7 +1819,7 @@ impl Game {
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let asker = frame
             .filter(|frame| frame.source().is_some())
-            .map_or_else(|| source.map_or(Asker::Rules, Asker::Source), Asker::Frame);
+            .map_or_else(|| Asker::if_present(source), Asker::Frame);
         match condition {
             Condition::OwnsMeldPair { partner } => source.is_some_and(|object| {
                 self.meld_partners(controller, object, partner)

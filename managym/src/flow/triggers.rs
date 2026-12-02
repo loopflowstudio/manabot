@@ -1210,7 +1210,7 @@ impl Game {
                             !self.check_intervening_if(
                                 condition,
                                 source.controller,
-                                Some(source.object),
+                                source.object,
                                 context,
                             )
                         }) {
@@ -1986,7 +1986,7 @@ impl Game {
                             .contains_key(&key))
                         && self.trigger_condition_fires(leaf, object, owner, source_present, event)
                         && intervening_if.as_ref().is_none_or(|condition| {
-                            self.check_intervening_if(condition, owner, Some(object), None)
+                            self.check_intervening_if(condition, owner, object, None)
                         })
                     {
                         fired.push((object, ability_index, owner, once.then_some(key)));
@@ -2225,7 +2225,7 @@ impl Game {
                     condition,
                 } => (
                     condition,
-                    self.check_intervening_if(active_if, controller, Some(object), None),
+                    self.check_intervening_if(active_if, controller, object, None),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;
