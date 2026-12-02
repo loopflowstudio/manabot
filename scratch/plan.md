@@ -12,7 +12,7 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 - Passes 3–6 (`91b96d1fd`, `4a5e4dd9a`, `3e115d0b6`, `179981e73`, `fc9bcc100`): pilot seeds "X Token" text from the old "X" row when the writer lacks one; `ContentPack::token_noun`; Academy `tokenNoun` and retired-name aliases; `card_faces.name_match(name, request)` behind faces, art and credits; `CopyException::map`; Cadet copy wording; `explicit_token_names.json`; TLA audit. `effect-execution-v8.json` keeps "create 1 Food tokens." as frozen evidence.
 - Restack on main `125767c54`: `cargo check -p managym-cards --tests` passes.
 
-## Review decisions (marked for ship-review, questions.md #15–17)
+## Review decisions (marked for ship-review, questions.md #15, #16, #18)
 
 1. A name-only history link omits disputed rules text rather than borrowing a namesake's.
 2. Name-based art URLs carry the request kind and revalidate; the server keeps images by Scryfall ID.
