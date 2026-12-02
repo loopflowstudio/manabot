@@ -236,3 +236,7 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - Arena v2 appears only on this branch, so the projection keeps that version.
   The existing v11 execution relations encode the next inherited target.
   Experience and capture retain their existing schema shapes.
+
+## Decision pass 7 (2026-12-02)
+
+- Advanced instead of iterating on the `f85e4a4d1` review's three findings (decision-memory retarget timing, stack-ability identity in memory, Academy Keep inspection). Alternative: an eleventh pass. Passed over because none breaks promised behavior or leaks private information, passes 5–10 each surfaced new identity findings beyond the CR-example scope, and the plan already deferred identity findings outside the verified projections. Ship-review should propose one follow-on Task for them.

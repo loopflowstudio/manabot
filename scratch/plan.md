@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** Passes 1–10 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 10 closes the retarget and Keep identity findings from the concept review at `b95a11f50`.
+**Status (2026-12-02).** Passes 1–10 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 10 closes the retarget and Keep identity findings from the concept review at `b95a11f50`. The review at `f85e4a4d1` found three more identity findings in decision memory and Academy's Keep rail; they are deferred below, and no implementation pass remains.
 
 ## User-visible outcome
 
@@ -192,6 +192,10 @@ Pass 9 (`d1cb8d6d2`) named the live stack entry or pending copy in Academy, LLM 
 Pass 10 (`e8313808c`) bound same-source abilities and same-name inherited targets to their exact v11 rows, viewer labels and restored Commands. See [Pass 10 verification](report.md#pass-10-exact-target-identity). Further identity findings outside these projections are deferred.
 
 ## Deferred findings
+
+- **Retarget publication in opt-in decision memory** (concept review `f85e4a4d1`, finding 1): memory records each replacement `ChooseTarget` slot to the other seat when the raw action succeeds, before the copy reaches the stack, and records nothing for Keep. Fix: treat a retarget slot as the actor's draft and emit public memory at `publish_copy`/`publish_targets` from the assignment that reaches the stack. Deferred rather than iterated: the other seat makes no decision between the pick and publication, and every recorded pick is in the final public assignment, so nothing private reaches the opponent's policy; the defect is premature timing and missing Keep slots. Needs a two-seat recovery witness with memory enabled (forced slot, repeated name, expired inherited target).
+- **Stack-ability identity in `DecisionReference`** (finding 2): memory stores the ability's source card appearance, so two abilities from one source (Bolt Bend over two Weaponize the Monsters activations, both record appearance 101) are identical. Fix: record the exact public stack reference the live decision supplies, frozen at emission; keep existing records readable. Same Task as the previous item.
+- **Academy Keep inspection** (finding 3): Keep is a prompt button and the rail omits inspection for the currently inherited target. Fix: reuse the rail's target inspection for the inherited appearance (keyboard included), no link when the target has left. Polish; same follow-on or Academy backlog.
 
 - **Publish execution results from the ledger's witnesses** (concept review `b95a11f50`): `tested` records that a witness exists, not its run result. MTG-630 owns per-mechanic release results, and MTG-611 and MTG-612 cover the three ignored witnesses. This is a separate outcome.
 - **Checkpoint commitment of renamed tokens**: once trained weights use the copy-spell and library-redirect vocabulary (choices 6 and 8), it becomes a compatibility commitment. Surface this at ship-review.
