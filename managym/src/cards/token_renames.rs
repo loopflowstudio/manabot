@@ -15,6 +15,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "DistinctSearchEnd::OpponentSplits", None),
     (Structure, "/DistinctSearchEnd::OpponentSplits", None),
     (Variant, "DistinctSearchEnd::Hand", None),
+    (
+        Text,
+        "hand choices remaining",
+        Some("revealed choices remaining"),
+    ),
     // Resolution casts are one `MayCast` window; a cascade's bound is an
     // ordinary spell mana value limit.
     (Variant, "Effect::CopyAndCast", None),

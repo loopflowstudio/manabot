@@ -5475,27 +5475,13 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
                 object: selected,
             },
         );
-        let error = game.clone().determinize(viewer, 0).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("selected distinct names in a private search"),
-            "unexpected error: {error}"
-        );
-        assert!(matches!(
-            PossibleWorldSpace::for_viewer(&game, viewer).materialize_index(
-                &game,
-                0,
-                7,
-                MaterializeMode::RefreshOpponentCommitment,
-            ),
-            Err(crate::possible_worlds::MaterializeError::UnsupportedActingPrompt)
-        ));
-        for seed in 0..8 {
+        // A private selection in progress is an ordinary library search:
+        // sampling keeps the chosen card and the public top fact.
+        for (seed, perspective) in (0..8).flat_map(|seed| [(seed, viewer), (seed, owner)]) {
             let mut branch = game.clone();
-            branch.determinize(owner, seed).unwrap();
+            branch.determinize(perspective, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, owner).get(&0),
+                branch.library_facts(owner, perspective).get(&0),
                 Some(&definition)
             );
         }
