@@ -45,6 +45,10 @@ pub(crate) struct HiddenCommitments {
     /// Active selections over a zone, in continuation order, with the count
     /// their zone must still be able to supply.
     minimums: Vec<SelectionMinimum>,
+    /// Pending library inspections keyed by the root's inspected objects.
+    /// Read at the root: a dealt world puts other objects on top, and the
+    /// retained slots still name the root's objects.
+    inspections: BTreeMap<ObjectId, Vec<InspectionSlot>>,
 }
 
 #[derive(Default)]
@@ -889,6 +893,7 @@ impl Game {
             pinned,
             slots,
             minimums,
+            inspections: self.inspection_slots(viewer),
         }
     }
 
@@ -982,7 +987,7 @@ impl Game {
         else {
             return Vec::new();
         };
-        let inspections = self.inspection_slots(commitments.viewer);
+        let inspections = &commitments.inspections;
         for object in unseen {
             pool.entry(self.state[object].retained_base().1.name.clone())
                 .or_default()
@@ -1251,7 +1256,7 @@ impl Game {
             });
         }
 
-        let inspections = self.inspection_slots(viewer);
+        let inspections = &commitments.inspections;
         let mut requirements: Vec<_> = commitments
             .slots_for(owner)
             .map(|(old, requirement)| {
@@ -1325,7 +1330,7 @@ impl Game {
         }) {
             return false;
         }
-        let inspections = self.inspection_slots(commitments.viewer);
+        let inspections = &commitments.inspections;
         let old: Vec<_> = commitments.slots.keys().copied().collect();
         let mut candidates = Vec::with_capacity(old.len());
         for (old, requirement) in &commitments.slots {

@@ -6,6 +6,12 @@ The publication checks cover the Linux `Game` size fix, Academy fixture
 refresh, and paired Engine Budget timing result for MTG-588. Its QA run used
 MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
 
+MTG-588's second QA and publication checks are recorded at
+`0a3dd1f95:scratch/report.md`. They include the root library inspection
+slot fix, the Hakoda fixture correction, and the turn-38 Academy reconnect.
+That report also records when a changed library top becomes visible during
+an announcement and which revealed appearances a shuffle retires.
+
 ## Ledger baseline from MTG-588
 
 | Scope | Tested | Bug | Needs | Out of scope | Unreviewed |

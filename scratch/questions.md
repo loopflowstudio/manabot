@@ -219,3 +219,6 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - A pending copy whose original left the stack is identified by its captured
   public label alone (concept-review question 1); revisit if review finds two
   same-named pending copies in one decision.
+- The sync through `0a3dd1f95` keeps the MTG-589 coverage report and links
+  MTG-588's second QA results by revision, as its test counts describe the
+  parent branch.
