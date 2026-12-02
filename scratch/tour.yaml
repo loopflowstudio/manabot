@@ -1,5 +1,23 @@
-at: 2bc6979b9dea995276879743f2288362c792fa36
+at: e8cabc41ae92c2cdd1686352c6bb75c4336b1608
 first:
+  - path: experiments/reports/scene_mode_binding.md
+    why: All seven arms, historical priority accuracy and batch timings
+  - path: experiments/scene_mode_binding.py
+    why: Builds matched native choices and trains each seed
+  - path: managym/src/scene/instructions.rs
+    why: Locates consuming spans inside effective spell and ability text
+  - path: managym/src/scene/mod.rs
+    why: Joins target arrows to those source spans
+  - path: manabot/scene/input.py
+    why: Interns visible printed programs and runtime instruction spans
+  - path: manabot/backends/torch/scene_policy.py
+    why: Pools contextual spans and scores the batched board
+  - path: tests/model/test_scene_programs.py
+    why: Context, dropout and batched gradient parity
+  - path: tests/model/test_scene_modes.py
+    why: Exercises real binding swaps and blanked controls
+  - path: scratch/plan.md
+    why: Remaining decision coverage and open learning criterion
   - path: docs/engine.md
     why: What each proposed replacement changes in play
   - path: managym/src/flow/proposed_event.rs
@@ -10,8 +28,6 @@ first:
     why: Learned words for event kinds, sources and replacement rules
   - path: managym/src/scene/offers.rs
     why: Dispatches published decisions and decodes other offers
-  - path: managym/src/scene/mod.rs
-    why: Counters on permanents and sources on the prompt
   - path: tests/model/test_scene_replacements.py
     why: Plays each replacement order through its outcome
   - path: managym/tests/rules/cr_614_replacement.rs
@@ -32,26 +48,12 @@ first:
     why: Both projections share card visibility and ordering
   - path: managym/src/flow/tick.rs
     why: Which step follows unanimous passes
-  - path: experiments/reports/scene_mode_binding.md
-    why: Five seeds separate training failures from held-out misses
-  - path: experiments/scene_mode_binding.py
-    why: Balanced labels, storage permutations, training and blanked readout
-  - path: tests/model/test_scene_modes.py
-    why: Stack order, target swaps and viewer-safe piles
-  - path: scratch/plan.md
-    why: Next encoder comparison and remaining decision coverage
   - path: manabot/verify/scene_modes.py
     why: Native casts shared by probe and structural tests
   - path: managym/README.md
     why: How players announce modes before targets
   - path: managym/cards/src/m21.rs
     why: Five printed bullets with independent target clauses
-  - path: managym/src/scene/instructions.rs
-    why: Maps chosen requirements back to printed bullets
-  - path: manabot/scene/input.py
-    why: Shares program and definition rows across uses
-  - path: manabot/backends/torch/scene_policy.py
-    why: Carries instructions between spells and targets before attention
   - path: tests/model/test_scene_spending.py
     why: Payment restrictions and native action alignment
   - path: managym/src/flow/modes.rs

@@ -85,3 +85,5 @@ On the 120-run grid, Jack Heart said: "i dont know that we should do the full gr
 On how to run the sweep, Jack Heart said: "we might want to pick our best guesses / versions that we think are most liekly to "work if not be optimal" and allow us to test the best of the others"
 
 On seeds per arm, Jack Heart said: "i think 3 seeds is more than enough"
+
+On ordering, Jack Heart said: "Lets make sure to do some optimization passes on a realistic large model before doing too much oomparative training"

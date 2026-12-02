@@ -119,3 +119,9 @@ printed rules with observable, order-dependent outcomes.
 ## Pass 2b zone moves, creation and life gain
 
 Use the visible moving card as the subject of a zone move and the affected player as the subject of creation or life gain. Carry the damage source on each lifelink proposal when it is queued. Add Vampire Nighthawk to the Hawk and two Angels fixture so exchanging two simultaneous gains would fail the check.
+
+## Program encoder comparison
+
+Pool long programs and instruction spans by their mean contextual state. Add sinusoidal token positions to the transformer and use pre-normalized trunk blocks with a final normalization. Both GRU arms use the same mean pooling so their comparison isolates the source of span context. Numeric fixtures and learning runs use FP32. The selection rule was frozen in `5d53ce58c`.
+
+Use eight real Epiphany priority positions at width 384, six heads and eight trunk blocks for the local optimization check. Keep the learning comparison at its planned width 160. Printed characteristics and printed abilities accompany the card identity wherever a native row names its printing.
