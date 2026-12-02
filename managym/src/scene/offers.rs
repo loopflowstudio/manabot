@@ -1,18 +1,20 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    program, Ability, Instructions, Offer, OfferRole, Operand, Program, Projection, PromptKind,
-    RowData,
+    inset_word, program, rows::Spell, Ability, Instructions, Offer, OfferRole, Operand, Program,
+    Projection, PromptKind, RowData,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
+    cards::{content_pack::default_content_pack, tokens::TokenKind},
     flow::{
         combat::AttackTarget,
-        decision::{Decision, SpendCompletion},
+        decision::{Decision, ResolutionCastOffer, SpendCompletion},
         game::{CastChoices, PendingChoice},
         payment::Operation,
     },
     state::{
-        ability::Modes,
+        ability::{Effect, Modes},
+        card::SpellProfile,
         game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::{Color, ManaCost},
     },
@@ -62,16 +64,109 @@ impl Projection<'_> {
         cast: CastChoices,
         chosen: &[usize],
     ) -> Result<usize, AgentError> {
-        let face = cast.spell(&self.game.state[object]);
+        let card = &self.game.state[object];
+        let (definition, face) = default_content_pack()
+            .spell_printing(card, cast.profile)
+            .ok_or_else(|| AgentError("missing announced Scene face".into()))?;
         let row = self.spell_row(
-            object,
-            player,
-            0,
-            cast.from_prepared,
+            Spell {
+                viewer_controls: (self.viewer == player).into(),
+                stack_depth: 0,
+                is_copy: (!card.is_card()).into(),
+                from_prepared: cast.from_prepared.into(),
+                x: cast.x.into(),
+            },
+            definition,
+            cast.profile,
             &face.spell_effects_for_modes(chosen),
         )?;
         self.scene.about = Some(row);
         Ok(row)
+    }
+
+    fn play_offer(
+        &self,
+        object: ObjectId,
+        profile: SpellProfile,
+        role: OfferRole,
+    ) -> Result<(Vec<Operand>, Vec<usize>), AgentError> {
+        let (definition, face) = default_content_pack()
+            .spell_printing(&self.game.state[object], profile)
+            .ok_or_else(|| AgentError("missing offered Scene face".into()))?;
+        let mut operands = vec![role.text(program(&face.spell_effects)?)];
+        // The focus stays on the physical card, even when the offered back
+        // face has its own catalog embedding and no spell instructions.
+        let face_word = if profile == SpellProfile::BackFace {
+            Some((TokenKind::DefinitionRef as u16, definition.0 as i32))
+        } else {
+            inset_word(profile)
+        };
+        if let Some(word) = face_word {
+            operands.push(OfferRole::Face.text(vec![word]));
+        }
+        Ok((operands, vec![self.card(object)?]))
+    }
+
+    fn payment_subject(
+        &mut self,
+        player: PlayerId,
+        operation: &Operation,
+    ) -> Result<(), AgentError> {
+        match operation {
+            Operation::Spell(s) => {
+                let face = s.cast.spell(&self.game.state[s.object]);
+                let source = self.announce(s.object, player, s.cast, &s.chosen_modes)?;
+                self.bind(
+                    source,
+                    &Instructions::spell(face, &s.chosen_modes),
+                    &s.targets,
+                    &s.target_req_indices,
+                )?;
+            }
+            Operation::Activation {
+                ability,
+                targets,
+                target_req_indices,
+                ..
+            } => {
+                let row = self.announced_ability(player, None, program(&ability.effects)?);
+                self.scene.about = Some(row);
+                self.bind(
+                    row,
+                    &Instructions::whole(&ability.effects),
+                    targets,
+                    target_req_indices,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn permanent_ability_offer(
+        &mut self,
+        a: &Action,
+    ) -> Result<(Vec<Operand>, Vec<usize>), AgentError> {
+        let (role, body, focus) = match a {
+            Action::TapForMana { permanent, .. } => (
+                OfferRole::Tap,
+                vec![],
+                vec![self.target(Target::Permanent(*permanent))],
+            ),
+            Action::ActivateAbility {
+                permanent,
+                ability_index,
+                ..
+            } => {
+                let chars = self.game.characteristics(*permanent);
+                (
+                    OfferRole::Activate,
+                    program(&chars.activated_abilities[*ability_index])?,
+                    vec![self.target(Target::Permanent(*permanent))],
+                )
+            }
+            _ => return Err(unsupported(a)),
+        };
+        Ok((vec![role.text(body)], focus))
     }
 
     fn offers(
@@ -142,38 +237,7 @@ impl Projection<'_> {
                     self.scene.prompt_kind = PromptKind::Spend.word();
                     self.prompt_program = pips(cost)?;
                     if let SpendCompletion::Announced(payment) = completion.as_ref() {
-                        match &payment.operation {
-                            Operation::Spell(s) => {
-                                let face = s.cast.spell(&game.state[s.object]);
-                                let source =
-                                    self.announce(s.object, *player, s.cast, &s.chosen_modes)?;
-                                self.bind(
-                                    source,
-                                    &Instructions::spell(face, &s.chosen_modes),
-                                    &s.targets,
-                                    &s.target_req_indices,
-                                )?;
-                            }
-                            Operation::Activation {
-                                ability,
-                                targets,
-                                target_req_indices,
-                                ..
-                            } => {
-                                let row = self.announced_ability(
-                                    *player,
-                                    None,
-                                    program(&ability.effects)?,
-                                );
-                                self.scene.about = Some(row);
-                                self.bind(
-                                    row,
-                                    &Instructions::whole(&ability.effects),
-                                    targets,
-                                    target_req_indices,
-                                )?;
-                            }
-                        }
+                        self.payment_subject(*player, &payment.operation)?;
                     }
                     let choices = game.mana_spend_choices(*player, cost);
                     return self.offers(actions, |_, a| {
@@ -195,6 +259,21 @@ impl Projection<'_> {
                             ],
                             vec![],
                         ))
+                    });
+                }
+                Decision::CastDuringResolution {
+                    offer: ResolutionCastOffer::Cascade { object, below, .. },
+                    ..
+                } => {
+                    self.scene.prompt_kind = PromptKind::CastDuringResolution.word();
+                    self.scene.about = Some(self.card(*object)?);
+                    self.prompt_program = program(&(Effect::Cascade, below))?;
+                    return self.offers(actions, |view, action| match action {
+                        Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
+                            view.play_offer(*object, action.spell_profile(), OfferRole::CastFree)
+                        }
+                        Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
+                        _ => Err(unsupported(action)),
                     });
                 }
                 Decision::PartitionPiles {
@@ -266,6 +345,32 @@ impl Projection<'_> {
             .as_ref()
             .and_then(|p| p.placing.as_ref());
         match (game.pending_choice.as_ref(), placing) {
+            (
+                Some(PendingChoice::AnnounceX {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
+                self.scene.prompt_kind = PromptKind::AnnounceX.word();
+                self.announce(*object, *player, *cast, &[])?;
+                self.offers(actions, |_, action| match action {
+                    Action::ChooseMode { mode, .. } => {
+                        Ok((vec![OfferRole::X.text(program(mode)?)], vec![]))
+                    }
+                    _ => Err(unsupported(action)),
+                })
+            }
+            (Some(PendingChoice::Pay { player, payment }), _) if payment.paying_mana() => {
+                self.scene.prompt_kind = PromptKind::PayMana.word();
+                self.prompt_program = pips(payment.mana().0)?;
+                self.payment_subject(*player, &payment.operation)?;
+                self.offers(actions, |view, a| match a {
+                    Action::PayCost { .. } => Ok((vec![OfferRole::Pay.bare()], vec![])),
+                    _ => view.permanent_ability_offer(a),
+                })
+            }
             (
                 Some(PendingChoice::SpellMode {
                     player,
@@ -353,65 +458,37 @@ impl Projection<'_> {
                     .stack_objects
                     .last()
                     .map(|item| self.targets[&item.as_target()]);
-                self.offers(actions, |view, a| {
-                    let (role, body, focus) = match a {
-                        Action::PassPriority { .. } => (OfferRole::Pass, vec![], vec![]),
-                        Action::CastSpell {
-                            object,
-                            profile,
-                            route,
-                            player,
-                        }
-                        | Action::PlayLand {
-                            object,
-                            profile,
-                            route,
-                            player,
-                        } => {
-                            let card = &game.state[*object];
-                            let role = match a {
-                                Action::CastSpell { .. }
-                                    if card.kind() == ObjectKind::SpellCopy
-                                        && game
-                                            .selected_priority_cast(
-                                                *player, *object, *profile, *route,
-                                            )?
-                                            .from_prepared =>
-                                {
-                                    OfferRole::CastPrepared
-                                }
-                                Action::CastSpell { route: None, .. } => OfferRole::Cast,
-                                Action::PlayLand { route: None, .. } => OfferRole::Land,
-                                _ => return Err(unsupported(a)),
-                            };
-                            let face = crate::cards::content_pack::spell_face(card, *profile)
-                                .ok_or_else(|| unsupported(a))?;
-                            (
-                                role,
-                                program(&face.spell_effects)?,
-                                vec![view.card(*object)?],
-                            )
-                        }
-                        Action::TapForMana { permanent, .. } => (
-                            OfferRole::Tap,
-                            vec![],
-                            vec![view.target(Target::Permanent(*permanent))],
-                        ),
-                        Action::ActivateAbility {
-                            permanent,
-                            ability_index,
-                            ..
-                        } => {
-                            let chars = game.characteristics(*permanent);
-                            (
-                                OfferRole::Activate,
-                                program(&chars.activated_abilities[*ability_index])?,
-                                vec![view.target(Target::Permanent(*permanent))],
-                            )
-                        }
-                        _ => return Err(unsupported(a)),
-                    };
-                    Ok((vec![role.text(body)], focus))
+                self.offers(actions, |view, a| match a {
+                    Action::PassPriority { .. } => Ok((vec![OfferRole::Pass.bare()], vec![])),
+                    Action::CastSpell {
+                        object,
+                        profile,
+                        route,
+                        player,
+                    }
+                    | Action::PlayLand {
+                        object,
+                        profile,
+                        route,
+                        player,
+                    } => {
+                        let card = &game.state[*object];
+                        let role = match a {
+                            Action::CastSpell { .. }
+                                if card.kind() == ObjectKind::SpellCopy
+                                    && game
+                                        .selected_priority_cast(*player, *object, *profile, *route)?
+                                        .from_prepared =>
+                            {
+                                OfferRole::CastPrepared
+                            }
+                            Action::CastSpell { route: None, .. } => OfferRole::Cast,
+                            Action::PlayLand { route: None, .. } => OfferRole::Land,
+                            _ => return Err(unsupported(a)),
+                        };
+                        view.play_offer(*object, *profile, role)
+                    }
+                    _ => view.permanent_ability_offer(a),
                 })
             }
             _ => Err(AgentError("unsupported Scene decision".into())),

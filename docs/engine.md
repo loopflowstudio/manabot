@@ -1791,6 +1791,15 @@ below five. If it finds Scavenger Regent, the chooser can cast Regent, cast
 Exude Toxin at X=0, or decline. The resulting spell must also have mana
 value below five.
 
+In Scene, both cascade casts point to the same card in exile. Each offer
+carries the instructions of the face it casts. A paid Exude Toxin offers
+the legal values of X, and the chosen value follows the spell through payment
+and onto the stack. An Adventure such as Spew Flame keeps its own instructions
+on the target arrow. After it resolves, the cast from exile offers Smaug.
+A modal back face has its own catalog entry even when both faces have empty
+spell instructions, as with Monica Rambeau and Photon, Living Light. Playing
+Tidal Haven uses the back land's entry and puts it directly onto the battlefield.
+
 Targeting Scavenger Regent with an opposing spell or ability triggers ward.
 The spell or ability’s controller can discard a card of their choice to keep the spell or ability
 on the stack. Declining counters it.

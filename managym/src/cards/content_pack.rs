@@ -412,12 +412,23 @@ impl ContentPack {
         object: &'a Object,
         profile: SpellProfile,
     ) -> Option<&'a Arc<PrintedCharacteristics>> {
+        self.spell_printing(object, profile).map(|(_, face)| face)
+    }
+
+    /// An inset shares its card's catalog row. A modal back has its own.
+    pub(crate) fn spell_printing<'a>(
+        &'a self,
+        object: &'a Object,
+        profile: SpellProfile,
+    ) -> Option<(CardDefId, &'a Arc<PrintedCharacteristics>)> {
         if profile == SpellProfile::BackFace && object.modal_back {
             return self
                 .back_face_row(object.definition_id)
-                .map(|(_, row)| &row.printed);
+                .map(|(id, row)| (id, &row.printed));
         }
-        object.front_or_inset(profile)
+        object
+            .front_or_inset(profile)
+            .map(|face| (object.definition_id, face))
     }
 
     /// The printed spell a departed card was cast as, from the base it

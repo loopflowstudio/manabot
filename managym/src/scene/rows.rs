@@ -37,7 +37,10 @@ words!(PromptKind {
     Partition,
     ChoosePile,
     DeclareAttacker,
-    DeclareBlocker
+    DeclareBlocker,
+    CastDuringResolution,
+    AnnounceX,
+    PayMana
 });
 words!(OfferRole {
     Cast,
@@ -55,7 +58,11 @@ words!(OfferRole {
     FaceDown,
     Attack,
     Block,
-    Decline
+    Decline,
+    Face,
+    CastFree,
+    X,
+    Pay
 });
 
 #[pyclass(frozen, get_all)]
@@ -132,7 +139,8 @@ columns!(Spell {
     viewer_controls: FLAG,
     stack_depth: RANK,
     is_copy: FLAG,
-    from_prepared: FLAG
+    from_prepared: FLAG,
+    x: COUNT
 });
 columns!(Ability {
     viewer_controls: FLAG,

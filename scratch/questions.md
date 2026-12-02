@@ -95,3 +95,11 @@ Keep an extra copy of both insets in exile. Blanking only the lower copy after
 encoding otherwise leaves the GRU with different packed shapes and produced up
 to 3.6e-7 of FP32 roundoff. With both texts present the blanked outputs are
 bit-identical.
+
+## Pass 2b alternate faces
+
+Keep the offer focused on the physical card. Use its existing catalog field
+word for an Adventure or Omen and its separate definition reference for a
+modal back face. Monica Rambeau and Photon both have empty spell effects, so
+their cast offers exercise the face reference alone. Use Tidal Haven for the
+land case.

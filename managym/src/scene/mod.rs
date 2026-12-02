@@ -13,11 +13,14 @@ use rows::{
 use self::instructions::Instructions;
 use crate::{
     agent::{action::AgentError, observation::visit_visible_cards},
-    cards::{content_pack::default_content_pack, tokens::rules_tokens},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, rules_tokens, TokenKind},
+    },
     flow::{decision::Decision, resolution::stacked_trigger_rule},
     state::{
         ability::Effect,
-        card::CardDefId,
+        card::{CardDefId, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         stack_object::StackObject,
         zone::ZoneType,
@@ -85,6 +88,16 @@ fn program(value: &impl Serialize) -> Result<Program, AgentError> {
     rules_tokens(value, default_content_pack()).map_err(|error| AgentError(error.to_string()))
 }
 
+/// Insets use the field that introduces their text in the printed catalog.
+fn inset_word(profile: SpellProfile) -> Option<Word> {
+    let field = match profile {
+        SpellProfile::Adventure => "adventure",
+        SpellProfile::Omen => "omen",
+        SpellProfile::Front | SpellProfile::BackFace => return None,
+    };
+    Some((TokenKind::Field as u16, name_value(field)))
+}
+
 struct Projection<'a> {
     game: &'a Game,
     viewer: PlayerId,
@@ -114,23 +127,16 @@ impl Projection<'_> {
     /// stack copy can both retain their source creature's catalog identity.
     fn spell_row(
         &mut self,
-        object: ObjectId,
-        controller: PlayerId,
-        depth: usize,
-        from_prepared: bool,
+        data: rows::Spell,
+        definition: CardDefId,
+        profile: SpellProfile,
         effects: &[Effect],
     ) -> Result<usize, AgentError> {
-        let card = &self.game.state[object];
-        Ok(self.row(
-            RowData::Spell(rows::Spell {
-                viewer_controls: (controller == self.viewer).into(),
-                stack_depth: depth as i32,
-                is_copy: (!card.is_card()).into(),
-                from_prepared: from_prepared.into(),
-            }),
-            Some(card.definition_id),
-            program(&effects)?,
-        ))
+        let row = self.row(RowData::Spell(data), Some(definition), program(&effects)?);
+        if let Some(word) = inset_word(profile) {
+            self.scene.rows[row].programs.push(vec![word]);
+        }
+        Ok(row)
     }
 
     fn board(&mut self) -> Result<(), AgentError> {
@@ -222,12 +228,18 @@ impl Projection<'_> {
             };
             let row = match item {
                 StackObject::Spell(s) => {
+                    let card = &game.state[s.object];
                     let row = self.spell_row(
-                        s.object,
-                        s.controller,
-                        depth + 1,
-                        s.from_prepared,
-                        &game.state[s.object].spell_effects_for_modes(&s.chosen_modes),
+                        rows::Spell {
+                            viewer_controls: pending.viewer_controls,
+                            stack_depth: pending.stack_depth,
+                            is_copy: (!card.is_card()).into(),
+                            from_prepared: s.from_prepared.into(),
+                            x: s.x.into(),
+                        },
+                        card.definition_id,
+                        s.profile,
+                        &card.spell_effects_for_modes(&s.chosen_modes),
                     )?;
                     self.cards.insert(s.object, row);
                     row
