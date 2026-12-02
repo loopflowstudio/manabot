@@ -12,6 +12,7 @@ from manabot.infra.config import (
 )
 from manabot.infra.schema import Strict
 
+LambdaClock = Literal["decision", "own-turn"]
 BatchClosure = Literal["exact-quota", "complete-games"]
 
 
@@ -164,6 +165,8 @@ class DampedPolicyLearning(Strict):
     gradient: Literal["damped_policy"]
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
+    policy_lambda_clock: LambdaClock = "decision"
+    value_lambda_clock: LambdaClock = "decision"
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)

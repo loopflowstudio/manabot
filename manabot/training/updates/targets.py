@@ -175,6 +175,17 @@ def compute_batch_targets(
         gamma, fraction = learning.gamma, learning.retained_fraction
     else:
         gamma, fraction = 1.0, 1 - learning.advantage_quantile
+    policy_rounds = value_rounds = None
+    if isinstance(learning, DampedPolicyLearning):
+        if (
+            "own-turn" in (learning.policy_lambda_clock, learning.value_lambda_clock)
+            and batch.own_turn_rounds is None
+        ):
+            raise ValueError("own-turn lambda requires collected own-turn rounds")
+        if learning.policy_lambda_clock == "own-turn":
+            policy_rounds = batch.own_turn_rounds
+        if learning.value_lambda_clock == "own-turn":
+            value_rounds = batch.own_turn_rounds
     cuts = batch.bootstrap_indexes()
     with backend.learner.no_grad():
         rewards = to_device(batch.rewards, device)
@@ -212,15 +223,30 @@ def compute_batch_targets(
                 bootstrap,
                 learning.value_lambda,
                 cuts,
+                value_rounds,
             )
             next_value = rl.expected_outcome(bootstrap)
         else:
             bootstrap = next_value = raw.squeeze(-1)
             _, value_targets = rl.transition_gae(
-                rewards, values, ends, next_value, gamma, learning.value_lambda, cuts
+                rewards,
+                values,
+                ends,
+                next_value,
+                gamma,
+                learning.value_lambda,
+                cuts,
+                value_rounds,
             )
         advantages, _ = rl.transition_gae(
-            rewards, values, ends, next_value, gamma, learning.policy_lambda, cuts
+            rewards,
+            values,
+            ends,
+            next_value,
+            gamma,
+            learning.policy_lambda,
+            cuts,
+            policy_rounds,
         )
         groups = grouped_roots(batch)
         if groups:
