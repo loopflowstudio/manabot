@@ -1,6 +1,11 @@
 #[cfg(feature = "python")]
 use crate::agent::decision_surface::DecisionSubmission;
 #[cfg(feature = "python")]
+use crate::agent::observation_limits::ObservationLimits;
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use crate::agent::public_facts::groups::{PublicGroupError, PublicGroupSlice};
+#[cfg(feature = "python")]
 use crate::search_state::{identity, SearchStateIdentity};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::{
@@ -1741,6 +1746,33 @@ impl Env {
 
     pub fn winner_index(&self) -> Option<usize> {
         self.game.as_ref().and_then(|game| game.winner_index())
+    }
+
+    /// Start collecting public facts on the current game.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn enable_public_facts(&mut self) -> Result<(), AgentError> {
+        let game = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("env must be reset".into()))?;
+        game.enable_public_facts();
+        Ok(())
+    }
+
+    /// Project a fact suffix and the current public board for a fixed seat.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn public_groups(
+        &self,
+        since: u32,
+        viewer: usize,
+        limits: ObservationLimits,
+    ) -> Result<PublicGroupSlice, PublicGroupError> {
+        self.game
+            .as_ref()
+            .ok_or(PublicGroupError::EnvNotReset)?
+            .public_groups(since, PlayerId(viewer), limits)
     }
 
     // ------------------------------------------------------------------

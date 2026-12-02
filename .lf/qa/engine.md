@@ -377,6 +377,31 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
+- Public fact stream (`managym._managym._enable_public_facts` /
+  `_public_groups`, private): extract the debug wheel into its own
+  `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
+  the checkout's Python modules load beside that extension. Enable after
+  `env.reset`; `clone_env()` and `snapshot().restore()` drop capture, and
+  re-enabling starts a fresh stream at the current board. Play the same
+  seeded game with `skip_trivial=True` and `False`, stepping index 0 on
+  every one-action decision and drawing the RNG only on the others. Compare
+  group headers, role and pass columns and offsets, land-play counts, tail
+  status and every packed board table per viewer. Dispatch settings can change
+  `state_digest()`, so check `is_game_over()` and `winner_index()`. For hidden
+  cards, the native `public_facts_passes_ignore_hidden_legality_and_dispatch`
+  fixture exchanges passes with a castable instant and a dead card, keeping
+  public play fixed. The public stream must match in both cases. The last
+  board row is the current position, and one-based roles join their group's
+  commit board. `env.reset()` also drops capture. A collector-style
+  incremental read resumes at `cursor` when `tail_closed`. Otherwise it
+  re-reads from the last group's `first_fact` and replaces that group. At game end,
+  its running log must equal one full read, apart from board-relative role
+  coordinates. In random-play swaps of hidden cards in a closed decklist,
+  differences can be legitimate. The swapped card may be in a public zone, such as
+  a discarded card in the graveyard. The game may also be further along: a real
+  choice in one game can be an auto-pass in the other, so one log is a strict
+  prefix. Check these before reporting a leak. A capture-off parity check against
+  the merge base at 24 setups × 2 seeds took about 10 minutes per debug engine.
 - To check a card rebuild, add `-v` to the directed `cargo test` command in
   the [card test guide](../../managym/cards/tests/cards/README.md). Look for
   `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and
