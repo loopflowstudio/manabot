@@ -155,3 +155,12 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 35. The resolving ability owns its printed coordinate or retained program at
     the root scope. Child scopes receive context through their parent join.
     Keep the legacy per-scope facts for the programs saved models already see.
+
+36. Review `440caf0ff`: the Omen profile authority (a removed or zeroed
+    `spell_profile` silently reads the front spell) joins Q33 at ship review
+    with the completeness promise; both are one capture-provenance field
+    decision. Alternative passed over: build it in pass 14, committing the
+    field before review. Pass 14 takes only the spell-resolution link, which
+    reuses `ContinuationFrame.stack_object_id` on the resolution root rather
+    than adding a field. Alternative passed over: copy the spell program onto
+    the root (second owner, double fact budget).

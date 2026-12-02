@@ -1,8 +1,12 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–13 are built. Pass 13 addresses the retarget operand,
-resolution program, and packed admission findings from review `253193dac`.
-The capture contract and the fresh default go to ship review.
+Status: Passes 1–13 are built. Review `440caf0ff` (against `22c379344`)
+found one in-scope gap: a spell that pauses for a choice during resolution
+(Opt's scry) has its program on the stack frame, outside the asking frame's
+parent chain. Pass 14 closes it after syncing `origin/main` `8a44f87b9`.
+The capture contract (Q1a/1b, now including the Omen profile) and the fresh
+default (Q2) go to ship review. Pass 14 is the last planned implementation
+pass; advance after it unless its check finds broken promised behavior.
 
 ## Docs
 
@@ -274,6 +278,32 @@ to flipping the fresh default in this PR at ship-review.
 12. **Stack target aliases and complete stack associations** (`e1ff779c5`).
 
 13. **Exact stack operands through resolution** (`75c7ea506`).
+14. **Spell resolution owns its stack program** (next). Sync `origin/main`
+    `8a44f87b9` first (source-relative card filters in play, trigger and
+    resolution paths). Then:
+    - Native: when a spell's resolution opens a root frame, write the root's
+      existing `ContinuationFrame.stack_object_id` from the completion's exact
+      spell identity (no new field; the resolving-ability path already gives
+      its root the program). Never pick the top stack row or match by
+      definition/position: a spell whose instruction casts another spell
+      must still name its own entry.
+    - Host (`explicit_joins` only): join the root to the stack frame with that
+      `stack_object_id`, and pass its printed slice or retained program to the
+      root so child scopes inherit it through parent propagation. One program
+      owner: do not copy the program onto the root (second contribution and a
+      second fact-budget charge). Legacy policies keep their previous parent
+      readings and predictions.
+    - Capture: the link survives packed gather/reopen and viewer JSON through
+      the existing stack association checks.
+    - Tests: extend the positive resolving-ability test to spells. Opt paused
+      for scry (today frames 0 stack/slice 995, 1 root, 2 → 1, 3 → 2): assert
+      the stack owner lies on the asking frame's prepared ancestry, live and
+      reopened packed; another pending spell stays in the shared mean and
+      never becomes the parent; a retained-program spell; legacy prediction
+      unchanged.
+    - Rerun the capture, pinned-pilot and contract checks on the synced
+      revision. This teaches whether the merged revision is ready for ship
+      review.
 
 ### Verification so far (detail in the pass commits)
 
@@ -435,22 +465,23 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Deferred findings
 
-- **Ship-review questions** (review `253193dac`, replacing `ebe08cd60`):
-  1a an exact capture promises a complete stack association: record that
-  promise as provenance at the native producer, per row through packing and
-  gathering, so deleting every join (even the only one) is rejected, while
-  historical and plain viewer imports keep their documented degradation;
-  vs 1b keep the all-empty fallback for every capture (today: removing both
-  Kellan header joins is accepted and slices read `[0, 0]`). Review finding 4
-  recommends 1a; it adds a published field, so it waits for ship review
-  rather than pass 13 (Q33). The other published fields
-  (`ContinuationFrame.stack_object_id`, `ClauseTarget.stack_object_id`,
-  `retained_programs`, `program_role`, `asks`, `resolution_ability`, and
-  `effect_execution_stack_targets`) and their packed fields are part of the
-  same commitment. 2a rerun the TLA preparation control on the merge revision
-  after pass 13 before flipping the fresh default (pass 10: Torch −3.2%,
-  MLX +6.8% against <5%, Torch forward +4.4%, MLX forward inconclusive) vs
-  2b enable with the cost documented.
+- **Ship-review questions** (review `440caf0ff`, replacing `253193dac`).
+  Q1: 1a exact captures carry two native promises, per row through packing,
+  gathering and recovery: a complete stack association (deleting the Omen's
+  only header join today reopens with slice 0) and an authoritative spell
+  profile (removing the Omen's `spell_profile` from the viewer sidecar, or
+  zeroing it in a freshly encoded packed archive, today reads slice 4, the
+  front spell, instead of 1378, and both readers accept it). Historical and
+  plain viewer imports keep their documented fallback; width alone cannot
+  make the promise. Vs 1b keep the fallback for every capture. The reviews
+  recommend 1a; it adds published fields, so it waits for ship review (Q33,
+  Q36). The other published fields (`ContinuationFrame.stack_object_id`,
+  `ClauseTarget.stack_object_id`, `retained_programs`, `program_role`,
+  `asks`, `resolution_ability`, `effect_execution_stack_targets`) and their
+  packed fields are part of the same commitment. Q2: 2a rerun the TLA
+  preparation control on the merge revision before flipping the fresh
+  default (pass 10: Torch −3.2%, MLX +6.8% against <5%, Torch forward +4.4%,
+  MLX forward inconclusive) vs 2b enable with the cost documented.
 
 - **Kind-8 remembered relation rows also carry `ordinal`.** Review
   `0cad647cc` found clause targets referenced by number (pass 10 joins them)
