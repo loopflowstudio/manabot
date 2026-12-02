@@ -252,18 +252,19 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// When subject blocks, once per subject or once per attacker it blocks (CR 509.3a–b).
+    /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
+    /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
     Blocks {
         subject: TriggerSubject,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attacker: Option<CardPredicate>,
     },
-    /// When subject becomes blocked, once per subject or once per matching blocker (CR 509.3c–d).
+    /// "Whenever [subject] becomes blocked" binds the attacker once. With a
+    /// `by` predicate, "becomes blocked by a creature" binds each matching blocker (CR 509.3c–d).
     BecomesBlocked {
         subject: TriggerSubject,
-        by: CardPredicate,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<CardPredicate>,
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
@@ -926,12 +927,6 @@ impl KeywordAction {
 pub enum Per {
     Object,
     Batch,
-}
-
-impl Per {
-    fn is_object(&self) -> bool {
-        matches!(self, Self::Object)
-    }
 }
 
 /// How many creatures in all an `Attacks` trigger requires to have been

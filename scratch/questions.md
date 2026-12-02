@@ -1,6 +1,6 @@
 # MTG-588 assumptions and questions
 
-Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in `scratch/plan.md`:
+Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 plan at `57d537d90:scratch/plan.md`.
 
 1. **Ledger status for Task 2 & Task 3 sections (Parts 2, 3, 609–616, 700–703/705+):**
    Marked `unreviewed` (renamed from `pending` per concept review) (with clear multiplayer/casual/procedure rows marked `out-of-scope`) rather than `needs`, so MTG-588 does not conflate deferred sections with verified missing engine mechanics. Guard test forbids `unreviewed` inside its reviewed-section list.
@@ -59,6 +59,11 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     triggers with an optional predicate for the other creature, reversing
     question 13's Q1), Q2 all three small fixes. See Pass 6 of the MTG-588 plan.
     Reversible until the trigger fields ship.
+16. **Third concept review questions (2026-12-01, at `cb31dcb94`)** were
+    unanswered. The defaults were Q1 a (document `Restriction::CantBlock`
+    as the spelling for who can't block and move the three empty-predicate
+    definitions, including a token, in a separate Task) and Q2 a (add nine
+    doc comments). See Pass 7 of the MTG-588 plan.
 
 ## MTG-611
 
