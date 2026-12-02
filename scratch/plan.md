@@ -149,6 +149,16 @@ effect), CR 603.4 (intervening if), CR 704.4.
   roots 480/494 — the 14 failures are all `semantic_conformance_tests::frozen_*`
   (11 after pass 26, 14 now), left for pass 27's first-divergence rerecord.
 
+- Pass 27a (`f622a7f79`, `1545badbb`): T1, T6. `WindowWitness`
+  (`flow/mana/window.rs`) replaces `window_holds`/`counter_holds`; window
+  offers are the union over payable witnesses, mana-ability legality
+  accepts any, priority's Greatwurm route asks the same question; counter
+  holds reach `ManaCounterCost` (Ramos). `Payment::pay_instead` shared by
+  payment and preview. Tests: `afr::either_treasure_can_make_the_mana_while_the_other_is_kept`,
+  `fdn::quilled_greatwurm_keeps_the_counters_ramos_would_spend_for_mana`
+  (6 refused, 11 casts), `blb::feed_the_cycle_previews_paying_black_instead_of_foraging`
+  (questions.md #33). T2, T3 not started.
+
 ## Concept review 12 (`scratch/concept-review.html`, reviewed `c982a806c`)
 
 Keeps: 603.8 detection/rearm, `as_one_action`, waiting identity,
@@ -226,11 +236,16 @@ because pass 24's immediate sacrifice breaks a legal action.
 
 ## Next
 
-- **Pass 27 — payment correctness:** T1, T2, T3, T6 together (one
-  feasibility query + pool-until-spend + free component order + preview of
-  a chosen branch share `Payment`). Rerecord saved consumers after
-  first-divergence comparison. Teaches the feasibility query's cost; time
-  release `bench_steps` against `6020296e2` (CI gate 10%).
+- **Pass 27b — pool until spend and free component order:** T2, T3
+  (`payment.rs::commit_produced_mana` retired for announced mana, window
+  closes when the pool covers what is owed, help contributions after the
+  window, `coupled_help_tap_enables_the_mana_for_a_colored_pip` corrected;
+  `cost_components`/`offers_spend_first`/`complete_announced_payment`
+  offer payable components in a free order). Then rerecord the 14 frozen
+  kernel cases after a first-divergence comparison and time release
+  `bench_steps` against `6020296e2` (CI gate 10%); pass 27a's witness
+  checks run on every model build while a sacrifice/forage/counter cost's
+  window is open.
 - Then release check. If review 13 finds another payment-model defect of
   T1's kind, return `blocked`: payment redesign has run passes 23a–27.
 

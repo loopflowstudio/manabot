@@ -418,3 +418,21 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     spell paid from hand or face-down exile is no longer a reachable state.
     `Operation::Activation` still carries its targets until payment
     completes; T7 covers spells only.
+
+33. **Pass 27a T1/T6 shape (2026-12-02).** Taken headless, reversible:
+    (a) A `WindowWitness` (`flow/mana/window.rs`) is one way of keeping
+    what the components chosen after the window need: permanents that stay
+    (sacrifice, forage Food) and counters that stay on creatures (any
+    kinds; a mana ability removing one kind spends only what the hold
+    leaves, `ManaCounterCost.others` first). A creature is "fragile" when
+    one of its own mana abilities sacrifices it or removes its counters.
+    (b) The pending payment's model holds the first witness whose mana is
+    still payable, read again from the board at every model build; when
+    none is payable it holds the first. (c) Window offers are the union
+    over payable witnesses (first witness's order); mana-ability legality
+    accepts any payable witness. (d) At most 32 witnesses per payment
+    (`WITNESS_LIMIT`); real boards have one or two. (e) Mana abilities
+    that sacrifice *other* permanents (Ashnod's Altar shape) are still not
+    counted: `ManaActivation` has no such cost. (f) The Greatwurm route at
+    priority asks the same witness question (`can_pay_mana_and_life_keeping`);
+    its helped (convoke/delve) path keeps the plain count check.
