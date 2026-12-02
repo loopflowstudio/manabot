@@ -2035,9 +2035,7 @@ pub(crate) fn project_decision(
         }
         // Mana output/cost and caller chains are already explicit relation frames;
         // a naming scope is published only through v9's name candidates.
-        Decision::ManaChoice { .. }
-        | Decision::Learn { .. }
-        | Decision::NameCard { .. } => return,
+        Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
 }

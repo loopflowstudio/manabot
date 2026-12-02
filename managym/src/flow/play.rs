@@ -866,10 +866,10 @@ impl Game {
             return self.can_forage(player, object, &cost, permissions, life)
                 || self.payable_after_forage(
                     player,
+                    object,
                     &cost.plus(or_mana),
                     permissions,
                     None,
-                    0,
                     life,
                 );
         }

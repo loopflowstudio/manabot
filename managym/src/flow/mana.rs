@@ -10,6 +10,7 @@
 mod autotapper;
 mod coupled;
 mod help;
+pub(in crate::flow) use help::Forage;
 mod interchangeable;
 mod preview;
 mod profile;
@@ -654,6 +655,14 @@ enum Obligation<C = ManaChoices> {
         candidates: Arc<Vec<ObjectId>>,
         remaining: usize,
     },
+    /// Delve (CR 702.66a): up to `remaining` of `candidates` no other cost
+    /// has taken, each exiled card paying {1} of the generic mana in the
+    /// `Pay` obligations that follow it. The search decides how many to
+    /// exile, so a card another cost needs is never spent on delve.
+    Delve {
+        candidates: Arc<Vec<ObjectId>>,
+        remaining: usize,
+    },
 }
 
 impl Obligation {
@@ -673,6 +682,41 @@ impl Obligation {
 
     fn life(amount: u32) -> Option<Self> {
         (amount > 0).then_some(Self::PayLife(amount))
+    }
+
+    /// Exile `remaining` of `candidates`; no obligation when none is owed.
+    fn exile(candidates: impl Into<Arc<Vec<ObjectId>>>, remaining: usize) -> Option<Self> {
+        (remaining > 0).then(|| Self::Exile {
+            candidates: candidates.into(),
+            remaining,
+        })
+    }
+
+    /// Generic mana of the `Pay` obligations at the head of `obligations`.
+    fn leading_generic(obligations: &[Self]) -> usize {
+        obligations
+            .iter()
+            .map_while(|obligation| match obligation {
+                Self::Pay { cost, .. } => Some(usize::from(cost.generic())),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// Pay {1} of the leading `Pay` obligations' generic mana, from the
+    /// first that owes any: help tiers follow the plain mana tier, so
+    /// delve keeps the taps' wider choices for the rest.
+    fn pay_leading_generic(obligations: &mut [Self]) -> bool {
+        for obligation in obligations {
+            let Self::Pay { cost, .. } = obligation else {
+                return false;
+            };
+            if cost.generic() > 0 {
+                *cost = cost.less_pip(Color::Generic);
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -712,6 +756,13 @@ impl<C> Obligation<C> {
                 candidates,
                 remaining,
             } => Obligation::Exile {
+                candidates: candidates.clone(),
+                remaining: *remaining,
+            },
+            Self::Delve {
+                candidates,
+                remaining,
+            } => Obligation::Delve {
                 candidates: candidates.clone(),
                 remaining: *remaining,
             },
@@ -1969,7 +2020,8 @@ impl PaymentModel<'_> {
                 obligations
                     .iter()
                     .filter_map(|obligation| match obligation {
-                        Obligation::Exile { candidates, .. } => Some(candidates),
+                        Obligation::Exile { candidates, .. }
+                        | Obligation::Delve { candidates, .. } => Some(candidates),
                         _ => None,
                     }),
             )
@@ -2071,7 +2123,21 @@ impl PaymentModel<'_> {
                     path
                 });
             }
-            Obligation::Tap { remaining: 0, .. } | Obligation::Exile { remaining: 0, .. } => {
+            Obligation::Tap { remaining: 0, .. }
+            | Obligation::Exile { remaining: 0, .. }
+            | Obligation::Delve { remaining: 0, .. } => {
+                let mut next = state;
+                next.obligations.remove(0);
+                return self.witness(next, policy, visited);
+            }
+            Obligation::Delve { candidates, .. }
+                if Obligation::leading_generic(&state.obligations[1..]) == 0
+                    || state
+                        .resources
+                        .exile_candidates(candidates)
+                        .next()
+                        .is_none() =>
+            {
                 let mut next = state;
                 next.obligations.remove(0);
                 return self.witness(next, policy, visited);
@@ -2210,7 +2276,27 @@ impl PaymentModel<'_> {
                 Obligation::Pay { cost, .. } => Some(u64::from(cost.mana_value)),
                 _ => None,
             })
-            .sum::<u64>();
+            .sum::<u64>()
+            .saturating_sub(
+                // Delve may still pay this much generic with cards.
+                state
+                    .obligations
+                    .iter()
+                    .filter_map(|obligation| match obligation {
+                        Obligation::Delve {
+                            candidates,
+                            remaining,
+                        } => Some(
+                            state
+                                .resources
+                                .exile_candidates(candidates)
+                                .take(*remaining)
+                                .count() as u64,
+                        ),
+                        _ => None,
+                    })
+                    .sum::<u64>(),
+            );
         #[cfg(test)]
         if visited.gross_bound_only {
             net_total = u64::MAX;
@@ -2275,6 +2361,37 @@ impl PaymentModel<'_> {
                         return Some(path);
                     }
                 }
+            }
+            Obligation::Delve {
+                candidates,
+                remaining,
+            } => {
+                // Exile one more card toward the generic, one card per class
+                // of cards the payment's exile costs treat alike, or stop.
+                let sets = self.exile_candidate_sets(&state.obligations);
+                let mut tried: Vec<Vec<bool>> = Vec::new();
+                for object in state.resources.exile_candidates(candidates) {
+                    let membership: Vec<bool> =
+                        sets.iter().map(|set| set.contains(&object)).collect();
+                    if tried.contains(&membership) {
+                        continue;
+                    }
+                    tried.push(membership);
+                    let mut next = (*state).clone();
+                    next.resources.exile(object);
+                    next.obligations[0] = Obligation::Delve {
+                        candidates: candidates.clone(),
+                        remaining: *remaining - 1,
+                    };
+                    Obligation::pay_leading_generic(&mut next.obligations[1..]);
+                    if let Some(mut path) = self.witness(next, policy, visited) {
+                        path.insert(0, PaymentStep::Exile(object));
+                        return Some(path);
+                    }
+                }
+                let mut next = (*state).clone();
+                next.obligations.remove(0);
+                return self.witness(next, policy, visited);
             }
             Obligation::Output {
                 choices,
@@ -2749,18 +2866,7 @@ impl PaymentModel<'_> {
         *remaining = remaining.checked_sub(1)?;
         let mut model = self.clone();
         model.reserve_cards(&[object]);
-        for obligation in &mut obligations {
-            if let Obligation::Exile { candidates, .. } = obligation {
-                if candidates.contains(&object) {
-                    *candidates = candidates
-                        .iter()
-                        .copied()
-                        .filter(|&o| o != object)
-                        .collect::<Vec<_>>()
-                        .into();
-                }
-            }
-        }
+        help::withdraw_card(&mut obligations, object);
         model
             .cached_plan(pool, obligations, SourcePolicy::All, None)
             .map(|path| {
@@ -2768,6 +2874,52 @@ impl PaymentModel<'_> {
                 path.insert(0, PaymentStep::Exile(object));
                 path
             })
+    }
+
+    /// Delve with no other graveyard-exile cost beside it takes every card
+    /// the generic allows: lower it to that discount, so the direct and
+    /// fixed-source paths still answer. The witness then names no delved
+    /// card; the player picks them at the payment decision.
+    fn lower_uncontested_delve(&self, obligations: Vec<Obligation>) -> Vec<Obligation> {
+        let delves = obligations
+            .iter()
+            .filter(|obligation| matches!(obligation, Obligation::Delve { .. }))
+            .count();
+        if delves == 0
+            || delves > 1
+            || obligations
+                .iter()
+                .any(|obligation| matches!(obligation, Obligation::Exile { .. }))
+            || self.sources.iter().any(|source| {
+                source
+                    .abilities
+                    .iter()
+                    .any(|ability| ability.exile_count > 0)
+            })
+        {
+            return obligations;
+        }
+        let mut lowered = Vec::with_capacity(obligations.len() - 1);
+        let mut delve = 0;
+        for obligation in obligations {
+            match obligation {
+                Obligation::Delve {
+                    candidates,
+                    remaining,
+                } => delve = remaining.min(candidates.len()),
+                mut other => {
+                    if let Obligation::Pay { cost, .. } = &mut other {
+                        let paid = delve.min(usize::from(cost.generic()));
+                        *cost = cost.reduced_generic(paid as u8);
+                        delve -= paid;
+                    } else {
+                        delve = 0;
+                    }
+                    lowered.push(other);
+                }
+            }
+        }
+        lowered
     }
 
     /// Withdraw graveyard cards a cost has chosen from every mana ability's
@@ -2880,6 +3032,7 @@ impl PaymentModel<'_> {
         policy: SourcePolicy,
         tap: Option<PermanentId>,
     ) -> Option<Vec<PaymentStep>> {
+        let obligations = self.lower_uncontested_delve(obligations);
         // Arithmetic plans are cheaper than retaining and comparing a full
         // board key. Keep the cache for identity-preserving searches.
         if tap.is_none() {
@@ -2979,6 +3132,7 @@ impl PaymentModel<'_> {
         if self.coupled.is_some() {
             return self.plan(pool, obligations, policy).is_some();
         }
+        let obligations = self.lower_uncontested_delve(obligations);
         if let Some(direct) = self.direct(&obligations, policy) {
             let payable = self.direct_payable(&pool, &direct);
             debug_assert_eq!(
@@ -4001,17 +4155,11 @@ impl Game {
                             remaining: *tap_remaining,
                         });
                     }
-                    if let Some(cost) = activation
-                        .exile_from_graveyard
-                        .as_ref()
-                        .filter(|_| activation.exile_remaining(exiled) > 0)
-                    {
-                        result.push(Obligation::Exile {
-                            candidates: self
-                                .mana_graveyard_exile_candidates(player, *permanent, cost)
-                                .into(),
-                            remaining: activation.exile_remaining(exiled),
-                        });
+                    if let Some(cost) = &activation.exile_from_graveyard {
+                        result.extend(Obligation::exile(
+                            self.mana_graveyard_exile_candidates(player, *permanent, cost),
+                            activation.exile_remaining(exiled),
+                        ));
                     }
                     let life_delta = source
                         .and_then(|source| {
@@ -4993,18 +5141,14 @@ impl Game {
             return self.can_pay_with_mana_abilities(player, cost, None);
         }
         model.reserve_cards(&[object]);
-        let mut obligations = Vec::new();
-        if remaining > 1 {
-            obligations.push(Obligation::Exile {
-                candidates: candidates
-                    .iter()
-                    .copied()
-                    .filter(|&other| other != object)
-                    .collect::<Vec<_>>()
-                    .into(),
-                remaining: remaining - 1,
-            });
-        }
+        let others: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|&other| other != object)
+            .collect();
+        let mut obligations: Vec<_> = Obligation::exile(others, remaining - 1)
+            .into_iter()
+            .collect();
         obligations.extend(Obligation::mana_and_life(
             cost,
             self.payment_life_owed(player),
@@ -5083,32 +5227,13 @@ impl Game {
                 CostComponent::ExileFromGraveyard {
                     predicate,
                     remaining,
-                } => {
-                    let Operation::Activation {
-                        source, ability, ..
-                    } = &payment.operation
-                    else {
-                        return None;
-                    };
-                    let ability = ability.borrow();
-                    let mut reserved = self.reserved_graveyard_cards();
-                    reserved.extend(crate::flow::payment::reserved_graveyard_exiles(
-                        &payment.receipt,
-                    ));
-                    Some(Obligation::Exile {
-                        candidates: self
-                            .graveyard_exile_matches(
-                                player,
-                                predicate,
-                                *source,
-                                ability.source_leaves() || ability.discard_source,
-                                &reserved,
-                            )
-                            .collect::<Vec<_>>()
-                            .into(),
-                        remaining: usize::from(*remaining),
-                    })
-                }
+                } => self.activation_exile_obligation(
+                    player,
+                    &payment.operation,
+                    predicate,
+                    usize::from(*remaining),
+                    &payment.receipt,
+                ),
                 _ => None,
             })
             .collect();
@@ -5193,20 +5318,37 @@ impl Game {
         let Some((model, life)) = self.announced_model(player, operation, Help::default()) else {
             return false;
         };
-        let mut obligations: Vec<_> = self
-            .own_exile_obligation(player, operation)
+        let own = match operation {
+            Operation::Activation { ability, .. } => ability.borrow().graveyard_exile(),
+            Operation::Spell(_) => None,
+        };
+        let mut obligations: Vec<_> = own
+            .and_then(|cost| {
+                self.activation_exile_obligation(
+                    player,
+                    operation,
+                    &cost.predicate,
+                    usize::from(cost.count),
+                    &PaymentReceipt::default(),
+                )
+            })
             .into_iter()
             .collect();
         obligations.extend(Obligation::mana_and_life(cost, life));
         model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
     }
 
-    /// An announced activation's own graveyard-exile cost, before any card
-    /// is chosen: it competes with mana abilities that exile graveyard cards.
-    fn own_exile_obligation(
+    /// `remaining` cards still to exile for an announced activation's
+    /// graveyard-exile cost: those matching `predicate` that no pending cost,
+    /// nor this activation's `receipt`, has chosen. It competes with mana
+    /// abilities that exile graveyard cards.
+    fn activation_exile_obligation(
         &self,
         player: PlayerId,
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
+        predicate: &CardPredicate,
+        remaining: usize,
+        receipt: &PaymentReceipt,
     ) -> Option<Obligation> {
         let Operation::Activation {
             source, ability, ..
@@ -5214,22 +5356,22 @@ impl Game {
         else {
             return None;
         };
+        if remaining == 0 {
+            return None;
+        }
         let ability = ability.borrow();
-        let cost = ability.graveyard_exile().filter(|cost| cost.count > 0)?;
-        let reserved = self.reserved_graveyard_cards();
-        Some(Obligation::Exile {
-            candidates: self
-                .graveyard_exile_matches(
-                    player,
-                    &cost.predicate,
-                    *source,
-                    ability.source_leaves() || ability.discard_source,
-                    &reserved,
-                )
-                .collect::<Vec<_>>()
-                .into(),
-            remaining: usize::from(cost.count),
-        })
+        let mut reserved = self.reserved_graveyard_cards();
+        reserved.extend(crate::flow::payment::reserved_graveyard_exiles(receipt));
+        let candidates: Vec<_> = self
+            .graveyard_exile_matches(
+                player,
+                predicate,
+                *source,
+                ability.source_leaves() || ability.discard_source,
+                &reserved,
+            )
+            .collect();
+        Obligation::exile(candidates, remaining)
     }
 
     /// Whether choosing `mana` at the pending `ManaChoice` leaves a complete

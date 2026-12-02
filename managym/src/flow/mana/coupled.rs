@@ -873,7 +873,9 @@ impl CoupledSearch<'_, '_> {
                 })
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
-            Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
+            Obligation::Pay { .. } | Obligation::Delve { .. } => {
+                unreachable!("native search receives unsplit help")
+            }
             Obligation::Tap {
                 candidates,
                 remaining,
@@ -984,10 +986,26 @@ impl CoupledSearch<'_, '_> {
                 }
             }
         }
-        let cost = if profile.stateful_delve() {
-            helped.cost.clone()
-        } else {
-            game.cost_after_delve(player, &helped.cost, helped.permissions.help)
+        // Spending last, delve takes the graveyard cards the later exile
+        // costs leave.
+        let cost = match helped.permissions.help.delve {
+            Some(spell) if !profile.stateful_delve() => {
+                let owed: usize = obligations[1..]
+                    .iter()
+                    .map(|obligation| match obligation {
+                        Obligation::Exile { remaining, .. } => *remaining,
+                        _ => 0,
+                    })
+                    .sum();
+                let cards = game
+                    .graveyard_payers(player, spell)
+                    .len()
+                    .saturating_sub(owed);
+                helped
+                    .cost
+                    .reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
+            }
+            _ => helped.cost.clone(),
         };
         if game.pooled_mana(player).can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();

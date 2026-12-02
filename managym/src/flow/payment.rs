@@ -14,6 +14,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
+        mana::Forage,
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
@@ -662,27 +663,34 @@ impl Game {
         let mana = payment.mana().0;
         let permissions = payment.mana_permissions();
         let life = self.payment_life_owed(player);
+        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
+            unreachable!("forage pays for a spell")
+        };
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
                     .filter(|id| {
-                        self.payable_after_forage(player, mana, permissions, Some(*id), 0, life)
+                        let forage = Some(Forage::Food(*id));
+                        self.payable_after_forage(player, spell, mana, permissions, forage, life)
                     })
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
-            unreachable!("forage pays for a spell")
-        };
         let mut graveyard = self.graveyard_payers(player, spell);
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         let withheld = usize::from(FORAGE_CARDS - exiled);
-        if graveyard.len() >= withheld
-            && self.payable_after_forage(player, mana, permissions, None, withheld, life)
-        {
-            objects.extend(graveyard);
+        if graveyard.len() >= withheld {
+            objects.extend(self.forage_exile_picks(
+                player,
+                spell,
+                mana,
+                permissions,
+                graveyard,
+                withheld,
+                life,
+            ));
         }
         objects
     }
@@ -900,13 +908,18 @@ impl Game {
         permissions: CostPermissionContext,
         life: u32,
     ) -> bool {
-        let cards = usize::from(FORAGE_CARDS);
-        self.graveyard_payers(player, spell).len() >= cards
-            && self.payable_after_forage(player, cost, permissions, None, cards, life)
+        let cards = Forage::Exile {
+            chosen: None,
+            more: usize::from(FORAGE_CARDS),
+        };
+        self.payable_after_forage(player, spell, cost, permissions, Some(cards), life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
                 .into_iter()
-                .any(|id| self.payable_after_forage(player, cost, permissions, Some(id), 0, life))
+                .any(|id| {
+                    let food = Some(Forage::Food(id));
+                    self.payable_after_forage(player, spell, cost, permissions, food, life)
+                })
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield

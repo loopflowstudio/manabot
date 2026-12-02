@@ -1974,3 +1974,218 @@ fn tap_dependent_discount_plans_graveyard_mana_natively() {
     );
     let _ = forest;
 }
+
+/// Gray Ogre on the battlefield with "{T}, exile an instant card from your
+/// graveyard: Add `output`" as `player`'s only mana source, `extra` in play,
+/// `spell` the only card in hand and `graveyard` (card names) in the
+/// graveyard, at priority in main.
+fn instant_exile_mana_game(
+    output: &str,
+    extra: &[&str],
+    spell: &str,
+    graveyard: &[&str],
+) -> (
+    Game,
+    PermanentId,
+    crate::state::game_object::ObjectId,
+    Vec<crate::state::game_object::ObjectId>,
+) {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        353,
+        [
+            ("Gray Ogre", 6),
+            ("Teval, Arbiter of Virtue", 1),
+            ("Feed the Cycle", 1),
+            ("Lightning Bolt", 2),
+            ("Hill Giant", 4),
+            ("Forest", 26),
+        ],
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        tap_source: true,
+        exile_from_graveyard: Some(crate::state::card::GraveyardExileCost {
+            predicate: CardPredicate::card_type(CardType::Instant),
+            count: 1,
+        }),
+        effects: vec![Effect::add_mana(Mana::parse(output))],
+        ..Default::default()
+    }];
+    for name in extra {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    let spell = only_card_in_main(&mut game, player, spell);
+    let graveyard = graveyard
+        .iter()
+        .map(|name| {
+            game.scenario_force_card_in_hand(player, name).unwrap();
+            let card = *game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .iter()
+                .find(|object| **object != spell)
+                .unwrap();
+            game.move_object(card, ZoneType::Graveyard)
+        })
+        .collect();
+    game.scenario_refresh_priority().unwrap();
+    (game, ogre, spell, graveyard)
+}
+
+fn castable(game: &Game, spell: crate::state::game_object::ObjectId) -> bool {
+    game.action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+}
+
+fn offered_cards(game: &Game) -> Vec<crate::state::game_object::ObjectId> {
+    game.action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Delve and a mana ability's graveyard exile pay with different cards (CR
+/// 601.2h): Gray Ogre ({2}{R}) under Teval, the instant-exiling Ogre its
+/// only red source, needs two cards for delve beside the instant.
+#[test]
+fn delve_leaves_the_card_a_graveyard_mana_ability_needs() {
+    let teval = ["Teval, Arbiter of Virtue"];
+    for (graveyard, expected) in [
+        (&["Lightning Bolt", "Hill Giant"][..], false),
+        (&["Hill Giant", "Hill Giant"][..], false),
+        (&["Lightning Bolt", "Hill Giant", "Hill Giant"][..], true),
+    ] {
+        let (game, _, spell, _) = instant_exile_mana_game("R", &teval, "Gray Ogre", graveyard);
+        assert_eq!(castable(&game, spell), expected, "{graveyard:?}");
+    }
+
+    let player = PlayerId(0);
+    let (mut game, ogre, spell, cards) = instant_exile_mana_game(
+        "R",
+        &teval,
+        "Gray Ogre",
+        &["Lightning Bolt", "Hill Giant", "Hill Giant"],
+    );
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .cloned()
+        .unwrap();
+    step_action(&mut game, cast).unwrap();
+    // The Bolt pays the Ogre's exile; only the (interchangeable) Giants are
+    // offered to delve.
+    for _ in 0..2 {
+        let offered = offered_cards(&game);
+        assert!(
+            offered.len() == 1 && cards[1..].contains(&offered[0]),
+            "{offered:?}"
+        );
+        step_action(
+            &mut game,
+            Action::SelectCard {
+                player,
+                object: offered[0],
+            },
+        )
+        .unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: ogre,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    for _ in 0..8 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        game.step(0).unwrap();
+    }
+    // Gray Ogre and Teval's cast trigger.
+    assert_eq!(game.state.stack_objects.len(), 2);
+    assert!(cards.iter().all(|card| !game.state.zones.is_latest(*card)));
+}
+
+/// Forage's three cards and a mana ability's graveyard exile pay with
+/// different cards: Feed the Cycle ({1}{B}) with a Forest and the Ogre
+/// exiling an instant for {B} forages the three creatures, never the Bolt.
+#[test]
+fn forage_leaves_the_card_a_graveyard_mana_ability_needs() {
+    let player = PlayerId(0);
+    let graveyard = ["Lightning Bolt", "Hill Giant", "Hill Giant", "Hill Giant"];
+    let (mut game, ogre, spell, cards) =
+        instant_exile_mana_game("B", &["Forest", "Gray Ogre"], "Feed the Cycle", &graveyard);
+    assert!(castable(&game, spell));
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .cloned()
+        .unwrap();
+    step_action(&mut game, cast).unwrap();
+    let target = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::ChooseTarget { target: Target::Permanent(permanent), .. } if *permanent != ogre))
+        .cloned()
+        .expect("another Gray Ogre is a target");
+    step_action(&mut game, target).unwrap();
+    // Forage offers the (interchangeable) creatures; the Bolt pays the Ogre.
+    for _ in 0..3 {
+        let offered: Vec<_> = offered_cards(&game)
+            .into_iter()
+            .filter(|object| cards.contains(object))
+            .collect();
+        assert!(
+            offered.len() == 1 && cards[1..].contains(&offered[0]),
+            "{offered:?}"
+        );
+        step_action(
+            &mut game,
+            Action::SelectCard {
+                player,
+                object: offered[0],
+            },
+        )
+        .unwrap();
+    }
+    for _ in 0..8 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        let actions = game.action_space().unwrap().actions.clone();
+        let index = actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == ogre)
+            })
+            .unwrap_or(0);
+        game.step(index).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(cards.iter().all(|card| !game.state.zones.is_latest(*card)));
+}
