@@ -684,6 +684,9 @@ impl Game {
             }
             _ => {}
         }
+        if self.public_facts.is_some() {
+            self.record_public_event(&event);
+        }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
         self.state.observation_events_mut().push(event.clone());

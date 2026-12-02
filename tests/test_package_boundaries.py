@@ -255,6 +255,7 @@ _TORCH_FREE_MODULES = (
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
     "manabot.eval.tla_control",
+    "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
     "manabot.verify.scenarios",
 )

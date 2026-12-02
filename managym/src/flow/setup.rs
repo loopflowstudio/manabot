@@ -188,6 +188,7 @@ impl Game {
             committed_choices: None,
             statistics: None,
             presentation: None,
+            public_facts: None,
             capture_drawing: None,
             capture_originals: Default::default(),
         };
