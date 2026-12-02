@@ -14,5 +14,3 @@ first:
     why: Exact opponents, shared deals, and checkpoint time ties
   - path: scratch/plan.md
     why: Performance evidence and earlier cache trials
-  - path: AGENTS.md
-    why: Development host workload limits

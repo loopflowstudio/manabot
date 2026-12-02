@@ -579,20 +579,6 @@ benchmarks or demos, on local, CI or remote hosts. No CPU burners (`yes`),
 busy loops, stress tools or artificial resource pressure. Use controlled
 fixtures and injected measurements; see [TESTING.md](TESTING.md).
 
-**Run recipe-size training, throughput benchmarks and learner probes on a
-rented GPU.** On 2026-12-01 one local MLX update (256 streams, w384l8 student,
-w160l8 teacher) reached 102.8 GiB on the 128 GiB M4 Max, reset the host and
-triggered an automatic restart of the same run.
-
-Use small fixtures or reduced shapes that preserve the comparison locally.
-For anything larger than a test fixture, measure peak RSS with a few streams
-for one update. Include the expected peak in any local measurement plan. Scale
-only if current usage plus the projection leaves one eighth of host RAM free.
-Count MLX and MPS unified memory as host memory.
-Run one such process at a time without automatic retries. After a kill, hang
-or reset, read `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` before
-restarting work and move the workload to a rented GPU.
-
 **No test runs for five minutes.** Keep learning tests bounded under CI's
 parallel workers. Use bucketed shapes for small boards when they preserve the
 comparison, and restore any Torch thread limit changed by the test.

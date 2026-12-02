@@ -24,3 +24,7 @@ sharing draw indices across the three matchups in each paired reading.
 For compression, preserve the measured learner and experiment source bytes.
 Etude selects the training arm by the learner digest and includes the experiment
 file in the held-out environment identity.
+
+Publish against `origin/main`. The local `main` also contains five unpublished
+Wave commits. Keep the December 1 Mac incident and this trial's L4-only
+workload decision with the experiment notes.

@@ -16,6 +16,7 @@ from manabot.backends import resolve
 from manabot.backends.parity import ParityLearner
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
+from manabot.training.rollout.admission import AdmittedRows
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.state.optimizer import AdamState
 from manabot.training.updates import damped_policy, health
@@ -254,6 +255,20 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
         return -logits, values + 0.5
 
     monkeypatch.setattr(teacher, "forward_distribution", record_forward)
+    legal = backend.rollout.AdmittedRollout.legal
+
+    def narrow_teacher_legal(rollout: AdmittedRows, obs: Observations) -> Array:
+        valid = legal(rollout, obs)
+        if rollout.agent is teacher and obs.batch == 1:
+            # The teacher subset can omit a trailing padding column.
+            assert not bool(valid[:, -1].any())
+            return valid[:, :-1]
+        return valid
+
+    def narrow_teacher_forward(obs: Observations) -> tuple[Array, Array]:
+        logits, values = record_forward(obs)
+        return (logits[:, :-1] if obs.batch == 1 else logits), values
+
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         filter_scope="actor",
@@ -268,9 +283,15 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     mask = np.zeros(batch.actions.shape, dtype=bool)
     mask.flat[[0, 1, 3]] = True
     targets = replace(targets, selected=backend.arrays.from_numpy(mask, student.device))
-    actual = update_damped_iteration(
-        backend, student, batch, learning, 1, teacher=teacher, targets=targets
-    )
+    with monkeypatch.context() as padding:
+        if not value_weight:
+            padding.setattr(
+                backend.rollout.AdmittedRollout, "legal", narrow_teacher_legal
+            )
+            padding.setattr(teacher, "forward_distribution", narrow_teacher_forward)
+        actual = update_damped_iteration(
+            backend, student, batch, learning, 1, teacher=teacher, targets=targets
+        )
     assert sum(forwarded) == (size if value_weight else 3)
     if not value_weight:
         assert forwarded == [2, 1]
