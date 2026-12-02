@@ -46,6 +46,36 @@ use crate::{
 const KEPT_ON_TOP: &str = "kept on top";
 const CHOSEN_INSTRUCTION: &str = "chosen instruction";
 
+const CHOSEN_MODES: &str = "chosen modes";
+
+/// Printed indices in the selected spell program. A single mode already has
+/// a catalog join in the frame header.
+pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
+    let label = (TokenKind::Text as u16, name_value(CHOSEN_MODES));
+    let tokens = &frame.effect_execution;
+    let list = (TokenKind::Structure as u16, name_value("["));
+    tokens
+        .windows(2)
+        .position(|prefix| prefix == [label, list])
+        .into_iter()
+        .flat_map(|start| &tokens[start + 2..])
+        .take_while(|(kind, _)| *kind == TokenKind::Integer as u16)
+        .filter_map(|&(_, value)| usize::try_from(value).ok())
+}
+
+pub(super) fn project_target_modes(
+    game: &Game,
+    viewer: PlayerId,
+    frame: &mut ContinuationFrame,
+    chosen: &[usize],
+) {
+    if chosen.len() > 1 {
+        let mut out = Projection::new(game, viewer, false);
+        out.spell_modes(chosen);
+        out.finish(frame);
+    }
+}
+
 /// Visible cards already kept during this scry, in selection order.
 pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
     let label = (TokenKind::Text as u16, name_value(KEPT_ON_TOP));
@@ -209,7 +239,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "maximum total power",
     "permanents each player sacrifices",
     "may copy",
-    "chosen modes",
+    CHOSEN_MODES,
     "mode",
     "moved",
     "moving object",
@@ -662,7 +692,7 @@ impl<'a> Projection<'a> {
 
     fn spell_modes(&mut self, chosen: &[usize]) {
         if chosen.len() > 1 {
-            self.field("chosen modes", &chosen);
+            self.field(CHOSEN_MODES, &chosen);
         } else {
             self.field("mode", &chosen.first());
         }

@@ -868,6 +868,7 @@ impl Game {
             targeting.cast.spell(&self.state[targeting.object]),
             &targeting.chosen_modes,
         );
+        super::effect_execution::project_target_modes(self, viewer, frame, &targeting.chosen_modes);
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,

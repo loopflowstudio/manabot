@@ -18,10 +18,13 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+fn players() -> Vec<PlayerConfig> {
+    ["a", "b"]
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])))
+        .to_vec()
+}
 fn initial_observation() -> Observation {
-    let players =
-        ["a", "b"].map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])));
-    Env::new(42, true, false).reset(players.to_vec()).unwrap().0
+    Env::new(42, true, false).reset(players()).unwrap().0
 }
 fn board(kind: Space) -> Observation {
     let mut obs = initial_observation();
@@ -787,14 +790,25 @@ fn heuristic_target_clauses_value_both_azula_modes_together() {
     let mut obs = spell_prompt(Space::Modal, "Azula Always Lies");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
     obs.opponent_permanents.push(creature(102, 20, 1, 1));
-    obs.action_space.actions = modes(2, &[], false);
-    assert_eq!(choose(&obs), 2);
+    obs.action_space.actions = modes(1, &[], false);
+    assert_eq!(choose(&obs), 0);
+    obs.action_space.actions = vec![
+        modes(1, &[], false).pop().unwrap(),
+        offer(Action::DeclineChoice, &[], None),
+    ];
+    assert_eq!(choose(&obs), 0);
 
     obs.action_space.action_space_type = Space::ChooseTarget;
     obs.action_space.actions = [101, 102]
         .map(|id| offer(Action::ChooseTarget, &[id], None))
         .to_vec();
-    obs.continuation[0].mode = Some(2);
+    let game = crate::Game::new(players(), 609, false);
+    crate::agent::effect_execution::project_target_modes(
+        &game,
+        PlayerId(0),
+        &mut obs.continuation[0],
+        &[0, 1],
+    );
     obs.continuation[0].active_clause = Some(0);
     assert_eq!(choose(&obs), 1);
     obs.continuation[0].active_clause = Some(1);
