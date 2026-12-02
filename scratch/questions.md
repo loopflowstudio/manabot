@@ -20,3 +20,5 @@
 - (realign 5, fifth review) Retry loads the run's retained warm-start policy; a different policy at the recipe path is refused (alternative: silently ignore it). A replacement warm start takes a new run address.
 - (realign 5) Learning objective fixed across retries and continuations; documented beside `etude continue` (alternative: define an objective transition with inherited Adam — new capability).
 - (implement 8) A missing or damaged retained policy fails admission with the expected SHA-256, even when the recipe path has a matching copy. The committed attempt is the authority for retries.
+- (realign 6, sixth review) First admission fixes model/observation/objective/inputs before the first save; target and execution settings stay per attempt. Alternative: compare whole attempt (rejects batch-size/export changes).
+- (realign 6) Save header carries admitted input references for continued children; pre-pass saves fall back to recipe-path admission. Irreversible once saves are written with the fields.

@@ -9,10 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–8 are committed. Retries load the first committed policy inputs,
-repair invalid roster companions from admitted decks, and preserve the saved
-learning objective. The focused checks passed. The full acceptance command
-remains for CI.
+Passes 1–8 are committed. Pass 9 (next) makes the first admission
+authoritative before the first save and lets a continued child recover inputs
+from the inherited save. The full acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -169,49 +168,54 @@ after root validation; lineage is Etude's supplied `Continuation` source key
 plus the archived save (no derived parent address); remote fetch is documented
 as eventually consistent.
 
-### Fifth review: the admitted run owns its inputs (pass 8)
+### Fifth review (pass 8, settled)
 
-Fifth review (`scratch/concept-review.page.html`, fa9b15a97, reviewing
-ed5b63063) reproduced:
+Pass 8 `ec4982365`: retries load the first committed attempt's retained
+policies (recipe path with different bytes refused; damaged copy fails with
+its expected SHA-256), invalid roster companions are rewritten from the
+admitted roster, and `docs/training.md` says continuations keep the objective.
 
-1. **Retry re-opens the recipe path** (`admit_policies`,
-   `manabot/training/state/run_record.py:238`, called before `run.resume` in
-   `manabot/training/loops/self_play.py:1224/1292`). Repro: interrupt after the
-   update-0 policy is published, before the first save; replace the warm-start
-   file with another valid policy; retry → learner tensors match the
-   replacement, published update-0 bytes unchanged, two `attempts/0.json`
-   entries name different input digests. Separately, with a valid update-1
-   save, deleting the original input path raises `FileNotFoundError` before
-   restore though the retained copy is intact.
-   **Fix here (Q1, recommended direction taken):** on retry, resolve the first
-   committed attempt at this run address and load its retained
-   `inputs/policy-<sha256>` after verifying the checksum; before the first save
-   initialize from those bytes, after a save restore the save and use the
-   retained input only for construction readings/bindings and teacher digest
-   checks. A recipe path with different bytes is refused. A replacement warm
-   start takes a new run address. A missing or damaged retained copy fails
-   admission with its expected digest. Tests through `self_play` replace the
-   input before the first save, verify the retried learner's initial tensors
-   against the published update-0 milestone, and reach update 2 with the
-   recipe path removed.
-2. **Roster companion trusted by filename** (`retain_decks`, line 154). Repro:
-   replace `inputs/decks-<digest>.json` with `{}`, resume → training reaches
-   update 2 and commits another reference to the invalid file.
-   **Fix here:** at admission (outside collection/update loops) validate an
-   existing companion with `UniformDecks.model_validate` and compare `.digest`;
-   on mismatch or missing, atomically rewrite from the admitted roster before
-   committing the reference. Test the corrupted-companion resume.
-3. **Continuation objective restriction undocumented** (Q2, recommended
-   direction taken: objective fixed across retries and continuations). A child
-   with `logit_z_loss` changed refuses with the same-run message, but
-   `docs/training.md:1509` promises `--config JSON` overrides generally.
-   **Fix here:** document beside `etude continue` that learning settings, model
-   and inputs are retained; changing the objective means a fresh warm start
-   from a published policy. Add the child-refusal case beside the same-run
-   refusal test. Passed over: defining an objective transition with inherited
-   Adam/schedule state (new capability).
+### Sixth review: one admitted setup across the save boundary (pass 9)
 
-Q3 (ship address layout with eventual consistency) stays as recorded.
+Sixth review (`scratch/concept-review.html`, 030a6a182, reviewing 0e70d4eca)
+reproduced two gaps. Both questions taken in the recommended direction.
+
+1. **Pre-save retry accepts a changed setup.** Interrupt after update-0
+   publication, before any save; retry at the same address with
+   `attention_qk_norm` true→false and `logit_z_loss` 1e-4→0 → reaches update 1,
+   new attempt records both changes, update-0 policy bytes unchanged. Same with
+   the sampled roster (8 Mountain/8 Gray Ogre → 7/9) → different roster digest
+   committed; after a save the same change fails root replay.
+   `resume_model`/`Counts.learning` checks run only inside Etude's restore
+   callback (`manabot/training/loops/self_play.py` `resume_training`).
+   **Fix here (Q1):** read the first committed attempt (`first_attempt`,
+   `manabot/training/state/run_record.py:454`) as a typed admission and, when
+   present and no save restores, apply the same model / observation / learning
+   comparisons `resume_training` uses, plus fixed-match or sampled-roster
+   digest, before publishing or updating. Keep target and compatible execution
+   settings (batch size, export selection, device) adjustable — do not compare
+   the whole attempt or `learner_digest`. Tests through `self_play`: refusal
+   before the first save, refusal after an interrupted config write (attempt
+   committed, no config.json, no update-0 file), then successful replay with
+   the original settings; earlier attempts and update-0 stay readable.
+2. **Continued child re-opens the recipe path.** Child of a warm-started parent
+   with the source file gone → `FileNotFoundError` before restore; with a
+   different compatible policy at that path → reaches update 2 and records the
+   replacement's SHA-256 beside the archived parent save. `admit_policies`
+   (`run_record.py:286`) consults only the child's own first attempt.
+   **Fix here (Q2):** record the admitted input references (pretrained/teacher
+   `{sha256, companion path}`, roster digest) in the integrity-checked save
+   header (`continuation_header`, `manabot/training/state/continuation.py:186`)
+   and, for a child's first admission, read them from the inherited save and
+   load through the same verified-companion path used on retry. The save owns
+   trainable tensors. Saves without the references (written before this pass)
+   fall back to today's recipe-path admission. Tests: child with source gone,
+   child with different bytes at the path (refused), retry after the child has
+   committed its own record. *For review:* passed over resolving the parent's
+   record by experiment/run name — Etude's source key does not name the exact
+   storage address and copied output can hold several ancestors.
+   Both the first-admission meaning and the save's reference fields become
+   persistent contracts once shipped.
 
 ### Unchanged
 
@@ -244,12 +248,12 @@ continuation, public API check; compact parent / qualified child refusal and
 retry published correctly; two-update CLI smoke matched under
 `out/runs/local/_training/`.
 
-- Pass 8 `ec4982365` binds retries to committed policy inputs, repairs invalid
-  roster companions, and documents the objective restriction for continuations.
-  Thirteen focused pytest cases passed, including Torch-free MLX continuation.
-  The warm-start case also passed with the final assertions for exact initial
-  tensors and refusal of damaged retained copies despite a matching source.
-  The public API check and lint for changed Python files passed.
+- Pass 8 `ec4982365`: retries bind to committed policy inputs; roster
+  companions repaired; 13 focused cases + public API check passed.
+- **Pass 9 (next, ~40 min):** sixth-review findings 1 and 2 above, with their
+  tests and a `docs/training.md` line that a child's inputs come from the
+  inherited save. Teaches whether one admission now holds on both sides of the
+  save boundary; next concept-review should find no recovery gap.
 
 The full acceptance command remains for CI.
 
@@ -289,6 +293,12 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   Etude supplies it.
 
 ## Open choices for ship-review
+
+- The first admission fixes model, observation, objective and input
+  identities until a save carries them; target and compatible execution
+  settings stay per attempt (sixth review Q1).
+- Save headers carry the admitted input references; a child reconstructs from
+  them rather than an ancestor's record address (sixth review Q2).
 
 - The first committed warm-start policy is bound to the run address; a
   different policy at the recipe path on retry is refused, and a replacement
