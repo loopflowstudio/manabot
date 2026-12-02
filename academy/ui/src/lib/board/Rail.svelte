@@ -10,9 +10,8 @@
    */
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
-  import type { ExperienceFrame, ObjectRenderId } from '$lib/types';
+  import type { ExperienceFrame } from '$lib/types';
   import type { HistoryLine, HistoryTurn } from './history';
-  import type { Segment } from './tell';
   import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
   import { formatProbability, type OfferEvidence } from './replay';
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
@@ -51,7 +50,8 @@
     drop?: number;
     onstack: (item: StackItem, element: HTMLElement) => void;
     /** Inspect a name in a line: its subjects are the objects it stands for, empty when only the name is known. */
-    onpreviewname: (name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null) => void;
+    /** Inspect a card name in a shown history line, by line id and segment index; null clears. */
+    onpreviewline: (line: string | null, segment: number, element: HTMLElement | null) => void;
     /** Inspect a stack row by its entry; the board reads its spell, source or recorded text at the shown stop. */
     onpreviewstack: (item: StackItem | null, element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
@@ -94,7 +94,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewstack, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, onpreviewline, onpreviewstack, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -194,31 +194,31 @@
     return '';
   }
 
-  function hover(name: string, subjects: readonly ObjectRenderId[] = []): { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void } {
-    return {
-      onmouseenter: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
-      onmouseleave: () => onpreviewname(null, [], null),
-      onfocus: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
-      onblur: () => onpreviewname(null, [], null),
-    };
+  type Hover = { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void };
+
+  /** A name in a line inspects as that line's segment, read again from the history shown, never as a copied label. */
+  function hoverSegment(line: string, segment: number): Hover {
+    const show = (event: Event) => onpreviewline(line, segment, event.currentTarget as HTMLElement);
+    const hide = () => onpreviewline(null, 0, null);
+    return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
   }
 
   /** A row inspects as its entry, never by a lookup of its title. */
-  function hoverStack(item: StackItem): ReturnType<typeof hover> {
+  function hoverStack(item: StackItem): Hover {
     const show = (event: Event) => onpreviewstack(item, event.currentTarget as HTMLElement);
     const hide = () => onpreviewstack(null, null);
     return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
   }
 </script>
 
-{#snippet lineSegments(parts: readonly Segment[], focusable: boolean)}
-  {#each parts as segment, segIdx (segIdx)}
+{#snippet lineSegments(line: HistoryLine, focusable: boolean)}
+  {#each line.segments as segment, segIdx (segIdx)}
     {#if segment.card}
       {#if focusable}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus shows the card; a button would not wrap inside a line) -->
-        <span class="card-name" tabindex="0" {...hover(segment.card, segment.subjects)}>{segment.text}</span>
+        <span class="card-name" tabindex="0" {...hoverSegment(line.id, segIdx)}>{segment.text}</span>
       {:else}
-        <span class="card-name" {...hover(segment.card, segment.subjects)}>{segment.text}</span>
+        <span class="card-name" {...hoverSegment(line.id, segIdx)}>{segment.text}</span>
       {/if}
     {:else}
       <ManaText text={segment.text} size={13} />
@@ -227,7 +227,7 @@
 {/snippet}
 
 {#snippet moveWhat(entry: HistoryLine, prevWho: string, focusable: boolean)}
-  <span class="what">{#if entry.who !== '' && prevWho !== entry.who}<span class="who">{entry.who}</span>{/if}{@render lineSegments(entry.segments, focusable)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}</span>
+  <span class="what">{#if entry.who !== '' && prevWho !== entry.who}<span class="who">{entry.who}</span>{/if}{@render lineSegments(entry, focusable)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}</span>
 {/snippet}
 
 <aside class="rail" class:recording aria-label="History, stack and decision">
@@ -259,7 +259,7 @@
                     {#if isJump}
                       <span class="gutter" aria-hidden="true" title={at === 0 && turn.owner ? `Turn ${turn.turn ?? ''}, ${turn.owner}` : undefined}>{at === 0 ? turn.turn ?? '·' : ''}</span>
                       <span class="who" class:repeat={!entry.passes && prevWho === entry.who}>{entry.passes ? '' : entry.who}</span>
-                      <span class="what">{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry.segments, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
+                      <span class="what">{#if entry.passes}passed {entry.passes.map(part => `${part.who}${part.count > 1 ? ` ×${part.count}` : ''}`).join(', ')}{:else}{@render lineSegments(entry, false)}{#if entry.count > 1}<span class="times">&nbsp;×{entry.count}</span>{/if}{/if}</span>
                       {#if mark}{@const same = mark.agreed === mark.of}
                         <span class="reading">
                           <span class="mark type-caption" data-testid="move-mark" data-same={same} data-agreed={mark.agreed} data-of={mark.of}>{markText(mark)}</span>
@@ -311,10 +311,10 @@
                               data-history-seq={child.boardSeq ?? undefined}
                               title={isChildJump ? child.segments.map(segment => segment.text).join('') : undefined}
                               onclick={() => (isChildJump ? onjump!(child.jumpKey!, child.boardSeq) : onselectline!(child))}>
-                              <span class="what">{@render lineSegments(child.segments, false)}</span>
+                              <span class="what">{@render lineSegments(child, false)}</span>
                             </button>
                           {:else}
-                            <span class="what">{@render lineSegments(child.segments, true)}</span>
+                            <span class="what">{@render lineSegments(child, true)}</span>
                           {/if}
                         </li>
                       {/each}

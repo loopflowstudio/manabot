@@ -7,6 +7,8 @@ import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, hand
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
 import { targetNamer } from './recent';
+import type { HistoryLine, HistoryTurn } from './history';
+import type { Segment } from './tell';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
@@ -656,15 +658,77 @@ describe('the spell being cast', () => {
    * scoped to game and viewer, plus the opponent's hand while Open hands
    * draws it (Board's `topSide`).
    */
-  function inspectBoard(frame: ExperienceFrame, openHand: CardState[] = []): InspectBoard {
+  function inspectBoard(frame: ExperienceFrame, openHand: CardState[] = [], shown: Partial<Pick<InspectBoard, 'historyScope' | 'history' | 'decision'>> = {}): InspectBoard {
     const { agent, opponent } = frame.projection;
     return {
       scope: `${frame.match_id}:${agent.player_index}`,
       stack: boardView(frame, PLAYERS).stack,
       permanents: new Map([...agent.battlefield, ...opponent.battlefield].map(item => [item.id, item])),
       cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand, ...openHand].map(card => [card.id, card])),
+      historyScope: 'replay:game:viewer:0|recorded',
+      history: [],
+      decision: frame.revision,
+      ...shown,
     };
   }
+
+  /** One history line naming one object: "Heuristic created Beast Token". */
+  function line(id: string, verb: string, name: string, entity: number): HistoryLine {
+    const segments: Segment[] = [{ text: `${verb} `, card: null }, { text: name, card: name, subjects: [{ entity, incarnation: 0 }] }];
+    return {
+      id, seq: null, boardSeq: null, seqs: [], sourceSeq: null, fromRevision: null, actor: 'opponent', who: 'Heuristic', side: 'opponent',
+      castStackId: null, segments, sentenceSegments: segments, sentence: '', isMove: true, children: [], rule: null, subjects: [entity],
+      count: 1, passes: null, jumpKey: null,
+    };
+  }
+  const turnOf = (...lines: HistoryLine[]): HistoryTurn[] => [{ turn: 3, owner: 'Heuristic', ownerSide: 'opponent', lines, consequences: 0, busy: false }];
+
+  it('reads a pinned history name from the line shown, gone while Watch is rewound before it and back when it returns', () => {
+    const { stop } = countered();
+    // Watch history is the track strictly before the shown decision: the earlier stop lacks both lines.
+    const creation = line('seq-40', 'created', 'Beast Token', 85);
+    const reveal = { ...line('seq-41', 'revealed', 'Counterspell', 9), children: [] };
+    const later = turnOf(creation, reveal);
+    const earlier = turnOf();
+    const scope = 'replay:game:viewer:0|recorded';
+    const beast: InspectSelection = { kind: 'line', line: 'seq-40', segment: 1, scope };
+    const counter: InspectSelection = { kind: 'line', line: 'seq-41', segment: 1, scope };
+    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toEqual({ name: 'Beast Token', text: '', permanent: 85, card: null });
+    expect(inspected(counter, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: 9 });
+    // Rewound past both lines: the dock is empty, so no face or art is asked for.
+    expect(inspected(beast, inspectBoard(stop, [], { history: earlier }))).toBeNull();
+    expect(inspected(counter, inspectBoard(stop, [], { history: earlier }))).toBeNull();
+    // Forward again: the same viewer, line of play, line and segment restore it.
+    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Beast Token', permanent: 85 });
+    // A consequence line is found under its move; a segment that names no card shows nothing.
+    expect(inspected(beast, inspectBoard(stop, [], { history: turnOf({ ...reveal, children: [creation] }) }))).toMatchObject({ name: 'Beast Token' });
+    expect(inspected({ ...beast, segment: 0 }, inspectBoard(stop, [], { history: later }))).toBeNull();
+  });
+
+  it('keeps a history pin when the board rotates, and drops it on another viewer track or line of play', () => {
+    const { stop } = countered();
+    const history = turnOf(line('seq-40', 'created', 'Beast Token', 85));
+    const pinned: InspectSelection = { kind: 'line', line: 'seq-40', segment: 1, scope: 'replay:game:viewer:0|recorded' };
+    // Rotating draws seat 1 at the bottom; the recorded track is still seat 0's.
+    const rotated = structuredClone(stop);
+    [rotated.projection.agent, rotated.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
+    expect(inspectBoard(rotated).scope).not.toBe(inspectBoard(stop).scope);
+    expect(inspected(pinned, inspectBoard(rotated, [], { history }))).toMatchObject({ name: 'Beast Token', permanent: 85 });
+    // Seat 1's private track numbers its own lines: the same id is another event.
+    expect(inspected(pinned, inspectBoard(stop, [], { history, historyScope: 'replay:game:viewer:1|recorded' }))).toBeNull();
+    expect(inspected(pinned, inspectBoard(stop, [], { history, historyScope: 'replay:game:viewer:0|line:1' }))).toBeNull();
+    expect(inspected(pinned, inspectBoard(stop, [], { history }))).toMatchObject({ name: 'Beast Token' });
+  });
+
+  it('shows an offered card by its label only while the decision that offered it is shown', () => {
+    const { stop } = countered();
+    const offered: InspectSelection = { kind: 'offered', name: 'Hill Giant', decision: stop.revision, scope: `${stop.match_id}:0` };
+    expect(inspected(offered, inspectBoard(stop))).toEqual({ name: 'Hill Giant', text: null, permanent: null, card: null });
+    // A past board (rewound cursor) shows no decision; the next decision is another.
+    expect(inspected(offered, inspectBoard(stop, [], { decision: null }))).toBeNull();
+    expect(inspected(offered, inspectBoard(stop, [], { decision: stop.revision + 1 }))).toBeNull();
+    expect(inspected(offered, inspectBoard(stop))).toMatchObject({ name: 'Hill Giant' });
+  });
 
   it('reads a pinned stack row again from each shown board until its entry leaves', () => {
     const { stop, now } = countered();

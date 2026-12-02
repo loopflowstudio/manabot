@@ -1040,7 +1040,8 @@
   // Inspecting: a preview floats beside the card under the pointer or focus,
   // or the sidebar's docked pane keeps the last thing inspected. Both keep the
   // choice (`InspectSelection`), never what it showed, and read it again from
-  // the board drawn at the shown stop for this game and viewer.
+  // what is shown now: the board drawn at the shown stop for this game and
+  // viewer, the history line on the rail, or the decision that offered a card.
   const INSPECT_KEY = 'academy.table.inspect';
   let sheet = $state<HTMLDetailsElement | null>(null);
   let inspectMode = $state<'float' | 'dock'>(typeof localStorage !== 'undefined' && localStorage.getItem(INSPECT_KEY) === 'dock' ? 'dock' : 'float');
@@ -1136,7 +1137,7 @@
     if (dragging) return;
     stopDwell();
     if (!choice || !element) { hovered = null; return; }
-    const selection: InspectSelection = { ...choice, scope: inspectScope };
+    const selection: InspectSelection = { ...choice, scope: choice.kind === 'line' ? historyScope : inspectScope };
     docked = selection;
     if (element.matches(':focus-visible')) { place(selection, element); return; }
     // Quiet is read when the dwell ends: the pointer may still be arriving.
@@ -1150,17 +1151,23 @@
 
   // The inspected object as it is on the drawn board, by id; nothing once it is not drawn.
   const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);
+  // A history name belongs to the recorded track and line of play, not the drawn seat: rotating keeps it.
+  const historyScope = $derived(`${presentation.scope}|${branch}`);
+  // The decision whose cards a panel shows; a past board shows none.
+  const shownDecision = $derived(activeCursor === null ? frame.revision : null);
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
   const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item => item.card)].map(card => [card.id, card])));
-  const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, { scope: inspectScope, stack: board.stack, permanents, cards }));
+  const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, {
+    scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, decision: shownDecision,
+  }));
   const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);
   const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);
 
   function previewDecisionCard(entityId: number | null, label: string | null, element: HTMLElement | null): void {
     if (entityId === null || label === null || !element) { show(null, null); return; }
     // A card the decision shows but the board does not draw (a library card being arranged) inspects by its offer label.
-    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'name', name: label, subjects: [] }, element);
+    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'offered', name: label, decision: frame.revision }, element);
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
@@ -1188,12 +1195,12 @@
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
-    if (!item.card) { previewName(element ? item.name : null, [], element); return; }
+    if (!item.card) { show(element && item.name ? { kind: 'offered', name: item.name, decision: frame.revision } : null, element); return; }
     point(element ? [item.placed] : null);
     show(element ? { kind: 'card', id: item.card.id } : null, element);
   }
-  function previewName(name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null): void {
-    show(name ? { kind: 'name', name, subjects } : null, element);
+  function previewLine(line: string | null, segment: number, element: HTMLElement | null): void {
+    show(line !== null ? { kind: 'line', line, segment } : null, element);
   }
   /** A stack row inspects as its entry: its spell or live source, then its recorded instructions until it leaves. */
   function previewStack(item: StackItem | null, element: HTMLElement | null): void {
@@ -1943,7 +1950,7 @@
   <div class="rail-slot" id="rail-choices">
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
-      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} onpreviewstack={previewStack} {notices} over={finished}
+      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewline={previewLine} onpreviewstack={previewStack} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}

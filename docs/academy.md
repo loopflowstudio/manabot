@@ -741,7 +741,12 @@ recorded effect statuses and granted Firebending. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
-instead, showing the last card you inspected. Along
+instead, showing the last card you inspected while it is still shown: a card
+or permanent while the board draws it, a name in History while its line is in
+the history shown (stepping back before that line empties the pane, and
+returning to it, from the same seat's view and line of play, restores it), and
+a card a decision offers while that decision is shown. Changing the
+perspective keeps a History name. Along
 the bottom of the screen runs the step bar: the turn number and whose turn it is,
 then one cell per step, a line between
 phases, the current step shaded in that side's colour, and in each cell the stop for the opponent's turn above

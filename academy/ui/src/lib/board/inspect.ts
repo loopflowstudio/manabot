@@ -1,6 +1,7 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
+import type { HistoryLine, HistoryTurn } from './history';
 import { stackKind, type StackItem } from './view';
 
 export interface PtPart {
@@ -162,10 +163,12 @@ export function subjectInspection(
 
 /**
  * What a person chose to inspect, kept rather than what it showed: the
- * preview is read again from the board drawn at the shown stop, so a pinned
- * subject never shows a departed object's text, another stop's values or
- * another viewer's private cards. `scope` names the game and viewer it was
- * chosen in; outside them it shows nothing.
+ * preview is read again from what is shown now, so a pinned subject never
+ * shows a departed object's text, another stop's values, another viewer's
+ * private cards or a history line the shown history no longer has. `scope`
+ * names where it was chosen: the game and drawn viewer for the board and a
+ * decision, the history track and line of play for a history line. Outside
+ * that scope it shows nothing, and it shows again when the scope returns.
  */
 export type InspectSelection = InspectChoice & { scope: string };
 
@@ -174,15 +177,36 @@ export type InspectChoice =
   | { kind: 'stack'; entry: number }
   /** A drawn object by id. */
   | { kind: 'permanent' | 'card'; id: number }
-  /** A name in a line and the objects it stands for. */
-  | { kind: 'name'; name: string; subjects: readonly ObjectRenderId[] };
+  /** A card name in a shown history line, by line id and segment index: the line names its objects. */
+  | { kind: 'line'; line: string; segment: number }
+  /** A card a decision offers but the board does not draw (an arranged library card), by its offer label, while that decision is shown. */
+  | { kind: 'offered'; name: string; decision: number };
 
-/** The board an inspection reads: the shown stop's stack rows and drawn objects by id. */
+/** What an inspection reads: the shown stop's stack rows and drawn objects, its history and its decision. */
 export interface InspectBoard {
+  /** The game and drawn viewer. */
   scope: string;
   stack: readonly StackItem[];
   permanents: ReadonlyMap<number, PermanentState>;
   cards: ReadonlyMap<number, CardState>;
+  /** The history track and line of play `history` belongs to. */
+  historyScope: string;
+  /** The history as the rail shows it now. */
+  history: readonly HistoryTurn[];
+  /** The decision whose cards are shown (the frame's revision), or null when none is. */
+  decision: number | null;
+}
+
+/** The shown history line with this id, a move or one of its consequences. */
+export function historyLine(history: readonly HistoryTurn[], id: string): HistoryLine | null {
+  for (const turn of history) {
+    for (const line of turn.lines) {
+      if (line.id === id) return line;
+      const child = line.children.find(item => item.id === id);
+      if (child) return child;
+    }
+  }
+  return null;
 }
 
 /**
@@ -202,10 +226,16 @@ export function stackInspection(item: StackItem): InspectSubject {
  * The selection as the shown board has it, or null when it is out of scope or
  * its stack entry or object is not drawn there: a card seen only through a
  * closed optional reveal (Open hands) or before it left must not keep its
- * name in the dock. A name chosen from a history line keeps that line's label.
+ * name in the dock, nor a history name once the shown history lacks its line.
  */
 export function inspected(selection: InspectSelection | null, board: InspectBoard): InspectSubject | null {
-  if (!selection || selection.scope !== board.scope) return null;
+  if (!selection) return null;
+  if (selection.kind === 'line') {
+    if (selection.scope !== board.historyScope) return null;
+    const segment = historyLine(board.history, selection.line)?.segments[selection.segment];
+    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards) : null;
+  }
+  if (selection.scope !== board.scope) return null;
   switch (selection.kind) {
     case 'stack': {
       const item = board.stack.find(row => row.entry.id === selection.entry);
@@ -219,7 +249,7 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
       const card = board.cards.get(selection.id);
       return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;
     }
-    case 'name':
-      return subjectInspection(selection.name, selection.subjects, board.permanents, board.cards);
+    case 'offered':
+      return selection.decision === board.decision ? { name: selection.name, text: null, permanent: null, card: null } : null;
   }
 }
