@@ -11,3 +11,14 @@ Use `colab-l4-s2` with both training slots occupied. Report packing interruption
 Report each candidate seed's score and the equally weighted mean across the four candidate/control pairs. Give a paired-deal 95% interval by averaging the crossed legs and seed pairs within each deal first. The interval describes deal variation. Keep the two independent training-seed readings visible. Score u400 on the same basis. The native-v4 heuristic curve and the frozen u2000 champion provide context for the head-to-head results. [Standing evaluation schedule](../../docs/experiments.md#evaluations-against-the-frozen-cohort)
 
 For each seed, check for zero rejected steps and nonfinite values throughout training. Compare mean attack and block saturation over u351–400 with the incumbent ceilings of 9.3% and 4.6%. Check peak per-process RSS and allocator-reserved VRAM against 24 GiB and 11 GiB. Compare the pre-step selected-action log-ratio maximum with the incumbent's clip of 0.2 and report the all-action maximum and mean alongside it. A promotion decision needs both completed seed records and their checkpoint identities. [Incumbent guard measurements](../../manabot/recipes/tla_trophy.md#guard-status-tla-v2)
+
+## Run record
+
+Both Etude runs use commit `68810557954e32f5028d2eb3bb906e0b5b38556f`.
+
+| Training seed | Etude run ID |
+| --- | --- |
+| 40901 | `tla_w384l8_promotion/w384l8-qk@40901` |
+| 40902 | `tla_w384l8_promotion/w384l8-qk@40902` |
+
+2026-12-02 UTC — Colab refused the initial two-slot allocation at 02:52 (“too many active sessions or capacity limit”). Etude acquired no machine on that attempt and queued both seeds for `colab-l4-s2`.
