@@ -471,6 +471,25 @@ impl Game {
             return false;
         }
         let with: Vec<(usize, Target)> = chosen.iter().copied().chain([(clause, target)]).collect();
+        // A clause short of its minimum must still choose more hosts, one of
+        // which may carry the attachment a later clause needs, so that
+        // lookahead tests every eligible host of this clause; the attachment
+        // is checked against the completed host set when its own clause is
+        // chosen. Past the minimum the clause may stop, so the lookahead
+        // reads only the hosts chosen.
+        let growing = with.iter().filter(|(index, _)| *index == clause).count() < requirement.min;
+        let hosts: Vec<(usize, Target)> = if growing {
+            with.iter()
+                .copied()
+                .chain(
+                    candidates(requirement)
+                        .into_iter()
+                        .map(|host| (clause, host)),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
         requirements
             .iter()
             .enumerate()
@@ -491,7 +510,11 @@ impl Game {
                     && targets_an_ability(later)
                     && later.relation == Some(TargetRelation::DistinctFromEarlier))
                     || candidates(later).into_iter().any(|candidate| {
-                        self.relation_admits(later, index, candidate, with.iter().copied())
+                        let related = match later.relation {
+                            Some(TargetRelation::AttachedToEarlier(_)) if growing => &hosts,
+                            _ => &with,
+                        };
+                        self.relation_admits(later, index, candidate, related.iter().copied())
                     })
             })
     }
@@ -616,31 +639,17 @@ impl Game {
                 // CR 603.3d, 700.2a: a trigger that cannot complete a
                 // required choice is removed as it would be put on the stack.
                 // Ordering it among the rest of the group about to be ordered
-                // changes nothing, so it goes first without a choice. Only an
-                // ability of this group placeable on its own can supply an
-                // ability target to another (CR 603.3b); one is removed here
-                // only when it fails even with all of those placed first, so
-                // every order that could keep it stays a choice.
+                // changes nothing, so it goes first without a choice.
                 let placement = self.state.trigger_placement.as_deref().unwrap();
                 let group: Vec<&PendingTrigger> = placement
                     .remaining
                     .iter()
                     .filter(|t| placement.in_current_group(t))
                     .collect();
-                let placeable: Vec<TriggerId> = group
-                    .iter()
-                    .filter(|t| !self.placement_removes(t, 0))
-                    .map(|t| t.id)
-                    .collect();
+                let placeable = self.possibly_placeable(&group);
                 let removed = group
                     .iter()
-                    .find(|t| {
-                        !placeable.contains(&t.id)
-                            && self.placement_removes(
-                                t,
-                                placeable.iter().filter(|id| **id != t.id).count(),
-                            )
-                    })
+                    .find(|t| !placeable.contains(&t.id))
                     .map(|t| t.id);
                 let placement = self.state.trigger_placement_mut().as_mut().unwrap();
                 if let Some(id) = removed {
@@ -764,6 +773,32 @@ impl Game {
                 });
             }
             self.place_triggered_ability_on_stack(trigger);
+        }
+    }
+
+    /// The abilities of `group` that some order could put on the stack
+    /// (CR 603.3b): the least set in which each member can complete its
+    /// choices with every other member placed before it as a putative
+    /// ability target. A member that can only target abilities placeable
+    /// through itself stays out, so abilities that need each other with
+    /// nothing to start from are removed without an order choice. The
+    /// count over-approximates which abilities each could target; actual
+    /// legality is checked as each is placed.
+    fn possibly_placeable(&self, group: &[&PendingTrigger]) -> Vec<TriggerId> {
+        let mut placeable: Vec<TriggerId> = Vec::new();
+        loop {
+            let grown: Vec<TriggerId> = group
+                .iter()
+                .filter(|t| {
+                    let others = placeable.iter().filter(|id| **id != t.id).count();
+                    placeable.contains(&t.id) || !self.placement_removes(t, others)
+                })
+                .map(|t| t.id)
+                .collect();
+            if grown.len() == placeable.len() {
+                return placeable;
+            }
+            placeable = grown;
         }
     }
 

@@ -2248,3 +2248,168 @@ fn cr_113_6k_a_once_each_turn_graveyard_state_trigger_in_either_nesting() {
         s.assert_life(0, 21);
     }
 }
+
+/// "Counter two target abilities": one clause of two distinct abilities.
+fn counter_two_target_abilities() -> Vec<Effect> {
+    vec![Effect::TargetClause {
+        requirement: TargetRequirement {
+            min: 2,
+            max: 2,
+            ..TargetRequirement::one(TargetSpec::Ability)
+        },
+        effects: vec![Effect::CounterAbility {
+            what: ObjectSelector::Target(TargetSpec::Ability),
+        }],
+    }]
+}
+
+/// Choose the waiting trigger of the lowest ability index in an order
+/// choice: the first of `once_each_turn_empty_hand`'s programs left.
+fn order_first_injected(s: &mut Scenario) {
+    let placement = s.game().state.trigger_placement.as_deref().unwrap();
+    let first = placement
+        .remaining
+        .iter()
+        .filter(|t| placement.in_current_group(t))
+        .min_by_key(|t| t.ability_index)
+        .unwrap()
+        .id;
+    choose(
+        s,
+        |action| matches!(action, Action::ChooseTrigger { trigger_id, .. } if *trigger_id == first),
+    );
+}
+
+/// An ability that becomes placeable only after another of its group is
+/// placed still counts toward a third's ability targets (CR 603.3b): life
+/// gain A first, then B countering A, then C countering both is legal, so C
+/// is kept and all three are offered in the order choice. Without B, C has
+/// one possible target and is removed
+/// (`cr_603_3d_two_ability_targets_with_one_possible_ability_are_removed`).
+#[test]
+fn cr_603_3b_an_ability_placeable_after_another_supplies_a_third() {
+    let mut s = once_each_turn_empty_hand(
+        &[],
+        &[
+            vec![Effect::gain_life(1)],
+            counter_target_ability(),
+            counter_two_target_abilities(),
+        ],
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 3);
+    order_first_injected(&mut s);
+    // B and C remain; B targets the stacked life gain.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    order_first_injected(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    s.step_action(0);
+    // C takes both stacked abilities.
+    for _ in 0..2 {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        s.step_action(0);
+    }
+    assert_eq!(stacked_triggers(&s).len(), 3);
+}
+
+/// "Destroy two target creatures, then up to one target Equipment attached
+/// to one of them" as a required second clause: with the Equipment on the
+/// Ogre, the pair {Ogre, Giant} is legal whichever creature is chosen first
+/// (CR 115.5, 603.3d), so the ability is kept and offers both. With no
+/// Equipment attached it is removed.
+#[test]
+fn cr_603_3d_an_attachment_clause_reads_the_completed_host_pair() {
+    use managym::state::ability::TargetRelation;
+
+    let effects = vec![
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 2,
+                max: 2,
+                ..TargetRequirement::one(TargetSpec::Creature)
+            },
+            effects: vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::Creature,
+            ))],
+        },
+        Effect::TargetClause {
+            requirement: TargetRequirement {
+                relation: Some(TargetRelation::AttachedToEarlier(0)),
+                ..TargetRequirement::one(TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        subtype: Some("Equipment".into()),
+                        ..Default::default()
+                    },
+                })
+            },
+            effects: vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::Permanent {
+                    predicate: CardPredicate {
+                        subtype: Some("Equipment".into()),
+                        ..Default::default()
+                    },
+                },
+            ))],
+        },
+    ];
+    for attached in [true, false] {
+        use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+        let mut s = five_color_setup(&["Sol Ring", "Gray Ogre", "Hill Giant", "Trusty Boomerang"]);
+        let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let boomerang = s.force_permanent_on_battlefield(1, "Trusty Boomerang");
+        if attached {
+            let host = s.game().permanent_object(ogre);
+            s.game_mut().state.permanents[boomerang]
+                .as_mut()
+                .unwrap()
+                .attached_to = host;
+        }
+        let forest = move_to_hand(&mut s, "Forest");
+        let source = card_of(&s, artifact);
+        inject_ability(
+            &mut s,
+            source,
+            Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::State(Condition::compare(
+                        EffectValue::CardsInHand,
+                        CompareOp::Eq,
+                        0,
+                    ))),
+                },
+                effects: effects.clone(),
+            },
+        );
+        choose(
+            &mut s,
+            |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+        );
+        if !attached {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(s.game().state.stack_objects.is_empty());
+            continue;
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        let mut offered: Vec<Target> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        offered.sort();
+        let mut creatures = vec![Target::Permanent(ogre), Target::Permanent(giant)];
+        creatures.sort();
+        assert_eq!(offered, creatures);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(boomerang)));
+        assert_eq!(stacked_triggers(&s).len(), 1);
+    }
+}
