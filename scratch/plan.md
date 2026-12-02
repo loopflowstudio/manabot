@@ -29,11 +29,17 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 12 (`7de1c1f89`, review 9 / questions.md #27, #28, #29): object pins resolve only against the drawn board (incl. Open hands); Board `branch` prop (Study address/attempt/plan, policy line serial) clears the pin, dock stays open; `recent.ts::targetNamer` names graveyard targets from one lazy per-position index. Passing: vitest view/inspect/recent, svelte-check. Not run: mounted Study branch switch (no component-mount harness).
 
+## Pass 13 (next, from review 10 / questions.md #30, #31)
+
+A history pin follows the displayed segment, not a copied label. Replace the name+subjects `InspectChoice` with a reference to the line and segment (`Rail.svelte::lineSegments` identity) scoped to the recording's viewer and Board `branch`; `inspect.ts::inspected` resolves it against the history the selected viewer currently shows and leaves the dock empty (no face/art requests) when the line or segment is absent, restoring it when the same viewer, branch, line and segment return. Scope by the recorded viewer, not the bottom seat, so rotating the board keeps the pin. Give the `previewDecisionCard` offer-label fallback the same lifetime, bound to the decision that supplied it. Old name-only recordings stay inspectable while their line is present. Regressions (vitest at the `inspected`/`boardView` level): rewind past Counterspell reveal and past a Beast Token creation line → empty; forward again → restored; rotate → kept; private viewer-track switch → empty. Then svelte-check. This is the last planned Academy pass: a review whose only new findings are pre-existing on main advances.
+
 ## Remaining (review/CI)
 
 Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
 
 ## Deferred findings
+
+- **Study and policy-line reads can select different continuations** (review 10, pre-existing on main: `routes/replay/+page.svelte::seeLine` and the Study entry keep separate busy checks; this branch only added the `branch` key). A delayed policy-line response lands while Study is open, so controls show the policy line over the Study board. Fix: one current continuation supplies frame, branch, controls and return; the first selection owns the pending read, checks trace and decision on completion, releases on failure (review Q2: first selection wins). Regression: the delayed Hill Giant response. Own Task (questions.md #31).
 
 - **Ordinary cast triggers described as "delayed ability"** (review 7, pre-existing on main: `agent/ability_description.rs:102`). `cast_triggers` enqueues inline, so `stacked_trigger_rule` has no event and `trigger_description` reads absence as delayed (CR 601.2i vs 603.7). Fix at the producer: use the retained event, else a neutral effect description; keep genuine delayed and modal triggers' instructions. Touches LLM text and recorded labels, so its own Task.
 

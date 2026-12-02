@@ -108,3 +108,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Pass 12 (2026-12-02)
 
 29. **Graveyard target exactness is certified natively, not in the frame.** `Observation::stack_target_data` reads `game.state.object(object).ok()?`, which rejects a stale appearance (CR 400.7), so a frame's graveyard target is the current exact appearance; Academy joins it by card id without checking incarnation. A decision card the board does not draw (an arranged library card) inspects by its offer label as a name pin.
+
+## Realign after concept review 10 (2026-12-02)
+
+30. **A history pin restores when the same viewer, branch, line and segment are shown again** (review 10 Q1, recommended). Alternative: clear permanently at the first missing stop, which loses the selection on a round trip.
+31. **Continuation race deferred to its own Task** though review 10 filed it as this work: `seeLine` and Study entry are unchanged from main apart from the `branch` key. Recommended direction for that Task: the first selection wins and both entry controls show the pending read (review Q2). Alternative: fold into pass 13. Marked for ship-review.
