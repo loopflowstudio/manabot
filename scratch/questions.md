@@ -231,3 +231,4 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 ## Review 26 (4cd7f0cec), taken headless
 - Q1 benchmark-feature tests → 1a: one nextest invocation, both named passes required, one `rust-benchmark-junit` report. Passed over 1b (separate invocations/artifacts): two build configs and producers for one feature. Reversible. Pass 30.
 - Finding 2 (630 s gate) → Pass 30: hosted default jobs in CI, sync main, compare at the same parent.
+- Pass 30 reran only the main Rust Tests job at the synced parent. The original main and PR jobs restored older cache entries, and the new pair can use matching cache-hit conditions if both restore their own exact keys.

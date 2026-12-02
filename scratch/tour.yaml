@@ -1,4 +1,4 @@
-at: 4f089ac30316c6e635cfcae61db7e3d841700b00
+at: 528413a38a08803db72643ec8343b4b174cb4aa2
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,21 +13,21 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Shared nextest execution and CI report publication
+    why: Benchmark selection, exact JUnit passes and shared report publication
+  - path: .github/workflows/ci.yml
+    why: Combined benchmark gate and suite-only card ownership
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
     why: Extension target and benchmark feature forwarding
   - path: managym/src/Cargo.toml
     why: Engine benchmark feature and fixture dependency
-  - path: .github/workflows/ci.yml
-    why: Suite and allocation uploads with suite-only card ownership
   - path: scripts/card_tests.py
     why: Shared Cargo metadata, nextest commands and card witnesses
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Replay and allocation failures preserve fresh JUnit reports
+    why: Failed, ignored and repaired benchmarks through both entry points
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh

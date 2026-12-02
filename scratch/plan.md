@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–29 are built; Pass 30 is next. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–30 are built. Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -174,34 +174,37 @@ Choices are marked **[review]**.
   tests 118 s, combined benchmark 67 s). Nothing isolates the workflow's cost.
   [Run 46848134049](https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796)
 
-### Pass 30 — Next (review 26)
-Delivers both benchmark-feature checks proven by name, and a Rust gate timing
-compared against main on the same parent.
-1. **One benchmark-feature check** (review 26 Q1 → 1a **[review]**; passed over
-   1b, separate invocations and a third artifact: two build configurations and
-   two producers for one feature). `scripts/verify_plan.py` describes the
-   `benchmark`-feature build once with required tests keyed by nextest binary ID
-   (the allocation integration test and `managym::example/bench_footprint`).
-   One nextest invocation selects both, and the shared pass parser requires
-   each exact pass in that invocation's JUnit. CI replaces the
-   `allocation-check` and bare `cargo test --example bench_footprint` steps with
-   it and uploads `rust-benchmark-junit` (renaming `rust-allocation-junit`;
-   past runs keep theirs). The card guard keeps reading the suite report.
-   Local plans route `managym/examples/bench_footprint.rs` and
-   `benchmark_footprint.rs` edits to the footprint test, and shared build-policy
-   edits (nextest config, `Cargo.lock`, feature manifest) to both.
-   Fixtures: footprint assertion broken (exit 100, report holds failure plus
-   allocation pass, no local receipt); footprint `#[ignore]`d while allocation
-   passes (must fail, today exits 0); repair in a fresh store records both passes.
-2. **CI scheduling.** Drop the two-job Cargo cap from the CI benchmark command
-   (hosted default, as the suite and the pre-branch command use); keep it in the
-   local verifier. `lf sync main` first so the PR and main share a parent.
-3. **Timing.** Record build, test and whole-job time for Ubuntu Rust Tests on the
-   synced head with a comparable cache state, beside main's run at the same
-   parent. If the ordinary suite alone exceeds 480 s on main too, record that as
-   main's budget defect (Deferred), not this Task's; otherwise find which of the
-   branch's gate changes (`--ignore-default-filter`, split steps) costs the time.
-   Hold scratch-only pushes until the timing run completes.
+### Pass 30 — Done (review 26)
+
+- `501ddd263`, `528413a38` run both exact benchmark witnesses in one nextest
+  invocation (Q1 → 1a **[review]**) and publish `rust-benchmark-junit`. Local
+  footprint edits select the footprint witness, shared build-policy edits
+  select both, and local Cargo builds keep the two-job cap. The broken
+  footprint fixture exited 100 with its failure and the allocation pass. With
+  the footprint ignored, nextest passed allocation and the verifier exited 1
+  for the missing footprint pass. Both fixtures left no local receipt. A repair
+  produced two passes in a fresh report and a local receipt. The real local
+  benchmark check passed in 40.77 wall s (218.71 CPU-s, one-minute load
+  10.07–16.95). Twenty-five focused pytest cases, Ruff, Actionlint and Ubuntu
+  Python Unit passed.
+- Ubuntu Rust Tests passed in **436 s** at `528413a38`, 44 s under the 480 s
+  budget. The main rerun at the synced parent `4433cd324` passed in **444 s**.
+  Both used Ubuntu runner image `20261122.9.1` and exact Rust cache hits for
+  their own keys. Cargo and nextest log times are rounded below. The uploaded
+  PR benchmark report contains the two required passes (0.012 s footprint,
+  0.080 s allocation). [PR run](https://github.com/loopflowstudio/manabot/actions/runs/46852209998/job/143359873811) ·
+  [Main rerun](https://github.com/loopflowstudio/manabot/actions/runs/46847974222/job/143359224022)
+
+  | Ubuntu Rust Tests | Main | PR |
+  |---|---:|---:|
+  | Suite build | 222 s | 234 s |
+  | Suite tests | 135 s | 110 s |
+  | Benchmark build | 64 s | 67 s |
+  | Benchmark tests | 0.07 s | 0.08 s |
+  | Whole job | 444 s | 436 s |
+
+  The benchmark build fell from Pass 29's 102 s to 67 s. Pass 29 used a
+  restore-key cache hit, so the difference cannot isolate the job-cap change.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
