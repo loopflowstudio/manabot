@@ -4689,6 +4689,99 @@ fn foundations_5e_uncharted_voyage() {
 }
 
 #[test]
+fn uncharted_voyage_and_surveil_each_keep_compact_last_known_token_copy() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{choose_mode, pass_until, spend_named},
+    };
+    use managym::{
+        agent::{
+            action::ActionSpaceKind, observation::Observation, observation_layout::relation,
+            observation_rows::InputRows,
+        },
+        cards::tokens::{name_value, TokenKind},
+        state::game_object::ObjectKind,
+    };
+
+    let viewer = PlayerId(0);
+    let mut s = five_color_setup(&["Uncharted Voyage", "Ran and Shaw", "Waterbending Lesson"]);
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Waterbending Lesson");
+    }
+    cast(&mut s, "Ran and Shaw");
+    for _ in 0..2 {
+        spend_named(&mut s, |label| label == "Spend {R} (expires at step end)");
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, "Ran and Shaw")
+        .into_iter()
+        .find(|id| s.game().state[card_of(&s, *id)].kind() == ObjectKind::Token)
+        .expect("nonlegendary token copy");
+    let object = card_of(&s, token);
+    let definition = s.game().state[object].definition_id.0;
+    cast(&mut s, "Uncharted Voyage");
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(s.game().object_lki(object).unwrap().copiable.is_some());
+
+    let observation = Observation::for_player(s.game(), viewer);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    let label = |name| (TokenKind::Text as u16, name_value(name));
+    let reads: Vec<_> = observation
+        .continuation
+        .iter()
+        .enumerate()
+        .filter_map(|(index, frame)| {
+            let tokens = &frame.effect_execution;
+            let start = tokens
+                .iter()
+                .position(|&token| token == label("pre-event object"))?;
+            let slot = tokens[start + 1].1;
+            assert_eq!(
+                frame.effect_execution_references[slot as usize - 1].definition,
+                Some(definition)
+            );
+            assert!(rows
+                .rows("relations")
+                .iter()
+                .any(|row| row[relation::KIND] == 10.0
+                    && row[relation::FRAME] == (index + 1) as f32
+                    && row[relation::ORDINAL] == slot as f32
+                    && row[relation::REFERENCE_DEFINITION] == (definition + 1) as f32));
+            Some((index, frame))
+        })
+        .collect();
+    let [(parent_index, parent), (_, child)] = reads.as_slice() else {
+        panic!("expected parent and child last-known occurrences");
+    };
+    assert_eq!(child.parent, Some(*parent_index));
+    for frame in [parent, child] {
+        let tokens = &frame.effect_execution;
+        assert!(tokens.contains(&label("last known characteristics")));
+        assert!(tokens.contains(&label("copy exceptions")));
+        assert!(tokens.contains(&(
+            TokenKind::Variant as u16,
+            name_value("Modification::Nonlegendary"),
+        )));
+        assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+    }
+
+    let pending = s.game().decision_context(viewer).unwrap().pending;
+    assert_eq!(
+        pending
+            .iter()
+            .filter(|line| line.starts_with("Last known Ran and Shaw:"))
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn foundations_5f_ambush_wolf() {
     use crate::support::game::plant_in_graveyard;
     use crate::support::inspect::{keywords, permanent_named, zone_of};

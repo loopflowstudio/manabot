@@ -405,8 +405,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   (the last flag is always "above the size", never a real value), a count or
   number stored in tenths reads `steps:8`. Scaled player mana pools keep one
   scalar (`as_is`), and unscaled mana reads `log`. Every `rank` is rank / 128
-  independent of fact and effect capacity, references are gathered and ids
-  looked up. No category or index reaches a projection as a magnitude. A new
+  independent of fact and effect capacity. Gather references and look up ids
+  before projection. When compacting policy facts, keep the facts each frame
+  reads in that frame unless an explicit gather supplies them from elsewhere.
+  No category or index reaches a projection as a magnitude. A new
   column declares its kind (`scale` when the encoder divides it, `size` for a
   category); add no Python column table and no per-backend scaling. The one
   table is `PLACED_READINGS` (`manabot/policy/readings.py`): validity flags,
