@@ -49,6 +49,10 @@ pub(crate) struct HiddenCommitments {
     /// Read at the root: a dealt world puts other objects on top, and the
     /// retained slots still name the root's objects.
     inspections: BTreeMap<ObjectId, Vec<InspectionSlot>>,
+    /// Inspected library tops whose moves wait on an entry choice: the
+    /// entrants and the rest, top first, as the root holds them. A dealt
+    /// world puts each group back on top in this order once rebound.
+    inspected_groups: Vec<(PlayerId, Vec<ObjectId>)>,
 }
 
 /// A selection a retained card must still satisfy, with the exact source
@@ -690,6 +694,18 @@ impl Game {
                 }
             }
         }
+        // An inspection whose entrants wait on an entry choice keeps the
+        // entrants and the rest bound jointly to the inspected positions.
+        for (owner, group) in self.inspected_groups(viewer) {
+            let facts = self.library_facts(owner, viewer);
+            for (position, object) in group.iter().enumerate() {
+                slots.entry(*object).or_default().push(InspectionSlot {
+                    owner,
+                    positions: 0..group.len(),
+                    definition: facts.get(&position).copied(),
+                });
+            }
+        }
         let mut library_facts = [None, None];
         for batch in self.pending_batches() {
             // Top departures commit in proposal order. Count exposed movers
@@ -714,6 +730,55 @@ impl Game {
             }
         }
         slots
+    }
+
+    /// The top cards a look-and-select inspected while its picks' entry
+    /// waits on a replacement choice (a Clone's copy) and the rest wait for
+    /// the bottom: the waiting entrants and the rest, in library order, top
+    /// first. Only libraries hidden from `viewer` are sampled.
+    fn inspected_groups(&self, viewer: PlayerId) -> Vec<(PlayerId, Vec<ObjectId>)> {
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Vec::new();
+        };
+        suspended
+            .continuation()
+            .into_iter()
+            .filter_map(|part| {
+                let ResolutionRef::Frame(frame) = part else {
+                    return None;
+                };
+                let FrameCompletion::LibraryBottom {
+                    player, objects, ..
+                } = &frame.completion
+                else {
+                    return None;
+                };
+                let owner = *player;
+                if self.shares_information(viewer, owner)
+                    || self.inspects_zone(viewer, owner, ZoneType::Library)
+                {
+                    return None;
+                }
+                let entrants = frame.batch.iter().flat_map(|batch| {
+                    batch
+                        .pending_movers()
+                        .filter(|(_, zone, ..)| *zone == ZoneType::Library)
+                        .map(|(object, ..)| object)
+                });
+                let members: Vec<_> = entrants.chain(objects.iter().copied()).collect();
+                let group: Vec<_> = self
+                    .library_from_top(owner)
+                    .take(members.len())
+                    .filter(|object| members.contains(object))
+                    .collect();
+                debug_assert_eq!(
+                    group.len(),
+                    members.len(),
+                    "the inspected cards stay on top until the entry finishes"
+                );
+                Some((owner, group))
+            })
+            .collect()
     }
 
     fn inspection_slot_matches(
@@ -991,6 +1056,7 @@ impl Game {
             slots,
             minimums,
             inspections: self.inspection_slots(viewer),
+            inspected_groups: self.inspected_groups(viewer),
         }
     }
 
@@ -1475,6 +1541,14 @@ impl Game {
             *self.state.suspended_decision_mut() = Some(suspended);
         }
         self.repin_library_inspections(commitments.viewer);
+        for (owner, group) in &commitments.inspected_groups {
+            for object in group.iter().rev() {
+                let object = rebinding.objects.get(object).copied().unwrap_or(*object);
+                self.state
+                    .zones
+                    .reposition(ZoneType::Library, *owner, object, usize::MAX);
+            }
+        }
         self.library_knowledge_holds(commitments.viewer)
     }
 

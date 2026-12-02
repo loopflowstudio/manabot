@@ -1295,6 +1295,7 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(library(&s, 0).ends_with(&[drake, clone]));
     let mut fork = s.clone();
+    let mut sampled = s.clone();
     for s in [&mut s, &mut fork] {
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(s);
@@ -1302,6 +1303,22 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
         assert!(permanent_of(s, clone).is_some());
     }
     assert_eq!(library(&s, 0), library(&fork, 0));
+
+    // The opponent never saw the inspected cards, but a world it samples
+    // keeps them where they were: the public entrant on top and an unseen
+    // card beneath it, which is the card that goes to the bottom.
+    sampled.game_mut().determinize(PlayerId(1), 0).unwrap();
+    let top = library(&sampled, 0);
+    assert_eq!(top.last(), Some(&clone), "the entrant keeps its place");
+    let beneath = top[top.len() - 2];
+    assert!(sampled.choose_target(Target::Permanent(ogre)));
+    settle(&mut sampled);
+    assert!(permanent_of(&sampled, clone).is_some());
+    assert_eq!(
+        library(&sampled, 0).first(),
+        Some(&beneath),
+        "the inspected rest"
+    );
 }
 
 /// A pick waiting in a private look-and-select stays a pick of the resolving
