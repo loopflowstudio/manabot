@@ -159,9 +159,11 @@ select all card test targets. Rules, state and test-support edits also select
 the representative rules and cross-layer checks. Shared observation
 construction, encoding, effect projection and runtime vocabulary edits
 select the observability card target and the focused observation Rust and
-Python checks. Continuation, shared-effect, effect-execution and runtime
-vocabulary edits also select the Python effect-token and admission checks.
-Binding, policy input and other agent edits follow their own routes.
+Python checks. This includes native decision-memory and policy-history row
+producers. Continuation, shared-effect, effect-execution and runtime vocabulary
+edits also select the Python effect-token and admission checks. The Python
+layout binding selects the named-layout and capacity checks after rebuilding the
+extension. Other binding, policy input and agent edits follow their own routes.
 Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
@@ -191,9 +193,14 @@ configuration for each run's JUnit report. It checks the report for each
 required Rust test and at least one pass per affected card module in its
 owning binary. This applies to whole-binary and shared filters.
 
-Each invocation of `run` executes the selected checks and can benefit from
-warm builds. `.cache/verify-plan.json` records the resolved base commit, HEAD,
-Git-visible checkout digest, plan, commands, result and elapsed time. It records
+Retries reuse warm build artifacts and execute the selected checks again, even
+on an identical Git tree. The checkout digest cannot identify the prepared
+Python and native runtime. In the warm LEA sample, the Rust checks took less
+than a second. [Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
+
+`.cache/verify-plan.json` records the resolved base commit, HEAD,
+Git-visible checkout digest, plan with required Rust and card test names,
+commands, result and elapsed time. It records
 each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
 with any passing test counts as passed. The runner prints the skipped and
 no-tests paths alongside a passing run. Failed or interrupted runs, empty plans

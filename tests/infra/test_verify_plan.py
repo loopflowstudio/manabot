@@ -635,7 +635,20 @@ def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
         commit(root)
     source.write_text(behavior + EFFECT_WITNESS_SOURCE)
     verify_plan.run(root, "HEAD")
-    assert json.loads(receipt.read_text())["result"] == "passed"
+    result = json.loads(receipt.read_text())
+    assert result["result"] == "passed"
+    assert result["plan"]["rust"] == [
+        {
+            "selections": [
+                {
+                    "target": "observability",
+                    "modules": ["observability"],
+                    "whole": False,
+                    "required_tests": [EFFECT_WITNESS],
+                },
+            ],
+        },
+    ]
     report.unlink()
     subprocess.run(command, cwd=workspace, check=True)
     card_tests.check_catalog(root, report)
@@ -691,8 +704,10 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
 @pytest.mark.parametrize(
     ("path", "effect_projection"),
     (
+        ("managym/src/agent/decision_memory.rs", False),
         ("managym/src/agent/observation.rs", False),
         ("managym/src/agent/observation_rows.rs", False),
+        ("managym/src/agent/policy_history.rs", False),
         (CONTINUATION_SOURCE, True),
         ("managym/src/agent/shared_effects.rs", True),
         ("managym/src/agent/effect_execution.rs", True),
@@ -772,6 +787,21 @@ def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
         verify_plan.VECTOR_SNAPSHOTS,
         "tests/env/test_game_snapshot.py",
     }
+
+
+def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
+    card_checkout: Path,
+) -> None:
+    plan = verify_plan.build_plan(
+        card_checkout, ("managym/src/python/layout_bindings.rs",)
+    )
+
+    assert plan.wider == plan.rust == ()
+    assert plan.python == (
+        "tests/env/test_named_observation_layout.py",
+        "tests/verify/test_native_buffer_capacities.py",
+    )
+    assert plan.extension_command() is not None
 
 
 @pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))

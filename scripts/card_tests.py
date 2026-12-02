@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -55,11 +55,17 @@ class CardTestSelection:
     target: str
     modules: tuple[str, ...]
     whole: bool = False
+    required_tests: tuple[str, ...] = field(init=False)
 
-    @property
-    def required_tests(self) -> tuple[str, ...]:
-        return tuple(
-            name for module in self.modules for name in EXACT_CARD_TESTS.get(module, ())
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "required_tests",
+            tuple(
+                name
+                for module in self.modules
+                for name in EXACT_CARD_TESTS.get(module, ())
+            ),
         )
 
     def filterset(self) -> str:
