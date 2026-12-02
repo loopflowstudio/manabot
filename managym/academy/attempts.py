@@ -314,6 +314,7 @@ class AttemptStore:
         finished: bool,
         players: list[RecordedPlayer],
         origin: str | None = None,
+        ended_at: str | None = None,
     ) -> None:
         config = trace["config"]
         ending = trace["end_reason"] if finished else None
@@ -352,10 +353,12 @@ class AttemptStore:
                     attempt,
                     PROCESS_ID,
                     trace["timestamp"],
-                    datetime.now(timezone.utc).isoformat() if finished else None,
+                    (ended_at or datetime.now(timezone.utc).isoformat())
+                    if finished
+                    else None,
                     status,
                     ending,
-                    hex(config["seed"]),
+                    hex(seed) if (seed := config["seed"]) is not None else None,
                     trace["winner"] if ending == "game_over" else None,
                     revision,
                     world_json,

@@ -463,8 +463,15 @@ class Recording:
                 for row in payload["events"]
                 for event in row.get("presentation", [])
             ]
-            self.tracks[0] = events
-            self.track_revisions[0] = [event.to_revision for event in events]
+            self.tracks[self.starting_human_seat] = events
+            self.track_revisions[self.starting_human_seat] = [
+                event.to_revision for event in events
+            ]
+        decisionless = not self.replay and not any(
+            event.get("action") is not None for event in payload["events"]
+        )
+        if decisionless:
+            self.positions.append(Position("start", "state", 0))
         for i, event in enumerate(payload["events"]):
             row = decisions.get(i)
             if row and (
@@ -481,10 +488,11 @@ class Recording:
                         row,
                     )
                 )
-            elif not self.replay:
+            elif not self.replay and event.get("action") is not None:
                 self.positions.append(Position(f"legacy-choice:{i}", "choice", i))
             self.positions.append(Position(f"after:{i}", "consequences", i, row))
-        self.positions.append(Position("latest", "state", len(payload["events"])))
+        if not decisionless:
+            self.positions.append(Position("latest", "state", len(payload["events"])))
         self.by_key = {position.key: position for position in self.positions}
         self.decisions = decisions
         # Revision joins come from retained decisions/events, never ordinals.
@@ -579,7 +587,7 @@ class Recording:
             return position.decision.presentation_cursor
         track = self.tracks.get(viewer, [])
         if position.kind == "state":
-            return len(track)
+            return 0 if position.key == "start" else len(track)
         revision = self.revisions.get(position.event_index)
         if revision is None:
             # A legacy no-event transition has no semantic coordinates.
@@ -649,6 +657,8 @@ class Recording:
         if position.kind != "consequences":
             return None
         source = self.payload["events"][position.event_index]
+        if source.get("action") is None:
+            return source.get("action_description")
         if source.get("auto"):
             return f"Auto: {source.get('action_description')}"
         return self._narration(position.event_index)

@@ -312,7 +312,7 @@
         : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : `${saidOf(index.winner)} wins`}`
           : index.status === 'active' ? index.watch ? atLiveEdge ? 'Waiting at the live edge' : 'Live Watch · reading saved recording' : 'In progress · the moves so far'
             : 'Stopped · saved recording only');
-  const sourceLabel = $derived(index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
+  const sourceLabel = $derived(index?.source_kind === 'mtg_arena_log' ? 'MTG Arena log' : index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
     : index?.source_kind ? 'Evaluation game' : index?.watch && !index.record_stop ? 'Watch' : 'Recorded game');
   const perspectiveText = $derived(!current ? ''
     : current.kind === 'choice' && current.decision

@@ -33,6 +33,7 @@ from managym.academy.deck_pools import (
     resolve_deck_pool,
     set_deck_pools,
 )
+from managym.arena_log_reader import ArenaLogGame, state_messages
 from managym.disclosure import DecklistDisclosure
 from managym.policy import (
     Policy,
@@ -54,19 +55,19 @@ if TYPE_CHECKING:
 
 _ACTIVE_LOCK = threading.Lock()
 _DECK_SUFFIXES = {".txt", ".dek"}
-_TRACE_SUFFIXES = {".json", ".jsonl", ".gz"}
+_TRACE_SUFFIXES = {".json", ".jsonl", ".log", ".gz"}
 
 
 @dataclass(frozen=True)
 class RecordedGame:
     index: int
-    seed: int
+    seed: int | None
     stream: int
     players: tuple[str, str]
     decisions: int
     ended: str
     digest: str
-    _record: dict[str, Any] = field(repr=False, compare=False)
+    _record: dict[str, Any] | ArenaLogGame = field(repr=False, compare=False)
 
 
 class AcademyLaunchError(ValueError):
@@ -101,7 +102,7 @@ def _file_hint(value: str, suffixes: set[str]) -> str:
 
 
 def read_games(path: Path) -> list[RecordedGame]:
-    """Read a JSON, JSONL or gzip game file without altering its retained bytes."""
+    """List the games inside a recorded game file or Arena log."""
     if path.is_dir():
         games: list[RecordedGame] = []
         for child in sorted(path.glob("*.jsonl")):
@@ -123,6 +124,22 @@ def read_games(path: Path) -> list[RecordedGame]:
         if data.startswith(b"\x1f\x8b"):
             data = gzip.decompress(data)
         source = data.decode("utf-8")
+        if path.name.removesuffix(".gz").endswith(".log"):
+            from managym.academy.arena_watch import PLAYERS, game_digest
+
+            return [
+                RecordedGame(
+                    index=index,
+                    seed=None,
+                    stream=index,
+                    players=PLAYERS,
+                    decisions=0,
+                    ended="complete" if game.complete else "interrupted",
+                    digest=game_digest(game),
+                    _record=game,
+                )
+                for index, game in enumerate(state_messages(source))
+            ]
         try:
             value = json.loads(source)
             records = value if isinstance(value, list) else [value]
@@ -182,7 +199,7 @@ def read_games(path: Path) -> list[RecordedGame]:
     except (ValueError, KeyError, TypeError, OSError, EOFError) as exc:
         raise AcademyLaunchError(
             "replay.unreadable",
-            f"{path}: {exc}. Supply a managym game record or a retained evaluation command trace.",
+            f"{path}: {exc}. Supply a recorded game file or an MTG Arena log.",
         ) from exc
 
 
@@ -527,6 +544,15 @@ class Academy:
         if isinstance(source, Path):
             selected = _select_game(source, game)
             try:
+                if isinstance(selected._record, ArenaLogGame):
+                    from managym.academy.arena_watch import persist_game
+
+                    trace = persist_game(
+                        AttemptStore(self.traces_dir / "play.sqlite"),
+                        selected._record,
+                        selected.digest,
+                    )
+                    return Launched(f"{self.url}/replay?{urlencode({'trace': trace})}")
                 imported = import_game(selected._record)
             except HTTPException as exc:
                 if exc.detail == "arena_import_unavailable":

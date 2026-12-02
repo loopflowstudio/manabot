@@ -4617,7 +4617,7 @@ def get_recording_index(
         "played_from": _played_from_index(payload),
         "source_kind": "play"
         if recording.completed_mirror
-        else opponent.get("source_kind"),
+        else payload.get("source_kind", opponent.get("source_kind")),
         "opponent": payload["config"].get("opponent"),
         "opponent_checkpoint": provenance,
         "watch": recording.watch,
