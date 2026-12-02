@@ -48,3 +48,9 @@
   intermediate `EffectValue` spellings have dispositions in the same table.
 - The parent's current plan and fixture-refresh decisions are recorded at
   `4a40b83a8:scratch/plan.md` and `4a40b83a8:scratch/questions.md`.
+
+## Sync onto MTG-543 at `7420322e6`
+
+- Kept MTG-622's plan at the shared path. The incoming commits update only
+  MTG-543's Pass 12 notes. Its cast-window verification and MTG-589 integration
+  direction are at `7420322e6:scratch/plan.md`.
