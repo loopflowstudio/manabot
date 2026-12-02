@@ -31,14 +31,7 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 13 (`1600e9a85`, review 10 / questions.md #30, #32): `InspectChoice` `line` (line id + segment, scope `presentation.scope|branch`) and `offered` (label + decision revision; a past board shows none) replace `name`; `inspect.ts::inspected` reads `historyLine` from the rail's history; Rail passes the line, not the label. Passing: vitest view/inspect/recent (rewind, forward, rotate, other-track, other-branch, offered lifetime), svelte-check. Not run: mounted Watch rewind (no component-mount harness). Last planned Academy pass.
 
-## Next: pass 14 (review 11, questions.md #33–#35)
-
-Both findings are residue of pass 13 on this branch; no engine, wire or policy change.
-
-1. **Offered pin resolves against the decision on screen.** `Board.svelte::previewTray`/`previewDecisionCard` keep a candidate reference (offer or group-item identity already bound to the frame) instead of a copied label + revision; `inspect.ts::inspected` looks it up in the shown tray/grouped panel (`view.ts::trayItem` gives the sideboard row with `text_box`). No shown decision → empty dock; returning to the same decision restores it with its text; private arrangement labels stay usable while their group supplies them. Regression: Learn recording, both Lessons pinned at revision 60, Previous to `after:59` (same revision, no prompt, zero offers) → empty; Next → restored with rules text. Replace the `view.test.ts` witness that injects `decision: null` with one through the production calculation.
-2. **History scope comes with the history the rail displays.** `replay/+page.svelte` already chooses whole-recording history vs a viewer prefix; pass the scope identity with that history instead of `Board.svelte::historyScope` deriving it from the presentation viewer. Watch stays scoped to its viewer, branches stay isolated. Regression: non-Watch replay, change recorded viewer with `index.history` retained → "Play Island" pin stays.
-
-Checks: vitest view/inspect/recent, svelte-check. Mounted Replay check if a harness is reachable; otherwise note it.
+- Pass 14 (`905a54af4`, review 11 / questions.md #33, #35): offered pins keep the tray candidate or group item id and resolve against `inspect.ts::offeredCards` of the shown tray/panel (`TrayItem.candidate` carries the sideboard row with `text_box`); Board's `history` prop is `{ turns, scope }`, scope from `replay.ts::historyScope` (presentation track for Watch/Study, whole recording, or move log). Passing: vitest view/inspect/recent/replay (Learn rewind at same revision → empty, forward → text; recorded-viewer change keeps "Island" pin), svelte-check. Not run: mounted Replay (no component-mount harness). All planned passes built.
 
 ## Remaining (review/CI)
 

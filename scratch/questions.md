@@ -123,3 +123,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 33. **A Lesson pin returns with its original decision** (review 11 Q1, recommended): pin the candidate reference, resolve against the displayed decision; empty panel → empty dock. Alternative: clear permanently at first rewind, which loses the round trip.
 34. **Keyboard reach for names in jump rows deferred to its own Task** though review 11 filed it as this work: jump rows were non-focusable on main. Recommended direction (Q2): keep the jump, make each name reachable. Marked for ship-review.
 35. **History pin follows the history source the rail selected** (review 11 Q3, recommended), replacing #32's presentation-scope assumption. Alternative: clear on every viewer change.
+
+## Pass 14 (2026-12-02)
+
+36. **Offered pins share one id space for tray candidates and group items.** The tray and a grouped panel are never shown together (`trayShown` excludes both groups), so `offeredCards` returns one list. #32 is superseded by #35 as built (`replay.ts::historyScope`).
