@@ -1,8 +1,10 @@
 # MTG-589 Comprehensive Rules examples report
 
-MTG-588's first runs, consumer checks, compression checks and follow-on
-grouping are recorded at `9b92aadc4:scratch/report.md` (PR #684). Its QA
-run used MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
+MTG-588's first runs, consumer checks, compression checks, publication checks
+and follow-on grouping are recorded at `7873b46a9:scratch/report.md` (PR #684).
+The publication checks cover the Linux `Game` size fix, Academy fixture
+refresh, and paired Engine Budget timing result for MTG-588. Its QA run used
+MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
 
 The inherited `cr-examples` receipts record the MTG-588 catalog. Pass 4
 refreshes them with MTG-589's catalog.

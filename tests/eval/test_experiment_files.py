@@ -39,6 +39,7 @@ from experiments import (
     belief,
     collection_overlap,
     elemental,
+    fdn_vs_fdn_tla,
     llm_claude,
     mana_taps,
     opponent_memory,
@@ -81,6 +82,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD", "--updates", "2", "--hours", "1", "--usd-per-run", "1"),
         {"elemental": 1},
     ),
+    (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
     (
         seat_comparison,
         ("--revision", "HEAD"),
@@ -164,6 +166,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "elemental",
         "etude_execution",
+        "fdn_vs_fdn_tla",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",

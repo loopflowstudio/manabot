@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 
-use super::{GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone};
+use super::{
+    validate_edit_card, GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone,
+};
 use crate::{
     agent::{
         observation::Observation,
         policy_history::{HistoryReference, HISTORY_LIMIT},
     },
+    cards::content_pack::default_content_pack,
     flow::{
         card_capture::{snapshots, CaptureMode, CardCapture},
         cast_permission::PlayGrant,
@@ -28,6 +31,16 @@ use crate::{
 
 const HERO: PlayerId = PlayerId(0);
 const OPPONENT: PlayerId = PlayerId(1);
+
+#[test]
+fn battlefield_edit_accepts_fixture_fronts_only() {
+    let pack = default_content_pack();
+    assert!(validate_edit_card(pack, "Kelp Hollow", None).is_ok());
+    assert!(validate_edit_card(pack, "Tidal Haven", None)
+        .unwrap_err()
+        .0
+        .ends_with("is not a front-face card"));
+}
 
 fn game() -> Game {
     let deck = [
@@ -345,7 +358,11 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
 fn enable_exposure_and_statistics(game: &mut Game) {
     let initial = snapshots(game);
     game.statistics = Some(Box::new(Statistics::new(&initial, true)));
-    game.card_capture = Some(CardCapture::new(game, initial, CaptureMode::Exposure));
+    game.card_capture = Some(Box::new(CardCapture::new(
+        game,
+        initial,
+        CaptureMode::Exposure,
+    )));
 }
 
 #[test]

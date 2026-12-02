@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     agent::action::Action,
+    cards::{deck_admission::deck_definition, world_pool},
     flow::{
         decision::{Decision, EffectFrame, ResolutionCastOffer, SelectionOrigin},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
@@ -787,6 +788,10 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
     assert_eq!(classes[0].kind, "foretold");
     assert_eq!(classes[0].count, 1);
     assert!(classes[0].candidates.contains(&"Sozin's Comet".to_string()));
+    for candidate in &classes[0].candidates {
+        let row = deck_definition(world_pool(), candidate).unwrap();
+        assert!(is_foretell_bearer(row.card_def_id));
+    }
     assert!(classes[0]
         .candidates
         .windows(2)
