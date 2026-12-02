@@ -113,3 +113,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 30. **A history pin restores when the same viewer, branch, line and segment are shown again** (review 10 Q1, recommended). Alternative: clear permanently at the first missing stop, which loses the selection on a round trip.
 31. **Continuation race deferred to its own Task** though review 10 filed it as this work: `seeLine` and Study entry are unchanged from main apart from the `branch` key. Recommended direction for that Task: the first selection wins and both entry controls show the pending read (review Q2). Alternative: fold into pass 13. Marked for ship-review.
+
+## Pass 13 (2026-12-02)
+
+32. **History scope is the presentation track's own scope plus the Board branch** (`live:<match>`, `replay:<id>:viewer:<seat>`). A non-Watch recording whose rail reads `index.history` still keys by the acting viewer's presentation scope, so stepping to a position of the other acting seat blanks the pin until that seat's positions return. Alternative: give Board an explicit history-scope prop from each page.
