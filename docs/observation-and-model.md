@@ -726,6 +726,12 @@ are the layout (`managym.observation_layout()` publishes logical column names
 and kinds, and `ObservationLayout.csr_fields` publishes packed CSR record
 dtypes).
 
+`ObservationBatch.from_bytes` also reads the v11 layout from before the
+Comprehensive Rules examples added these fields. Loaded rows have unrestricted
+name groups, zero previous-turn casts and exhaust activations, and no
+recorded double-faced orientation or chosen opponent. They can be gathered
+with live rows using the same layout.
+
 | Key | Default shape (`ObservationLimits` field) | Holds |
 | --- | --- | --- |
 | `agent_player`, `opponent_player` | 1 × 76 | Player state and public game disclosure |

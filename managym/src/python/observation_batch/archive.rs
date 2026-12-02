@@ -1,13 +1,16 @@
 //! A JSON header binds the configuration and packed schema. In table-name order,
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
+//! Pre-rules-examples v11 rows load with unrestricted name groups, zero
+//! previous-turn casts and exhaust activations, no recorded physical face
+//! orientation, and no chosen-opponent facts.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout,
+        detail, effect, fact, history, member, name, permanent, relation, turn_state, ArrayLayout,
         ObservationLayoutConfig, Storage,
     },
     observation_limits::ObservationLimits,
@@ -107,6 +110,29 @@ fn schema(layout: &ObservationLayout) -> String {
         .expect("native schema serializes");
     }
     format!("{:x}", digest.finalize())
+}
+
+fn pre_rules_examples_layout(layout: &ObservationLayout) -> ObservationLayout {
+    let mut saved = layout.clone();
+    for (key, width) in [
+        ("name_candidates", name::ARTIFACT_ONLY),
+        ("player_turn_state", turn_state::SPELLS_CAST_LAST_TURN),
+        ("agent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
+        ("opponent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
+    ] {
+        let array = saved.arrays.get_mut(key).unwrap();
+        array.columns.truncate(width);
+        *array.shape.last_mut().unwrap() = Some(width);
+        saved.packed.get_mut(key).unwrap().stride = array
+            .packed_fields(key)
+            .iter()
+            .map(|field| field.storage.bytes())
+            .sum();
+    }
+    let facts = saved.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
+    facts.row_kind_names.remove("chosen_opponent");
+    saved
 }
 
 pub(super) fn encode<'py>(
@@ -275,16 +301,10 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
-    // Format 1 originally packed four name fields. Read its stride first,
-    // then append the unrestricted flag to each row in the returned batch.
     let legacy = if header.schema == schema(&layout) {
         None
     } else {
-        let mut legacy = layout.clone();
-        let names = legacy.arrays.get_mut("name_candidates").unwrap();
-        names.columns.pop();
-        *names.shape.last_mut().unwrap() = Some(name::ARTIFACT_ONLY);
-        legacy.packed.get_mut("name_candidates").unwrap().stride -= Storage::Uint8.bytes();
+        let legacy = pre_rules_examples_layout(&layout);
         require(
             header.schema == schema(&legacy),
             "incompatible packed observation layout",
@@ -302,7 +322,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     }
     require(input.is_empty(), "trailing observation batch data")?;
     for game in 0..header.batch_size {
-        validate_game(&tables, game, layout.config.policy_history)?;
+        validate_game(&tables, game, saved)?;
     }
     let tables = tables
         .into_iter()
@@ -311,10 +331,13 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
             let values = if stride == table.stride {
                 PyBytes::new_bound(py, table.values)
             } else {
-                let mut values = Vec::with_capacity(table.values.len() / table.stride * stride);
-                for row in table.values.chunks_exact(table.stride) {
-                    values.extend_from_slice(row);
-                    values.push(0);
+                let mut values = vec![0; table.values.len() / table.stride * stride];
+                for (source, row) in table
+                    .values
+                    .chunks_exact(table.stride)
+                    .zip(values.chunks_exact_mut(stride))
+                {
+                    row[..table.stride].copy_from_slice(source);
                 }
                 PyBytes::new_bound(py, &values)
             };
@@ -339,7 +362,8 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
 
 type Tables<'a> = BTreeMap<&'a str, Table<'a>>;
 
-fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult<()> {
+fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyResult<()> {
+    let policy_history = saved.config.policy_history;
     let count = |key: &str| tables[key].range(game).len();
     require(
         count("agent_player") == 1
@@ -448,8 +472,13 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     }
     let mut program = None;
     let facts = &tables["facts"];
+    let fact_kinds = &saved.arrays["facts"].row_kinds;
     for row in facts.rows(game) {
         let code = facts.integer(row, fact::KIND);
+        require(
+            u8::try_from(code).is_ok_and(|code| fact_kinds.contains_key(&code)),
+            "invalid fact kind",
+        )?;
         let kind = FactKind::ALL
             .iter()
             .find(|k| **k as i32 == code)

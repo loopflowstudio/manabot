@@ -85,41 +85,78 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
-def test_archive_reads_name_rows_before_the_artifact_flag(
+def test_archive_reads_pre_rules_examples_v11_rows(
     batch: managym.ObservationBatch,
 ) -> None:
-    def schema(*, legacy_names: bool) -> str:
+    # The stacked base at f0096d010 had these exact packed prefixes.
+    added_fields = {
+        "name_candidates": ("artifact_only",),
+        "player_turn_state": ("spells_cast_last_turn", "exhaust_abilities_activated"),
+        "agent_permanents": ("double_faced_orientation",),
+        "opponent_permanents": ("double_faced_orientation",),
+    }
+
+    def schema(*, legacy: bool) -> str:
         digest = hashlib.sha256()
         packed = batch.layout.csr_fields
         for key, array in sorted(batch.layout.arrays.items()):
             fields = packed.get(key, [("value", "uint8", 0)])
             shape = array["shape"]
-            if legacy_names and key == "name_candidates":
-                fields = fields[:-1]
-                shape = [*shape[:-1], len(fields)]
-            descriptor = (key, array["axes"], shape, fields, array["row_kind_names"])
+            kinds = dict(array["row_kind_names"])
+            if legacy and key in added_fields:
+                count = len(added_fields[key])
+                assert (
+                    tuple(name for name, _, _ in fields[-count:]) == added_fields[key]
+                )
+                fields = fields[:-count]
+                shape = [*shape[:-1], shape[-1] - count]
+            if legacy and key == "facts":
+                assert kinds.pop("chosen_opponent") == 21
+            descriptor = (key, array["axes"], shape, fields, kinds)
             digest.update(
                 json.dumps(descriptor, separators=(",", ":"), sort_keys=True).encode()
             )
         return digest.hexdigest()
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
-    assert header["schema"] == schema(legacy_names=False)
-    header["schema"] = schema(legacy_names=True)
-    payload = bytearray()
-    for key, (_, offsets, values) in sorted(batch.tables().items()):
-        payload.extend(offsets)
-        if key == "name_candidates":
-            fields = batch.layout.csr_fields[key]
-            stride = sum(np.dtype(dtype).itemsize for _, dtype, _ in fields)
-            rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
-            assert not rows[:, -1].any()
-            values = rows[:, :-1].tobytes()
-        payload.extend(values)
-    restored = managym.ObservationBatch.from_bytes(
-        seal(json.dumps(header).encode(), payload)
+    assert header["schema"] == schema(legacy=False)
+    header["schema"] = schema(legacy=True)
+    assert header["schema"] == (
+        "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
     )
-    assert restored.tables() == batch.tables()
+    payload = bytearray()
+    expected = batch.tables()
+    for key, (seat_axis, offsets, values) in sorted(expected.items()):
+        payload.extend(offsets)
+        if key in added_fields:
+            fields = batch.layout.csr_fields[key]
+            widths = [np.dtype(dtype).itemsize for _, dtype, _ in fields]
+            stride = sum(widths)
+            old_stride = stride - sum(widths[-len(added_fields[key]) :])
+            rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
+            assert len(rows) > 0
+            prefix = rows[:, :old_stride]
+            values = prefix.tobytes()
+            expected[key] = (
+                seat_axis,
+                offsets,
+                np.pad(prefix, ((0, 0), (0, stride - old_stride))).tobytes(),
+            )
+        payload.extend(values)
+    descriptor = json.dumps(header).encode()
+    restored = managym.ObservationBatch.from_bytes(seal(descriptor, payload))
+    assert restored.layout == batch.layout
+    assert restored.tables() == expected
+    last = batch.batch_size - 1
+    assert (
+        batch.gather([(restored, last), (batch, 0)]).tables()
+        == batch.gather([(batch, last), (batch, 0)]).tables()
+    )
+    with pytest.raises(ValueError, match="truncated"):
+        managym.ObservationBatch.from_bytes(seal(descriptor, payload[:-1]))
+    header["schema"] = "0" * 64
+    with pytest.raises(ValueError, match="incompatible packed observation layout"):
+        managym.ObservationBatch.from_bytes(seal(json.dumps(header).encode(), payload))
 
 
 def test_archive_keeps_the_batch_action_overflow_mode() -> None:
