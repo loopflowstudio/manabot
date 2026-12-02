@@ -1,11 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–11 build native join metadata, archive compatibility,
-retained programs and reference joins, parent and asking-frame context, and
-printed ability, mode and targeting-clause slices. The concept review of
-`03b33ed5d` (`scratch/concept-review.page.html`, commit `ebe08cd60`) found two
-identity gaps in stack recovery; pass 12 closes them. The fresh default still
-goes to ship review under Q3b.
+Status: Passes 1–12 build native join metadata, archive compatibility,
+retained programs and reference joins, parent and asking-frame context,
+printed ability, mode and targeting-clause slices, and complete stack
+associations in text and packed recovery. The capture contract and the
+fresh default go to ship review.
 
 ## Docs
 
@@ -274,7 +273,7 @@ to flipping the fresh default in this PR at ship-review.
 9. **Preserved selectors on missed joins and joined repriced abilities and stacked spell profiles** (`4e3db6454`).
 10. **Stack identity, clause target joins, packed recovery and legacy fact budgets** (`3bdda5cce`).
 11. **Shared text stack association, exact ability targets, legacy grant fact budgets and conditional clause layout** (`e20d71f63`).
-12. **Stack identity in text and one complete association** (next; see below).
+12. **Stack target aliases and complete stack associations** (`e1ff779c5`).
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -498,38 +497,23 @@ prepared player operand gathered the first eligible player with its
 numeric slot zeroed. The TLA preparation control remains for the merge
 revision at ship review.
 
-## Pass 12 (next): stack identity in text and one complete association
+### Pass 12 verification
 
-From review `ebe08cd60` (live probe: Wildheart Invoker activated twice, Bolt
-Bend targets either activation).
+Bolt Bend targeting either Wildheart Invoker activation names S2 or S3 in
+the stack summary and continuation relations. Reordering the frames keeps
+the stack summary and aliases. Historical frames retain positional stack
+recovery and targets without a stack identity use the source.
+Dropping Bolt Bend's frame ID reproduced acceptance with the previous
+extension. The new regression checks the same missing-frame error in
+viewer JSON recovery, text rendering, packed preparation and archive
+recovery. The packed test removes a header join directly from a valid batch.
 
-1. **Text follows the selected stack entry.** `manabot/semantic/text_observation.py`
-   (stack lines, ~L1418) renders `clause N: <fact_reference(target.reference)>`,
-   so choosing stack ID 181 or 180 printed the same `targets clause 1: P1
-   (Wildheart Invoker)`; expected the stack aliases S2 / S3. When
-   `ClauseTarget.stack_object_id` is present, render the target by that stack
-   entry's alias; keep `reference` for witnessless captures and the legacy
-   policy projection. No new capture field. Extend the two-activation test
-   through text rendering and JSON capture recovery (both selections give
-   distinct lines; reordering valid frames keeps aliases and stack order; a
-   witnessless capture still renders the source).
-2. **Completeness lives in the shared association.** `stack_associations`
-   (`managym/src/agent/continuation.rs` ~L1607) accepts a frame set where some
-   frames carry `stack_object_id` and a stack entry has none; only the Python
-   adapter `_stack_frame_indexes` (`managym/src/python/bindings.rs` ~L5239)
-   rejects it ("missing stack frame"). Removing only Bolt Bend's frame ID let
-   native JSON recovery accept the capture and packed preparation turned its
-   slice row 222 into 0. Move the check into `stack_associations`: when any
-   frame ID is present, every stack entry must have exactly one frame, else
-   `invalid continuation stack association`. Keep the historical all-absent
-   branch; do not fill gaps by position. `_stack_frame_indexes` then reads the
-   checked result. Test: drop one frame ID → JSON recovery, packed preparation
-   (`slices.rs`, archive) and text all raise the same error.
+Six focused native tests and the observation field audit passed. Changed
+Rust files pass rustfmt. The workspace check reports existing differences
+outside the pass.
 
-Checks: focused debug Rust for `continuation`/`observability`; rebuild the
-CPython 3.13 dev extension; the demo command plus
-`tests/semantic/test_text_observation.py` and
-`tests/env/test_observation_batch_archive.py`.
+The rebuilt CPython 3.13 dev extension passed all 248 checks in the demo,
+text and archive runs. The standalone public API snapshot and Ruff passed.
 
 ## Pass 4 counterexample (keep as regression)
 

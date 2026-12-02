@@ -1,13 +1,15 @@
-at: e20d71f6392506d0366d9bbbb670e0bd60745ec9
+at: e1ff779c599b8c3465013c9ceac13795a177547b
 first:
   - path: docs/observation-and-model.md
     why: Describes policy reads, capture recovery and legacy budgets
+  - path: managym/README.md
+    why: Documents the stack association required by capture recovery
   - path: manabot/infra/config.py
     why: Selects fresh and saved policy architectures
   - path: managym/__init__.pyi
     why: Declares optional stack identities on frames and targets
   - path: managym/src/agent/continuation.rs
-    why: Owns frame programs, stack identities and clause positions
+    why: Owns frame programs, clause positions and complete stack associations
   - path: managym/src/flow/play.rs
     why: Binds activation program provenance before payment
   - path: managym/src/flow/resolution.rs
@@ -22,16 +24,18 @@ first:
     why: Writes stack joins and the retained program stream
   - path: managym/decision_capture.py
     why: Validates stack associations at text capture admission
+  - path: managym/src/python/bindings.rs
+    why: Shares native stack association checks across capture readers
   - path: manabot/semantic/text_observation.py
-    why: Renders associated frames in public stack order
+    why: Renders public stack order and exact ability target aliases
   - path: managym/src/python/observation_batch/archive.rs
-    why: Validates archived joins and restores historical layouts
+    why: Checks archived stack coverage and restores historical layouts
   - path: managym/src/python/policy_input_bindings.rs
     why: Applies the join reader's combined fact budget
   - path: managym/src/policy_input/projection/records.rs
     why: Routes execution slots and grouped clause targets
   - path: managym/src/policy_input/projection/slices.rs
-    why: Binds printed and retained programs to their rows
+    why: Checks stack coverage while binding printed program rows
   - path: managym/src/policy_input/projection/objects.rs
     why: Uses those bindings when reading numeric selectors
   - path: manabot/policy/prepare.py
@@ -43,7 +47,7 @@ first:
   - path: manabot/verify/decision_memory.py
     why: Exercises packed policy recovery and viewer JSON
   - path: tests/model/test_explicit_joins.py
-    why: Covers stack identity, clause routes and legacy parity
+    why: Covers stack targets, capture admission and legacy parity
   - path: managym/src/flow/target_authority_tests.rs
     why: Covers native ability copies and conditional suspension
   - path: tests/semantic/test_text_observation.py
