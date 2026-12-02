@@ -159,9 +159,8 @@ fn sacrifice_two_blood() -> Option<SacrificeCost> {
     })
 }
 
-fn create_blood() -> Effect {
-    Effect::create_tokens("token.blood", 1)
-}
+/// The Blood token (CR 111.10g) every Blood maker creates.
+const BLOOD: &str = "token.blood";
 
 fn falkenrath_forebear() -> CardDefinition {
     let text_box = "Flying\nThis creature can't block.\nWhenever this creature deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{B}, Sacrifice two Blood tokens: Return this card from your graveyard to the battlefield.";
@@ -186,7 +185,7 @@ fn falkenrath_forebear() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![create_blood()],
+                effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
@@ -216,7 +215,7 @@ fn restless_bloodseeker() -> CardDefinition {
             op: CompareOp::Gt,
             right: Box::new(EffectValue::Fixed(0)),
         }),
-        effects: vec![create_blood()],
+        effects: vec![Effect::create_tokens(BLOOD, 1)],
     };
     CardDefinition {
         key: "vow.restless_bloodseeker",
@@ -670,7 +669,7 @@ fn odric_blood_cursed() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(
-                "token.blood",
+                BLOOD,
                 EffectValue::DistinctKeywords {
                     of: Box::new(ObjectSelector::each_you_control(CardPredicate::creature())),
                     listed,
@@ -769,10 +768,6 @@ const BLOOD_REMINDER: &str =
 const BLOODS_REMINDER: &str =
     "(They're artifacts with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")";
 
-fn create_bloods(count: impl Into<EffectValue>) -> Effect {
-    Effect::create_tokens("token.blood", count)
-}
-
 /// "Whenever you sacrifice a Blood token": only its controller can sacrifice
 /// a permanent (CR 701.21a), matched as it last existed.
 fn you_sacrifice_blood() -> TriggerCondition {
@@ -799,7 +794,7 @@ fn syphon_essence() -> CardDefinition {
                     }),
                     exile: false,
                 },
-                create_blood(),
+                Effect::create_tokens(BLOOD, 1),
             ],
             text_box,
             ..Default::default()
@@ -822,7 +817,7 @@ fn blood_fountain() -> CardDefinition {
             name: "Blood Fountain".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::enters(vec![create_blood()])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 tap_source: true,
@@ -858,7 +853,7 @@ fn bloodcrazed_socialite() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![
-                Ability::enters(vec![create_blood()]),
+                Ability::enters(vec![Effect::create_tokens(BLOOD, 1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
@@ -906,7 +901,7 @@ fn bloodvial_purveyor() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::TriggeringPlayer,
-                        effects: vec![create_blood()],
+                        effects: vec![Effect::create_tokens(BLOOD, 1)],
                     }],
                 },
                 Ability::Triggered {
@@ -943,7 +938,7 @@ fn gluttonous_guest() -> CardDefinition {
             power: Some(1),
             toughness: Some(4),
             abilities: vec![
-                Ability::enters(vec![create_blood()]),
+                Ability::enters(vec![Effect::create_tokens(BLOOD, 1)]),
                 Ability::Triggered {
                     condition: you_sacrifice_blood(),
                     intervening_if: None,
@@ -972,7 +967,7 @@ fn grisly_ritual() -> CardDefinition {
                 Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
                     predicate: CardPredicate::creature_or_planeswalker(),
                 })),
-                create_bloods(2),
+                Effect::create_tokens(BLOOD, 2),
             ],
             text_box,
             ..Default::default()
@@ -997,7 +992,7 @@ fn pointed_discussion() -> CardDefinition {
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(2),
                 },
-                create_blood(),
+                Effect::create_tokens(BLOOD, 1),
             ],
             text_box,
             ..Default::default()
@@ -1023,7 +1018,7 @@ fn vampires_kiss() -> CardDefinition {
                     amount: EffectValue::Fixed(2),
                 },
                 Effect::gain_life(2),
-                create_bloods(2),
+                Effect::create_tokens(BLOOD, 2),
             ],
             text_box,
             ..Default::default()
@@ -1056,22 +1051,17 @@ fn voldaren_bloodcaster() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![
                 // "This creature or another nontoken creature": the source
-                // counts even as a token copy, so it is its own event.
+                // counts even as a token copy.
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
+                        subject: TriggerSubject::ThisOr(Box::new(
+                            TriggerSubject::another_you_control(
+                                CardPredicate::creature().and_not(CardPredicate::token()),
+                            ),
+                        )),
                     },
                     intervening_if: None,
-                    effects: vec![create_blood()],
-                },
-                Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another_you_control(
-                            CardPredicate::creature().and_not(CardPredicate::token()),
-                        ),
-                    },
-                    intervening_if: None,
-                    effects: vec![create_blood()],
+                    effects: vec![Effect::create_tokens(BLOOD, 1)],
                 },
                 // A token is created only by entering the battlefield
                 // (CR 111.1), so "you create" is a Blood token entering
@@ -1145,7 +1135,7 @@ fn belligerent_guest() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![create_blood()],
+                effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
             text_box,
             ..Default::default()
@@ -1215,7 +1205,7 @@ fn blood_petal_celebrant() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![create_blood()],
+                effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
             text_box,
             ..Default::default()
@@ -1247,7 +1237,7 @@ fn bloody_betrayal() -> CardDefinition {
                     stolen(),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 ),
-                create_blood(),
+                Effect::create_tokens(BLOOD, 1),
             ],
             text_box,
             ..Default::default()
@@ -1271,7 +1261,7 @@ fn falkenrath_celebrants() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Menace]),
-            abilities: vec![Ability::enters(vec![create_bloods(2)])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 2)])],
             text_box,
             ..Default::default()
         },
@@ -1293,7 +1283,7 @@ fn lacerate_flesh() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::Creature)),
                 // Excess is measured as the damage is dealt (CR 120.4a).
-                create_bloods(EffectValue::ExcessDamage),
+                Effect::create_tokens(BLOOD, EffectValue::ExcessDamage),
             ],
             text_box,
             ..Default::default()
@@ -1320,7 +1310,7 @@ fn olivias_attendants() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::SourceDealsDamage,
                 intervening_if: None,
-                effects: vec![create_bloods(EffectValue::TriggerDamage)],
+                effects: vec![Effect::create_tokens(BLOOD, EffectValue::TriggerDamage)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
@@ -1351,7 +1341,7 @@ fn sanguine_statuette() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Artifact]),
             abilities: vec![
-                Ability::enters(vec![create_blood()]),
+                Ability::enters(vec![Effect::create_tokens(BLOOD, 1)]),
                 Ability::Triggered {
                     condition: you_sacrifice_blood(),
                     intervening_if: None,
@@ -1394,7 +1384,7 @@ fn vampires_vengeance() -> CardDefinition {
                         CardPredicate::creature().and_not(vampire()),
                     ),
                 ),
-                create_blood(),
+                Effect::create_tokens(BLOOD, 1),
             ],
             text_box,
             ..Default::default()
@@ -1431,7 +1421,7 @@ fn voldaren_epicure() -> CardDefinition {
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 },
-                create_blood(),
+                Effect::create_tokens(BLOOD, 1),
             ])],
             text_box,
             ..Default::default()
@@ -1455,16 +1445,18 @@ fn anje_maid_of_dishonor() -> CardDefinition {
             subtypes: vec!["Vampire".into()],
             power: Some(4),
             toughness: Some(5),
-            // Anje is a Vampire, so "Anje and/or other Vampires" is every
-            // Vampire you control; once each turn, however many enter.
+            // "Anje and/or other Vampires": Anje counts even if an effect
+            // removes her Vampire type; once each turn, however many enter.
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(vampire()),
+                        subject: TriggerSubject::ThisOr(Box::new(
+                            TriggerSubject::another_you_control(vampire()),
+                        )),
                     }),
                 },
                 intervening_if: None,
-                effects: vec![create_blood()],
+                effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
@@ -1511,7 +1503,7 @@ fn bloodtithe_harvester() -> CardDefinition {
             subtypes: vec!["Vampire".into()],
             power: Some(3),
             toughness: Some(2),
-            abilities: vec![Ability::enters(vec![create_blood()])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 sacrifice_source: true,
@@ -1551,7 +1543,7 @@ fn rutstein_mill() -> Vec<Effect> {
         milled(
             CardPredicate::excluding(CardPredicate::creature())
                 .and_not(CardPredicate::card_type(CardType::Land)),
-            "token.blood",
+            BLOOD,
         ),
     ]
 }
@@ -1596,7 +1588,7 @@ fn blood_servitor() -> CardDefinition {
             subtypes: vec!["Construct".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::enters(vec![create_blood()])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
             text_box,
             ..Default::default()
         },
@@ -1624,7 +1616,7 @@ fn ceremonial_knife() -> CardDefinition {
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
                         condition: TriggerCondition::SourceDealsCombatDamage,
                         intervening_if: None,
-                        effects: vec![create_blood()],
+                        effects: vec![Effect::create_tokens(BLOOD, 1)],
                     })),
                 ],
             )],
@@ -1665,7 +1657,7 @@ fn voldaren_estate() -> CardDefinition {
                     mana_cost: ManaCost::parse("{5}"),
                     tap_source: true,
                     cost_reduction_per: Some(vampire()),
-                    effects: vec![create_blood()],
+                    effects: vec![Effect::create_tokens(BLOOD, 1)],
                     ..Default::default()
                 },
             ],

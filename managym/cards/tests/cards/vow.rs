@@ -988,6 +988,33 @@ fn circle_of_confinement_ignores_other_names_and_non_vampires() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
 }
 
+/// Each Circle answers only for the card it exiled (CR 607.2a).
+#[test]
+fn two_circles_each_watch_their_own_exiled_vampire() {
+    let mut s = five_color_setup(&[
+        "Circle of Confinement",
+        "Dominating Vampire",
+        "Restless Bloodseeker",
+    ]);
+    for victim in ["Dominating Vampire", "Restless Bloodseeker"] {
+        let victim = s.force_permanent_on_battlefield(1, victim);
+        crate::support::play::enter_until_target(&mut s, "Circle of Confinement");
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "RRR");
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 1, "Dominating Vampire");
+    crate::support::play::cast_card(&mut s, spell);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the spell and one Circle's trigger"
+    );
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
 fn blood_count(s: &Scenario, player: usize) -> usize {
     s.battlefield_permanents_named(player, "Blood Token").len()
 }
