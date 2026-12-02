@@ -180,3 +180,11 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 43. **Pass 22 target validation.** Preserve Cargo target-directory environment
     overrides for both registered comparison arms. Check the resolved target
     before either arm can write to a target outside its measurement directory.
+
+44. **Nineteenth concept review** (`8a26875f8`): Cargo metadata, nextest and Maturin
+    share the `managym/` working directory, carried in preview and receipt (1a, not
+    passing Cargo config to Maturin separately); one named allocation check owns the
+    `benchmark` feature for verifier and CI (2a, not a parity test); replay edits run
+    the native and Python snapshot witnesses (3a, not the fallback); seeded/cold pairs
+    use the state+TLA edit with the same directed test (4a, not full-verifier pairs).
+    All Pass 23. LOO-1142 stays deferred.

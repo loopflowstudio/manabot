@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–22 are built. Local release acceptance and PR #696
-results are recorded below.
+Status 2026-12-01. Passes 1–22 are built; Pass 23 (from review 19, `8a26875f8`)
+is next. Local release acceptance and PR #696 results are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -246,6 +246,40 @@ Choices are marked **[review]**.
   test pass from nextest's JUnit. The five focused fixtures passed with
   `NEXTEST_STATUS_LEVEL=fail` in 9.30 wall s (8.61 CPU-s, one-minute load 32.81
   to 28.62). Ruff lint and format checks passed.
+
+### Pass 23 — Next (review 19, `8a26875f8`; all four findings Fix here)
+1. **One Cargo working directory for the whole verification** (1a, not separate
+   Cargo config for Maturin). A planned command carries its argv and repo-relative
+   cwd; Cargo metadata, nextest and Maturin run from `managym/`
+   (`scripts/verify_plan.py:411-420` runs Maturin from the root today, `:472-480`
+   nextest from `managym/`); pytest and the extension staging stay at the root with
+   the prepared uv interpreter explicit. Preview, execution and receipt
+   (`:569-575`) use the same cwd. Review's probe: with `managym/.cargo/config.toml`
+   setting `target-dir` and a required rustc flag, `cargo test` from `managym/`
+   passed, `maturin build` from the root failed, from `managym/` passed. Check:
+   reproduce in a disposable fixture (plain and override), a failed dev build keeps
+   the old extension and leaves no receipt, the corrected run writes one.
+2. **One owner for the allocation check's features** (2a, not two invocations
+   kept equal by a test). A named allocation check supplies `--features benchmark`
+   to both the verifier (`verify_plan.py:299-307`) and the CI Rust step
+   (`.github/workflows/ci.yml` `cargo test --locked --features benchmark --test
+   content_pack_clone_allocations`); keep the `--no-default-features` mode and the
+   separate `bench_footprint` example.
+3. **Replay edits select the snapshot witnesses** (3a, not the representative
+   fallback). `managym/src/agent/env/snapshot/replay.rs` and
+   `src/python/snapshot_bindings.rs` share one route selecting the native replay
+   divergence test and `tests/env/test_game_snapshot.py` (incl.
+   `test_record_reader_checks_signed_replay_structure`). Check: a regression that
+   accepts a malformed record fails its witness, leaves no receipt, passes after repair.
+4. **Seeded vs cold on the state+TLA edit** (4a, directed test, not full verifier).
+   `scripts/bench_card_rebuild.py:1018-1032` hardcodes the unedited LEA test; run
+   the `state_card` `TestEdit` in both arms at one revision, shipped profile, same
+   directed TLA test, ≥3 alternating pairs. Commit receipts to
+   `docs/benchmarks/worktree-seeding.{json,md}` and update the done-when-2 claim.
+   Operational boundary applies (no load, `CARGO_BUILD_JOBS=2`, remove trees).
+This pass teaches whether seeding still helps after a state edit (Pass 2 showed
+first state+card 47.49 → 45.74 s under a different comparison). If no new
+review finding is in scope after it, the next decision should advance.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
