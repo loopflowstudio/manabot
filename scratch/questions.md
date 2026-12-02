@@ -76,3 +76,7 @@ Kept the eight training creatures and selected five fresh holdout printings
 that tap to attack and accept both modes. Each seed controls initialization,
 training permutations and minibatch order. The holdout permutations use 610
 for every seed. Prediction and printings were frozen in `0229fe3ba`.
+
+## Pass 2b board and combat
+
+Use one anonymous row per concealed hand or exile card until the stacking measurement. A visible card joins by its exact object. Passing on an empty stack names the immediate rules step once everyone passes, including first-strike and repeated cleanup steps. The attack and block decision names the declarer on the prompt and the proposed defender or attacker on the offer.

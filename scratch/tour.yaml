@@ -1,9 +1,19 @@
-at: b17452e6b977541fcdc24142fec4f2b0080a9530
+at: 420f5c3ecfe503bcc5ae89963b27f98a397e5aa7
 first:
+  - path: tests/model/test_scene_board.py
+    why: Live combat and concealed hand and exile pairs
+  - path: managym/src/scene/rows.rs
+    why: Native row columns and three word vocabularies
+  - path: managym/src/scene/mod.rs
+    why: Viewer rows, program bindings and pass destination
+  - path: managym/src/scene/offers.rs
+    why: Declarer and recipient of each combat offer
+  - path: managym/src/agent/observation.rs
+    why: Both projections share card visibility and ordering
+  - path: managym/src/flow/tick.rs
+    why: Which step follows unanimous passes
   - path: experiments/reports/scene_mode_binding.md
     why: Five seeds separate training failures from held-out misses
-  - path: managym/src/scene/offers.rs
-    why: Priority names the item that would resolve
   - path: experiments/scene_mode_binding.py
     why: Balanced labels, storage permutations, training and blanked readout
   - path: tests/model/test_scene_modes.py
@@ -16,8 +26,6 @@ first:
     why: How players announce modes before targets
   - path: managym/cards/src/m21.rs
     why: Five printed bullets with independent target clauses
-  - path: managym/src/scene/mod.rs
-    why: Viewer rows and arrows for visible targets
   - path: managym/src/scene/instructions.rs
     why: Maps chosen requirements back to printed bullets
   - path: manabot/scene/input.py
