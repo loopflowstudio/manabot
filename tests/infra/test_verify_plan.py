@@ -495,6 +495,15 @@ def test_observability_failure_leaves_no_receipt(
 ) -> None:
     root = card_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(root / "managym/target"))
+    rust_passes: dict[str, set[str]] = {}
+    junit_passes = card_tests.junit_passes
+
+    def record_passes(report: Path) -> dict[str, set[str]]:
+        passed = junit_passes(report)
+        rust_passes.update(passed)
+        return passed
+
+    monkeypatch.setattr(card_tests, "junit_passes", record_passes)
     manifest = root / "managym/Cargo.toml"
     manifest.write_text(
         manifest.read_text()
@@ -545,8 +554,9 @@ def test_observability_failure_leaves_no_receipt(
     assert not receipt.exists()
 
     source.write_text(original + "// projection repaired\n")
+    rust_passes.clear()
     verify_plan.run(root, "HEAD")
-    assert "agent::continuation::builds_projection" in capfd.readouterr().err
+    assert "agent::continuation::builds_projection" in rust_passes["managym-engine"]
     result = json.loads(receipt.read_text())
     assert result["result"] == "passed"
     assert len(result["commands"]) == 4
