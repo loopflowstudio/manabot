@@ -7,20 +7,31 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 - Pass 1 (`b4fca3f07`): `default_token_name` in `state/src/card.rs`, `face`/`named_face` in `cards/src/tokens.rs`, prose stem in `ContentPack::token_name`, `token_renames.rs` (41 name records, 5 multi-subtype text tokens, `execution/6/<old>` retirements), CR 111.4 #1 `tested`, curated-pack `' Token'` suffix fallback.
 - Pass 2 (`dcfbc86bf`, `d0d8afb1c`): extension rebuilt, Python tests and Academy fixtures read `<X> Token`, cr-examples evidence and receipts re-recorded in place (questions.md #8). Passing then: public_api check, the Python list, authored-match parity, all 20 `semantic_conformance_tests`. Not run: curated-pack vitest, `bench_states`.
 
-## Concept review 3 (`scratch/concept-review.html`, at `a34c2e41c`)
+## Done (continued)
 
-All six findings answered by pass 6 (below). Review questions taken: conservative inspection for ambiguous names, exact-printing enrichment separate (questions.md #12); keep seeding the new name text from the old vector (questions.md #9).
+- Passes 3–6 (`91b96d1fd`, `4a5e4dd9a`, `3e115d0b6`, `179981e73`, `fc9bcc100`): pilot seeds "X Token" text from the old "X" row when the writer lacks one; `ContentPack::token_noun`; Academy `tokenNoun` and retired-name aliases; `card_faces.name_match(name, request)` behind faces, art and credits; `CopyException::map`; Cadet copy wording; `explicit_token_names.json`; TLA audit. `effect-execution-v8.json` keeps "create 1 Food tokens." as frozen evidence.
+- Restack on main `125767c54`: `cargo check -p managym-cards --tests` passes.
 
-## Next passes
+## Concept review 4 (`scratch/concept-review.html`, at `2198a3528`)
 
-- Pass 3 (`91b96d1fd` sync + pass): pilot seeds new name text from the old row; `ContentPack::token_noun`; explicit-name pins; Rite/Minsc probes.
-- Pass 4 (`4a5e4dd9a`): Academy `tokenNoun`, retired-name aliases in faces/printings, pack token fallback, Treasure payment e2e.
-- Pass 5 (`3e115d0b6`, `179981e73`): shared-token faces keep agreed fields, printings only when unique; counted pending summary and `mode_description`; Rite copies Cadet; `explicit_token_names.json`; vector rollback rejects "Ally Token". `effect-execution-v8.json` keeps "create 1 Food tokens." as frozen evidence. Extension was not rebuilt in pass 5.
-- Pass 6 (`fc9bcc100`): MTG-588 `7873b46a9` already merged by sync. `card_faces.name_match(name, request)` is the one decision behind faces, art and credits (`of=card` for deck entries: DeckSelector, CardImage there, deck tracker; `object` elsewhere); `CopyException::map` replaces `resolve`; `token_copies_description` gives "Pending: create 1 token copy of Cadet."; `token_creation_description` shares entry wording; `Badge.printed`; TLA audit `TLA_TOKEN_KEYS` + producers; `test_current_content` reads "Ally Token". Finding: Disa's Tarmogoyf token prints {1}{G}, so only its type line disagrees with the card.
-- Restack on main `125767c54` (MTG-588 merged): `cargo check -p managym-cards --tests` passes.
-- Final check (deferred to review/CI; release build): card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after; expected no change since names derive once at catalog load.
+Review questions taken (recommended answers, reversible, marked for ship-review in questions.md #15–16):
+1. A name-only history link omits disputed rules text rather than borrowing a namesake's.
+2. Name-based art URLs carry the request kind and revalidate; the server keeps images by Scryfall ID. Alternative passed over: a public printing-ID immutable route (needs a caller that knows the authorized printing).
 
-Known from earlier runs: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load; leave to CI.
+## Pass 7 (next): Academy inspection by subject, catalog join by id
+
+All six are this work; one pass.
+
+1. **History subject.** `tell.ts::tokenNoun`, `Rail.svelte::hover`, `Board.svelte::previewName` keep the event's viewer-safe subject and read its text at that stop; name-only, departed or mixed plural segments show the name and omit text. Regression: seed 23, create `token.beast_4_4_g_trample` (83) then `token.beast_3_3_g` (85); hover/focus the later creation with both present, after 83 leaves, and in a restored track; plus a coalesced creation of unlike equal-named tokens.
+2. **Art URL cache.** Both browser art/credit URLs include `of=card|object`; name-to-printing responses require revalidation (no one-year immutable). Keep a warm-cache upgrade regression (old `/api/card-art/art/ajani-s-pridemate.jpg` cached immutable) beside the fresh-cache server test.
+3. **Known hand card.** Carry `of=card` from a known hand `CardState` through face batching, client cache, image loading and credits (BoardCard, Inspect); permanents and label-only stay `object`; stack copies are not deck cards. Test hand Pridemate (seed 23, 20 Plains + 20 Ajani's Pridemate, ids 10/11/13; token 83) and permanent together in both lookup orders and after replay: expect {1}{W}, Creature — Cat Soldier, M11 art in hand. Tarmogoyf likewise.
+4. **Shared colors.** `frameColors` returns known nonempty colors when the type line is unknown; the type line only derives basic-land colors. Cover Ajani's Pridemate (white), Disa's Tarmogoyf (green), basic Forest.
+5. **Catalog join by definition index.** `card_definitions_json()` is in `CardDefId` order and every pool row carries that index (all 1,250 checked). Pair rows by index, group by registry label for public lookups, use pool kind/eligibility for `of=card`; compute the common object answer after pairing. Removes `definitions_by_name`'s parallel name tables and first-match. Cover the Beast group (rows 102–104), an emblem's registry label (4 emblems have empty rules names), and `name_match("Avatar Kuruk", "card")` (back face) failing.
+6. **Pending entry terms.** Render the pending create sentence from the resolved count and entry terms (`Projection::entry` currently goes to notes). Revenge of the Rats + one Gray Ogre in graveyard + 2 Doubling Season: expect "Pending: create 1 tapped Rat token."; second witness Cityscape Leveler's tapped Powerstone. Keep Cadet copy wording and singular Soldier control.
+
+Pass 7 teaches whether Academy inspection now settles; if review 5 finds only exact-printing questions, advance.
+
+Final check (deferred to review/CI; release build): card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after; expected no change since names derive once at catalog load. Known from earlier runs: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load; leave to CI.
 
 ## Deferred findings
 

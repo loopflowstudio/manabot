@@ -66,3 +66,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
     `cr-examples-token-names` now that the earlier receipts are on main.
     Retain the branch's navigation frames after comparing their values with
     the replay, which changed their session IDs and frame hashes only.
+
+## Realign after concept review 4 (2026-12-02)
+
+15. **A name-only history link omits disputed rules text.** Old viewer tracks stay readable; no namesake's abilities on an earlier event. Alternative: first visible match (current). Marked for ship-review.
+16. **Name-based art URLs carry `of=` and revalidate**; server cache stays keyed by Scryfall ID. Alternative: public printing-ID immutable route. Marked for ship-review.
