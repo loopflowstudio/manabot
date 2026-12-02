@@ -58,14 +58,6 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
-    pub(super) fn track_revealed_library_object(&mut self, owner: PlayerId, object: ObjectId) {
-        self.state
-            .library_top_exposure_mut()
-            .get_or_insert_with(Default::default)[owner.0]
-            .revealed
-            .insert(object);
-    }
-
     pub(super) fn was_revealed_in_library(&self, owner: PlayerId, object: ObjectId) -> bool {
         self.state
             .library_top_exposure
@@ -192,7 +184,11 @@ impl Game {
     /// The outer operation owns the boundary. Mana abilities can themselves
     /// ask for mana; their nested completions leave that boundary open.
     pub(super) fn begin_announcement(&mut self, kind: Announcement) {
-        if self.state.library_top_announcement.is_none() {
+        if let Some(announcement) = self.state.library_top_announcement_mut() {
+            if announcement.kind == kind {
+                announcement.depth += 1;
+            }
+        } else {
             let tops = self.library_tops();
             *self.state.library_top_announcement_mut() = Some(LibraryTopAnnouncement {
                 kind,
@@ -200,10 +196,6 @@ impl Game {
                 changed: 0,
                 depth: 1,
             });
-        } else if let Some(announcement) = self.state.library_top_announcement_mut().as_mut() {
-            if announcement.kind == kind {
-                announcement.depth += 1;
-            }
         }
     }
 
@@ -309,63 +301,15 @@ impl Game {
         } else {
             return;
         };
-        for owner in [PlayerId(0), PlayerId(1)] {
-            let access = access[owner.0];
-            let mut visible = (access != LibraryTopAccess::Hidden)
+        for (seat, access) in access.into_iter().enumerate() {
+            let owner = PlayerId(seat);
+            let visible = (access != LibraryTopAccess::Hidden)
                 .then(|| self.state.zones.top(ZoneType::Library, owner))
                 .flatten();
-            let previous = self
-                .state
-                .library_top_exposure
-                .as_ref()
-                .and_then(|state| state[owner.0].current);
-            let public = visible.filter(|_| access == LibraryTopAccess::Public);
-            if previous != public {
-                if let Some(mut object) = public {
-                    if self.was_revealed_in_library(owner, object) {
-                        let renewed = self.state.renew_library_appearance(owner, object);
-                        if let Some(announcement) =
-                            self.state.library_top_announcement_mut().as_mut()
-                        {
-                            announcement.renew_top(owner, object, renewed);
-                        }
-                        object = renewed;
-                    }
-                    self.track_revealed_library_object(owner, object);
-                    let exposure = &mut self
-                        .state
-                        .library_top_exposure_mut()
-                        .as_mut()
-                        .expect("public exposure")[owner.0];
-                    exposure.current = Some(object);
-                    self.reveal_library_top(owner);
-                    visible = Some(object);
-                } else {
-                    self.state
-                        .library_top_exposure_mut()
-                        .as_mut()
-                        .expect("previous exposure")[owner.0]
-                        .current = None;
-                }
-            }
-            if let Some(object) = visible {
-                let definition = self.state[object].definition_id;
-                let knowledge = &self.state.players[owner.0].known_library;
-                if (access != LibraryTopAccess::Public
-                    || knowledge.public.get(&0) == Some(&definition))
-                    && knowledge.own.get(&0) == Some(&definition)
-                    && self.state.library_order_pins[owner.0].contains(&object)
-                {
-                    continue;
-                }
-                self.state.library_order_pins_mut(owner).insert(object);
-                let knowledge = self.state.known_library_mut(owner);
-                if access == LibraryTopAccess::Public {
-                    knowledge.public.insert(0, definition);
-                    LibraryKnowledge::bound(&mut knowledge.public);
-                }
-                knowledge.own.insert(0, definition);
-                LibraryKnowledge::bound(&mut knowledge.own);
+            let public = access == LibraryTopAccess::Public;
+            let revealed = self.update_revealed_top(owner, visible.filter(|_| public));
+            if let Some(object) = revealed.or(visible) {
+                self.remember_visible_top(owner, object, public);
             }
         }
         if self
@@ -374,8 +318,56 @@ impl Game {
             .as_ref()
             .is_some_and(|state| state.iter().all(|exposure| exposure.revealed.is_empty()))
         {
-            *self.state.library_top_exposure_mut() = None;
+            *self.state.library_top_exposures_mut() = None;
         }
+    }
+
+    /// A continuous reveal emits one event each time an appearance becomes public.
+    fn update_revealed_top(&mut self, owner: PlayerId, top: Option<ObjectId>) -> Option<ObjectId> {
+        let previous = self
+            .state
+            .library_top_exposure
+            .as_ref()
+            .and_then(|seats| seats[owner.0].current);
+        if previous == top {
+            return top;
+        }
+        let current = match top {
+            Some(object) if self.was_revealed_in_library(owner, object) => {
+                let renewed = self.state.renew_library_appearance(owner, object);
+                if let Some(announcement) = self.state.library_top_announcement_mut() {
+                    announcement.renew_top(owner, object, renewed);
+                }
+                Some(renewed)
+            }
+            _ => top,
+        };
+        let exposure = self.state.library_top_exposure_mut(owner);
+        exposure.current = current;
+        if let Some(object) = current {
+            exposure.revealed.insert(object);
+            self.reveal_library_top(owner);
+        }
+        current
+    }
+
+    fn remember_visible_top(&mut self, owner: PlayerId, object: ObjectId, public: bool) {
+        let definition = self.state[object].definition_id;
+        let knowledge = &self.state.players[owner.0].known_library;
+        if knowledge.own.get(&0) == Some(&definition)
+            && (!public || knowledge.public.get(&0) == Some(&definition))
+            && self.state.library_order_pins[owner.0].contains(&object)
+        {
+            return;
+        }
+        self.state.library_order_pins_mut(owner).insert(object);
+        let knowledge = self.state.known_library_mut(owner);
+        if public {
+            knowledge.public.insert(0, definition);
+            LibraryKnowledge::bound(&mut knowledge.public);
+        }
+        knowledge.own.insert(0, definition);
+        LibraryKnowledge::bound(&mut knowledge.own);
     }
 
     /// Reserve distinct physical witnesses before dealing a hand or foretold

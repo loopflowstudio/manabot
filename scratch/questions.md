@@ -194,3 +194,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - The crew witness puts a +1/+1 counter on one Hill Giant so both Giants are
   distinct legal offers. The rail uses the selected entry's public board number
   when the battlefield contains a duplicate name.
+
+- The sync through `5cbf69c3c` keeps the MTG-589 report and reading order.
+  MTG-588's compression checks and tour are at that revision. The chooser
+  uses shared library inspection for public piles and only the face-up cards
+  for private piles.

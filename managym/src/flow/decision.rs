@@ -1069,66 +1069,53 @@ impl Decision {
                 offer: ResolutionCastOffer::LibraryTop { object },
                 ..
             } => Some((*player, std::slice::from_ref(object))),
-            _ => None,
+            Self::ChoosePaymentX { .. }
+            | Self::NameCard { .. }
+            | Self::SearchNamed { .. }
+            | Self::ManaUpfront { .. }
+            | Self::Payment(_)
+            | Self::ManaChoice { .. }
+            | Self::ManaSpend { .. }
+            | Self::ChooseObject { .. }
+            | Self::KeepPermanents { .. }
+            | Self::ChooseToExile { .. }
+            | Self::Retarget { .. }
+            | Self::DistributeCounters { .. }
+            | Self::SearchDistinctNames { .. }
+            | Self::OpponentSplitsRevealed { .. }
+            | Self::OrderMeldedCards { .. }
+            | Self::OrderSpellCopies { .. }
+            | Self::AssignCombatDamage { .. }
+            | Self::OrderReplacement { .. }
+            | Self::EnterAttacking { .. }
+            | Self::OrderEntryChoices { .. }
+            | Self::ChooseEntryValue { .. }
+            | Self::EnterAsCopy { .. }
+            | Self::SelectCards { .. }
+            | Self::DiscardFromRevealedHand { .. }
+            | Self::CastDuringResolution { .. }
+            | Self::ExileLinked { .. }
+            | Self::Modal { .. }
+            | Self::Learn { .. }
+            | Self::Discard { .. }
+            | Self::LegendRule { .. } => None,
         }
     }
 
-    /// Exact top-of-library cards inspected by scry/look decisions, top first.
-    /// These enter the deciding player's observation and stay pinned during
-    /// `Game::determinize`. Search candidates are derived separately.
+    /// Cards shown to the chooser. A pile's owner inspected both piles,
+    /// but the opponent choosing between them sees only the face-up cards.
     pub fn revealed_objects(&self) -> &[ObjectId] {
         match self {
-            Decision::ChoosePaymentX { .. }
-            | Decision::NameCard { .. }
-            | Decision::SearchNamed { .. }
-            | Decision::ManaUpfront { .. }
-            | Decision::Payment(_)
-            | Decision::ManaChoice { .. }
-            | Decision::ManaSpend { .. }
-            | Decision::ChooseObject { .. }
-            | Decision::KeepPermanents { .. }
-            | Decision::ChooseToExile { .. }
-            | Decision::Retarget { .. }
-            | Decision::DistributeCounters { .. } => &[],
-            Decision::PartitionPiles { looked, .. } => looked,
-            Decision::ChoosePile {
-                looked,
-                public: true,
+            Self::ChoosePile {
+                face_up,
+                public: false,
                 ..
-            } => looked,
-            Decision::ChoosePile { face_up, .. } => face_up,
-            Decision::Scry { looked, .. } => looked,
-            Decision::OrderLibrary { object_ids, .. } => object_ids,
-            Decision::LookAndSelect { looked, .. }
-            | Decision::ManifestDread { looked, .. }
-            | Decision::Surveil { looked, .. } => looked,
-            Decision::SelectCards {
-                pool,
-                inspected: true,
-                ..
-            } => pool,
-            Decision::SearchDistinctNames { selected, .. } => selected,
-            Decision::OpponentSplitsRevealed { revealed, .. } => revealed,
-            Decision::CastDuringResolution {
-                offer: ResolutionCastOffer::LibraryTop { object },
-                ..
-            } => std::slice::from_ref(object),
-            Decision::OrderMeldedCards { .. }
-            | Decision::OrderSpellCopies { .. }
-            | Decision::AssignCombatDamage { .. }
-            | Decision::OrderReplacement { .. }
-            | Decision::EnterAttacking { .. }
-            | Decision::OrderEntryChoices { .. }
-            | Decision::ChooseEntryValue { .. }
-            | Decision::EnterAsCopy { .. }
-            | Decision::SelectCards { .. }
-            | Decision::DiscardFromRevealedHand { .. }
-            | Decision::CastDuringResolution { .. }
-            | Decision::ExileLinked { .. }
-            | Decision::Modal { .. }
-            | Decision::Learn { .. }
-            | Decision::Discard { .. }
-            | Decision::LegendRule { .. } => &[],
+            } => face_up,
+            Self::SearchDistinctNames { selected, .. } => selected,
+            Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            _ => self
+                .library_inspection()
+                .map_or(&[], |(_, objects)| objects),
         }
     }
 }
@@ -2633,37 +2620,33 @@ impl Game {
         self.state.mana_pool_mut(player).add(mana, origin);
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
-        let bonus = match production {
+        let next = match production {
             ManaProduction::Output {
                 source: Some(source),
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, start)
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
             }
-            ManaProduction::Output { .. } => None,
+            ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {
                 tapped,
                 produced,
                 pending,
                 ..
-            } => {
-                self.resolve_mana_bonuses(player, *tapped, produced, std::mem::take(pending), start)
-            }
+            } => self.resolve_mana_bonuses(
+                player,
+                *tapped,
+                produced,
+                std::mem::take(pending),
+                resume.take(),
+                start,
+            ),
         };
         if let Some(before) = before {
             let produced = self.state.players[player.0].mana_pool.total() - before;
             self.mana_capture(player).unwrap().float(produced);
         }
-        let next = if let Some(mut bonus) = bonus {
-            let Decision::ManaChoice { resume: caller, .. } = bonus.as_mut() else {
-                unreachable!("only a choice of bonus mana can suspend production");
-            };
-            *caller = resume.take();
-            Some(bonus)
-        } else {
-            resume.take()
-        };
         if let Some(next) = next {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);
@@ -3481,7 +3464,7 @@ impl Game {
                 if *next == object_ids.len() {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
-                    self.place_library_order(*player, object_ids, *end);
+                    self.place_library_order(*player, object_ids, *end, false);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4316,32 +4299,32 @@ impl Game {
                 end,
             });
         }
-        if random_order {
-            objects.shuffle(self.state.rng_mut());
-            match end {
-                LibraryEnd::Bottom => {
-                    for object in objects {
-                        self.put_on_bottom_of_library(object);
-                    }
-                }
-                LibraryEnd::Top => self.put_on_top_of_library(player, &mut objects),
-            }
-            self.forget_library_order(player);
-        } else {
-            self.place_library_order(player, &mut objects, end);
-        }
+        self.place_library_order(player, &mut objects, end, random_order);
         None
     }
 
-    fn place_library_order(&mut self, player: PlayerId, objects: &mut [ObjectId], end: LibraryEnd) {
+    fn place_library_order(
+        &mut self,
+        player: PlayerId,
+        objects: &mut [ObjectId],
+        end: LibraryEnd,
+        random_order: bool,
+    ) {
+        if random_order {
+            objects.shuffle(self.state.rng_mut());
+        }
         match end {
             LibraryEnd::Bottom => {
                 for object in objects.iter_mut() {
                     *object = self.put_on_bottom_of_library(*object);
                 }
-                self.remember_library_objects(player, objects);
             }
             LibraryEnd::Top => self.put_on_top_of_library(player, objects),
+        }
+        if random_order {
+            self.forget_library_order(player);
+        } else if end == LibraryEnd::Bottom {
+            self.remember_library_objects(player, objects);
         }
     }
 

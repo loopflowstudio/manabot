@@ -1411,7 +1411,10 @@ impl Game {
             if let Some(object) = revealed
                 .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library))
             {
-                self.track_revealed_library_object(owner, object);
+                self.state
+                    .library_top_exposure_mut(owner)
+                    .revealed
+                    .insert(object);
             }
             self.shuffle_library(owner);
         }

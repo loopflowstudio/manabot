@@ -5538,7 +5538,7 @@ impl Game {
             .add(&produced, Some(origin));
         let tapped = self.tapped_for_mana(permanent);
         let bonuses = self.production_bonuses(player, &tapped);
-        self.resolve_mana_bonuses(player, source, &produced, bonuses, commit_start)
+        self.resolve_mana_bonuses(player, source, &produced, bonuses, None, commit_start)
     }
 
     /// A tap's deterministic output or, if a bonus opens a choice, the
@@ -5678,14 +5678,15 @@ impl Game {
     /// Resolve `bonuses` after `tapped`'s production of `produced` into
     /// `player`'s pool (CR 605.4a): a fixed or single-type bonus adds at
     /// once; a choice among several produced types suspends as a
-    /// `ManaChoice` naming its source and holding the rest. Returns that
-    /// choice if one is needed.
-    pub(crate) fn resolve_mana_bonuses(
+    /// `ManaChoice` naming its source and holding the rest. The caller
+    /// resumes after the last bonus.
+    pub(super) fn resolve_mana_bonuses(
         &mut self,
         player: PlayerId,
         tapped: ObjectId,
         produced: &Mana,
         bonuses: Vec<PendingManaBonus>,
+        resume: Option<Box<Decision>>,
         commit_start: Option<usize>,
     ) -> Option<Box<Decision>> {
         let mut pending = bonuses.into_iter();
@@ -5702,7 +5703,7 @@ impl Game {
                         pending: pending.collect(),
                         commit_start,
                     },
-                    resume: None,
+                    resume,
                 }));
             }
             if let Some(mana) = choices.pop() {
@@ -5710,7 +5711,7 @@ impl Game {
                 self.state.mana_pool_mut(player).add(&mana, Some(origin));
             }
         }
-        None
+        resume
     }
 
     /// The same witness used by automatic production determines PayCost offers.

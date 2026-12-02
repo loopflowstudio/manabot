@@ -1549,40 +1549,28 @@ impl Game {
                 ability.target_req_indices = target_req_indices;
                 ability.target_divisions = target_divisions;
                 let source_object = ability.source_object;
-                let counter_cost = |kind, delta| ProposedEvent::CounterChange {
-                    provenance: CounterProvenance::new(EventCause::Cost),
-                    target: source_object,
-                    kind,
-                    delta,
-                    by: Some(player),
-                };
                 // The source's own sacrifice is on the receipt.
                 let mut source_costs = Vec::new();
                 for component in &payment.owed {
-                    let change = match *component {
+                    let event = match *component {
                         CostComponent::Loyalty(delta) => {
                             ability.loyalty_change = Some(delta);
-                            (delta != 0).then_some((CounterKind::Loyalty, delta))
+                            if delta == 0 {
+                                continue;
+                            }
+                            self.source_counter_cost(
+                                player,
+                                source_object,
+                                CounterKind::Loyalty,
+                                delta,
+                            )?
                         }
-                        CostComponent::RemoveSourceCounters(kind, count) => Some((kind, -count)),
-                        CostComponent::AddCounters(kind, count) => Some((kind, i32::from(count))),
-                        _ => None,
-                    };
-                    if let Some((kind, delta)) = change {
-                        if delta < 0
-                            && self
-                                .state
-                                .permanent_of(source_object)
-                                .and_then(|id| self.state.permanents[id].as_ref())
-                                .map_or(0, |permanent| permanent.counter_count(kind))
-                                < -delta
-                        {
-                            return Err(AgentError("cannot pay counter cost".into()));
+                        CostComponent::RemoveSourceCounters(kind, count) => {
+                            self.source_counter_cost(player, source_object, kind, -count)?
                         }
-                        source_costs.push(counter_cost(kind, delta));
-                        continue;
-                    }
-                    match *component {
+                        CostComponent::AddCounters(kind, count) => {
+                            self.source_counter_cost(player, source_object, kind, i32::from(count))?
+                        }
                         CostComponent::TapGrantor(object) => {
                             let grantor = self
                                 .state
@@ -1591,12 +1579,13 @@ impl Game {
                             if !self.tap_permanent(grantor, false) {
                                 return Err(AgentError("cannot tap the grantor".into()));
                             }
+                            continue;
                         }
                         CostComponent::Source(how) => {
                             payment
                                 .receipt
                                 .contribute(source_object, how, Toward::Printed);
-                            let event = match how {
+                            match how {
                                 How::Tapped | How::Sacrificed => continue,
                                 How::Discarded => {
                                     self.discard_proposal(source_object, DiscardCause::Cost(player))
@@ -1611,21 +1600,17 @@ impl Game {
                                     ZoneType::Hand,
                                     Default::default(),
                                 ),
-                            };
-                            source_costs.push(event);
+                            }
                         }
                         CostComponent::ExileGrantor(object) => {
                             payment
                                 .receipt
                                 .contribute(object, How::Exiled, Toward::Printed);
-                            source_costs.push(self.zone_move_proposal(
-                                object,
-                                ZoneType::Exile,
-                                Default::default(),
-                            ));
+                            self.zone_move_proposal(object, ZoneType::Exile, Default::default())
                         }
-                        _ => {}
-                    }
+                        _ => continue,
+                    };
+                    source_costs.push(event);
                 }
                 frame.batch = Some(self.announced_cost_batch(&payment.receipt, source_costs));
                 ability.paid = payment.receipt;
@@ -1641,6 +1626,32 @@ impl Game {
         };
         self.run_frame(frame);
         Ok(())
+    }
+
+    fn source_counter_cost(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> Result<ProposedEvent, AgentError> {
+        if delta < 0 {
+            let available = self
+                .state
+                .permanent_of(source)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or(0, |permanent| permanent.counter_count(kind));
+            if available < -delta {
+                return Err(AgentError("cannot pay counter cost".into()));
+            }
+        }
+        Ok(ProposedEvent::CounterChange {
+            provenance: CounterProvenance::new(EventCause::Cost),
+            target: source,
+            kind,
+            delta,
+            by: Some(player),
+        })
     }
 
     fn announced_cost_batch(
