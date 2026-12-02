@@ -1,8 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–9 are built. The sixth concept review
-(`6b8d57a9f`) found three narrow verifier gaps, scheduled as Pass 10, the last
-verifier pass before the release check. Choices are marked **[review]**.
+Status 2026-12-01: Passes 1–10 are built. Next is the release check.
+Choices are marked **[review]**.
 
 ## Done when
 
@@ -149,34 +148,10 @@ verifier pass before the release check. Choices are marked **[review]**.
 ### Pass 9 — Done
 - `333a6d42f`: card changes run their mounted test modules, vector checks require both slot regressions, and Python plans rerun for external import roots. The real verifier rebuilt the dev extension and passed 39 tests in 14.123 s. Nextest passed all 11 LEA tests in one `h_l` run and all 35 vector tests after inventory. The catalog guard rejected a temporary unmounted test and passed after removal. The Python fixture detected a companion-only edit despite the unchanged receipt key.
 
-### Pass 10 — Next (sixth concept review, `6b8d57a9f`; all three Fix here)
-Delivers: a focused pass that stays truthful when test ownership, ignored
-import roots or the pass range change. Then the release check.
-1. **Registration edits run the catalog guard** (review 1a). When the diff
-   touches a card test root (`managym/cards/tests/*.rs`) or a set's
-   registration (`cards()` / `card_checks` mounts), add the exact catalog
-   registration test (`CARD_REGISTRATION`, `scripts/verify_plan.py:194`) beside
-   the owning binary; require it by name if a whole-catalog check already
-   includes it. Ordinary mounted card edits keep their single module selection.
-   Regression: remove only the LEA mount from `tests/h_l.rs` with
-   `tests/cards/lea.rs` present → plan includes the guard and the run fails
-   naming the mount; restore → same command passes. *Passed over:* 1b whole
-   catalog binary (extra build on the measured fast path).
-2. **Ignored in-checkout import roots disable reuse** (review 2a). Pass 9's check
-   (`verify_plan.py:426`) tests directory containment; a Git-ignored directory
-   inside the checkout (e.g. `.cache/companion` on `PYTHONPATH`, ignored editable
-   roots) is outside the fingerprinted inventory yet passes. Rerun whenever an
-   extra root holds source outside the `git ls-files` inventory. Regression: the
-   review's `.cache/companion` value 1→200 probe must rerun, not report
-   `Reused pass`. *Passed over:* 2b fingerprinting extra roots (a second import model).
-3. **Implement evidence uses the pass range** (review 3a). `.lf/skills/implement.md:11`
-   runs the verifier at its default cumulative base (5 Rust checks + 11 Python
-   files at `27be29b8c` vs. only `test_verify_plan.py` from `19f26e347`). The
-   skill passes `--base <revision where the pass began>` (or `HEAD` while the
-   pass is uncommitted), preserving staged/unstaged/new files; the default base
-   stays for whole-branch plans; keep directed tests where the diff cannot
-   identify behavior. Mention the pass-scoped form in `docs/development.md`
-   near line 143.
+### Pass 10 — Done
+- `0421301a3`, `3c6a83580`: registration edits require the exact catalog guard, Git-ignored companion roots disable Python reuse, and the implement skill checks from the pass's starting commit.
+- The verifier passed 46 Python tests in 7.973 s (8.02 wall s, 7.29 CPU-s, one-minute load 20.01). Changing the ignored companion's value from 1 to 200 reran pytest and failed as expected. Removing only the LEA mount failed with `tests/cards/lea.rs must be mounted by tests/h_l.rs` and left no receipt (1.73 wall s, 1.34 CPU-s). Restoring the mount passed the catalog guard and 72 `h_l` tests (2.18 wall s, 2.44 CPU-s, one-minute load 14.74–15.50).
+- Workflow validation passed. The full Pass 10 preview selected three Rust checks and five Python files because the skill edit widens the plan. The whole-branch preview selected five Rust checks and eleven Python files. The implementation-only run and workflow validator supplied the focused evidence.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

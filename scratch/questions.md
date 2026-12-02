@@ -76,3 +76,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     outside the Git inventory, ignored in-checkout directories included, disables
     Python reuse (2a, not fingerprinting); the implement skill scopes evidence to
     the current pass with `--base` (3a). All three are Pass 10.
+22. **Pass 10 probes**: Git's ignored-path listing covers additional Python roots.
+    Generated `__pycache__` descendants of a covered root follow its source. An
+    explicit root inside an ignored directory still disables reuse. After restoring
+    the LEA mount, a temporary comment kept the same root selected for the repair run.
