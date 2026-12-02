@@ -1,11 +1,11 @@
-at: 5a9d30ba09ea85623223423b2091c02b52ff99e4
+at: 0fbd2a4058ad990b5229d14956828f2ff313ac46
 first:
   - path: docs/development.md
-    why: Worktree setup, scoped verification and warm retry behavior
+    why: Worktree setup, scoped verification and workspace-local commands
   - path: managym/cards/tests/cards/README.md
     why: Card test ownership and the required exhaustive effect witness
   - path: managym/README.md
-    why: Buffered vector load guarantees
+    why: Vector load guarantees and extension rebuild guidance
   - path: docs/benchmarks/engine-rebuild.md
     why: Build comparisons and paired warm verifier timings
   - path: docs/benchmarks/worktree-seeding.md
@@ -13,7 +13,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Snapshot routes and required passes from fresh reports
+    why: Clone and snapshot routes with required test passes
   - path: .github/workflows/ci.yml
     why: Allocation witness and full-suite report in separate steps
   - path: scripts/card_tests.py
@@ -21,7 +21,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Allocation witness failures, report isolation and snapshot routing
+    why: Implementation-only clone edits and receipt admission
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh

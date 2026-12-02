@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–24 are built; Pass 25 is next. Local acceptance and the earlier
-PR #696 results are recorded below.
+Status 2026-12-02. Passes 1–25 are built. Local acceptance and the PR #696
+results are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -293,33 +293,23 @@ Choices are marked **[review]**.
   supply the Rust job timing for the allocation change. The prior job took
   601 s against a 480 s budget. The hook reinstall remains with LOO-1142.
 
-### Pass 25 — Next (from the twenty-first concept review, 41b49baeb)
-Deliver, in one pass:
-1. **Allocation check follows the clone owners** (review Q1 → 1a). In
-   `scripts/verify_plan.py`, edits to `managym/src/flow/game.rs` and
-   `managym/state/src/game_object.rs` add the existing named allocation
-   `RustCheck` (with `benchmark`) on top of their current shared-rules and
-   card-batch checks. A state edit outside those owners keeps today's set (no
-   benchmark-feature build on every state edit). Extend
-   `tests/infra/test_verify_plan.py`: `build_plan` for each owner path includes
-   the allocation check; an ordinary state+card edit does not; reuse the
-   existing failing/ignored/removed/renamed nextest fixture for a plan selected
-   by an implementation-only edit (no receipt on failure, receipt after repair).
-2. **Native commands carry the workspace context** (Q2 → 2a). `managym/README.md`
-   wheel build and the card-batch Rust checks in `docs/development.md` run from
-   `managym/` (or `cd managym &&`); link to the AGENTS/CLAUDE extension-rebuild
-   instructions instead of a second root example. Python commands stay at the root.
-   Setting only a target directory is not enough (rustflags unresolved).
-3. **PR #696 description** (Q3 → 3a): lead with the paired 4.24 s / 2.32 CPU-s
-   saving on the state+TLA edit (59.75 → 52.11 s medians), label 234.18 s as one
-   seeded full-verifier sample with no cold pair, keep 11.87 → 5.10 s labeled as
-   an unedited checkout, keep the build-machine section.
-4. Record the Ubuntu `Rust Tests` job duration for the head CI run
-   (46837741469 at `41b49baeb`/46838323625 at `3f1ecf3f5`, in progress at
-   realign) beside the earlier 601 s.
+### Pass 25 — Done
 
-Teaches: whether the final routing gap closes with no new concept. If the next
-review finds only deferred items, advance.
+- `0fbd2a405` adds the exact benchmark-feature allocation check for edits to
+  `managym/src/flow/game.rs` and `managym/state/src/game_object.rs`. Both retain
+  shared rules, Python and card-batch checks. The ordinary state-and-card edit
+  retains its prior selection. Ten focused tests passed in 8.30 s. With the
+  clone implementation as the only edited path, local nextest and the CI command
+  rejected a broken, removed, ignored and renamed witness. Repair passed and
+  wrote a receipt for the same base. Ruff passed.
+- The development guide runs card-batch Rust checks from `managym/`, with an
+  explicit `managym-engine` package for the state-edit tests. The documented
+  filter passed all 23 tests. Both guides link to the atomic extension rebuild
+  in AGENTS.md.
+- PR #696 leads with the paired state-and-TLA savings (4.24 s wall and 2.32 CPU-s,
+  with cold and seeded medians of 59.75 and 52.11 s). It labels 234.18 s as one
+  seeded full-verifier sample and 11.87 to 5.10 s as an unedited checkout
+  comparison. The build-machine section stays in the description. [PR #696](https://github.com/loopflowstudio/manabot/pull/696)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -353,6 +343,12 @@ including Ubuntu and macOS install checks on Python 3.12 and 3.13. Ubuntu
 [Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050)
 passed in 601 s from job start to job end (572 s in the test step), exceeding
 the 480 s budget by 121 s.
+
+Ubuntu `Rust Tests` at `41b49baeb` was canceled after 220 s, and at `3f1ecf3f5`
+after 16 s. Their elapsed times end at cancellation. [Run 46837741469](https://github.com/loopflowstudio/manabot/actions/runs/46837741469/job/143310526753) ·
+[Run 46838323625](https://github.com/loopflowstudio/manabot/actions/runs/46838323625/job/143312469622)
+The `07ddabf6b` Rust job was still in progress at the Pass 25 check.
+[Run 46838424194](https://github.com/loopflowstudio/manabot/actions/runs/46838424194/job/143312778424)
 
 ## Operational boundary
 No synthetic load; record 1-min load at command boundaries and report CPU-s
